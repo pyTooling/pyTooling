@@ -73,7 +73,7 @@ Features
 * A vertex knows its inbound and outbound edges.
 * An edge can have a weight.
 * A directed acyclic graph can be reduced to its transitive reduction.
-* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in ranks (layers).
+* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in layers and drawn on a canvas.
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
 
@@ -351,18 +351,21 @@ What an element becomes is decided by ``_ConvertVertex()``, ``_ConvertEdge()``, 
 
 .. _STRUCT/Graph/Layout:
 
-Layout
-******
+Layout and Drawing
+******************
 
 :mod:`pyTooling.Graph.Layout` computes, where the vertices and edges of a directed graph go, without an external tool:
 a box per vertex, sized for its label, and a route of horizontal and vertical lines per edge. The result is a data model
-of its own, a :class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns into a picture.
+of its own, a :class:`~pyTooling.Graph.Layout.GraphLayout`, which :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder`
+turns into a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` of drawable shapes. A renderer writes that canvas as a
+picture.
 
 .. code-block:: python
 
    from pyTooling.Graph                import Graph, Vertex
    from pyTooling.Graph.Layout         import LayoutDirection
    from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 
    graph = Graph()
    library = Vertex(vertexID="lib", graph=graph)
@@ -373,6 +376,7 @@ of its own, a :class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns
    package.EdgeToVertex(library)
 
    layout = LayeredLayout(direction=LayoutDirection.TopToBottom).Compute(graph)
+   canvas = CanvasBuilder(margin=10).Build(layout)
 
 
 .. _STRUCT/Graph/Layout/Layered:
@@ -397,7 +401,8 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours, sweeping down and up, and
    neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, see :ref:`STRUCT/Graph/Layout/Ports`.
-6. **Coordinate assignment:** each rank is packed and centered.
+6. **Coordinate assignment:** each vertex moves towards its neighbours without overlapping another box (priority
+   method); long edges move first and run straight.
 7. **Edge routes:** by default, orthogonal routes (Sander): between two ranks, an edge runs vertically from its upper
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
@@ -552,6 +557,33 @@ the vertices up to a number of edges away:
 A graph with subgraphs is laid out by subgraph, or by passing the graph's own vertices: the vertices of its subgraphs
 aren't part of the graph's vertices, so :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises a
 :exc:`~pyTooling.Graph.Layout.LayoutError` instead of leaving them out unnoticed.
+
+
+.. _STRUCT/Graph/Layout/Drawing:
+
+Drawing on a Canvas
+===================
+
+:meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis
+points down, as large as the layout plus a margin. Each edge becomes a group of a
+:class:`~pyTooling.Cartesian2D.Drawing.Polyline` and an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, each
+vertex a group of a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
+:class:`~pyTooling.Cartesian2D.Drawing.Text`. The edges come first, so the boxes are drawn on top of them; each group's
+value is its edge or vertex.
+
+The styles are keyword parameters of the builder (strokes, fills, arrowhead size). A derived class styles each element
+by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``:
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor
+
+   class KindBuilder(CanvasBuilder):
+     def _VertexFill(self, placement: VertexPlacement) -> Fill:
+       if placement.Vertex["kind"] == "package":
+         return Fill(RGBAColor(210, 230, 255))
+
+       return Fill(RGBAColor(220, 255, 220))
 
 
 .. _STRUCT/Graph/Competitors:
