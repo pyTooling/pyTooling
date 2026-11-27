@@ -1,0 +1,509 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____                 _                                                 #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|_ __ __ _ _ __ | |__                                              #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |  _| '__/ _` | '_ \| '_ \                                             #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |_| | | | (_| | |_) | | | |                                            #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____|_|  \__,_| .__/|_| |_|                                            #
+# |_|    |___/                          |___/                 |_|                                                      #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+The result of a graph layout: where each vertex' box is placed.
+
+A layout algorithm like :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` computes a :class:`GraphLayout` from a
+:class:`~pyTooling.Graph.Graph` or a part of it. The layout holds a :class:`VertexPlacement` per vertex, and knows
+nothing about colors or line widths: a drawer turns it into a drawing.
+
+The coordinates are screen coordinates: x grows to the right, y grows downwards, and the layout's bounding box starts at
+``(0, 0)``.
+
+.. seealso::
+
+   :mod:`pyTooling.Graph.Layout.Layered`
+      |rarr| A layered (Sugiyama-style) layout of a directed graph.
+   :mod:`pyTooling.Graph.GraphViz`
+      |rarr| Writing a graph for Graphviz, which lays it out itself.
+"""
+from __future__                    import annotations
+
+from enum                          import Enum
+from typing                        import Generator, Iterable, Optional as Nullable
+
+from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Decorators          import export, readonly
+from pyTooling.Exceptions          import DuplicateElementError
+from pyTooling.MetaClasses         import ExtendedType
+from pyTooling.DataModel           import Predicate
+from pyTooling.Graph               import GraphError, BaseGraph, Vertex, Edge
+from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D.Drawing import Font
+
+
+_Vertex = Vertex
+"""
+Alias of :class:`~pyTooling.Graph.Vertex` for annotations in a class with a property named ``Vertex``, which the class
+body binds.
+"""
+
+_Font = Font
+"""
+Alias of :class:`~pyTooling.Cartesian2D.Drawing.Font` for annotations in a class with a property named ``Font``, which
+the class body binds.
+"""
+
+
+@export
+class LayoutDirection(Enum):
+	"""Direction, in which the edges of a layered layout point from layer to layer."""
+
+	TopToBottom = 0  #: The first layer is at the top, edges point downwards.
+	BottomToTop = 1  #: The first layer is at the bottom, edges point upwards.
+	LeftToRight = 2  #: The first layer is at the left, edges point to the right.
+	RightToLeft = 3  #: The first layer is at the right, edges point to the left.
+
+	@readonly
+	def IsHorizontal(self) -> bool:
+		"""
+		Read-only property to return, if the layers are columns side by side.
+
+		:returns: ``True`` for :attr:`LeftToRight` and :attr:`RightToLeft`.
+		"""
+		return self is LayoutDirection.LeftToRight or self is LayoutDirection.RightToLeft
+
+
+@export
+class LayoutError(GraphError):
+	"""The exception raised by :mod:`pyTooling.Graph.Layout`, if a graph can't be laid out."""
+
+
+@export
+class DuplicatePlacementError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a vertex is placed twice in a layout."""
+
+
+@export
+class VertexPlacement(metaclass=ExtendedType, slots=True):
+	"""
+	The box of a vertex in a layout: its label, its bounding box, its layer and its order in the layer.
+	"""
+
+	_parent:      Nullable[GraphLayout]  #: The layout holding the placement.
+	_vertex:      _Vertex                #: The placed vertex.
+	_label:       str                    #: The text shown in the box, lines separated by newlines.
+	_boundingBox: BoundingBox2D[float]   #: The box of the vertex.
+	_layer:       int                    #: Index of the layer holding the vertex.
+	_order:       int                    #: Index of the vertex in its layer, counted along the layer.
+
+	def __init__(
+		self,
+		vertex:      _Vertex,
+		label:       str,
+		boundingBox: BoundingBox2D[float],
+		layer:       int,
+		order:       int,
+		*,
+		parent:      Nullable[GraphLayout] = None
+	) -> None:
+		"""
+		Initializes the placement of a vertex and registers it at its layout.
+
+		:param vertex:                   The placed vertex.
+		:param label:                    The text shown in the box, lines separated by newlines.
+		:param boundingBox:              The box of the vertex.
+		:param layer:                    Index of the layer holding the vertex.
+		:param order:                    Index of the vertex in its layer.
+		:param parent:                   Optional, the layout holding the placement. Default: ``None``, no layout.
+		:raises ValueError:              If parameter 'vertex' is None.
+		:raises TypeError:               If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
+		:raises ValueError:              If parameter 'label' is None.
+		:raises TypeError:               If parameter 'label' is not of type :class:`str`.
+		:raises ValueError:              If parameter 'boundingBox' is None.
+		:raises TypeError:               If parameter 'boundingBox' is not of type
+		                                 :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises ValueError:              If parameter 'layer' is None.
+		:raises TypeError:               If parameter 'layer' is not of type :class:`int`.
+		:raises ValueError:              If parameter 'layer' is negative.
+		:raises ValueError:              If parameter 'order' is None.
+		:raises TypeError:               If parameter 'order' is not of type :class:`int`.
+		:raises ValueError:              If parameter 'order' is negative.
+		:raises TypeError:               If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises DuplicatePlacementError: If the layout given by parameter 'parent' places the vertex already.
+		"""
+		if vertex is None:
+			raise ValueError("Parameter 'vertex' is None.")
+		elif not isinstance(vertex, Vertex):
+			ex = TypeError("Parameter 'vertex' is not of type 'Vertex'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(vertex)}'.")
+			raise ex
+
+		if label is None:
+			raise ValueError("Parameter 'label' is None.")
+		elif not isinstance(label, str):
+			ex = TypeError("Parameter 'label' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+			raise ex
+
+		if boundingBox is None:
+			raise ValueError("Parameter 'boundingBox' is None.")
+		elif not isinstance(boundingBox, BoundingBox2D):
+			ex = TypeError("Parameter 'boundingBox' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boundingBox)}'.")
+			raise ex
+
+		for name, index in (
+			("layer", layer),
+			("order", order)
+		):
+			if index is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(index, int):
+				ex = TypeError(f"Parameter '{name}' is not of type 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+				raise ex
+			elif index < 0:
+				ex = ValueError(f"Parameter '{name}' is negative.")
+				ex.add_note(f"Got value '{index}'.")
+				raise ex
+
+		if parent is not None and not isinstance(parent, GraphLayout):
+			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =      parent
+		self._vertex =      vertex
+		self._label =       label
+		self._boundingBox = boundingBox
+		self._layer =       layer
+		self._order =       order
+
+		if parent is not None:
+			parent._AddPlacement(self)
+
+	@readonly
+	def Parent(self) -> Nullable[GraphLayout]:
+		"""
+		Read-only property to access the layout holding the placement (:attr:`_parent`).
+
+		:returns: The layout, or ``None``, if the placement belongs to no layout.
+		"""
+		return self._parent
+
+	@readonly
+	def Vertex(self) -> _Vertex:
+		"""
+		Read-only property to access the placed vertex (:attr:`_vertex`).
+
+		:returns: The vertex.
+		"""
+		return self._vertex
+
+	@readonly
+	def Label(self) -> str:
+		"""
+		Read-only property to access the text shown in the box (:attr:`_label`).
+
+		:returns: The label, lines separated by newlines.
+		"""
+		return self._label
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to access the box of the vertex (:attr:`_boundingBox`).
+
+		:returns: The bounding box.
+		"""
+		return self._boundingBox
+
+	@readonly
+	def Center(self) -> Point2D[float]:
+		"""
+		Read-only property to return the center of the box.
+
+		:returns: A new point.
+		"""
+		box = self._boundingBox
+		return Point2D((box._minX + box._maxX) / 2, (box._minY + box._maxY) / 2)
+
+	@readonly
+	def Layer(self) -> int:
+		"""
+		Read-only property to access the index of the layer holding the vertex (:attr:`_layer`).
+
+		Layer ``0`` is the first layer in the layout's :class:`LayoutDirection`.
+
+		:returns: The layer index.
+		"""
+		return self._layer
+
+	@readonly
+	def Order(self) -> int:
+		"""
+		Read-only property to access the index of the vertex in its layer (:attr:`_order`).
+
+		:returns: The index in the layer.
+		"""
+		return self._order
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the placement.
+
+		:returns: The label, the layer, the order and the bounding box.
+		"""
+		return f"<VertexPlacement {self._label!r} layer={self._layer} order={self._order} {self._boundingBox!r}>"
+
+
+@export
+class GraphLayout(metaclass=ExtendedType, slots=True):
+	"""
+	The layout of a graph or of a part of it: a placement per vertex.
+
+	A layout lists its placements in the order they were added; a layout algorithm adds them in the order of the graph's
+	vertices, so the same graph gives the same layout. Edges, which a part of a graph cuts, are listed in
+	:attr:`OmittedEdges`.
+	"""
+
+	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
+	_direction:    LayoutDirection                   #: The direction of the layers.
+	_font:         _Font                             #: The font, the boxes were sized for.
+	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
+	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
+
+	def __init__(
+		self,
+		graph:        BaseGraph,
+		direction:    LayoutDirection,
+		font:         _Font,
+		omittedEdges: Nullable[Iterable[Edge]] = None
+	) -> None:
+		"""
+		Initializes an empty layout of a graph.
+
+		:param graph:        The graph or subgraph, which is laid out.
+		:param direction:    The direction of the layers.
+		:param font:         The font, the boxes are sized for.
+		:param omittedEdges: Optional, edges between a laid out vertex and a vertex, which was left out. Default:
+		                     ``None``, no edge was left out.
+		:raises ValueError:  If parameter 'graph' is None.
+		:raises TypeError:   If parameter 'graph' is not of type :class:`~pyTooling.Graph.BaseGraph`.
+		:raises ValueError:  If parameter 'direction' is None.
+		:raises TypeError:   If parameter 'direction' is not of type :class:`LayoutDirection`.
+		:raises ValueError:  If parameter 'font' is None.
+		:raises TypeError:   If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises TypeError:   If parameter 'omittedEdges' is not iterable.
+		:raises TypeError:   If an element of parameter 'omittedEdges' is not of type :class:`~pyTooling.Graph.Edge`.
+		"""
+		if graph is None:
+			raise ValueError("Parameter 'graph' is None.")
+		elif not isinstance(graph, BaseGraph):
+			ex = TypeError("Parameter 'graph' is not of type 'BaseGraph'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(graph)}'.")
+			raise ex
+
+		if direction is None:
+			raise ValueError("Parameter 'direction' is None.")
+		elif not isinstance(direction, LayoutDirection):
+			ex = TypeError("Parameter 'direction' is not of type 'LayoutDirection'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+			raise ex
+
+		if font is None:
+			raise ValueError("Parameter 'font' is None.")
+		elif not isinstance(font, Font):
+			ex = TypeError("Parameter 'font' is not of type 'Font'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(font)}'.")
+			raise ex
+
+		edgeList = []
+		if omittedEdges is not None:
+			if not isinstance(omittedEdges, Iterable):
+				ex = TypeError("Parameter 'omittedEdges' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(omittedEdges)}'.")
+				raise ex
+
+			for edge in omittedEdges:
+				if not isinstance(edge, Edge):
+					ex = TypeError("Element of parameter 'omittedEdges' is not of type 'Edge'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(edge)}'.")
+					raise ex
+
+				edgeList.append(edge)
+
+		self._graph =        graph
+		self._direction =    direction
+		self._font =         font
+		self._placements =   {}
+		self._omittedEdges = tuple(edgeList)
+
+	@readonly
+	def Graph(self) -> BaseGraph:
+		"""
+		Read-only property to access the graph or subgraph, which was laid out (:attr:`_graph`).
+
+		:returns: The graph.
+		"""
+		return self._graph
+
+	@readonly
+	def Direction(self) -> LayoutDirection:
+		"""
+		Read-only property to access the direction of the layers (:attr:`_direction`).
+
+		:returns: The layout direction.
+		"""
+		return self._direction
+
+	@readonly
+	def Font(self) -> _Font:
+		"""
+		Read-only property to access the font, the boxes were sized for (:attr:`_font`).
+
+		A drawer writes the labels in this font, so they fit into their boxes.
+
+		:returns: The font.
+		"""
+		return self._font
+
+	@readonly
+	def Placements(self) -> tuple[VertexPlacement, ...]:
+		"""
+		Read-only property to return the placements of the vertices (:attr:`_placements`).
+
+		:returns: The placements, in the order they were added.
+		"""
+		return tuple(self._placements.values())
+
+	@readonly
+	def PlacementCount(self) -> int:
+		"""
+		Read-only property to return the number of placed vertices.
+
+		:returns: The number of placements.
+		"""
+		return len(self._placements)
+
+	@readonly
+	def OmittedEdges(self) -> tuple[Edge, ...]:
+		"""
+		Read-only property to access the edges between a laid out vertex and a vertex left out (:attr:`_omittedEdges`).
+
+		:returns: The omitted edges.
+		"""
+		return self._omittedEdges
+
+	@readonly
+	def LayerCount(self) -> int:
+		"""
+		Read-only property to return the number of layers holding a vertex.
+
+		:returns: One more than the highest layer index, or ``0`` for an empty layout.
+		"""
+		return 1 + max((placement._layer for placement in self._placements.values()), default=-1)
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing every box.
+
+		:returns: A new bounding box; ``(0, 0, 0, 0)`` for an empty layout.
+		"""
+		if len(self._placements) == 0:
+			return BoundingBox2D(0, 0, 0, 0)
+
+		minX = minY = float("inf")
+		maxX = maxY = float("-inf")
+		for placement in self._placements.values():
+			box =  placement._boundingBox
+			minX = min(minX, box._minX)
+			minY = min(minY, box._minY)
+			maxX = max(maxX, box._maxX)
+			maxY = max(maxY, box._maxY)
+
+		return BoundingBox2D(minX, minY, maxX, maxY)
+
+	def ContainsVertex(self, vertex: Vertex) -> bool:
+		"""
+		Check, if a vertex is placed in this layout.
+
+		:param vertex: The vertex.
+		:returns:      ``True``, if the layout places the vertex.
+		"""
+		return vertex in self._placements
+
+	def GetPlacement(self, vertex: Vertex) -> VertexPlacement:
+		"""
+		Return the placement of a vertex.
+
+		:param vertex:       The vertex.
+		:returns:            The vertex' placement.
+		:raises LayoutError: If the layout doesn't place the vertex.
+		"""
+		try:
+			return self._placements[vertex]
+		except KeyError as cause:
+			ex = LayoutError("Vertex isn't placed in this layout.")
+			ex.add_note(f"Got vertex {vertex!r}.")
+			raise ex from cause
+
+	def IteratePlacements(
+		self,
+		predicate: Nullable[Predicate[VertexPlacement]] = None
+	) -> Generator[VertexPlacement, None, None]:
+		"""
+		Iterate all or selected placements.
+
+		:param predicate: Optional, filter function accepting a placement and returning a boolean. Default: ``None``,
+		                  every placement.
+		:returns:         A generator to iterate the placements, in the order they were added.
+		"""
+		if predicate is None:
+			yield from self._placements.values()
+		else:
+			for placement in self._placements.values():
+				if predicate(placement):
+					yield placement
+
+	def _AddPlacement(self, placement: VertexPlacement) -> None:
+		"""
+		Register a placement, which names this layout as its parent.
+
+		:param placement:                The placement.
+		:raises DuplicatePlacementError: If the vertex is placed already.
+		"""
+		if placement._vertex in self._placements:
+			ex = DuplicatePlacementError("Vertex is placed in this layout already.")
+			ex.add_note(f"Got vertex {placement._vertex!r}.")
+			raise ex
+
+		self._placements[placement._vertex] = placement
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the layout.
+
+		:returns: The direction and the numbers of placements and layers.
+		"""
+		return f"<GraphLayout {self._direction.name} placements={len(self._placements)} layers={self.LayerCount}>"
