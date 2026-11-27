@@ -47,7 +47,8 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    crossings wins.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, chosen by the layout or requested by
    the caller.
-6. **Coordinate assignment:** each rank is packed and centered.
+6. **Coordinate assignment:** each vertex moves towards the mean position of its neighbours, without overlapping
+   another box (priority method of Sugiyama et al.). The points of long edges move first, so long edges run straight.
 7. **Edge routes:** orthogonal routes on tracks in the channels between the ranks, or polylines, see
    :class:`EdgeRouting`.
 
@@ -70,6 +71,8 @@ gives equal output: every decision is made in the order of the graph's vertices 
       |rarr| The rank assignments.
    :mod:`pyTooling.Graph.Layout.Routing`
       |rarr| The ports and edge routes.
+   :mod:`pyTooling.Graph.Layout.Drawing`
+      |rarr| Drawing a layout on a canvas.
 
 .. rubric:: References
 
@@ -160,8 +163,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	unless a function computing it is given.
 	"""
 
-	_LINE_HEIGHT:      ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
-	_TRANSPOSE_PASSES: ClassVar[int]   =   4  #: Maximum number of passes swapping neighbours in a rank.
+	_LINE_HEIGHT:      ClassVar[float] = 1.2      #: Distance of two baselines of a label, as a factor of the font size.
+	_DUMMY_PRIORITY:   ClassVar[int] =   1 << 30  #: Priority of a long edge's point in the coordinate assignment.
+	_PLACEMENT_PASSES: ClassVar[int] =   4        #: Number of down and up passes of the coordinate assignment.
+	_TRANSPOSE_PASSES: ClassVar[int] =   4        #: Maximum number of passes swapping neighbours in a rank.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
 	_ranking:          _Ranking                           #: Algorithm assigning the vertices to ranks.
@@ -1226,9 +1231,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		rightExtent: list[float]
 	) -> list[float]:
 		"""
-		Assign each node a coordinate along its rank.
+		Assign each node a coordinate along its rank (priority method of Sugiyama, Tagawa and Toda).
 
-		Each rank is packed: its nodes keep the smallest distance to each other, and the rank is centered.
+		Each rank starts packed and centered. Then passes downwards and upwards move each node towards the mean position of
+		its neighbours in the previous rank, a last pass towards the mean of all its neighbours. In a rank, the points of
+		long edges move first, then the vertices with the most neighbours; a node pushes the nodes, which move after it, but
+		never one, which moved before it. At last, the points of each long edge move to their median coordinate, if their
+		neighbours leave room for it, so the edge runs straight.
 
 		:param ranks:       The nodes of each rank, in order.
 		:param upper:       Neighbours of each node in the rank above, one per edge.
@@ -1262,5 +1271,99 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			center = (along[rank[0]] - leftExtent[rank[0]] + along[rank[-1]] + rightExtent[rank[-1]]) / 2
 			for node in rank:
 				along[node] -= center
+
+		def place(rank: list[int], neighbours: Callable[[int], list[int]]) -> None:
+			"""
+			Nested function moving the nodes of a rank towards the mean position of their neighbours.
+
+			:param rank:      The nodes of the rank, in order.
+			:param neighbours: Function returning the neighbours of a node, which pull it.
+			"""
+			size = len(rank)
+			priority = [
+				self._DUMMY_PRIORITY if node >= vertexCount else len(neighbours(node)) for node in rank
+			]
+			fixed = [False] * size
+			for order in sorted(range(size), key=lambda order: (-priority[order], order)):
+				node =           rank[order]
+				nodeNeighbours = neighbours(node)
+				if len(nodeNeighbours) > 0:
+					target = sum(along[neighbour] for neighbour in nodeNeighbours) / len(nodeNeighbours)
+					if target > along[node]:
+						distance = 0.0
+						for other in range(order + 1, size):
+							distance += separation(rank[other - 1], rank[other])
+							if fixed[other]:
+								target = min(target, along[rank[other]] - distance)
+								break
+
+						along[node] = target
+						for other in range(order + 1, size):
+							least = along[rank[other - 1]] + separation(rank[other - 1], rank[other])
+							if along[rank[other]] >= least:
+								break
+
+							along[rank[other]] = least
+					elif target < along[node]:
+						distance = 0.0
+						for other in range(order - 1, -1, -1):
+							distance += separation(rank[other], rank[other + 1])
+							if fixed[other]:
+								target = max(target, along[rank[other]] + distance)
+								break
+
+						along[node] = target
+						for other in range(order - 1, -1, -1):
+							most = along[rank[other + 1]] - separation(rank[other], rank[other + 1])
+							if along[rank[other]] <= most:
+								break
+
+							along[rank[other]] = most
+
+				fixed[order] = True
+
+		for _ in range(self._PLACEMENT_PASSES):
+			for rank in ranks[1:]:
+				place(rank, upper.__getitem__)
+
+			for rank in reversed(ranks[:-1]):
+				place(rank, lower.__getitem__)
+
+		for rank in ranks:
+			place(rank, lambda node: upper[node] + lower[node])
+
+		# Straighten long edges: all points of a long edge move to one coordinate, if their neighbours leave room for it.
+		rankOf = [0] * len(upper)
+		orderOf = [0] * len(upper)
+		for number, rank in enumerate(ranks):
+			for order, node in enumerate(rank):
+				rankOf[node] = number
+				orderOf[node] = order
+
+		for node in range(vertexCount):
+			for first in lower[node]:
+				if first < vertexCount:
+					continue
+
+				chain = [first]
+				while lower[chain[-1]][0] >= vertexCount:
+					chain.append(lower[chain[-1]][0])
+
+				least = float("-inf")
+				most =  float("inf")
+				for dummy in chain:
+					rank = ranks[rankOf[dummy]]
+					order = orderOf[dummy]
+					if order > 0:
+						least = max(least, along[rank[order - 1]] + separation(rank[order - 1], dummy))
+
+					if order < len(rank) - 1:
+						most = min(most, along[rank[order + 1]] - separation(dummy, rank[order + 1]))
+
+				if least <= most:
+					coordinates = sorted(along[dummy] for dummy in chain)
+					target =      min(max(coordinates[len(coordinates) // 2], least), most)
+					for dummy in chain:
+						along[dummy] = target
 
 		return along

@@ -111,6 +111,9 @@ Version 10.x (2026)
      reduces their crossings, and connects them to ports on the boxes' sides, which a caller may fix or name per
      vertex (:class:`~pyTooling.Graph.Layout.PortPlacement`); edges sharing a port can be merged into a bus.
      :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a vertex.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout moves each vertex towards its neighbours and draws long edges
+     straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
+     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
    .. rubric:: Changes
 
