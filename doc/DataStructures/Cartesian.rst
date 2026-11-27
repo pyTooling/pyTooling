@@ -66,8 +66,8 @@ Features
   the y-axis pointing up (mathematics) or down (screen, SVG), and flips a whole drawing to the other direction.
 * **Drawing styles** - colors, strokes, fills and fonts as values, which elements can share, and drawable shapes
   carrying an outline and a fill.
-* **Rendering** - a canvas, a group or a single drawable element is rendered as an SVG image, without a third-party
-  package.
+* **Rendering** - a canvas, a group or a single drawable element is rendered as an SVG image or a TikZ picture,
+  without a third-party package.
 * **Independent copies** - ``Copy()``, :func:`copy.copy` and :func:`copy.deepcopy` return an object sharing no point
   with the original. A shape's copy is of the same class, and its edges share the copied corners. A copy owns its
   points and isn't in a group.
@@ -1686,6 +1686,8 @@ single drawable element in a file format. The renderers live in :mod:`pyTooling.
 
 * :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG image - see
   :ref:`STRUCT/Cartesian2D/Render/SVG`.
+* :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture for LaTeX - see
+  :ref:`STRUCT/Cartesian2D/Render/TikZ`.
 
 A renderer is created for the element it draws. :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render` returns the
 drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix
@@ -1790,6 +1792,71 @@ A color is written as ``#rrggbb``, a translucent one with ``stroke-opacity`` or 
 the page it is embedded in, so it suits light and dark pages. An element without a fill gets ``fill="none"``, as SVG
 fills by default. A font's family is written as is, so a generic family like ``monospace`` or a font name both work.
 Texts stay text: they can be selected and searched in the image.
+
+
+.. _STRUCT/Cartesian2D/Render/TikZ:
+
+TikZ
+====
+
+:class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a ``tikzpicture`` environment as text; it needs no
+third-party package, and a LaTeX document needs only ``\usepackage{tikz}``. The picture's unit is one point
+(``x=1pt, y=1pt``), and ``\useasboundingbox`` sets its size to the drawn area. :meth:`Write()
+<pyTooling.Cartesian2D.Render.Renderer.Write>` writes a file with the suffix ``.tex`` or ``.tikz``, to be included
+with ``\input``.
+
+.. code-block:: LaTeX
+
+   \begin{figure}
+     \centering
+     \input{Box.tex}
+     \caption{A box.}
+   \end{figure}
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Element
+     - TikZ
+   * - :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`
+     - ``\path (x,y) -- (x,y);``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`
+     - ``\path (x,y) arc[start angle=..., delta angle=..., radius=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
+     - ``\path (x,y) .. controls (x,y) and (x,y) .. (x,y);``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+       :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`
+     - ``\path (x,y) -- ... -- cycle;``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
+     - ``\path (x,y) circle[radius=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`
+     - ``\path (x,y) ellipse[x radius=..., y radius=..., rotate=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
+     - ``\path`` with an operation per segment, ``-- cycle`` for a closed path
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
+     - ``\node`` per line, anchored on the line's baseline
+   * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+     - ``scope``, moved by ``shift={(x,y)}``
+
+The y-axis of TikZ points up. On a canvas with the y-axis pointing down, every y-coordinate and every angle is negated.
+A quadratic Bezier segment is written as the cubic one with the same curve: TikZ's ``.. controls (c) ..`` uses its
+one control point twice, which is another curve.
+
+A stroke is written as the options ``draw``, ``line width`` and ``dash pattern``, a fill as ``fill``. A color is an RGB
+color of the LaTeX package ``xcolor``, ``{rgb,255:red,...;green,...;blue,...}``, a translucent one with
+``draw opacity``, ``fill opacity`` or ``text opacity``. :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is TikZ's
+current color: a bare ``draw`` or ``fill``, and no color for a text, so the picture takes the color of the surrounding
+text.
+
+A text's font family is mapped to a LaTeX font command by the parameter ``fontFamilies``; by default, the generic
+families ``monospace``, ``sans-serif`` and ``serif`` of
+:attr:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer.FONT_FAMILIES` are mapped to ``\ttfamily``, ``\sffamily`` and
+``\rmfamily``. Another family raises :exc:`ValueError`: add it to the mapping. Bold, small caps and the posture add
+``\bfseries``, ``\scshape`` and ``\itshape`` or ``\slshape``; the font size and the line height are set with
+``\fontsize``. The special characters of LaTeX are escaped. TikZ can't outline the glyphs of a text, so a text with a
+stroke raises :exc:`ValueError`.
 
 
 .. _STRUCT/Cartesian3D:
