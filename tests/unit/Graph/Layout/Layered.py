@@ -437,6 +437,20 @@ class Geometry(Testcase):
 					yDistance = min(abs(point.Y - box.MinY), abs(point.Y - box.MaxY))
 					self.assertLess(min(xDistance, yDistance), 1e-6)
 
+	def test_LongEdgeStraight(self) -> None:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(5)]
+		for source, destination in zip(vertices, vertices[1:]):
+			source.EdgeToVertex(destination)
+		long = vertices[0].EdgeToVertex(vertices[4])
+
+		layout = LayeredLayout(edgeRouting=EdgeRouting.Polyline).Compute(graph)
+		route =  layout.GetRoute(long)
+
+		self.assertEqual(8, len(route.Points))
+		self.assertEqual(1, len({round(point.X, 6) for point in route.Points[1:-1]}))
+
+
 class Directions(Testcase):
 	def test_Directions(self) -> None:
 		for direction, check in (

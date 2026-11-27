@@ -173,6 +173,9 @@ Version 10.x (2026)
      file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
      release date of the statements as calendar version ``YYYY.MM.DD``
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout moves each vertex towards its neighbours and draws long edges
+     straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
+     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
    .. rubric:: Changes
 
