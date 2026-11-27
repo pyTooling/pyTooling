@@ -1,0 +1,352 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :mod:`pyTooling.Cartesian2D.Render.SVG`.
+"""
+from pathlib                          import Path
+from tempfile                         import TemporaryDirectory
+from xml.etree.ElementTree            import Element, fromstring
+
+from pyTooling.Cartesian2D            import Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
+                                             LineSegment2D as GeometricLineSegment2D, \
+                                             ArcSegment2D as GeometricArcSegment2D, \
+                                             QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
+                                             CubicBezierSegment2D as GeometricCubicBezierSegment2D
+from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
+                                             CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
+                                             QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
+                                             Circle, Ellipse, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
+from pyTooling.Testing                import Testcase
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+NS = "{http://www.w3.org/2000/svg}"
+BLACK = Stroke(1, RGBAColor(0, 0, 0))
+
+
+def _Render(*children: object, direction: YAxisDirection = YAxisDirection.Down) -> Element:
+	canvas = Canvas2D(direction, Size2D(100, 50), children)
+	return fromstring(SVGRenderer(canvas).Render())
+
+
+def _Child(*children: object, direction: YAxisDirection = YAxisDirection.Down) -> Element:
+	return list(_Render(*children, direction=direction))[0]
+
+
+class Construction(Testcase):
+	def test_Title(self) -> None:
+		renderer = SVGRenderer(Canvas2D(), title="Example")
+
+		self.assertEqual("Example", renderer.Title)
+
+	def test_Title_Default(self) -> None:
+		renderer = SVGRenderer(Canvas2D())
+
+		self.assertIsNone(renderer.Title)
+
+	def test_TitleInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = SVGRenderer(Canvas2D(), title=1)
+
+		self.assertEqual("Parameter 'title' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+
+class Document(Testcase):
+	def test_Root(self) -> None:
+		root = _Render()
+
+		self.assertEqual(f"{NS}svg", root.tag)
+		self.assertEqual("1.1", root.get("version"))
+		self.assertEqual("100pt", root.get("width"))
+		self.assertEqual("50pt", root.get("height"))
+		self.assertEqual("0 0 100 50", root.get("viewBox"))
+		self.assertEqual(0, len(root))
+
+	def test_Up(self) -> None:
+		root = _Render(direction=YAxisDirection.Up)
+
+		self.assertEqual("0 -50 100 50", root.get("viewBox"))
+
+	def test_Margin(self) -> None:
+		root = fromstring(SVGRenderer(Canvas2D(size=Size2D(100, 50)), margin=5).Render())
+
+		self.assertEqual("110pt", root.get("width"))
+		self.assertEqual("-5 -55 110 60", root.get("viewBox"))
+
+	def test_Title(self) -> None:
+		root = fromstring(SVGRenderer(Canvas2D(size=Size2D(1, 1)), title="A & B").Render())
+
+		self.assertEqual("A & B", root.find(f"{NS}title").text)
+
+	def test_Element(self) -> None:
+		canvas = Canvas2D(YAxisDirection.Down)
+		group =  Group2D(Offset2D(100, 200), parent=canvas)
+		circle = Circle(Point2D(10, 20), 5, parent=group)
+		root =   fromstring(SVGRenderer(circle).Render())
+		frame =  list(root)[0]
+
+		self.assertEqual("105 215 10 10", root.get("viewBox"))
+		self.assertEqual("translate(100,200)", frame.get("transform"))
+		self.assertEqual(f"{NS}circle", list(frame)[0].tag)
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Render(Shapes.Circle(Point2D(0, 0), 1))
+
+		self.assertEqual("Element is not supported by 'SVGRenderer'.", str(context.exception))
+
+	def test_Write(self) -> None:
+		canvas = Canvas2D(size=Size2D(10, 10))
+		Circle(Point2D(5, 5), 2, stroke=BLACK, parent=canvas)
+
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Drawing.svg"
+			SVGRenderer(canvas).Write(path)
+
+			self.assertEqual(SVGRenderer(canvas).Render(), path.read_text(encoding="utf-8"))
+
+
+class Elements(Testcase):
+	def test_LineSegment(self) -> None:
+		line = _Child(LineSegment2D(Point2D(1, 2), Point2D(3, 4), stroke=BLACK))
+
+		self.assertEqual(f"{NS}line", line.tag)
+		self.assertEqual(("1", "2", "3", "4"), (line.get("x1"), line.get("y1"), line.get("x2"), line.get("y2")))
+
+	def test_LineSegment_Up(self) -> None:
+		line = _Child(LineSegment2D(Point2D(1, 2), Point2D(3, 4), stroke=BLACK), direction=YAxisDirection.Up)
+
+		self.assertEqual(("-2", "-4"), (line.get("y1"), line.get("y2")))
+
+	def test_ArcSegment(self) -> None:
+		arc = ArcSegment2D(
+			Point2D(0, 0), Point2D(20, 0), center=Point2D(10, 0), direction=SweepDirection.Counterclockwise, stroke=BLACK
+		)
+		path = _Child(arc)
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 0,0 A 10,10 0 0,1 20,0", path.get("d"))
+
+	def test_ArcSegment_Up(self) -> None:
+		arc = ArcSegment2D(
+			Point2D(0, 0), Point2D(20, 0), center=Point2D(10, 0), direction=SweepDirection.Counterclockwise, stroke=BLACK
+		)
+		path = _Child(arc, direction=YAxisDirection.Up)
+
+		self.assertEqual("M 0,0 A 10,10 0 0,0 20,0", path.get("d"))
+
+	def test_ArcSegment_Large(self) -> None:
+		arc =  ArcSegment2D(Point2D(0, 0), Point2D(20, 0), height=-15, stroke=BLACK)
+		path = _Child(arc)
+
+		self.assertRegex(path.get("d"), r"^M 0,0 A [0-9.]+,[0-9.]+ 0 1,[01] 20,0$")
+
+	def test_QuadraticBezierSegment(self) -> None:
+		path = _Child(QuadraticBezierSegment2D(Point2D(0, 0), Point2D(5, 10), Point2D(10, 0), stroke=BLACK))
+
+		self.assertEqual("M 0,0 Q 5,10 10,0", path.get("d"))
+
+	def test_CubicBezierSegment(self) -> None:
+		path = _Child(
+			CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 10), Point2D(10, 10), Point2D(10, 0), stroke=BLACK)
+		)
+
+		self.assertEqual("M 0,0 C 0,10 10,10 10,0", path.get("d"))
+
+	def test_Polygon(self) -> None:
+		polygon = _Child(Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(0, 3)), stroke=BLACK))
+
+		self.assertEqual(f"{NS}polygon", polygon.tag)
+		self.assertEqual("0,0 4,0 0,3", polygon.get("points"))
+
+	def test_Rectangle(self) -> None:
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), stroke=BLACK)
+		polygon =   _Child(rectangle)
+
+		self.assertEqual(f"{NS}polygon", polygon.tag)
+		self.assertEqual("0,0 4,0 4,2 0,2", polygon.get("points"))
+
+	def test_Circle(self) -> None:
+		circle = _Child(Circle(Point2D(5, 6), 2.5, stroke=BLACK))
+
+		self.assertEqual(f"{NS}circle", circle.tag)
+		self.assertEqual(("5", "6", "2.5"), (circle.get("cx"), circle.get("cy"), circle.get("r")))
+
+	def test_Ellipse(self) -> None:
+		ellipse = _Child(Ellipse(Point2D(5, 6), 4, 2, stroke=BLACK))
+
+		self.assertEqual(f"{NS}ellipse", ellipse.tag)
+		self.assertEqual(("5", "6", "4", "2"), (ellipse.get("cx"), ellipse.get("cy"), ellipse.get("rx"), ellipse.get("ry")))
+		self.assertIsNone(ellipse.get("transform"))
+
+	def test_Ellipse_Rotated(self) -> None:
+		ellipse = _Child(Ellipse(Point2D(5, 6), 4, 2, direction=Vector2D(1, 1), stroke=BLACK))
+
+		self.assertEqual("rotate(45 5 6)", ellipse.get("transform"))
+
+	def test_Ellipse_RotatedUp(self) -> None:
+		ellipse = _Child(Ellipse(Point2D(5, 6), 4, 2, direction=Vector2D(1, 1), stroke=BLACK), direction=YAxisDirection.Up)
+
+		self.assertEqual("rotate(-45 5 -6)", ellipse.get("transform"))
+
+	def test_Path(self) -> None:
+		segments = (
+			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
+			GeometricArcSegment2D(Point2D(10, 0), Point2D(10, 10), center=Point2D(10, 5), direction=SweepDirection.Clockwise),
+			GeometricQuadraticBezierSegment2D(Point2D(10, 10), Point2D(5, 15), Point2D(0, 10)),
+			GeometricCubicBezierSegment2D(Point2D(0, 10), Point2D(-5, 8), Point2D(-5, 2), Point2D(0, 0))
+		)
+		path = _Child(DrawablePath(segments, closed=True, stroke=BLACK))
+
+		self.assertEqual("M 0,0 L 10,0 A 5,5 0 0,0 10,10 Q 5,15 0,10 C -5,8 -5,2 0,0 Z", path.get("d"))
+
+	def test_Polyline(self) -> None:
+		path = _Child(Polyline((Point2D(0, 0), Point2D(10, 0), Point2D(10, 5)), stroke=BLACK))
+
+		self.assertEqual("M 0,0 L 10,0 L 10,5", path.get("d"))
+
+	def test_Text(self) -> None:
+		text = _Child(Text(Point2D(5, 20), "a < b", alignment=TextAlignment.Center, font=Font("monospace", 8)))
+
+		self.assertEqual(f"{NS}text", text.tag)
+		self.assertEqual("a < b", text.text)
+		self.assertEqual(("5", "20"), (text.get("x"), text.get("y")))
+		self.assertEqual("middle", text.get("text-anchor"))
+		self.assertEqual("monospace", text.get("font-family"))
+		self.assertEqual("8", text.get("font-size"))
+		self.assertEqual("#000000", text.get("fill"))
+
+	def test_Text_Anchor(self) -> None:
+		text = _Child(Text(Point2D(5, 20), "a", anchor=VerticalAnchor.Top, alignment=TextAlignment.Right))
+
+		self.assertEqual("28", text.get("y"))
+		self.assertEqual("end", text.get("text-anchor"))
+
+	def test_Text_Lines(self) -> None:
+		text =  _Child(Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5))
+		spans = list(text)
+
+		self.assertEqual(2, len(spans))
+		self.assertEqual(("a", "5", "20"), (spans[0].text, spans[0].get("x"), spans[0].get("y")))
+		self.assertEqual(("b", "5", "35"), (spans[1].text, spans[1].get("x"), spans[1].get("y")))
+
+	def test_Text_Up(self) -> None:
+		text =  _Child(Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5), direction=YAxisDirection.Up)
+		spans = list(text)
+
+		self.assertEqual(("-20", "-5"), (spans[0].get("y"), spans[1].get("y")))
+
+	def test_Text_Font(self) -> None:
+		font = Font("DejaVu Sans", 10, bold=True, smallCaps=True, fontStyle=FontStyle.Italic)
+		text = _Child(Text(Point2D(0, 0), "a", font=font))
+
+		self.assertEqual("DejaVu Sans", text.get("font-family"))
+		self.assertEqual("bold", text.get("font-weight"))
+		self.assertEqual("small-caps", text.get("font-variant"))
+		self.assertEqual("italic", text.get("font-style"))
+
+	def test_Text_Slanted(self) -> None:
+		text = _Child(Text(Point2D(0, 0), "a", font=Font("serif", 10, fontStyle=FontStyle.Slanted)))
+
+		self.assertEqual("oblique", text.get("font-style"))
+
+	def test_Group(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ))
+		frame = _Child(group)
+
+		self.assertEqual(f"{NS}g", frame.tag)
+		self.assertEqual("translate(10,20)", frame.get("transform"))
+		self.assertEqual(f"{NS}circle", list(frame)[0].tag)
+
+	def test_Group_Up(self) -> None:
+		frame = _Child(Group2D(Offset2D(10, 20)), direction=YAxisDirection.Up)
+
+		self.assertEqual("translate(10,-20)", frame.get("transform"))
+
+	def test_Group_Origin(self) -> None:
+		frame = _Child(Group2D())
+
+		self.assertIsNone(frame.get("transform"))
+
+
+class Styles(Testcase):
+	def test_NoStroke(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1))
+
+		self.assertIsNone(circle.get("stroke"))
+		self.assertEqual("none", circle.get("fill"))
+
+	def test_Stroke(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(1.5, RGBAColor(255, 128, 0))))
+
+		self.assertEqual("#ff8000", circle.get("stroke"))
+		self.assertEqual("1.5", circle.get("stroke-width"))
+		self.assertIsNone(circle.get("stroke-opacity"))
+		self.assertIsNone(circle.get("stroke-dasharray"))
+
+	def test_Stroke_Translucent(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(1, RGBAColor(0, 0, 0, 0.25))))
+
+		self.assertEqual("0.25", circle.get("stroke-opacity"))
+
+	def test_Stroke_Dashed(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(2, RGBAColor(0, 0, 0), LineStyle.Dashed)))
+
+		self.assertEqual("8 4", circle.get("stroke-dasharray"))
+
+	def test_Stroke_Dotted(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(2, RGBAColor(0, 0, 0), LineStyle.Dotted)))
+
+		self.assertEqual("2 4", circle.get("stroke-dasharray"))
+
+	def test_Stroke_CurrentColor(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(1, CurrentColor())))
+
+		self.assertEqual("currentColor", circle.get("stroke"))
+
+	def test_Fill(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, fill=Fill(RGBAColor(0, 0, 255, 0.5))))
+
+		self.assertEqual("#0000ff", circle.get("fill"))
+		self.assertEqual("0.5", circle.get("fill-opacity"))
+
+	def test_Fill_CurrentColor(self) -> None:
+		circle = _Child(Circle(Point2D(0, 0), 1, fill=Fill(CurrentColor())))
+
+		self.assertEqual("currentColor", circle.get("fill"))

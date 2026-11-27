@@ -1,0 +1,421 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as an SVG image.
+
+.. code-block:: python
+
+   from pathlib import Path
+   from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
+
+   svg = SVGRenderer(canvas).Render()
+   SVGRenderer(canvas, title="Example").Write(Path("Example.svg"))
+
+The image is SVG 1.1 text without external resources and needs no third-party package. A group is an SVG group
+``<g>``, texts stay text (selectable and searchable), and the same drawing gives the same text.
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Render/SVG>` for explanations and usage examples.
+"""
+from __future__                    import annotations
+
+from math                          import atan2, degrees, pi
+from typing                        import ClassVar, Iterator, Optional as Nullable, Union
+
+from pyTooling.Decorators          import export, readonly
+from pyTooling.Common              import getFullyQualifiedName
+from pyTooling                     import Cartesian2D
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D, SweepDirection
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
+                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
+                                          Ellipse, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render  import Renderer
+
+
+@export
+class SVGRenderer(Renderer[str, str]):
+	"""
+	Renders a canvas, a group or a drawable element as an SVG 1.1 image.
+
+	One unit of the coordinates is one user unit of the image; ``width`` and ``height`` state the size in points, and
+	a ``viewBox`` lets the image scale. On a canvas with the y-axis pointing up, the y-coordinates are negated, so the
+	drawing isn't upside down.
+
+	A color is written as ``#rrggbb`` with an opacity attribute, if it is translucent; :class:`CurrentColor
+	<pyTooling.Cartesian2D.Drawing.CurrentColor>` is written as ``currentColor``, so the image takes the text color of
+	the page it is embedded in. A font's family is written as is, e.g. ``monospace``.
+	"""
+
+	FORMATS: ClassVar[tuple[str, ...]] = ("svg", )  #: The file formats this renderer writes, by file suffix.
+
+	_ALIGNMENTS: ClassVar[dict[TextAlignment, str]] = {
+		TextAlignment.Left:   "start",
+		TextAlignment.Center: "middle",
+		TextAlignment.Right:  "end"
+	}  #: Value of the attribute ``text-anchor`` per alignment.
+	_FONT_STYLES: ClassVar[dict[FontStyle, str]] = {
+		FontStyle.Upright: "",
+		FontStyle.Italic:  " font-style=\"italic\"",
+		FontStyle.Slanted: " font-style=\"oblique\""
+	}  #: Attribute ``font-style`` per posture of the letters.
+
+	_title:   Nullable[str]  #: Title of the image, or ``None``.
+	_yFactor: int            #: Factor turning a y-coordinate of the drawing into one of the image: ``-1`` or ``1``.
+
+	def __init__(
+		self,
+		element: Union[Canvas2D, Element2D],
+		*,
+		margin:  float = 0.0,
+		title:   Nullable[str] = None
+	) -> None:
+		"""
+		Initializes an SVG renderer for a canvas, a group or a drawable element.
+
+		:param element:     The canvas, group or drawable element to draw.
+		:param margin:      Optional, space added on each side of the drawn area. Default: ``0.0``.
+		:param title:       Optional, title of the image, written as ``<title>``. Default: ``None``, no title.
+		:raises ValueError: If parameter 'element' is None.
+		:raises TypeError:  If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
+		                    :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises ValueError: If parameter 'margin' is None.
+		:raises TypeError:  If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'margin' is negative.
+		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
+		"""
+		super().__init__(element, margin=margin)
+
+		if title is not None and not isinstance(title, str):
+			ex = TypeError("Parameter 'title' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
+			raise ex
+
+		self._title =   title
+		self._yFactor = -1 if self._direction is YAxisDirection.Up else 1
+
+	@readonly
+	def Title(self) -> Nullable[str]:
+		"""
+		Read-only property to access the title of the image (:attr:`_title`).
+
+		:returns: The title, or ``None``, if the image has no title.
+		"""
+		return self._title
+
+	def Render(self) -> str:
+		"""
+		Render the drawing as an SVG image.
+
+		:returns:                The SVG document as text, without XML declaration.
+		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
+		:raises TypeError:       If the drawing holds an element, which isn't drawable.
+		"""
+		extent = self.Extent
+		number = self._FormatNumber
+		width =  number(extent._maxX - extent._minX)
+		height = number(extent._maxY - extent._minY)
+		top =    number(-extent._maxY if self._yFactor < 0 else extent._minY)
+		lines = [
+			f"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{width}pt\" height=\"{height}pt\" "
+			f"viewBox=\"{number(extent._minX)} {top} {width} {height}\">"
+		]
+		if self._title is not None:
+			lines.append(f"\t<title>{self._Escape(self._title)}</title>")
+
+		element = self._element
+		if isinstance(element, Canvas2D):
+			for child in element._children:
+				for line in self._RenderElement(child):
+					lines.append(f"\t{line}")
+		else:
+			lines.append(f"\t<g{self._Translate(self._AbsoluteOffset(element))}>")
+			for line in self._RenderElement(element):
+				lines.append(f"\t\t{line}")
+
+			lines.append("\t</g>")
+
+		lines.append("</svg>")
+		return "\n".join(lines) + "\n"
+
+	def _Encode(self, fileFormat: str) -> bytes:
+		"""
+		Render the drawing as the content of an SVG file.
+
+		:param fileFormat: The file format, ``svg``.
+		:returns:          The SVG document, encoded in UTF-8.
+		"""
+		return self.Render().encode("utf-8")
+
+	@staticmethod
+	def _Escape(text: str) -> str:
+		"""
+		Escape a text for the content of an XML element or an attribute value.
+
+		:param text: The text.
+		:returns:    The text with ``&``, ``<``, ``>`` and ``"`` escaped.
+		"""
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+
+	def _Point(self, point: Point2D) -> str:
+		"""
+		Write a point's coordinates in the image.
+
+		:param point: The point.
+		:returns:     The coordinates as ``x,y``.
+		"""
+		return f"{self._FormatNumber(point._x)},{self._FormatNumber(self._yFactor * point._y)}"
+
+	def _Translate(self, offset: Offset2D) -> str:
+		"""
+		Write the attribute moving a group by an offset.
+
+		:param offset: The offset.
+		:returns:      The attribute ``transform`` with a leading space, or an empty string for a zero offset.
+		"""
+		if offset._xOffset == 0 and offset._yOffset == 0:
+			return ""
+
+		number = self._FormatNumber
+		return f" transform=\"translate({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})\""
+
+	def _Paint(self, name: str, color: Color) -> str:
+		"""
+		Write the attributes painting a stroke or a fill in a color: the color and, if it's translucent, its opacity.
+
+		:param name:  Name of the attribute, ``stroke`` or ``fill``.
+		:param color: The color.
+		:returns:     The attributes, each with a leading space.
+		"""
+		if isinstance(color, CurrentColor):
+			return f" {name}=\"currentColor\""
+
+		rgba =    color.ToRGBA()
+		opacity = "" if rgba._alpha == 1.0 else f" {name}-opacity=\"{self._FormatNumber(rgba._alpha)}\""
+		return f" {name}=\"#{rgba._red:02x}{rgba._green:02x}{rgba._blue:02x}\"{opacity}"
+
+	def _Style(self, stroke: Nullable[Stroke], fill: Nullable[Fill]) -> str:
+		"""
+		Write the attributes of an element's stroke and fill.
+
+		:param stroke: The element's stroke, or ``None`` for no outline.
+		:param fill:   The element's fill, or ``None`` for a transparent area.
+		:returns:      The attributes, each with a leading space.
+		"""
+		attributes = " fill=\"none\"" if fill is None else self._Paint("fill", fill._color)
+		if stroke is not None:
+			attributes += f"{self._Paint('stroke', stroke._color)} stroke-width=\"{self._FormatNumber(stroke._width)}\""
+			if stroke._lineStyle is not LineStyle.Solid:
+				dash, gap = self._DashPattern(stroke)
+				attributes += f" stroke-dasharray=\"{self._FormatNumber(dash)} {self._FormatNumber(gap)}\""
+
+		return attributes
+
+	def _SegmentCommand(self, segment: Segment2D) -> str:
+		"""
+		Write the command of path data drawing a segment from its start point.
+
+		:param segment:    The line segment, arc segment or Bezier segment.
+		:returns:          The command and its parameters.
+		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
+		"""
+		if isinstance(segment, Cartesian2D.LineSegment2D):
+			return f"L {self._Point(segment._end)}"
+		elif isinstance(segment, Cartesian2D.ArcSegment2D):
+			radius = self._FormatNumber(segment.Radius)
+			large =  1 if abs(segment.SweepAngle) > pi else 0
+			sweep =  1 if (segment.Direction is SweepDirection.Counterclockwise) is (self._yFactor > 0) else 0
+			return f"A {radius},{radius} 0 {large},{sweep} {self._Point(segment._end)}"
+		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
+			return f"Q {self._Point(segment._controlPoints[0])} {self._Point(segment._end)}"
+		elif isinstance(segment, Cartesian2D.CubicBezierSegment2D):
+			controlPoints = segment._controlPoints
+			return f"C {self._Point(controlPoints[0])} {self._Point(controlPoints[1])} {self._Point(segment._end)}"
+
+		ex = TypeError(f"Segment is not supported by '{self.__class__.__name__}'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(segment)}'.")
+		raise ex
+
+	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable line segment as ``<line>``.
+
+		:param segment: The line segment.
+		:returns:       The element's line.
+		"""
+		number = self._FormatNumber
+		start =  segment._start
+		end =    segment._end
+		yield (
+			f"<line x1=\"{number(start._x)}\" y1=\"{number(self._yFactor * start._y)}\" x2=\"{number(end._x)}\" "
+			f"y2=\"{number(self._yFactor * end._y)}\"{self._Style(segment._stroke, None)}/>"
+		)
+
+	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable arc segment as ``<path>``.
+
+		:param segment: The arc segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"<path d=\"M {self._Point(segment._start)} {self._SegmentCommand(segment)}\""
+			f"{self._Style(segment._stroke, None)}/>"
+		)
+
+	def _RenderQuadraticBezierSegment(self, segment: QuadraticBezierSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable quadratic Bezier segment as ``<path>``.
+
+		:param segment: The quadratic Bezier segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"<path d=\"M {self._Point(segment._start)} {self._SegmentCommand(segment)}\""
+			f"{self._Style(segment._stroke, None)}/>"
+		)
+
+	def _RenderCubicBezierSegment(self, segment: CubicBezierSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable cubic Bezier segment as ``<path>``.
+
+		:param segment: The cubic Bezier segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"<path d=\"M {self._Point(segment._start)} {self._SegmentCommand(segment)}\""
+			f"{self._Style(segment._stroke, None)}/>"
+		)
+
+	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[str]:
+		"""
+		Render a drawable polygon, trapezium, rectangle or square as ``<polygon>``.
+
+		:param polygon: The polygon.
+		:returns:       The element's line.
+		"""
+		points = " ".join(self._Point(point) for point in polygon._points)
+		yield f"<polygon points=\"{points}\"{self._Style(polygon._stroke, polygon._fill)}/>"
+
+	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
+		"""
+		Render a drawable circle as ``<circle>``.
+
+		:param circle: The circle.
+		:returns:      The element's line.
+		"""
+		number = self._FormatNumber
+		center = circle._center
+		yield (
+			f"<circle cx=\"{number(center._x)}\" cy=\"{number(self._yFactor * center._y)}\" r=\"{number(circle._radius)}\""
+			f"{self._Style(circle._stroke, circle._fill)}/>"
+		)
+
+	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[str]:
+		"""
+		Render a drawable ellipse as ``<ellipse>``, rotated in the direction of its first axis.
+
+		:param ellipse: The ellipse.
+		:returns:       The element's line.
+		"""
+		number =    self._FormatNumber
+		center =    ellipse._center
+		x =         number(center._x)
+		y =         number(self._yFactor * center._y)
+		direction = ellipse._direction
+		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		rotation =  "" if angle == "0" else f" transform=\"rotate({angle} {x} {y})\""
+		yield (
+			f"<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{number(ellipse._firstRadius)}\" ry=\"{number(ellipse._secondRadius)}\""
+			f"{rotation}{self._Style(ellipse._stroke, ellipse._fill)}/>"
+		)
+
+	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:
+		"""
+		Render a drawable path or polyline as ``<path>``.
+
+		:param path: The path.
+		:returns:    The element's line.
+		"""
+		commands = [f"M {self._Point(path._segments[0]._start)}"]
+		for segment in path._segments:
+			commands.append(self._SegmentCommand(segment))
+
+		if path._closed:
+			commands.append("Z")
+
+		yield f"<path d=\"{' '.join(commands)}\"{self._Style(path._stroke, path._fill)}/>"
+
+	def _RenderText(self, text: Text) -> Iterator[str]:
+		"""
+		Render a text as ``<text>``, a text of several lines with a ``<tspan>`` per line.
+
+		:param text: The text.
+		:returns:    The element's line.
+		"""
+		number =    self._FormatNumber
+		font =      text._font
+		x =         number(text._position._x)
+		baselines = self._Baselines(text)
+		anchor =    self._ALIGNMENTS[text._alignment]
+		weight =    " font-weight=\"bold\"" if font._bold else ""
+		variant =   " font-variant=\"small-caps\"" if font._smallCaps else ""
+		element = (
+			f"<text x=\"{x}\" y=\"{number(self._yFactor * baselines[0])}\" text-anchor=\"{anchor}\" "
+			f"font-family=\"{self._Escape(font._family)}\" font-size=\"{number(font._size)}\"{weight}"
+			f"{self._FONT_STYLES[font._fontStyle]}{variant}{self._Style(text._stroke, text._fill)} xml:space=\"preserve\">"
+		)
+		lines = text.Lines
+		if len(lines) == 1:
+			yield f"{element}{self._Escape(lines[0])}</text>"
+			return
+
+		for line, baseline in zip(lines, baselines):
+			element += f"<tspan x=\"{x}\" y=\"{number(self._yFactor * baseline)}\">{self._Escape(line)}</tspan>"
+
+		yield f"{element}</text>"
+
+	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
+		"""
+		Render a group as ``<g>``, moved by its offset, holding its children.
+
+		:param group:      The group.
+		:returns:          The group's lines, its children indented.
+		:raises TypeError: If the group holds an element, which isn't drawable.
+		"""
+		yield f"<g{self._Translate(group._offset)}>"
+		for child in group._children:
+			for line in self._RenderElement(child):
+				yield f"\t{line}"
+
+		yield "</g>"

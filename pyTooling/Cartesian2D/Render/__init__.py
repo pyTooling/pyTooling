@@ -1,0 +1,420 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Renderers drawing a model of :mod:`pyTooling.Cartesian2D.Drawing`: a canvas, a group or a single drawable element.
+
+:class:`Renderer` holds what every output format shares: the element drawn, the direction of its y-axis, the area
+drawn, the placement of a text's lines, the dash patterns, and the choice of the method rendering an element by its
+class. A derived class like :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes each kind of element in its
+format.
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Render>` for explanations and usage examples.
+"""
+from __future__                    import annotations
+
+from pathlib                       import Path
+from typing                        import ClassVar, Generic, Iterator, TypeVar, Union
+
+from pyTooling.Decorators          import export, readonly
+from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractmethod
+from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, \
+                                          Rectangle, Square, Circle, Ellipse, Path as DrawablePath, Polyline, Text
+
+
+_Content = TypeVar("_Content")
+"""Type of a rendered drawing: the text of an SVG image or a TikZ picture, the bytes of a PNG image."""
+
+_Item = TypeVar("_Item")
+"""Type of the parts an element is rendered to: the lines of a text format, the artists of matplotlib."""
+
+
+@export
+@abstractclass
+class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
+	"""
+	Abstract base-class of a renderer drawing a canvas, a group or a drawable element.
+
+	One unit of the coordinates is one point (1/72 inch) of the rendered drawing, like the size of a font and the width
+	of a stroke. The drawing keeps the direction of its canvas' y-axis: what is on top of the canvas is on top of the
+	rendered drawing. An element without a canvas is drawn with the y-axis pointing up.
+
+	A derived class names the file formats it writes in :attr:`FORMATS` and implements :meth:`Render`, :meth:`_Encode`
+	and a method per kind of element, like :meth:`_RenderCircle`. :meth:`_RenderElement` chooses the method by the
+	element's class, so a class derived from a drawable class is rendered like its base-class.
+	"""
+
+	FORMATS: ClassVar[tuple[str, ...]]  #: The file formats this renderer writes, by file suffix.
+
+	DASH_PATTERN: ClassVar[tuple[float, float]] = (4.0, 2.0)  #: Length of a dash and a gap, as multiples of the width.
+	DOT_PATTERN:  ClassVar[tuple[float, float]] = (1.0, 2.0)  #: Length of a dot and a gap, as multiples of the width.
+
+	_ELEMENT_METHODS: ClassVar[dict[type, str]] = {
+		LineSegment2D:            "_RenderLineSegment",
+		ArcSegment2D:             "_RenderArcSegment",
+		QuadraticBezierSegment2D: "_RenderQuadraticBezierSegment",
+		CubicBezierSegment2D:     "_RenderCubicBezierSegment",
+		Polygon:                  "_RenderPolygon",
+		Trapezium:                "_RenderPolygon",
+		Rectangle:                "_RenderPolygon",
+		Square:                   "_RenderPolygon",
+		Circle:                   "_RenderCircle",
+		Ellipse:                  "_RenderEllipse",
+		DrawablePath:             "_RenderPath",
+		Polyline:                 "_RenderPath",
+		Text:                     "_RenderText",
+		Group2D:                  "_RenderGroup"
+	}  #: Name of the method rendering an element, by the element's class.
+
+	_element:   Union[Canvas2D, Element2D]  #: The canvas or element drawn.
+	_direction: YAxisDirection              #: Direction of the y-axis of the drawn element's canvas.
+	_margin:    float                       #: Space around the drawn area.
+
+	def __init__(self, element: Union[Canvas2D, Element2D], *, margin: float = 0.0) -> None:
+		"""
+		Initializes a renderer for a canvas, a group or a drawable element.
+
+		:param element:     The canvas, group or drawable element to draw.
+		:param margin:      Optional, space added on each side of the drawn area. Default: ``0.0``.
+		:raises ValueError: If parameter 'element' is None.
+		:raises TypeError:  If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
+		                    :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises ValueError: If parameter 'margin' is None.
+		:raises TypeError:  If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'margin' is negative.
+		"""
+		if element is None:
+			raise ValueError("Parameter 'element' is None.")
+		elif not isinstance(element, (Canvas2D, Element2D)):
+			ex = TypeError("Parameter 'element' is not of type 'Canvas2D' or 'Element2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(element)}'.")
+			raise ex
+
+		if margin is None:
+			raise ValueError("Parameter 'margin' is None.")
+		elif not isinstance(margin, (int, float)):
+			ex = TypeError("Parameter 'margin' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(margin)}'.")
+			raise ex
+		elif margin < 0:
+			ex = ValueError("Parameter 'margin' is negative.")
+			ex.add_note(f"Got value '{margin}'.")
+			raise ex
+
+		canvas = element
+		while canvas is not None and not isinstance(canvas, Canvas2D):
+			canvas = canvas.Frame
+
+		self._element =   element
+		self._direction = YAxisDirection.Up if canvas is None else canvas._direction
+		self._margin =    margin
+
+	@readonly
+	def Element(self) -> Union[Canvas2D, Element2D]:
+		"""
+		Read-only property to access the canvas or element drawn (:attr:`_element`).
+
+		:returns: The canvas, group or drawable element.
+		"""
+		return self._element
+
+	@readonly
+	def Direction(self) -> YAxisDirection:
+		"""
+		Read-only property to access the direction of the y-axis of the drawn element's canvas (:attr:`_direction`).
+
+		:returns: The y-axis direction, ``YAxisDirection.Up`` for an element without a canvas.
+		"""
+		return self._direction
+
+	@readonly
+	def Margin(self) -> float:
+		"""
+		Read-only property to access the space added on each side of the drawn area (:attr:`_margin`).
+
+		:returns: The margin, in the unit of the coordinates.
+		"""
+		return self._margin
+
+	@readonly
+	def Extent(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the drawn area relative to the origin.
+
+		The area is the canvas' :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size` from the origin, if a canvas with a
+		size is drawn, else the absolute bounding box of the canvas' children or the element. :attr:`Margin` is added on
+		each side.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
+		"""
+		element = self._element
+		if isinstance(element, Canvas2D):
+			size = element._size
+			box =  element.BoundingBox if size is None else BoundingBox2D(0, 0, size._width, size._height)
+		else:
+			box = element.AbsoluteBoundingBox
+
+		margin = self._margin
+		return BoundingBox2D(box._minX - margin, box._minY - margin, box._maxX + margin, box._maxY + margin)
+
+	@abstractmethod
+	def Render(self) -> _Content:
+		"""
+		Render the drawing.
+
+		:returns: The rendered drawing.
+		"""
+
+	def Write(self, path: Path) -> None:
+		"""
+		Render the drawing and write it to a file.
+
+		The file format is chosen by the file's suffix, one of :attr:`FORMATS`. Missing parent directories are created. The
+		drawing is rendered before the file is opened, so a failing rendering leaves an existing file intact.
+
+		:param path:              Path of the file to write.
+		:raises ValueError:       If parameter 'path' is None.
+		:raises TypeError:        If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises ValueError:       If parameter 'path' has a suffix, which isn't one of :attr:`FORMATS`.
+		:raises Cartesian2DError: If the parent directories couldn't be created.
+		:raises Cartesian2DError: If the file couldn't be written.
+		"""
+		if path is None:
+			raise ValueError("Parameter 'path' is None.")
+		elif not isinstance(path, Path):
+			ex = TypeError("Parameter 'path' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(path)}'.")
+			raise ex
+		elif (fileFormat := path.suffix.lower().lstrip(".")) not in self.FORMATS:
+			ex = ValueError("Parameter 'path' has an unsupported file suffix.")
+			ex.add_note(f"Got path '{path}'.")
+			ex.add_note(f"Supported file suffixes: {', '.join(f'.{suffix}' for suffix in self.FORMATS)}")
+			raise ex
+
+		content = self._Encode(fileFormat)
+
+		try:
+			path.parent.mkdir(parents=True, exist_ok=True)
+		except OSError as ex:
+			raise Cartesian2DError(f"Directory '{path.parent}' couldn't be created.") from ex
+
+		try:
+			with path.open("wb") as file:
+				file.write(content)
+		except OSError as ex:
+			raise Cartesian2DError(f"File '{path}' couldn't be written.") from ex
+
+	@abstractmethod
+	def _Encode(self, fileFormat: str) -> bytes:
+		"""
+		Render the drawing as the content of a file.
+
+		:param fileFormat: The file format, one of :attr:`FORMATS`.
+		:returns:          The file's content.
+		"""
+
+	def _RenderElement(self, element: Element2D) -> Iterator[_Item]:
+		"""
+		Render an element with the method :attr:`_ELEMENT_METHODS` names for the element's class or its nearest
+		base-class.
+
+		:param element:    The element to render.
+		:returns:          The parts the element is rendered to.
+		:raises TypeError: If parameter 'element' is not of a class of :attr:`_ELEMENT_METHODS` or derived from one. |br|
+		                   Draw it with a drawable class of :mod:`pyTooling.Cartesian2D.Drawing`.
+		"""
+		methods = self._ELEMENT_METHODS
+		for cls in element.__class__.__mro__:
+			if cls in methods:
+				return getattr(self, methods[cls])(element)
+
+		ex = TypeError(f"Element is not supported by '{self.__class__.__name__}'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(element)}'.")
+		ex.add_note("Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'.")
+		raise ex
+
+	@staticmethod
+	def _AbsoluteOffset(element: Element2D) -> Offset2D[float]:
+		"""
+		Compute the offset of an element's frame relative to the origin.
+
+		:param element: The element.
+		:returns:       A new 2D-offset, ``(0, 0)`` for an element without a frame.
+		"""
+		frame = element.Frame
+		return Offset2D(0, 0) if frame is None else frame.AbsoluteOffset
+
+	def _Baselines(self, text: Text) -> tuple[float, ...]:
+		"""
+		Compute the y-coordinates of the baselines of a text's lines, in the text's frame.
+
+		The lines are placed like in :attr:`Text.BoundingBox <pyTooling.Cartesian2D.Drawing.Text.BoundingBox>`: a line is
+		one font size high, 0.8 of it above the baseline, and consecutive baselines are :attr:`Text.LineHeight
+		<pyTooling.Cartesian2D.Drawing.Text.LineHeight>` times the font size apart, downwards on the canvas.
+
+		:param text: The text.
+		:returns:    The baselines' y-coordinates, from the first to the last line.
+		"""
+		size =   text._font._size
+		step =   text._lineHeight * size
+		ascent = text._ASCENT * size
+		count =  text.LineCount
+		anchor = text._anchor
+		if anchor is VerticalAnchor.Top:
+			first = ascent
+		elif anchor is VerticalAnchor.Middle:
+			first = ascent - (size + (count - 1) * step) / 2
+		elif anchor is VerticalAnchor.Baseline:
+			first = 0.0
+		else:
+			first = ascent - size - (count - 1) * step
+
+		down = -1 if self._direction is YAxisDirection.Up else 1
+		y =    text._position._y
+		return tuple(y + down * (first + line * step) for line in range(count))
+
+	def _DashPattern(self, stroke: Stroke) -> tuple[float, float]:
+		"""
+		Compute the length of a dash or dot and of a gap of a dashed or dotted stroke.
+
+		:param stroke: The dashed or dotted stroke.
+		:returns:      Length of a dash or dot, and of a gap, in the unit of the coordinates.
+		"""
+		pattern = self.DASH_PATTERN if stroke._lineStyle is LineStyle.Dashed else self.DOT_PATTERN
+		width =   stroke._width
+		return (pattern[0] * width, pattern[1] * width)
+
+	@staticmethod
+	def _FormatNumber(value: float) -> str:
+		"""
+		Format a coordinate or length with at most three decimals, without trailing zeros.
+
+		:param value: The number.
+		:returns:     The number as text, ``0`` for a value rounding to zero.
+		"""
+		text = f"{value:.3f}".rstrip("0").rstrip(".")
+		return "0" if text == "-0" else text
+
+	@abstractmethod
+	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[_Item]:
+		"""
+		Render a drawable line segment.
+
+		:param segment: The line segment.
+		:returns:       The parts the line segment is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[_Item]:
+		"""
+		Render a drawable arc segment.
+
+		:param segment: The arc segment.
+		:returns:       The parts the arc segment is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderQuadraticBezierSegment(self, segment: QuadraticBezierSegment2D) -> Iterator[_Item]:
+		"""
+		Render a drawable quadratic Bezier segment.
+
+		:param segment: The quadratic Bezier segment.
+		:returns:       The parts the Bezier segment is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderCubicBezierSegment(self, segment: CubicBezierSegment2D) -> Iterator[_Item]:
+		"""
+		Render a drawable cubic Bezier segment.
+
+		:param segment: The cubic Bezier segment.
+		:returns:       The parts the Bezier segment is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[_Item]:
+		"""
+		Render a drawable polygon, trapezium, rectangle or square.
+
+		:param polygon: The polygon.
+		:returns:       The parts the polygon is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderCircle(self, circle: Circle) -> Iterator[_Item]:
+		"""
+		Render a drawable circle.
+
+		:param circle: The circle.
+		:returns:      The parts the circle is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[_Item]:
+		"""
+		Render a drawable ellipse.
+
+		:param ellipse: The ellipse.
+		:returns:       The parts the ellipse is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[_Item]:
+		"""
+		Render a drawable path or polyline.
+
+		:param path: The path.
+		:returns:    The parts the path is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderText(self, text: Text) -> Iterator[_Item]:
+		"""
+		Render a text.
+
+		:param text: The text.
+		:returns:    The parts the text is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderGroup(self, group: Group2D) -> Iterator[_Item]:
+		"""
+		Render a group and its children.
+
+		:param group: The group.
+		:returns:     The parts the group is rendered to.
+		"""

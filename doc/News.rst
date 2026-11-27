@@ -64,6 +64,10 @@ Version 10.x (2026)
      <pyTooling.TerminalUI.TerminalApplication.WriteTable>` writes a table with it.
    * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
      of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
+   * :mod:`pyTooling.Cartesian2D.Render`: renderers draw a canvas, a group or a single drawable element, with the
+     canvas' top on top, at one point per unit, in the area of the canvas' size or the drawing's bounding box plus a
+     margin. :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image without a third-party
+     package, a group as ``<g>`` and texts as text.
 
    .. rubric:: Changes
 
