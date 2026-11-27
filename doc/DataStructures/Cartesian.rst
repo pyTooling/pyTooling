@@ -1520,6 +1520,12 @@ component, integers from 0 to 255, and an opacity :attr:`~pyTooling.Cartesian2D.
 ``#rrggbbaa``, and :meth:`~pyTooling.Cartesian2D.Drawing.RGBAColor.ToHex` and :func:`str` return it. The opacity is
 stored as given, but written with two hexadecimal digits, so ``ToHex()`` rounds it to a multiple of 1/255.
 
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color of the medium a drawing is rendered to,
+like ``currentColor`` in CSS and SVG: an SVG image drawn in it takes the text color of the page it is embedded in, a
+TikZ picture the current color of the document. There is only one current color: every instantiation returns the same
+object. A medium without a foreground color, like a PNG image, gets its
+:meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA`, opaque black.
+
 
 .. _STRUCT/Cartesian2D/Stroke:
 
