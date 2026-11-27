@@ -354,8 +354,8 @@ What an element becomes is decided by ``_ConvertVertex()``, ``_ConvertEdge()``, 
 Layout
 ******
 
-:mod:`pyTooling.Graph.Layout` computes, where the vertices of a directed graph go, without an external tool: a box per
-vertex, sized for its label, in a rank. The result is a data model of its own, a
+:mod:`pyTooling.Graph.Layout` computes, where the vertices and edges of a directed graph go, without an external tool:
+a box per vertex, sized for its label, and a polyline per edge. The result is a data model of its own, a
 :class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns into a picture.
 
 .. code-block:: python
@@ -386,24 +386,29 @@ dependencies, a compile order, a design hierarchy, a control flow. A rank is wha
 level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids the layers of a drawing.
 
 1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left (greedy heuristic of Eades, Lin and Smyth);
-   a directed acyclic graph keeps all its edges.
+   a directed acyclic graph keeps all its edges. A reversed edge is still drawn from its source to its destination,
+   against the direction of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
 2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
    simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
    with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
    instead: a vertex goes into the rank after its deepest predecessor, then moves between its predecessors and
    successors, while that shortens its edges in total.
-3. **Coordinate assignment:** each rank is packed and centered, its vertices in the graph's order.
+3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own.
+4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours, sweeping down and up, and
+   neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins.
+5. **Coordinate assignment:** each rank is packed and centered.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
 (``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
 :class:`~pyTooling.Graph.Layout.Layered.Ranking`, the font and padding sizing the boxes, the spacings between boxes,
-ranks and components.
+ranks, long edges and components, and the number of crossing reduction sweeps.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
 * A box is as wide as the label's longest line times the font's
   :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
+* A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
 * The same graph gives the same layout: every decision follows the order of the graph's vertices and edges.
 
 
@@ -413,13 +418,18 @@ Layout Data Model
 =================
 
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
-label, bounding box, rank and order in the rank. The coordinates are screen coordinates: x grows to the right, y
-downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+label, bounding box, rank and order in the rank - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per edge - the
+points of a polyline from the border of the source's box to the border of the destination's box. The coordinates are
+screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing
+in it is a color or a line width.
 
 .. code-block:: python
 
    for placement in layout.Placements:
      print(placement.Label, placement.Rank, placement.BoundingBox)
+
+   for route in layout.Routes:
+     print(route.Edge.Source.ID, "->", route.Edge.Destination.ID, [(point.X, point.Y) for point in route.Points])
 
 A :class:`~pyTooling.Graph.Layout.Port` requests a connection point for an end of an edge: a
 :class:`~pyTooling.Graph.Layout.PortSide` of the vertex' box, where the edge leaves or enters it perpendicular to the
@@ -441,10 +451,17 @@ Laying Out a Part
 
 Parameter ``vertices`` of :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` lays out only the given
 vertices of a graph, with the edges between them; an edge to a vertex left out is listed in
-:attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`. The vertices may come from a filter or a
-:class:`~pyTooling.Graph.View`:
+:attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`. The vertices may come from a filter, a
+:class:`~pyTooling.Graph.View`, or :func:`~pyTooling.Graph.Layout.collectNeighbourhood`, which collects a vertex and
+the vertices up to a number of edges away:
 
 .. code-block:: python
+
+   from pyTooling.Graph.Layout import collectNeighbourhood
+
+   # the entity and everything it uses directly
+   vertices = collectNeighbourhood(entity, 1, inbound=False)
+   layout = LayeredLayout().Compute(graph, vertices)
 
    # only packages
    layout = LayeredLayout().Compute(graph, graph.IterateVertices(lambda vertex: vertex["kind"] == "package"))

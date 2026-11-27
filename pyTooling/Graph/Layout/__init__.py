@@ -29,11 +29,11 @@
 # ==================================================================================================================== #
 #
 """
-The result of a graph layout: where each vertex' box is placed.
+The result of a graph layout: where each vertex' box is placed and along which points each edge runs.
 
 A layout algorithm like :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` computes a :class:`GraphLayout` from a
-:class:`~pyTooling.Graph.Graph` or a part of it. The layout holds a :class:`VertexPlacement` per vertex, and knows
-nothing about colors or line widths: a drawer turns it into a drawing.
+:class:`~pyTooling.Graph.Graph` or a part of it. The layout holds a :class:`VertexPlacement` per vertex and an
+:class:`EdgeRoute` per edge, and knows nothing about colors or line widths: a drawer turns it into a drawing.
 
 The coordinates are screen coordinates: x grows to the right, y grows downwards, and the layout's bounding box starts at
 ``(0, 0)``.
@@ -66,6 +66,12 @@ Alias of :class:`~pyTooling.Graph.Vertex` for annotations in a class with a prop
 body binds.
 """
 
+_Edge = Edge
+"""
+Alias of :class:`~pyTooling.Graph.Edge` for annotations in a class with a property named ``Edge``, which the class body
+binds.
+"""
+
 _Font = Font
 """
 Alias of :class:`~pyTooling.Cartesian2D.Drawing.Font` for annotations in a class with a property named ``Font``, which
@@ -81,6 +87,85 @@ class LayoutError(GraphError):
 @export
 class DuplicatePlacementError(LayoutError, DuplicateElementError):
 	"""The exception raised, if a vertex is placed twice in a layout."""
+
+
+@export
+class DuplicateRouteError(LayoutError, DuplicateElementError):
+	"""The exception raised, if an edge is routed twice in a layout."""
+
+
+@export
+def collectNeighbourhood(vertex: Vertex, depth: int, *, outbound: bool = True, inbound: bool = True) -> set[Vertex]:
+	"""
+	Collect a vertex and the vertices reached from it by following up to a number of edges.
+
+	The result is a selection for :meth:`LayeredLayout.Compute() <pyTooling.Graph.Layout.Layered.LayeredLayout.Compute>`,
+	which lays out only these vertices, e.g. a design unit with its direct dependencies (``depth=1, inbound=False``).
+
+	:param vertex:      The vertex in the center of the neighbourhood.
+	:param depth:       Number of edges to follow; ``0`` collects the vertex only.
+	:param outbound:    Optional, if ``True``, outbound edges are followed to their destinations. Default: ``True``.
+	:param inbound:     Optional, if ``True``, inbound edges are followed back to their sources. Default: ``True``.
+	:returns:           The vertex and its neighbours.
+	:raises ValueError: If parameter 'vertex' is None.
+	:raises TypeError:  If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
+	:raises ValueError: If parameter 'depth' is None.
+	:raises TypeError:  If parameter 'depth' is not of type :class:`int`.
+	:raises ValueError: If parameter 'depth' is negative.
+	:raises ValueError: If parameter 'outbound' is None.
+	:raises TypeError:  If parameter 'outbound' is not of type :class:`bool`.
+	:raises ValueError: If parameter 'inbound' is None.
+	:raises TypeError:  If parameter 'inbound' is not of type :class:`bool`.
+	"""
+	if vertex is None:
+		raise ValueError("Parameter 'vertex' is None.")
+	elif not isinstance(vertex, Vertex):
+		ex = TypeError("Parameter 'vertex' is not of type 'Vertex'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(vertex)}'.")
+		raise ex
+
+	if depth is None:
+		raise ValueError("Parameter 'depth' is None.")
+	elif not isinstance(depth, int):
+		ex = TypeError("Parameter 'depth' is not of type 'int'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(depth)}'.")
+		raise ex
+	elif depth < 0:
+		ex = ValueError("Parameter 'depth' is negative.")
+		ex.add_note(f"Got value '{depth}'.")
+		raise ex
+
+	for name, flag in (
+		("outbound", outbound),
+		("inbound",  inbound)
+	):
+		if flag is None:
+			raise ValueError(f"Parameter '{name}' is None.")
+		elif not isinstance(flag, bool):
+			ex = TypeError(f"Parameter '{name}' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(flag)}'.")
+			raise ex
+
+	collected = {vertex}
+	frontier = [vertex]
+	for _ in range(depth):
+		reached = []
+		for current in frontier:
+			if outbound:
+				for edge in current._outboundEdges:
+					if edge._destination not in collected:
+						collected.add(edge._destination)
+						reached.append(edge._destination)
+
+			if inbound:
+				for edge in current._inboundEdges:
+					if edge._source not in collected:
+						collected.add(edge._source)
+						reached.append(edge._source)
+
+		frontier = reached
+
+	return collected
 
 
 @export
@@ -410,6 +495,8 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the index of the vertex in its rank (:attr:`_order`).
 
+		The index counts the points, where long edges pass the rank, too.
+
 		:returns: The index in the rank.
 		"""
 		return self._order
@@ -424,19 +511,201 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 
 
 @export
+class EdgeRoute(metaclass=ExtendedType, slots=True):
+	"""
+	The route of an edge in a layout: the points of a polyline from the source's box to the destination's box.
+
+	The first point is on the border of the source's box, the last point on the border of the destination's box, so a
+	drawer puts the arrowhead at the last point. An edge reversed to break a cycle (:attr:`IsReversed`) is still routed
+	from its source to its destination.
+	"""
+
+	_parent:   Nullable[GraphLayout]       #: The layout holding the route.
+	_edge:     _Edge                       #: The routed edge.
+	_points:   tuple[Point2D[float], ...]  #: The points of the route, from source to destination.
+	_reversed: bool                        #: If ``True``, the edge was reversed to break a cycle.
+
+	def __init__(
+		self,
+		edge:       _Edge,
+		points:     Iterable[Point2D[float]],
+		isReversed: bool = False,
+		*,
+		parent:     Nullable[GraphLayout] = None
+	) -> None:
+		"""
+		Initializes the route of an edge and registers it at its layout.
+
+		:param edge:                 The routed edge.
+		:param points:               The points of the route, from source to destination.
+		:param isReversed:           Optional, if ``True``, the edge points against the ranks' direction, because it
+		                             was reversed to break a cycle. Default: ``False``.
+		:param parent:               Optional, the layout holding the route. Default: ``None``, no layout.
+		:raises ValueError:          If parameter 'edge' is None.
+		:raises TypeError:           If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge`.
+		:raises ValueError:          If parameter 'points' is None.
+		:raises TypeError:           If parameter 'points' is not iterable.
+		:raises ValueError:          If an element of parameter 'points' is None.
+		:raises TypeError:           If an element of parameter 'points' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'points' has fewer than 2 points.
+		:raises ValueError:          If parameter 'isReversed' is None.
+		:raises TypeError:           If parameter 'isReversed' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises DuplicateRouteError: If the layout given by parameter 'parent' routes the edge already.
+		:raises LayoutError:         If the layout given by parameter 'parent' doesn't place both vertices of the edge.
+		"""
+		if edge is None:
+			raise ValueError("Parameter 'edge' is None.")
+		elif not isinstance(edge, Edge):
+			ex = TypeError("Parameter 'edge' is not of type 'Edge'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edge)}'.")
+			raise ex
+
+		if points is None:
+			raise ValueError("Parameter 'points' is None.")
+		elif not isinstance(points, Iterable):
+			ex = TypeError("Parameter 'points' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
+
+		pointList = []
+		for point in points:
+			if point is None:
+				raise ValueError("Element of parameter 'points' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError("Element of parameter 'points' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+			pointList.append(point)
+
+		if len(pointList) < 2:
+			ex = ValueError("Parameter 'points' has fewer than 2 points.")
+			ex.add_note(f"Got {len(pointList)} points.")
+			raise ex
+
+		if isReversed is None:
+			raise ValueError("Parameter 'isReversed' is None.")
+		elif not isinstance(isReversed, bool):
+			ex = TypeError("Parameter 'isReversed' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(isReversed)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, GraphLayout):
+			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =   parent
+		self._edge =     edge
+		self._points =   tuple(pointList)
+		self._reversed = isReversed
+
+		if parent is not None:
+			parent._AddRoute(self)
+
+	@readonly
+	def Parent(self) -> Nullable[GraphLayout]:
+		"""
+		Read-only property to access the layout holding the route (:attr:`_parent`).
+
+		:returns: The layout, or ``None``, if the route belongs to no layout.
+		"""
+		return self._parent
+
+	@readonly
+	def Edge(self) -> _Edge:
+		"""
+		Read-only property to access the routed edge (:attr:`_edge`).
+
+		:returns: The edge.
+		"""
+		return self._edge
+
+	@readonly
+	def Points(self) -> tuple[Point2D[float], ...]:
+		"""
+		Read-only property to access the points of the route (:attr:`_points`).
+
+		:returns: The points, from the source's box to the destination's box.
+		"""
+		return self._points
+
+	@readonly
+	def Start(self) -> Point2D[float]:
+		"""
+		Read-only property to return the first point of the route, on the border of the source's box.
+
+		:returns: The start point.
+		"""
+		return self._points[0]
+
+	@readonly
+	def End(self) -> Point2D[float]:
+		"""
+		Read-only property to return the last point of the route, on the border of the destination's box.
+
+		:returns: The end point.
+		"""
+		return self._points[-1]
+
+	@readonly
+	def IsReversed(self) -> bool:
+		"""
+		Read-only property to access, if the edge was reversed to break a cycle (:attr:`_reversed`).
+
+		A reversed edge points against the direction of the ranks, but is still routed from its source to its destination.
+
+		:returns: ``True``, if the edge was reversed.
+		"""
+		return self._reversed
+
+	@readonly
+	def IsSelfLoop(self) -> bool:
+		"""
+		Read-only property to return, if the edge starts and ends at the same vertex.
+
+		:returns: ``True``, if the edge is a self-loop.
+		"""
+		return self._edge._source is self._edge._destination
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the route's points.
+
+		:returns: A new bounding box.
+		"""
+		return BoundingBox2D.FromPoints(self._points)
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the route.
+
+		:returns: The source's and destination's IDs and the number of points.
+		"""
+		return (
+			f"<EdgeRoute {self._edge._source._id!r} -> {self._edge._destination._id!r} points={len(self._points)}"
+			f"{' reversed' if self._reversed else ''}>"
+		)
+
+
+@export
 class GraphLayout(metaclass=ExtendedType, slots=True):
 	"""
-	The layout of a graph or of a part of it: a placement per vertex.
+	The layout of a graph or of a part of it: a placement per vertex and a route per edge.
 
-	A layout lists its placements in the order they were added; a layout algorithm adds them in the order of the graph's
-	vertices, so the same graph gives the same layout. Edges, which a part of a graph cuts, are listed in
-	:attr:`OmittedEdges`.
+	A layout lists its placements and routes in the order they were added; a layout algorithm adds them in the order of
+	the graph's vertices and edges, so the same graph gives the same layout. Edges, which a part of a graph cuts, aren't
+	routed, but listed in :attr:`OmittedEdges`.
 	"""
 
 	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
 	_direction:    LayoutDirection                   #: The direction of the ranks.
 	_font:         _Font                             #: The font, the boxes were sized for.
 	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
+	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
 	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
 
 	def __init__(
@@ -503,6 +772,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		self._direction =    direction
 		self._font =         font
 		self._placements =   {}
+		self._routes =       {}
 		self._omittedEdges = tuple(edgeList)
 
 	@readonly
@@ -553,6 +823,24 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		return len(self._placements)
 
 	@readonly
+	def Routes(self) -> tuple[EdgeRoute, ...]:
+		"""
+		Read-only property to return the routes of the edges (:attr:`_routes`).
+
+		:returns: The routes, in the order they were added.
+		"""
+		return tuple(self._routes.values())
+
+	@readonly
+	def RouteCount(self) -> int:
+		"""
+		Read-only property to return the number of routed edges.
+
+		:returns: The number of routes.
+		"""
+		return len(self._routes)
+
+	@readonly
 	def OmittedEdges(self) -> tuple[Edge, ...]:
 		"""
 		Read-only property to access the edges between a laid out vertex and a vertex left out (:attr:`_omittedEdges`).
@@ -571,16 +859,29 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		return 1 + max((placement._rank for placement in self._placements.values()), default=-1)
 
 	@readonly
+	def ReversedEdgeCount(self) -> int:
+		"""
+		Read-only property to return the number of edges, which were reversed to break cycles.
+
+		:returns: The number of reversed edges.
+		"""
+		return sum(1 for route in self._routes.values() if route._reversed)
+
+	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing every box.
+		Read-only property to return the smallest axis-aligned bounding box enclosing every box and every route.
 
 		:returns: A new bounding box; ``(0, 0, 0, 0)`` for an empty layout.
 		"""
 		if len(self._placements) == 0:
 			return BoundingBox2D(0, 0, 0, 0)
 
-		return BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
+		box = BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
+		for route in self._routes.values():
+			box |= BoundingBox2D.FromPoints(route._points)
+
+		return box
 
 	def ContainsVertex(self, vertex: Vertex) -> bool:
 		"""
@@ -606,6 +907,21 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got vertex {vertex!r}.")
 			raise ex from cause
 
+	def GetRoute(self, edge: Edge) -> EdgeRoute:
+		"""
+		Return the route of an edge.
+
+		:param edge:         The edge.
+		:returns:            The edge's route.
+		:raises LayoutError: If the layout doesn't route the edge.
+		"""
+		try:
+			return self._routes[edge]
+		except KeyError as cause:
+			ex = LayoutError("Edge isn't routed in this layout.")
+			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
+			raise ex from cause
+
 	def IteratePlacements(
 		self,
 		predicate: Nullable[Predicate[VertexPlacement]] = None
@@ -624,6 +940,21 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 				if predicate(placement):
 					yield placement
 
+	def IterateRoutes(self, predicate: Nullable[Predicate[EdgeRoute]] = None) -> Generator[EdgeRoute, None, None]:
+		"""
+		Iterate all or selected routes.
+
+		:param predicate: Optional, filter function accepting a route and returning a boolean. Default: ``None``, every
+		                  route.
+		:returns:         A generator to iterate the routes, in the order they were added.
+		"""
+		if predicate is None:
+			yield from self._routes.values()
+		else:
+			for route in self._routes.values():
+				if predicate(route):
+					yield route
+
 	def _AddPlacement(self, placement: VertexPlacement) -> None:
 		"""
 		Register a placement, which names this layout as its parent.
@@ -638,10 +969,33 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 
 		self._placements[placement._vertex] = placement
 
+	def _AddRoute(self, route: EdgeRoute) -> None:
+		"""
+		Register a route, which names this layout as its parent.
+
+		:param route:                The route.
+		:raises DuplicateRouteError: If the edge is routed already.
+		:raises LayoutError:         If the source or the destination of the edge isn't placed.
+		"""
+		edge = route._edge
+		if edge in self._routes:
+			ex = DuplicateRouteError("Edge is routed in this layout already.")
+			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
+			raise ex
+		elif edge._source not in self._placements or edge._destination not in self._placements:
+			ex = LayoutError("Edge connects a vertex, which isn't placed in this layout.")
+			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
+			raise ex
+
+		self._routes[edge] = route
+
 	def __repr__(self) -> str:
 		"""
 		Return a detailed string representation of the layout.
 
-		:returns: The direction and the numbers of placements and ranks.
+		:returns: The direction and the numbers of placements, routes and ranks.
 		"""
-		return f"<GraphLayout {self._direction.name} placements={len(self._placements)} ranks={self.RankCount}>"
+		return (
+			f"<GraphLayout {self._direction.name} placements={len(self._placements)} routes={len(self._routes)} "
+			f"ranks={self.RankCount}>"
+		)

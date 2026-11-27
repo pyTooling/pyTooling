@@ -33,14 +33,18 @@ A layered layout of a directed graph, in the style of Sugiyama, Tagawa and Toda 
 
 The vertices are put into ranks, so that an edge points from a rank to a later one; every edge is then drawn in the
 same direction, e.g. from top to bottom. This fits graphs, whose edges express an order: dependencies, a compile order,
-a design hierarchy, a control flow. The layout runs in three phases:
+a design hierarchy, a control flow. The layout runs in five phases:
 
 1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left (greedy
-   heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed).
+   heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed). A reversed edge is still drawn
+   from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
-   Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
-   :class:`Ranking`.
-3. **Coordinate assignment:** each rank is packed and centered, its vertices in the graph's order.
+   Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see :class:`Ranking`.
+3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends.
+4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of their neighbours, sweeping
+   down and up, and neighbours in a rank are swapped, while it reduces the crossings. The order with the fewest
+   crossings wins.
+5. **Coordinate assignment:** each rank is packed and centered.
 
 Vertices without a connection between them (components) are laid out on their own and placed side by side. Equal input
 gives equal output: every decision is made in the order of the graph's vertices and edges.
@@ -51,7 +55,7 @@ gives equal output: every decision is made in the order of the graph's vertices 
 
    layout = LayeredLayout(label=lambda vertex: vertex.ID).Compute(graph)
    for placement in layout.Placements:
-     print(placement.Label, placement.Rank, placement.BoundingBox)
+     print(placement.Label, placement.BoundingBox)
 
 .. seealso::
 
@@ -82,9 +86,9 @@ from pyTooling.Common               import getFullyQualifiedName
 from pyTooling.Decorators           import export, readonly
 from pyTooling.MetaClasses          import ExtendedType
 from pyTooling.Graph                import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
-from pyTooling.Cartesian2D          import BoundingBox2D
+from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, VertexPlacement, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, VertexPlacement, EdgeRoute, GraphLayout
 from pyTooling.Graph.Layout.Ranking import RankingMixin
 
 
@@ -119,7 +123,8 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 	unless a function computing it is given.
 	"""
 
-	_LINE_HEIGHT: ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
+	_LINE_HEIGHT:      ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
+	_TRANSPOSE_PASSES: ClassVar[int] =   4    #: Maximum number of passes swapping neighbours in a rank.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
 	_ranking:         _Ranking                            #: Algorithm assigning the vertices to ranks.
@@ -127,7 +132,9 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 	_padding:          float                              #: Distance between a label and its box.
 	_vertexSpacing:    float                              #: Smallest gap between two boxes in a rank.
 	_componentSpacing: float                              #: Gap between two components.
-	_rankSpacing:     float                               #: Gap between two ranks.
+	_rankSpacing:     float                              #: Gap between two ranks.
+	_edgeSpacing:      float                              #: Smallest gap between a long edge and its neighbours.
+	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
 	_label:            Nullable[Callable[[Vertex], str]]  #: Function computing a vertex' label.
 
 	def __init__(
@@ -140,6 +147,8 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		vertexSpacing:    float = 20,
 		componentSpacing: float = 30,
 		rankSpacing:     float = 30,
+		edgeSpacing:      float = 10,
+		sweeps:           int = 12,
 		label:            Nullable[Callable[[Vertex], str]] = None
 	) -> None:
 		"""
@@ -153,7 +162,12 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
-		:param rankSpacing:      Optional, gap between two ranks. Default: ``30``.
+		:param rankSpacing:     Optional, gap between two ranks. Default: ``30``.
+		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, and
+		                         between nested self-loops. Default: ``10``.
+		:param sweeps:           Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the
+		                         initial order, which sorts each rank once by the vertices' predecessors. Default:
+		                         ``12``.
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
 		:raises ValueError:      If parameter 'direction' is None.
@@ -174,6 +188,12 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		:raises ValueError:      If parameter 'rankSpacing' is None.
 		:raises TypeError:       If parameter 'rankSpacing' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'rankSpacing' isn't positive.
+		:raises ValueError:      If parameter 'edgeSpacing' is None.
+		:raises TypeError:       If parameter 'edgeSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'edgeSpacing' isn't positive.
+		:raises ValueError:      If parameter 'sweeps' is None.
+		:raises TypeError:       If parameter 'sweeps' is not of type :class:`int`.
+		:raises ValueError:      If parameter 'sweeps' is negative.
 		:raises TypeError:       If parameter 'label' is not callable.
 		"""
 		if direction is None:
@@ -213,15 +233,30 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got value '{distance}'.")
 				raise ex
 
-		if rankSpacing is None:
-			raise ValueError("Parameter 'rankSpacing' is None.")
-		elif not isinstance(rankSpacing, (float, int)):
-			ex = TypeError("Parameter 'rankSpacing' is not of type 'float' or 'int'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(rankSpacing)}'.")
+		for name, distance in (
+			("rankSpacing", rankSpacing),
+			("edgeSpacing",  edgeSpacing)
+		):
+			if distance is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(distance, (float, int)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(distance)}'.")
+				raise ex
+			elif distance <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{distance}'.")
+				raise ex
+
+		if sweeps is None:
+			raise ValueError("Parameter 'sweeps' is None.")
+		elif not isinstance(sweeps, int):
+			ex = TypeError("Parameter 'sweeps' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sweeps)}'.")
 			raise ex
-		elif rankSpacing <= 0:
-			ex = ValueError("Parameter 'rankSpacing' isn't positive.")
-			ex.add_note(f"Got value '{rankSpacing}'.")
+		elif sweeps < 0:
+			ex = ValueError("Parameter 'sweeps' is negative.")
+			ex.add_note(f"Got value '{sweeps}'.")
 			raise ex
 
 		if label is not None and not callable(label):
@@ -235,7 +270,9 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		self._padding =          padding
 		self._vertexSpacing =    vertexSpacing
 		self._componentSpacing = componentSpacing
-		self._rankSpacing =      rankSpacing
+		self._rankSpacing =     rankSpacing
+		self._edgeSpacing =      edgeSpacing
+		self._sweeps =           sweeps
 		self._label =            label
 
 	@readonly
@@ -301,6 +338,24 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		"""
 		return self._rankSpacing
 
+	@readonly
+	def EdgeSpacing(self) -> float:
+		"""
+		Read-only property to access the smallest gap between a long edge and its neighbours (:attr:`_edgeSpacing`).
+
+		:returns: The edge spacing.
+		"""
+		return self._edgeSpacing
+
+	@readonly
+	def Sweeps(self) -> int:
+		"""
+		Read-only property to access the number of sweeps of the crossing reduction (:attr:`_sweeps`).
+
+		:returns: The number of sweeps.
+		"""
+		return self._sweeps
+
 	def Compute(self, graph: BaseGraph, vertices: Nullable[Iterable[Vertex]] = None) -> GraphLayout:
 		"""
 		Compute the layout of a graph, or of some of its vertices.
@@ -309,6 +364,9 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		vertices are laid out, with the edges between them; an edge to a vertex left out is listed in
 		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`. The layout follows the order of
 		the graph's vertices, not the order of parameter ``vertices``.
+
+		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
+		side.
 
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
@@ -436,14 +494,15 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		# Lay out each component in abstract coordinates: 'along' a rank and 'across' the ranks.
 		alongs:   list[float] = [0.0] * len(vertexList)
 		acrosses: list[float] = [0.0] * len(vertexList)
-		rankOf:   list[int]   = [0] * len(vertexList)
-		orderOf:  list[int]   = [0] * len(vertexList)
+		rankOf: list[int] = [0] * len(vertexList)
+		orderOf: list[int] = [0] * len(vertexList)
+		routes: dict[Edge, tuple[list[tuple[float, float]], bool]] = {}
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
 				nodes, componentEdges[representative], index, alongSizes, acrossSizes, offset,
-				alongs, acrosses, rankOf, orderOf
+				alongs, acrosses, rankOf, orderOf, routes
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -479,6 +538,10 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 				parent=layout
 			)
 
+		for edge in edges:
+			points, isReversed = routes[edge]
+			EdgeRoute(edge, [Point2D(*transform(along, across)) for along, across in points], isReversed, parent=layout)
+
 		return layout
 
 	def _LayoutComponent(
@@ -492,7 +555,8 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		alongs:      list[float],
 		acrosses:    list[float],
 		rankOf:     list[int],
-		orderOf:     list[int]
+		orderOf:     list[int],
+		routes:      dict[Edge, tuple[list[tuple[float, float]], bool]]
 	) -> tuple[float, float, float]:
 		"""
 		Lay out one component in abstract coordinates and record the result in the given lists.
@@ -507,47 +571,83 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		:param acrosses:    Receives the coordinate of each box' center across the ranks.
 		:param rankOf:      Receives the rank of each vertex.
 		:param orderOf:     Receives the index of each vertex in its rank.
+		:param routes:      Receives the route points and the reversal of each edge.
 		:returns:           The smallest and largest coordinate along the ranks, and the largest one across them.
 		"""
 		count = len(nodes)
 		local = {node: number for number, node in enumerate(nodes)}
 
-		# Edges as pairs of local indices; a self-loop doesn't influence the ranks.
+		# Edges as pairs of local indices; self-loops are drawn beside their vertex.
 		pairs: list[tuple[int, int]] = []
+		pairEdges: list[Edge] = []
+		selfLoops: list[list[Edge]] = [[] for _ in range(count)]
 		for edge in edges:
 			source =      local[index[edge._source]]
 			destination = local[index[edge._destination]]
-			if source != destination:
+			if source == destination:
+				selfLoops[source].append(edge)
+			else:
 				pairs.append((source, destination))
+				pairEdges.append(edge)
 
 		sequence = self._BreakCycles(count, pairs)
 		position = [0] * count
 		for number, node in enumerate(sequence):
 			position[node] = number
 
-		oriented = []
+		oriented =      []
+		reversedPairs = []
 		for source, destination in pairs:
 			if position[source] < position[destination]:
 				oriented.append((source, destination))
+				reversedPairs.append(False)
 			else:
 				oriented.append((destination, source))
+				reversedPairs.append(True)
 
 		if self._ranking is Ranking.NetworkSimplex:
 			rank = self._AssignRanksNetworkSimplex(count, sequence, oriented)
 		else:
 			rank = self._AssignRanksLongestPath(count, sequence, oriented)
 
+		# Long edges: a chain of dummy nodes, one per rank between the ends.
+		upper: list[list[int]] = [[] for _ in range(count)]
+		lower: list[list[int]] = [[] for _ in range(count)]
+		chains: list[list[int]] = []
+		for top, bottom in oriented:
+			chain = [top]
+			for dummyLayer in range(rank[top] + 1, rank[bottom]):
+				dummy = len(rank)
+				rank.append(dummyLayer)
+				upper.append([])
+				lower.append([])
+				chain.append(dummy)
+
+			chain.append(bottom)
+			for first, second in zip(chain, chain[1:]):
+				lower[first].append(second)
+				upper[second].append(first)
+
+			chains.append(chain)
+
 		rankCount = 1 + max(rank)
 		ranks: list[list[int]] = [[] for _ in range(rankCount)]
 		for node, nodeRank in enumerate(rank):
 			ranks[nodeRank].append(node)
 
-		sizes = [alongSizes[node] for node in nodes]
-		along = self._AssignCoordinates(ranks, sizes)
+		ranks = self._OrderLayers(ranks, upper, lower, self._sweeps)
 
-		alongMin = min(along[node] - sizes[node] / 2 for node in range(count))
-		alongMax = max(along[node] + sizes[node] / 2 for node in range(count))
+		# Sizes of the nodes along a rank; a vertex with self-loops reserves room for them on its far side.
+		leftExtent = [alongSizes[node] / 2 for node in nodes] + [0.0] * (len(rank) - count)
+		rightExtent = [
+			alongSizes[node] / 2 + len(selfLoops[number]) * self._edgeSpacing for number, node in enumerate(nodes)
+		] + [0.0] * (len(rank) - count)
+		along = self._AssignCoordinates(ranks, upper, lower, count, leftExtent, rightExtent)
+
+		alongMin = min(along[node] - leftExtent[node] for node in range(len(rank)))
+		alongMax = max(along[node] + rightExtent[node] for node in range(len(rank)))
 		shift =    offset - alongMin
+		along =    [coordinate + shift for coordinate in along]
 
 		# Ranks across: as thick as their thickest box.
 		thickness = [0.0] * rankCount
@@ -559,13 +659,65 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			bandStart[number] = bandStart[number - 1] + thickness[number - 1] + self._rankSpacing
 
 		for number, node in enumerate(nodes):
-			alongs[node] =   along[number] + shift
+			alongs[node] =   along[number]
 			acrosses[node] = bandStart[rank[number]] + thickness[rank[number]] / 2
 			rankOf[node] =   rank[number]
 
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
-				orderOf[nodes[node]] = order
+				if node < count:
+					orderOf[nodes[node]] = order
+
+		# Ports: the edges leaving a box downwards and entering it from above are spread over its side, sorted by the
+		# position of their other end; parallel edges keep the order of their chains at both ends.
+		startPorts = [0.0] * len(chains)
+		endPorts =   [0.0] * len(chains)
+		outgoing: list[list[int]] = [[] for _ in range(count)]
+		incoming: list[list[int]] = [[] for _ in range(count)]
+		for number, chain in enumerate(chains):
+			outgoing[chain[0]].append(number)
+			incoming[chain[-1]].append(number)
+
+		for node in range(count):
+			size =  alongSizes[nodes[node]]
+			start = along[node] - size / 2
+			outgoing[node].sort(key=lambda number: (along[chains[number][1]], number))
+			for slot, number in enumerate(outgoing[node], start=1):
+				startPorts[number] = start + size * slot / (len(outgoing[node]) + 1)
+
+			incoming[node].sort(key=lambda number: (along[chains[number][-2]], number))
+			for slot, number in enumerate(incoming[node], start=1):
+				endPorts[number] = start + size * slot / (len(incoming[node]) + 1)
+
+		for number, chain in enumerate(chains):
+			top =    nodes[chain[0]]
+			bottom = nodes[chain[-1]]
+			points = [(startPorts[number], acrosses[top] + acrossSizes[top] / 2)]
+			for dummy in chain[1:-1]:
+				dummyLayer = rank[dummy]
+				points.append((along[dummy], bandStart[dummyLayer]))
+				points.append((along[dummy], bandStart[dummyLayer] + thickness[dummyLayer]))
+
+			points.append((endPorts[number], acrosses[bottom] - acrossSizes[bottom] / 2))
+			if reversedPairs[number]:
+				points.reverse()
+
+			routes[pairEdges[number]] = (points, reversedPairs[number])
+
+		# Self-loops: nested loops on the far side of the box, from its upper half back into its lower half.
+		for number, loops in enumerate(selfLoops):
+			node =   nodes[number]
+			side =   along[number] + alongSizes[node] / 2
+			center = acrosses[node]
+			for loop, edge in enumerate(loops, start=1):
+				reach =  side + loop * self._edgeSpacing
+				height = acrossSizes[node] / 2 * loop / (len(loops) + 1)
+				routes[edge] = ([
+					(side,  center - height),
+					(reach, center - height),
+					(reach, center + height),
+					(side,  center + height)
+				], False)
 
 		return alongMin + shift, alongMax + shift, bandStart[-1] + thickness[-1]
 
@@ -640,26 +792,217 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		back.reverse()
 		return front + back
 
-	def _AssignCoordinates(self, ranks: list[list[int]], sizes: list[float]) -> list[float]:
+	@classmethod
+	def _OrderLayers(
+		cls,
+		ranks: list[list[int]],
+		upper:  list[list[int]],
+		lower:  list[list[int]],
+		sweeps: int
+	) -> list[list[int]]:
 		"""
-		Assign each vertex a coordinate along its rank.
+		Order the nodes of each rank, so that few edges cross.
 
-		Each rank is packed: its vertices keep the smallest distance to each other, and the rank is centered.
+		Each sweep sorts the ranks by the mean position of the nodes' neighbours in the previous rank - downwards in even
+		sweeps, upwards in odd sweeps - and then swaps neighbours in a rank, while that reduces crossings. The order with
+		the fewest crossings is returned.
 
-		:param ranks: The vertices of each rank, in order.
-		:param sizes: Size of each vertex along its rank.
-		:returns:     The coordinate of each vertex' center along its rank.
+		:param ranks: The nodes of each rank, in their initial order.
+		:param upper:  Neighbours of each node in the rank above, one per edge.
+		:param lower:  Neighbours of each node in the rank below, one per edge.
+		:param sweeps: Number of sweeps.
+		:returns:      The nodes of each rank, in the best order found.
 		"""
-		along = [0.0] * len(sizes)
+		position = [0] * len(upper)
+
+		def number(rank: list[int]) -> None:
+			"""
+			Nested function storing the position of each node of a rank.
+
+			:param rank: The nodes of the rank, in order.
+			"""
+			for order, node in enumerate(rank):
+				position[node] = order
+
+		def sort(rank: list[int], neighbours: list[list[int]]) -> None:
+			"""
+			Nested function sorting a rank by the mean position of its nodes' neighbours; a node without neighbours keeps
+			its position.
+
+			:param rank:      The nodes of the rank, sorted in place.
+			:param neighbours: Neighbours of each node in the reference rank.
+			"""
+			keys = {}
+			for node in rank:
+				nodeNeighbours = neighbours[node]
+				if len(nodeNeighbours) > 0:
+					keys[node] = sum(position[neighbour] for neighbour in nodeNeighbours) / len(nodeNeighbours)
+				else:
+					keys[node] = position[node]
+
+			rank.sort(key=keys.__getitem__)
+			number(rank)
+
+		for rank in ranks:
+			number(rank)
+
+		# Initial order: one downward sweep from the graph's order.
+		for rank in ranks[1:]:
+			sort(rank, upper)
+
+		best =          [list(rank) for rank in ranks]
+		bestCrossings = cls._CountCrossings(ranks, lower, position)
+		for sweep in range(sweeps):
+			if bestCrossings == 0:
+				break
+
+			if sweep % 2 == 0:
+				for rank in ranks[1:]:
+					sort(rank, upper)
+			else:
+				for rank in reversed(ranks[:-1]):
+					sort(rank, lower)
+
+			cls._Transpose(ranks, upper, lower, position)
+			crossings = cls._CountCrossings(ranks, lower, position)
+			if crossings < bestCrossings:
+				best =          [list(rank) for rank in ranks]
+				bestCrossings = crossings
+
+		return best
+
+	@staticmethod
+	def _CountCrossings(ranks: list[list[int]], lower: list[list[int]], position: list[int]) -> int:
+		"""
+		Count the crossings of the edges between all neighbouring ranks.
+
+		The edges between two ranks, sorted by their upper and then by their lower end, cross as often as their lower ends
+		are out of order; these inversions are counted with a binary indexed tree.
+
+		:param ranks:   The nodes of each rank, in order.
+		:param lower:    Neighbours of each node in the rank below, one per edge.
+		:param position: Position of each node in its rank.
+		:returns:        The number of crossings.
+		"""
+		crossings = 0
+		for upperLayer, lowerLayer in zip(ranks, ranks[1:]):
+			ends = sorted((position[node], position[neighbour]) for node in upperLayer for neighbour in lower[node])
+			size = len(lowerLayer)
+			tree = [0] * (size + 1)
+			for seen, (_, end) in enumerate(ends):
+				counted = 0
+				slot =    end + 1
+				while slot > 0:
+					counted += tree[slot]
+					slot -= slot & -slot
+
+				crossings += seen - counted
+				slot = end + 1
+				while slot <= size:
+					tree[slot] += 1
+					slot += slot & -slot
+
+		return crossings
+
+	@classmethod
+	def _Transpose(
+		cls,
+		ranks:   list[list[int]],
+		upper:    list[list[int]],
+		lower:    list[list[int]],
+		position: list[int]
+	) -> None:
+		"""
+		Swap neighbouring nodes of a rank, while that reduces the crossings of their edges.
+
+		:param ranks:   The nodes of each rank, changed in place.
+		:param upper:    Neighbours of each node in the rank above, one per edge.
+		:param lower:    Neighbours of each node in the rank below, one per edge.
+		:param position: Position of each node in its rank, changed in place.
+		"""
+		def crossings(left: int, right: int) -> tuple[int, int]:
+			"""
+			Nested function counting the crossings of the edges of two neighbouring nodes, in their order and swapped.
+
+			:param left:  The left node.
+			:param right: The right node.
+			:returns:     The number of crossings in the current order, and after a swap.
+			"""
+			current = 0
+			swapped = 0
+			for neighbours in (upper, lower):
+				rightEnds = [position[neighbour] for neighbour in neighbours[right]]
+				for neighbour in neighbours[left]:
+					leftEnd = position[neighbour]
+					for rightEnd in rightEnds:
+						if leftEnd > rightEnd:
+							current += 1
+						elif leftEnd < rightEnd:
+							swapped += 1
+
+			return current, swapped
+
+		for _ in range(cls._TRANSPOSE_PASSES):
+			improved = False
+			for rank in ranks:
+				for order in range(len(rank) - 1):
+					left =  rank[order]
+					right = rank[order + 1]
+					current, swapped = crossings(left, right)
+					if swapped < current:
+						rank[order] =     right
+						rank[order + 1] = left
+						position[right] =  order
+						position[left] =   order + 1
+						improved =         True
+
+			if not improved:
+				break
+
+	def _AssignCoordinates(
+		self,
+		ranks:      list[list[int]],
+		upper:       list[list[int]],
+		lower:       list[list[int]],
+		vertexCount: int,
+		leftExtent:  list[float],
+		rightExtent: list[float]
+	) -> list[float]:
+		"""
+		Assign each node a coordinate along its rank.
+
+		Each rank is packed: its nodes keep the smallest distance to each other, and the rank is centered.
+
+		:param ranks:      The nodes of each rank, in order.
+		:param upper:       Neighbours of each node in the rank above, one per edge.
+		:param lower:       Neighbours of each node in the rank below, one per edge.
+		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges.
+		:param leftExtent:  Size of each node from its center to its left.
+		:param rightExtent: Size of each node from its center to its right.
+		:returns:           The coordinate of each node's center along its rank.
+		"""
+		along = [0.0] * len(upper)
+
+		def separation(left: int, right: int) -> float:
+			"""
+			Nested function returning the smallest distance between the centers of two neighbouring nodes.
+
+			:param left:  The left node.
+			:param right: The right node.
+			:returns:     The distance.
+			"""
+			gap = self._vertexSpacing if left < vertexCount and right < vertexCount else self._edgeSpacing
+			return rightExtent[left] + gap + leftExtent[right]
+
 		for rank in ranks:
 			coordinate = 0.0
 			for order, node in enumerate(rank):
 				if order > 0:
-					coordinate += (sizes[rank[order - 1]] + sizes[node]) / 2 + self._vertexSpacing
+					coordinate += separation(rank[order - 1], node)
 
 				along[node] = coordinate
 
-			center = (along[rank[0]] - sizes[rank[0]] / 2 + along[rank[-1]] + sizes[rank[-1]] / 2) / 2
+			center = (along[rank[0]] - leftExtent[rank[0]] + along[rank[-1]] + rightExtent[rank[-1]]) / 2
 			for node in rank:
 				along[node] -= center
 

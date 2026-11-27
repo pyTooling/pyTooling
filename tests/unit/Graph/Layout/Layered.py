@@ -39,7 +39,7 @@ from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
 from pyTooling.Graph.Layout.Layered import Ranking, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -95,6 +95,38 @@ def randomGraph(count: int, extraEdges: int, backEdges: int, seed: int = 4711) -
 	return graph
 
 
+def segmentCrossings(layout: GraphLayout) -> int:
+	"""
+	Count the crossings of the routes' line segments, without the points shared by segments.
+
+	:param layout: The layout.
+	:returns:      The number of proper crossings.
+	"""
+	segments = []
+	for route in layout.Routes:
+		points = route.Points
+		for start, end in zip(points, points[1:]):
+			segments.append((route, start.X, start.Y, end.X, end.Y))
+
+	def orientation(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> float:
+		return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+
+	crossings = 0
+	for number, (route1, x1, y1, x2, y2) in enumerate(segments):
+		for route2, x3, y3, x4, y4 in segments[number + 1:]:
+			if route1 is route2:
+				continue
+
+			d1 = orientation(x3, y3, x4, y4, x1, y1)
+			d2 = orientation(x3, y3, x4, y4, x2, y2)
+			d3 = orientation(x1, y1, x2, y2, x3, y3)
+			d4 = orientation(x1, y1, x2, y2, x4, y4)
+			if d1 * d2 < -1e-9 and d3 * d4 < -1e-9:
+				crossings += 1
+
+	return crossings
+
+
 class Settings(Testcase):
 	def test_Defaults(self) -> None:
 		layout = LayeredLayout()
@@ -106,6 +138,8 @@ class Settings(Testcase):
 		self.assertEqual(20, layout.VertexSpacing)
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
+		self.assertEqual(10, layout.EdgeSpacing)
+		self.assertEqual(12, layout.Sweeps)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -123,6 +157,10 @@ class Settings(Testcase):
 			({"rankSpacing": None},     ValueError, "Parameter 'rankSpacing' is None."),
 			({"rankSpacing": "30"},     TypeError,  "Parameter 'rankSpacing' is not of type 'float' or 'int'."),
 			({"rankSpacing": 0},        ValueError, "Parameter 'rankSpacing' isn't positive."),
+			({"edgeSpacing": 0},         ValueError, "Parameter 'edgeSpacing' isn't positive."),
+			({"sweeps": None},           ValueError, "Parameter 'sweeps' is None."),
+			({"sweeps": 1.0},            TypeError,  "Parameter 'sweeps' is not of type 'int'."),
+			({"sweeps": -1},             ValueError, "Parameter 'sweeps' is negative."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 		):
 			with self.subTest(message=message):
@@ -138,6 +176,7 @@ class Selection(Testcase):
 
 		self.assertIs(graph, layout.Graph)
 		self.assertEqual(0, layout.PlacementCount)
+		self.assertEqual(0, layout.RouteCount)
 
 	def test_Vertices(self) -> None:
 		graph =    exampleGraph()
@@ -145,6 +184,7 @@ class Selection(Testcase):
 		layout =   LayeredLayout().Compute(graph, reversed(vertices))
 
 		self.assertEqual(vertices, [placement.Vertex for placement in layout.Placements])
+		self.assertEqual(2, layout.RouteCount)
 		self.assertEqual(
 			{("C", "G"), ("H", "D"), ("F", "B"), ("F", "D"), ("E", "F")},
 			{(edge.Source.ID, edge.Destination.ID) for edge in layout.OmittedEdges}
@@ -159,6 +199,7 @@ class Selection(Testcase):
 		layout = LayeredLayout().Compute(subgraph)
 
 		self.assertEqual(2, layout.PlacementCount)
+		self.assertEqual(1, layout.RouteCount)
 		self.assertEqual(1, LayeredLayout().Compute(subgraph, [first]).PlacementCount)
 
 	def test_GraphWithSubgraphs(self) -> None:
@@ -279,18 +320,28 @@ class Ranks(Testcase):
 
 		self.assertEqual(4, layout.RankCount)
 		self.assertEqual([0, 1, 2, 3], [layout.GetPlacement(vertex).Rank for vertex in vertices])
+		self.assertEqual(0, layout.ReversedEdgeCount)
 
-	def test_EdgesDifferInRank(self) -> None:
+	def test_EdgesPointDown(self) -> None:
 		for name, graph in (
 			("example", exampleGraph()),
 			("random",  randomGraph(60, 60, 8))
 		):
 			with self.subTest(graph=name):
 				layout = LayeredLayout().Compute(graph)
-				for edge in graph.IterateEdges():
-					sourceRank =      layout.GetPlacement(edge.Source).Rank
-					destinationRank = layout.GetPlacement(edge.Destination).Rank
-					self.assertNotEqual(sourceRank, destinationRank)
+				for route in layout.Routes:
+					sourceRank =      layout.GetPlacement(route.Edge.Source).Rank
+					destinationRank = layout.GetPlacement(route.Edge.Destination).Rank
+					if route.IsReversed:
+						self.assertLess(destinationRank, sourceRank)
+					else:
+						self.assertGreater(destinationRank, sourceRank)
+
+				for route in layout.Routes:
+					if route.IsReversed:
+						self.assertGreater(route.Start.Y, route.End.Y)
+					else:
+						self.assertLess(route.Start.Y, route.End.Y)
 
 	def test_SourcePulledDown(self) -> None:
 		graph = Graph()
@@ -309,6 +360,8 @@ class Ranks(Testcase):
 		for ranking in Ranking:
 			with self.subTest(ranking=ranking.name):
 				layout = LayeredLayout(ranking=ranking).Compute(graph)
+
+				self.assertEqual(0, layout.ReversedEdgeCount)
 				for edge in graph.IterateEdges():
 					self.assertLess(layout.GetPlacement(edge.Source).Rank, layout.GetPlacement(edge.Destination).Rank)
 
@@ -317,22 +370,18 @@ class Ranks(Testcase):
 		a, b, c = (Vertex(vertexID=name, graph=graph) for name in "ABC")
 		a.EdgeToVertex(b)
 		b.EdgeToVertex(c)
-		c.EdgeToVertex(a)
+		back = c.EdgeToVertex(a)
 
 		layout = LayeredLayout().Compute(graph)
 
+		self.assertEqual(1, layout.ReversedEdgeCount)
+		self.assertTrue(layout.GetRoute(back).IsReversed)
 		self.assertEqual(3, layout.RankCount)
-		self.assertEqual([0, 1, 2], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c)])
 
 	def test_ExampleCycles(self) -> None:
-		graph =  exampleGraph()
-		layout = LayeredLayout().Compute(graph)
-		upwards = [
-			edge for edge in graph.IterateEdges()
-			if layout.GetPlacement(edge.Source).Rank > layout.GetPlacement(edge.Destination).Rank
-		]
+		layout = LayeredLayout().Compute(exampleGraph())
 
-		self.assertEqual(2, len(upwards))
+		self.assertEqual(2, layout.ReversedEdgeCount)
 
 
 class Geometry(Testcase):
@@ -359,6 +408,19 @@ class Geometry(Testcase):
 
 		self.assertAlmostEqual(0, box.MinX)
 		self.assertAlmostEqual(0, box.MinY)
+
+	def test_Endpoints(self) -> None:
+		layout = LayeredLayout().Compute(exampleGraph())
+		for route in layout.Routes:
+			with self.subTest(route=repr(route)):
+				source =      layout.GetPlacement(route.Edge.Source).BoundingBox
+				destination = layout.GetPlacement(route.Edge.Destination).BoundingBox
+				for point, box in ((route.Start, source), (route.End, destination)):
+					self.assertTrue(box.MinX - 1e-6 <= point.X <= box.MaxX + 1e-6)
+					self.assertTrue(box.MinY - 1e-6 <= point.Y <= box.MaxY + 1e-6)
+					xDistance = min(abs(point.X - box.MinX), abs(point.X - box.MaxX))
+					yDistance = min(abs(point.Y - box.MinY), abs(point.Y - box.MaxY))
+					self.assertLess(min(xDistance, yDistance), 1e-6)
 
 class Directions(Testcase):
 	def test_Directions(self) -> None:
@@ -390,7 +452,105 @@ class Directions(Testcase):
 		self.assertAlmostEqual(vertical.Height, horizontal.Height)
 
 
+class Crossings(Testcase):
+	def test_Tree(self) -> None:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(15)]
+		for number in range(1, 15):
+			vertices[(number - 1) // 2].EdgeToVertex(vertices[number])
+
+		self.assertEqual(0, segmentCrossings(LayeredLayout().Compute(graph)))
+
+	def test_Untangle(self) -> None:
+		graph = Graph()
+		upper = [Vertex(vertexID=f"u{number}", graph=graph) for number in range(4)]
+		lower = [Vertex(vertexID=f"l{number}", graph=graph) for number in range(4)]
+		for number in range(4):
+			upper[number].EdgeToVertex(lower[3 - number])
+
+		layout = LayeredLayout().Compute(graph)
+
+		self.assertEqual(0, segmentCrossings(layout))
+
+	def test_CompleteBipartite(self) -> None:
+		graph = Graph()
+		upper = [Vertex(vertexID=f"u{number}", graph=graph) for number in range(3)]
+		lower = [Vertex(vertexID=f"l{number}", graph=graph) for number in range(3)]
+		for source in upper:
+			for destination in lower:
+				source.EdgeToVertex(destination)
+
+		self.assertEqual(9, segmentCrossings(LayeredLayout().Compute(graph)))
+
+	def test_Ladder(self) -> None:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(12)]
+		for number in range(0, 10, 2):
+			vertices[number].EdgeToVertex(vertices[number + 3])
+			vertices[number + 1].EdgeToVertex(vertices[number + 2])
+
+		self.assertEqual(0, segmentCrossings(LayeredLayout().Compute(graph)))
+
+	def test_CountCrossings(self) -> None:
+		lower =    [[2, 3], [2, 3], [], []]
+		position = [0, 1, 0, 1]
+
+		self.assertEqual(1, LayeredLayout._CountCrossings([[0, 1], [2, 3]], lower, position))
+
+	def test_SweepsReduce(self) -> None:
+		graph = randomGraph(80, 80, 0)
+
+		unsorted = segmentCrossings(LayeredLayout(sweeps=0).Compute(graph))
+		sorted =   segmentCrossings(LayeredLayout().Compute(graph))
+
+		self.assertLessEqual(sorted, unsorted)
+
+
 class Special(Testcase):
+	def test_SelfLoop(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		a.EdgeToVertex(b)
+		a.EdgeToVertex(c)
+		loops = [b.EdgeToVertex(b), b.EdgeToVertex(b)]
+
+		layout = LayeredLayout().Compute(graph)
+		box =    layout.GetPlacement(b).BoundingBox
+		other =  layout.GetPlacement(c).BoundingBox
+
+		self.assertEqual(4, layout.RouteCount)
+		reaches = []
+		for loop in loops:
+			route = layout.GetRoute(loop)
+			self.assertTrue(route.IsSelfLoop)
+			self.assertFalse(route.IsReversed)
+			self.assertEqual(4, len(route.Points))
+			self.assertAlmostEqual(box.MaxX, route.Start.X)
+			self.assertAlmostEqual(box.MaxX, route.End.X)
+			reaches.append(route.BoundingBox.MaxX)
+
+		self.assertLess(reaches[0], reaches[1])
+		if other.MinX > box.MaxX:
+			self.assertLess(reaches[1], other.MinX)
+
+	def test_MultiEdge(self) -> None:
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		b =      Vertex(vertexID="B", graph=graph)
+		first =  a.EdgeToVertex(b)
+		second = a.EdgeToVertex(b)
+		back =   b.EdgeToVertex(a)
+
+		layout = LayeredLayout().Compute(graph)
+		starts = {round(layout.GetRoute(edge).Start.X, 6) for edge in (first, second)}
+
+		self.assertEqual(3, layout.RouteCount)
+		self.assertEqual(2, len(starts))
+		self.assertTrue(layout.GetRoute(back).IsReversed)
+		self.assertEqual(0, segmentCrossings(layout))
+
 	def test_Components(self) -> None:
 		graph =  Graph()
 		first =  [Vertex(vertexID=f"a{number}", graph=graph) for number in range(3)]
@@ -421,6 +581,10 @@ class Determinism(Testcase):
 		self.assertEqual(
 			[(placement.BoundingBox.MinX, placement.BoundingBox.MinY) for placement in first.Placements],
 			[(placement.BoundingBox.MinX, placement.BoundingBox.MinY) for placement in second.Placements]
+		)
+		self.assertEqual(
+			[[(point.X, point.Y) for point in route.Points] for route in first.Routes],
+			[[(point.X, point.Y) for point in route.Points] for route in second.Routes]
 		)
 
 	def test_EqualGraph(self) -> None:

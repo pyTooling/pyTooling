@@ -106,6 +106,9 @@ Version 10.x (2026)
      :attr:`Path.SignedArea <pyTooling.Cartesian2D.Shapes.Path.SignedArea>` returns a closed path's oriented area.
      :meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a port at a fraction of a shape's
      outline, directed along the outward normal, like six ports evenly on a circle.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout routes the edges (:class:`~pyTooling.Graph.Layout.EdgeRoute`),
+     reversed edges, self-loops and parallel edges included, and reduces their crossings.
+     :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a vertex.
 
    .. rubric:: Changes
 
