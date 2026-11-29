@@ -35,8 +35,9 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
-                                          DuplicatePortError, PortSide, PortConstraint, Port, VertexPlacement, \
-                                          PortPlacement, EdgeRoute, GraphLayout, collectNeighbourhood
+                                          DuplicatePortError, DuplicateGroupError, PortSide, PortConstraint, Port, \
+                                          VertexPlacement, PortPlacement, EdgeRoute, GroupPlacement, GraphLayout, \
+                                          collectNeighbourhood
 from pyTooling.Testing             import Testcase
 
 
@@ -405,6 +406,58 @@ class Route(Testcase):
 			["Got port 'q' of placement None.", f"Expected a port of vertex {source!r}."],
 			context.exception.__notes__
 		)
+
+
+class Group(Testcase):
+	def test_Group(self) -> None:
+		graph =  Graph()
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		group =  GroupPlacement("lib/pkg", BoundingBox2D(0, 0, 50, 30), parent=layout)
+		VertexPlacement(Vertex(graph=graph), "", BoundingBox2D(10, 10, 20, 20), 0, 0, parent=layout)
+
+		self.assertIs(layout, group.Parent)
+		self.assertEqual("lib/pkg", group.Path)
+		self.assertEqual("pkg", group.Label)
+		self.assertEqual(1, group.Depth)
+		self.assertEqual(BoundingBox2D(0, 0, 50, 30), group.BoundingBox)
+		self.assertEqual((group, ), layout.Groups)
+		self.assertEqual(1, layout.GroupCount)
+		self.assertIs(group, layout.GetGroup("lib/pkg"))
+		self.assertEqual(BoundingBox2D(0, 0, 50, 30), layout.BoundingBox)
+		self.assertEqual("<GroupPlacement 'lib/pkg' BoundingBox2D(0, 0, 50, 30)>", repr(group))
+
+	def test_Group_NoParent(self) -> None:
+		self.assertIsNone(GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1)).Parent)
+
+	def test_Group_Duplicate(self) -> None:
+		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT)
+		GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1), parent=layout)
+
+		with self.assertRaises(DuplicateGroupError) as context:
+			GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1), parent=layout)
+		self.assertEqual("Group is placed in this layout already.", str(context.exception))
+
+	def test_Group_Lookup(self) -> None:
+		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT)
+
+		with self.assertRaises(LayoutError) as context:
+			layout.GetGroup("lib")
+		self.assertEqual("Group isn't placed in this layout.", str(context.exception))
+
+	def test_Group_Parameters(self) -> None:
+		box = BoundingBox2D(0, 0, 1, 1)
+		for arguments, keywords, exceptionType, message in (
+			((None,  box),  {},                  ValueError, "Parameter 'path' is None."),
+			((1,     box),  {},                  TypeError,  "Parameter 'path' is not of type 'str'."),
+			(("",    box),  {},                  ValueError, "Parameter 'path' is empty."),
+			(("lib", None), {},                  ValueError, "Parameter 'boundingBox' is None."),
+			(("lib", 1),    {},                  TypeError,  "Parameter 'boundingBox' is not of type 'BoundingBox2D'."),
+			(("lib", box),  {"parent": Graph()}, TypeError,  "Parameter 'parent' is not of type 'GraphLayout'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					GroupPlacement(*arguments, **keywords)
+				self.assertEqual(message, str(context.exception))
 
 
 class Layout(Testcase):

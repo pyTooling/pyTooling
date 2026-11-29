@@ -1,0 +1,391 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____                 _                                                 #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|_ __ __ _ _ __ | |__                                              #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |  _| '__/ _` | '_ \| '_ \                                             #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |_| | | | (_| | |_) | | | |                                            #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____|_|  \__,_| .__/|_| |_|                                            #
+# |_|    |___/                          |___/                 |_|                                                      #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Groups of a layered graph layout: vertices, which belong together, drawn inside a frame.
+
+:class:`GroupingMixin` lays out groups recursively, bottom-up: the content of each group (its own vertices and its
+subgroups) is laid out on its own, then the group is one box in the layout of its enclosing group. An edge leaving or
+entering a group ends inside the group at a point in its last or first rank, and continues from the group's border,
+where its port is fixed at that point's position, so it runs straight across the group's border.
+
+.. seealso::
+
+   :mod:`pyTooling.Graph.Layout.Layered`
+      |rarr| The layered layout using these groups.
+"""
+from __future__              import annotations
+
+from typing                  import TYPE_CHECKING, Callable, Hashable, Optional as Nullable
+
+from pyTooling.Common        import getFullyQualifiedName
+from pyTooling.Decorators    import export
+from pyTooling.MetaClasses   import ExtendedType
+from pyTooling.Graph         import Graph, Vertex, Edge
+from pyTooling.Cartesian2D   import Point2D, BoundingBox2D
+from pyTooling.Graph.Layout  import PortSide, Port
+
+if TYPE_CHECKING:
+	from pyTooling.Graph.Layout.Layered import _Route
+
+
+@export
+class GroupingMixin(
+	metaclass=ExtendedType,
+	mixin=True,
+	expects=(
+		"_direction", "_font", "_group", "_groupPadding", "_LINE_HEIGHT", "_ABSTRACT_SIDES", "_RequestPort", "_Arrange"
+	)
+):
+	"""
+	A mixin providing the groups of a layered layout.
+
+	The host provides the settings ``_direction``, ``_font``, ``_group`` and ``_groupPadding``, the label's line height
+	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end
+	at a vertex, and ``_Arrange``, which lays out a set of vertices.
+	"""
+
+	def _ArrangeGroups(
+		self,
+		vertexList:  list[Vertex],
+		edges:       list[Edge],
+		alongSizes:  list[float],
+		acrossSizes: list[float],
+		namedPorts:  list[Nullable[dict[Hashable, Port]]]
+	) -> tuple[
+		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
+		dict[Edge, _Route], dict[str, BoundingBox2D[float]]
+	]:
+		"""
+		Lay out vertices in their groups, and the edges between them, starting at ``(0, 0)``.
+
+		Each group's content is laid out on its own; a group's box is as large as its content, plus the padding on each
+		side and a line for its label on top. In the enclosing group, the group is a box of that size. An edge leaving a
+		group gets an end point in the group's last rank (entering: first rank); in the enclosing group, its port on the
+		group's box is fixed at that point's position. The route of an edge is joined from the parts of each level.
+
+		:param vertexList:  The vertices, in the graph's order.
+		:param edges:       The edges between them, in the graph's order.
+		:param alongSizes:  Size of each box along a rank.
+		:param acrossSizes: Size of each box across the ranks.
+		:param namedPorts:  Named ports of each vertex by name, or ``None``.
+		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports, the
+		                    route of each edge, and the box of each group by path, enclosing groups first.
+		:raises TypeError:  If the group function returns neither a :class:`str` nor ``None``.
+		"""
+		paths: list[tuple[str, ...]] = []
+		for vertex in vertexList:
+			path = self._group(vertex)
+			if path is None:
+				paths.append(())
+			elif not isinstance(path, str):
+				ex = TypeError("Group function returned no 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(path)}' for vertex {vertex!r}.")
+				raise ex
+			else:
+				paths.append(tuple(name for name in path.split("/") if name != ""))
+
+		index =      {vertex: number for number, vertex in enumerate(vertexList)}
+		horizontal = self._direction.IsHorizontal
+		toSide =     {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
+		outSide =    toSide[PortSide.South]
+		inSide =     toSide[PortSide.North]
+		padding =    self._groupPadding
+		header =     self._font._size * self._LINE_HEIGHT
+
+		def shift(point: Point2D[float], dx: float, dy: float) -> Point2D[float]:
+			"""
+			Nested function returning a point moved by an offset.
+
+			:param point: The point.
+			:param dx:    Offset along x.
+			:param dy:    Offset along y.
+			:returns:     A new point.
+			"""
+			return Point2D(point._x + dx, point._y + dy)
+
+		def move(box: BoundingBox2D[float], dx: float, dy: float) -> BoundingBox2D[float]:
+			"""
+			Nested function returning a box moved by an offset.
+
+			:param box: The box.
+			:param dx:  Offset along x.
+			:param dy:  Offset along y.
+			:returns:   A new box.
+			"""
+			return BoundingBox2D(box._minX + dx, box._minY + dy, box._maxX + dx, box._maxY + dy)
+
+		def arrange(level: tuple[str, ...]) -> tuple:
+			"""
+			Nested function for recursion: lay out a group's content, relative to the group box' upper left corner.
+
+			:param level: The group's path; empty for the top level.
+			:returns:     Width and height of the group's box, the boxes, ranks, orders and named ports of the vertices
+			              inside, the routes of the edges inside, the boxes of the groups inside, the parts of the routes
+			              leaving or entering the group, and the points, where they cross the group's last or first rank.
+			"""
+			depth =   len(level)
+			members = [number for number in range(len(vertexList)) if paths[number][:depth] == level]
+
+			def itemOf(number: int) -> Hashable:
+				"""
+				Nested function returning the item on this level holding a vertex: the vertex or a subgroup.
+
+				:param number: Index of the vertex.
+				:returns:      The vertex index, or the subgroup's path.
+				"""
+				return number if len(paths[number]) == depth else paths[number][:depth + 1]
+
+			children: dict[tuple[str, ...], tuple] = {}
+			items: dict[Hashable, Vertex] = {}
+			graph = Graph()
+			for number in members:
+				item = itemOf(number)
+				if item not in items:
+					if isinstance(item, tuple):
+						children[item] = arrange(item)
+
+					items[item] = Vertex(value=item, graph=graph)
+
+			itemList =   list(items)
+			tempList =   [items[item] for item in itemList]
+			tempAlong =  []
+			tempAcross = []
+			tempNamed =  []
+			for item in itemList:
+				if isinstance(item, tuple):
+					width, height = children[item][:2]
+					tempAlong.append(height if horizontal else width)
+					tempAcross.append(width if horizontal else height)
+					tempNamed.append(None)
+				else:
+					tempAlong.append(alongSizes[item])
+					tempAcross.append(acrossSizes[item])
+					tempNamed.append(namedPorts[item])
+
+			# Edges on this level: between two items, or to an end point in the first or last rank, if they cross the border.
+			tempEdges: list[Edge] = []
+			original: dict[Edge, tuple[Edge, int]] = {}
+			pinned: dict[int, bool] = {}
+			for edge in edges:
+				sourceInside =      paths[index[edge._source]][:depth] == level
+				destinationInside = paths[index[edge._destination]][:depth] == level
+				if sourceInside and destinationInside:
+					source =      itemOf(index[edge._source])
+					destination = itemOf(index[edge._destination])
+					if source == destination and isinstance(source, tuple):
+						continue
+
+					temp = items[source].EdgeToVertex(items[destination])
+					kind = 0
+				elif sourceInside:
+					end =                   Vertex(graph=graph)
+					pinned[len(tempList)] = False
+					tempList.append(end)
+					tempAlong.append(0.0)
+					tempAcross.append(0.0)
+					tempNamed.append(None)
+					temp = items[itemOf(index[edge._source])].EdgeToVertex(end)
+					kind = 1
+				elif destinationInside:
+					end =                   Vertex(graph=graph)
+					pinned[len(tempList)] = True
+					tempList.append(end)
+					tempAlong.append(0.0)
+					tempAcross.append(0.0)
+					tempNamed.append(None)
+					temp = end.EdgeToVertex(items[itemOf(index[edge._destination])])
+					kind = 2
+				else:
+					continue
+
+				tempEdges.append(temp)
+				original[temp] = (edge, kind)
+
+			def request(
+				vertex: Vertex,
+				temp:   Edge,
+				ports:  Nullable[dict[Hashable, Port]]
+			) -> tuple[Nullable[Port], Hashable]:
+				"""
+				Nested function returning the port of an edge's end: fixed at a subgroup's end point, else the requested one.
+
+				:param vertex: The item's vertex.
+				:param temp:   The edge on this level.
+				:param ports:  The vertex' named ports by name, or ``None``, if it has none.
+				:returns:      The port, or ``None``; and the name of the named port, or ``None``.
+				"""
+				item = vertex._value
+				edge = original[temp][0]
+				if item is None:
+					return None, None
+				elif not isinstance(item, tuple):
+					return self._RequestPort(vertexList[item], edge, ports)
+
+				leaving = vertex is temp._source
+				point =   children[item][9][(edge, leaving)]
+				side =    outSide if leaving else inSide
+				offset =  point._x if side is PortSide.North or side is PortSide.South else point._y
+				return Port(side, offset=offset), None
+
+			boxes, ranks, orders, ports, routes = self._Arrange(
+				tempList, tempEdges, tempAlong, tempAcross, tempNamed, pinned, request
+			)
+
+			dx = 0.0 if depth == 0 else padding
+			dy = 0.0 if depth == 0 else padding + header
+			resultBoxes: dict[int, BoundingBox2D[float]] = {}
+			resultRanks: dict[int, int] = {}
+			resultOrders: dict[int, int] = {}
+			resultPorts: dict[int, dict[Hashable, tuple[PortSide, Point2D[float]]]] = {}
+			resultRoutes: dict[Edge, _Route] = {}
+			resultGroups: dict[str, BoundingBox2D[float]] = {}
+			parts: dict[tuple[Edge, bool], tuple[list[Point2D[float]], PortSide, Hashable, list[Point2D[float]]]] = {}
+			ends: dict[tuple[Edge, bool], Point2D[float]] = {}
+			for number, item in enumerate(itemList):
+				box = move(boxes[number], dx, dy)
+				if not isinstance(item, tuple):
+					resultBoxes[item] =  box
+					resultRanks[item] = ranks[number]
+					resultOrders[item] = orders[number]
+					resultPorts[item] =  {name: (side, shift(point, dx, dy)) for name, (side, point) in ports[number].items()}
+					continue
+
+				# Move the subgroup's content into its box.
+				_, _, childBoxes, childRanks, childOrders, childPorts, childRoutes, childGroups, childParts, _ = children[item]
+				resultGroups["/".join(item)] = box
+				for vertex, childBox in childBoxes.items():
+					resultBoxes[vertex] = move(childBox, box._minX, box._minY)
+
+				resultRanks.update(childRanks)
+				resultOrders.update(childOrders)
+				for vertex, childPoints in childPorts.items():
+					resultPorts[vertex] = {
+						name: (side, shift(point, box._minX, box._minY)) for name, (side, point) in childPoints.items()
+					}
+
+				for path, childBox in childGroups.items():
+					resultGroups[path] = move(childBox, box._minX, box._minY)
+
+				for edge, route in childRoutes.items():
+					points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions = route
+					resultRoutes[edge] = (
+						[shift(point, box._minX, box._minY) for point in points],
+						isReversed,
+						sourceSide,
+						destinationSide,
+						sourceName,
+						destinationName,
+						[shift(point, box._minX, box._minY) for point in junctions]
+					)
+
+				for key, (points, side, name, junctions) in childParts.items():
+					parts[key] = (
+						[shift(point, box._minX, box._minY) for point in points],
+						side,
+						name,
+						[shift(point, box._minX, box._minY) for point in junctions]
+					)
+
+			# Join each edge's route from the parts inside the subgroups and the part on this level.
+			for temp in tempEdges:
+				edge, kind = original[temp]
+				points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions = routes[temp]
+				points =    [shift(point, dx, dy) for point in points]
+				junctions = [shift(point, dx, dy) for point in junctions]
+				if (edge, True) in parts and kind != 2:
+					inner, sourceSide, sourceName, innerJunctions = parts.pop((edge, True))
+					points =    inner + points
+					junctions = innerJunctions + junctions
+
+				if (edge, False) in parts and kind != 1:
+					inner, destinationSide, destinationName, innerJunctions = parts.pop((edge, False))
+					points =    points + inner
+					junctions = junctions + innerJunctions
+
+				if kind == 0:
+					resultRoutes[edge] = (points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions)
+				elif kind == 1:
+					parts[(edge, True)] = (points, sourceSide, sourceName, junctions)
+					ends[(edge, True)] =  points[-1]
+				else:
+					parts[(edge, False)] = (points, destinationSide, destinationName, junctions)
+					ends[(edge, False)] =  points[0]
+
+			right =  max([box._maxX for box in boxes] + [point._x for route in routes.values() for point in route[0]])
+			bottom = max([box._maxY for box in boxes] + [point._y for route in routes.values() for point in route[0]])
+			width =  right + 2 * dx
+			height = bottom + dy + dx
+			return (
+				width, height, resultBoxes, resultRanks, resultOrders, resultPorts, resultRoutes, resultGroups, parts, ends
+			)
+
+		_, _, boxes, ranks, orders, ports, routes, groups, _, _ = arrange(())
+		for edge, route in routes.items():
+			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions = route
+			routes[edge] = (
+				self._Simplify(points), isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions
+			)
+
+		return (
+			[boxes[number] for number in range(len(vertexList))],
+			[ranks[number] for number in range(len(vertexList))],
+			[orders[number] for number in range(len(vertexList))],
+			[ports[number] for number in range(len(vertexList))],
+			routes,
+			groups
+		)
+
+	@staticmethod
+	def _Simplify(points: list[Point2D[float]]) -> list[Point2D[float]]:
+		"""
+		Return the points of a route joined from parts, without repeated points and points inside a straight line.
+
+		:param points: The points.
+		:returns:      The remaining points.
+		"""
+		result = [points[0]]
+		for point in points[1:]:
+			last = result[-1]
+			if abs(point._x - last._x) < 1e-6 and abs(point._y - last._y) < 1e-6:
+				continue
+
+			if len(result) >= 2:
+				before = result[-2]
+				if (
+					(abs(before._x - last._x) < 1e-6 and abs(last._x - point._x) < 1e-6) or
+					(abs(before._y - last._y) < 1e-6 and abs(last._y - point._y) < 1e-6)
+				):
+					result[-1] = point
+					continue
+
+			result.append(point)
+
+		return result
