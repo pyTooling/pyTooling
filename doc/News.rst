@@ -177,6 +177,8 @@ Version 10.x (2026)
      long edges and edges between aligned ports run straight;
      :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout draws groups of vertices, e.g. libraries, in nested frames
+     (:class:`~pyTooling.Graph.Layout.GroupPlacement`), laid out recursively; edges cross a group's border straight.
 
    .. rubric:: Changes
 

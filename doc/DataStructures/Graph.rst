@@ -505,6 +505,32 @@ as :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Gr
 starts or ends at the port's position, takes the port's side, and belongs to the layout of the port's placement.
 
 
+.. _STRUCT/Graph/Layout/Groups:
+
+Groups
+======
+
+Parameter ``group`` gives a function, which returns the path of a vertex' group, e.g. its library, or ``None`` for a
+vertex outside of groups. Names separated by slashes nest groups: ``lib_utilities/utilities_pkg`` is a group inside the
+group ``lib_utilities``. Each group is drawn as a dashed frame with its name in the top left corner.
+
+.. code-block:: python
+
+   layout = LayeredLayout(group=lambda vertex: vertex.ID.split(".")[0]).Compute(graph)
+
+   for group in layout.Groups:
+     print(group.Path, group.Label, group.BoundingBox)
+
+The groups are laid out recursively, from the innermost ones outwards: a group's own vertices and subgroups are laid
+out on their own, then the group is one box in the layout of its enclosing group, ``groupPadding`` larger than its
+content on each side, plus a line for its label. An edge leaving a group leaves its content's last rank (an entering
+edge: enters its first rank) and crosses the group's border straight: on the enclosing level, its port on the group's
+box is fixed at that position. The route is joined from the parts of each level; its
+:attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort` name
+the named ports of the edge's source and destination, if any, never a port on a group's box. A layout of a group doesn't
+know, where its edges go outside, so an edge between two groups may be longer than in a layout without groups.
+
+
 .. _STRUCT/Graph/Layout/Model:
 
 Layout Data Model
@@ -513,8 +539,9 @@ Layout Data Model
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
 label, bounding box, rank, order in the rank and named ports - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
 edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
-ports, its named ports, and its junctions. The coordinates are screen coordinates: x grows to the right, y downwards,
-starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+ports, its named ports, and its junctions - and a :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. The
+coordinates are screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the
+layout; nothing in it is a color or a line width.
 
 .. code-block:: python
 
@@ -577,8 +604,10 @@ vertex a group of a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a cent
 :class:`~pyTooling.Cartesian2D.Drawing.Text`. The edges come first, so the boxes are drawn on top of them; each group's
 value is its edge or vertex.
 
-The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``:
+Each group becomes a group of a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and its label, drawn before
+the edges. The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived
+class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()`` or
+``_GroupStroke()``:
 
 .. code-block:: python
 

@@ -103,6 +103,11 @@ class DuplicatePortError(LayoutError, DuplicateElementError):
 
 
 @export
+class DuplicateGroupError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a group is placed twice in a layout."""
+
+
+@export
 class NotInSameLayoutError(LayoutError, NotInSameHierarchyError):
 	"""The exception raised, if a route names a port of a placement in another layout."""
 
@@ -1051,6 +1056,117 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 
 
 @export
+class GroupPlacement(metaclass=ExtendedType, slots=True):
+	"""
+	The box of a group of vertices in a layout: a frame around the group's vertices and subgroups, with a label.
+
+	A group is named by its path, e.g. ``lib_utilities/utilities_pkg``: the path of its enclosing group, a slash and its
+	own name, which is its label. The label is written in the box' upper left corner.
+	"""
+
+	_parent:      Nullable[GraphLayout]  #: The layout holding the placement.
+	_path:        str                    #: The group's path.
+	_boundingBox: BoundingBox2D[float]   #: The box of the group.
+
+	def __init__(self, path: str, boundingBox: BoundingBox2D[float], *, parent: Nullable[GraphLayout] = None) -> None:
+		"""
+		Initializes the placement of a group and registers it at its layout.
+
+		:param path:                 The group's path, its names separated by slashes.
+		:param boundingBox:          The box of the group.
+		:param parent:               Optional, the layout holding the placement. Default: ``None``, no layout.
+		:raises ValueError:          If parameter 'path' is None.
+		:raises TypeError:           If parameter 'path' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'path' is empty.
+		:raises ValueError:          If parameter 'boundingBox' is None.
+		:raises TypeError:           If parameter 'boundingBox' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises DuplicateGroupError: If the layout given by parameter 'parent' places the group already.
+		"""
+		if path is None:
+			raise ValueError("Parameter 'path' is None.")
+		elif not isinstance(path, str):
+			ex = TypeError("Parameter 'path' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(path)}'.")
+			raise ex
+		elif path == "":
+			raise ValueError("Parameter 'path' is empty.")
+
+		if boundingBox is None:
+			raise ValueError("Parameter 'boundingBox' is None.")
+		elif not isinstance(boundingBox, BoundingBox2D):
+			ex = TypeError("Parameter 'boundingBox' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boundingBox)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, GraphLayout):
+			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =      parent
+		self._path =        path
+		self._boundingBox = boundingBox
+
+		if parent is not None:
+			parent._AddGroup(self)
+
+	@readonly
+	def Parent(self) -> Nullable[GraphLayout]:
+		"""
+		Read-only property to access the layout holding the placement (:attr:`_parent`).
+
+		:returns: The layout, or ``None``, if the placement belongs to no layout.
+		"""
+		return self._parent
+
+	@readonly
+	def Path(self) -> str:
+		"""
+		Read-only property to access the group's path (:attr:`_path`).
+
+		:returns: The path, its names separated by slashes.
+		"""
+		return self._path
+
+	@readonly
+	def Label(self) -> str:
+		"""
+		Read-only property to return the group's label: the last name of its path.
+
+		:returns: The label.
+		"""
+		return self._path.rsplit("/", 1)[-1]
+
+	@readonly
+	def Depth(self) -> int:
+		"""
+		Read-only property to return the number of groups enclosing the group.
+
+		:returns: ``0`` for a group on the top level.
+		"""
+		return self._path.count("/")
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to access the box of the group (:attr:`_boundingBox`).
+
+		:returns: The bounding box.
+		"""
+		return self._boundingBox
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the placement.
+
+		:returns: The path and the bounding box.
+		"""
+		return f"<GroupPlacement {self._path!r} {self._boundingBox!r}>"
+
+
+@export
 class GraphLayout(metaclass=ExtendedType, slots=True):
 	"""
 	The layout of a graph or of a part of it: a placement per vertex and a route per edge.
@@ -1065,6 +1181,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	_font:         _Font                             #: The font, the boxes were sized for.
 	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
 	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
+	_groups:       dict[str, GroupPlacement]         #: The groups, by path, in insertion order.
 	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
 
 	def __init__(
@@ -1132,6 +1249,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		self._font =         font
 		self._placements =   {}
 		self._routes =       {}
+		self._groups =       {}
 		self._omittedEdges = tuple(edgeList)
 
 	@readonly
@@ -1229,7 +1347,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing every box and every route.
+		Read-only property to return the smallest axis-aligned bounding box enclosing every box, group and route.
 
 		:returns: A new bounding box; ``(0, 0, 0, 0)`` for an empty layout.
 		"""
@@ -1237,6 +1355,9 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			return BoundingBox2D(0, 0, 0, 0)
 
 		box = BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
+		for group in self._groups.values():
+			box |= group._boundingBox
+
 		for route in self._routes.values():
 			box |= BoundingBox2D.FromPoints(route._points)
 
@@ -1327,6 +1448,53 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		self._placements[placement._vertex] = placement
+
+	@readonly
+	def Groups(self) -> tuple[GroupPlacement, ...]:
+		"""
+		Read-only property to return the placements of the groups (:attr:`_groups`).
+
+		:returns: The groups, in the order they were added; a group before the groups it encloses.
+		"""
+		return tuple(self._groups.values())
+
+	@readonly
+	def GroupCount(self) -> int:
+		"""
+		Read-only property to return the number of placed groups.
+
+		:returns: The number of groups.
+		"""
+		return len(self._groups)
+
+	def GetGroup(self, path: str) -> GroupPlacement:
+		"""
+		Return the placement of a group.
+
+		:param path:         The group's path.
+		:returns:            The group's placement.
+		:raises LayoutError: If the layout doesn't place the group.
+		"""
+		try:
+			return self._groups[path]
+		except KeyError as cause:
+			ex = LayoutError("Group isn't placed in this layout.")
+			ex.add_note(f"Got path '{path}'.")
+			raise ex from cause
+
+	def _AddGroup(self, group: GroupPlacement) -> None:
+		"""
+		Register a group, which names this layout as its parent.
+
+		:param group:                The group.
+		:raises DuplicateGroupError: If the group is placed already.
+		"""
+		if group._path in self._groups:
+			ex = DuplicateGroupError("Group is placed in this layout already.")
+			ex.add_note(f"Got path '{group._path}'.")
+			raise ex
+
+		self._groups[group._path] = group
 
 	def _AddRoute(self, route: EdgeRoute) -> None:
 		"""
