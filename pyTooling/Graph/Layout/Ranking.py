@@ -59,8 +59,9 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	A mixin providing the layer assignments of a layered layout.
 
-	The methods are static: they get the nodes and edges of one component and return the layer of each node; the first
-	layer is ``0`` and no layer is empty.
+	The methods get the nodes and edges of one component and return the layer of each node; the first layer is ``0`` and
+	no layer is empty. :meth:`_NetworkSimplex` solves the general problem behind the network simplex layering: ranks for
+	edges of any weight and minimal length.
 	"""
 
 	@staticmethod
@@ -110,17 +111,14 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		compact = {value: number for number, value in enumerate(used)}
 		return [compact[value] for value in layer]
 
-	@staticmethod
-	def _AssignLayersNetworkSimplex(count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
+	@classmethod
+	def _AssignLayersNetworkSimplex(cls, count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
 		"""
 		Assign each node to a layer, so that the edges span as few layers as possible in total (network simplex).
 
-		The algorithm of Gansner, Koutsofios, North and Vo starts with each node in the layer after its deepest
-		predecessor, and builds a spanning tree of edges spanning one layer (tight edges), moving parts of the tree, until
-		every node is in it. Then it exchanges a tree edge, whose cut value is negative (moving the nodes on its one side
-		would shorten the edges), with the non-tree edge spanning the fewest layers across the same cut, until no cut value
-		is negative. Parallel edges count as one edge of their number as weight. At last, each node with as many inbound as
-		outbound edges moves to the possible layer with the fewest nodes.
+		The layers are the optimal ranks of :meth:`_NetworkSimplex` for edges of length ``1``, parallel edges counting as
+		one edge of their number as weight. Afterwards, each node with as many inbound as outbound edges moves to the
+		possible layer with the fewest nodes, which keeps its edges as short.
 
 		:param count:    Number of nodes, which the edges connect to one component.
 		:param sequence: The nodes in an order, in which every edge points forwards.
@@ -139,17 +137,84 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			heads.append(bottom)
 			weight.append(multiplicity)
 
+		rank = cls._NetworkSimplex(count, sequence, tails, heads, weight, [1] * len(tails))
+
+		# Balance: a node with as many inbound as outbound edges goes to the possible layer with the fewest nodes.
+		least =     min(rank)
+		layer =     [value - least for value in rank]
+		inWeight =  [0] * count
+		outWeight = [0] * count
+		incident: list[list[int]] = [[] for _ in range(count)]
+		for edge in range(len(tails)):
+			outWeight[tails[edge]] += weight[edge]
+			inWeight[heads[edge]] +=  weight[edge]
+			incident[tails[edge]].append(edge)
+			incident[heads[edge]].append(edge)
+
+		layerSizes: dict[int, int] = {}
+		for value in layer:
+			layerSizes[value] = layerSizes.get(value, 0) + 1
+
+		for node in sequence:
+			if inWeight[node] == outWeight[node] and inWeight[node] > 0:
+				first =    max(layer[tails[edge]] + 1 for edge in incident[node] if heads[edge] == node)
+				last =     min(layer[heads[edge]] - 1 for edge in incident[node] if tails[edge] == node)
+				best =     layer[node]
+				bestSize = layerSizes[best] - 1
+				for candidate in range(first, last + 1):
+					if layerSizes.get(candidate, 0) < bestSize:
+						best =     candidate
+						bestSize = layerSizes[candidate]
+
+				if best != layer[node]:
+					layerSizes[layer[node]] -= 1
+					layerSizes[best] = layerSizes.get(best, 0) + 1
+					layer[node] =      best
+
+		used =    sorted(set(layer))
+		compact = {value: number for number, value in enumerate(used)}
+		return [compact[value] for value in layer]
+
+	@staticmethod
+	def _NetworkSimplex(
+		count:    int,
+		sequence: list[int],
+		tails:    list[int],
+		heads:    list[int],
+		weights:  list[float],
+		lengths:  list[float]
+	) -> list[float]:
+		"""
+		Return ranks of the nodes, which minimize the weighted lengths of the edges (network simplex).
+
+		The algorithm of Gansner, Koutsofios, North and Vo finds ranks, so that each edge is at least as long as its minimal
+		length (its head's rank minus its tail's rank), and the sum of the edges' lengths times their weights is the
+		smallest. It starts with each node at the smallest rank its inbound edges allow, and builds a spanning tree of edges
+		of their minimal length (tight edges), moving parts of the tree, until every node is in it. Then it exchanges a tree
+		edge, whose cut value is negative (moving the nodes on its one side would shorten the edges), with the non-tree edge
+		of the least slack across the same cut, until no cut value is negative. A tree numbered in postorder (``low`` and
+		``lim``) tells, which side of a tree edge a node is on; an exchange updates the cut values on the tree path between
+		the entering edge's ends, and the numbers below their nearest common ancestor.
+
+		:param count:    Number of nodes, which the edges connect to one component.
+		:param sequence: The nodes in an order, in which every edge points forwards.
+		:param tails:    The tail of each edge.
+		:param heads:    The head of each edge.
+		:param weights:  The weight of each edge, ``0`` or more.
+		:param lengths:  The minimal length of each edge; it may be negative.
+		:returns:        The rank of each node.
+		"""
 		edgeCount = len(tails)
 		incident: list[list[int]] = [[] for _ in range(count)]
 		for edge in range(edgeCount):
 			incident[tails[edge]].append(edge)
 			incident[heads[edge]].append(edge)
 
-		rank = [0] * count
+		rank: list[float] = [0] * count
 		for node in sequence:
-			for edge in incident[node]:
-				if heads[edge] == node:
-					rank[node] = max(rank[node], rank[tails[edge]] + 1)
+			inbound = [rank[tails[edge]] + lengths[edge] for edge in incident[node] if heads[edge] == node]
+			if len(inbound) > 0:
+				rank[node] = max(inbound)
 
 		# Feasible tree: grow a tree of tight edges from the first node; while nodes are missing, move the tree towards
 		# the nearest node outside of it, so the edge to that node becomes tight.
@@ -168,7 +233,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 				node = stack.pop()
 				for edge in incident[node]:
 					other = heads[edge] if tails[edge] == node else tails[edge]
-					if not inTree[other] and rank[heads[edge]] - rank[tails[edge]] == 1:
+					if not inTree[other] and abs(rank[heads[edge]] - rank[tails[edge]] - lengths[edge]) < 1e-9:
 						inTree[other] =  True
 						treeEdge[edge] = True
 						treeNodes.append(other)
@@ -177,10 +242,10 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		grow()
 		while len(treeNodes) < count:
 			nearest =      -1
-			nearestSlack = 0
+			nearestSlack = 0.0
 			for edge in range(edgeCount):
 				if inTree[tails[edge]] != inTree[heads[edge]]:
-					slack = rank[heads[edge]] - rank[tails[edge]] - 1
+					slack = rank[heads[edge]] - rank[tails[edge]] - lengths[edge]
 					if nearest < 0 or slack < nearestSlack:
 						nearest =      edge
 						nearestSlack = slack
@@ -191,7 +256,6 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 
 			grow()
 
-		# Number the tree from the root: 'low' and 'lim' (postorder) tell, if a node is in the subtree of another one.
 		treeAdjacent: list[list[int]] = [[] for _ in range(count)]
 		for edge in range(edgeCount):
 			if treeEdge[edge]:
@@ -201,21 +265,21 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		parentEdge = [-1] * count
 		low =        [0] * count
 		lim =        [0] * count
-		cut =        [0] * edgeCount
+		byLim =      [0] * (count + 1)
 		position =   [0] * count
+		cut: list[float] = [0] * edgeCount
 
-		def number() -> list[int]:
+		def number(start: int) -> list[int]:
 			"""
-			Nested function numbering the tree's nodes and returning them in preorder.
+			Nested function numbering the subtree below a node in postorder, from the node's smallest number on.
 
-			:returns: The nodes, each after its parent.
+			:param start: The subtree's root; its edge to its parent is kept.
+			:returns:     The subtree's nodes, each after its parent.
 			"""
-			preorder =         [root]
-			stack =            [root]
-			nextLim =          1
-			parentEdge[root] = -1
-			position[root] =   0
-			low[root] =        nextLim
+			preorder =        [start]
+			stack =           [start]
+			nextLim =         low[start]
+			position[start] = 0
 			while len(stack) > 0:
 				node =     stack[-1]
 				adjacent = treeAdjacent[node]
@@ -230,46 +294,61 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 						preorder.append(child)
 						stack.append(child)
 				else:
-					lim[node] = nextLim
-					nextLim +=  1
+					lim[node] =      nextLim
+					byLim[nextLim] = node
+					nextLim +=       1
 					stack.pop()
 
 			return preorder
 
-		def cutValues(preorder: list[int]) -> None:
+		# Cut value of a tree edge: weight of the edges from its tail's side to its head's side, minus the opposite ones.
+		low[root] = 1
+		for child in reversed(number(root)[1:]):
+			edge =        parentEdge[child]
+			childIsTail = tails[edge] == child
+			value =       weights[edge]
+			for other in incident[child]:
+				if other != edge:
+					if (tails[other] == child) is childIsTail:
+						value += weights[other]
+						if treeEdge[other]:
+							value -= cut[other]
+					else:
+						value -= weights[other]
+						if treeEdge[other]:
+							value += cut[other]
+
+			cut[edge] = value
+
+		def update(node: int, other: int, value: float, direction: bool) -> int:
 			"""
-			Nested function computing the cut value of each tree edge, from the leaves towards the root.
+			Nested function adding a cut value to the tree edges from a node upwards, until the other node is below.
 
-			The cut value of a tree edge is the weight of the edges from its tail's side to its head's side, minus the weight
-			of the edges in the opposite direction.
-
-			:param preorder: The tree's nodes, each after its parent.
+			:param node:      The node to start at.
+			:param other:     The node, whose ancestor ends the walk.
+			:param value:     The cut value of the leaving edge.
+			:param direction: If ``True``, the value is added to edges pointing upwards, else to edges pointing downwards.
+			:returns:         The ancestor of both nodes.
 			"""
-			for child in reversed(preorder[1:]):
-				edge =        parentEdge[child]
-				childIsTail = tails[edge] == child
-				value =       weight[edge]
-				for other in incident[child]:
-					if other != edge:
-						pointsToHead = (tails[other] == child) is childIsTail
-						if pointsToHead:
-							value += weight[other]
-							if treeEdge[other]:
-								value -= cut[other]
-						else:
-							value -= weight[other]
-							if treeEdge[other]:
-								value += cut[other]
+			while not low[node] <= lim[other] <= lim[node]:
+				edge = parentEdge[node]
+				if (node == tails[edge]) is direction:
+					cut[edge] += value
+				else:
+					cut[edge] -= value
 
-				cut[edge] = value
+				node = tails[edge] if lim[tails[edge]] > lim[heads[edge]] else heads[edge]
 
-		preorder = number()
-		cutValues(preorder)
-		for _ in range(4 * edgeCount + 4):
+			return node
+
+		start = 0
+		while True:
 			leaving = -1
-			for edge in range(edgeCount):
-				if treeEdge[edge] and cut[edge] < 0:
+			for step in range(edgeCount):
+				edge = (start + step) % edgeCount
+				if treeEdge[edge] and cut[edge] < -1e-9:
 					leaving = edge
+					start =   edge
 					break
 			else:
 				break
@@ -282,62 +361,34 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 				subtree = tails[leaving]
 				flip =    False
 
+			first =         low[subtree]
+			last =          lim[subtree]
 			entering =      -1
-			enteringSlack = 0
-			for edge in range(edgeCount):
-				tailInside = low[subtree] <= lim[tails[edge]] <= lim[subtree]
-				headInside = low[subtree] <= lim[heads[edge]] <= lim[subtree]
-				if tailInside is flip and headInside is not flip:
-					slack = rank[heads[edge]] - rank[tails[edge]] - 1
-					if entering < 0 or slack < enteringSlack:
-						entering =      edge
-						enteringSlack = slack
+			enteringSlack = 0.0
+			for index in range(first, last + 1):
+				for edge in incident[byLim[index]]:
+					if (first <= lim[tails[edge]] <= last) is flip and (first <= lim[heads[edge]] <= last) is not flip:
+						slack = rank[heads[edge]] - rank[tails[edge]] - lengths[edge]
+						if entering < 0 or slack < enteringSlack:
+							entering =      edge
+							enteringSlack = slack
 
+			# Move the subtree, so the entering edge becomes tight, then exchange the edges.
+			delta = enteringSlack if flip else -enteringSlack
+			for index in range(first, last + 1):
+				rank[byLim[index]] += delta
+
+			value =    cut[leaving]
+			ancestor = update(tails[entering], heads[entering], value, True)
+			update(heads[entering], tails[entering], value, False)
+			cut[entering] =      -value
+			cut[leaving] =       0
 			treeEdge[leaving] =  False
 			treeEdge[entering] = True
 			treeAdjacent[tails[leaving]].remove(leaving)
 			treeAdjacent[heads[leaving]].remove(leaving)
 			treeAdjacent[tails[entering]].append(entering)
 			treeAdjacent[heads[entering]].append(entering)
+			number(ancestor)
 
-			preorder = number()
-			cutValues(preorder)
-			for child in preorder[1:]:
-				edge = parentEdge[child]
-				if tails[edge] == child:
-					rank[child] = rank[heads[edge]] - 1
-				else:
-					rank[child] = rank[tails[edge]] + 1
-
-		# Balance: a node with as many inbound as outbound edges goes to the possible layer with the fewest nodes.
-		least =     min(rank)
-		rank =      [value - least for value in rank]
-		inWeight =  [0] * count
-		outWeight = [0] * count
-		for edge in range(edgeCount):
-			outWeight[tails[edge]] += weight[edge]
-			inWeight[heads[edge]] +=  weight[edge]
-
-		layerSizes: dict[int, int] = {}
-		for value in rank:
-			layerSizes[value] = layerSizes.get(value, 0) + 1
-
-		for node in sequence:
-			if inWeight[node] == outWeight[node] and inWeight[node] > 0:
-				first =    max(rank[tails[edge]] + 1 for edge in incident[node] if heads[edge] == node)
-				last =     min(rank[heads[edge]] - 1 for edge in incident[node] if tails[edge] == node)
-				best =     rank[node]
-				bestSize = layerSizes[best] - 1
-				for candidate in range(first, last + 1):
-					if layerSizes.get(candidate, 0) < bestSize:
-						best =     candidate
-						bestSize = layerSizes[candidate]
-
-				if best != rank[node]:
-					layerSizes[rank[node]] -= 1
-					layerSizes[best] = layerSizes.get(best, 0) + 1
-					rank[node] =       best
-
-		used =    sorted(set(rank))
-		compact = {value: number for number, value in enumerate(used)}
-		return [compact[value] for value in rank]
+		return rank

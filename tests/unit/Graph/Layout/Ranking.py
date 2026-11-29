@@ -116,6 +116,16 @@ class NetworkSimplex(Testcase):
 	def test_SingleNode(self) -> None:
 		self.assertEqual([0], RankingMixin._AssignLayersNetworkSimplex(1, [0], []))
 
+	def test_WeightsAndLengths(self) -> None:
+		"""Heavy edges get their minimal length, an edge of a negative minimal length is allowed."""
+		rank = RankingMixin._NetworkSimplex(3, [0, 2, 1], [0, 0, 2], [1, 2, 1], [1, 1, 5], [2.5, 1, 1])
+
+		self.assertEqual([0.0, 2.5, 1.5], [value - rank[0] for value in rank])
+
+		rank = RankingMixin._NetworkSimplex(3, [2, 0, 1], [2, 2], [0, 1], [1, 1], [-4, 3])
+
+		self.assertEqual(7, rank[1] - rank[0])
+
 
 class LongestPath(Testcase):
 	def test_SourcePulledDown(self) -> None:
