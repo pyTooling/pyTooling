@@ -225,9 +225,10 @@ Version 10.x (2026)
      radial line, inner arc, radial line), and its arcs and centroid as derived elements. Drawable in
      :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path, a TikZ path of two arcs and a matplotlib wedge with
      a width.
-   * :mod:`pyTooling.Graph.Layout`: the layered layout moves each vertex towards its neighbours and draws long edges
-     straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
-     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout assigns the coordinates (network simplex, Brandes-Koepf or
+     priority method), so long edges and edges between aligned ports run straight;
+     :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
+     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
 
    .. rubric:: Changes
 
