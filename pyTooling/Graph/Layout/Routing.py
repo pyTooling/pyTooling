@@ -63,10 +63,8 @@ from __future__              import annotations
 
 from typing                  import ClassVar, Hashable, Optional as Nullable
 
-from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
 from pyTooling.MetaClasses   import ExtendedType
-from pyTooling.Graph         import Vertex, Edge
 from pyTooling.Graph.Layout  import LayoutDirection, PortSide, Port
 
 
@@ -74,13 +72,13 @@ from pyTooling.Graph.Layout  import LayoutDirection, PortSide, Port
 class RoutingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
-	expects=("_direction", "_edgeSpacing", "_channelMargin", "_portSpacing", "_mergeEdges", "_port", "_BreakCycles")
+	expects=("_direction", "_edgeSpacing", "_channelMargin", "_portSpacing", "_mergeEdges", "_BreakCycles")
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
-	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_portSpacing``,
-	``_mergeEdges`` and ``_port``, and the cycle breaking ``_BreakCycles``, which orders the tracks of a channel.
+	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_portSpacing`` and
+	``_mergeEdges``, and the cycle breaking ``_BreakCycles``, which orders the tracks of a channel.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -110,26 +108,6 @@ class RoutingMixin(
 		}
 	}  #: The abstract side of each side of a box, by layout direction.
 	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
-
-	def _RequestPort(self, vertex: Vertex, edge: Edge) -> Nullable[Port]:
-		"""
-		Return the port the caller requests for an end of an edge.
-
-		:param vertex:     The vertex at the end of the edge.
-		:param edge:       The edge.
-		:returns:          The port, or ``None``, if the layout chooses it.
-		:raises TypeError: If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
-		"""
-		if self._port is None:
-			return None
-
-		port = self._port(vertex, edge)
-		if port is not None and not isinstance(port, Port):
-			ex = TypeError("Port function returned no 'Port'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(port)}' for vertex {vertex!r}.")
-			raise ex
-
-		return port
 
 	def _AssignPorts(
 		self,

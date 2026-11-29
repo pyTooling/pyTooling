@@ -495,6 +495,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:raises TypeError:      If an element of parameter 'vertices' is not of type :class:`~pyTooling.Graph.Vertex`.
 		:raises NotInSameGraph: If an element of parameter 'vertices' isn't a vertex of parameter 'graph'.
 		:raises TypeError:      If the label function returns no :class:`str`.
+		:raises TypeError:      If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -699,6 +700,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param routes:      Receives the route points, the reversal, the abstract sides of the source's and the
 		                    destination's port, and the junctions of each edge.
 		:returns:           The smallest and largest coordinate along the ranks, and the largest one across them.
+		:raises TypeError:  If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
 		"""
 		count = len(nodes)
 		local = {node: number for number, node in enumerate(nodes)}
@@ -748,8 +750,20 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		for number, (top, bottom) in enumerate(oriented):
 			edge =          pairEdges[number]
 			isReversed =    reversedPairs[number]
-			topRequest =    self._RequestPort(edge._destination if isReversed else edge._source, edge)
-			bottomRequest = self._RequestPort(edge._source if isReversed else edge._destination, edge)
+			topVertex =     edge._destination if isReversed else edge._source
+			bottomVertex =  edge._source if isReversed else edge._destination
+			topRequest =    None if self._port is None else self._port(topVertex, edge)
+			bottomRequest = None if self._port is None else self._port(bottomVertex, edge)
+			if topRequest is not None and not isinstance(topRequest, Port):
+				ex = TypeError("Port function returned no 'Port'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(topRequest)}' for vertex {topVertex!r}.")
+				raise ex
+
+			if bottomRequest is not None and not isinstance(bottomRequest, Port):
+				ex = TypeError("Port function returned no 'Port'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(bottomRequest)}' for vertex {bottomVertex!r}.")
+				raise ex
+
 			if self._mergeEdges:
 				key = (
 					top, bottom, isReversed,
