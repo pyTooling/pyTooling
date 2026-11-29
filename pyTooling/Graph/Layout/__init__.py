@@ -216,8 +216,7 @@ class Port(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return, how much a layout may change the port.
 
-		:returns: :attr:`PortConstraint.FixedPosition` with an offset, :attr:`PortConstraint.FixedOrder` with an order,
-		          else :attr:`PortConstraint.FixedSide`.
+		:returns: The constraint following from the given order or offset.
 		"""
 		if self._offset is not None:
 			return PortConstraint.FixedPosition
