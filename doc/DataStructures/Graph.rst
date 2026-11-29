@@ -386,13 +386,17 @@ dependencies, a compile order, a design hierarchy, a control flow.
 
 1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left (greedy heuristic of Eades, Lin and Smyth);
    a directed acyclic graph keeps all its edges.
-2. **Layer assignment:** a vertex goes into the layer after its deepest predecessor, then moves between its
-   predecessors and successors, while that shortens its edges in total.
+2. **Layer assignment:** by default, the layers, for which the edges span as few layers as possible in total (network
+   simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a layer
+   with fewer vertices. Parameter ``layering`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Layering.LongestPath`
+   instead: a vertex goes into the layer after its deepest predecessor, then moves between its predecessors and
+   successors, while that shortens its edges in total.
 3. **Coordinate assignment:** each layer is packed and centered, its vertices in the graph's order.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
-(``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the font and padding sizing the boxes, the
-spacings between boxes, layers and components.
+(``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
+:class:`~pyTooling.Graph.Layout.Layered.Layering`, the font and padding sizing the boxes, the spacings between boxes,
+layers and components.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -415,6 +419,18 @@ downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it
 
    for placement in layout.Placements:
      print(placement.Label, placement.Layer, placement.BoundingBox)
+
+A :class:`~pyTooling.Graph.Layout.Port` requests a connection point for an end of an edge: a
+:class:`~pyTooling.Graph.Layout.PortSide` of the vertex' box, where the edge leaves or enters it perpendicular to the
+side, and optionally the port's order among the ports of the side or its offset from the side's first corner. Its
+:class:`~pyTooling.Graph.Layout.PortConstraint` tells, how much a layout may change it.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   input =  Port(PortSide.West, order=0)     # the first port on the left side
+   output = Port(PortSide.East, offset=12)   # 12 points below the upper right corner
 
 
 .. _STRUCT/Graph/Layout/Portion:

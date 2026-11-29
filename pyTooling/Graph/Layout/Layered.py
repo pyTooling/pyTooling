@@ -37,8 +37,8 @@ a design hierarchy, a control flow. The layout runs in three phases:
 
 1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left (greedy
    heuristic of Eades, Lin and Smyth: in a directed acyclic graph, no edge is reversed).
-2. **Layer assignment:** each vertex is put into the layer after its deepest predecessor (longest path), then moved
-   between its predecessors and successors, while it shortens its edges in total.
+2. **Layer assignment:** the layers, for which the edges span as few layers as possible in total (network simplex of
+   Gansner et al.), or each vertex in the layer after its deepest predecessor (longest path), see :class:`Layering`.
 3. **Coordinate assignment:** each layer is packed and centered, its vertices in the graph's order.
 
 Vertices without a connection between them (components) are laid out on their own and placed side by side. Equal input
@@ -56,19 +56,23 @@ gives equal output: every decision is made in the order of the graph's vertices 
 
    :mod:`pyTooling.Graph.Layout`
       |rarr| The layout's data model.
+   :mod:`pyTooling.Graph.Layout.Ranking`
+      |rarr| The layer assignments.
 """
-from __future__                    import annotations
+from __future__                     import annotations
 
-from collections                   import deque
-from typing                        import Callable, ClassVar, Iterable, Optional as Nullable
+from collections                    import deque
+from enum                           import Enum
+from typing                         import Callable, ClassVar, Iterable, Optional as Nullable
 
-from pyTooling.Common              import getFullyQualifiedName
-from pyTooling.Decorators          import export, readonly
-from pyTooling.MetaClasses         import ExtendedType
-from pyTooling.Graph               import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
-from pyTooling.Cartesian2D         import BoundingBox2D
-from pyTooling.Cartesian2D.Drawing import Font
-from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, VertexPlacement, GraphLayout
+from pyTooling.Common               import getFullyQualifiedName
+from pyTooling.Decorators           import export, readonly
+from pyTooling.MetaClasses          import ExtendedType
+from pyTooling.Graph                import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
+from pyTooling.Cartesian2D          import BoundingBox2D
+from pyTooling.Cartesian2D.Drawing  import Font
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, VertexPlacement, GraphLayout
+from pyTooling.Graph.Layout.Ranking import RankingMixin
 
 
 _Font = Font
@@ -79,7 +83,21 @@ the class body binds.
 
 
 @export
-class LayeredLayout(metaclass=ExtendedType, slots=True):
+class Layering(Enum):
+	"""Algorithm assigning the vertices of a layered layout to layers."""
+
+	LongestPath =    0  #: The layer after the deepest predecessor; then vertices move, while that shortens their edges.
+	NetworkSimplex = 1  #: The layers, for which the edges span as few layers as possible in total.
+
+
+_Layering = Layering
+"""
+Alias of :class:`Layering` for annotations in a class with a property named ``Layering``, which the class body binds.
+"""
+
+
+@export
+class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 	"""
 	Computes a layered layout of a directed graph.
 
@@ -91,6 +109,7 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 	_LINE_HEIGHT: ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
+	_layering:         _Layering                          #: Algorithm assigning the vertices to layers.
 	_font:             _Font                              #: Font of the labels.
 	_padding:          float                              #: Distance between a label and its box.
 	_vertexSpacing:    float                              #: Smallest gap between two boxes in a layer.
@@ -102,6 +121,7 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 		self,
 		*,
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
+		layering:         _Layering = Layering.NetworkSimplex,
 		font:             _Font = Font("monospace", 10),
 		padding:          float = 4,
 		vertexSpacing:    float = 20,
@@ -114,6 +134,8 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 
 		:param direction:        Optional, direction, in which the edges point from layer to layer. Default:
 		                         ``LayoutDirection.TopToBottom``.
+		:param layering:         Optional, algorithm assigning the vertices to layers. Default:
+		                         ``Layering.NetworkSimplex``.
 		:param font:             Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a layer. Default: ``20``.
@@ -123,6 +145,8 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 		                         vertex with its value, its ID, or an empty text.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
+		:raises ValueError:      If parameter 'layering' is None.
+		:raises TypeError:       If parameter 'layering' is not of type :class:`Layering`.
 		:raises ValueError:      If parameter 'font' is None.
 		:raises TypeError:       If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises ValueError:      If parameter 'padding' is None.
@@ -144,6 +168,13 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 		elif not isinstance(direction, LayoutDirection):
 			ex = TypeError("Parameter 'direction' is not of type 'LayoutDirection'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+			raise ex
+
+		if layering is None:
+			raise ValueError("Parameter 'layering' is None.")
+		elif not isinstance(layering, Layering):
+			ex = TypeError("Parameter 'layering' is not of type 'Layering'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(layering)}'.")
 			raise ex
 
 		if font is None:
@@ -186,6 +217,7 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		self._direction =        direction
+		self._layering =         layering
 		self._font =             font
 		self._padding =          padding
 		self._vertexSpacing =    vertexSpacing
@@ -201,6 +233,15 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 		:returns: The layout direction.
 		"""
 		return self._direction
+
+	@readonly
+	def Layering(self) -> _Layering:
+		"""
+		Read-only property to access the algorithm assigning the vertices to layers (:attr:`_layering`).
+
+		:returns: The layer assignment.
+		"""
+		return self._layering
 
 	@readonly
 	def Font(self) -> _Font:
@@ -478,7 +519,11 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 			else:
 				oriented.append((destination, source))
 
-		layer =      self._AssignLayers(count, sequence, oriented)
+		if self._layering is Layering.NetworkSimplex:
+			layer = self._AssignLayersNetworkSimplex(count, sequence, oriented)
+		else:
+			layer = self._AssignLayersLongestPath(count, sequence, oriented)
+
 		layerCount = 1 + max(layer)
 		layers: list[list[int]] = [[] for _ in range(layerCount)]
 		for node, nodeLayer in enumerate(layer):
@@ -581,53 +626,6 @@ class LayeredLayout(metaclass=ExtendedType, slots=True):
 
 		back.reverse()
 		return front + back
-
-	@staticmethod
-	def _AssignLayers(count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
-		"""
-		Assign each node to a layer, so that each edge points from a layer to a later one.
-
-		Each node starts in the layer after its deepest predecessor (longest path). Then each node moves between its
-		predecessors and successors to the end with more edges, while that shortens its edges in total, until no node moves.
-		Empty layers are removed.
-
-		:param count:    Number of nodes.
-		:param sequence: The nodes in an order, in which every edge points forwards.
-		:param oriented: Edges as pairs of the earlier and the later node.
-		:returns:        The layer of each node.
-		"""
-		successors: list[list[int]] = [[] for _ in range(count)]
-		predecessors: list[list[int]] = [[] for _ in range(count)]
-		for top, bottom in oriented:
-			successors[top].append(bottom)
-			predecessors[bottom].append(top)
-
-		layer = [0] * count
-		for node in sequence:
-			for predecessor in predecessors[node]:
-				layer[node] = max(layer[node], layer[predecessor] + 1)
-
-		deepest = max(layer, default=0)
-		moved =   True
-		while moved:
-			moved = False
-			for node in sequence:
-				inCount =  len(predecessors[node])
-				outCount = len(successors[node])
-				if outCount > inCount:
-					target = min((layer[successor] for successor in successors[node]), default=deepest + 1) - 1
-				elif inCount > outCount:
-					target = max((layer[predecessor] for predecessor in predecessors[node]), default=-1) + 1
-				else:
-					continue
-
-				if target != layer[node]:
-					layer[node] = target
-					moved =       True
-
-		used =    sorted(set(layer))
-		compact = {value: number for number, value in enumerate(used)}
-		return [compact[value] for value in layer]
 
 	def _AssignCoordinates(self, layers: list[list[int]], sizes: list[float]) -> list[float]:
 		"""

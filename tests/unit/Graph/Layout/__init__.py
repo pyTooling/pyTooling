@@ -34,8 +34,8 @@ Unit tests for :mod:`pyTooling.Graph.Layout`: the layout's data model and the se
 from pyTooling.Cartesian2D         import BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
-from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, \
-                                          VertexPlacement, GraphLayout
+from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, PortSide, \
+                                          PortConstraint, Port, VertexPlacement, GraphLayout
 from pyTooling.Testing             import Testcase
 
 
@@ -54,6 +54,48 @@ class Direction(Testcase):
 		self.assertFalse(LayoutDirection.BottomToTop.IsHorizontal)
 		self.assertTrue(LayoutDirection.LeftToRight.IsHorizontal)
 		self.assertTrue(LayoutDirection.RightToLeft.IsHorizontal)
+
+
+class Ports(Testcase):
+	def test_Port(self) -> None:
+		port = Port(PortSide.West)
+
+		self.assertIs(PortSide.West, port.Side)
+		self.assertIsNone(port.Order)
+		self.assertIsNone(port.Offset)
+		self.assertIs(PortConstraint.FixedSide, port.Constraint)
+		self.assertEqual("<Port West>", repr(port))
+
+	def test_Port_Order(self) -> None:
+		port = Port(PortSide.East, order=2)
+
+		self.assertEqual(2, port.Order)
+		self.assertIsNone(port.Offset)
+		self.assertIs(PortConstraint.FixedOrder, port.Constraint)
+		self.assertEqual("<Port East order=2>", repr(port))
+
+	def test_Port_Offset(self) -> None:
+		port = Port(PortSide.North, offset=12.5)
+
+		self.assertIsNone(port.Order)
+		self.assertEqual(12.5, port.Offset)
+		self.assertIs(PortConstraint.FixedPosition, port.Constraint)
+		self.assertEqual("<Port North offset=12.5>", repr(port))
+
+	def test_Port_Parameters(self) -> None:
+		for arguments, keywords, exceptionType, message in (
+			((None, ),          {},                        ValueError, "Parameter 'side' is None."),
+			(("West", ),        {},                        TypeError,  "Parameter 'side' is not of type 'PortSide'."),
+			((PortSide.West, ), {"order": 1.0},            TypeError,  "Parameter 'order' is not of type 'int'."),
+			((PortSide.West, ), {"order": -1},             ValueError, "Parameter 'order' is negative."),
+			((PortSide.West, ), {"offset": "1"},           TypeError,  "Parameter 'offset' is not of type 'float' or 'int'."),
+			((PortSide.West, ), {"offset": -1},            ValueError, "Parameter 'offset' is negative."),
+			((PortSide.West, ), {"order": 1, "offset": 2}, ValueError, "Parameters 'order' and 'offset' are both given."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					Port(*arguments, **keywords)
+				self.assertEqual(message, str(context.exception))
 
 
 class Placement(Testcase):

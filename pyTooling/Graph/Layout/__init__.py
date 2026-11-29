@@ -93,6 +93,154 @@ class LayoutDirection(Enum):
 
 
 @export
+class PortSide(Enum):
+	"""
+	Side of a vertex' box, on which an edge connects to it.
+
+	An edge leaves or enters the box perpendicular to the side: an edge at the south side starts with a line downwards.
+	"""
+
+	North = 0  #: The upper side.
+	East =  1  #: The right side.
+	South = 2  #: The lower side.
+	West =  3  #: The left side.
+
+
+@export
+class PortConstraint(Enum):
+	"""How much a layout may change a port: its side, its order among the ports of its side, and its position."""
+
+	Free =          0  #: Side, order and position are chosen by the layout.
+	FixedSide =     1  #: The side is given; order and position are chosen by the layout.
+	FixedOrder =    2  #: The side and the order among the side's ports are given; the position is chosen by the layout.
+	FixedPosition = 3  #: The side and the position on it are given.
+
+
+@export
+class Port(metaclass=ExtendedType, slots=True):
+	"""
+	A connection point on a vertex' box, which a caller requests for an end of an edge.
+
+	A port names the side of the box, at which the edge leaves or enters it (:attr:`PortConstraint.FixedSide`).
+	Additionally, it gives the rank of the port among the ports of its side (:attr:`PortConstraint.FixedOrder`), or its
+	distance from the side's first corner (:attr:`PortConstraint.FixedPosition`): the left corner of the north and south
+	side, the upper corner of the east and west side. Ports of equal side, order and offset are one connection point.
+	"""
+
+	_side:   PortSide         #: The side of the box.
+	_order:  Nullable[int]    #: Rank among the ports of the side, counted from the side's first corner.
+	_offset: Nullable[float]  #: Distance of the port from the side's first corner.
+
+	def __init__(self, side: PortSide, *, order: Nullable[int] = None, offset: Nullable[float] = None) -> None:
+		"""
+		Initializes a port on a side of a vertex' box.
+
+		:param side:        The side of the box.
+		:param order:       Optional, rank among the ports of the side, counted from the side's first corner. Default:
+		                    ``None``, the layout orders the ports.
+		:param offset:      Optional, distance of the port from the side's first corner. Default: ``None``, the layout
+		                    positions the port.
+		:raises ValueError: If parameter 'side' is None.
+		:raises TypeError:  If parameter 'side' is not of type :class:`PortSide`.
+		:raises TypeError:  If parameter 'order' is not of type :class:`int`.
+		:raises ValueError: If parameter 'order' is negative.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'offset' is negative.
+		:raises ValueError: If parameters 'order' and 'offset' are both given. |br|
+		                    A port at a given position has no order.
+		"""
+		if side is None:
+			raise ValueError("Parameter 'side' is None.")
+		elif not isinstance(side, PortSide):
+			ex = TypeError("Parameter 'side' is not of type 'PortSide'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
+			raise ex
+
+		if order is not None:
+			if not isinstance(order, int):
+				ex = TypeError("Parameter 'order' is not of type 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(order)}'.")
+				raise ex
+			elif order < 0:
+				ex = ValueError("Parameter 'order' is negative.")
+				ex.add_note(f"Got value '{order}'.")
+				raise ex
+
+		if offset is not None:
+			if not isinstance(offset, (float, int)):
+				ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+				raise ex
+			elif offset < 0:
+				ex = ValueError("Parameter 'offset' is negative.")
+				ex.add_note(f"Got value '{offset}'.")
+				raise ex
+			elif order is not None:
+				ex = ValueError("Parameters 'order' and 'offset' are both given.")
+				ex.add_note("A port at a given position has no order.")
+				raise ex
+
+		self._side =   side
+		self._order =  order
+		self._offset = offset
+
+	@readonly
+	def Side(self) -> PortSide:
+		"""
+		Read-only property to access the side of the box (:attr:`_side`).
+
+		:returns: The side.
+		"""
+		return self._side
+
+	@readonly
+	def Order(self) -> Nullable[int]:
+		"""
+		Read-only property to access the rank among the ports of the side (:attr:`_order`).
+
+		:returns: The rank, counted from the side's first corner, or ``None``, if the layout orders the ports.
+		"""
+		return self._order
+
+	@readonly
+	def Offset(self) -> Nullable[float]:
+		"""
+		Read-only property to access the distance of the port from the side's first corner (:attr:`_offset`).
+
+		:returns: The distance, or ``None``, if the layout positions the port.
+		"""
+		return self._offset
+
+	@readonly
+	def Constraint(self) -> PortConstraint:
+		"""
+		Read-only property to return, how much a layout may change the port.
+
+		:returns: :attr:`PortConstraint.FixedPosition` with an offset, :attr:`PortConstraint.FixedOrder` with an order,
+		          else :attr:`PortConstraint.FixedSide`.
+		"""
+		if self._offset is not None:
+			return PortConstraint.FixedPosition
+		elif self._order is not None:
+			return PortConstraint.FixedOrder
+
+		return PortConstraint.FixedSide
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the port.
+
+		:returns: The side, and the order or the offset.
+		"""
+		if self._offset is not None:
+			return f"<Port {self._side.name} offset={self._offset}>"
+		elif self._order is not None:
+			return f"<Port {self._side.name} order={self._order}>"
+
+		return f"<Port {self._side.name}>"
+
+
+@export
 class LayoutError(GraphError):
 	"""The exception raised by :mod:`pyTooling.Graph.Layout`, if a graph can't be laid out."""
 

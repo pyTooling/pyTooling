@@ -37,7 +37,7 @@ from time                           import perf_counter
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError
-from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.Graph.Layout.Layered import Layering, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 
@@ -97,6 +97,7 @@ class Settings(Testcase):
 		layout = LayeredLayout()
 
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
+		self.assertIs(Layering.NetworkSimplex, layout.Layering)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
 		self.assertEqual(20, layout.VertexSpacing)
@@ -107,6 +108,8 @@ class Settings(Testcase):
 		for keywords, exceptionType, message in (
 			({"direction": None},        ValueError, "Parameter 'direction' is None."),
 			({"direction": "TB"},        TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
+			({"layering": None},         ValueError, "Parameter 'layering' is None."),
+			({"layering": "simplex"},    TypeError,  "Parameter 'layering' is not of type 'Layering'."),
 			({"font": None},             ValueError, "Parameter 'font' is None."),
 			({"font": "monospace"},      TypeError,  "Parameter 'font' is not of type 'Font'."),
 			({"padding": None},          ValueError, "Parameter 'padding' is None."),
@@ -229,7 +232,40 @@ class Labels(Testcase):
 		self.assertAlmostEqual(10 + 12 + 6, second.Height)
 
 
-class Layering(Testcase):
+class Layers(Testcase):
+	def _Stretched(self) -> tuple[Graph, Vertex, Vertex]:
+		"""
+		Return a chain of six vertices, and two vertices in a row before its end, which are pulled down only together.
+
+		:returns: The graph and the two vertices.
+		"""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(6)]
+		for source, destination in zip(vertices, vertices[1:]):
+			source.EdgeToVertex(destination)
+
+		first =  Vertex(vertexID="first", graph=graph)
+		second = Vertex(vertexID="second", graph=graph)
+		first.EdgeToVertex(second)
+		second.EdgeToVertex(vertices[-1])
+
+		return graph, first, second
+
+	def test_NetworkSimplex(self) -> None:
+		graph, first, second = self._Stretched()
+		layout = LayeredLayout(layering=Layering.NetworkSimplex).Compute(graph)
+
+		self.assertEqual(3, layout.GetPlacement(first).Layer)
+		self.assertEqual(4, layout.GetPlacement(second).Layer)
+
+	def test_LongestPath(self) -> None:
+		graph, first, second = self._Stretched()
+		layout = LayeredLayout(layering=Layering.LongestPath).Compute(graph)
+
+		self.assertIs(Layering.LongestPath, LayeredLayout(layering=Layering.LongestPath).Layering)
+		self.assertEqual(0, layout.GetPlacement(first).Layer)
+		self.assertEqual(1, layout.GetPlacement(second).Layer)
+
 	def test_Chain(self) -> None:
 		graph =    Graph()
 		vertices = [Vertex(vertexID=number, graph=graph) for number in range(4)]
@@ -266,11 +302,12 @@ class Layering(Testcase):
 		self.assertEqual(2, layout.GetPlacement(e).Layer)
 
 	def test_Acyclic(self) -> None:
-		graph =  randomGraph(80, 80, 0)
-		layout = LayeredLayout().Compute(graph)
-
-		for edge in graph.IterateEdges():
-			self.assertLess(layout.GetPlacement(edge.Source).Layer, layout.GetPlacement(edge.Destination).Layer)
+		graph = randomGraph(80, 80, 0)
+		for layering in Layering:
+			with self.subTest(layering=layering.name):
+				layout = LayeredLayout(layering=layering).Compute(graph)
+				for edge in graph.IterateEdges():
+					self.assertLess(layout.GetPlacement(edge.Source).Layer, layout.GetPlacement(edge.Destination).Layer)
 
 	def test_Cycle(self) -> None:
 		graph = Graph()
