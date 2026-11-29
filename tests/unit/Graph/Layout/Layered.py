@@ -40,7 +40,7 @@ from pytest                         import mark
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
-from pyTooling.Graph.Layout.Layered import Ranking, LayeredLayout
+from pyTooling.Graph.Layout.Layered import Ranking, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 
@@ -133,13 +133,17 @@ class Settings(Testcase):
 
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
 		self.assertIs(Ranking.NetworkSimplex, layout.Ranking)
+		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
 		self.assertEqual(20, layout.VertexSpacing)
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
 		self.assertEqual(10, layout.EdgeSpacing)
+		self.assertEqual(10, layout.ChannelMargin)
+		self.assertEqual(10, layout.PortSpacing)
 		self.assertEqual(12, layout.Sweeps)
+		self.assertFalse(layout.MergeEdges)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -147,6 +151,8 @@ class Settings(Testcase):
 			({"direction": "TB"},        TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
 			({"ranking": None},         ValueError, "Parameter 'ranking' is None."),
 			({"ranking": "simplex"},    TypeError,  "Parameter 'ranking' is not of type 'Ranking'."),
+			({"edgeRouting": None},      ValueError, "Parameter 'edgeRouting' is None."),
+			({"edgeRouting": "ortho"},   TypeError,  "Parameter 'edgeRouting' is not of type 'EdgeRouting'."),
 			({"font": None},             ValueError, "Parameter 'font' is None."),
 			({"font": "monospace"},      TypeError,  "Parameter 'font' is not of type 'Font'."),
 			({"padding": None},          ValueError, "Parameter 'padding' is None."),
@@ -158,10 +164,17 @@ class Settings(Testcase):
 			({"rankSpacing": "30"},     TypeError,  "Parameter 'rankSpacing' is not of type 'float' or 'int'."),
 			({"rankSpacing": 0},        ValueError, "Parameter 'rankSpacing' isn't positive."),
 			({"edgeSpacing": 0},         ValueError, "Parameter 'edgeSpacing' isn't positive."),
+			({"channelMargin": None},    ValueError, "Parameter 'channelMargin' is None."),
+			({"channelMargin": -1},      ValueError, "Parameter 'channelMargin' is negative."),
+			({"portSpacing": "10"},      TypeError,  "Parameter 'portSpacing' is not of type 'float' or 'int'."),
+			({"portSpacing": -1},        ValueError, "Parameter 'portSpacing' is negative."),
 			({"sweeps": None},           ValueError, "Parameter 'sweeps' is None."),
 			({"sweeps": 1.0},            TypeError,  "Parameter 'sweeps' is not of type 'int'."),
 			({"sweeps": -1},             ValueError, "Parameter 'sweeps' is negative."),
+			({"mergeEdges": None},       ValueError, "Parameter 'mergeEdges' is None."),
+			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
+			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -480,7 +493,8 @@ class Crossings(Testcase):
 			for destination in lower:
 				source.EdgeToVertex(destination)
 
-		self.assertEqual(9, segmentCrossings(LayeredLayout().Compute(graph)))
+		self.assertEqual(9, segmentCrossings(LayeredLayout(edgeRouting=EdgeRouting.Polyline).Compute(graph)))
+		self.assertLessEqual(segmentCrossings(LayeredLayout().Compute(graph)), 9)
 
 	def test_Ladder(self) -> None:
 		graph =    Graph()

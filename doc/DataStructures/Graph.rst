@@ -355,8 +355,8 @@ Layout
 ******
 
 :mod:`pyTooling.Graph.Layout` computes, where the vertices and edges of a directed graph go, without an external tool:
-a box per vertex, sized for its label, and a polyline per edge. The result is a data model of its own, a
-:class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns into a picture.
+a box per vertex, sized for its label, and a route of horizontal and vertical lines per edge. The result is a data model
+of its own, a :class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns into a picture.
 
 .. code-block:: python
 
@@ -396,12 +396,19 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own.
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours, sweeping down and up, and
    neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins.
-5. **Coordinate assignment:** each rank is packed and centered.
+5. **Ports:** each end of an edge gets a connection point on a side of its box, see :ref:`STRUCT/Graph/Layout/Ports`.
+6. **Coordinate assignment:** each rank is packed and centered.
+7. **Edge routes:** by default, orthogonal routes (Sander): between two ranks, an edge runs vertically from its upper
+   end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
+   get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need, at
+   least the rank spacing. A long edge runs vertically through each rank it passes.
+   :attr:`~pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline` draws straight lines between the ranks instead.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
 (``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
-:class:`~pyTooling.Graph.Layout.Layered.Ranking`, the font and padding sizing the boxes, the spacings between boxes,
-ranks, long edges and components, and the number of crossing reduction sweeps.
+:class:`~pyTooling.Graph.Layout.Layered.Ranking` and :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the font
+and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the channel margin
+(distance of the outer tracks from the ranks) and components, and the number of crossing reduction sweeps.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -409,7 +416,43 @@ ranks, long edges and components, and the number of crossing reduction sweeps.
   :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
 * A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
+* With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
+  track; the points, where a route branches off, are its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. Parallel
+  edges are merged into one route.
 * The same graph gives the same layout: every decision follows the order of the graph's vertices and edges.
+
+
+.. _STRUCT/Graph/Layout/Ports:
+
+Ports
+=====
+
+An edge leaves or enters a box at a port on one of the box' sides, perpendicular to that side. Without further
+settings, the layout chooses each port: an edge leaves its source on the side facing the later ranks and enters its
+destination on the side facing the earlier ranks (``TopToBottom``: south and north); a reversed edge leaves on the side
+facing its destination. The ports of a side are spread evenly, sorted by the position of their other end, and a box
+grows, if its ports need more room than ``portSpacing`` between two of them.
+
+Parameter ``port`` gives a function, which returns the :class:`~pyTooling.Graph.Layout.Port` of an edge's end at a
+vertex, or ``None`` to let the layout choose it. A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and
+optionally its order among the ports of the side, or its offset from the side's first corner. A port on a side facing
+along the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   # a block diagram: inputs on the left, outputs on the right
+   def port(vertex: Vertex, edge: Edge) -> Port:
+     if vertex is edge.Source:
+       return Port(PortSide.East, order=vertex["outputs"].index(edge["signal"]))
+
+     return Port(PortSide.West, order=vertex["inputs"].index(edge["signal"]))
+
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, port=port).Compute(graph)
+
+Each :class:`~pyTooling.Graph.Layout.EdgeRoute` reports the sides of its ports as
+:attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`.
 
 
 .. _STRUCT/Graph/Layout/Model:
@@ -419,7 +462,8 @@ Layout Data Model
 
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
 label, bounding box, rank and order in the rank - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per edge - the
-points of a polyline from the border of the source's box to the border of the destination's box. The coordinates are
+points of a line from the border of the source's box to the border of the destination's box, the sides of its ports,
+and its junctions. The coordinates are
 screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing
 in it is a color or a line width.
 

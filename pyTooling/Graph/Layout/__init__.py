@@ -516,22 +516,32 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 	The route of an edge in a layout: the points of a polyline from the source's box to the destination's box.
 
 	The first point is on the border of the source's box, the last point on the border of the destination's box, so a
-	drawer puts the arrowhead at the last point. An edge reversed to break a cycle (:attr:`IsReversed`) is still routed
-	from its source to its destination.
+	drawer puts the arrowhead at the last point. These points are the route's ports: the route leaves the source's box
+	at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`. An edge reversed to break
+	a cycle (:attr:`IsReversed`) is still routed from its source to its destination.
+
+	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
+	are the route's :attr:`Junctions`, which a drawer marks with a dot.
 	"""
 
-	_parent:   Nullable[GraphLayout]       #: The layout holding the route.
-	_edge:     _Edge                       #: The routed edge.
-	_points:   tuple[Point2D[float], ...]  #: The points of the route, from source to destination.
-	_reversed: bool                        #: If ``True``, the edge was reversed to break a cycle.
+	_parent:          Nullable[GraphLayout]       #: The layout holding the route.
+	_edge:            _Edge                       #: The routed edge.
+	_points:          tuple[Point2D[float], ...]  #: The points of the route, from source to destination.
+	_reversed:        bool                        #: If ``True``, the edge was reversed to break a cycle.
+	_sourceSide:      PortSide                    #: The side of the source's box, where the route leaves it.
+	_destinationSide: PortSide                    #: The side of the destination's box, where the route enters it.
+	_junctions:       tuple[Point2D[float], ...]  #: Points, where the route branches off another route of its bus.
 
 	def __init__(
 		self,
-		edge:       _Edge,
-		points:     Iterable[Point2D[float]],
-		isReversed: bool = False,
+		edge:            _Edge,
+		points:          Iterable[Point2D[float]],
+		isReversed:      bool = False,
 		*,
-		parent:     Nullable[GraphLayout] = None
+		sourceSide:      Nullable[PortSide] = None,
+		destinationSide: Nullable[PortSide] = None,
+		junctions:       Nullable[Iterable[Point2D[float]]] = None,
+		parent:          Nullable[GraphLayout] = None
 	) -> None:
 		"""
 		Initializes the route of an edge and registers it at its layout.
@@ -540,6 +550,12 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:param points:               The points of the route, from source to destination.
 		:param isReversed:           Optional, if ``True``, the edge points against the ranks' direction, because it
 		                             was reversed to break a cycle. Default: ``False``.
+		:param sourceSide:           Optional, the side of the source's box, where the route leaves it. Default:
+		                             ``None``, the side the first line of the route points to.
+		:param destinationSide:      Optional, the side of the destination's box, where the route enters it. Default:
+		                             ``None``, the side the last line of the route comes from.
+		:param junctions:            Optional, points, where the route branches off another route of its bus. Default:
+		                             ``None``, no junction.
 		:param parent:               Optional, the layout holding the route. Default: ``None``, no layout.
 		:raises ValueError:          If parameter 'edge' is None.
 		:raises TypeError:           If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge`.
@@ -551,6 +567,11 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:raises ValueError:          If parameter 'points' has fewer than 2 points.
 		:raises ValueError:          If parameter 'isReversed' is None.
 		:raises TypeError:           If parameter 'isReversed' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'sourceSide' is not of type :class:`PortSide`.
+		:raises TypeError:           If parameter 'destinationSide' is not of type :class:`PortSide`.
+		:raises TypeError:           If parameter 'junctions' is not iterable.
+		:raises TypeError:           If an element of parameter 'junctions' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
 		:raises DuplicateRouteError: If the layout given by parameter 'parent' routes the edge already.
 		:raises LayoutError:         If the layout given by parameter 'parent' doesn't place both vertices of the edge.
@@ -592,15 +613,48 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(isReversed)}'.")
 			raise ex
 
+		for name, side in (
+			("sourceSide",      sourceSide),
+			("destinationSide", destinationSide)
+		):
+			if side is not None and not isinstance(side, PortSide):
+				ex = TypeError(f"Parameter '{name}' is not of type 'PortSide'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
+				raise ex
+
+		junctionList = []
+		if junctions is not None:
+			if not isinstance(junctions, Iterable):
+				ex = TypeError("Parameter 'junctions' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(junctions)}'.")
+				raise ex
+
+			for junction in junctions:
+				if not isinstance(junction, Point2D):
+					ex = TypeError("Element of parameter 'junctions' is not of type 'Point2D'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(junction)}'.")
+					raise ex
+
+				junctionList.append(junction)
+
 		if parent is not None and not isinstance(parent, GraphLayout):
 			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
-		self._parent =   parent
-		self._edge =     edge
-		self._points =   tuple(pointList)
-		self._reversed = isReversed
+		if sourceSide is None:
+			sourceSide = self._Heading(pointList)
+
+		if destinationSide is None:
+			destinationSide = self._Heading(pointList[::-1])
+
+		self._parent =          parent
+		self._edge =            edge
+		self._points =          tuple(pointList)
+		self._reversed =        isReversed
+		self._sourceSide =      sourceSide
+		self._destinationSide = destinationSide
+		self._junctions =       tuple(junctionList)
 
 		if parent is not None:
 			parent._AddRoute(self)
@@ -662,6 +716,39 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		return self._reversed
 
 	@readonly
+	def SourceSide(self) -> PortSide:
+		"""
+		Read-only property to access the side of the source's box, where the route leaves it (:attr:`_sourceSide`).
+
+		The route's first line leaves the box perpendicular to this side, at :attr:`Start`.
+
+		:returns: The side.
+		"""
+		return self._sourceSide
+
+	@readonly
+	def DestinationSide(self) -> PortSide:
+		"""
+		Read-only property to access the side of the destination's box, where the route enters it
+		(:attr:`_destinationSide`).
+
+		The route's last line enters the box perpendicular to this side, at :attr:`End`.
+
+		:returns: The side.
+		"""
+		return self._destinationSide
+
+	@readonly
+	def Junctions(self) -> tuple[Point2D[float], ...]:
+		"""
+		Read-only property to access the points, where the route branches off another route of its bus
+		(:attr:`_junctions`).
+
+		:returns: The junctions; empty, if the route isn't part of a bus or branches off nowhere.
+		"""
+		return self._junctions
+
+	@readonly
 	def IsSelfLoop(self) -> bool:
 		"""
 		Read-only property to return, if the edge starts and ends at the same vertex.
@@ -678,6 +765,30 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:returns: A new bounding box.
 		"""
 		return BoundingBox2D.FromPoints(self._points)
+
+	@staticmethod
+	def _Heading(points: list[Point2D[float]]) -> PortSide:
+		"""
+		Return the side of a box at the first point, which the line to the next distinct point leaves.
+
+		The longer of the line's horizontal and vertical extent decides; a route without length leaves the north side.
+
+		:param points: The points of a route, starting at the box' border.
+		:returns:      The side.
+		"""
+		start = points[0]
+		dx =    0.0
+		dy =    0.0
+		for point in points[1:]:
+			dx = point._x - start._x
+			dy = point._y - start._y
+			if dx != 0 or dy != 0:
+				break
+
+		if abs(dx) > abs(dy):
+			return PortSide.East if dx > 0 else PortSide.West
+
+		return PortSide.South if dy > 0 else PortSide.North
 
 	def __repr__(self) -> str:
 		"""

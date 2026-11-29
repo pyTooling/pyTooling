@@ -244,9 +244,48 @@ class Route(Testcase):
 					EdgeRoute(*arguments)
 				self.assertEqual(message, str(context.exception))
 
-		with self.assertRaises(TypeError) as context:
-			EdgeRoute(edge, points, parent=Graph())
-		self.assertEqual("Parameter 'parent' is not of type 'GraphLayout'.", str(context.exception))
+		for keywords, message in (
+			({"sourceSide": "South"},      "Parameter 'sourceSide' is not of type 'PortSide'."),
+			({"destinationSide": "North"}, "Parameter 'destinationSide' is not of type 'PortSide'."),
+			({"junctions": 1},             "Parameter 'junctions' is not iterable."),
+			({"junctions": [(1, 2)]},      "Element of parameter 'junctions' is not of type 'Point2D'."),
+			({"parent": Graph()},          "Parameter 'parent' is not of type 'GraphLayout'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(TypeError) as context:
+					EdgeRoute(edge, points, **keywords)
+				self.assertEqual(message, str(context.exception))
+
+	def test_Route_Sides(self) -> None:
+		edge = Vertex().EdgeToNewVertex()
+		for points, sourceSide, destinationSide in (
+			((Point2D(5, 10), Point2D(5, 20), Point2D(9, 20), Point2D(9, 30)), PortSide.South, PortSide.North),
+			((Point2D(5, 30), Point2D(5, 20), Point2D(9, 20), Point2D(9, 10)), PortSide.North, PortSide.South),
+			((Point2D(10, 5), Point2D(20, 5), Point2D(20, 9), Point2D(30, 9)), PortSide.East,  PortSide.West),
+			((Point2D(30, 5), Point2D(20, 5), Point2D(20, 9), Point2D(10, 9)), PortSide.West,  PortSide.East),
+			((Point2D(5, 10), Point2D(5, 10), Point2D(5, 20)),                 PortSide.South, PortSide.North),
+		):
+			with self.subTest(sourceSide=sourceSide.name, destinationSide=destinationSide.name):
+				route = EdgeRoute(edge, points)
+
+				self.assertIs(sourceSide, route.SourceSide)
+				self.assertIs(destinationSide, route.DestinationSide)
+				self.assertEqual((), route.Junctions)
+
+	def test_Route_GivenSides(self) -> None:
+		edge =     Vertex().EdgeToNewVertex()
+		junction = Point2D(5, 20)
+		route = EdgeRoute(
+			edge,
+			(Point2D(5, 10), Point2D(5, 30)),
+			sourceSide=PortSide.East,
+			destinationSide=PortSide.West,
+			junctions=[junction]
+		)
+
+		self.assertIs(PortSide.East, route.SourceSide)
+		self.assertIs(PortSide.West, route.DestinationSide)
+		self.assertEqual((junction, ), route.Junctions)
 
 
 class Layout(Testcase):
