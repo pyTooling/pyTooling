@@ -176,10 +176,13 @@ class Settings(Testcase):
 			({"sweeps": -1},             ValueError, "Parameter 'sweeps' is negative."),
 			({"mergeEdges": None},       ValueError, "Parameter 'mergeEdges' is None."),
 			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
+			({"groupPadding": None},     ValueError, "Parameter 'groupPadding' is None."),
+			({"groupPadding": -1},       ValueError, "Parameter 'groupPadding' is negative."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
 			({"ports": "West"},          TypeError,  "Parameter 'ports' is not callable."),
 			({"edgePort": "out"},        TypeError,  "Parameter 'edgePort' is not callable."),
+			({"group": "lib"},           TypeError,  "Parameter 'group' is not callable."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
