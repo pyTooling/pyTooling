@@ -24,6 +24,9 @@ Version 10.x (2026)
        :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`;
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the edge's line.
+     * Groups: parameter ``group`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives a vertex' group
+       path, e.g. its library. Groups are laid out recursively and drawn as nested frames
+       (:class:`~pyTooling.Graph.Layout.GroupPlacement`); edges cross a group's border straight.
 
    * :mod:`pyTooling.Table`
 

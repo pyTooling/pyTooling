@@ -1,0 +1,289 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____                 _                                                 #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|_ __ __ _ _ __ | |__                                              #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |  _| '__/ _` | '_ \| '_ \                                             #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |_| | | | (_| | |_) | | | |                                            #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____|_|  \__,_| .__/|_| |_|                                            #
+# |_|    |___/                          |___/                 |_|                                                      #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :mod:`pyTooling.Graph.Layout.Grouping`: groups of the layered layout.
+"""
+from typing                         import Optional as Nullable
+
+from pyTooling.Cartesian2D          import BoundingBox2D
+from pyTooling.Graph                import Graph, Vertex
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
+from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.Testing              import Testcase
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+def libraries() -> Graph:
+	"""
+	Return a graph of two libraries: units named ``<library>.<unit>``, using units of their own and the other library.
+
+	:returns: The graph.
+	"""
+	graph = Graph()
+	names = ("a.top", "a.mid", "a.pkg", "b.util", "b.pkg", "c")
+	vertices = {name: Vertex(vertexID=name, graph=graph) for name in names}
+	for source, destination in (
+		("a.top", "a.mid"), ("a.mid", "a.pkg"), ("a.top", "b.util"), ("b.util", "b.pkg"), ("a.mid", "b.pkg"),
+		("a.pkg", "c"), ("b.pkg", "c")
+	):
+		vertices[source].EdgeToVertex(vertices[destination])
+
+	return graph
+
+
+def library(vertex: Vertex) -> Nullable[str]:
+	"""
+	Return the library of a unit as its group.
+
+	:param vertex: The unit.
+	:returns:      The library's name, or ``None`` for a vertex without library.
+	"""
+	return vertex.ID.split(".")[0] if "." in vertex.ID else None
+
+
+def inside(inner: BoundingBox2D, outer: BoundingBox2D, distance: float) -> bool:
+	"""
+	Return, if a box is inside another one, at least a distance away from its border.
+
+	:param inner:    The inner box.
+	:param outer:    The outer box.
+	:param distance: The smallest distance.
+	:returns:        ``True``, if the inner box is inside.
+	"""
+	return (
+		inner.MinX >= outer.MinX + distance - 1e-6 and inner.MaxX <= outer.MaxX - distance + 1e-6 and
+		inner.MinY >= outer.MinY + distance - 1e-6 and inner.MaxY <= outer.MaxY - distance + 1e-6
+	)
+
+
+def throughBoxes(layout: GraphLayout) -> int:
+	"""
+	Return the number of route lines through the inside of a vertex' box.
+
+	:param layout: The layout.
+	:returns:      The number of lines.
+	"""
+	count = 0
+	for route in layout.Routes:
+		for start, end in zip(route.Points, route.Points[1:]):
+			for placement in layout.Placements:
+				box = placement.BoundingBox
+				if (
+					min(start.X, end.X) < box.MaxX - 1e-6 and max(start.X, end.X) > box.MinX + 1e-6 and
+					min(start.Y, end.Y) < box.MaxY - 1e-6 and max(start.Y, end.Y) > box.MinY + 1e-6
+				):
+					count += 1
+
+	return count
+
+
+class Groups(Testcase):
+	def test_Settings(self) -> None:
+		self.assertEqual(10, LayeredLayout().GroupPadding)
+		self.assertEqual(4, LayeredLayout(groupPadding=4).GroupPadding)
+
+	def test_Groups(self) -> None:
+		graph =  libraries()
+		layout = LayeredLayout(group=library, groupPadding=8).Compute(graph)
+
+		self.assertEqual(["a", "b"], [group.Path for group in layout.Groups])
+		self.assertEqual(2, layout.GroupCount)
+		first =  layout.GetGroup("a").BoundingBox
+		second = layout.GetGroup("b").BoundingBox
+		self.assertFalse(
+			min(first.MaxX, second.MaxX) > max(first.MinX, second.MinX) and
+			min(first.MaxY, second.MaxY) > max(first.MinY, second.MinY)
+		)
+		for placement in layout.Placements:
+			path = library(placement.Vertex)
+			if path is None:
+				for group in layout.Groups:
+					self.assertFalse(inside(placement.BoundingBox, group.BoundingBox, 0))
+			else:
+				self.assertTrue(inside(placement.BoundingBox, layout.GetGroup(path).BoundingBox, 8))
+
+	def test_Nested(self) -> None:
+		graph =  libraries()
+		paths =  {"a.top": "a/x", "a.mid": "a/x"}
+		layout = LayeredLayout(group=lambda vertex: paths.get(vertex.ID, library(vertex))).Compute(graph)
+		inner =  layout.GetGroup("a/x").BoundingBox
+
+		self.assertEqual(["a", "a/x", "b"], [group.Path for group in layout.Groups])
+		self.assertEqual("x", layout.GetGroup("a/x").Label)
+		self.assertEqual(1, layout.GetGroup("a/x").Depth)
+		self.assertTrue(inside(inner, layout.GetGroup("a").BoundingBox, 10))
+		self.assertTrue(inside(layout.GetPlacement(graph.GetVertexByID("a.top")).BoundingBox, inner, 10))
+
+	def test_Routes(self) -> None:
+		graph = libraries()
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(direction=direction, group=library).Compute(graph)
+
+				self.assertEqual(graph.EdgeCount, layout.RouteCount)
+				self.assertEqual(0, throughBoxes(layout))
+				for route in layout.Routes:
+					source =      layout.GetPlacement(route.Edge.Source).BoundingBox
+					destination = layout.GetPlacement(route.Edge.Destination).BoundingBox
+					self.assertTrue(source.MinX - 1e-6 <= route.Start.X <= source.MaxX + 1e-6)
+					self.assertTrue(source.MinY - 1e-6 <= route.Start.Y <= source.MaxY + 1e-6)
+					self.assertTrue(destination.MinX - 1e-6 <= route.End.X <= destination.MaxX + 1e-6)
+					self.assertTrue(destination.MinY - 1e-6 <= route.End.Y <= destination.MaxY + 1e-6)
+					for start, end in zip(route.Points, route.Points[1:]):
+						self.assertTrue(abs(start.X - end.X) < 1e-6 or abs(start.Y - end.Y) < 1e-6, repr(route))
+
+	def test_NamedPorts(self) -> None:
+		"""A vertex inside nested groups has its named ports on its box, in the layout's coordinates; routes end at them."""
+		graph = libraries()
+		mid =   graph.GetVertexByID("a.mid")
+		pins =  {"i": Port(PortSide.North), "o": Port(PortSide.South), "x": Port(PortSide.East), "nc": Port(PortSide.West)}
+		paths = {"a.top": "a/x", "a.mid": "a/x"}
+		for edge in mid.IterateInboundEdges():
+			edge["pin"] = "i"
+
+		for edge in mid.IterateOutboundEdges():
+			edge["pin"] = "o" if edge.Destination.ID == "a.pkg" else "x"
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=lambda vertex: paths.get(vertex.ID, library(vertex)),
+					ports=lambda vertex: pins if vertex is mid else None,
+					edgePort=lambda vertex, edge: edge["pin"] if vertex is mid else None
+				).Compute(graph)
+				box =   layout.GetPlacement(mid).BoundingBox
+				ports = layout.GetPlacement(mid).Ports
+
+				self.assertTrue(inside(box, layout.GetGroup("a/x").BoundingBox, 10))
+				self.assertEqual(["i", "o", "x", "nc"], list(ports))
+				for name, port in ports.items():
+					self.assertIs(pins[name].Side, port.Side)
+					if port.Side is PortSide.North or port.Side is PortSide.South:
+						self.assertAlmostEqual(box.MinY if port.Side is PortSide.North else box.MaxY, port.Position.Y)
+						self.assertTrue(box.MinX < port.Position.X < box.MaxX)
+					else:
+						self.assertAlmostEqual(box.MinX if port.Side is PortSide.West else box.MaxX, port.Position.X)
+						self.assertTrue(box.MinY < port.Position.Y < box.MaxY)
+
+				for edge in mid.IterateInboundEdges():
+					route = layout.GetRoute(edge)
+					port =  ports[edge["pin"]]
+					self.assertIs(port.Side, route.DestinationSide)
+					self.assertEqual((port.Position.X, port.Position.Y), (route.End.X, route.End.Y))
+
+				for edge in mid.IterateOutboundEdges():
+					route = layout.GetRoute(edge)
+					port =  ports[edge["pin"]]
+					self.assertIs(port.Side, route.SourceSide)
+					self.assertEqual((port.Position.X, port.Position.Y), (route.Start.X, route.Start.Y))
+
+	def test_RoutePorts(self) -> None:
+		"""A route crossing group borders names the named ports of the vertices at its ends, never a port of a group."""
+		graph =    libraries()
+		top =      graph.GetVertexByID("a.top")
+		mid =      graph.GetVertexByID("a.mid")
+		util =     graph.GetVertexByID("b.util")
+		pkg =      graph.GetVertexByID("b.pkg")
+		leaving =  next(edge for edge in mid.IterateOutboundEdges() if edge.Destination is pkg)
+		entering = next(edge for edge in top.IterateOutboundEdges() if edge.Destination is util)
+		back =     pkg.EdgeToVertex(mid)
+		loop =     mid.EdgeToVertex(mid)
+		pins =     {mid: {"o": Port(PortSide.South), "r": Port(PortSide.North)}, util: {"i": Port(PortSide.North)}}
+		names =    {(mid, leaving): "o", (mid, back): "r", (util, entering): "i"}
+		paths =    {"a.top": "a/x", "a.mid": "a/x"}
+		for mergeEdges in (False, True):
+			for direction in LayoutDirection:
+				with self.subTest(mergeEdges=mergeEdges, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						mergeEdges=mergeEdges,
+						group=lambda vertex: paths.get(vertex.ID, library(vertex)),
+						ports=pins.get,
+						edgePort=lambda vertex, edge: names.get((vertex, edge), None)
+					).Compute(graph)
+					portsMid =  layout.GetPlacement(mid).Ports
+					portsUtil = layout.GetPlacement(util).Ports
+
+					self.assertIs(portsMid["o"], layout.GetRoute(leaving).SourcePort)
+					self.assertIsNone(layout.GetRoute(leaving).DestinationPort)
+					self.assertIsNone(layout.GetRoute(entering).SourcePort)
+					self.assertIs(portsUtil["i"], layout.GetRoute(entering).DestinationPort)
+					self.assertIsNone(layout.GetRoute(back).SourcePort)
+					self.assertIs(portsMid["r"], layout.GetRoute(back).DestinationPort)
+					self.assertIsNone(layout.GetRoute(loop).SourcePort)
+					self.assertIsNone(layout.GetRoute(loop).DestinationPort)
+
+					route = layout.GetRoute(leaving)
+					start = route.SourcePort.Position
+					self.assertEqual((start.X, start.Y), (route.Start.X, route.Start.Y))
+
+					route = layout.GetRoute(entering)
+					end =   route.DestinationPort.Position
+					self.assertEqual((end.X, end.Y), (route.End.X, route.End.Y))
+
+					route = layout.GetRoute(back)
+					end =   route.DestinationPort.Position
+					self.assertEqual((end.X, end.Y), (route.End.X, route.End.Y))
+
+	def test_NamedPorts_UnknownName(self) -> None:
+		graph = libraries()
+		mid =   graph.GetVertexByID("a.mid")
+
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(
+				group=library,
+				ports=lambda vertex: {"i": Port(PortSide.North)} if vertex is mid else None,
+				edgePort=lambda vertex, edge: "o" if vertex is mid else None
+			).Compute(graph)
+		self.assertEqual("Edge port function returned an unknown port name.", str(context.exception))
+		self.assertListEqual([f"Got name 'o' for vertex {mid!r}.", "Known names: 'i'."], context.exception.__notes__)
+
+	def test_Ungrouped(self) -> None:
+		graph =   libraries()
+		grouped = LayeredLayout(group=lambda vertex: None).Compute(graph)
+		plain =   LayeredLayout().Compute(graph)
+
+		self.assertEqual(0, grouped.GroupCount)
+		self.assertEqual(
+			[placement.BoundingBox.MinX for placement in plain.Placements],
+			[placement.BoundingBox.MinX for placement in grouped.Placements]
+		)
+
+	def test_GroupFunction_NoString(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(group=lambda vertex: 1).Compute(libraries())
+		self.assertEqual("Group function returned no 'str'.", str(context.exception))

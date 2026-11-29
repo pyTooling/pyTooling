@@ -87,6 +87,8 @@ gives equal output: every decision is made in the order of the graph's vertices 
       |rarr| The coordinate assignments.
    :mod:`pyTooling.Graph.Layout.Routing`
       |rarr| The ports and edge routes.
+   :mod:`pyTooling.Graph.Layout.Grouping`
+      |rarr| Groups of vertices in nested frames.
    :mod:`pyTooling.Graph.Layout.Drawing`
       |rarr| Drawing a layout on a canvas.
 
@@ -122,10 +124,11 @@ from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex,
 from pyTooling.Cartesian2D            import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
 from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, VertexPlacement, \
-                                             PortPlacement, EdgeRoute, EdgeLabelPlacement, GraphLayout
+                                             PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, GraphLayout
 from pyTooling.Graph.Layout.Ranking   import RankingMixin
 from pyTooling.Graph.Layout.Routing   import RoutingMixin
 from pyTooling.Graph.Layout.Placement import PlacementMixin
+from pyTooling.Graph.Layout.Grouping  import GroupingMixin
 
 
 _Font = Font
@@ -256,9 +259,25 @@ Alias of :class:`NodePlacement` for annotations in a class with a property named
 binds.
 """
 
+_Route = tuple[
+	list[Point2D[float]], bool, PortSide, PortSide, Hashable, Hashable, list[Point2D[float]],
+	Nullable[tuple[str, BoundingBox2D[float]]]
+]
+"""
+The route of an edge, as the layout computes it: its points, whether it was reversed, the sides of its source's and its
+destination's port, the names of its source's and its destination's named port (``None`` for an end at no named port),
+its junctions, and its label's text and box (``None`` for an edge without label).
+"""
+
+_PortRequest = Callable[[Vertex, Edge, Nullable[dict[Hashable, Port]]], tuple[Nullable[Port], Hashable]]
+"""
+A function returning the port requested for an edge's end at a vertex, called with the vertex, the edge and the vertex'
+named ports: the port, or ``None`` to let the layout choose it, and the name of the named port, or ``None``.
+"""
+
 
 @export
-class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=ExtendedType, slots=True):
+class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, metaclass=ExtendedType, slots=True):
 	"""
 	Computes a layered layout of a directed graph.
 
@@ -289,11 +308,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
 	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
+	_groupPadding:     float                              #: Gap between a group's border and its content.
 	_label:            Nullable[Callable[[Vertex], str]]  #: Function computing a vertex' label.
 	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]  #: Function computing an edge's label.
 	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]  #: Function requesting an edge's port.
 	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
 	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]  #: Function naming an edge's port.
+	_group:            Nullable[Callable[[Vertex], Nullable[str]]]         #: Function returning a vertex' group path.
 
 	def __init__(
 		self,
@@ -316,11 +337,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		portSpacing:      float = 10,
 		sweeps:           int = 12,
 		mergeEdges:       bool = False,
+		groupPadding:     float = 10,
 		label:            Nullable[Callable[[Vertex], str]] = None,
 		edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]] = None,
 		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
 		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
-		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None
+		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None,
+		group:            Nullable[Callable[[Vertex], Nullable[str]]] = None
 	) -> None:
 		"""
 		Initializes a layered layout with its settings.
@@ -360,6 +383,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         ``12``.
 		:param mergeEdges:       Optional, if ``True``, edges sharing a port are merged into a bus, and parallel edges
 		                         into one route. Default: ``False``.
+		:param groupPadding:     Optional, gap between a group's border and its content. Default: ``10``.
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
 		:param edgeLabel:        Optional, function returning the label of an edge, or ``None`` or an empty text for an
@@ -372,6 +396,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param edgePort:         Optional, function returning the name of the named port of an edge's end at a vertex,
 		                         called with the vertex and the edge, or ``None`` to fall back to parameter ``port``.
 		                         Default: ``None``, no edge uses a named port.
+		:param group:            Optional, function returning the path of a vertex' group, its names separated by slashes,
+		                         or ``None`` for a vertex outside of groups. Default: ``None``, no groups.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
 		:raises ValueError:      If parameter 'cycleBreaking' is None.
@@ -418,11 +444,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises ValueError:      If parameter 'sweeps' is negative.
 		:raises ValueError:      If parameter 'mergeEdges' is None.
 		:raises TypeError:       If parameter 'mergeEdges' is not of type :class:`bool`.
+		:raises ValueError:      If parameter 'groupPadding' is None.
+		:raises TypeError:       If parameter 'groupPadding' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'groupPadding' is negative.
 		:raises TypeError:       If parameter 'label' is not callable.
 		:raises TypeError:       If parameter 'edgeLabel' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
 		:raises TypeError:       If parameter 'ports' is not callable.
 		:raises TypeError:       If parameter 'edgePort' is not callable.
+		:raises TypeError:       If parameter 'group' is not callable.
 		"""
 		if direction is None:
 			raise ValueError("Parameter 'direction' is None.")
@@ -479,7 +509,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			("componentSpacing", componentSpacing),
 			("edgeLabelSpacing", edgeLabelSpacing),
 			("channelMargin",    channelMargin),
-			("portSpacing",      portSpacing)
+			("portSpacing",      portSpacing),
+			("groupPadding",     groupPadding)
 		):
 			if distance is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -531,7 +562,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			("edgeLabel", edgeLabel),
 			("port",      port),
 			("ports",     ports),
-			("edgePort",  edgePort)
+			("edgePort",  edgePort),
+			("group",     group)
 		):
 			if function is not None and not callable(function):
 				ex = TypeError(f"Parameter '{name}' is not callable.")
@@ -556,11 +588,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self._portSpacing =      portSpacing
 		self._sweeps =           sweeps
 		self._mergeEdges =       mergeEdges
+		self._groupPadding =     groupPadding
 		self._label =            label
 		self._edgeLabel =        edgeLabel
 		self._port =             port
 		self._ports =            ports
 		self._edgePort =         edgePort
+		self._group =            group
 
 	@readonly
 	def Direction(self) -> LayoutDirection:
@@ -728,6 +762,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		"""
 		return self._mergeEdges
 
+	@readonly
+	def GroupPadding(self) -> float:
+		"""
+		Read-only property to access the gap between a group's border and its content (:attr:`_groupPadding`).
+
+		:returns: The group padding.
+		"""
+		return self._groupPadding
+
 	def Compute(self, graph: BaseGraph, vertices: Nullable[Iterable[Vertex]] = None) -> GraphLayout:
 		"""
 		Compute the layout of a graph, or of some of its vertices.
@@ -760,6 +803,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises TypeError:      If the edge port function returns a name, which isn't hashable.
 		:raises LayoutError:    If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:      If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
+		:raises TypeError:      If the group function returns neither a :class:`str` nor ``None``.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -870,6 +914,80 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
+		if self._group is None:
+			boxes, ranks, orders, ports, routes = self._Arrange(
+				vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, {},
+				self._RequestPort
+			)
+		else:
+			boxes, ranks, orders, ports, routes, groups = self._ArrangeGroups(
+				vertexList, edges, alongSizes, acrossSizes, namedPorts
+			)
+			for path, box in groups.items():
+				GroupPlacement(path, box, parent=layout)
+
+		for node, vertex in enumerate(vertexList):
+			placement = VertexPlacement(vertex, labels[node], boxes[node], ranks[node], orders[node], parent=layout)
+			for name, (side, position) in ports[node].items():
+				PortPlacement(name, side, position, parent=placement)
+
+		placements = layout._placements
+		for edge in edges:
+			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
+			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
+			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
+			route = EdgeRoute(
+				edge,
+				points,
+				isReversed,
+				sourceSide=sourceSide,
+				destinationSide=destinationSide,
+				sourcePort=sourcePort,
+				destinationPort=destinationPort,
+				junctions=junctions,
+				parent=layout
+			)
+
+			if label is not None:
+				EdgeLabelPlacement(label[0], label[1], parent=route)
+
+		return layout
+
+	def _Arrange(
+		self,
+		vertexList:  list[Vertex],
+		edges:       list[Edge],
+		alongSizes:  list[float],
+		acrossSizes: list[float],
+		namedPorts:  list[Nullable[dict[Hashable, Port]]],
+		edgeLabels:  dict[Edge, tuple[str, float, float]],
+		entryPoints: list[int],
+		exitPoints:  list[int],
+		pinned:      dict[int, bool],
+		request:     _PortRequest
+	) -> tuple[
+		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
+		dict[Edge, _Route]
+	]:
+		"""
+		Lay out vertices and the edges between them, starting at ``(0, 0)``.
+
+		:param vertexList:  The vertices, in the graph's order.
+		:param edges:       The edges between them, in the graph's order.
+		:param alongSizes:  Size of each box along a rank; grown, if its ports need more room.
+		:param acrossSizes: Size of each box across the ranks; grown, if its ports need more room.
+		:param namedPorts:  Named ports of each vertex by name, or ``None``.
+		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param entryPoints: Indices of the entry points, in their order.
+		:param exitPoints:  Indices of the exit points, which go to the last rank.
+		:param pinned:      Vertices (by index) put into the first (``True``) or last rank (``False``) of their component.
+		:param request:     Function returning the port requested for an edge's end at a vertex, and its name.
+		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports,
+		                    and the route of each edge: its points, if it was reversed, the sides of its ports, the names
+		                    of its named ports, its junctions, and its label's text and box.
+		"""
+		index =      {vertex: number for number, vertex in enumerate(vertexList)}
+		horizontal = self._direction.IsHorizontal
 		# Components: union-find over the edges, numbered in the order of their first vertex.
 		root = list(range(len(vertexList)))
 
@@ -912,7 +1030,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
 				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints,
-				exitPoints, offset, alongs, acrosses, rankOf, orderOf, routes, portPoints
+				exitPoints, pinned, request, offset, alongs, acrosses, rankOf, orderOf, routes, portPoints
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -937,47 +1055,38 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			return along, across
 
 		toSide = {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
-		for node, vertex in enumerate(vertexList):
+		boxes =  []
+		ports =  []
+		for node in range(len(vertexList)):
 			x1, y1 = transform(alongs[node] - alongSizes[node] / 2, acrosses[node] - acrossSizes[node] / 2)
 			x2, y2 = transform(alongs[node] + alongSizes[node] / 2, acrosses[node] + acrossSizes[node] / 2)
-			placement = VertexPlacement(
-				vertex,
-				labels[node],
-				BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)),
-				rankOf[node],
-				orderOf[node],
-				parent=layout
-			)
-			for name, (side, point) in portPoints[node].items():
-				PortPlacement(name, toSide[side], Point2D(*transform(*point)), parent=placement)
+			boxes.append(BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+			ports.append({
+				name: (toSide[side], Point2D(*transform(*point))) for name, (side, point) in portPoints[node].items()
+			})
 
-		placements = layout._placements
+		result: dict[Edge, _Route] = {}
 		for edge in edges:
 			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
-			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
-			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
-			route = EdgeRoute(
-				edge,
+			if label is None:
+				labelBox = None
+			else:
+				x1, y1 =   transform(label[1], label[2])
+				x2, y2 =   transform(label[3], label[4])
+				labelBox = (label[0], BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+
+			result[edge] = (
 				[Point2D(*transform(along, across)) for along, across in points],
 				isReversed,
-				sourceSide=toSide[sourceSide],
-				destinationSide=toSide[destinationSide],
-				sourcePort=sourcePort,
-				destinationPort=destinationPort,
-				junctions=[Point2D(*transform(along, across)) for along, across in junctions],
-				parent=layout
+				toSide[sourceSide],
+				toSide[destinationSide],
+				sourceName,
+				destinationName,
+				[Point2D(*transform(along, across)) for along, across in junctions],
+				labelBox
 			)
 
-			if label is not None:
-				x1, y1 = transform(label[1], label[2])
-				x2, y2 = transform(label[3], label[4])
-				EdgeLabelPlacement(
-					label[0],
-					BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)),
-					parent=route
-				)
-
-		return layout
+		return boxes, rankOf, orderOf, ports, result
 
 	def _TextSize(self, text: str) -> tuple[float, float]:
 		"""
@@ -1004,6 +1113,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		edgeLabels:  dict[Edge, tuple[str, float, float]],
 		entryPoints: list[int],
 		exitPoints:  list[int],
+		pinned:      dict[int, bool],
+		request:     _PortRequest,
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
@@ -1024,6 +1135,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
 		:param entryPoints: Indices of the entry points, in their order.
 		:param exitPoints:  Indices of the exit points, which go to the last rank.
+		:param pinned:      Vertices (by index) put into the first (``True``) or last rank (``False``).
+		:param request:     Function returning the port requested for an edge's end at a vertex, and its name.
 		:param offset:      Coordinate along the ranks, where the component starts.
 		:param alongs:      Receives the coordinate of each box' center along its rank.
 		:param acrosses:    Receives the coordinate of each box' center across the ranks.
@@ -1119,6 +1232,21 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			compact = {value: number for number, value in enumerate(used)}
 			rank =    [compact[value] for value in rank]
 
+		# Pinned vertices: the ends of edges leaving a group go into the first or last rank.
+		first = [number for number, node in enumerate(nodes) if pinned.get(node, False)]
+		last =  [number for number, node in enumerate(nodes) if pinned.get(node, True) is False]
+		if len(first) > 0 or len(last) > 0:
+			deepest = 1 + max(rank[number] for number in range(count) if nodes[number] not in pinned)
+			for number in first:
+				rank[number] = -1
+
+			for number in last:
+				rank[number] = deepest
+
+			used =    sorted(set(rank))
+			compact = {value: rank for rank, value in enumerate(used)}
+			rank =   [compact[value] for value in rank]
+
 		rank = rank[:count]
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain; an edge
@@ -1137,8 +1265,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			topVertex =    edge._destination if isReversed else edge._source
 			bottomVertex = edge._source if isReversed else edge._destination
 
-			topRequest, topName =       self._RequestPort(topVertex, edge, namedPorts[index[topVertex]])
-			bottomRequest, bottomName = self._RequestPort(bottomVertex, edge, namedPorts[index[bottomVertex]])
+			topRequest, topName =       request(topVertex, edge, namedPorts[index[topVertex]])
+			bottomRequest, bottomName = request(bottomVertex, edge, namedPorts[index[bottomVertex]])
 			if self._mergeEdges and edge not in edgeLabels:
 				key = (
 					top, bottom, isReversed,
