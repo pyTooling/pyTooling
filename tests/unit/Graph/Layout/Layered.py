@@ -40,7 +40,7 @@ from pytest                         import mark
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
-from pyTooling.Graph.Layout.Layered import Ranking, EdgeRouting, LayeredLayout
+from pyTooling.Graph.Layout.Layered import Ranking, NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 
@@ -133,6 +133,7 @@ class Settings(Testcase):
 
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
 		self.assertIs(Ranking.NetworkSimplex, layout.Ranking)
+		self.assertIs(NodePlacement.NetworkSimplex, layout.NodePlacement)
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
@@ -151,6 +152,8 @@ class Settings(Testcase):
 			({"direction": "TB"},        TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
 			({"ranking": None},         ValueError, "Parameter 'ranking' is None."),
 			({"ranking": "simplex"},    TypeError,  "Parameter 'ranking' is not of type 'Ranking'."),
+			({"nodePlacement": None},    ValueError, "Parameter 'nodePlacement' is None."),
+			({"nodePlacement": "BK"},    TypeError,  "Parameter 'nodePlacement' is not of type 'NodePlacement'."),
 			({"edgeRouting": None},      ValueError, "Parameter 'edgeRouting' is None."),
 			({"edgeRouting": "ortho"},   TypeError,  "Parameter 'edgeRouting' is not of type 'EdgeRouting'."),
 			({"font": None},             ValueError, "Parameter 'font' is None."),

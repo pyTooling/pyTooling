@@ -401,8 +401,13 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours, sweeping down and up, and
    neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, see :ref:`STRUCT/Graph/Layout/Ports`.
-6. **Coordinate assignment:** each vertex moves towards its neighbours without overlapping another box (priority
-   method); long edges move first and run straight.
+6. **Coordinate assignment:** by default, the coordinates, for which the edges' horizontal extents, weighted by kind,
+   are the smallest in total (network simplex of Gansner et al.); an edge between two points of a long edge weighs
+   most, so long edges run straight. Parameter ``nodePlacement`` chooses
+   :attr:`~pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepf` (vertices aligned with median neighbours into
+   straight blocks, compacted and balanced) or :attr:`~pyTooling.Graph.Layout.Layered.NodePlacement.Priority` (each
+   vertex moves towards the mean position of its neighbours) instead. The first two measure an edge between its ports,
+   so an edge between two vertices above each other runs straight.
 7. **Edge routes:** by default, orthogonal routes (Sander): between two ranks, an edge runs vertically from its upper
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
@@ -411,9 +416,10 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
 (``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
-:class:`~pyTooling.Graph.Layout.Layered.Ranking` and :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the font
-and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the channel margin
-(distance of the outer tracks from the ranks) and components, and the number of crossing reduction sweeps.
+:class:`~pyTooling.Graph.Layout.Layered.Ranking`, :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` and
+:class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the font and padding sizing the boxes, the spacings between
+boxes, ranks, long edges, tracks and ports, the channel margin (distance of the outer tracks from the ranks) and
+components, and the number of crossing reduction sweeps.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -566,13 +572,14 @@ Drawing on a Canvas
 
 :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis
 points down, as large as the layout plus a margin. Each edge becomes a group of a
-:class:`~pyTooling.Cartesian2D.Drawing.Polyline` and an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, each
+:class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` and a
+dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each
 vertex a group of a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
 :class:`~pyTooling.Cartesian2D.Drawing.Text`. The edges come first, so the boxes are drawn on top of them; each group's
 value is its edge or vertex.
 
-The styles are keyword parameters of the builder (strokes, fills, arrowhead size). A derived class styles each element
-by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``:
+The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``:
 
 .. code-block:: python
 

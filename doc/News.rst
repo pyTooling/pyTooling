@@ -173,9 +173,10 @@ Version 10.x (2026)
      file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
      release date of the statements as calendar version ``YYYY.MM.DD``
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
-   * :mod:`pyTooling.Graph.Layout`: the layered layout moves each vertex towards its neighbours and draws long edges
-     straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
-     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout assigns the coordinates (network simplex, Brandes-Koepf or
+     priority method), so long edges and edges between aligned ports run straight;
+     :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
+     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
 
    .. rubric:: Changes
 
