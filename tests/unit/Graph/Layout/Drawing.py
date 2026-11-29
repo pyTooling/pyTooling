@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on 
 """
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Groups   import Group2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Polygon, Polyline, Rectangle, Text, \
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, Text, \
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, VertexPlacement, EdgeRoute, GraphLayout
@@ -62,6 +62,7 @@ class Settings(Testcase):
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.EdgeStroke)
 		self.assertEqual(8, builder.ArrowLength)
 		self.assertEqual(6, builder.ArrowWidth)
+		self.assertEqual(5, builder.JunctionSize)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -79,6 +80,9 @@ class Settings(Testcase):
 			({"arrowLength": "8"},   TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
 			({"arrowLength": 0},     ValueError, "Parameter 'arrowLength' isn't positive."),
 			({"arrowWidth": 0},      ValueError, "Parameter 'arrowWidth' isn't positive."),
+			({"junctionSize": None}, ValueError, "Parameter 'junctionSize' is None."),
+			({"junctionSize": "5"},  TypeError,  "Parameter 'junctionSize' is not of type 'float' or 'int'."),
+			({"junctionSize": 0},    ValueError, "Parameter 'junctionSize' isn't positive."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -180,6 +184,25 @@ class Build(Testcase):
 				self.assertGreaterEqual(box.MinY, 0)
 				self.assertLessEqual(box.MaxX, canvas.Size.Width)
 				self.assertLessEqual(box.MaxY, canvas.Size.Height)
+
+	def test_Junctions(self) -> None:
+		graph =  Graph()
+		center = Vertex(vertexID="c", graph=graph)
+		for number in range(3):
+			center.EdgeToVertex(Vertex(vertexID=number, graph=graph))
+
+		layout =   LayeredLayout(mergeEdges=True).Compute(graph)
+		children = CanvasBuilder(margin=0, junctionSize=4).Build(layout).Children
+		for route, group in zip(layout.Routes, children):
+			dots = group.Children[2:]
+			self.assertEqual(len(route.Junctions), len(dots))
+			for junction, dot in zip(route.Junctions, dots):
+				self.assertIsInstance(dot, Circle)
+				self.assertAlmostEqual(2, dot.Radius)
+				self.assertAlmostEqual(junction.X - layout.BoundingBox.MinX, dot.Center.X)
+				self.assertAlmostEqual(junction.Y - layout.BoundingBox.MinY, dot.Center.Y)
+
+		self.assertGreater(sum(len(group.Children) - 2 for group in children[:3]), 0)
 
 	def test_ZeroLengthRoute(self) -> None:
 		graph =  Graph()

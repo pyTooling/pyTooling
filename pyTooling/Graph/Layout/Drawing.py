@@ -60,8 +60,8 @@ from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Polygon, Polyline, Rectangle, Text, TextAlignment, \
-                                          VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text, \
+                                          TextAlignment, VerticalAnchor
 from pyTooling.Graph.Layout        import LayoutError, GraphLayout, VertexPlacement, EdgeRoute
 
 
@@ -75,7 +75,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	of them.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D`, whose value is the edge, holding a
-	  :class:`~pyTooling.Cartesian2D.Drawing.Polyline` and an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`,
+	  and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` at the box' top left corner, whose value is the
 	  vertex, holding a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
 	  :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font.
@@ -92,6 +93,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	_edgeStroke:   Stroke          #: Line of the edges, and outline of the arrowheads.
 	_arrowLength:  float           #: Length of an arrowhead.
 	_arrowWidth:   float           #: Width of an arrowhead.
+	_junctionSize: float           #: Diameter of a junction's dot.
 
 	def __init__(
 		self,
@@ -102,7 +104,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		labelFill:    Fill = Fill(RGBAColor(0, 0, 0)),
 		edgeStroke:   Stroke = Stroke(1, RGBAColor(0, 0, 0)),
 		arrowLength:  float = 8,
-		arrowWidth:   float = 6
+		arrowWidth:   float = 6,
+		junctionSize: float = 5
 	) -> None:
 		"""
 		Initializes a canvas builder with its styles.
@@ -115,6 +118,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		                     Default: a black line of width ``1``.
 		:param arrowLength:  Optional, length of an arrowhead along its edge. Default: ``8``.
 		:param arrowWidth:   Optional, width of an arrowhead across its edge. Default: ``6``.
+		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
 		:raises ValueError:  If parameter 'margin' is None.
 		:raises TypeError:   If parameter 'margin' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:  If parameter 'margin' is negative.
@@ -131,6 +135,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises ValueError:  If parameter 'arrowWidth' is None.
 		:raises TypeError:   If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:  If parameter 'arrowWidth' isn't positive.
+		:raises ValueError:  If parameter 'junctionSize' is None.
+		:raises TypeError:   If parameter 'junctionSize' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'junctionSize' isn't positive.
 		"""
 		if margin is None:
 			raise ValueError("Parameter 'margin' is None.")
@@ -170,8 +177,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		for name, size in (
-			("arrowLength", arrowLength),
-			("arrowWidth",  arrowWidth)
+			("arrowLength",  arrowLength),
+			("arrowWidth",   arrowWidth),
+			("junctionSize", junctionSize)
 		):
 			if size is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -191,6 +199,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		self._edgeStroke =   edgeStroke
 		self._arrowLength =  arrowLength
 		self._arrowWidth =   arrowWidth
+		self._junctionSize = junctionSize
 
 	@readonly
 	def Margin(self) -> float:
@@ -255,6 +264,15 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return self._arrowWidth
 
+	@readonly
+	def JunctionSize(self) -> float:
+		"""
+		Read-only property to access the diameter of a junction's dot (:attr:`_junctionSize`).
+
+		:returns: The diameter.
+		"""
+		return self._junctionSize
+
 	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
 		"""
 		Build a canvas from a graph layout.
@@ -290,7 +308,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	def _DrawEdge(self, route: EdgeRoute, xOffset: float, yOffset: float) -> Group2D[float]:
 		"""
-		Return the group an edge's route becomes: a line and an arrowhead at its end.
+		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
 
 		The line stops at the base of the arrowhead, so a wide line doesn't stick out of the arrowhead's tip.
 
@@ -335,7 +353,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			fill=Fill(stroke.Color)
 		)
 
-		return Group2D(Offset2D(xOffset, yOffset), (line, arrowhead), value=route._edge)
+		dots = [
+			Circle(Point2D(junction._x, junction._y), self._junctionSize / 2, copyPoints=False, fill=Fill(stroke.Color))
+			for junction in route._junctions
+		]
+
+		return Group2D(Offset2D(xOffset, yOffset), (line, arrowhead, *dots), value=route._edge)
 
 	def _DrawVertex(
 		self,
