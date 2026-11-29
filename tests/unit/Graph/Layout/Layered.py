@@ -140,7 +140,7 @@ class Settings(Testcase):
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
 		self.assertEqual(10, layout.EdgeSpacing)
-		self.assertEqual(10, layout.ChannelMargin)
+		self.assertEqual(15, layout.ChannelMargin)
 		self.assertEqual(10, layout.PortSpacing)
 		self.assertEqual(12, layout.Sweeps)
 		self.assertFalse(layout.MergeEdges)

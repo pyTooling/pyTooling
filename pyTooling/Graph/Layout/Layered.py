@@ -177,7 +177,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		componentSpacing: float = 30,
 		rankSpacing:     float = 30,
 		edgeSpacing:      float = 10,
-		channelMargin:    float = 10,
+		channelMargin:    float = 15,
 		portSpacing:      float = 10,
 		sweeps:           int = 12,
 		mergeEdges:       bool = False,
@@ -200,7 +200,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
-		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel. Default: ``10``.
+		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; larger than an
+		                         arrowhead, so it doesn't touch a horizontal line. Default: ``15``.
 		:param portSpacing:      Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
 		                         need more room. Default: ``10``.
 		:param sweeps:           Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the

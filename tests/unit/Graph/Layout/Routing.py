@@ -372,33 +372,39 @@ class Merging(Testcase):
 
 class Tracks(Testcase):
 	def test_Disjoint(self) -> None:
-		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (20, 30, (20, ), (30, ))])
+		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (20, 30, (20, ), (30, ))], 1)
 
 		self.assertEqual([0, 0], tracks)
 		self.assertEqual(1, count)
 
 	def test_Straight(self) -> None:
-		tracks, count = LayeredLayout._AssignTracks([(5, 5, (5, ), (5, ))])
+		tracks, count = LayeredLayout._AssignTracks([(5, 5, (5, ), (5, ))], 1)
 
 		self.assertEqual([-1], tracks)
 		self.assertEqual(0, count)
 
 	def test_FewerCrossings(self) -> None:
 		"""Of two lines both stepping right, the one further right is put above the other: no crossing."""
-		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (5, 15, (5, ), (15, ))])
+		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (5, 15, (5, ), (15, ))], 1)
 
 		self.assertEqual([1, 0], tracks)
 		self.assertEqual(2, count)
 
 	def test_NoOverlappingVerticals(self) -> None:
 		"""A line going down where another one comes from above is put below it."""
-		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (10, 20, (10, ), (20, ))])
+		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (10, 20, (10, ), (20, ))], 1)
+
+		self.assertEqual([1, 0], tracks)
+
+	def test_NoCloseVerticals(self) -> None:
+		"""A line going down close beside where another one comes from above is put below it."""
+		tracks, count = LayeredLayout._AssignTracks([(10, 25, (25, ), (10, )), (11, 40, (11, ), (40, ))], 5)
 
 		self.assertEqual([1, 0], tracks)
 
 	def test_Cycle(self) -> None:
 		nets = [(number, number + 25, (number, ), (number + 25, )) for number in range(0, 30, 5)]
-		tracks, count = LayeredLayout._AssignTracks(nets)
+		tracks, count = LayeredLayout._AssignTracks(nets, 1)
 
 		for first in range(len(nets)):
 			for second in range(first + 1, len(nets)):

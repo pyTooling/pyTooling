@@ -109,7 +109,7 @@ class RoutingMixin(
 			PortSide.West:  PortSide.South
 		}
 	}  #: The abstract side of each side of a box, by layout direction.
-	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap.
+	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
 
 	def _RequestPort(self, vertex: Vertex, edge: Edge) -> Nullable[Port]:
 		"""
@@ -320,7 +320,8 @@ class RoutingMixin(
 	@classmethod
 	def _AssignTracks(
 		cls,
-		nets: list[tuple[float, float, tuple[float, ...], tuple[float, ...]]]
+		nets: list[tuple[float, float, tuple[float, ...], tuple[float, ...]]],
+		near: float
 	) -> tuple[list[int], int]:
 		"""
 		Assign each net of a channel a track (Sander), so that overlapping horizontal lines are on different tracks.
@@ -328,11 +329,12 @@ class RoutingMixin(
 		A net is the set of routes sharing a horizontal line in the channel: its extent along the rank, and the
 		coordinates of its vertical lines from the upper rank and to the lower rank. For each pair of overlapping nets,
 		the order with fewer crossings of the one's horizontal line with the other's vertical lines is chosen; an order,
-		in which a vertical line of the one would overlap one of the other, is avoided. Cycles of this relation are broken,
-		then the tracks are numbered by the longest path from the upper rank.
+		in which a vertical line of the one would overlap or run close beside one of the other, is avoided. Cycles of this
+		relation are broken, then the tracks are numbered by the longest path from the upper rank.
 
 		:param nets: Per net: its smallest and largest coordinate along the rank, the coordinates of its vertical lines
 		             from the upper rank and those of its lines to the lower rank.
+		:param near: Distance, below which two vertical lines count as overlapping.
 		:returns:    The track of each net, counted from the upper rank, ``-1`` for a net without a horizontal line, and
 		             the number of tracks.
 		"""
@@ -355,7 +357,7 @@ class RoutingMixin(
 					value += 1
 
 				for top in lowerTops:
-					if abs(top - coordinate) < 1e-6:
+					if abs(top - coordinate) < near:
 						value += cls._CRITICAL
 
 			for coordinate in lowerTops:
@@ -451,7 +453,7 @@ class RoutingMixin(
 				bottoms = tuple(sorted({channelSegments[number][3] for number in group}))
 				nets.append((min(tops[0], bottoms[0]), max(tops[-1], bottoms[-1]), tops, bottoms))
 
-			netTracks, counts[channel] = self._AssignTracks(nets)
+			netTracks, counts[channel] = self._AssignTracks(nets, self._edgeSpacing / 2)
 			for group, net, track in zip(groups, nets, netTracks):
 				low, high, tops, bottoms = net
 				dots = []
