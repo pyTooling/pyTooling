@@ -32,7 +32,10 @@
 Unit tests for :mod:`pyTooling.Graph.Layout.Layered`: the layered layout of a directed graph.
 """
 from random                         import Random
+from sys                            import gettrace
 from time                           import perf_counter
+
+from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
@@ -431,6 +434,10 @@ class Determinism(Testcase):
 
 
 class Performance(Testcase):
+	@mark.skipif(
+		gettrace() is not None,
+		reason="A trace function, e.g. coverage on Python < 3.14 or on PyPy, slows the layout too much for a time limit."
+	)
 	def test_300Vertices(self) -> None:
 		graph = randomGraph(300, 300, 10)
 
