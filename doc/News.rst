@@ -10,6 +10,16 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.4.0 - unreleased <pyTooling/pyTooling/releases/v10.4.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Exceptions`: :exc:`~pyTooling.Exceptions.InternalError` for a state a program's design rules out,
+     instead of an ``assert`` statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an
+     invariant the program maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
+     :mod:`pyTooling.LinkedList` derive from it.
+
+
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 
    .. rubric:: New Features

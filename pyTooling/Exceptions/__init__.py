@@ -355,6 +355,33 @@ class MissingDependencyError(ToolingException, ImportError):
 		)
 
 
+@export
+class InternalError(ToolingException):
+	"""
+	The exception is raised when a program reached a state its design rules out.
+
+	It replaces an ``assert`` statement in normal code: the check stays with ``python -O``, and the exception says that
+	the program has a bug, not its input. A package's own internal error derives from it and from the package's
+	base-exception, e.g. ``class InternalError(TreeError, pyTooling.Exceptions.InternalError)`` in
+	:mod:`pyTooling.Tree`, so a caller catches all internal errors by one clause.
+
+	.. danger::
+
+	   This exception should never be raised.
+
+	   If so, the program has a bug. Please report it to the program's bug tracker.
+	"""
+
+
+@export
+class DataInconsistencyError(InternalError):
+	"""
+	The exception is raised when data violates an invariant the program itself maintains.
+
+	E.g. a cross-reference names an item, which doesn't exist, although the data passed its validation.
+	"""
+
+
 # FIXME: Why not derived from ExceptionBase?
 @export
 class DuplicateElementError(Exception):
