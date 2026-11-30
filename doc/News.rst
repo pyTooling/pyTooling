@@ -55,6 +55,9 @@ Version 10.x (2026)
    * :mod:`pyTooling.Table.Markdown`: the renderer writes a pipe table of GitHub Flavored Markdown or a grid table of
      Pandoc's Markdown - with header and footer rows, spans and a caption -, chosen by a
      :class:`~pyTooling.Table.Markdown.MarkdownTableStyle`.
+   * :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` declares a set of command line arguments once, to
+     decorate several handler methods with it. It takes factories creating the argument attributes, so each method
+     gets its own instances, and it may contain other compositions.
 
    .. rubric:: Changes
 

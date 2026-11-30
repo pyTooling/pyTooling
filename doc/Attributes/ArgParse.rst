@@ -426,6 +426,46 @@ Grouping Arguments
    behaviour.
 
 
+.. _ATTR/ArgParse/Compose:
+
+Reusing Arguments
+*****************
+
+A program offering the same options on several commands declares them once with
+:class:`~pyTooling.Attributes.ArgParse.ComposeArguments` and decorates each handler method with the composition. It
+takes **factories** - callables without parameters, each creating one argument attribute - because every handler
+method needs its own attribute instances. The composition calls the factories anew for every method it decorates.
+
+.. code-block:: Python
+
+   RepoOptions = ComposeArguments(
+     lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+     lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+   )
+
+   ListOptions = ComposeArguments(
+     RepoOptions,
+     lambda: LongFlag("--all", dest="all", help="Include closed items.")
+   )
+
+   class Program(TerminalApplication, ArgParseHelperMixin):
+     @CommandHandler("list", help="List items.")
+     @ListOptions
+     def HandleList(self, args: Namespace) -> None:
+       ...
+
+     @CommandHandler("show", help="Show an item.")
+     @RepoOptions
+     @StringArgument(dest="id", metaName="ID", help="Item to show.")
+     def HandleShow(self, args: Namespace) -> None:
+       ...
+
+* The attributes are applied in the written order, at the position of the composition among the method's other
+  decorators, so the help page lists them in that order.
+* A composition may contain compositions, like ``RepoOptions`` in ``ListOptions`` above.
+* An attribute instance given instead of a factory raises a :exc:`TypeError` when the composition is created.
+
+
 .. _ATTR/ArgParse/Mixin:
 
 Split Handlers into multiple classes
