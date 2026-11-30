@@ -528,7 +528,7 @@ class AnotherProcess(Testcase):
 			process.communicate(input="", timeout=60.0)
 
 		self.assertEqual(f"Lock file '{self._path}' is locked by another process.", str(context.exception))
-		self.assertEqual(["Waited 0.2 seconds."], context.exception.__notes__)
+		self.assertEqual(["Waited 00.200 seconds."], context.exception.__notes__)
 		self.assertIsInstance(context.exception.__cause__, REFUSAL)
 
 

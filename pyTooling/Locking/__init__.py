@@ -141,8 +141,8 @@ class FileLock(metaclass=ExtendedType, slots=True):
 
 	POLLING_INTERVAL: ClassVar[float] = 0.05  #: Seconds between two attempts to acquire the lock.
 
-	_heldFiles:     ClassVar[dict[_Path, _HeldLockFile]] = {}  #: Lock files held by this process, by resolved path.
-	_heldFilesLock: ClassVar[Lock] = Lock()                    #: Thread lock guarding :attr:`_heldFiles`.
+	_heldFiles:     ClassVar[dict[_Path, _HeldLockFile]] = {}      #: Lock files held by this process, by resolved path.
+	_heldFilesLock: ClassVar[Lock] =                       Lock()  #: Thread lock guarding :attr:`_heldFiles`.
 
 	_path:         _Path            #: The lock file.
 	_timeout:      float            #: Seconds to wait for another process holding the lock.
@@ -276,7 +276,7 @@ class FileLock(metaclass=ExtendedType, slots=True):
 					except (BlockingIOError, PermissionError) as cause:
 						if perf_counter_ns() >= deadline:
 							ex = FileLockError(f"Lock file '{self._path}' is locked by another process.")
-							ex.add_note(f"Waited {self._timeout} seconds.")
+							ex.add_note(f"Waited {self._timeout:06.3f} seconds.")
 							raise ex from cause
 					else:
 						self._heldFiles[resolvedPath] = _HeldLockFile(descriptor, self._reentrant)
