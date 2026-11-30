@@ -347,9 +347,9 @@ class Reentrancy(Testcase):
 
 		:returns: The nesting depth, or ``0`` if the lock file isn't held.
 		"""
-		heldLockFile = FileLock._heldFiles.get(self._path.resolve(), None)
+		lockedFile = FileLock._heldFiles.get(self._path.resolve(), None)
 
-		return 0 if heldLockFile is None else heldLockFile._count
+		return 0 if lockedFile is None else lockedFile._count
 
 	def test_NonReentrant_InnerReentrant(self) -> None:
 		"""The outermost file lock decides: a reentrant inner file lock raises, if the outermost isn't reentrant."""

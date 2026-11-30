@@ -91,7 +91,7 @@ class FileLockUsageError(LockingError, InvalidOperationError):
 	"""
 
 
-class _HeldLockFile(metaclass=ExtendedType, slots=True):
+class _LockedFile(metaclass=ExtendedType, slots=True):
 	"""A lock file held by this process: its file descriptor, if nesting is allowed, and the nesting depth."""
 
 	_descriptor: int   #: File descriptor of the open and locked lock file.
@@ -141,8 +141,8 @@ class FileLock(metaclass=ExtendedType, slots=True):
 
 	POLLING_INTERVAL: ClassVar[float] = 0.05  #: Seconds between two attempts to acquire the lock.
 
-	_heldFiles:     ClassVar[dict[_Path, _HeldLockFile]] = {}      #: Lock files held by this process, by resolved path.
-	_heldFilesLock: ClassVar[Lock] =                       Lock()  #: Thread lock guarding :attr:`_heldFiles`.
+	_heldFiles:     ClassVar[dict[_Path, _LockedFile]] = {}      #: Lock files held by this process, by resolved path.
+	_heldFilesLock: ClassVar[Lock] =                     Lock()  #: Thread lock guarding :attr:`_heldFiles`.
 
 	_path:         _Path            #: The lock file.
 	_timeout:      float            #: Seconds to wait for another process holding the lock.
@@ -255,14 +255,14 @@ class FileLock(metaclass=ExtendedType, slots=True):
 		try:
 			while True:
 				with self._heldFilesLock:
-					if (heldLockFile := self._heldFiles.get(resolvedPath, None)) is not None:
-						if not heldLockFile._reentrant:
+					if (lockedFile := self._heldFiles.get(resolvedPath, None)) is not None:
+						if not lockedFile._reentrant:
 							ex = FileLockUsageError(f"Lock file '{self._path}' is held by this process already.")
 							ex.add_note(f"Resolved path: {resolvedPath}")
 							ex.add_note("Create the outermost file lock with 'reentrant=True' to nest file locks.")
 							raise ex
 
-						heldLockFile._count += 1
+						lockedFile._count += 1
 						break
 
 					if descriptor is None:
@@ -279,7 +279,7 @@ class FileLock(metaclass=ExtendedType, slots=True):
 							ex.add_note(f"Waited {self._timeout:06.3f} seconds.")
 							raise ex from cause
 					else:
-						self._heldFiles[resolvedPath] = _HeldLockFile(descriptor, self._reentrant)
+						self._heldFiles[resolvedPath] = _LockedFile(descriptor, self._reentrant)
 						descriptor =                    None
 						break
 
@@ -319,16 +319,16 @@ class FileLock(metaclass=ExtendedType, slots=True):
 			self._resolvedPath = None
 
 		with self._heldFilesLock:
-			heldLockFile = self._heldFiles[resolvedPath]
-			heldLockFile._count -= 1
-			if heldLockFile._count == 0:
+			lockedFile = self._heldFiles[resolvedPath]
+			lockedFile._count -= 1
+			if lockedFile._count == 0:
 				del self._heldFiles[resolvedPath]
 				try:
 					if sys_platform == "win32":
-						locking(heldLockFile._descriptor, LK_UNLCK, 1)
+						locking(lockedFile._descriptor, LK_UNLCK, 1)
 					else:
-						flock(heldLockFile._descriptor, LOCK_UN)
+						flock(lockedFile._descriptor, LOCK_UN)
 				finally:
-					os_close(heldLockFile._descriptor)
+					os_close(lockedFile._descriptor)
 
 		return False
