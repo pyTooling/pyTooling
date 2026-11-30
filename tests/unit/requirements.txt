@@ -9,7 +9,7 @@ pytest-cov ~= 7.1
 pytest-xdist ~= 3.8
 
 # For pyTooling.Dependency.Python testing
-aiohttp >= 3.14.5    # aiohttp limited on MSYS2 to 3.12.x
+aiohttp ~= 3.14
 requests >= 2.32
 
 # For pyTooling.URI testing - reading an IRI with an internationalized domain name (IDNA 2008)
