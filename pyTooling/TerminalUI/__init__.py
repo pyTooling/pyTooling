@@ -52,7 +52,7 @@ from os                    import getenv
 from sys                   import stdin, stdout, stderr
 from textwrap              import dedent
 from types                 import ModuleType
-from typing                import NoReturn, Any, Optional as Nullable, Callable, ClassVar, Protocol
+from typing                import NoReturn, Any, Optional as Nullable, Callable, ClassVar, Iterable, Protocol
 
 from pyTooling.Decorators  import export, readonly, InheritDocString
 from pyTooling.MetaClasses import ExtendedType, mixin
@@ -1967,3 +1967,194 @@ class TerminalApplicationProtocol(Protocol):
 		appendLinebreak: bool = True
 	) -> bool:
 		...
+
+
+@export
+class TextTable(metaclass=ExtendedType, slots=True):
+	"""
+	A plain-text table of left-aligned columns for command line output.
+
+	A command line program listing items, e.g. findings or labels, prints them as a table. Every column is as wide as its
+	widest cell; columns are joined by a separator. The last column isn't padded, so a long text in it doesn't produce
+	trailing blanks.
+
+	.. admonition:: Example usage
+
+	   .. code-block:: Python
+
+	      table = TextTable("ID", "PRIORITY", "TITLE")
+	      table.AddRow("VM1", "high", "Name resolution ignores context items")
+	      table.AddRows([("VM2", "low", "Typo")])
+	      print(table)
+
+	.. admonition:: Generated output
+
+	   .. code-block::
+
+	      ID   PRIORITY  TITLE
+	      VM1  high      Name resolution ignores context items
+	      VM2  low       Typo
+	"""
+
+	_header:    tuple[str, ...]        #: Column titles.
+	_rows:      list[tuple[str, ...]]  #: Rows of cells, one cell per column.
+	_separator: str                    #: Text between two columns.
+
+	def __init__(self, *header: str, separator: str = "  ") -> None:
+		"""
+		Initializes a plain-text table without rows.
+
+		:param header:      Column titles, one per column.
+		:param separator:   Optional, text between two columns. Default: two blanks.
+		:raises ValueError: If parameter 'header' is empty.
+		:raises ValueError: If a column title in parameter 'header' is ``None``.
+		:raises TypeError:  If a column title in parameter 'header' is not of type :class:`str`.
+		:raises ValueError: If parameter 'separator' is ``None``.
+		:raises TypeError:  If parameter 'separator' is not of type :class:`str`.
+		"""
+		if len(header) == 0:
+			raise ValueError("Parameter 'header' is empty.")
+
+		for index, title in enumerate(header):
+			if title is None:
+				raise ValueError(f"Column title {index} in parameter 'header' is None.")
+			elif not isinstance(title, str):
+				ex = TypeError(f"Column title {index} in parameter 'header' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
+				raise ex
+
+		if separator is None:
+			raise ValueError("Parameter 'separator' is None.")
+		elif not isinstance(separator, str):
+			ex = TypeError("Parameter 'separator' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(separator)}'.")
+			raise ex
+
+		self._header =    header
+		self._rows =      []
+		self._separator = separator
+
+	@readonly
+	def Header(self) -> tuple[str, ...]:
+		"""
+		Read-only property to access the column titles (:attr:`_header`).
+
+		:returns: Column titles.
+		"""
+		return self._header
+
+	@readonly
+	def Rows(self) -> list[tuple[str, ...]]:
+		"""
+		Read-only property to access the rows (:attr:`_rows`).
+
+		:returns: Rows of cells, without the header.
+		"""
+		return self._rows
+
+	@readonly
+	def Separator(self) -> str:
+		"""
+		Read-only property to access the text between two columns (:attr:`_separator`).
+
+		:returns: Column separator.
+		"""
+		return self._separator
+
+	def AddRow(self, *cells: str) -> None:
+		"""
+		Append a row.
+
+		:param cells:       Cells of the row, one per column.
+		:raises ValueError: If the number of cells in parameter 'cells' differs from the number of columns.
+		:raises ValueError: If a cell in parameter 'cells' is ``None``.
+		:raises TypeError:  If a cell in parameter 'cells' is not of type :class:`str`.
+		"""
+		if len(cells) != len(self._header):
+			ex = ValueError(f"Parameter 'cells' doesn't contain {len(self._header)} cells.")
+			ex.add_note(f"Got {len(cells)} cells.")
+			raise ex
+
+		for index, cell in enumerate(cells):
+			if cell is None:
+				raise ValueError(f"Cell {index} in parameter 'cells' is None.")
+			elif not isinstance(cell, str):
+				ex = TypeError(f"Cell {index} in parameter 'cells' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(cell)}'.")
+				raise ex
+
+		self._rows.append(cells)
+
+	def AddRows(self, rows: Iterable[Iterable[str]]) -> None:
+		"""
+		Append rows.
+
+		:param rows:        Rows to append, each an iterable of cells, one cell per column.
+		:raises ValueError: If parameter 'rows' is ``None``.
+		:raises TypeError:  If parameter 'rows' is not iterable.
+		:raises ValueError: If a row in parameter 'rows' is ``None``.
+		:raises TypeError:  If a row in parameter 'rows' is a :class:`str` or not iterable.
+		:raises ValueError: If the number of cells of a row in parameter 'rows' differs from the number of columns.
+		:raises ValueError: If a cell of a row in parameter 'rows' is ``None``.
+		:raises TypeError:  If a cell of a row in parameter 'rows' is not of type :class:`str`.
+		"""
+		if rows is None:
+			raise ValueError("Parameter 'rows' is None.")
+		elif not isinstance(rows, Iterable):
+			ex = TypeError("Parameter 'rows' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rows)}'.")
+			raise ex
+
+		columnCount = len(self._header)
+		newRows =     []
+		for rowIndex, row in enumerate(rows):
+			if row is None:
+				raise ValueError(f"Row {rowIndex} in parameter 'rows' is None.")
+			elif isinstance(row, str) or not isinstance(row, Iterable):
+				ex = TypeError(f"Row {rowIndex} in parameter 'rows' is a string or not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(row)}'.")
+				raise ex
+
+			cells = tuple(row)
+			if len(cells) != columnCount:
+				ex = ValueError(f"Row {rowIndex} in parameter 'rows' doesn't contain {columnCount} cells.")
+				ex.add_note(f"Got {len(cells)} cells.")
+				raise ex
+
+			for index, cell in enumerate(cells):
+				if cell is None:
+					raise ValueError(f"Cell {index} of row {rowIndex} in parameter 'rows' is None.")
+				elif not isinstance(cell, str):
+					ex = TypeError(f"Cell {index} of row {rowIndex} in parameter 'rows' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(cell)}'.")
+					raise ex
+
+			newRows.append(cells)
+
+		self._rows.extend(newRows)
+
+	def __len__(self) -> int:
+		"""
+		Return the number of rows.
+
+		:returns: Number of rows, without the header.
+		"""
+		return len(self._rows)
+
+	def __str__(self) -> str:
+		"""
+		Format the table as text.
+
+		Every column except the last is padded to the width of its widest cell. Trailing blanks are removed from each
+		line.
+
+		:returns: Header and rows, one line each, joined by line breaks.
+		"""
+		lastColumn = len(self._header) - 1
+		lines =      (self._header, *self._rows)
+		widths =     [max(len(line[column]) for line in lines) for column in range(lastColumn)]
+
+		return "\n".join(
+			self._separator.join([cell.ljust(width) for cell, width in zip(line, widths)] + [line[lastColumn]]).rstrip()
+			for line in lines
+		)
