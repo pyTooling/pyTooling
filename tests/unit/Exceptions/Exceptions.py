@@ -196,11 +196,27 @@ class CommonBases(Testcase):
 
 class InternalErrors(Testcase):
 	def test_InternalError(self) -> None:
-		with self.assertRaises(ToolingException) as context:
+		with self.assertRaises(InternalError) as context:
 			raise InternalError("Item 'Q1' isn't a question.")
 
-		self.assertIsInstance(context.exception, InternalError)
 		self.assertEqual("Item 'Q1' isn't a question.", str(context.exception))
+
+	def test_CommonBase(self) -> None:
+		"""'InternalError' derives from 'Exception' directly, so a package mixes it into its own internal error."""
+		self.assertTupleEqual((Exception, ), InternalError.__bases__)
+		self.assertFalse(issubclass(InternalError, ToolingException))
+
+		class ModelError(ToolingException):
+			pass
+
+		class ModelInternalError(ModelError, InternalError):
+			pass
+
+		with self.assertRaises(InternalError) as context:
+			raise ModelInternalError("Index out of sync.")
+
+		self.assertIsInstance(context.exception, ModelError)
+		self.assertEqual("Index out of sync.", str(context.exception))
 
 	def test_DataInconsistencyError(self) -> None:
 		with self.assertRaises(InternalError) as context:

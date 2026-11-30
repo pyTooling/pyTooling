@@ -109,6 +109,13 @@ all packages by one clause, all errors of one package by its base-exception, or 
    * - :exc:`AmbiguousError`
      - several elements match, where exactly one is expected.
      - none yet (pyVHDLModel: ``AmbiguousTopLevelError``)
+   * - :exc:`InternalError`
+     - a program reached a state its design rules out: it has a bug (see :ref:`below <EXCEPTION/InternalError>`).
+     - :exc:`~pyTooling.Tree.InternalError`, :exc:`~pyTooling.Graph.InternalError`,
+       :exc:`~pyTooling.LinkedList.InternalError`
+   * - :exc:`DataInconsistencyError`
+     - data violates an invariant the program itself maintains. It's an :exc:`InternalError`.
+     - none yet
    * - :exc:`InvalidOperationError`
      - an operation isn't valid for an object, e.g. copying an origin. It's a :exc:`RuntimeError`.
      - raised directly by :meth:`Origin2D.Copy() <pyTooling.Cartesian2D.Origin2D.Copy>` and
@@ -281,6 +288,8 @@ the command that installs it — and, unlike the other exception printers, does 
 nothing is wrong with the program.
 
 
+.. _EXCEPTION/InternalError:
+
 InternalError
 *************
 
@@ -300,10 +309,11 @@ type-checker what an ``isinstance`` check narrows to. Where no such accessor exi
      ex.add_note("Please report this as a bug.")
      raise ex
 
-The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and :mod:`pyTooling.LinkedList`, raised when a
-data structure corruption is detected, derive from it and from their package's base-exception, e.g.
-:exc:`~pyTooling.Tree.InternalError` from :exc:`~pyTooling.Tree.TreeError` and :exc:`InternalError`. So a caller
-catches the internal errors of all packages by one clause.
+It's one of the common bases: it derives from :exc:`Exception <python:Exception>` directly, and a package mixes it into
+its own internal error. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
+:mod:`pyTooling.LinkedList`, raised when a data structure corruption is detected, derive from it and from their
+package's base-exception, e.g. :exc:`~pyTooling.Tree.InternalError` from :exc:`~pyTooling.Tree.TreeError` and
+:exc:`InternalError`. So a caller catches the internal errors of all packages by one clause.
 
 :exc:`DataInconsistencyError` is an :exc:`InternalError` for data violating an invariant the program itself
 maintains, e.g. a cross-reference naming an item, which doesn't exist, although the data passed its validation.
