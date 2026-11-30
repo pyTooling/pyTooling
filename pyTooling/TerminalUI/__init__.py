@@ -124,11 +124,13 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			"WARNING":     ""
 		}               #: Terminal colors
 
-	_stdin:  TextIOWrapper  #: STDIN
-	_stdout: TextIOWrapper  #: STDOUT
-	_stderr: TextIOWrapper  #: STDERR
-	_width:  int            #: Terminal width in characters
-	_height: int            #: Terminal height in characters
+	_stdin:        TextIOWrapper   #: STDIN
+	_stdout:       TextIOWrapper   #: STDOUT
+	_stderr:       TextIOWrapper   #: STDERR
+	_stdoutColors: dict[str, str]  #: Colors of messages written to ``STDOUT``: :attr:`FOREGROUND` or empty strings.
+	_stderrColors: dict[str, str]  #: Colors of messages written to ``STDERR``: :attr:`FOREGROUND` or empty strings.
+	_width:        int             #: Terminal width in characters
+	_height:       int             #: Terminal height in characters
 
 	def __init__(self) -> None:
 		"""
@@ -137,7 +139,14 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		If the Python package `colorama <https://pypi.org/project/colorama/>`_ [#f_colorama]_ is available, then initialize
 		it for colored outputs.
 
+		Messages written to ``STDOUT`` are colored, if ``STDOUT`` is a terminal; messages written to ``STDERR`` are
+		colored, if ``STDERR`` is a terminal. A non-empty environment variable ``NO_COLOR`` [#f_nocolor]_ switches colors
+		off for both streams, otherwise a non-empty environment variable ``FORCE_COLOR`` [#f_forcecolor]_ switches them
+		on for both streams.
+
 		.. [#f_colorama] Colorama on GitHub: :gh:`tartley/colorama`
+		.. [#f_nocolor] NO_COLOR: https://no-color.org/
+		.. [#f_forcecolor] FORCE_COLOR: https://force-color.org/
 		"""
 
 		self._stdin =  stdin
@@ -147,6 +156,18 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			self.InitializeColors()
 		else:
 			self.UninitializeColors()
+
+		uncolored = dict.fromkeys(self.FOREGROUND, "")
+		if getenv("NO_COLOR", "") != "":
+			self._stdoutColors = uncolored
+			self._stderrColors = uncolored
+		elif getenv("FORCE_COLOR", "") != "":
+			self._stdoutColors = self.FOREGROUND
+			self._stderrColors = self.FOREGROUND
+		else:
+			self._stdoutColors = self.FOREGROUND if stdout.isatty() else uncolored
+			self._stderrColors = self.FOREGROUND if stderr.isatty() else uncolored
+
 		self._width, self._height = self.GetTerminalSize()
 
 	def InitializeColors(self) -> bool:
@@ -194,6 +215,28 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		:returns: The terminal window's height in characters.
 		"""
 		return self._height
+
+	@readonly
+	def StdOutColors(self) -> dict[str, str]:
+		"""
+		Read-only property to access the colors of messages written to ``STDOUT`` (:attr:`_stdoutColors`).
+
+		Every color is an empty string, if colors are switched off for ``STDOUT``.
+
+		:returns: The color palette used for ``STDOUT``.
+		"""
+		return self._stdoutColors
+
+	@readonly
+	def StdErrColors(self) -> dict[str, str]:
+		"""
+		Read-only property to access the colors of messages written to ``STDERR`` (:attr:`_stderrColors`).
+
+		Every color is an empty string, if colors are switched off for ``STDERR``.
+
+		:returns: The color palette used for ``STDERR``.
+		"""
+		return self._stderrColors
 
 	@staticmethod
 	def GetTerminalSize() -> tuple[int, int]:
@@ -439,7 +482,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"\n{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}\n"
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT*2, **self.FOREGROUND))
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT*2, **self._stderrColors))
 		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
 
 	def PrintMissingDependencyError(self, ex: MissingDependencyError) -> NoReturn:
@@ -488,7 +531,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		if (cause := ex.__cause__) is not None:
 			message += f"{{indent}}{{YELLOW}}Caused by:{{NOCOLOR}}            {{RED}}{cause!s}{{NOCOLOR}}\n"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self.FOREGROUND))
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.MISSING_DEPENDENCY_EXIT_CODE)
 
 	def PrintNotImplementedError(self, ex: NotImplementedError) -> NoReturn:
@@ -522,7 +565,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"\n{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}\n"
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self.FOREGROUND))
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE)
 
 	def PrintExceptionBase(self, ex: Exception) -> NoReturn:
@@ -549,7 +592,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}
 			{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}
 			{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\
-			""").format(indent=self.INDENT, **self.FOREGROUND))
+			""").format(indent=self.INDENT, **self._stderrColors))
 
 		if ex.__cause__ is not None:
 			causeType = getFullyQualifiedName(ex.__cause__)
@@ -557,17 +600,17 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			self.WriteLineToStdErr(dedent(f"""\
 				{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}
 				{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{ex.__cause__!s}{{NOCOLOR}}\
-				""").format(indent2=self.INDENT * 2, **self.FOREGROUND))
+				""").format(indent2=self.INDENT * 2, **self._stderrColors))
 
-		self.WriteLineToStdErr(f"""{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}""".format(indent=self.INDENT, **self.FOREGROUND))
+		self.WriteLineToStdErr(f"{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}".format(indent=self.INDENT, **self._stderrColors))
 		print_tb(ex.__traceback__, file=self._stderr)
-		self.WriteLineToStdErr(f"""{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}""".format(indent=self.INDENT, **self.FOREGROUND))
+		self.WriteLineToStdErr(f"{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}".format(indent=self.INDENT, **self._stderrColors))
 
 		if (issueTrackerURL := getattr(self.DUNDER_MODULE, "__issue_tracker_url__", None)) is not None:
 			self.WriteLineToStdErr(dedent(f"""\
 				{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}
 				{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}\
-				""").format(indent=self.INDENT, **self.FOREGROUND))
+				""").format(indent=self.INDENT, **self._stderrColors))
 
 		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
 
@@ -1025,7 +1068,7 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		Severity.Debug:          "{DARK_GRAY}{message}{NOCOLOR}"
 	}                          #: Message formatting rules.
 
-	_LOG_LEVEL_ROUTING__: dict[Severity, tuple[Callable[[str, str], int]]]  #: Message routing rules.
+	_LOG_LEVEL_ROUTING__: dict[Severity, tuple[tuple[Callable[[str, str], int], dict[str, str]]]]  #: Message routing rules.
 	_verbose:       bool        #: ``True``, if verbose messages are written.
 	_debug:         bool        #: ``True``, if debug messages are written.
 	_silent:        bool        #: ``True``, if no messages are written at all.
@@ -1080,15 +1123,15 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		if mode is Mode.TextToStdOut_ErrorsToStdErr:
 			for severity in Severity:
 				if severity >= Severity.Silent and severity != Severity.Quiet:
-					self._LOG_LEVEL_ROUTING__[severity] = (self.WriteLineToStdErr,)
+					self._LOG_LEVEL_ROUTING__[severity] = ((self.WriteLineToStdErr, self._stderrColors), )
 				else:
-					self._LOG_LEVEL_ROUTING__[severity] = (self.WriteLineToStdOut,)
+					self._LOG_LEVEL_ROUTING__[severity] = ((self.WriteLineToStdOut, self._stdoutColors), )
 		elif mode is Mode.AllLinearToStdOut:
 			for severity in Severity:
-				self._LOG_LEVEL_ROUTING__[severity] =   (self.WriteLineToStdOut, )
+				self._LOG_LEVEL_ROUTING__[severity] =   ((self.WriteLineToStdOut, self._stdoutColors), )
 		elif mode is Mode.DataToStdOut_OtherToStdErr:
 			for severity in Severity:
-				self._LOG_LEVEL_ROUTING__[severity] =   (self.WriteLineToStdErr, )
+				self._LOG_LEVEL_ROUTING__[severity] =   ((self.WriteLineToStdErr, self._stderrColors), )
 		else:  # pragma: no cover
 			ex = ExceptionBase(f"Unsupported mode '{mode}'.")
 			ex.add_note(f"Unsupported modes '{', '.join(m.name for m in Mode)}'.")
@@ -1097,6 +1140,9 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	def _PrintHeadline(self, width: int = 80) -> None:
 		"""
 		Helper method to print the program headline.
+
+		Each line is colored with ``HEADLINE`` of the colors of the stream normal messages are written to, and ends with
+		``NOCOLOR``.
 
 		:param width: Optional, number of characters for horizontal lines.
 
@@ -1111,9 +1157,14 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		if width == 0:
 			width = self._width
 
-		self.WriteNormal(f"{{HEADLINE}}{'=' * width}".format(**TerminalApplication.FOREGROUND))
-		self.WriteNormal(f"{{HEADLINE}}{{headline: ^{width}s}}".format(headline=self.HEADLINE, **TerminalApplication.FOREGROUND))
-		self.WriteNormal(f"{{HEADLINE}}{'=' * width}".format(**TerminalApplication.FOREGROUND))
+		_, colors = self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
+
+		headline = colors["HEADLINE"]
+		reset =    colors["NOCOLOR"]
+
+		self.WriteNormal(f"{headline}{'=' * width}{reset}")
+		self.WriteNormal(f"{headline}{self.HEADLINE: ^{width}s}{reset}")
+		self.WriteNormal(f"{headline}{'=' * width}{reset}")
 
 	def _PrintVersion(self, packageName: Nullable[str] = None, versionCheckTimeout: int = 1) -> None:
 		"""
@@ -1149,8 +1200,9 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 				ex.add_note("A module with dunder variables is set as class constant 'DUNDER_MODULE'.")
 			raise ex
 
+		_, colors =    self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
 		dunderModule = self.DUNDER_MODULE
-		red =          self.FOREGROUND["DARK_RED"]
+		red =          colors["DARK_RED"]
 
 		copyrights = getattr(dunderModule, "__copyright__", "{RED}Copyright not set!".format(RED=red)).split("\n", 1)
 		self.WriteNormal(f"Copyright:     {copyrights[0]}")
@@ -1424,9 +1476,10 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 			return False
 
 		self._lines.append(line)
-		for method in self._LOG_LEVEL_ROUTING__[line.Severity]:
-			indentedMessage = self.INDENT * line.Indent + line.Message
-			method(self._LOG_MESSAGE_FORMAT__[line.Severity].format(message=indentedMessage, **self.FOREGROUND), end="\n" if line.AppendLinebreak else "")
+		for method, colors in self._LOG_LEVEL_ROUTING__[line.Severity]:
+			indentedMessage =  self.INDENT * line.Indent + line.Message
+			formattedMessage = self._LOG_MESSAGE_FORMAT__[line.Severity].format(message=indentedMessage, **colors)
+			method(formattedMessage, end="\n" if line.AppendLinebreak else "")
 
 		return True
 

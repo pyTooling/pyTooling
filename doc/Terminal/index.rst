@@ -97,18 +97,37 @@ color support, the terminal's size, writing to the standard streams, and leaving
 Colored Output
 ==============
 
-If ``STDOUT`` is a terminal, colorama is initialized in the constructor, otherwise colors are switched off - so a
-redirected output doesn't contain escape sequences. The color palette is offered as a dictionary in the class variable
-:attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FOREGROUND`, which is used as the keyword arguments of a
-:meth:`str.format` call:
+If ``STDOUT`` is a terminal, colorama is initialized in the constructor. The color palette is offered as a dictionary
+in the class variable :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FOREGROUND`. Besides plain colors (``RED``,
+``DARK_RED``, ``GREEN``, ``YELLOW``, ``MAGENTA``, ``BLUE``, ``CYAN``, ``GRAY``, ``WHITE``, ``NOCOLOR``, ...), the
+palette contains the semantic entries ``HEADLINE``, ``WARNING`` and ``ERROR``. If colorama isn't installed, every entry
+is an empty string, so the same code emits uncolored text.
+
+The constructor decides per stream whether messages are colored, so a redirected output - a pipe, a file - doesn't
+contain escape sequences:
+
++---------------------------------------+------------------------------------------------------------------+
+| **Condition**                         | **Colors**                                                       |
++=======================================+==================================================================+
+| ``NO_COLOR`` is set and not empty     | Off for ``STDOUT`` and ``STDERR``.                               |
++---------------------------------------+------------------------------------------------------------------+
+| ``FORCE_COLOR`` is set and not empty  | On for ``STDOUT`` and ``STDERR``.                                |
++---------------------------------------+------------------------------------------------------------------+
+| otherwise                             | On for a stream that is a terminal, off for a redirected stream. |
++---------------------------------------+------------------------------------------------------------------+
+
+``NO_COLOR`` (`no-color.org <https://no-color.org/>`__) is checked first, then ``FORCE_COLOR``
+(`force-color.org <https://force-color.org/>`__), as Python itself does for its colored tracebacks.
+
+The resulting palettes are :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and
+:attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdErrColors`: every entry of
+:attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FOREGROUND`, or an empty string for each entry if the stream's
+colors are off. The messages of :class:`~pyTooling.TerminalUI.TerminalApplication` and the exception printers use
+them. An application writing colored text itself uses them as the keyword arguments of a :meth:`str.format` call:
 
 .. code-block:: Python
 
-   self.WriteLineToStdErr("{RED}[ERROR] {message}{NOCOLOR}".format(message="It failed.", **self.FOREGROUND))
-
-Besides plain colors (``RED``, ``DARK_RED``, ``GREEN``, ``YELLOW``, ``MAGENTA``, ``BLUE``, ``CYAN``, ``GRAY``,
-``WHITE``, ``NOCOLOR``, ...), the palette contains the semantic entries ``HEADLINE``, ``WARNING`` and ``ERROR``. If
-colorama isn't installed, every entry is an empty string, so the same code emits uncolored text.
+   self.WriteLineToStdErr("{RED}[ERROR] {message}{NOCOLOR}".format(message="It failed.", **self.StdErrColors))
 
 .. hint::
 
