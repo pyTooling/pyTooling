@@ -472,6 +472,37 @@ class AmbiguousError(Exception):
 
 
 @export
+class InternalError(Exception):
+	"""
+	The exception is raised when a program reached a state its design rules out.
+
+	It replaces an ``assert`` statement in normal code: the check stays with ``python -O``, and the exception says that
+	the program has a bug, not its input.
+
+	It's a common base: a package's own internal error derives from it and from the package's base-exception, e.g.
+	``class InternalError(TreeError, pyTooling.Exceptions.InternalError)`` in :mod:`pyTooling.Tree`, so a caller catches
+	all internal errors by one clause. It has no initializer of its own, so the package's base-exception decides how the
+	message is stored.
+
+	.. danger::
+
+	   This exception should never be raised.
+
+	   If so, the program has a bug. Please report it to the program's bug tracker.
+	"""
+
+
+@export
+class DataInconsistencyError(InternalError):
+	"""
+	The exception is raised when data violates an invariant the program itself maintains.
+
+	E.g. a cross-reference names an item, which doesn't exist, although the data passed its validation. Like
+	:exc:`InternalError`, it's a common base for a package's own exception.
+	"""
+
+
+@export
 class InvalidOperationError(RuntimeError):
 	"""
 	The exception is raised when an operation isn't valid for an object.

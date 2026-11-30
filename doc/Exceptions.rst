@@ -8,9 +8,10 @@ Overview
 
 The :mod:`pyTooling.Exceptions` package provides the base-classes every other exception in ``pyTooling`` derives
 from, and a small set of predefined exceptions for situations that occur in almost every application: a missing
-environment variable, an unsupported platform, an unconfigured setting, an invalid configuration, and an optional
-dependency that was not installed. Common bases classify the errors every data structure raises - a duplicate, an
-element already in a hierarchy, an element of another data structure - across packages.
+environment variable, an unsupported platform, an unconfigured setting, an invalid configuration, an optional
+dependency that was not installed, and a state the program's design rules out. Common bases classify the errors every
+data structure raises - a duplicate, an element already in a hierarchy, an element of another data structure - across
+packages.
 
 Packages and frameworks building on ``pyTooling`` are meant to derive from these rather than from
 :exc:`Exception <python:Exception>` directly, so an application can catch everything raised by its stack with a
@@ -108,6 +109,13 @@ all packages by one clause, all errors of one package by its base-exception, or 
    * - :exc:`AmbiguousError`
      - several elements match, where exactly one is expected.
      - none yet (pyVHDLModel: ``AmbiguousTopLevelError``)
+   * - :exc:`InternalError`
+     - a program reached a state its design rules out: it has a bug (see :ref:`below <EXCEPTION/InternalError>`).
+     - :exc:`~pyTooling.Tree.InternalError`, :exc:`~pyTooling.Graph.InternalError`,
+       :exc:`~pyTooling.LinkedList.InternalError`
+   * - :exc:`DataInconsistencyError`
+     - data violates an invariant the program itself maintains. It's an :exc:`InternalError`.
+     - none yet
    * - :exc:`InvalidOperationError`
      - an operation isn't valid for an object, e.g. copying an origin. It's a :exc:`RuntimeError`.
      - raised directly by :meth:`Origin2D.Copy() <pyTooling.Cartesian2D.Origin2D.Copy>` and
@@ -278,6 +286,41 @@ dependencies too and names itself with parameter ``package``, so the note offers
 :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintMissingDependencyError`, which names the package and
 the command that installs it — and, unlike the other exception printers, does *not* invite a bug report, because
 nothing is wrong with the program.
+
+
+.. _EXCEPTION/InternalError:
+
+InternalError
+*************
+
+The :exc:`InternalError` is raised when a program reached a state its design rules out: the program has a bug, not
+its input. It replaces an ``assert`` statement in normal code - an assertion disappears with ``python -O``, and
+without it, the user sees a bare :exc:`AssertionError <python:AssertionError>` that doesn't say so.
+
+Often the check isn't needed at all: a typed accessor - e.g. a method returning only the items of one type - gives the
+type-checker what an ``isinstance`` check narrows to. Where no such accessor exists, check and raise:
+
+.. code-block:: Python
+
+   from pyTooling.Exceptions import InternalError
+
+   if not isinstance(item, Question):
+     ex = InternalError(f"Item '{item.Id}' isn't a question.")
+     ex.add_note("Please report this as a bug.")
+     raise ex
+
+It's one of the common bases: it derives from :exc:`Exception <python:Exception>` directly, and a package mixes it into
+its own internal error. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
+:mod:`pyTooling.LinkedList`, raised when a data structure corruption is detected, derive from it and from their
+package's base-exception, e.g. :exc:`~pyTooling.Tree.InternalError` from :exc:`~pyTooling.Tree.TreeError` and
+:exc:`InternalError`. So a caller catches the internal errors of all packages by one clause.
+
+:exc:`DataInconsistencyError` is an :exc:`InternalError` for data violating an invariant the program itself
+maintains, e.g. a cross-reference naming an item, which doesn't exist, although the data passed its validation.
+
+The topmost exception handler of a :class:`~pyTooling.TerminalUI.TerminalApplication` passes it to
+:meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` like any unexpected exception, which prints its
+notes, its cause, its traceback and, if the application names an issue tracker, an invitation to report the bug.
 
 
 OverloadResolutionError

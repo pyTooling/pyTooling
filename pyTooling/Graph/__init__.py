@@ -73,7 +73,7 @@ from typing                import Any, TypeVar, Generic, Deque, Union, Optional 
 from pyTooling.Decorators  import export, readonly
 from pyTooling.MetaClasses import ExtendedType
 from pyTooling.Exceptions  import CycleError as CommonCycleError, DuplicateElementError, NotInSameHierarchyError, \
-                                  ToolingException
+                                  ToolingException, InternalError as CommonInternalError
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Tree        import Node
@@ -151,9 +151,12 @@ class GraphError(ToolingException):
 
 
 @export
-class InternalError(GraphError):
+class InternalError(GraphError, CommonInternalError):
 	"""
 	The exception is raised when a data structure corruption is detected.
+
+	It's a :exc:`pyTooling.Exceptions.InternalError` too, so a caller catches the internal errors of all packages by one
+	clause.
 
 	.. danger::
 

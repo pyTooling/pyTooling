@@ -44,7 +44,7 @@ from collections.abc       import Sized
 from typing                import Generic, TypeVar, Optional as Nullable, Callable, Iterable, Generator, Any
 
 from pyTooling.Decorators  import readonly, export
-from pyTooling.Exceptions  import NotInSameHierarchyError, ToolingException
+from pyTooling.Exceptions  import NotInSameHierarchyError, ToolingException, InternalError as CommonInternalError
 from pyTooling.MetaClasses import ExtendedType
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import Predicate
@@ -60,9 +60,12 @@ class LinkedListError(ToolingException):
 
 
 @export
-class InternalError(LinkedListError):
+class InternalError(LinkedListError, CommonInternalError):
 	"""
 	The exception is raised when the linked list's internal state became inconsistent.
+
+	It's a :exc:`pyTooling.Exceptions.InternalError` too, so a caller catches the internal errors of all packages by one
+	clause.
 
 	The exception message states the discovered inconsistency. Please create a
 	:gh:`bug report <pyTooling/pyTooling/issues>` if this exception is raised.
