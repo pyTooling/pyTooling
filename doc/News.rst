@@ -18,10 +18,11 @@ Version 10.x (2026)
      instead of an ``assert`` statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an
      invariant the program maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
      :mod:`pyTooling.LinkedList` derive from it.
-   * :mod:`pyTooling.Filesystem.Lock`: a :class:`~pyTooling.Filesystem.Lock.FileLock` holds an exclusive lock on a lock
-     file while its ``with`` block runs, waiting at most a timeout for another holder before it raises
-     :exc:`~pyTooling.Filesystem.Lock.FileLockError`. It uses :func:`fcntl.flock` on Linux and macOS and
-     :func:`msvcrt.locking` on Windows.
+   * :mod:`pyTooling.Locking`: a :class:`~pyTooling.Locking.FileLock` holds an exclusive lock on a lock file while its
+     ``with`` block runs, waiting at most a timeout for another process before it raises
+     :exc:`~pyTooling.Locking.FileLockError`. Locking a lock file held by the same process again raises
+     :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is counted as nested, if the outermost file lock is
+     ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS and :func:`msvcrt.locking` on Windows.
 
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
