@@ -43,6 +43,13 @@ Version 10.x (2026)
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdErrColors`.
 
+   .. rubric:: Breaking Changes
+
+   * ⚠️ :meth:`ArgParseHelperMixin.Run() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run>` parses a given
+     argument list (new first parameter ``argv``) or :data:`sys.argv`, and raises :exc:`~argparse.ArgumentError` for
+     arguments no parser knows instead of ignoring them. ``allowUnknownArguments=True`` passes them to the handler
+     method as ``args.unknown``. A call passing ``enableAutoComplete`` positionally passes it by name now.
+
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 

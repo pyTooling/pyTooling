@@ -358,7 +358,48 @@ the parsers from the attributes it finds.
 
    The mixin passes :pycode:`**kwargs` on to :class:`~argparse.ArgumentParser`, and changes two of its defaults:
    :pycode:`allow_abbrev=False`, so an abbreviated option isn't silently accepted, and
-   :pycode:`exit_on_error=False`, so a parse error raises instead of ending the process.
+   :pycode:`exit_on_error=False`, so a parse error raises :exc:`~argparse.ArgumentError` instead of ending the
+   process - see :ref:`ATTR/ArgParse/Run`.
+
+
+.. _ATTR/ArgParse/Run:
+
+Running the Program
+*******************
+
+:meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses the command line and calls the handler method
+the command selects. Without an argument list, it parses :data:`sys.argv`. A test passes the arguments instead,
+without the program name:
+
+.. code-block:: Python
+
+   program = Program()
+   program.Run(["new-user", "alice", "--quota=5GiB"], enableAutoComplete=False)
+
+**An argument no parser knows is an error.** ``--qouta=5GiB`` raises :exc:`~argparse.ArgumentError` with the message
+``unrecognized arguments: --qouta=5GiB``, instead of running the command without the value. A program created with
+:pycode:`exit_on_error=True` prints its usage and exits with code 2 instead, as :mod:`argparse` does.
+
+A program passing arguments on, e.g. to another tool, allows unknown arguments. The handler method receives them as
+list ``unknown``:
+
+.. code-block:: Python
+
+   class Program(TerminalApplication, ArgParseHelperMixin):
+     def __init__(self) -> None:
+       super().__init__()
+       ArgParseHelperMixin.__init__(self, allowUnknownArguments=True, prog="wrapper")
+
+     @DefaultHandler()
+     def HandleDefault(self, args: Namespace) -> None:
+       for argument in args.unknown:   # an empty list, if all arguments are known
+         ...
+
+.. attention::
+
+   On Python 3.11 and 3.12.0 to 3.12.4, :mod:`argparse` exits the program for some errors despite
+   :pycode:`exit_on_error=False`, e.g. for a missing required argument. Python 3.12.5 and 3.13 raise
+   :exc:`~argparse.ArgumentError` for these too.
 
 
 .. _ATTR/ArgParse/Grouping:

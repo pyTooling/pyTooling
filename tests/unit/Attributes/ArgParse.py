@@ -34,6 +34,7 @@ Unit tests for :mod:`pyTooling.Attributes.ArgParse`: an application declaring it
 decorated methods, and the command line it accepts as a result.
 """
 from argparse                                         import ArgumentError
+from contextlib                                       import redirect_stderr
 from io                                               import StringIO
 from pathlib                                          import Path
 from typing                                           import Callable, Any, Tuple, NoReturn
@@ -1503,6 +1504,161 @@ class ValuedFlagLists(Testcase):
 				self.args = args
 
 		self.assertIn("--label LABEL", Program().MainParser.format_help())
+
+
+class RunArguments(Testcase):
+	"""'Run()' parses a given argument list or 'sys.argv', and rejects arguments no parser knows."""
+
+	def _Program(self) -> Any:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@FlagArgument(short="-v", long="--verbose", dest="verbose", help="Show verbose messages.")
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+			@CommandHandler("new-user", help="Add a new user.")
+			@StringArgument(dest="username", metaName="username", help="Name of the new user.")
+			@LongValuedFlag("--quota", dest="quota", optional=True, help="Max usable disk space.")
+			def NewUserHandler(self, args) -> None:
+				self.handler = self.NewUserHandler
+				self.args =    args
+
+		return Program()
+
+	def test_Run(self) -> None:
+		prog = self._Program()
+		prog.Run(["-v"], False)
+
+		self.assertFalse(prog.AllowUnknownArguments)
+		self.assertEqual("HandleDefault", prog.handler.__name__)
+		self.assertTrue(prog.args.verbose)
+		self.assertFalse(hasattr(prog.args, "unknown"))
+
+	def test_Run_Command(self) -> None:
+		prog = self._Program()
+		prog.Run(["new-user", "alice", "--quota=17"], enableAutoComplete=False)
+
+		self.assertEqual("NewUserHandler", prog.handler.__name__)
+		self.assertEqual("alice", prog.args.username)
+		self.assertEqual("17", prog.args.quota)
+
+	def test_Run_Tuple(self) -> None:
+		prog = self._Program()
+		prog.Run(("new-user", "alice"), enableAutoComplete=False)
+
+		self.assertEqual("NewUserHandler", prog.handler.__name__)
+		self.assertEqual("alice", prog.args.username)
+
+	@patch("sys.argv", ["Program.py", "new-user", "bob"])
+	def test_Run_SysArgv(self) -> None:
+		prog = self._Program()
+		prog.Run(enableAutoComplete=False)
+
+		self.assertEqual("NewUserHandler", prog.handler.__name__)
+		self.assertEqual("bob", prog.args.username)
+
+	def test_Run_UnknownArgument(self) -> None:
+		prog = self._Program()
+		with self.assertRaises(ArgumentError) as context:
+			prog.Run(["--verbos"], enableAutoComplete=False)
+
+		self.assertEqual("unrecognized arguments: --verbos", str(context.exception))
+		self.assertFalse(hasattr(prog, "handler"))
+
+	def test_Run_UnknownArgument_Command(self) -> None:
+		prog = self._Program()
+		with self.assertRaises(ArgumentError) as context:
+			prog.Run(["new-user", "alice", "--qouta=17", "carol"], enableAutoComplete=False)
+
+		self.assertEqual("unrecognized arguments: --qouta=17 carol", str(context.exception))
+		self.assertFalse(hasattr(prog, "handler"))
+
+	def test_Run_UnknownArgument_ExitOnError(self) -> None:
+		class Program(ArgParseHelperMixin):
+			args: Any
+
+			def __init__(self) -> None:
+				super().__init__(prog="Program.py", exit_on_error=True)
+
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		with redirect_stderr(StringIO()) as stderr:
+			with self.assertRaises(SystemExit) as context:
+				prog.Run(["--verbose"], enableAutoComplete=False)
+
+		self.assertEqual(2, context.exception.code)
+		self.assertIn("Program.py: error: unrecognized arguments: --verbose", stderr.getvalue())
+
+	def test_Run_AllowUnknownArguments(self) -> None:
+		class Program(ArgParseHelperMixin):
+			args: Any
+
+			def __init__(self) -> None:
+				super().__init__(True, prog="Program.py")
+
+			@DefaultHandler()
+			@FlagArgument(short="-v", long="--verbose", dest="verbose", help="Show verbose messages.")
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		prog.Run(["-v", "--lable=bug", "extra"], enableAutoComplete=False)
+
+		self.assertTrue(prog.AllowUnknownArguments)
+		self.assertTrue(prog.args.verbose)
+		self.assertListEqual(["--lable=bug", "extra"], prog.args.unknown)
+
+		prog.Run([], enableAutoComplete=False)
+
+		self.assertFalse(prog.args.verbose)
+		self.assertListEqual([], prog.args.unknown)
+
+	def test_AllowUnknownArguments_None(self) -> None:
+		class Program(ArgParseHelperMixin):
+			def __init__(self) -> None:
+				super().__init__(None, prog="Program.py")
+
+		with self.assertRaises(ValueError) as context:
+			_ = Program()
+
+		self.assertEqual("Parameter 'allowUnknownArguments' is None.", str(context.exception))
+
+	def test_AllowUnknownArguments_WrongType(self) -> None:
+		class Program(ArgParseHelperMixin):
+			def __init__(self) -> None:
+				super().__init__("yes", prog="Program.py")
+
+		with self.assertRaises(TypeError) as context:
+			_ = Program()
+
+		self.assertEqual("Parameter 'allowUnknownArguments' is not of type 'bool'.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_Run_WrongType(self) -> None:
+		for argv in (True, "-v", 1):
+			with self.subTest(argv=argv):
+				with self.assertRaises(TypeError) as context:
+					self._Program().Run(argv)
+
+				self.assertEqual("Parameter 'argv' is not a sequence of strings.", str(context.exception))
+				self.assertIn(f"Got type '{type(argv).__name__}'.", context.exception.__notes__)
+
+	def test_Run_None_EnableAutoComplete(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			self._Program().Run([], None)
+
+		self.assertEqual("Parameter 'enableAutoComplete' is None.", str(context.exception))
+
+	def test_Run_WrongType_EnableAutoComplete(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			self._Program().Run([], "yes")
+
+		self.assertEqual("Parameter 'enableAutoComplete' is not of type 'bool'.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
 
 
 class Program(ProgramBase, mixin=True):
