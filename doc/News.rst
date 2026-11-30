@@ -23,6 +23,11 @@ Version 10.x (2026)
      :exc:`~pyTooling.Locking.FileLockError`. Locking a lock file held by the same process again raises
      :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is counted as nested, if the outermost file lock is
      ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS and :func:`msvcrt.locking` on Windows.
+   * :mod:`pyTooling.Attributes.ArgParse.ValuedFlagList`: a valued option, which may be given several times, like
+     ``--label=bug --label=uart``. :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ValuedFlagList`,
+     :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ShortValuedFlagList` and
+     :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.LongValuedFlagList` pass the values as a list in command
+     line order to the handler method, an empty list if the option isn't given.
 
    .. rubric:: Changes
 
