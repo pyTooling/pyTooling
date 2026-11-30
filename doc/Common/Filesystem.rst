@@ -17,6 +17,7 @@ Features
 * Identify filenames pointing to the same file (a.k.a hard links).
 * Compute directory sizes by aggregating file sizes.
 * Delete a scanned tree no longer needed, so its memory is freed without waiting for the garbage collector.
+* Hold an exclusive lock on a lock file shared by cooperating processes, waiting at most a timeout for it.
 
 
 .. _FILESYS/MissingFeatures:
@@ -219,6 +220,75 @@ counting frees them as soon as these are dropped.
 Deleting pays off where a program scans directory trees again while it keeps running.
 
 
+
+
+.. _FILESYS/Lock:
+
+File Lock
+*********
+
+A :class:`~pyTooling.Filesystem.Lock.FileLock` holds an exclusive lock on a lock file while its
+:ref:`with-statement <with>` runs. Cooperating processes - e.g. several command line tools writing the same files - use
+the same lock file, so only one of them at a time enters the block. A process waits at most the given timeout for
+another holder of the lock, then :exc:`~pyTooling.Filesystem.Lock.FileLockError` is raised.
+
+.. code-block:: Python
+
+   from pathlib                   import Path
+   from pyTooling.Filesystem.Lock import FileLock, FileLockError
+
+   try:
+     with FileLock(Path(".cache/.cache.lock"), timeout=10.0):
+       ...  # only one process at a time gets here
+   except FileLockError as ex:
+     print(ex)  # Lock file '.cache/.cache.lock' is locked by another holder.
+
+
+.. _FILESYS/Lock/Waiting:
+
+Waiting for the Lock
+====================
+
+Entering the context opens the lock file - creating it, if it doesn't exist - and tries to lock it every
+:attr:`~pyTooling.Filesystem.Lock.FileLock.POLLING_INTERVAL` seconds (``0.05``), until the lock is acquired or the
+timeout ends. A timeout of ``0`` tries once. The deadline is a :func:`time.perf_counter_ns` value, so a change of the
+system's clock doesn't shorten or extend it.
+
+When the timeout ends, :exc:`~pyTooling.Filesystem.Lock.FileLockError` reports the lock file, a note says how long it
+waited, and its cause is the operating system's last refusal. Both exceptions of the module derive from
+:exc:`~pyTooling.Filesystem.FilesystemError`.
+
+:attr:`~pyTooling.Filesystem.Lock.FileLock.Path` and :attr:`~pyTooling.Filesystem.Lock.FileLock.Timeout` return the
+parameters, :attr:`~pyTooling.Filesystem.Lock.FileLock.IsLocked` tells whether the object holds the lock.
+
+
+.. _FILESYS/Lock/Rules:
+
+Rules
+=====
+
+* Leaving the context releases the lock and closes the lock file. The lock file is **never removed**: removing it would
+  let a second process lock a new file while the first one still holds the old one.
+* Two :class:`~pyTooling.Filesystem.Lock.FileLock` objects of the same lock file exclude each other, also within one
+  process.
+* A file lock isn't reentrant: entering it again inside its own ``with`` block raises
+  :exc:`~pyTooling.Filesystem.Lock.FileLockUsageError`. After its block, it can be entered again.
+
+
+.. _FILESYS/Lock/Platforms:
+
+Platforms
+=========
+
+Linux, macOS and other POSIX platforms
+  The whole lock file is locked with :func:`fcntl.flock`. A refused attempt raises :exc:`BlockingIOError`. The lock
+  is advisory: it excludes only processes, which lock the same file, but doesn't keep others from reading or writing
+  it.
+
+Windows
+  The first byte of the lock file is locked with :func:`msvcrt.locking`. A refused attempt raises
+  :exc:`PermissionError`. The lock is mandatory for the locked byte: other processes can't read or write it, while
+  the lock is held.
 
 
 .. _FILESYS/Competitors:
