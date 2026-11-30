@@ -10,7 +10,7 @@ pytest-cov ~= 7.1
 # For performance testing of Node (tree)
 anytree ~= 2.13
 itertree ~= 1.1
-treelib ~= 1.7
+treelib ~= 1.8
 
 # For performance testing of Graph/Vertex (graph)
 networkx ~= 3.4
