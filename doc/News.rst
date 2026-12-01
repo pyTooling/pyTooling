@@ -71,6 +71,9 @@ Version 10.x (2026)
    * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` ends an
      application quietly with :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141), when
      the reader of ``STDOUT`` closed the pipe, e.g. ``| head``.
+   * :mod:`pyTooling.Cartesian2D.Render`: :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture
+     for LaTeX without a third-party package, a group as ``scope``, with the font families mapped to LaTeX font
+     commands.
 
    .. rubric:: Changes
 
