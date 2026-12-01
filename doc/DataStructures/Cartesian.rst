@@ -1692,10 +1692,11 @@ single drawable element in a file format. The renderers live in :mod:`pyTooling.
   :term:`matplotlib` - see :ref:`STRUCT/Cartesian2D/Render/Matplotlib`.
 
 A renderer is created for the element it draws. :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render` returns the
-drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix
-names, one of :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`. Missing parent directories are created, and
-the drawing is rendered before the file is opened, so a failing rendering leaves an existing file intact. A directory
-or file which can't be written raises :exc:`~pyTooling.Cartesian2D.Cartesian2DError`.
+drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix names,
+one of :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, a :class:`~pyTooling.Common.StringEnum` of the file
+suffixes a renderer writes (e.g. :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`). Missing parent
+directories are created, and the drawing is rendered before the file is opened, so a failing rendering leaves an
+existing file intact. A directory or file which can't be written raises :exc:`~pyTooling.Cartesian2D.Cartesian2DError`.
 
 .. code-block:: Python
 
@@ -1744,7 +1745,8 @@ Every renderer draws a drawing alike:
   stays.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
-writes in :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
+writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
+:attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
 :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render`, ``_Encode`` and one method per kind of element, like
 ``_RenderCircle``. ``_RenderElement`` chooses the method by the element's class.
 
@@ -1876,10 +1878,10 @@ no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
 .. code-block:: Python
 
    from pathlib                                 import Path
-   from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
+   from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 
    png = MatplotlibRenderer(canvas).Render()
-   pdf = MatplotlibRenderer(canvas).Render("pdf")
+   pdf = MatplotlibRenderer(canvas).Render(MatplotlibFormat.PDF)
    MatplotlibRenderer(canvas, dpi=288, background=None).Write(Path("Box.png"))
 
 The figure is as large as the drawn area, one point per unit, so a PNG image has ``dpi / 72`` pixels per unit:

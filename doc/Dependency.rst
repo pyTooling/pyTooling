@@ -70,6 +70,8 @@ When installed as ``pyTooling[yaml]``:
    :caption: Dependencies added by the ``yaml`` extra.
 
 
+.. _DEP/diagram:
+
 When installed as ``pyTooling[diagram]``:
 
 .. dependency-table:: diagram

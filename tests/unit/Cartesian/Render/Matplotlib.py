@@ -49,7 +49,7 @@ from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAncho
                                                     QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                                     Rectangle, Circle, Ellipse, Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
-from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
+from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
 
 
@@ -123,15 +123,21 @@ class Construction(Testcase):
 		with self.assertRaises(TypeError) as context:
 			_ = MatplotlibRenderer(_Canvas()).Render(1)
 
-		self.assertEqual("Parameter 'fileFormat' is not of type 'str'.", str(context.exception))
+		self.assertEqual("Parameter 'fileFormat' is not of type 'MatplotlibFormat'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
-	def test_FormatUnknown(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = MatplotlibRenderer(_Canvas()).Render("gif")
+	def test_FormatString(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = MatplotlibRenderer(_Canvas()).Render("png")
 
-		self.assertEqual("Parameter 'fileFormat' is not a supported image format.", str(context.exception))
-		self.assertListEqual(["Got value 'gif'.", "Supported formats: png, pdf, svg"], context.exception.__notes__)
+		self.assertEqual("Parameter 'fileFormat' is not of type 'MatplotlibFormat'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_FormatParse(self) -> None:
+		self.assertIs(MatplotlibFormat.PNG, MatplotlibFormat.DEFAULT)
+		self.assertIs(MatplotlibFormat.PDF, MatplotlibFormat.Parse("pdf"))
+		self.assertIs(MatplotlibFormat.PNG, MatplotlibFormat.Parse(None))
+		self.assertIs(MatplotlibFormat, MatplotlibRenderer.FORMATS)
 
 	def test_MissingDependency(self) -> None:
 		with patch.dict("sys.modules", {"matplotlib": None, "matplotlib.figure": None}):
@@ -165,12 +171,12 @@ class Images(Testcase):
 		self.assertEqual(PNG_SIGNATURE, png[:8])
 
 	def test_PDF(self) -> None:
-		pdf = MatplotlibRenderer(_Canvas(Circle(Point2D(50, 25), 10, stroke=BLACK))).Render("pdf")
+		pdf = MatplotlibRenderer(_Canvas(Circle(Point2D(50, 25), 10, stroke=BLACK))).Render(MatplotlibFormat.PDF)
 
 		self.assertEqual(b"%PDF", pdf[:4])
 
 	def test_SVG(self) -> None:
-		svg = MatplotlibRenderer(_Canvas(Text(Point2D(10, 20), "a & b"))).Render("svg")
+		svg = MatplotlibRenderer(_Canvas(Text(Point2D(10, 20), "a & b"))).Render(MatplotlibFormat.SVG)
 
 		self.assertIn(b"<svg", svg)
 		self.assertIn(b"a &amp; b", svg)

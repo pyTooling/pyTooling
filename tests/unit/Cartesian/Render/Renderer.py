@@ -42,6 +42,7 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, 
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Trapezium, Rectangle, Square, Circle, Ellipse, Path as DrawablePath, \
                                           Polyline, Text
+from pyTooling.Common              import StringEnum
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Cartesian2D.Render  import Renderer
 from pyTooling.Testing             import Testcase
@@ -53,10 +54,16 @@ if __name__ == "__main__":  # pragma: no cover
 	exit(1)
 
 
+class TextFormat(StringEnum):
+	"""File format of the :class:`NameRenderer`."""
+
+	Text = "txt"  #: A text file.
+
+
 class NameRenderer(Renderer[str, str]):
 	"""A renderer writing the name of the method each element is rendered by, one per line."""
 
-	FORMATS = ("txt", )
+	FORMATS = TextFormat
 
 	def Render(self) -> str:
 		element =  self._element
@@ -68,7 +75,7 @@ class NameRenderer(Renderer[str, str]):
 
 		return "\n".join(lines)
 
-	def _Encode(self, fileFormat: str) -> bytes:
+	def _Encode(self, fileFormat: TextFormat) -> bytes:
 		return self.Render().encode("utf-8")
 
 	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[str]:

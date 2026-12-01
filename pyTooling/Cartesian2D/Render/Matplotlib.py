@@ -39,8 +39,8 @@ Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as an image with :term:
    png = MatplotlibRenderer(canvas).Render()
    MatplotlibRenderer(canvas, dpi=288).Write(Path("Example.png"))
 
-matplotlib is an optional dependency, installed by the extra ``pyTooling[diagram]``. It is imported when a drawing is
-rendered, so this module imports without it.
+:term:`matplotlib` is an :ref:`optional dependency <DEP/diagram>`, installed by the extra ``pyTooling[diagram]``. It is
+imported when a drawing is rendered, so this module imports without it.
 
 .. hint::
 
@@ -54,7 +54,7 @@ from typing                        import TYPE_CHECKING, Any, ClassVar, Iterator
 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Exceptions          import MissingDependencyError
-from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
@@ -66,6 +66,17 @@ from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
 	from matplotlib.artist           import Artist
+
+
+@export
+class MatplotlibFormat(StringEnum):
+	"""Image format of a :class:`MatplotlibRenderer`, by file suffix."""
+
+	PNG = "png"    #: A PNG image (raster graphics).
+	PDF = "pdf"    #: A PDF document (vector graphics).
+	SVG = "svg"    #: An SVG image (vector graphics).
+
+	DEFAULT = PNG  #: The format used if none is given.
 
 
 @export
@@ -82,7 +93,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 	matplotlib's object API is used, so no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
 	"""
 
-	FORMATS: ClassVar[tuple[str, ...]] = ("png", "pdf", "svg")  #: The file formats this renderer writes, by file suffix.
+	FORMATS: ClassVar[type[MatplotlibFormat]] = MatplotlibFormat  #: The file formats this renderer writes, by file suffix.
 
 	_ALIGNMENTS: ClassVar[dict[TextAlignment, str]] = {
 		TextAlignment.Left:   "left",
@@ -164,15 +175,14 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		return self._background
 
-	def Render(self, fileFormat: str = "png") -> bytes:
+	def Render(self, fileFormat: MatplotlibFormat = MatplotlibFormat.DEFAULT) -> bytes:
 		"""
 		Render the drawing as an image.
 
-		:param fileFormat:              Optional, the image format, one of :attr:`FORMATS`. Default: ``"png"``.
+		:param fileFormat:              Optional, the image format. Default: :attr:`MatplotlibFormat.DEFAULT`, a PNG image.
 		:returns:                       The image file's content.
 		:raises ValueError:             If parameter 'fileFormat' is None.
-		:raises TypeError:              If parameter 'fileFormat' is not of type :class:`str`.
-		:raises ValueError:             If parameter 'fileFormat' is not a format of :attr:`FORMATS`.
+		:raises TypeError:              If parameter 'fileFormat' is not of type :class:`MatplotlibFormat`.
 		:raises MissingDependencyError: If matplotlib isn't installed. |br|
 		                                Install the extra ``pyTooling[diagram]``.
 		:raises EmptyGroupError:        If the drawn area is the bounding box of a canvas or group without children.
@@ -180,14 +190,9 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		if fileFormat is None:
 			raise ValueError("Parameter 'fileFormat' is None.")
-		elif not isinstance(fileFormat, str):
-			ex = TypeError("Parameter 'fileFormat' is not of type 'str'.")
+		elif not isinstance(fileFormat, MatplotlibFormat):
+			ex = TypeError("Parameter 'fileFormat' is not of type 'MatplotlibFormat'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(fileFormat)}'.")
-			raise ex
-		elif fileFormat not in self.FORMATS:
-			ex = ValueError("Parameter 'fileFormat' is not a supported image format.")
-			ex.add_note(f"Got value '{fileFormat}'.")
-			ex.add_note(f"Supported formats: {', '.join(self.FORMATS)}")
 			raise ex
 
 		try:
@@ -217,15 +222,15 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 					axes.add_artist(artist)
 
 			buffer = BytesIO()
-			figure.savefig(buffer, format=fileFormat, dpi=self._dpi, facecolor=background)
+			figure.savefig(buffer, format=fileFormat.value, dpi=self._dpi, facecolor=background)
 
 		return buffer.getvalue()
 
-	def _Encode(self, fileFormat: str) -> bytes:
+	def _Encode(self, fileFormat: MatplotlibFormat) -> bytes:
 		"""
 		Render the drawing as the content of an image file.
 
-		:param fileFormat: The file format, one of :attr:`FORMATS`.
+		:param fileFormat: The file format, a member of :class:`MatplotlibFormat`.
 		:returns:          The image file's content.
 		"""
 		return self.Render(fileFormat)
