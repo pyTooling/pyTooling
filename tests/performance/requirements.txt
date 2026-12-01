@@ -13,7 +13,7 @@ itertree ~= 1.1
 treelib ~= 1.8
 
 # For performance testing of Graph/Vertex (graph)
-networkx ~= 3.4
+networkx ~= 3.7
 igraph ~= 0.11.0
 
 # For performance testing of LinkedList/Node (linked list)
