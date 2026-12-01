@@ -1117,6 +1117,7 @@ License
    Common/CallByRef
    Common/Enumerations
    Common/Licensing
+   Common/Locking
    Common/Filesystem
    Common/Platform
    Common/Stopwatch
