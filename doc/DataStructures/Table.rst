@@ -377,9 +377,9 @@ without one. A pipe table has no vertical alignment.
 
 .. rubric:: reStructuredText
 
-:class:`~pyTooling.Table.ReST.ReSTRenderer` writes a table in one of three styles, given to its constructor as a
-:class:`~pyTooling.Table.ReST.ReSTTableStyle`. The rows of the header row groups at the top are the header rows. A
-table with a title is written in a ``table`` directive, a list table has the title as its argument.
+:class:`~pyTooling.Table.ReST.ReSTRenderer` writes a table in one of three styles, or picks one (``Auto``), given to its
+constructor as a :class:`~pyTooling.Table.ReST.ReSTTableStyle`. The rows of the header row groups at the top are the
+header rows. A table with a title is written in a ``table`` directive, a list table has the title as its argument.
 
 +-------------------------+----------------------------------------------------+---------------------------------------+
 | Style                   | Spans                                              | Alignment                             |
@@ -390,9 +390,13 @@ table with a title is written in a ``table`` directive, a list table has the tit
 +-------------------------+----------------------------------------------------+---------------------------------------+
 | ``ListTable``           | none                                               | none                                  |
 +-------------------------+----------------------------------------------------+---------------------------------------+
+| ``Auto``                | as ``Simple``, if the table fits, else as ``Grid`` | as the chosen style                   |
++-------------------------+----------------------------------------------------+---------------------------------------+
 
 :meth:`~pyTooling.Table.ReST.ReSTRenderer.IsValid` checks if the renderer's style expresses a table, rendering another
-table raises a :exc:`~pyTooling.Table.ReST.ReSTTableError`. A grid table expresses every table. The text of a grid
+table raises a :exc:`~pyTooling.Table.ReST.ReSTTableError`. A grid table expresses every table, so ``Auto`` writes every
+table: as a simple table, if it fits, else as a grid table;
+:attr:`~pyTooling.Table.ReST.ReSTRenderer.RenderedStyle` tells which one was written. The text of a grid
 table's cell spanning several rows is in its top, middle or bottom line by the cell's vertical alignment, top without
 one. A simple table writes an empty cell of its first column as an empty comment (``..``), because a blank first column
 continues the row above.

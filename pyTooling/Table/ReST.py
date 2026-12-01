@@ -72,6 +72,7 @@ class ReSTTableStyle(StringEnum):
 	Grid =      "grid"        #: A grid table: cells spanning several columns and rows, horizontal and vertical alignment.
 	Simple =    "simple"      #: A simple table: cells spanning several columns, horizontal alignment.
 	ListTable = "list-table"  #: A ``list-table`` directive: no spans, no alignment.
+	Auto =      "auto"        #: A simple table, if the table fits, else a grid table.
 
 	DEFAULT = Grid            #: The style used if none is given.
 
@@ -105,15 +106,16 @@ class ReSTRenderer(Visitor):
 	alignment.
 	"""
 
-	_style:       ReSTTableStyle   #: Syntax of the tables written.
-	_title:       str              #: Title of the table being written, or an empty string.
-	_widths:      list[int]        #: Width of each column, without the spaces around the text.
-	_offsets:     list[int]        #: Position of the left border of each column, and of the right border of the table.
-	_lines:       list[list[str]]  #: Characters of the table: border lines and text lines.
-	_headerRows:  int              #: Number of header rows.
-	_rowCount:    int              #: Number of rows of the table being written.
-	_rowIndex:    int              #: Index of the row being written.
-	_columnIndex: int              #: Index of the next column of the row being written.
+	_style:         ReSTTableStyle   #: Syntax of the tables written.
+	_renderedStyle: ReSTTableStyle   #: Syntax of the last table written, or :attr:`_style` before the first.
+	_title:         str              #: Title of the table being written, or an empty string.
+	_widths:        list[int]        #: Width of each column, without the spaces around the text.
+	_offsets:       list[int]        #: Position of the left border of each column, and of the right border of the table.
+	_lines:         list[list[str]]  #: Characters of the table: border lines and text lines.
+	_headerRows:    int              #: Number of header rows.
+	_rowCount:      int              #: Number of rows of the table being written.
+	_rowIndex:      int              #: Index of the row being written.
+	_columnIndex:   int              #: Index of the next column of the row being written.
 
 	def __init__(self, style: ReSTTableStyle = ReSTTableStyle.DEFAULT) -> None:
 		"""
@@ -132,15 +134,16 @@ class ReSTRenderer(Visitor):
 			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
 			raise ex
 
-		self._style =       style
-		self._title =       ""
-		self._widths =      []
-		self._offsets =     []
-		self._lines =       []
-		self._headerRows =  0
-		self._rowCount =    0
-		self._rowIndex =    0
-		self._columnIndex = 0
+		self._style =         style
+		self._renderedStyle = style
+		self._title =         ""
+		self._widths =        []
+		self._offsets =       []
+		self._lines =         []
+		self._headerRows =    0
+		self._rowCount =      0
+		self._rowIndex =      0
+		self._columnIndex =   0
 
 	@readonly
 	def Style(self) -> ReSTTableStyle:
@@ -151,12 +154,25 @@ class ReSTRenderer(Visitor):
 		"""
 		return self._style
 
+	@readonly
+	def RenderedStyle(self) -> ReSTTableStyle:
+		"""
+		Read-only property to access the syntax of the last table written (:attr:`_renderedStyle`).
+
+		It differs from :attr:`Style` only for :attr:`ReSTTableStyle.Auto`, which picks a style per table. Before the first
+		table is written, it's :attr:`Style`.
+
+		:returns: The style of the last rendered table.
+		"""
+		return self._renderedStyle
+
 	def IsValid(self, table: Table) -> bool:
 		"""
 		Check if a table can be written in the renderer's style.
 
 		A grid table expresses every table, a simple table no cell spanning several rows and no table of one column, and a
-		list table no cell spanning several columns or rows.
+		list table no cell spanning several columns or rows. :attr:`ReSTTableStyle.Auto` writes every table: as a simple
+		table, if it fits, else as a grid table.
 
 		:param table:       The table to check.
 		:returns:           ``True``, if the table can be rendered.
@@ -170,7 +186,18 @@ class ReSTRenderer(Visitor):
 			ex.add_note(f"Got type '{getFullyQualifiedName(table)}'.")
 			raise ex
 
-		if self._style is ReSTTableStyle.Simple:
+		return self._Fits(table, self._style)
+
+	@staticmethod
+	def _Fits(table: Table, style: ReSTTableStyle) -> bool:
+		"""
+		Check if a table can be written in a style.
+
+		:param table: The table to check.
+		:param style: The style to check.
+		:returns:     ``True``, if the table can be written in the style.
+		"""
+		if style is ReSTTableStyle.Simple:
 			if table.ColumnCount == 1:
 				return False
 
@@ -178,7 +205,7 @@ class ReSTRenderer(Visitor):
 				for cell in row._cells:
 					if cell._rowSpan > 1:
 						return False
-		elif self._style is ReSTTableStyle.ListTable:
+		elif style is ReSTTableStyle.ListTable:
 			for row in table.IterateRows():
 				for cell in row._cells:
 					if cell._rowSpan > 1 or cell._columnSpan > 1:
@@ -213,6 +240,13 @@ class ReSTRenderer(Visitor):
 			ex.add_note("Use style 'ReSTTableStyle.Grid', which expresses every table.")
 			raise ex
 
+		if self._style is not ReSTTableStyle.Auto:
+			self._renderedStyle = self._style
+		elif self._Fits(table, ReSTTableStyle.Simple):
+			self._renderedStyle = ReSTTableStyle.Simple
+		else:
+			self._renderedStyle = ReSTTableStyle.Grid
+
 		self._title =       ""
 		self._widths =      []
 		self._offsets =     []
@@ -226,14 +260,14 @@ class ReSTRenderer(Visitor):
 		if len(self._widths) == 0 or self._rowCount == 0:
 			return ""
 
-		if self._style is ReSTTableStyle.Grid and 0 < self._headerRows < self._rowCount:
+		if self._renderedStyle is ReSTTableStyle.Grid and 0 < self._headerRows < self._rowCount:
 			separator = self._lines[2 * self._headerRows]
 			for index, character in enumerate(separator):
 				if character == "-":
 					separator[index] = "="
 
 		lines = [f"{''.join(line).rstrip()}\n" for line in self._lines]
-		if self._style is ReSTTableStyle.ListTable:
+		if self._renderedStyle is ReSTTableStyle.ListTable:
 			directive = f".. list-table:: {self._title}".rstrip()
 			options =   f"   :header-rows: {self._headerRows}\n" if 0 < self._headerRows < self._rowCount else ""
 			return f"{directive}\n{options}\n" + "".join(f"   {line}" for line in lines)
@@ -260,11 +294,11 @@ class ReSTRenderer(Visitor):
 
 			self._headerRows += len(rowGroup._rows)
 
-		if self._style is ReSTTableStyle.ListTable:
+		if self._renderedStyle is ReSTTableStyle.ListTable:
 			return
 
-		gap = 3 if self._style is ReSTTableStyle.Grid else 2
-		if self._style is ReSTTableStyle.Simple and widths[0] < 2:
+		gap = 3 if self._renderedStyle is ReSTTableStyle.Grid else 2
+		if self._renderedStyle is ReSTTableStyle.Simple and widths[0] < 2:
 			widths[0] = 2
 
 		for row in table.IterateRows():
@@ -279,7 +313,7 @@ class ReSTRenderer(Visitor):
 		for width in widths:
 			offsets.append(offsets[-1] + width + gap)
 
-		if self._style is ReSTTableStyle.Grid:
+		if self._renderedStyle is ReSTTableStyle.Grid:
 			self._lines = [[" "] * (offsets[-1] + 1) for _ in range(2 * rowCount + 1)]
 		else:
 			self._lines = [list("  ".join("=" * width for width in widths))]
@@ -291,7 +325,7 @@ class ReSTRenderer(Visitor):
 		:param row: The row.
 		"""
 		self._columnIndex = 0
-		if self._style is ReSTTableStyle.Simple and len(self._widths) > 0:
+		if self._renderedStyle is ReSTTableStyle.Simple and len(self._widths) > 0:
 			self._lines.append([" "] * self._offsets[-1])
 
 	def DepartRow(self, row: Row) -> None:
@@ -304,7 +338,7 @@ class ReSTRenderer(Visitor):
 		:param row: The row.
 		"""
 		self._rowIndex += 1
-		if self._style is not ReSTTableStyle.Simple or len(self._widths) == 0:
+		if self._renderedStyle is not ReSTTableStyle.Simple or len(self._widths) == 0:
 			return
 
 		border = self._lines[0]
@@ -338,12 +372,12 @@ class ReSTRenderer(Visitor):
 			ex.add_note(f"Got text '{text}'.")
 			raise ex
 
-		if self._style is ReSTTableStyle.ListTable:
+		if self._renderedStyle is ReSTTableStyle.ListTable:
 			self._lines.append(list(f"{'* -' if self._columnIndex == 0 else '  -'} {text}"))
 			self._columnIndex += 1
 			return
 
-		gap =   3 if self._style is ReSTTableStyle.Grid else 2
+		gap =   3 if self._renderedStyle is ReSTTableStyle.Grid else 2
 		left =  self._offsets[self._columnIndex]
 		right = self._offsets[self._columnIndex + cell._columnSpan]
 		width = right - left - gap
@@ -352,9 +386,9 @@ class ReSTRenderer(Visitor):
 			ex.add_note(f"Got text '{text}' of a cell with length {cell.Length}.")
 			raise ex
 
-		start =      left + 2 if self._style is ReSTTableStyle.Grid else left
+		start =      left + 2 if self._renderedStyle is ReSTTableStyle.Grid else left
 		horizontal = cell.HorizontalAlignment
-		if self._style is ReSTTableStyle.Simple and self._columnIndex == 0 and text == "":
+		if self._renderedStyle is ReSTTableStyle.Simple and self._columnIndex == 0 and text == "":
 			text =     ".."
 			position = start
 		elif horizontal is HorizontalAlignment.Right:
@@ -364,7 +398,7 @@ class ReSTRenderer(Visitor):
 		else:
 			position = start
 
-		if self._style is ReSTTableStyle.Simple:
+		if self._renderedStyle is ReSTTableStyle.Simple:
 			self._lines[-1][position:position + len(text)] = text
 			self._columnIndex += 1
 			return

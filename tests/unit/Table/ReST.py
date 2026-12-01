@@ -410,3 +410,54 @@ class ListTable(Testcase):
 	def test_Empty(self) -> None:
 		self.assertEqual("", ReSTRenderer(ReSTTableStyle.ListTable).Render(Table()))
 		self.assertEqual("", ReSTRenderer(ReSTTableStyle.Simple).Render(Table()))
+
+
+class Auto(Testcase):
+	def test_Style(self) -> None:
+		renderer = ReSTRenderer(ReSTTableStyle.Auto)
+
+		self.assertIs(ReSTTableStyle.Auto, ReSTTableStyle.Parse("auto"))
+		self.assertIs(ReSTTableStyle.Auto, renderer.Style)
+		self.assertIs(ReSTTableStyle.Auto, renderer.RenderedStyle)
+
+	def test_Simple(self) -> None:
+		renderer = ReSTRenderer(ReSTTableStyle.Auto)
+
+		self.assertTrue(renderer.IsValid(createSpanTable()))
+		self.assertEqual(ReSTRenderer(ReSTTableStyle.Simple).Render(createSpanTable()), renderer.Render(createSpanTable()))
+		self.assertIs(ReSTTableStyle.Simple, renderer.RenderedStyle)
+		self.assertIs(ReSTTableStyle.Auto, renderer.Style)
+
+	def test_Grid_RowSpan(self) -> None:
+		renderer = ReSTRenderer(ReSTTableStyle.Auto)
+
+		self.assertTrue(renderer.IsValid(createTable()))
+		self.assertEqual(ReSTRenderer(ReSTTableStyle.Grid).Render(createTable()), renderer.Render(createTable()))
+		self.assertIs(ReSTTableStyle.Grid, renderer.RenderedStyle)
+
+	def test_Grid_OneColumn(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ),
+			rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("a"), )), Row((Cell("b"), )))), )
+		)
+		renderer = ReSTRenderer(ReSTTableStyle.Auto)
+
+		rest = renderer.Render(table)
+
+		self.assertIs(ReSTTableStyle.Grid, renderer.RenderedStyle)
+		self.assertListEqual([["a"], ["b"]], entries(next(iter(parse(rest).findall(tbody)))))
+
+	def test_PerTable(self) -> None:
+		renderer = ReSTRenderer(ReSTTableStyle.Auto)
+
+		_ = renderer.Render(createSpanTable())
+		self.assertIs(ReSTTableStyle.Simple, renderer.RenderedStyle)
+
+		_ = renderer.Render(createTable())
+		self.assertIs(ReSTTableStyle.Grid, renderer.RenderedStyle)
+
+	def test_RenderedStyle(self) -> None:
+		renderer = ReSTRenderer(ReSTTableStyle.ListTable)
+
+		_ = renderer.Render(Table())
+		self.assertIs(ReSTTableStyle.ListTable, renderer.RenderedStyle)
