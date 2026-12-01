@@ -62,18 +62,6 @@ from pyTooling.MetaClasses import ExtendedType
 
 
 @export
-class GroupKind(Enum):
-	"""
-	Kind of a row group or a column group: the role of its rows or columns.
-
-	The kind doesn't decide the position: a table orders its groups as they were added.
-	"""
-	Header = 0  #: Rows or columns holding titles, e.g. the column titles at the top.
-	Body =   1  #: Rows or columns holding the data.
-	Footer = 2  #: Rows or columns summarizing the data, e.g. a sum at the bottom.
-
-
-@export
 class TableError(ToolingException):
 	"""Base-exception of all exceptions raised by :mod:`pyTooling.Table`."""
 
@@ -85,6 +73,18 @@ class AlreadyAttachedError(TableError, AlreadyInHierarchyError):
 
 	For example, a row added to a row group, while another row group holds it.
 	"""
+
+
+@export
+class GroupKind(Enum):
+	"""
+	Kind of a row group or a column group: the role of its rows or columns.
+
+	The kind doesn't decide the position: a table orders its groups as they were added.
+	"""
+	Header = 0  #: Rows or columns holding titles, e.g. the column titles at the top.
+	Body =   1  #: Rows or columns holding the data.
+	Footer = 2  #: Rows or columns summarizing the data, e.g. a sum at the bottom.
 
 
 @export
