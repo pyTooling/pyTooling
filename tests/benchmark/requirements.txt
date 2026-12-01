@@ -7,4 +7,4 @@ Coverage ~= 7.15
 pytest ~= 9.1
 pytest-cov ~= 7.1
 # Test Runner extensions
-pytest-benchmark>=5.3.1
+pytest-benchmark ~= 5.3
