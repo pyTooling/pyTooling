@@ -172,6 +172,137 @@ class GroupKind(Enum):
 
 
 @export
+class HorizontalAlignment(Enum):
+	"""Horizontal alignment of a value in its cell."""
+
+	Left =   0  #: The value starts at the cell's left border.
+	Center = 1  #: The value is centered between the cell's left and right border.
+	Right =  2  #: The value ends at the cell's right border.
+
+
+@export
+class VerticalAlignment(Enum):
+	"""Vertical alignment of a value in its cell."""
+
+	Top =    0  #: The value is in the cell's top line.
+	Center = 1  #: The value is in the cell's middle line.
+	Bottom = 2  #: The value is in the cell's bottom line.
+
+
+_HorizontalAlignment = HorizontalAlignment
+"""Alias of :class:`HorizontalAlignment` for annotations in a class with a property named ``HorizontalAlignment``."""
+
+_VerticalAlignment = VerticalAlignment
+"""Alias of :class:`VerticalAlignment` for annotations in a class with a property named ``VerticalAlignment``."""
+
+
+@export
+class AlignmentMixin(metaclass=ExtendedType, mixin=True, expects=("_AlignmentParents", )):
+	"""
+	Mixin-class adding a horizontal and a vertical alignment to cells, rows, columns and tables.
+
+	An alignment of ``None`` means the element has none of its own: the properties :attr:`HorizontalAlignment` and
+	:attr:`VerticalAlignment` look it up in the elements holding it. The class using this mixin names these elements by
+	a method ``_AlignmentParents()`` (``expects``), returning them in the order of the lookup:
+
+	* a cell: its row, its column and its table;
+	* a row and a column: its table;
+	* a table: none.
+	"""
+
+	_horizontalAlignment: Nullable[_HorizontalAlignment]  #: Horizontal alignment of the element, or ``None``.
+	_verticalAlignment:   Nullable[_VerticalAlignment]    #: Vertical alignment of the element, or ``None``.
+
+	def __init__(
+		self,
+		horizontalAlignment: Nullable[_HorizontalAlignment],
+		verticalAlignment:   Nullable[_VerticalAlignment]
+	) -> None:
+		"""
+		Initializes the horizontal and the vertical alignment.
+
+		:param horizontalAlignment: Horizontal alignment of the element, or ``None`` to look it up.
+		:param verticalAlignment:   Vertical alignment of the element, or ``None`` to look it up.
+		:raises TypeError:          If parameter 'horizontalAlignment' is not of type :class:`HorizontalAlignment`.
+		:raises TypeError:          If parameter 'verticalAlignment' is not of type :class:`VerticalAlignment`.
+		"""
+		if horizontalAlignment is not None and not isinstance(horizontalAlignment, HorizontalAlignment):
+			ex = TypeError("Parameter 'horizontalAlignment' is not of type 'HorizontalAlignment'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(horizontalAlignment)}'.")
+			raise ex
+
+		if verticalAlignment is not None and not isinstance(verticalAlignment, VerticalAlignment):
+			ex = TypeError("Parameter 'verticalAlignment' is not of type 'VerticalAlignment'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(verticalAlignment)}'.")
+			raise ex
+
+		self._horizontalAlignment = horizontalAlignment
+		self._verticalAlignment =   verticalAlignment
+
+	@property
+	def HorizontalAlignment(self) -> Nullable[_HorizontalAlignment]:
+		"""
+		Property to access the horizontal alignment of the element (:attr:`_horizontalAlignment`).
+
+		An element without an alignment of its own (``None``) takes the alignment of the first element holding it, which
+		has one (:meth:`_AlignmentParents`): a cell its row's, else its column's, else its table's; a row and a column
+		their table's. A table is held by no element, so ``None`` is a valid alignment of a table. Assigning ``None``
+		removes the element's own alignment.
+
+		:returns:          The element's horizontal alignment, else the inherited one, else ``None``.
+		:raises TypeError: If the assigned alignment is not of type :class:`HorizontalAlignment`.
+		"""
+		if (alignment := self._horizontalAlignment) is not None:
+			return alignment
+
+		for element in self._AlignmentParents():
+			if element is not None and (alignment := element._horizontalAlignment) is not None:
+				return alignment
+
+		return None
+
+	@HorizontalAlignment.setter
+	def HorizontalAlignment(self, alignment: Nullable[_HorizontalAlignment]) -> None:
+		if alignment is not None and not isinstance(alignment, HorizontalAlignment):
+			ex = TypeError("Parameter 'alignment' is not of type 'HorizontalAlignment'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(alignment)}'.")
+			raise ex
+
+		self._horizontalAlignment = alignment
+
+	@property
+	def VerticalAlignment(self) -> Nullable[_VerticalAlignment]:
+		"""
+		Property to access the vertical alignment of the element (:attr:`_verticalAlignment`).
+
+		An element without an alignment of its own (``None``) takes the alignment of the first element holding it, which
+		has one (:meth:`_AlignmentParents`): a cell its row's, else its column's, else its table's; a row and a column
+		their table's. A table is held by no element, so ``None`` is a valid alignment of a table. Assigning ``None``
+		removes the element's own alignment.
+
+		:returns:          The element's vertical alignment, else the inherited one, else ``None``.
+		:raises TypeError: If the assigned alignment is not of type :class:`VerticalAlignment`.
+		"""
+		if (alignment := self._verticalAlignment) is not None:
+			return alignment
+
+		for element in self._AlignmentParents():
+			if element is not None and (alignment := element._verticalAlignment) is not None:
+				return alignment
+
+		return None
+
+	@VerticalAlignment.setter
+	def VerticalAlignment(self, alignment: Nullable[_VerticalAlignment]) -> None:
+		if alignment is not None and not isinstance(alignment, VerticalAlignment):
+			ex = TypeError("Parameter 'alignment' is not of type 'VerticalAlignment'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(alignment)}'.")
+			raise ex
+
+		self._verticalAlignment = alignment
+
+
+@export
 class Base(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 	"""
 	Base-class of all table elements: tables, groups, rows, columns and cells.
@@ -209,14 +340,15 @@ class Base(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 
 
 @export
-class Cell(Base):
+class Cell(Base, AlignmentMixin):
 	"""
 	A cell of a table: the value at a row and a column.
 
 	A cell belongs to a row (:attr:`Parent`) and, in a table, to a column (:attr:`Column`). It's given to a row or a
 	column by their constructors.
 
-	In a table, a cell can span several columns and rows (:meth:`SetSpan`).
+	In a table, a cell can span several columns and rows (:meth:`SetSpan`). A cell without an alignment of its own takes
+	the alignment of its row, its column or its table.
 	"""
 
 	_parent:     Nullable[Row]     #: Row holding the cell, or ``None``.
@@ -225,21 +357,40 @@ class Cell(Base):
 	_columnSpan: int               #: Number of columns the cell spans, ``1`` for its own column.
 	_rowSpan:    int               #: Number of rows the cell spans, ``1`` for its own row.
 
-	def __init__(self, value: Nullable[Any] = None, keyValuePairs: Nullable[Mapping[Hashable, Any]] = None) -> None:
+	def __init__(
+		self,
+		value:               Nullable[Any]                    = None,
+		horizontalAlignment: Nullable[HorizontalAlignment]    = None,
+		verticalAlignment:   Nullable[VerticalAlignment]      = None,
+		keyValuePairs:       Nullable[Mapping[Hashable, Any]] = None
+	) -> None:
 		"""
 		Initializes a cell, which belongs to no row and no column yet.
 
-		:param value:         Optional, the cell's value. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:param value:               Optional, the cell's value. Default: ``None``.
+		:param horizontalAlignment: Optional, horizontal alignment of the cell's value. Default: ``None``, look it up.
+		:param verticalAlignment:   Optional, vertical alignment of the cell's value. Default: ``None``, look it up.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:raises TypeError:          If parameter 'horizontalAlignment' is not of type :class:`HorizontalAlignment`.
+		:raises TypeError:          If parameter 'verticalAlignment' is not of type :class:`VerticalAlignment`.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		"""
 		super().__init__(value, keyValuePairs)
+		AlignmentMixin.__init__(self, horizontalAlignment, verticalAlignment)
 
 		self._parent =     None
 		self._column =     None
 		self._root =       None
 		self._columnSpan = 1
 		self._rowSpan =    1
+
+	def _AlignmentParents(self) -> tuple[Nullable[AlignmentMixin], ...]:
+		"""
+		Return the elements to look an alignment up in, if the cell has none of its own: its row, its column and its table.
+
+		:returns: The row, the column and the table, each ``None`` if the cell belongs to none.
+		"""
+		return (self._parent, self._column, self._root)
 
 	@readonly
 	def Parent(self) -> Nullable[Row]:
@@ -456,6 +607,28 @@ class SpannedCell(Cell):
 		"""
 		return self._anchor
 
+	@readonly
+	def HorizontalAlignment(self) -> Nullable[HorizontalAlignment]:
+		"""
+		Read-only property to access the horizontal alignment of the anchor (:attr:`_anchor`).
+
+		A spanned cell has no alignment of its own.
+
+		:returns: The anchor's horizontal alignment, looked up like :attr:`AlignmentMixin.HorizontalAlignment`.
+		"""
+		return self._anchor.HorizontalAlignment
+
+	@readonly
+	def VerticalAlignment(self) -> Nullable[VerticalAlignment]:
+		"""
+		Read-only property to access the vertical alignment of the anchor (:attr:`_anchor`).
+
+		A spanned cell has no alignment of its own.
+
+		:returns: The anchor's vertical alignment, looked up like :attr:`AlignmentMixin.VerticalAlignment`.
+		"""
+		return self._anchor.VerticalAlignment
+
 	def SetSpan(self, columnSpan: int, rowSpan: int) -> None:
 		"""
 		Raise always, because a spanned cell is a position of its anchor's span.
@@ -480,9 +653,9 @@ class SpannedCell(Cell):
 
 
 @export
-class BaseWithCells(Base):
+class BaseWithCells(Base, AlignmentMixin):
 	"""
-	Base-class of rows and columns: an ID and a sequence of cells.
+	Base-class of rows and columns: an ID, an alignment and a sequence of cells.
 
 	A row's cells are in the order of the columns, a column's cells in the order of the rows. In a table, a row and a
 	column share the cell at their crossing.
@@ -494,27 +667,34 @@ class BaseWithCells(Base):
 
 	def __init__(
 		self,
-		cells:         Nullable[Iterable[Cell]]         = None,
-		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
+		cells:               Nullable[Iterable[Cell]],
+		value:               Nullable[Any],
+		horizontalAlignment: Nullable[HorizontalAlignment],
+		verticalAlignment:   Nullable[VerticalAlignment],
+		keyValuePairs:       Nullable[Mapping[Hashable, Any]]
 	) -> None:
 		"""
-		Initializes the cells, the value and the key-value-pairs of a row or column.
+		Initializes the cells, the value, the alignment and the key-value-pairs of a row or column.
 
 		The cells must belong to no row and no column. They are checked and stored here; the derived class sets their
 		owner as its last step, so a failing check of that class leaves them free.
 
-		:param cells:                 Optional, the cells of the row or column. Default: ``None``.
-		:param value:                 Optional, any value attached to the row or column. Default: ``None``.
-		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param cells:                 The cells of the row or column, or ``None``.
+		:param value:                 Any value attached to the row or column, or ``None``.
+		:param horizontalAlignment:   Horizontal alignment of the row or column, or ``None`` to look it up.
+		:param verticalAlignment:     Vertical alignment of the row or column, or ``None`` to look it up.
+		:param keyValuePairs:         Mapping (dictionary) of key-value-pairs, or ``None``.
 		:raises TypeError:            If parameter 'cells' is not iterable.
 		:raises ValueError:           If an element of parameter 'cells' is None.
 		:raises TypeError:            If an element of parameter 'cells' is not of type :class:`Cell`.
 		:raises AlreadyAttachedError: If an element of parameter 'cells' belongs to a row or a column.
 		:raises ValueError:           If an element of parameter 'cells' is given twice.
+		:raises TypeError:            If parameter 'horizontalAlignment' is not of type :class:`HorizontalAlignment`.
+		:raises TypeError:            If parameter 'verticalAlignment' is not of type :class:`VerticalAlignment`.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
 		"""
 		super().__init__(value, keyValuePairs)
+		AlignmentMixin.__init__(self, horizontalAlignment, verticalAlignment)
 
 		if cells is not None and not isinstance(cells, Iterable):
 			ex = TypeError("Parameter 'cells' is not iterable.")
@@ -565,6 +745,14 @@ class BaseWithCells(Base):
 		"""
 		return self._root
 
+	def _AlignmentParents(self) -> tuple[Nullable[AlignmentMixin], ...]:
+		"""
+		Return the elements to look an alignment up in, if the row or column has none of its own: its table.
+
+		:returns: The table, or ``None`` if the row or column belongs to no table.
+		"""
+		return (self._root, )
+
 	@readonly
 	def Cells(self) -> tuple[Cell, ...]:
 		"""
@@ -596,12 +784,14 @@ class Row(BaseWithCells):
 
 	def __init__(
 		self,
-		cells:         Nullable[Iterable[Cell]]         = None,
-		rowID:         Nullable[Hashable]               = None,
-		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		cells:               Nullable[Iterable[Cell]]         = None,
+		rowID:               Nullable[Hashable]               = None,
+		value:               Nullable[Any]                    = None,
+		horizontalAlignment: Nullable[HorizontalAlignment]    = None,
+		verticalAlignment:   Nullable[VerticalAlignment]      = None,
+		keyValuePairs:       Nullable[Mapping[Hashable, Any]] = None,
 		*,
-		parent:        Nullable[RowGroup]               = None
+		parent:              Nullable[RowGroup]               = None
 	) -> None:
 		"""
 		Initializes a row, and adds it to a row group, if a parent is given.
@@ -609,6 +799,8 @@ class Row(BaseWithCells):
 		:param cells:                 Optional, the row's cells, one per column of its table. Default: ``None``.
 		:param rowID:                 Optional, ID of the row, unique within its table. Default: ``None``.
 		:param value:                 Optional, any value attached to the row. Default: ``None``.
+		:param horizontalAlignment:   Optional, horizontal alignment of the row's cells. Default: ``None``, look it up.
+		:param verticalAlignment:     Optional, vertical alignment of the row's cells. Default: ``None``, look it up.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                Optional, the row group the row is added to. Default: ``None``.
 		:raises TypeError:            If parameter 'cells' is not iterable.
@@ -617,12 +809,14 @@ class Row(BaseWithCells):
 		:raises AlreadyAttachedError: If an element of parameter 'cells' belongs to a row or a column.
 		:raises ValueError:           If an element of parameter 'cells' is given twice.
 		:raises TypeError:            If parameter 'rowID' is not hashable.
+		:raises TypeError:            If parameter 'horizontalAlignment' is not of type :class:`HorizontalAlignment`.
+		:raises TypeError:            If parameter 'verticalAlignment' is not of type :class:`VerticalAlignment`.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:            If parameter 'parent' is not of type :class:`RowGroup`.
 		:raises CellCountError:       If the row has not one cell per column of the parent's table.
 		:raises DuplicateRowError:    If the parent's table has a row with that ID already.
 		"""
-		super().__init__(cells, value, keyValuePairs)
+		super().__init__(cells, value, horizontalAlignment, verticalAlignment, keyValuePairs)
 
 		if rowID is not None and not isinstance(rowID, Hashable):
 			ex = TypeError("Parameter 'rowID' is not hashable.")
@@ -686,12 +880,14 @@ class Column(BaseWithCells):
 
 	def __init__(
 		self,
-		cells:         Nullable[Iterable[Cell]]         = None,
-		columnID:      Nullable[Hashable]               = None,
-		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		cells:               Nullable[Iterable[Cell]]         = None,
+		columnID:            Nullable[Hashable]               = None,
+		value:               Nullable[Any]                    = None,
+		horizontalAlignment: Nullable[HorizontalAlignment]    = None,
+		verticalAlignment:   Nullable[VerticalAlignment]      = None,
+		keyValuePairs:       Nullable[Mapping[Hashable, Any]] = None,
 		*,
-		parent:        Nullable[ColumnGroup]            = None
+		parent:              Nullable[ColumnGroup]            = None
 	) -> None:
 		"""
 		Initializes a column, and adds it to a column group, if a parent is given.
@@ -699,6 +895,8 @@ class Column(BaseWithCells):
 		:param cells:                 Optional, the column's cells, one per row of its table. Default: ``None``.
 		:param columnID:              Optional, ID of the column, unique within its table. Default: ``None``.
 		:param value:                 Optional, any value attached to the column. Default: ``None``.
+		:param horizontalAlignment:   Optional, horizontal alignment of the column's cells. Default: ``None``, look it up.
+		:param verticalAlignment:     Optional, vertical alignment of the column's cells. Default: ``None``, look it up.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                Optional, the column group the column is added to. Default: ``None``.
 		:raises TypeError:            If parameter 'cells' is not iterable.
@@ -707,12 +905,14 @@ class Column(BaseWithCells):
 		:raises AlreadyAttachedError: If an element of parameter 'cells' belongs to a row or a column.
 		:raises ValueError:           If an element of parameter 'cells' is given twice.
 		:raises TypeError:            If parameter 'columnID' is not hashable.
+		:raises TypeError:            If parameter 'horizontalAlignment' is not of type :class:`HorizontalAlignment`.
+		:raises TypeError:            If parameter 'verticalAlignment' is not of type :class:`VerticalAlignment`.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:            If parameter 'parent' is not of type :class:`ColumnGroup`.
 		:raises CellCountError:       If the column has not one cell per row of the parent's table.
 		:raises DuplicateColumnError: If the parent's table has a column with that ID already.
 		"""
-		super().__init__(cells, value, keyValuePairs)
+		super().__init__(cells, value, horizontalAlignment, verticalAlignment, keyValuePairs)
 
 		if columnID is not None and not isinstance(columnID, Hashable):
 			ex = TypeError("Parameter 'columnID' is not hashable.")
@@ -1460,7 +1660,7 @@ class ColumnGroup(BaseGroup):
 
 
 @export
-class Table(Base):
+class Table(Base, AlignmentMixin):
 	"""
 	A table: rows and columns, whose cells hold values of any type.
 
@@ -1481,12 +1681,14 @@ class Table(Base):
 
 	def __init__(
 		self,
-		tableID:       Nullable[Hashable]                = None,
-		title:         Nullable[str]                     = None,
-		columnGroups:  Nullable[Iterable[ColumnGroup]]   = None,
-		rowGroups:     Nullable[Iterable[RowGroup]]      = None,
-		value:         Nullable[Any]                     = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]]  = None
+		tableID:             Nullable[Hashable]               = None,
+		title:               Nullable[str]                    = None,
+		columnGroups:        Nullable[Iterable[ColumnGroup]]  = None,
+		rowGroups:           Nullable[Iterable[RowGroup]]     = None,
+		value:               Nullable[Any]                    = None,
+		horizontalAlignment: Nullable[HorizontalAlignment]    = None,
+		verticalAlignment:   Nullable[VerticalAlignment]      = None,
+		keyValuePairs:       Nullable[Mapping[Hashable, Any]] = None
 	) -> None:
 		"""
 		Initializes a table.
@@ -1499,6 +1701,8 @@ class Table(Base):
 		:param columnGroups:          Optional, the table's column groups, from left to right. Default: ``None``.
 		:param rowGroups:             Optional, the table's row groups, from top to bottom. Default: ``None``.
 		:param value:                 Optional, any value attached to the table. Default: ``None``.
+		:param horizontalAlignment:   Optional, horizontal alignment of the table's cells. Default: ``None``.
+		:param verticalAlignment:     Optional, vertical alignment of the table's cells. Default: ``None``.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:raises TypeError:            If parameter 'tableID' is not hashable.
 		:raises TypeError:            If parameter 'title' is not of type :class:`str`.
@@ -1514,9 +1718,12 @@ class Table(Base):
 		:raises AlreadyAttachedError: If an element of parameter 'rowGroups' belongs to a table.
 		:raises CellCountError:       If a row of an element of parameter 'rowGroups' has not one cell per column.
 		:raises DuplicateRowError:    If two rows of the elements of parameter 'rowGroups' have the same ID.
+		:raises TypeError:            If parameter 'horizontalAlignment' is not of type :class:`HorizontalAlignment`.
+		:raises TypeError:            If parameter 'verticalAlignment' is not of type :class:`VerticalAlignment`.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
 		"""
 		super().__init__(value, keyValuePairs)
+		AlignmentMixin.__init__(self, horizontalAlignment, verticalAlignment)
 
 		if tableID is not None and not isinstance(tableID, Hashable):
 			ex = TypeError("Parameter 'tableID' is not hashable.")
@@ -1602,6 +1809,14 @@ class Table(Base):
 			raise ex
 
 		self._title = title
+
+	def _AlignmentParents(self) -> tuple[Nullable[AlignmentMixin], ...]:
+		"""
+		Return the elements to look an alignment up in, if the table has none of its own: none.
+
+		:returns: An empty tuple, because no element holds a table.
+		"""
+		return ()
 
 	@readonly
 	def RowGroups(self) -> tuple[RowGroup, ...]:

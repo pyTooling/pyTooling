@@ -39,6 +39,11 @@ Version 10.x (2026)
      :mod:`pyTooling.Table.ReST` as a reStructuredText grid table. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader`
      makes the first row the header row a pipe table needs, :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` the last
      row a footer row.
+   * :mod:`pyTooling.Table`: cells, rows, columns and tables have a horizontal and a vertical alignment
+     (:class:`~pyTooling.Table.HorizontalAlignment`, :class:`~pyTooling.Table.VerticalAlignment`). A cell without one
+     takes its row's, else its column's, else its table's. The Markdown renderer writes the column alignments into the
+     delimiter row and pads the cells by their alignment; the reStructuredText renderer pads the cells and places the
+     text of a cell spanning several rows by its vertical alignment.
 
    .. rubric:: Changes
 
