@@ -170,6 +170,8 @@ class CommandLineArgument(ArgParseAttribute, _HandlerMixin):
 	* names and values |br|
 	  |rarr| :class:`~pyTooling.Attributes.ArgParse.ValuedFlag.ValuedFlag`,
 	  :class:`~pyTooling.Attributes.ArgParse.OptionalValuedFlag.OptionalValuedFlag`
+	* repeated names and values |br|
+	  |rarr| :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ValuedFlagList`
 	* key-value pairs |br|
 	  |rarr| :class:`~pyTooling.Attributes.ArgParse.KeyValueFlag.NamedKeyValuePairsArgument`
 	"""
@@ -555,6 +557,5 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 # PathList
 # Delimiter
 # ValuedFlag --option=value
-# ValuedFlagList --option=foo --option=bar
 # OptionalValued --option --option=foo
 # ValuedTuple

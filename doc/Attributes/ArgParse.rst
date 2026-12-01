@@ -201,7 +201,7 @@ same token** - ``--quota=5GiB``. :pycode:`metaName` is what the help page shows 
 :class:`~pyTooling.Attributes.ArgParse.ValuedFlag.ShortValuedFlag` and
 :class:`~pyTooling.Attributes.ArgParse.ValuedFlag.LongValuedFlag` fix the spelling, as with the flags above.
 
-Two variants exist for values that aren't a single string:
+Three variants exist for values that aren't a single string:
 
 * :class:`~pyTooling.Attributes.ArgParse.OptionalValuedFlag.OptionalValuedFlag` - the value **may** be omitted, so
   the option carries a default when it is given bare: ``--color=red`` passes ``"red"``, ``--color`` passes
@@ -210,6 +210,19 @@ Two variants exist for values that aren't a single string:
   ``key=value`` pair, so an option may be repeated to build a mapping, as ``-D name=value`` does for a compiler.
   :class:`~pyTooling.Attributes.ArgParse.KeyValueFlag.ShortKeyValueFlag` and
   :class:`~pyTooling.Attributes.ArgParse.KeyValueFlag.LongKeyValueFlag` are its two spellings.
+* :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ValuedFlagList` - the option **may be repeated**, and the
+  handler receives its values as a :class:`list` in command line order: ``--label=bug --label=uart`` passes
+  ``["bug", "uart"]``, and without the option the handler receives an empty list.
+  :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ShortValuedFlagList` and
+  :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.LongValuedFlagList` are its two spellings.
+
+.. code-block:: Python
+
+   @CommandHandler("add", help="Add an item.")
+   @LongValuedFlagList("--label", dest="labels", metaName="LABEL", optional=True, help="Label; repeat for more.")
+   def HandleAdd(self, args) -> None:
+     for label in args.labels:   # an empty list, if '--label' wasn't given
+       ...
 
 
 .. _ATTR/ArgParse/ValuedTupleFlags:

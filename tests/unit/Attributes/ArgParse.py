@@ -49,6 +49,7 @@ from pyTooling.Attributes.ArgParse.Argument           import StringArgument, Str
                                                              FloatListArgument
 from pyTooling.Attributes.ArgParse.Flag               import FlagArgument, ShortFlag, LongFlag
 from pyTooling.Attributes.ArgParse.ValuedFlag         import ValuedFlag, ShortValuedFlag, LongValuedFlag
+from pyTooling.Attributes.ArgParse.ValuedFlagList     import ValuedFlagList, ShortValuedFlagList, LongValuedFlagList
 from pyTooling.Attributes.ArgParse.KeyValueFlag       import NamedKeyValuePairsArgument, ShortKeyValueFlag, \
                                                              LongKeyValueFlag
 from pyTooling.Attributes.ArgParse.OptionalValuedFlag import OptionalValuedFlag, ShortOptionalValuedFlag, \
@@ -1329,6 +1330,179 @@ class OptionalValuedFlags(Testcase):
 				self.args = args
 
 		self.assertIn("--repeat [COUNT]", Program().MainParser.format_help())
+
+
+class ValuedFlagLists(Testcase):
+	"""Every occurrence of a repeatable valued option appends its value to a list."""
+
+	def test_ValuedFlagList(self) -> None:
+		attribute = ValuedFlagList(short="-l", long="--label", dest="labels", metaName="LABEL", help="Add a label.")
+
+		self.assertTupleEqual(("-l", "--label"), attribute.Args)
+		self.assertDictEqual(
+			{
+				"dest":     "labels",
+				"action":   "append",
+				"metavar":  "LABEL",
+				"default":  [],
+				"help":     "Add a label.",
+				"required": True
+			},
+			attribute.KWArgs
+		)
+
+	def test_ValuedFlagList_Optional(self) -> None:
+		attribute = ValuedFlagList(long="--label", dest="labels", optional=True)
+
+		self.assertTupleEqual(("--label", ), attribute.Args)
+		self.assertFalse(attribute.KWArgs["required"])
+
+	def test_ShortValuedFlagList(self) -> None:
+		attribute = ShortValuedFlagList("-l", dest="labels", metaName="LABEL", optional=True, help="Add a label.")
+
+		self.assertTupleEqual(("-l", ), attribute.Args)
+		self.assertEqual("labels", attribute.KWArgs["dest"])
+		self.assertEqual("LABEL", attribute.KWArgs["metavar"])
+		self.assertFalse(attribute.KWArgs["required"])
+		self.assertEqual("Add a label.", attribute.KWArgs["help"])
+
+	def test_LongValuedFlagList(self) -> None:
+		attribute = LongValuedFlagList("--label", dest="labels", metaName="LABEL", optional=True, help="Add a label.")
+
+		self.assertTupleEqual(("--label", ), attribute.Args)
+		self.assertEqual("labels", attribute.KWArgs["dest"])
+		self.assertEqual("LABEL", attribute.KWArgs["metavar"])
+		self.assertFalse(attribute.KWArgs["required"])
+		self.assertEqual("Add a label.", attribute.KWArgs["help"])
+
+	def test_WrongType(self) -> None:
+		for name in ("short", "long", "dest", "metaName", "help"):
+			with self.subTest(parameter=name):
+				with self.assertRaises(TypeError) as context:
+					_ = ValuedFlagList(**{name: 1})
+
+				self.assertEqual(f"Parameter '{name}' is not of type 'str'.", str(context.exception))
+				self.assertIn("Got type 'int'.", context.exception.__notes__)
+
+	def test_None_Optional(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ValuedFlagList(long="--label", optional=None)
+
+		self.assertEqual("Parameter 'optional' is None.", str(context.exception))
+
+	def test_WrongType_Optional(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ValuedFlagList(long="--label", optional="yes")
+
+		self.assertEqual("Parameter 'optional' is not of type 'bool'.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_Parse(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@ValuedFlagList(short="-l", long="--label", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+		prog = Program()
+
+		arguments = ["--label=bug", "--label", "uart", "-l", "spi", "-lfpga"]
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(arguments)
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleDefault)
+		self.assertListEqual(["bug", "uart", "spi", "fpga"], prog.args.labels)
+
+	def test_Parse_NotGiven(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, _ = prog.MainParser.parse_known_args([])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], prog.args.labels)
+
+	def test_Parse_DefaultIsNotModified(self) -> None:
+		"""A parse appending values leaves the default list empty for the next parse."""
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, _ = prog.MainParser.parse_known_args(["--label=bug"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual(["bug"], prog.args.labels)
+
+		parsed, _ = prog.MainParser.parse_known_args([])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], prog.args.labels)
+
+	def test_Parse_Required(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels")
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, _ = prog.MainParser.parse_known_args(["--label=bug"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual(["bug"], prog.args.labels)
+
+	def test_ShortValuedFlagList_Parse(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@ShortValuedFlagList("-l", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["-l", "bug", "--label=uart"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual(["bug"], prog.args.labels)
+		self.assertListEqual(["--label=uart"], nonProcessedArgs)
+
+	def test_CommandHandler(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+			@CommandHandler("add", help="Add an item.")
+			@LongValuedFlagList("--label", dest="labels", optional=True)
+			def HandleAdd(self, args) -> None:
+				self.handler = self.HandleAdd
+				self.args =    args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["add", "--label=bug", "--label=uart"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleAdd)
+		self.assertListEqual(["bug", "uart"], prog.args.labels)
+
+	def test_HelpPage(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels", metaName="LABEL", optional=True, help="Add a label.")
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		self.assertIn("--label LABEL", Program().MainParser.format_help())
 
 
 class Program(ProgramBase, mixin=True):
