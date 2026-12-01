@@ -1049,6 +1049,8 @@ Terminal
 
            try:
              program.Run()
+           except BrokenPipeError:
+             program.ExitOnBrokenPipe()
            except Exception as ex:
              program.PrintException(ex)
 

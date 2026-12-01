@@ -75,10 +75,10 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 	terminal's width.
 	"""
 
+	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`.
 	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called.
 	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler.
 	MISSING_DEPENDENCY_EXIT_CODE:        ClassVar[int] = MissingDependencyError.EXIT_CODE  #: Return code (242), if an optional dependency is missing; the value lives on the exception - see :meth:`PrintMissingDependencyError`.
-	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`.
 	FATAL_EXIT_CODE:                     ClassVar[int] = 255                               #: Return code for fatal exits.
 	INDENT:                              ClassVar[str] = "  "                              #: Indentation. Default: ``"  "`` (2 spaces)
 	DUNDER_MODULE:                       ClassVar[Nullable[ModuleType]] = None             #: Module declaring the application's dunder variables, e.g. ``__version__``, read by :meth:`TerminalApplication._PrintVersion` and the exception printers. Default: ``None``, i.e. none declared.

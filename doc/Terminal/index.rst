@@ -46,6 +46,8 @@ Terminal
 
            try:
              program.Run()
+           except BrokenPipeError:
+             program.ExitOnBrokenPipe()
            except Exception as ex:
              program.PrintException(ex)
 
@@ -208,6 +210,8 @@ exits:
      program.PrintExceptionBase(ex)
    except NotImplementedError as ex:
      program.PrintNotImplementedError(ex)
+   except BrokenPipeError:
+     program.ExitOnBrokenPipe()
    except Exception as ex:
      program.PrintException(ex)
 
@@ -230,9 +234,9 @@ reports for a program ended by ``SIGPIPE``) and writes nothing.
 * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` flushes ``STDOUT`` first, so output left in its buffer
   can't fail at the end of the interpreter.
 * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` points ``STDOUT`` to the null device, as the
-  `Python documentation recommends <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__, and exits. A
-  program, which also writes to ``STDOUT`` directly, e.g. with :func:`print`, calls it from its topmost exception
-  handler:
+  `Python documentation recommends <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__, and exits. The
+  topmost exception handler calls it, so a broken pipe while writing to ``STDOUT`` directly, e.g. with :func:`print`,
+  ends quietly too:
 
   .. code-block:: Python
 
