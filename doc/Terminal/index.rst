@@ -212,6 +212,39 @@ exits:
      program.PrintException(ex)
 
 
+.. _TERM/BrokenPipe:
+
+Closed Pipes
+============
+
+When the reader of a pipe closes it early - ``program list | head -3`` - the output just isn't wanted anymore.
+Command line programs like ``cat``, ``grep`` or ``git`` stop quietly then, and so does a
+:class:`~pyTooling.TerminalUI.TerminalApplication`: it exits with
+:attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141, 128 + ``SIGPIPE``, what a shell
+reports for a program ended by ``SIGPIPE``) and writes nothing.
+
+* :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` recognizes a :exc:`BrokenPipeError`, which was
+  raised while the application wrote to ``STDOUT`` (e.g. :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteNormal`),
+  and exits quietly instead of printing it. A broken pipe to anything else, e.g. a subprocess, is printed as any
+  exception.
+* :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` flushes ``STDOUT`` first, so output left in its buffer
+  can't fail at the end of the interpreter.
+* :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` points ``STDOUT`` to the null device, as the
+  `Python documentation recommends <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__, and exits. A
+  program, which also writes to ``STDOUT`` directly, e.g. with :func:`print`, calls it from its topmost exception
+  handler:
+
+  .. code-block:: Python
+
+     program = Application()
+     try:
+       program.Run()
+     except BrokenPipeError:
+       program.ExitOnBrokenPipe()
+     except Exception as ex:
+       program.PrintException(ex)
+
+
 .. _TERM/IssueTracker:
 
 Reporting Bugs: __issue_tracker_url__

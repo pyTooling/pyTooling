@@ -78,6 +78,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called.
 	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler.
 	MISSING_DEPENDENCY_EXIT_CODE:        ClassVar[int] = MissingDependencyError.EXIT_CODE  #: Return code (242), if an optional dependency is missing; the value lives on the exception - see :meth:`PrintMissingDependencyError`.
+	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`.
 	FATAL_EXIT_CODE:                     ClassVar[int] = 255                               #: Return code for fatal exits.
 	INDENT:                              ClassVar[str] = "  "                              #: Indentation. Default: ``"  "`` (2 spaces)
 	DUNDER_MODULE:                       ClassVar[Nullable[ModuleType]] = None             #: Module declaring the application's dunder variables, e.g. ``__version__``, read by :meth:`TerminalApplication._PrintVersion` and the exception printers. Default: ``None``, i.e. none declared.
@@ -429,10 +430,47 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Exit the terminal application by uninitializing color support and returning an Exit code.
 
+		``STDOUT`` is flushed first: if its reader closed the pipe meanwhile, e.g. ``| head``, the application exits
+		quietly with :attr:`BROKEN_PIPE_EXIT_CODE` (see :meth:`ExitOnBrokenPipe`) instead of an error message at the end of
+		the interpreter.
+
 		:param returnCode: Optional, return code for application exit.
 		"""
+		try:
+			self._stdout.flush()
+		except BrokenPipeError:
+			self.ExitOnBrokenPipe()
+
 		self.UninitializeColors()
 		exit(returnCode)
+
+	def ExitOnBrokenPipe(self) -> NoReturn:
+		"""
+		Exit the terminal application quietly, because the reader of ``STDOUT`` closed the pipe.
+
+		The reader of a pipe closes it early, e.g. ``program | head``: the output just isn't wanted anymore, so nothing is
+		written: ``STDOUT`` is pointed to the null device, so the
+		output left in its buffer can't fail again, and the application exits with :attr:`BROKEN_PIPE_EXIT_CODE`, as a
+		shell reports for a program ended by ``SIGPIPE``. A topmost exception handler calls it for a
+		:exc:`BrokenPipeError`; :meth:`PrintException` calls it, if the error was raised while writing to ``STDOUT``.
+
+		.. seealso::
+
+		   `Note on SIGPIPE <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__
+		      |rarr| The recommendation of the Python documentation, which this method follows.
+
+		:returns: Never - the method exits the application with :attr:`BROKEN_PIPE_EXIT_CODE`.
+		"""
+		from os import O_WRONLY, devnull, dup2, open as os_open
+
+		try:
+			fileDescriptor = self._stdout.fileno()
+		except (OSError, ValueError):
+			pass
+		else:
+			dup2(os_open(devnull, O_WRONLY), fileDescriptor)
+
+		self.Exit(self.BROKEN_PIPE_EXIT_CODE)
 
 	def PrintException(self, ex: Exception) -> NoReturn:
 		"""
@@ -443,9 +481,18 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
 
+		A :exc:`BrokenPipeError` raised while the application wrote to ``STDOUT`` (:meth:`WriteToStdOut`,
+		:meth:`WriteLineToStdOut`) isn't printed: the reader of ``STDOUT`` closed the pipe, so the application exits
+		quietly via :meth:`ExitOnBrokenPipe`. Other broken pipes, e.g. to a subprocess, are printed as any exception.
+
 		:param ex: The exception to print.
 		"""
 		from traceback import format_tb, walk_tb
+
+		if isinstance(ex, BrokenPipeError):
+			for frame, _ in walk_tb(ex.__traceback__):
+				if frame.f_code.co_name in ("WriteToStdOut", "WriteLineToStdOut") and frame.f_locals.get("self") is self:
+					self.ExitOnBrokenPipe()
 
 		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
 		filename = frame.f_code.co_filename
@@ -1856,6 +1903,10 @@ class TerminalApplicationProtocol(Protocol):
 
 	@InheritDocString(TerminalApplication)
 	def Exit(self, returnCode: int = 0) -> NoReturn:
+		...
+
+	@InheritDocString(TerminalApplication)
+	def ExitOnBrokenPipe(self) -> NoReturn:
 		...
 
 	@InheritDocString(TerminalApplication)
