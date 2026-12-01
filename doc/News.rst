@@ -28,6 +28,10 @@ Version 10.x (2026)
      :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ShortValuedFlagList` and
      :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.LongValuedFlagList` pass the values as a list in command
      line order to the handler method, an empty list if the option isn't given.
+   * :mod:`pyTooling.Table`: a table data structure: a :class:`~pyTooling.Table.Row` and a
+     :class:`~pyTooling.Table.Column` share their cells (:class:`~pyTooling.Table.Cell`), which hold values of any type.
+     Rows and columns are grouped into headers, bodies and footers (:class:`~pyTooling.Table.RowGroup`,
+     :class:`~pyTooling.Table.ColumnGroup`).
 
    .. rubric:: Changes
 
