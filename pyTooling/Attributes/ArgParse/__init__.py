@@ -551,6 +551,9 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 
 			kwArgs["allow_abbrev"] = False if "allow_abbrev" not in kwargs else kwargs["allow_abbrev"]
 
+			if "exit_on_error" not in kwArgs:
+				kwArgs["exit_on_error"] = kwargs["exit_on_error"]
+
 			subParser = self._subParser.add_parser(attribute.Command, **kwArgs)
 			subParser.set_defaults(func=attribute.Handler)
 

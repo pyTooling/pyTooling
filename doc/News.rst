@@ -71,7 +71,11 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
-   * ⚠️ :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` wrote ANSI escape sequences
+   * :mod:`pyTooling.Attributes.ArgParse`: the parsers of the commands ended the program on an error in a command's own
+     arguments - a missing required option, an option without its value -, although the main parser is created with
+     ``exit_on_error=False`` and raises :exc:`~argparse.ArgumentError`. They get the main parser's ``exit_on_error``
+     now, unless a command sets its own.
+   * :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` wrote ANSI escape sequences
      into pipes and files. Messages and exception reports are colored per stream, only if the stream is a terminal;
      ``NO_COLOR`` switches colors off, ``FORCE_COLOR`` on. The palettes are
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and

@@ -359,7 +359,8 @@ the parsers from the attributes it finds.
    The mixin passes :pycode:`**kwargs` on to :class:`~argparse.ArgumentParser`, and changes two of its defaults:
    :pycode:`allow_abbrev=False`, so an abbreviated option isn't silently accepted, and
    :pycode:`exit_on_error=False`, so a parse error raises :exc:`~argparse.ArgumentError` instead of ending the
-   process - see :ref:`ATTR/ArgParse/Run`.
+   process - see :ref:`ATTR/ArgParse/Run`. The parsers of the commands get the same ``exit_on_error``, unless a command
+   sets its own: :pycode:`@CommandHandler("add", help="...", exit_on_error=True)`.
 
 
 .. _ATTR/ArgParse/Run:
