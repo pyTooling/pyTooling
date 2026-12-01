@@ -169,17 +169,49 @@ A table has the same methods. :meth:`~pyTooling.Table.Table.AddRow` adds the row
 body row group is added first. A column group and a table have the same methods for columns. A row or a column can also
 be given its group as ``parent``.
 
+A table can be built **bottom-up**, handing the children to the constructors (cells to a row, rows to a row group,
+groups to the table), or **top-down**, creating the table first and giving each element its parent. Both build the same
+table. Bottom-up is about 10 % faster: 0.61 ms instead of 0.69 ms for a table of 5 columns and 100 rows on Python 3.15
+(Python 3.13: 0.47 ms instead of 0.54 ms); 9 to 14 % for 3 x 10 up to 10 x 1000 cells.
+
+.. tab-set::
+
+   .. tab-item:: Bottom-up (children)
+      :selected:
+
+      .. code-block:: Python
+
+         from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+         table = Table(
+           title="Results",
+           columnGroups=[ColumnGroup(GroupKind.Body, [Column(columnID="name"), Column(columnID="value")])],
+           rowGroups=[
+             RowGroup(GroupKind.Header, [Row((Cell("Name"), Cell("Value")))]),
+             RowGroup(GroupKind.Body, [Row((Cell("x"), Cell("12")), "x")])
+           ]
+         )
+
+   .. tab-item:: Top-down (parent)
+
+      .. code-block:: Python
+
+         from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+         table =   Table(title="Results")
+         columns = ColumnGroup(GroupKind.Body, parent=table)
+         Column(columnID="name", parent=columns)
+         Column(columnID="value", parent=columns)
+
+         header = RowGroup(GroupKind.Header, parent=table)
+         Row((Cell("Name"), Cell("Value")), parent=header)
+
+         body = RowGroup(GroupKind.Body, parent=table)
+         Row((Cell("x"), Cell("12")), "x", parent=body)
+
+Rows and columns are added to an existing table at any time:
+
 .. code-block:: Python
 
-   from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
-
-   table =   Table(title="Results")
-   columns = ColumnGroup(GroupKind.Body, parent=table)
-   Column(columnID="name", parent=columns)
-   Column(columnID="value", parent=columns)
-
-   header = RowGroup(GroupKind.Header, parent=table)
-   Row((Cell("Name"), Cell("Value")), parent=header)
-
-   table.AddRow(Row((Cell("x"), Cell("12")), "x"))
-   table.InsertColumn(1, Column((Cell("Unit"), Cell("ms"))))
+   table.AddRow(Row((Cell("y"), Cell("7")), "y"))
+   table.InsertColumn(1, Column((Cell("Unit"), Cell("ms"), Cell("ms"))))
