@@ -57,7 +57,7 @@ from typing                import Any, Generator, Hashable, Iterable, Mapping, O
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, ToolingException
+from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, NotAChildError, ToolingException
 from pyTooling.MetaClasses import ExtendedType
 
 
@@ -72,6 +72,15 @@ class AlreadyAttachedError(TableError, AlreadyInHierarchyError):
 	The exception is raised when an element is attached to an element, but it's attached to another element already.
 
 	For example, a row added to a row group, while another row group holds it.
+	"""
+
+
+@export
+class NotAttachedError(TableError, NotAChildError):
+	"""
+	The exception is raised when an element is detached from or looked up in an element, to which it isn't attached.
+
+	For example, a row removed from a row group, which doesn't hold it.
 	"""
 
 
@@ -373,15 +382,18 @@ class Row(BaseWithCells):
 		cells:         Nullable[Iterable[Cell]]         = None,
 		rowID:         Nullable[Hashable]               = None,
 		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		*,
+		parent:        Nullable[RowGroup]               = None
 	) -> None:
 		"""
-		Initializes a row.
+		Initializes a row, and adds it to a row group, if a parent is given.
 
 		:param cells:                 Optional, the row's cells, one per column of its table. Default: ``None``.
 		:param rowID:                 Optional, ID of the row, unique within its table. Default: ``None``.
 		:param value:                 Optional, any value attached to the row. Default: ``None``.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                Optional, the row group the row is added to. Default: ``None``.
 		:raises TypeError:            If parameter 'cells' is not iterable.
 		:raises ValueError:           If an element of parameter 'cells' is None.
 		:raises TypeError:            If an element of parameter 'cells' is not of type :class:`Cell`.
@@ -389,6 +401,9 @@ class Row(BaseWithCells):
 		:raises ValueError:           If an element of parameter 'cells' is given twice.
 		:raises TypeError:            If parameter 'rowID' is not hashable.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`RowGroup`.
+		:raises CellCountError:       If the row has not one cell per column of the parent's table.
+		:raises DuplicateRowError:    If the parent's table has a row with that ID already.
 		"""
 		super().__init__(cells, value, keyValuePairs)
 
@@ -397,8 +412,16 @@ class Row(BaseWithCells):
 			ex.add_note(f"Got type '{getFullyQualifiedName(rowID)}'.")
 			raise ex
 
+		if parent is not None and not isinstance(parent, RowGroup):
+			ex = TypeError("Parameter 'parent' is not of type 'RowGroup'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
 		self._id =     rowID
 		self._parent = None
+
+		if parent is not None:
+			parent.AddRow(self)
 
 		for cell in self._cells:
 			cell._parent = self
@@ -438,15 +461,18 @@ class Column(BaseWithCells):
 		cells:         Nullable[Iterable[Cell]]         = None,
 		columnID:      Nullable[Hashable]               = None,
 		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		*,
+		parent:        Nullable[ColumnGroup]            = None
 	) -> None:
 		"""
-		Initializes a column.
+		Initializes a column, and adds it to a column group, if a parent is given.
 
 		:param cells:                 Optional, the column's cells, one per row of its table. Default: ``None``.
 		:param columnID:              Optional, ID of the column, unique within its table. Default: ``None``.
 		:param value:                 Optional, any value attached to the column. Default: ``None``.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                Optional, the column group the column is added to. Default: ``None``.
 		:raises TypeError:            If parameter 'cells' is not iterable.
 		:raises ValueError:           If an element of parameter 'cells' is None.
 		:raises TypeError:            If an element of parameter 'cells' is not of type :class:`Cell`.
@@ -454,6 +480,9 @@ class Column(BaseWithCells):
 		:raises ValueError:           If an element of parameter 'cells' is given twice.
 		:raises TypeError:            If parameter 'columnID' is not hashable.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`ColumnGroup`.
+		:raises CellCountError:       If the column has not one cell per row of the parent's table.
+		:raises DuplicateColumnError: If the parent's table has a column with that ID already.
 		"""
 		super().__init__(cells, value, keyValuePairs)
 
@@ -462,8 +491,16 @@ class Column(BaseWithCells):
 			ex.add_note(f"Got type '{getFullyQualifiedName(columnID)}'.")
 			raise ex
 
+		if parent is not None and not isinstance(parent, ColumnGroup):
+			ex = TypeError("Parameter 'parent' is not of type 'ColumnGroup'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
 		self._id =     columnID
 		self._parent = None
+
+		if parent is not None:
+			parent.AddColumn(self)
 
 		for cell in self._cells:
 			cell._column = self
@@ -655,6 +692,133 @@ class RowGroup(BaseGroup):
 		"""
 		return len(self._rows)
 
+	def AddRow(self, row: Row) -> None:
+		"""
+		Add a row below the last row of the row group.
+
+		In a table, each of the row's cells is added to the column at its position.
+
+		:param row:                   The row to add.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column of the table.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		"""
+		self.InsertRow(len(self._rows), row)
+
+	def InsertRow(self, index: int, row: Row) -> None:
+		"""
+		Insert a row at an index of the row group.
+
+		The row at that index and the rows below it move down by one. In a table, each of the row's cells is added to the
+		column at its position.
+
+		:param index:                 The index of the row in the row group, ``0`` for the top.
+		:param row:                   The row to insert.
+		:raises ValueError:           If parameter 'index' is None.
+		:raises TypeError:            If parameter 'index' is not of type :class:`int`.
+		:raises ValueError:           If parameter 'index' is out of range ``0`` to :attr:`RowCount`.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column of the table.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif not 0 <= index <= len(self._rows):
+			ex = ValueError(f"Parameter 'index' is out of range 0..{len(self._rows)}.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if row is None:
+			raise ValueError("Parameter 'row' is None.")
+		elif not isinstance(row, Row):
+			ex = TypeError("Parameter 'row' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(row)}'.")
+			raise ex
+		elif row._parent is not None:
+			ex = AlreadyAttachedError("Row belongs to a row group already.")
+			ex.add_note(f"Got {row!r} of row group {row._parent!r}.")
+			raise ex from ValueError("Parameter 'row' belongs to a row group.")
+
+		table = self._parent
+		if table is not None:
+			columnCount = table.ColumnCount
+			if len(row._cells) != columnCount:
+				ex = CellCountError(f"Row has {len(row._cells)} cells, but its table has {columnCount} columns.")
+				ex.add_note(f"Got {row!r}.")
+				raise ex from ValueError("Parameter 'row' has not one cell per column.")
+			elif row._id is not None and row._id in table._rowsWithID:
+				ex = DuplicateRowError(f"Table has a row with ID '{row._id}' already.", rowID=row._id)
+				raise ex from ValueError("Parameter 'row' has the ID of another row.")
+
+		self._rows.insert(index, row)
+		row._parent = self
+		if table is not None:
+			table._ConnectRow(row, table._RowIndex(self) + index)
+
+	def AddRowBefore(self, row: Row, before: Row) -> None:
+		"""
+		Add a row above a row of the row group.
+
+		:param row:                   The row to add.
+		:param before:                The row of the row group, above which the row is added.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column of the table.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		:raises ValueError:           If parameter 'before' is None.
+		:raises TypeError:            If parameter 'before' is not of type :class:`Row`.
+		:raises NotAttachedError:     If parameter 'before' isn't a row of this row group.
+		"""
+		if before is None:
+			raise ValueError("Parameter 'before' is None.")
+		elif not isinstance(before, Row):
+			ex = TypeError("Parameter 'before' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(before)}'.")
+			raise ex
+		elif before._parent is not self:
+			ex = NotAttachedError("Row isn't a row of this row group.")
+			ex.add_note(f"Got {before!r} of row group {before._parent!r}.")
+			raise ex from ValueError("Parameter 'before' isn't a row of this row group.")
+
+		self.InsertRow(self._rows.index(before), row)
+
+	def AddRowAfter(self, row: Row, after: Row) -> None:
+		"""
+		Add a row below a row of the row group.
+
+		:param row:                   The row to add.
+		:param after:                 The row of the row group, below which the row is added.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column of the table.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		:raises ValueError:           If parameter 'after' is None.
+		:raises TypeError:            If parameter 'after' is not of type :class:`Row`.
+		:raises NotAttachedError:     If parameter 'after' isn't a row of this row group.
+		"""
+		if after is None:
+			raise ValueError("Parameter 'after' is None.")
+		elif not isinstance(after, Row):
+			ex = TypeError("Parameter 'after' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(after)}'.")
+			raise ex
+		elif after._parent is not self:
+			ex = NotAttachedError("Row isn't a row of this row group.")
+			ex.add_note(f"Got {after!r} of row group {after._parent!r}.")
+			raise ex from ValueError("Parameter 'after' isn't a row of this row group.")
+
+		self.InsertRow(self._rows.index(after) + 1, row)
+
 
 @export
 class ColumnGroup(BaseGroup):
@@ -754,6 +918,133 @@ class ColumnGroup(BaseGroup):
 		:returns: Number of columns.
 		"""
 		return len(self._columns)
+
+	def AddColumn(self, column: Column) -> None:
+		"""
+		Add a column right of the last column of the column group.
+
+		In a table, each of the column's cells is added to the row at its position.
+
+		:param column:                The column to add.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row of the table.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		"""
+		self.InsertColumn(len(self._columns), column)
+
+	def InsertColumn(self, index: int, column: Column) -> None:
+		"""
+		Insert a column at an index of the column group.
+
+		The column at that index and the columns right of it move right by one. In a table, each of the column's cells is
+		added to the row at its position.
+
+		:param index:                 The index of the column in the column group, ``0`` for the leftmost.
+		:param column:                The column to insert.
+		:raises ValueError:           If parameter 'index' is None.
+		:raises TypeError:            If parameter 'index' is not of type :class:`int`.
+		:raises ValueError:           If parameter 'index' is out of range ``0`` to :attr:`ColumnCount`.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row of the table.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif not 0 <= index <= len(self._columns):
+			ex = ValueError(f"Parameter 'index' is out of range 0..{len(self._columns)}.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if column is None:
+			raise ValueError("Parameter 'column' is None.")
+		elif not isinstance(column, Column):
+			ex = TypeError("Parameter 'column' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(column)}'.")
+			raise ex
+		elif column._parent is not None:
+			ex = AlreadyAttachedError("Column belongs to a column group already.")
+			ex.add_note(f"Got {column!r} of column group {column._parent!r}.")
+			raise ex from ValueError("Parameter 'column' belongs to a column group.")
+
+		table = self._parent
+		if table is not None:
+			rowCount = table.RowCount
+			if len(column._cells) != rowCount:
+				ex = CellCountError(f"Column has {len(column._cells)} cells, but its table has {rowCount} rows.")
+				ex.add_note(f"Got {column!r}.")
+				raise ex from ValueError("Parameter 'column' has not one cell per row.")
+			elif column._id is not None and column._id in table._columnsWithID:
+				ex = DuplicateColumnError(f"Table has a column with ID '{column._id}' already.", columnID=column._id)
+				raise ex from ValueError("Parameter 'column' has the ID of another column.")
+
+		self._columns.insert(index, column)
+		column._parent = self
+		if table is not None:
+			table._ConnectColumn(column, table._ColumnIndex(self) + index)
+
+	def AddColumnBefore(self, column: Column, before: Column) -> None:
+		"""
+		Add a column left of a column of the column group.
+
+		:param column:                The column to add.
+		:param before:                The column of the column group, left of which the column is added.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row of the table.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		:raises ValueError:           If parameter 'before' is None.
+		:raises TypeError:            If parameter 'before' is not of type :class:`Column`.
+		:raises NotAttachedError:     If parameter 'before' isn't a column of this column group.
+		"""
+		if before is None:
+			raise ValueError("Parameter 'before' is None.")
+		elif not isinstance(before, Column):
+			ex = TypeError("Parameter 'before' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(before)}'.")
+			raise ex
+		elif before._parent is not self:
+			ex = NotAttachedError("Column isn't a column of this column group.")
+			ex.add_note(f"Got {before!r} of column group {before._parent!r}.")
+			raise ex from ValueError("Parameter 'before' isn't a column of this column group.")
+
+		self.InsertColumn(self._columns.index(before), column)
+
+	def AddColumnAfter(self, column: Column, after: Column) -> None:
+		"""
+		Add a column right of a column of the column group.
+
+		:param column:                The column to add.
+		:param after:                 The column of the column group, right of which the column is added.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row of the table.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		:raises ValueError:           If parameter 'after' is None.
+		:raises TypeError:            If parameter 'after' is not of type :class:`Column`.
+		:raises NotAttachedError:     If parameter 'after' isn't a column of this column group.
+		"""
+		if after is None:
+			raise ValueError("Parameter 'after' is None.")
+		elif not isinstance(after, Column):
+			ex = TypeError("Parameter 'after' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(after)}'.")
+			raise ex
+		elif after._parent is not self:
+			ex = NotAttachedError("Column isn't a column of this column group.")
+			ex.add_note(f"Got {after!r} of column group {after._parent!r}.")
+			raise ex from ValueError("Parameter 'after' isn't a column of this column group.")
+
+		self.InsertColumn(self._columns.index(after) + 1, column)
 
 
 @export
@@ -1269,3 +1560,237 @@ class Table(Base):
 		for column in columnGroup._columns:
 			self._ConnectColumn(column, columnIndex)
 			columnIndex += 1
+
+	def AddRow(self, row: Row) -> None:
+		"""
+		Add a row below the last row of the last row group.
+
+		If the table has no row group, a body row group is added first. Each of the row's cells is added to the column at
+		its position.
+
+		:param row:                   The row to add.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		"""
+		if len(self._rowGroups) == 0:
+			self.AddRowGroup(RowGroup(GroupKind.Body))
+
+		self._rowGroups[-1].AddRow(row)
+
+	def InsertRow(self, index: int, row: Row) -> None:
+		"""
+		Insert a row at an index of all rows of the table.
+
+		The row is inserted into the row group of the row at that index, which moves down by one. An index of
+		:attr:`RowCount` adds the row below the last row of the last row group. If the table has no row group, a body row
+		group is added first.
+
+		:param index:                 The index of the row among all rows, ``0`` for the top.
+		:param row:                   The row to insert.
+		:raises ValueError:           If parameter 'index' is None.
+		:raises TypeError:            If parameter 'index' is not of type :class:`int`.
+		:raises ValueError:           If parameter 'index' is out of range ``0`` to :attr:`RowCount`.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif not 0 <= index <= (rowCount := self.RowCount):
+			ex = ValueError(f"Parameter 'index' is out of range 0..{rowCount}.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if len(self._rowGroups) == 0:
+			self.AddRowGroup(RowGroup(GroupKind.Body))
+
+		for rowGroup in self._rowGroups:
+			if index < len(rowGroup._rows):
+				rowGroup.InsertRow(index, row)
+				return
+
+			index -= len(rowGroup._rows)
+
+		self._rowGroups[-1].AddRow(row)
+
+	def AddRowBefore(self, row: Row, before: Row) -> None:
+		"""
+		Add a row above a row of the table, into the row group of that row.
+
+		:param row:                   The row to add.
+		:param before:                The row of the table, above which the row is added.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		:raises ValueError:           If parameter 'before' is None.
+		:raises TypeError:            If parameter 'before' is not of type :class:`Row`.
+		:raises NotAttachedError:     If parameter 'before' isn't a row of this table.
+		"""
+		if before is None:
+			raise ValueError("Parameter 'before' is None.")
+		elif not isinstance(before, Row):
+			ex = TypeError("Parameter 'before' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(before)}'.")
+			raise ex
+		elif before._root is not self:
+			ex = NotAttachedError("Row isn't a row of this table.")
+			ex.add_note(f"Got {before!r} of table {before._root!r}.")
+			raise ex from ValueError("Parameter 'before' isn't a row of this table.")
+
+		before._parent.AddRowBefore(row, before)
+
+	def AddRowAfter(self, row: Row, after: Row) -> None:
+		"""
+		Add a row below a row of the table, into the row group of that row.
+
+		:param row:                   The row to add.
+		:param after:                 The row of the table, below which the row is added.
+		:raises ValueError:           If parameter 'row' is None.
+		:raises TypeError:            If parameter 'row' is not of type :class:`Row`.
+		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
+		:raises CellCountError:       If parameter 'row' has not one cell per column.
+		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		:raises ValueError:           If parameter 'after' is None.
+		:raises TypeError:            If parameter 'after' is not of type :class:`Row`.
+		:raises NotAttachedError:     If parameter 'after' isn't a row of this table.
+		"""
+		if after is None:
+			raise ValueError("Parameter 'after' is None.")
+		elif not isinstance(after, Row):
+			ex = TypeError("Parameter 'after' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(after)}'.")
+			raise ex
+		elif after._root is not self:
+			ex = NotAttachedError("Row isn't a row of this table.")
+			ex.add_note(f"Got {after!r} of table {after._root!r}.")
+			raise ex from ValueError("Parameter 'after' isn't a row of this table.")
+
+		after._parent.AddRowAfter(row, after)
+
+	def AddColumn(self, column: Column) -> None:
+		"""
+		Add a column right of the last column of the last column group.
+
+		If the table has no column group, a body column group is added first. Each of the column's cells is added to the row
+		at its position.
+
+		:param column:                The column to add.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		"""
+		if len(self._columnGroups) == 0:
+			self.AddColumnGroup(ColumnGroup(GroupKind.Body))
+
+		self._columnGroups[-1].AddColumn(column)
+
+	def InsertColumn(self, index: int, column: Column) -> None:
+		"""
+		Insert a column at an index of all columns of the table.
+
+		The column is inserted into the column group of the column at that index, which moves right by one. An index of
+		:attr:`ColumnCount` adds the column right of the last column of the last column group. If the table has no column
+		group, a body column group is added first.
+
+		:param index:                 The index of the column among all columns, ``0`` for the leftmost.
+		:param column:                The column to insert.
+		:raises ValueError:           If parameter 'index' is None.
+		:raises TypeError:            If parameter 'index' is not of type :class:`int`.
+		:raises ValueError:           If parameter 'index' is out of range ``0`` to :attr:`ColumnCount`.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif not 0 <= index <= (columnCount := self.ColumnCount):
+			ex = ValueError(f"Parameter 'index' is out of range 0..{columnCount}.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if len(self._columnGroups) == 0:
+			self.AddColumnGroup(ColumnGroup(GroupKind.Body))
+
+		for columnGroup in self._columnGroups:
+			if index < len(columnGroup._columns):
+				columnGroup.InsertColumn(index, column)
+				return
+
+			index -= len(columnGroup._columns)
+
+		self._columnGroups[-1].AddColumn(column)
+
+	def AddColumnBefore(self, column: Column, before: Column) -> None:
+		"""
+		Add a column left of a column of the table, into the column group of that column.
+
+		:param column:                The column to add.
+		:param before:                The column of the table, left of which the column is added.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		:raises ValueError:           If parameter 'before' is None.
+		:raises TypeError:            If parameter 'before' is not of type :class:`Column`.
+		:raises NotAttachedError:     If parameter 'before' isn't a column of this table.
+		"""
+		if before is None:
+			raise ValueError("Parameter 'before' is None.")
+		elif not isinstance(before, Column):
+			ex = TypeError("Parameter 'before' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(before)}'.")
+			raise ex
+		elif before._root is not self:
+			ex = NotAttachedError("Column isn't a column of this table.")
+			ex.add_note(f"Got {before!r} of table {before._root!r}.")
+			raise ex from ValueError("Parameter 'before' isn't a column of this table.")
+
+		before._parent.AddColumnBefore(column, before)
+
+	def AddColumnAfter(self, column: Column, after: Column) -> None:
+		"""
+		Add a column right of a column of the table, into the column group of that column.
+
+		:param column:                The column to add.
+		:param after:                 The column of the table, right of which the column is added.
+		:raises ValueError:           If parameter 'column' is None.
+		:raises TypeError:            If parameter 'column' is not of type :class:`Column`.
+		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
+		:raises CellCountError:       If parameter 'column' has not one cell per row.
+		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		:raises ValueError:           If parameter 'after' is None.
+		:raises TypeError:            If parameter 'after' is not of type :class:`Column`.
+		:raises NotAttachedError:     If parameter 'after' isn't a column of this table.
+		"""
+		if after is None:
+			raise ValueError("Parameter 'after' is None.")
+		elif not isinstance(after, Column):
+			ex = TypeError("Parameter 'after' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(after)}'.")
+			raise ex
+		elif after._root is not self:
+			ex = NotAttachedError("Column isn't a column of this table.")
+			ex.add_note(f"Got {after!r} of table {after._root!r}.")
+			raise ex from ValueError("Parameter 'after' isn't a column of this table.")
+
+		after._parent.AddColumnAfter(column, after)
