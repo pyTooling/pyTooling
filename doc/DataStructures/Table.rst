@@ -1,0 +1,94 @@
+.. _STRUCT/Table:
+
+Table
+#####
+
+The :mod:`pyTooling.Table` package provides a **table** data structure: rows and columns, whose cells hold values of
+any type. The rows and columns are grouped into headers, bodies and footers.
+
+.. contents:: Table of Contents
+   :local:
+   :depth: 2
+
+
+.. _STRUCT/Table/Features:
+
+Features
+********
+
+* A cell holds a value of any type. Its length is the length of its value, e.g. the number of characters of a text.
+* Rows and columns share their cells: a row holds one cell per column, a column one cell per row.
+* Rows and columns are grouped into headers, bodies and footers - any number of each kind, in any order.
+* Every element carries a value of any type and key-value-pairs.
+
+
+.. _STRUCT/Table/Elements:
+
+Cells, Rows and Columns
+***********************
+
+A :class:`~pyTooling.Table.Cell` holds a value of any type. Its :attr:`~pyTooling.Table.Cell.Length` is
+:pycode:`len(value)`, e.g. the number of characters of a text, or ``0`` for a cell without a value. A value without a
+length - e.g. an :class:`int` - raises a :exc:`TypeError`, when its length is requested.
+
+A :class:`~pyTooling.Table.Row` holds one cell per column, in the order of the columns. A
+:class:`~pyTooling.Table.Column` holds one cell per row, in the order of the rows. In a table, a row and a column share
+the cell at their crossing: the cell's :attr:`~pyTooling.Table.Cell.Parent` is its row, its
+:attr:`~pyTooling.Table.Cell.Column` its column. A row knows the sum of its cells' lengths
+(:attr:`~pyTooling.Table.Row.Length`), a column the smallest and the largest length of its cells
+(:attr:`~pyTooling.Table.Column.MinLength`, :attr:`~pyTooling.Table.Column.MaxLength`), e.g. for the width of a
+rendered column.
+
+.. code-block:: Python
+
+   from pyTooling.Table import Cell, Row, Column
+
+   row =    Row((Cell("Name"), Cell("Value")))
+   column = Column((Cell("x"), Cell("12")))
+
+   print(row.Length)        # 9
+   print(column.MaxLength)  # 2
+
+A cell is given to one row or one column. A cell given to a second row or column raises an
+:exc:`~pyTooling.Table.AlreadyAttachedError`.
+
+Every element - cell, row, column, group and table - carries a :attr:`~pyTooling.Table.Base.Value` of any type and
+key-value-pairs (:class:`~pyTooling.DataModel.KeyValuePairsMixin`), e.g. the format of a cell:
+:pycode:`cell["format"] = "bold"`. Its dunder methods (``len``, ``in``, ``[]``, ``del``, iteration) serve these pairs.
+
+
+.. _STRUCT/Table/Groups:
+
+Groups
+******
+
+A :class:`~pyTooling.Table.RowGroup` holds rows, from top to bottom. A :class:`~pyTooling.Table.ColumnGroup` holds
+columns, from left to right. A group's :class:`~pyTooling.Table.GroupKind` is its role:
+
++------------------------------------------------+----------------------------------+
+| Row group                                      | Adds the row ...                 |
++================================================+==================================+
+| :meth:`~pyTooling.Table.RowGroup.AddRow`       | below the last row of the group. |
++------------------------------------------------+----------------------------------+
+| :meth:`~pyTooling.Table.RowGroup.InsertRow`    | at an index of the group.        |
++------------------------------------------------+----------------------------------+
+| :meth:`~pyTooling.Table.RowGroup.AddRowBefore` | above a row of the group.        |
++------------------------------------------------+----------------------------------+
+| :meth:`~pyTooling.Table.RowGroup.AddRowAfter`  | below a row of the group.        |
++------------------------------------------------+----------------------------------+
+
+The kind doesn't decide the position: a table orders its groups as they were added. A table has any number of groups of
+each kind - e.g. two header groups and three body groups, or only a footer for a sum.
+
+Column titles are the cells of the rows in the header row groups. Several header rows describe columns at several
+levels, e.g. a title above three sub-titles. A column's :attr:`~pyTooling.Table.Base.Value` is free for other data.
+
+.. code-block:: Python
+
+   from pyTooling.Table import GroupKind, Cell, Row, RowGroup
+
+   header = RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Value"))), ))
+   body =   RowGroup(GroupKind.Body, (
+     Row((Cell("x"), Cell("12"))),
+     Row((Cell("y"), Cell("3")))
+   ))

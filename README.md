@@ -177,6 +177,8 @@ offering object-oriented APIs:
   &rarr; The functions of a program and the calls between them, using a `Function` and a `Call` class.
 * [Tree data structure](https://pytooling.github.io/pyTooling/DataStructures/Tree.html)  
   &rarr; A fast and simple implementation using a single `Node` class.
+* [Table data structure](https://pytooling.github.io/pyTooling/DataStructures/Table.html)  
+  &rarr; Rows and columns sharing their `Cell` objects, grouped into headers, bodies and footers.
 
 
 ### Decorators
