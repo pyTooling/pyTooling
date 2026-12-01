@@ -50,6 +50,17 @@ from pyTooling.Table.ReST import _GridCanvas
 
 
 @export
+class MarkdownTableError(TableError):
+	"""
+	The exception is raised when a table can't be written in the style of a :class:`MarkdownRenderer`.
+
+	For example, a table without a header row of its own can't be written as a pipe table.
+
+	:meth:`Table.MoveFirstRowToHeader() <pyTooling.Table.Table.MoveFirstRowToHeader>` makes the first row a header row.
+	"""
+
+
+@export
 class MarkdownTableStyle(StringEnum):
 	"""
 	Syntax of the table a :class:`MarkdownRenderer` writes.
@@ -66,17 +77,6 @@ class MarkdownTableStyle(StringEnum):
 	Grid = "grid"  #: A grid table of Pandoc's Markdown: header and footer rows, spans, column alignment.
 
 	DEFAULT = Pipe  #: The style used if none is given.
-
-
-@export
-class MarkdownTableError(TableError):
-	"""
-	The exception is raised when a table can't be written in the style of a :class:`MarkdownRenderer`.
-
-	For example, a table without a header row of its own can't be written as a pipe table.
-
-	:meth:`Table.MoveFirstRowToHeader() <pyTooling.Table.Table.MoveFirstRowToHeader>` makes the first row a header row.
-	"""
 
 
 @export
