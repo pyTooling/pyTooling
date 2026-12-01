@@ -377,29 +377,83 @@ without one. A pipe table has no vertical alignment.
 
 .. rubric:: reStructuredText
 
-:class:`~pyTooling.Table.ReST.ReSTRenderer` writes a grid table. A span is one cell of the grid table. The rows of the
-header row groups at the top are its header rows. A table with a title is written as a ``table`` directive. The text of
-a cell spanning several rows is in its top, middle or bottom line by the cell's vertical alignment, top without one.
+:class:`~pyTooling.Table.ReST.ReSTRenderer` writes a table in one of three styles, or picks one (``Auto``), given to its
+constructor as a :class:`~pyTooling.Table.ReST.ReSTTableStyle`. The rows of the header row groups at the top are the
+header rows. A table with a title is written in a ``table`` directive, a list table has the title as its argument.
+
++-------------------------+----------------------------------------------------+---------------------------------------+
+| Style                   | Spans                                              | Alignment                             |
++=========================+====================================================+=======================================+
+| ``Grid`` (default)      | columns and rows                                   | horizontal and vertical               |
++-------------------------+----------------------------------------------------+---------------------------------------+
+| ``Simple``              | columns (underlined by ``-``); needs two columns   | horizontal                            |
++-------------------------+----------------------------------------------------+---------------------------------------+
+| ``ListTable``           | none                                               | none                                  |
++-------------------------+----------------------------------------------------+---------------------------------------+
+| ``Auto``                | as ``Simple``, if the table fits, else as ``Grid`` | as the chosen style                   |
++-------------------------+----------------------------------------------------+---------------------------------------+
+
+:meth:`~pyTooling.Table.ReST.ReSTRenderer.IsValid` checks if the renderer's style expresses a table, rendering another
+table raises a :exc:`~pyTooling.Table.ReST.ReSTTableError`. A grid table expresses every table, so ``Auto`` writes every
+table: as a simple table, if it fits, else as a grid table;
+:attr:`~pyTooling.Table.ReST.ReSTRenderer.RenderedStyle` tells which one was written. The text of a grid
+table's cell spanning several rows is in its top, middle or bottom line by the cell's vertical alignment, top without
+one. A simple table writes an empty cell of its first column as an empty comment (``..``), because a blank first column
+continues the row above.
 
 .. code-block:: Python
 
-   from pyTooling.Table.ReST import ReSTRenderer
+   from pyTooling.Table.ReST import ReSTRenderer, ReSTTableStyle
 
-   print(ReSTRenderer().Render(table))  # the table of section Spans
+   print(ReSTRenderer().Render(table))                       # the table of section Spans, as a grid table
+   print(ReSTRenderer(ReSTTableStyle.Simple).Render(table))  # ... as a simple table
 
-.. code-block:: ReST
+.. tab-set::
 
-   +-----------------+
-   | Measurements    |
-   +-----+-----+-----+
-   | min | avg | max |
-   +=====+=====+=====+
-   | 1   | 2   | 3   |
-   +-----+-----+-----+
+   .. tab-item:: Grid
+
+      .. code-block:: ReST
+
+         +-----------------+
+         | Measurements    |
+         +-----+-----+-----+
+         | min | avg | max |
+         +=====+=====+=====+
+         | 1   | 2   | 3   |
+         +-----+-----+-----+
+
+   .. tab-item:: Simple
+
+      .. code-block:: ReST
+
+         ===  ===  ===
+         Measurements
+         -------------
+         min  avg  max
+         ===  ===  ===
+         1    2    3
+         ===  ===  ===
+
+   .. tab-item:: ListTable (without the span)
+
+      .. code-block:: ReST
+
+         .. list-table::
+            :header-rows: 2
+
+            * - Measurements
+              -
+              -
+            * - min
+              - avg
+              - max
+            * - 1
+              - 2
+              - 3
 
 .. attention::
 
-   * A grid table has no footer and no column groups: footer rows are written as body rows, column groups aren't
-     written. A table of header rows only is written without a header, because a grid table needs a body row.
-   * A cell's text is reStructuredText: markup in it is interpreted. A text with a line break, or longer than its
-     cell's length (:pycode:`len(value)`), raises a :exc:`ValueError`.
+   * The three styles have no footer and no column groups: footer rows are written as body rows, column groups aren't
+     written. A table of header rows only is written without a header, because a table needs a body row.
+   * A cell's text is reStructuredText: markup in it is interpreted. A text with a line break, or - in a grid or simple
+     table - longer than its cell's length (:pycode:`len(value)`), raises a :exc:`ValueError`.

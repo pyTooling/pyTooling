@@ -44,6 +44,10 @@ Version 10.x (2026)
      takes its row's, else its column's, else its table's. The Markdown renderer writes the column alignments into the
      delimiter row and pads the cells by their alignment; the reStructuredText renderer pads the cells and places the
      text of a cell spanning several rows by its vertical alignment.
+   * :mod:`pyTooling.Table.ReST`: the renderer writes a grid table, a simple table or a ``list-table`` directive, chosen
+     by a :class:`~pyTooling.Table.ReST.ReSTTableStyle`, or ``Auto``: a simple table, if the table fits, else a grid
+     table. A table the style can't express, e.g. a cell spanning several rows as a simple table, raises a
+     :exc:`~pyTooling.Table.ReST.ReSTTableError`.
 
    .. rubric:: Changes
 
