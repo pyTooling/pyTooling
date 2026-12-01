@@ -431,39 +431,82 @@ Grouping Arguments
 Reusing Arguments
 *****************
 
-A program offering the same options on several commands declares them once with
-:class:`~pyTooling.Attributes.ArgParse.ComposeArguments` and decorates each handler method with the composition. It
-takes **factories** - callables without parameters, each creating one argument attribute - because every handler
-method needs its own attribute instances. The composition calls the factories anew for every method it decorates.
+A program offering the same options on several commands declares them once and decorates each handler method with
+them. Every handler method needs its own attribute instances, so both ways below create the attributes anew for each
+method they decorate:
 
-.. code-block:: Python
+* :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` takes **factories** - callables without parameters, each
+  creating one argument attribute - and calls them for every method. Compositions can be nested.
+* A **group attribute** (see :ref:`ATTR/Grouping`) is an attribute class, whose :pycode:`__call__` creates the argument
+  attributes and attaches them with :meth:`~pyTooling.Attributes.Attribute._AppendAttribute`.
 
-   RepoOptions = ComposeArguments(
-     lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
-     lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
-   )
+.. tab-set::
 
-   ListOptions = ComposeArguments(
-     RepoOptions,
-     lambda: LongFlag("--all", dest="all", help="Include closed items.")
-   )
+   .. tab-item:: ComposeArguments
+      :selected:
 
-   class Program(TerminalApplication, ArgParseHelperMixin):
-     @CommandHandler("list", help="List items.")
-     @ListOptions
-     def HandleList(self, args: Namespace) -> None:
-       ...
+      .. code-block:: Python
 
-     @CommandHandler("show", help="Show an item.")
-     @RepoOptions
-     @StringArgument(dest="id", metaName="ID", help="Item to show.")
-     def HandleShow(self, args: Namespace) -> None:
-       ...
+         RepoOptions = ComposeArguments(
+           lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+           lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+         )
 
-* The attributes are applied in the written order, at the position of the composition among the method's other
-  decorators, so the help page lists them in that order.
+         ListOptions = ComposeArguments(
+           RepoOptions,
+           lambda: LongFlag("--all", dest="all", help="Include closed items.")
+         )
+
+         class Program(TerminalApplication, ArgParseHelperMixin):
+           @CommandHandler("list", help="List items.")
+           @ListOptions
+           def HandleList(self, args: Namespace) -> None:
+             ...
+
+           @CommandHandler("show", help="Show an item.")
+           @RepoOptions
+           @StringArgument(dest="id", metaName="ID", help="Item to show.")
+           def HandleShow(self, args: Namespace) -> None:
+             ...
+
+   .. tab-item:: Group attribute
+
+      .. code-block:: Python
+
+         from pyTooling.Attributes import Attribute, Entity
+
+         class RepoOptions(Attribute):
+           def __call__(self, entity: Entity) -> Entity:
+             # in reverse order: the help page lists '--repo' before '--dir'
+             self._AppendAttribute(entity, LongValuedFlag(
+               "--dir", dest="dir", metaName="DIR", optional=True, help="Data directory."
+             ))
+             self._AppendAttribute(entity, LongValuedFlag(
+               "--repo", dest="repo", metaName="NAME", optional=True, help="Repository."
+             ))
+
+             return entity
+
+         class Program(TerminalApplication, ArgParseHelperMixin):
+           @CommandHandler("list", help="List items.")
+           @RepoOptions()
+           def HandleList(self, args: Namespace) -> None:
+             ...
+
+.. attention:: Order of the arguments
+
+   The help page lists the arguments of a command in the order of the method's attributes.
+   :meth:`~pyTooling.Attributes.Attribute._AppendAttribute` inserts an attribute **at the front** of the method's
+   attributes, as a decorator does - decorators are applied bottom-up. A group attribute appending ``--repo``, then
+   ``--dir`` makes the help page list ``[--dir DIR] [--repo NAME]``. To keep the written order, a group attribute
+   appends its attributes in **reverse** order, as in the example above.
+
+   :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` keeps the written order by itself: it applies the
+   attributes in the written order, at the position of the composition among the method's other decorators.
+
 * A composition may contain compositions, like ``RepoOptions`` in ``ListOptions`` above.
-* An attribute instance given instead of a factory raises a :exc:`TypeError` when the composition is created.
+* An attribute instance given to :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` instead of a factory raises a
+  :exc:`TypeError` when the composition is created.
 
 
 .. _ATTR/ArgParse/Mixin:
