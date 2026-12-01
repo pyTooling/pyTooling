@@ -46,6 +46,8 @@ Terminal
 
            try:
              program.Run()
+           except BrokenPipeError:
+             program.ExitOnBrokenPipe()
            except Exception as ex:
              program.PrintException(ex)
 
@@ -208,8 +210,114 @@ exits:
      program.PrintExceptionBase(ex)
    except NotImplementedError as ex:
      program.PrintNotImplementedError(ex)
+   except BrokenPipeError:
+     program.ExitOnBrokenPipe()
    except Exception as ex:
      program.PrintException(ex)
+
+
+.. _TERM/BrokenPipe:
+
+Closed Pipes
+============
+
+When the reader of a pipe closes it early - ``program list | head -3`` - the output just isn't wanted anymore.
+Command line programs like ``cat``, ``grep`` or ``git`` stop quietly then, and so does a
+:class:`~pyTooling.TerminalUI.TerminalApplication`: it exits with
+:attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141, 128 + ``SIGPIPE``, what a shell
+reports for a program ended by ``SIGPIPE``) and writes nothing.
+
+* :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` recognizes a :exc:`BrokenPipeError`, which was
+  raised while the application wrote to ``STDOUT`` (e.g. :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteNormal`),
+  and exits quietly instead of printing it. A broken pipe to anything else, e.g. a subprocess, is printed as any
+  exception.
+* :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` flushes ``STDOUT`` first, so output left in its buffer
+  can't fail at the end of the interpreter.
+* :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` points ``STDOUT`` to the null device, as the
+  `Python documentation recommends <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__, and exits. The
+  topmost exception handler calls it, so a broken pipe while writing to ``STDOUT`` directly, e.g. with :func:`print`,
+  ends quietly too:
+
+  .. code-block:: Python
+
+     program = Application()
+     try:
+       program.Run()
+     except BrokenPipeError:
+       program.ExitOnBrokenPipe()
+     except Exception as ex:
+       program.PrintException(ex)
+
+
+.. _TERM/ExitCodes:
+
+Exit Codes
+==========
+
+A :class:`~pyTooling.TerminalUI.TerminalApplication` ends with one of these exit codes. Each one except ``0`` is a class
+constant of :class:`~pyTooling.TerminalUI.TerminalBaseApplication`, so a derived class can change it.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 30 30 32
+
+   * - Exit code
+     - Constant
+     - Meaning
+     - Written by
+   * - ``0``
+     - 
+     - success
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit`
+   * - ``141``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE`
+     - the reader of ``STDOUT`` closed the pipe, e.g. ``| head``
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe`,
+       :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`,
+       :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit`
+   * - ``240``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE`
+     - an unimplemented method or code section was called
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintNotImplementedError`
+   * - ``241``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.UNHANDLED_EXCEPTION_EXIT_CODE`
+     - an exception reached the topmost exception handler
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`,
+       :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase`
+   * - ``242``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.MISSING_DEPENDENCY_EXIT_CODE`
+     - an optional dependency is missing
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintMissingDependencyError`
+   * - ``255``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FATAL_EXIT_CODE`
+     - a fatal error
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.FatalExit`,
+       :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteFatal`,
+       :meth:`~pyTooling.TerminalUI.TerminalApplication.ExitOnPreviousErrors` and the other ``ExitOnPrevious***``
+       methods
+
+.. admonition:: Conventions for exit codes
+
+   An exit code is 8 bits wide: a process can return 0 to 255 to its parent (`POSIX exit()
+   <https://pubs.opengroup.org/onlinepubs/9799919799/functions/exit.html>`__, ``status & 0377``). Some values have a
+   common meaning, so pyTooling's exit codes avoid them:
+
+   * ``0`` - success; ``1`` - any other error, also Python's exit code for an uncaught exception; ``2`` - a wrong
+     command line (`sys.exit() <https://docs.python.org/3/library/sys.html#sys.exit>`__: *Unix programs generally use 2
+     for command line syntax errors and 1 for all other kinds of errors*). :mod:`argparse` exits with ``2``
+     (`ArgumentParser.error() <https://docs.python.org/3/library/argparse.html#argparse.ArgumentParser.error>`__).
+   * ``64`` to ``78`` - the exit codes of BSD's `sysexits.h <https://man.freebsd.org/cgi/man.cgi?query=sysexits>`__,
+     e.g. ``EX_USAGE`` (64) or ``EX_SOFTWARE`` (70).
+   * ``126`` - a command isn't executable, ``127`` - a command isn't found, ``128 + N`` - a process was ended by
+     signal ``N`` (`Bash: Exit Status <https://www.gnu.org/software/bash/manual/html_node/Exit-Status.html>`__), e.g.
+     ``130`` for :kbd:`Ctrl+C` (``SIGINT``) or ``141`` for ``SIGPIPE``. Linux numbers its signals up to ``64``
+     (`signal(7) <https://man7.org/linux/man-pages/man7/signal.7.html>`__), so ``129`` to ``192``.
+   * ``255`` - ``exit(-1)``; ``ssh`` uses it for its own errors (`ssh(1) <https://man.openbsd.org/ssh>`__).
+
+   :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` is ``128 + SIGPIPE`` on purpose: a
+   shell reports the same for a program ended by ``SIGPIPE``. ``240`` to ``242`` form a block of pyTooling's own above
+   every signal and outside ``sysexits.h``, so a script tells them from an ordinary error and from a crash by signal.
+   ``255`` marks a fatal exit, as conventional.
 
 
 .. _TERM/IssueTracker:

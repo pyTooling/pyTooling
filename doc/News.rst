@@ -68,6 +68,9 @@ Version 10.x (2026)
      canvas' top on top, at one point per unit, in the area of the canvas' size or the drawing's bounding box plus a
      margin. :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image without a third-party
      package, a group as ``<g>`` and texts as text.
+   * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` ends an
+     application quietly with :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141), when
+     the reader of ``STDOUT`` closed the pipe, e.g. ``| head``.
 
    .. rubric:: Changes
 
@@ -86,6 +89,10 @@ Version 10.x (2026)
      ``NO_COLOR`` switches colors off, ``FORCE_COLOR`` on. The palettes are
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdErrColors`.
+   * :mod:`pyTooling.TerminalUI`: a pipe closed by its reader, e.g. ``program | head``, was reported as an unhandled
+     :exc:`BrokenPipeError` with a traceback and exit code 241, or as an ignored exception at the end of the
+     interpreter. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` exit quietly with exit code 141 now.
 
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
