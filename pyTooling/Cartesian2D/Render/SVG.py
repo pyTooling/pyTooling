@@ -154,7 +154,7 @@ class SVGRenderer(Renderer[str, Element]):
 		width =  number(extent._maxX - extent._minX)
 		height = number(extent._maxY - extent._minY)
 		top =    number(-extent._maxY if self._yFactor < 0 else extent._minY)
-		root = Element("svg", {
+		root =   Element("svg", {
 			"xmlns":   "http://www.w3.org/2000/svg",
 			"version": "1.1",
 			"width":   f"{width}pt",
@@ -281,9 +281,9 @@ class SVGRenderer(Renderer[str, Element]):
 		:param segment: The line segment.
 		:returns:       The element.
 		"""
-		number = self._FormatNumber
-		start =  segment._start
-		end =    segment._end
+		number =     self._FormatNumber
+		start =      segment._start
+		end =        segment._end
 		attributes = {
 			"x1": number(start._x),
 			"y1": number(self._yFactor * start._y),
@@ -344,8 +344,8 @@ class SVGRenderer(Renderer[str, Element]):
 		:param circle: The circle.
 		:returns:      The element.
 		"""
-		number = self._FormatNumber
-		center = circle._center
+		number =     self._FormatNumber
+		center =     circle._center
 		attributes = {
 			"cx": number(center._x),
 			"cy": number(self._yFactor * center._y),
@@ -361,12 +361,12 @@ class SVGRenderer(Renderer[str, Element]):
 		:param ellipse: The ellipse.
 		:returns:       The element.
 		"""
-		number =    self._FormatNumber
-		center =    ellipse._center
-		x =         number(center._x)
-		y =         number(self._yFactor * center._y)
-		direction = ellipse._direction
-		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		number =     self._FormatNumber
+		center =     ellipse._center
+		x =          number(center._x)
+		y =          number(self._yFactor * center._y)
+		direction =  ellipse._direction
+		angle =      number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
 		attributes = {
 			"cx": x,
 			"cy": y,
@@ -404,10 +404,10 @@ class SVGRenderer(Renderer[str, Element]):
 		:param text: The text.
 		:returns:    The element.
 		"""
-		number =    self._FormatNumber
-		font =      text._font
-		x =         number(text._position._x)
-		baselines = self._Baselines(text)
+		number =     self._FormatNumber
+		font =       text._font
+		x =          number(text._position._x)
+		baselines =  self._Baselines(text)
 		attributes = {
 			"x":           x,
 			"y":           number(self._yFactor * baselines[0]),
