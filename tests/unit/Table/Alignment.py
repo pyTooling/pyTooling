@@ -36,8 +36,9 @@ from textwrap                 import dedent
 
 from docutils.core            import publish_doctree
 
-from pyTooling.Table          import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, SpannedCell, Row, \
-                                     Column, RowGroup, ColumnGroup, Table
+from pyTooling.MetaClasses    import ExtendedType, UnfulfilledExpectationError
+from pyTooling.Table          import GroupKind, HorizontalAlignment, VerticalAlignment, AlignmentMixin, Cell, \
+                                     SpannedCell, Row, Column, RowGroup, ColumnGroup, Table
 from pyTooling.Table.Markdown import MarkdownRenderer
 from pyTooling.Table.ReST     import ReSTRenderer
 from pyTooling.Testing        import Testcase
@@ -112,9 +113,9 @@ class Fields(Testcase):
 
 	def test_Parameters(self) -> None:
 		cell =   Cell("x", HorizontalAlignment.Right, VerticalAlignment.Bottom)
-		row =    Row(None, "r", HorizontalAlignment.Center, VerticalAlignment.Top)
-		column = Column(None, "c", HorizontalAlignment.Left, VerticalAlignment.Center)
-		table =  Table("t", "Title", HorizontalAlignment.Right, VerticalAlignment.Center)
+		row =    Row(None, "r", None, HorizontalAlignment.Center, VerticalAlignment.Top)
+		column = Column(None, "c", None, HorizontalAlignment.Left, VerticalAlignment.Center)
+		table =  Table("t", "Title", None, None, None, HorizontalAlignment.Right, VerticalAlignment.Center)
 
 		self.assertIs(HorizontalAlignment.Right, cell.HorizontalAlignment)
 		self.assertIs(VerticalAlignment.Bottom, cell.VerticalAlignment)
@@ -161,6 +162,52 @@ class Fields(Testcase):
 		with self.assertRaises(TypeError) as context:
 			Table().VerticalAlignment = 1
 		self.assertEqual("Parameter 'alignment' is not of type 'VerticalAlignment'.", str(context.exception))
+
+
+class Mixin(Testcase):
+	def test_Polymorphic(self) -> None:
+		table =  createTable()
+		row =    table.Rows[1]
+		column = table.Columns[1]
+		cell =   row.Cells[1]
+
+		self.assertIsInstance(cell, AlignmentMixin)
+		self.assertIsInstance(row, AlignmentMixin)
+		self.assertIsInstance(column, AlignmentMixin)
+		self.assertIsInstance(table, AlignmentMixin)
+		self.assertIs(AlignmentMixin.HorizontalAlignment, Cell.HorizontalAlignment)
+		self.assertIs(AlignmentMixin.VerticalAlignment, Row.VerticalAlignment)
+		self.assertIs(AlignmentMixin.HorizontalAlignment, Column.HorizontalAlignment)
+		self.assertIs(AlignmentMixin.VerticalAlignment, Table.VerticalAlignment)
+
+		tableElement: AlignmentMixin = table
+		tableElement.HorizontalAlignment = HorizontalAlignment.Right
+		self.assertIs(HorizontalAlignment.Right, cell.HorizontalAlignment)
+
+		rowElement: AlignmentMixin = row
+		rowElement.HorizontalAlignment = HorizontalAlignment.Center
+		self.assertIs(HorizontalAlignment.Center, cell.HorizontalAlignment)
+
+	def test_AlignmentParents(self) -> None:
+		table =  createTable()
+		row =    table.Rows[1]
+		column = table.Columns[2]
+		cell =   row.Cells[2]
+
+		self.assertTupleEqual((row, column, table), cell._AlignmentParents())
+		self.assertTupleEqual((table, ), row._AlignmentParents())
+		self.assertTupleEqual((table, ), column._AlignmentParents())
+		self.assertTupleEqual((), table._AlignmentParents())
+		self.assertTupleEqual((None, None, None), Cell()._AlignmentParents())
+
+	def test_Expects(self) -> None:
+		class Element(AlignmentMixin, metaclass=ExtendedType, slots=True):
+			def __init__(self) -> None:
+				AlignmentMixin.__init__(self, None, None)
+
+		with self.assertRaises(UnfulfilledExpectationError) as context:
+			_ = Element()
+		self.assertIn("Missing '_AlignmentParents', expected by 'AlignmentMixin'.", context.exception.__notes__)
 
 
 class Lookup(Testcase):

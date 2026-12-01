@@ -82,7 +82,7 @@ class Elements(Testcase):
 	def test_Row_Cells(self) -> None:
 		cell1 = Cell("ab")
 		cell2 = Cell("cde")
-		row =   Row((cell1, cell2), "r1", None, None, "value", {"key": 1})
+		row =   Row((cell1, cell2), "r1", "value", None, None, {"key": 1})
 
 		self.assertEqual("r1", row.ID)
 		self.assertEqual("value", row.Value)
@@ -137,7 +137,7 @@ class Elements(Testcase):
 		cell1 =  Cell("ab")
 		cell2 =  Cell("cde")
 		cell3 =  Cell()
-		column = Column((cell1, cell2, cell3), "c1", None, None, "value", {"key": 1})
+		column = Column((cell1, cell2, cell3), "c1", "value", None, None, {"key": 1})
 
 		self.assertEqual("c1", column.ID)
 		self.assertEqual("value", column.Value)

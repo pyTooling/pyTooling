@@ -292,7 +292,8 @@ Alignment
 A cell, a row, a column and a table have a horizontal alignment (:class:`~pyTooling.Table.HorizontalAlignment`: left,
 center, right) and a vertical alignment (:class:`~pyTooling.Table.VerticalAlignment`: top, center, bottom). Both are
 given to the constructor or assigned later, e.g. :attr:`Cell.HorizontalAlignment
-<pyTooling.Table.Cell.HorizontalAlignment>`. ``None`` means the element has no alignment of its own, so it's looked up:
+<pyTooling.Table.AlignmentMixin.HorizontalAlignment>`. ``None`` means the element has no alignment of its own, so it's
+looked up:
 
 * A cell takes its row's alignment, else its column's, else its table's.
 * A row and a column take their table's alignment.
@@ -301,6 +302,10 @@ given to the constructor or assigned later, e.g. :attr:`Cell.HorizontalAlignment
 
 So an alignment set on a row is overridden in a few of its cells, and assigning ``None`` removes an element's own
 alignment again.
+
+The properties come from :class:`~pyTooling.Table.AlignmentMixin`, which all four kinds of elements use: a renderer
+reads the alignment of any element the same way. Each kind names the elements to look the alignment up in by a method
+``_AlignmentParents()``, which the mixin requires.
 
 .. code-block:: Python
 
@@ -366,8 +371,9 @@ last row into a new footer row group at the bottom.
    * A cell spanning several columns or rows is written at its own position; the positions its span covers are empty.
    * Column groups and the table's title aren't written.
 
-The delimiter row states each column's horizontal alignment (:attr:`~pyTooling.Table.Column.HorizontalAlignment`):
-``:---`` left, ``:---:`` center, ``---:`` right, ``---`` without one. A pipe table has no vertical alignment.
+The delimiter row states each column's horizontal alignment
+(:attr:`~pyTooling.Table.AlignmentMixin.HorizontalAlignment`): ``:---`` left, ``:---:`` center, ``---:`` right, ``---``
+without one. A pipe table has no vertical alignment.
 
 .. rubric:: reStructuredText
 

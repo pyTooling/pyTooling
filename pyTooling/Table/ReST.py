@@ -61,9 +61,10 @@ class ReSTRenderer(Visitor):
 	interpreted. A column is as wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`), at least 1
 	character; the last column of a span is wider, if the text of the span's anchor needs more space.
 
-	A cell's text is placed by the cell's horizontal alignment (:attr:`~pyTooling.Table.Cell.HorizontalAlignment`), left
-	without an alignment. In a cell spanning several rows, the text is in the top, middle or bottom line by the cell's
-	vertical alignment (:attr:`~pyTooling.Table.Cell.VerticalAlignment`), top without an alignment.
+	A cell's text is placed by the cell's horizontal alignment
+	(:attr:`~pyTooling.Table.AlignmentMixin.HorizontalAlignment`), left without an alignment. In a cell spanning several
+	rows, the text is in the top, middle or bottom line by the cell's vertical alignment
+	(:attr:`~pyTooling.Table.AlignmentMixin.VerticalAlignment`), top without an alignment.
 
 	.. seealso::
 

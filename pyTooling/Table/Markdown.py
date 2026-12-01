@@ -73,10 +73,11 @@ class MarkdownRenderer(Visitor):
 	A cell's text is :pycode:`str(value)`, or empty for a cell without a value; a ``|`` is escaped as ``\\|``. A column is
 	as wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`), at least 3 characters.
 
-	The delimiter row states each column's horizontal alignment (:attr:`~pyTooling.Table.Column.HorizontalAlignment`):
-	``:---`` left, ``:---:`` center, ``---:`` right, ``---`` without an alignment. A cell's text is padded by the cell's
-	horizontal alignment (:attr:`~pyTooling.Table.Cell.HorizontalAlignment`), left without an alignment. A pipe table has
-	no vertical alignment.
+	The delimiter row states each column's horizontal alignment
+	(:attr:`~pyTooling.Table.AlignmentMixin.HorizontalAlignment`): ``:---`` left, ``:---:`` center, ``---:`` right,
+	``---`` without an alignment. A cell's text is padded by the cell's horizontal alignment
+	(:attr:`~pyTooling.Table.AlignmentMixin.HorizontalAlignment`), left without an alignment. A pipe table has no vertical
+	alignment.
 
 	.. seealso::
 
