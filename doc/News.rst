@@ -24,6 +24,12 @@ Version 10.x (2026)
      :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is counted as nested, if the outermost file lock is
      ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS and :func:`msvcrt.locking` on Windows.
 
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast:
+     the colors of a stream are filled into the message formats once, when the routing is set up, instead of into
+     every line.
+
    .. rubric:: Bug Fixes
 
    * ⚠️ :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` wrote ANSI escape sequences
