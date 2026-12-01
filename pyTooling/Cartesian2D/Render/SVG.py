@@ -86,8 +86,8 @@ class SVGRenderer(Renderer[str, str]):
 	}  #: Value of the attribute ``text-anchor`` per alignment.
 	_FONT_STYLES: ClassVar[dict[FontStyle, str]] = {
 		FontStyle.Upright: "",
-		FontStyle.Italic:  " font-style=\"italic\"",
-		FontStyle.Slanted: " font-style=\"oblique\""
+		FontStyle.Italic:  ' font-style="italic"',
+		FontStyle.Slanted: ' font-style="oblique"'
 	}  #: Attribute ``font-style`` per posture of the letters.
 
 	_title:   Nullable[str]  #: Title of the image, or ``None``.
@@ -147,8 +147,8 @@ class SVGRenderer(Renderer[str, str]):
 		height = number(extent._maxY - extent._minY)
 		top =    number(-extent._maxY if self._yFactor < 0 else extent._minY)
 		lines = [
-			f"<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{width}pt\" height=\"{height}pt\" "
-			f"viewBox=\"{number(extent._minX)} {top} {width} {height}\">"
+			f'<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="{width}pt" height="{height}pt" '
+			f'viewBox="{number(extent._minX)} {top} {width} {height}">'
 		]
 		if self._title is not None:
 			lines.append(f"\t<title>{self._Escape(self._title)}</title>")
@@ -185,7 +185,7 @@ class SVGRenderer(Renderer[str, str]):
 		:param text: The text.
 		:returns:    The text with ``&``, ``<``, ``>`` and ``"`` escaped.
 		"""
-		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 	def _Point(self, point: Point2D) -> str:
 		"""
@@ -207,7 +207,7 @@ class SVGRenderer(Renderer[str, str]):
 			return ""
 
 		number = self._FormatNumber
-		return f" transform=\"translate({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})\""
+		return f' transform="translate({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})"'
 
 	def _Paint(self, name: str, color: Color) -> str:
 		"""
@@ -218,11 +218,11 @@ class SVGRenderer(Renderer[str, str]):
 		:returns:     The attributes, each with a leading space.
 		"""
 		if isinstance(color, CurrentColor):
-			return f" {name}=\"currentColor\""
+			return f' {name}="currentColor"'
 
 		rgba =    color.ToRGBA()
-		opacity = "" if rgba._alpha == 1.0 else f" {name}-opacity=\"{self._FormatNumber(rgba._alpha)}\""
-		return f" {name}=\"#{rgba._red:02x}{rgba._green:02x}{rgba._blue:02x}\"{opacity}"
+		opacity = "" if rgba._alpha == 1.0 else f' {name}-opacity="{self._FormatNumber(rgba._alpha)}"'
+		return f' {name}="#{rgba._red:02x}{rgba._green:02x}{rgba._blue:02x}"{opacity}'
 
 	def _Style(self, stroke: Nullable[Stroke], fill: Nullable[Fill]) -> str:
 		"""
@@ -232,12 +232,12 @@ class SVGRenderer(Renderer[str, str]):
 		:param fill:   The element's fill, or ``None`` for a transparent area.
 		:returns:      The attributes, each with a leading space.
 		"""
-		attributes = " fill=\"none\"" if fill is None else self._Paint("fill", fill._color)
+		attributes = ' fill="none"' if fill is None else self._Paint("fill", fill._color)
 		if stroke is not None:
-			attributes += f"{self._Paint('stroke', stroke._color)} stroke-width=\"{self._FormatNumber(stroke._width)}\""
+			attributes += f'{self._Paint("stroke", stroke._color)} stroke-width="{self._FormatNumber(stroke._width)}"'
 			if stroke._lineStyle is not LineStyle.Solid:
 				dash, gap = self._DashPattern(stroke)
-				attributes += f" stroke-dasharray=\"{self._FormatNumber(dash)} {self._FormatNumber(gap)}\""
+				attributes += f' stroke-dasharray="{self._FormatNumber(dash)} {self._FormatNumber(gap)}"'
 
 		return attributes
 
@@ -277,8 +277,8 @@ class SVGRenderer(Renderer[str, str]):
 		start =  segment._start
 		end =    segment._end
 		yield (
-			f"<line x1=\"{number(start._x)}\" y1=\"{number(self._yFactor * start._y)}\" x2=\"{number(end._x)}\" "
-			f"y2=\"{number(self._yFactor * end._y)}\"{self._Style(segment._stroke, None)}/>"
+			f'<line x1="{number(start._x)}" y1="{number(self._yFactor * start._y)}" x2="{number(end._x)}" '
+			f'y2="{number(self._yFactor * end._y)}"{self._Style(segment._stroke, None)}/>'
 		)
 
 	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[str]:
@@ -289,7 +289,7 @@ class SVGRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		yield (
-			f"<path d=\"M {self._Point(segment._start)} {self._SegmentCommand(segment)}\""
+			f'<path d="M {self._Point(segment._start)} {self._SegmentCommand(segment)}"'
 			f"{self._Style(segment._stroke, None)}/>"
 		)
 
@@ -301,7 +301,7 @@ class SVGRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		yield (
-			f"<path d=\"M {self._Point(segment._start)} {self._SegmentCommand(segment)}\""
+			f'<path d="M {self._Point(segment._start)} {self._SegmentCommand(segment)}"'
 			f"{self._Style(segment._stroke, None)}/>"
 		)
 
@@ -313,7 +313,7 @@ class SVGRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		yield (
-			f"<path d=\"M {self._Point(segment._start)} {self._SegmentCommand(segment)}\""
+			f'<path d="M {self._Point(segment._start)} {self._SegmentCommand(segment)}"'
 			f"{self._Style(segment._stroke, None)}/>"
 		)
 
@@ -325,7 +325,7 @@ class SVGRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		points = " ".join(self._Point(point) for point in polygon._points)
-		yield f"<polygon points=\"{points}\"{self._Style(polygon._stroke, polygon._fill)}/>"
+		yield f'<polygon points="{points}"{self._Style(polygon._stroke, polygon._fill)}/>'
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		"""
@@ -337,7 +337,7 @@ class SVGRenderer(Renderer[str, str]):
 		number = self._FormatNumber
 		center = circle._center
 		yield (
-			f"<circle cx=\"{number(center._x)}\" cy=\"{number(self._yFactor * center._y)}\" r=\"{number(circle._radius)}\""
+			f'<circle cx="{number(center._x)}" cy="{number(self._yFactor * center._y)}" r="{number(circle._radius)}"'
 			f"{self._Style(circle._stroke, circle._fill)}/>"
 		)
 
@@ -354,9 +354,9 @@ class SVGRenderer(Renderer[str, str]):
 		y =         number(self._yFactor * center._y)
 		direction = ellipse._direction
 		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
-		rotation =  "" if angle == "0" else f" transform=\"rotate({angle} {x} {y})\""
+		rotation =  "" if angle == "0" else f' transform="rotate({angle} {x} {y})"'
 		yield (
-			f"<ellipse cx=\"{x}\" cy=\"{y}\" rx=\"{number(ellipse._firstRadius)}\" ry=\"{number(ellipse._secondRadius)}\""
+			f'<ellipse cx="{x}" cy="{y}" rx="{number(ellipse._firstRadius)}" ry="{number(ellipse._secondRadius)}"'
 			f"{rotation}{self._Style(ellipse._stroke, ellipse._fill)}/>"
 		)
 
@@ -374,7 +374,7 @@ class SVGRenderer(Renderer[str, str]):
 		if path._closed:
 			commands.append("Z")
 
-		yield f"<path d=\"{' '.join(commands)}\"{self._Style(path._stroke, path._fill)}/>"
+		yield f'<path d="{" ".join(commands)}"{self._Style(path._stroke, path._fill)}/>'
 
 	def _RenderText(self, text: Text) -> Iterator[str]:
 		"""
@@ -388,12 +388,12 @@ class SVGRenderer(Renderer[str, str]):
 		x =         number(text._position._x)
 		baselines = self._Baselines(text)
 		anchor =    self._ALIGNMENTS[text._alignment]
-		weight =    " font-weight=\"bold\"" if font._bold else ""
-		variant =   " font-variant=\"small-caps\"" if font._smallCaps else ""
+		weight =    ' font-weight="bold"' if font._bold else ""
+		variant =   ' font-variant="small-caps"' if font._smallCaps else ""
 		element = (
-			f"<text x=\"{x}\" y=\"{number(self._yFactor * baselines[0])}\" text-anchor=\"{anchor}\" "
-			f"font-family=\"{self._Escape(font._family)}\" font-size=\"{number(font._size)}\"{weight}"
-			f"{self._FONT_STYLES[font._fontStyle]}{variant}{self._Style(text._stroke, text._fill)} xml:space=\"preserve\">"
+			f'<text x="{x}" y="{number(self._yFactor * baselines[0])}" text-anchor="{anchor}" '
+			f'font-family="{self._Escape(font._family)}" font-size="{number(font._size)}"{weight}'
+			f'{self._FONT_STYLES[font._fontStyle]}{variant}{self._Style(text._stroke, text._fill)} xml:space="preserve">'
 		)
 		lines = text.Lines
 		if len(lines) == 1:
@@ -401,7 +401,7 @@ class SVGRenderer(Renderer[str, str]):
 			return
 
 		for line, baseline in zip(lines, baselines):
-			element += f"<tspan x=\"{x}\" y=\"{number(self._yFactor * baseline)}\">{self._Escape(line)}</tspan>"
+			element += f'<tspan x="{x}" y="{number(self._yFactor * baseline)}">{self._Escape(line)}</tspan>'
 
 		yield f"{element}</text>"
 
