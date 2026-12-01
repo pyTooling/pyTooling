@@ -66,6 +66,8 @@ Features
   the y-axis pointing up (mathematics) or down (screen, SVG), and flips a whole drawing to the other direction.
 * **Drawing styles** - colors, strokes, fills and fonts as values, which elements can share, and drawable shapes
   carrying an outline and a fill.
+* **Rendering** - a canvas, a group or a single drawable element is rendered as an SVG image, without a third-party
+  package.
 * **Independent copies** - ``Copy()``, :func:`copy.copy` and :func:`copy.deepcopy` return an object sharing no point
   with the original. A shape's copy is of the same class, and its edges share the copied corners. A copy owns its
   points and isn't in a group.
@@ -102,8 +104,6 @@ Out of Scope
   type** in the packages using them. |br|
   For doing real geometry have a look at `NumPy <https://numpy.org/>`__ or
   `Shapely <https://shapely.readthedocs.io/>`__.
-* Rendering. Styles describe how an element looks, but nothing here draws anything - ``ToTuple`` hands the numbers
-  to whatever does.
 * Coordinate systems other than cartesian - no polar, spherical or geographic coordinates.
 
 
@@ -1520,6 +1520,12 @@ component, integers from 0 to 255, and an opacity :attr:`~pyTooling.Cartesian2D.
 ``#rrggbbaa``, and :meth:`~pyTooling.Cartesian2D.Drawing.RGBAColor.ToHex` and :func:`str` return it. The opacity is
 stored as given, but written with two hexadecimal digits, so ``ToHex()`` rounds it to a multiple of 1/255.
 
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color of the medium a drawing is rendered to,
+like ``currentColor`` in CSS and SVG: an SVG image drawn in it takes the text color of the page it is embedded in, a
+TikZ picture the current color of the document. There is only one current color: every instantiation returns the same
+object. A medium without a foreground color, like a PNG image, gets its
+:meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA`, opaque black.
+
 
 .. _STRUCT/Cartesian2D/Stroke:
 
@@ -1668,6 +1674,122 @@ anchor stay.
    of common monospace fonts) is its width; a line is one font size high, ``0.8`` of it above the baseline, and each
    further line adds the line height. A renderer measuring the glyphs gets other values, for a proportional font
    especially.
+
+
+.. _STRUCT/Cartesian2D/Render:
+
+Rendering
+*********
+
+A renderer draws a :ref:`canvas <STRUCT/Cartesian2D/Canvas2D>`, a :ref:`group <STRUCT/Cartesian2D/Group2D>` or a
+single drawable element in a file format. The renderers live in :mod:`pyTooling.Cartesian2D.Render`:
+
+* :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG image - see
+  :ref:`STRUCT/Cartesian2D/Render/SVG`.
+
+A renderer is created for the element it draws. :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render` returns the
+drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix
+names, one of :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`. Missing parent directories are created, and
+the drawing is rendered before the file is opened, so a failing rendering leaves an existing file intact. A directory
+or file which can't be written raises :exc:`~pyTooling.Cartesian2D.Cartesian2DError`.
+
+.. code-block:: Python
+
+   from pathlib                          import Path
+   from pyTooling.Cartesian2D            import Point2D, Size2D
+   from pyTooling.Cartesian2D.Drawing    import CurrentColor, Fill, Rectangle, Stroke, Text, TextAlignment
+   from pyTooling.Cartesian2D.Groups     import Canvas2D, YAxisDirection
+   from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
+
+   canvas = Canvas2D(YAxisDirection.Down, Size2D(60, 30))
+   Rectangle(
+       Point2D(5, 5), Point2D(55, 5), Point2D(55, 25), Point2D(5, 25),
+       stroke=Stroke(1, CurrentColor()),
+       parent=canvas
+   )
+   Text(Point2D(30, 19), "Box", alignment=TextAlignment.Center, fill=Fill(CurrentColor()), parent=canvas)
+
+   renderer = SVGRenderer(canvas, title="A box")
+   svg =      renderer.Render()          # '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" ...'
+   renderer.Write(Path("Box.svg"))
+
+Every renderer draws a drawing alike:
+
+* **Units** - one unit of the coordinates is one point (1/72 inch) of the drawing, like the size of a font and the
+  width of a stroke.
+* **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
+  :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the bounding box of what is drawn. The
+  ``margin`` is added on each side. A canvas without a size and without children has no area and raises
+  :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+* **Up is up** - what is on top of the canvas is on top of the drawing, for both
+  :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
+* **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without
+  a canvas is drawn with the y-axis pointing up.
+* **Every drawable class** of :mod:`pyTooling.Cartesian2D.Drawing` is rendered, and a class derived from one like its
+  base-class. An element of a geometry class, like a :class:`pyTooling.Cartesian2D.Shapes.Circle`, has no style and
+  raises :exc:`TypeError`.
+* **Texts** are placed line by line with the metrics of the text's
+  :attr:`~pyTooling.Cartesian2D.Drawing.Text.BoundingBox`: the first baseline is ``0.8`` font sizes below the text's
+  top, and each further line is :attr:`~pyTooling.Cartesian2D.Drawing.Text.LineHeight` font sizes lower. So a layout
+  computed from the bounding boxes fits the drawing, as far as the font's real glyphs match the estimate.
+* **Dashes and dots** of a :class:`~pyTooling.Cartesian2D.Drawing.Stroke` are
+  :attr:`~pyTooling.Cartesian2D.Render.Renderer.DASH_PATTERN` and
+  :attr:`~pyTooling.Cartesian2D.Render.Renderer.DOT_PATTERN` long: a dash and a gap, or a dot and a gap, as multiples of
+  the stroke's width.
+* **An invisible element** - without a stroke and without a fill - is written anyway, so the drawing's structure
+  stays.
+
+A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
+writes in :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
+:meth:`~pyTooling.Cartesian2D.Render.Renderer.Render`, ``_Encode`` and one method per kind of element, like
+``_RenderCircle``. ``_RenderElement`` chooses the method by the element's class.
+
+
+.. _STRUCT/Cartesian2D/Render/SVG:
+
+SVG
+===
+
+:class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image as text, without XML declaration and
+external resources; it needs no third-party package. The size is given in points (``width="60pt"``), and a
+``viewBox`` in the drawing's units lets the image scale. A ``title`` becomes the image's ``<title>``. The same drawing
+gives the same text.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Element
+     - SVG element
+   * - :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`
+     - ``<line>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
+     - ``<path>`` with one command ``A``, ``Q`` or ``C``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+       :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`
+     - ``<polygon>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
+     - ``<circle>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`
+     - ``<ellipse>``, rotated in the direction of its first axis
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
+     - ``<path>``, a command per segment, ``Z`` for a closed path
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
+     - ``<text>``, a ``<tspan>`` per line for a text of several lines
+   * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+     - ``<g>``, moved by ``transform="translate(x,y)"``
+
+The y-axis of SVG points down. On a canvas with the y-axis pointing up, every y-coordinate is negated, so the
+``viewBox`` starts at the negated top of the drawn area. A single element inside a group is wrapped in a ``<g>``
+moved to its frame's absolute offset.
+
+A color is written as ``#rrggbb``, a translucent one with ``stroke-opacity`` or ``fill-opacity``.
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is written as ``currentColor``: the image takes the text color of
+the page it is embedded in, so it suits light and dark pages. An element without a fill gets ``fill="none"``, as SVG
+fills by default. A font's family is written as is, so a generic family like ``monospace`` or a font name both work.
+Texts stay text: they can be selected and searched in the image.
 
 
 .. _STRUCT/Cartesian3D:

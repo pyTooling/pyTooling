@@ -335,6 +335,41 @@ class RGBAColor(Color):
 
 
 @export
+class CurrentColor(Color, singleton=True):
+	"""
+	The foreground color of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
+
+	A renderer draws it in its medium's foreground color: ``currentColor`` in SVG, the current color in TikZ. A medium
+	without a foreground color of its own, like a PNG image, gets the color of :meth:`ToRGBA`. There is only one current
+	color: every instantiation returns the same object.
+	"""
+
+	def ToRGBA(self) -> RGBAColor:
+		"""
+		Convert the color to red, green and blue components and an opacity.
+
+		:returns: Opaque black, the foreground color of a medium without a color of its own.
+		"""
+		return RGBAColor(0, 0, 0)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the color's string representation.
+
+		:returns: The string representation of the color.
+		"""
+		return "CurrentColor()"
+
+	def __str__(self) -> str:
+		"""
+		Returns the color's string equivalent, the name of the color in CSS and SVG.
+
+		:returns: ``currentColor``.
+		"""
+		return "currentColor"
+
+
+@export
 class Stroke(metaclass=ExtendedType, slots=True):
 	"""The style of a line or an outline: its width, color and pattern."""
 
