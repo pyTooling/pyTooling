@@ -34,7 +34,10 @@ Version 10.x (2026)
      :class:`~pyTooling.Table.ColumnGroup`). A :class:`~pyTooling.Table.Table` holds its groups in order and looks rows
      and columns up by their ID. Rows and columns are added at the end, at an index, or before or after another one,
      each with its cells. Rows, columns and groups are removed - keeping their cells - or deleted. A cell spans several
-     columns and rows; the covered positions hold a :class:`~pyTooling.Table.SpannedCell`.
+     columns and rows; the covered positions hold a :class:`~pyTooling.Table.SpannedCell`. A
+     :class:`~pyTooling.Table.Visitor` walks a table; :mod:`pyTooling.Table.Markdown` renders it as a GitHub pipe table,
+     :mod:`pyTooling.Table.ReST` as a reStructuredText grid table. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader`
+     makes the first row the header row a pipe table needs.
 
    .. rubric:: Changes
 

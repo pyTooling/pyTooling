@@ -25,6 +25,7 @@ Features
 * Rows and columns are added, inserted at an index, or added before or after another row or column.
 * Rows, columns and groups are removed - keeping their cells - or deleted.
 * A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
+* A visitor walks a table. Renderers write a table as a Markdown pipe table or a reStructuredText grid table.
 
 
 .. _STRUCT/Table/Elements:
@@ -279,3 +280,84 @@ The other positions of the span hold a :class:`~pyTooling.Table.SpannedCell` ref
   a span get cells without a value.
 * :attr:`~pyTooling.Table.Column.MinLength` and :attr:`~pyTooling.Table.Column.MaxLength` leave out cells spanning
   several columns and spanned cells.
+
+
+.. _STRUCT/Table/Rendering:
+
+Rendering
+*********
+
+A :class:`~pyTooling.Table.Visitor` walks a table: :meth:`Table.Visit(visitor) <pyTooling.Table.Table.Visit>` reports
+the table, then its column groups with their columns, then its row groups with their rows and the rows' cells. Each
+element is reported by a pair of events, ``Visit<Class>`` before its children and ``Depart<Class>`` after them, e.g.
+:meth:`~pyTooling.Table.Visitor.VisitRow` and :meth:`~pyTooling.Table.Visitor.DepartRow`. A position covered by a
+span is reported as a spanned cell (:meth:`~pyTooling.Table.Visitor.VisitSpannedCell`). A visitor overrides the events
+it needs; the others do nothing.
+
+Two renderers are visitors. A cell's text is :pycode:`str(value)`, or empty for a cell without a value. A column is as
+wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`).
+
+.. rubric:: Markdown
+
+:class:`~pyTooling.Table.Markdown.MarkdownRenderer` writes a pipe table of GitHub Flavored Markdown. A pipe table's
+first row is its header row, so the first row group holding rows must be a header row group of exactly one row:
+:meth:`~pyTooling.Table.Markdown.MarkdownRenderer.IsValid` checks it, rendering another table raises a
+:exc:`~pyTooling.Table.Markdown.MarkdownTableError`. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader` moves the
+table's first row into a new header row group at the top.
+
+.. code-block:: Python
+
+   from pyTooling.Table          import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.Markdown import MarkdownRenderer
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+     rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("Name"), Cell("Value"))), Row((Cell("x"), Cell("12"))))), )
+   )
+
+   renderer = MarkdownRenderer()
+   print(renderer.IsValid(table))  # False: the first row is no header row
+   table.MoveFirstRowToHeader()
+   print(renderer.Render(table))
+
+.. code-block:: Markdown
+
+   | Name | Value |
+   |------|-------|
+   | x    | 12    |
+
+.. attention::
+
+   A pipe table has one header row, no spans, no column groups and no title:
+
+   * Further header rows and the footer rows are written as body rows.
+   * A cell spanning several columns or rows is written at its own position; the positions its span covers are empty.
+   * Column groups and the table's title aren't written.
+
+.. rubric:: reStructuredText
+
+:class:`~pyTooling.Table.ReST.ReSTRenderer` writes a grid table. A span is one cell of the grid table. The rows of the
+header row groups at the top are its header rows. A table with a title is written as a ``table`` directive.
+
+.. code-block:: Python
+
+   from pyTooling.Table.ReST import ReSTRenderer
+
+   print(ReSTRenderer().Render(table))  # the table of section Spans
+
+.. code-block:: ReST
+
+   +-----------------+
+   | Measurements    |
+   +-----+-----+-----+
+   | min | avg | max |
+   +=====+=====+=====+
+   | 1   | 2   | 3   |
+   +-----+-----+-----+
+
+.. attention::
+
+   * A grid table has no footer and no column groups: footer rows are written as body rows, column groups aren't
+     written. A table of header rows only is written without a header, because a grid table needs a body row.
+   * A cell's text is reStructuredText: markup in it is interpreted. A text with a line break, or longer than its
+     cell's length (:pycode:`len(value)`), raises a :exc:`ValueError`.
