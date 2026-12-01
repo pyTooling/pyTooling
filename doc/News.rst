@@ -37,7 +37,8 @@ Version 10.x (2026)
      columns and rows; the covered positions hold a :class:`~pyTooling.Table.SpannedCell`. A
      :class:`~pyTooling.Table.Visitor` walks a table; :mod:`pyTooling.Table.Markdown` renders it as a GitHub pipe table,
      :mod:`pyTooling.Table.ReST` as a reStructuredText grid table. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader`
-     makes the first row the header row a pipe table needs.
+     makes the first row the header row a pipe table needs, :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` the last
+     row a footer row.
 
    .. rubric:: Changes
 

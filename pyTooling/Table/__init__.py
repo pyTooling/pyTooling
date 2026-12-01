@@ -1800,6 +1800,53 @@ class Table(Base):
 
 		return header
 
+	def MoveLastRowToFooter(self) -> RowGroup:
+		"""
+		Make the table's last row a footer row: move it into a new footer row group below all row groups.
+
+		Nothing changes, if the last row group holding rows is a footer row group of one row. The moved row keeps its
+		position among all rows, its cells and its ID, so the columns don't change. A cell above it spanning rows into
+		the moved row spans the rows above it only afterwards, because a span doesn't cross row groups. A row group left
+		without rows stays.
+
+		:returns:                The footer row group holding the last row.
+		:raises EmptyTableError: If the table has no rows.
+		"""
+		for rowGroup in reversed(self._rowGroups):
+			if len(rowGroup._rows) > 0:
+				break
+		else:
+			raise EmptyTableError("Table has no rows.")
+
+		if rowGroup._kind is GroupKind.Footer and len(rowGroup._rows) == 1:
+			return rowGroup
+
+		rows =      self.Rows
+		row =       rows[-1]
+		respanned = set()
+		for cell in tuple(row._cells):
+			if isinstance(cell, SpannedCell) and cell._anchor._parent is not row and cell._anchor not in respanned:
+				anchor =    cell._anchor
+				anchorRow = anchor._parent
+				respanned.add(anchor)
+				self._Respan(
+					anchor,
+					rows,
+					rows.index(anchorRow),
+					anchorRow._cells.index(anchor),
+					anchor._columnSpan,
+					anchor._rowSpan - 1
+				)
+
+		del rowGroup._rows[-1]
+		row._parent = None
+
+		footer =         RowGroup(GroupKind.Footer, (row, ))
+		footer._parent = self
+		self._rowGroups.append(footer)
+
+		return footer
+
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""
 		Compute the index of a row group's first row among all rows of the table.

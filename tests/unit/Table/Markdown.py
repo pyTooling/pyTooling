@@ -252,3 +252,99 @@ class MoveFirstRowToHeader(Testcase):
 		with self.assertRaises(EmptyTableError) as context:
 			_ = table.MoveFirstRowToHeader()
 		self.assertEqual("Table has no rows.", str(context.exception))
+
+
+class MoveLastRowToFooter(Testcase):
+	def test_Body(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(
+				RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Value"))), )),
+				RowGroup(GroupKind.Body, (Row((Cell("alpha"), Cell("1"))), Row((Cell("sum"), Cell("1")))))
+			)
+		)
+		body =   table.RowGroups[1]
+		row =    body.Rows[1]
+		cell =   row.Cells[0]
+		column = table.Columns[0]
+
+		footer = table.MoveLastRowToFooter()
+
+		self.assertIs(GroupKind.Footer, footer.Kind)
+		self.assertIs(table, footer.Parent)
+		self.assertTupleEqual((table.RowGroups[0], body, footer), table.RowGroups)
+		self.assertTupleEqual((row, ), footer.Rows)
+		self.assertIs(footer, row.Parent)
+		self.assertIs(row, table.Rows[-1])
+		self.assertEqual(1, body.RowCount)
+		self.assertIs(cell, column.Cells[-1])
+		self.assertIs(column, cell.Column)
+
+	def test_ID(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ),
+			rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("a"), )), Row((Cell("b"), ), "last"))), )
+		)
+
+		footer = table.MoveLastRowToFooter()
+
+		self.assertIs(footer.Rows[0], table.GetRow("last"))
+		self.assertIs(footer, table.GetRow("last").Parent)
+
+	def test_Footer(self) -> None:
+		table =  createTable()
+		footer = table.RowGroups[-1]
+
+		self.assertIs(footer, table.MoveLastRowToFooter())
+		self.assertEqual(3, table.RowGroupCount)
+
+	def test_TwoFooterRows(self) -> None:
+		table = createTable()
+		old =   table.RowGroups[-1]
+		old.AddRow(Row((Cell("mean"), Cell("0.5"))))
+
+		footer = table.MoveLastRowToFooter()
+
+		self.assertIsNot(old, footer)
+		self.assertTupleEqual((old, footer), table.RowGroups[-2:])
+		self.assertListEqual(["mean"], [row.Cells[0].Value for row in footer.Rows])
+		self.assertListEqual(["sum"], [row.Cells[0].Value for row in old.Rows])
+
+	def test_Spans(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(RowGroup(GroupKind.Body, (
+				Row((Cell("a"), Cell("b"))),
+				Row((Cell("title"), Cell())),
+				Row((Cell(), Cell()))
+			)), )
+		)
+		anchor = table.Rows[1].Cells[0]
+		anchor.SetSpan(2, 2)
+
+		table.MoveLastRowToFooter()
+
+		self.assertEqual(2, anchor.ColumnSpan)
+		self.assertEqual(1, anchor.RowSpan)
+		self.assertIsInstance(table.Rows[1].Cells[1], SpannedCell)
+		self.assertFalse(isinstance(table.Rows[2].Cells[0], SpannedCell))
+		self.assertFalse(isinstance(table.Rows[2].Cells[1], SpannedCell))
+
+	def test_ColumnSpan(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("a"), Cell("b"))), Row((Cell("sum"), Cell())))), )
+		)
+		table.Rows[1].Cells[0].ColumnSpan = 2
+
+		table.MoveLastRowToFooter()
+
+		self.assertEqual(2, table.Rows[1].Cells[0].ColumnSpan)
+		self.assertIsInstance(table.Rows[1].Cells[1], SpannedCell)
+
+	def test_Empty(self) -> None:
+		table = Table(rowGroups=(RowGroup(GroupKind.Body), ))
+
+		with self.assertRaises(EmptyTableError) as context:
+			_ = table.MoveLastRowToFooter()
+		self.assertEqual("Table has no rows.", str(context.exception))

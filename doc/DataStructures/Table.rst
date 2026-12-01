@@ -303,7 +303,8 @@ wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`).
 first row is its header row, so the first row group holding rows must be a header row group of exactly one row:
 :meth:`~pyTooling.Table.Markdown.MarkdownRenderer.IsValid` checks it, rendering another table raises a
 :exc:`~pyTooling.Table.Markdown.MarkdownTableError`. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader` moves the
-table's first row into a new header row group at the top.
+table's first row into a new header row group at the top; :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` moves the
+last row into a new footer row group at the bottom.
 
 .. code-block:: Python
 
