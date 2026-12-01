@@ -48,6 +48,15 @@ from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignme
 
 
 @export
+class ReSTTableError(TableError):
+	"""
+	The exception is raised when a table can't be written in the style of a :class:`ReSTRenderer`.
+
+	For example, a cell spanning several rows can't be written as a simple table, but as a grid table.
+	"""
+
+
+@export
 class ReSTTableStyle(StringEnum):
 	"""
 	Syntax of the table a :class:`ReSTRenderer` writes.
@@ -65,15 +74,6 @@ class ReSTTableStyle(StringEnum):
 	ListTable = "list-table"  #: A ``list-table`` directive: no spans, no alignment.
 
 	DEFAULT = Grid            #: The style used if none is given.
-
-
-@export
-class ReSTTableError(TableError):
-	"""
-	The exception is raised when a table can't be written in the style of a :class:`ReSTRenderer`.
-
-	For example, a cell spanning several rows can't be written as a simple table, but as a grid table.
-	"""
 
 
 @export
