@@ -41,10 +41,13 @@ A renderer writing a :class:`~pyTooling.Table.Table` as a reStructuredText table
    :mod:`pyTooling.Table.Markdown`
       |rarr| A renderer writing a table as a pipe table of GitHub Flavored Markdown.
 """
-from pyTooling.Common     import StringEnum, getFullyQualifiedName
-from pyTooling.Decorators import export, readonly
-from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, TableError, Cell, SpannedCell, \
-                                 Row, Table, Visitor
+from typing                import Optional as Nullable
+
+from pyTooling.Common      import StringEnum, getFullyQualifiedName
+from pyTooling.Decorators  import export, readonly
+from pyTooling.MetaClasses import ExtendedType
+from pyTooling.Table       import GroupKind, HorizontalAlignment, VerticalAlignment, TableError, Cell, SpannedCell, \
+                                  Row, Table, Visitor
 
 
 @export
@@ -77,6 +80,151 @@ class ReSTTableStyle(StringEnum):
 	DEFAULT = Grid            #: The style used if none is given.
 
 
+class _GridCanvas(metaclass=ExtendedType, slots=True):
+	"""
+	The characters of a grid table: a border line above, between and below the rows of a table, and a text line per row.
+
+	reStructuredText and Pandoc's Markdown share the grid table syntax: :class:`ReSTRenderer` and
+	:class:`~pyTooling.Table.Markdown.MarkdownRenderer` draw each cell of a table on a canvas and mark the border lines
+	below the header rows and above the footer rows.
+	"""
+
+	_offsets: list[int]        #: Position of the left border of each column, and of the right border of the table.
+	_lines:   list[list[str]]  #: Characters of the grid table: border lines and a text line per row.
+
+	def __init__(self, table: Table) -> None:
+		"""
+		Initializes an empty canvas for a table of at least one column and one row.
+
+		:param table: The table to draw.
+		"""
+		self._offsets = offsets = [0]
+		for width in self.ComputeWidths(table, 3):
+			offsets.append(offsets[-1] + width + 3)
+
+		self._lines = [[" "] * (offsets[-1] + 1) for _ in range(2 * table.RowCount + 1)]
+
+	@staticmethod
+	def ComputeWidths(table: Table, gap: int) -> list[int]:
+		"""
+		Compute the width of each column: its longest cell, at least 1 character.
+
+		The last column of a span is wider, if the text of the span's anchor needs more space.
+
+		:param table: The table.
+		:param gap:   Number of characters between the texts of two columns.
+		:returns:     The width of each column, without the characters between the columns.
+		"""
+		widths = [max(1, column.MaxLength) for column in table.IterateColumns()]
+		for row in table.IterateRows():
+			for columnIndex, cell in enumerate(row._cells):
+				if cell._columnSpan > 1:
+					lastIndex = columnIndex + cell._columnSpan - 1
+					available = sum(widths[columnIndex:lastIndex + 1]) + gap * (cell._columnSpan - 1)
+					if (length := cell.Length) > available:
+						widths[lastIndex] += length - available
+
+		return widths
+
+	def DrawCell(self, rowIndex: int, columnIndex: int, cell: Cell) -> None:
+		"""
+		Draw a cell: the borders of its span and its text.
+
+		The text is placed by the cell's horizontal alignment (left without an alignment) and, in a cell spanning several
+		rows, by its vertical alignment (top without an alignment).
+
+		:param rowIndex:    Index of the cell's row.
+		:param columnIndex: Index of the cell's column.
+		:param cell:        The cell.
+		:raises ValueError: If the text of the cell is longer than the cell's length.
+		:raises ValueError: If the text of the cell has a line break.
+		"""
+		text =   "" if cell._value is None else str(cell._value)
+		left =   self._offsets[columnIndex]
+		right =  self._offsets[columnIndex + cell._columnSpan]
+		top =    2 * rowIndex
+		bottom = 2 * (rowIndex + cell._rowSpan)
+		if len(text) > right - left - 3:
+			ex = ValueError("Text of a cell is longer than the cell's length.")
+			ex.add_note(f"Got text '{text}' of a cell with length {cell.Length}.")
+			raise ex
+		elif "\n" in text:
+			ex = ValueError("Text of a cell has a line break.")
+			ex.add_note(f"Got text '{text}'.")
+			raise ex
+
+		lines = self._lines
+		for line in (top, bottom):
+			for position in range(left + 1, right):
+				if lines[line][position] != "+":
+					lines[line][position] = "-"
+
+			lines[line][left] =  "+"
+			lines[line][right] = "+"
+
+		for line in range(top + 1, bottom):
+			for position in (left, right):
+				if lines[line][position] != "+":
+					lines[line][position] = "|"
+
+		horizontal = cell.HorizontalAlignment
+		if horizontal is HorizontalAlignment.Right:
+			position = right - 1 - len(text)
+		elif horizontal is HorizontalAlignment.Center:
+			position = left + 2 + (right - left - 3 - len(text)) // 2
+		else:
+			position = left + 2
+
+		vertical = cell.VerticalAlignment
+		if vertical is VerticalAlignment.Bottom:
+			textLine = bottom - 1
+		elif vertical is VerticalAlignment.Center:
+			textLine = (top + bottom) // 2
+		else:
+			textLine = top + 1
+
+		lines[textLine][position:position + len(text)] = text
+
+	def MarkBorder(self, rowIndex: int, character: str) -> None:
+		"""
+		Replace the ``-`` of the border line above a row by another character.
+
+		E.g. a line of ``=`` separates the header rows from the body rows.
+
+		:param rowIndex:  Index of the row below the border line; the row count for the bottom border line.
+		:param character: The character replacing ``-``.
+		"""
+		border = self._lines[2 * rowIndex]
+		for position, borderCharacter in enumerate(border):
+			if borderCharacter == "-":
+				border[position] = character
+
+	def MarkAlignments(self, rowIndex: int, alignments: list[Nullable[HorizontalAlignment]]) -> None:
+		"""
+		Mark the horizontal alignment of each column by a colon at the ends of its part of a border line, as Pandoc does.
+
+		Left is ``:==``, center ``:=:``, right ``==:``, no alignment ``===``.
+
+		:param rowIndex:   Index of the row below the border line.
+		:param alignments: The horizontal alignment of each column.
+		"""
+		border = self._lines[2 * rowIndex]
+		for columnIndex, alignment in enumerate(alignments):
+			if alignment is HorizontalAlignment.Left or alignment is HorizontalAlignment.Center:
+				border[self._offsets[columnIndex] + 1] = ":"
+
+			if alignment is HorizontalAlignment.Right or alignment is HorizontalAlignment.Center:
+				border[self._offsets[columnIndex + 1] - 1] = ":"
+
+	def Lines(self) -> list[str]:
+		"""
+		Return the lines of the grid table.
+
+		:returns: The lines, each ending with a newline.
+		"""
+		return [f"{''.join(line)}\n" for line in self._lines]
+
+
 @export
 class ReSTRenderer(Visitor):
 	"""
@@ -106,16 +254,17 @@ class ReSTRenderer(Visitor):
 	alignment.
 	"""
 
-	_style:         ReSTTableStyle   #: Syntax of the tables written.
-	_renderedStyle: ReSTTableStyle   #: Syntax of the last table written, or :attr:`_style` before the first.
-	_title:         str              #: Title of the table being written, or an empty string.
-	_widths:        list[int]        #: Width of each column, without the spaces around the text.
-	_offsets:       list[int]        #: Position of the left border of each column, and of the right border of the table.
-	_lines:         list[list[str]]  #: Characters of the table: border lines and text lines.
-	_headerRows:    int              #: Number of header rows.
-	_rowCount:      int              #: Number of rows of the table being written.
-	_rowIndex:      int              #: Index of the row being written.
-	_columnIndex:   int              #: Index of the next column of the row being written.
+	_style:         ReSTTableStyle         #: Syntax of the tables written.
+	_renderedStyle: ReSTTableStyle         #: Syntax of the last table written, or :attr:`_style` before the first.
+	_title:         str                    #: Title of the table being written, or an empty string.
+	_widths:        list[int]              #: Width of each column, without the spaces around the text.
+	_offsets:       list[int]              #: Position of the left border of each column of a simple table.
+	_canvas:        Nullable[_GridCanvas]  #: The grid table being drawn, or ``None``.
+	_lines:         list[list[str]]        #: Characters of a simple table or list table: its lines.
+	_headerRows:    int                    #: Number of header rows.
+	_rowCount:      int                    #: Number of rows of the table being written.
+	_rowIndex:      int                    #: Index of the row being written.
+	_columnIndex:   int                    #: Index of the next column of the row being written.
 
 	def __init__(self, style: ReSTTableStyle = ReSTTableStyle.DEFAULT) -> None:
 		"""
@@ -139,6 +288,7 @@ class ReSTRenderer(Visitor):
 		self._title =         ""
 		self._widths =        []
 		self._offsets =       []
+		self._canvas =        None
 		self._lines =         []
 		self._headerRows =    0
 		self._rowCount =      0
@@ -250,6 +400,7 @@ class ReSTRenderer(Visitor):
 		self._title =       ""
 		self._widths =      []
 		self._offsets =     []
+		self._canvas =      None
 		self._lines =       []
 		self._headerRows =  0
 		self._rowCount =    0
@@ -260,13 +411,14 @@ class ReSTRenderer(Visitor):
 		if len(self._widths) == 0 or self._rowCount == 0:
 			return ""
 
-		if self._renderedStyle is ReSTTableStyle.Grid and 0 < self._headerRows < self._rowCount:
-			separator = self._lines[2 * self._headerRows]
-			for index, character in enumerate(separator):
-				if character == "-":
-					separator[index] = "="
+		if self._renderedStyle is ReSTTableStyle.Grid:
+			if 0 < self._headerRows < self._rowCount:
+				self._canvas.MarkBorder(self._headerRows, "=")
 
-		lines = [f"{''.join(line).rstrip()}\n" for line in self._lines]
+			lines = self._canvas.Lines()
+		else:
+			lines = [f"{''.join(line).rstrip()}\n" for line in self._lines]
+
 		if self._renderedStyle is ReSTTableStyle.ListTable:
 			directive = f".. list-table:: {self._title}".rstrip()
 			options =   f"   :header-rows: {self._headerRows}\n" if 0 < self._headerRows < self._rowCount else ""
@@ -296,27 +448,18 @@ class ReSTRenderer(Visitor):
 
 		if self._renderedStyle is ReSTTableStyle.ListTable:
 			return
+		elif self._renderedStyle is ReSTTableStyle.Grid:
+			self._canvas = _GridCanvas(table)
+			return
 
-		gap = 3 if self._renderedStyle is ReSTTableStyle.Grid else 2
-		if self._renderedStyle is ReSTTableStyle.Simple and widths[0] < 2:
-			widths[0] = 2
-
-		for row in table.IterateRows():
-			for columnIndex, cell in enumerate(row._cells):
-				if cell._columnSpan > 1:
-					lastIndex = columnIndex + cell._columnSpan - 1
-					available = sum(widths[columnIndex:lastIndex + 1]) + gap * (cell._columnSpan - 1)
-					if (length := cell.Length) > available:
-						widths[lastIndex] += length - available
+		self._widths = widths = _GridCanvas.ComputeWidths(table, 2)
+		widths[0] =    max(2, widths[0])
 
 		self._offsets = offsets = [0]
 		for width in widths:
-			offsets.append(offsets[-1] + width + gap)
+			offsets.append(offsets[-1] + width + 2)
 
-		if self._renderedStyle is ReSTTableStyle.Grid:
-			self._lines = [[" "] * (offsets[-1] + 1) for _ in range(2 * rowCount + 1)]
-		else:
-			self._lines = [list("  ".join("=" * width for width in widths))]
+		self._lines = [list("  ".join("=" * width for width in widths))]
 
 	def VisitRow(self, row: Row) -> None:
 		"""
@@ -366,6 +509,11 @@ class ReSTRenderer(Visitor):
 		:raises ValueError: If the text of the cell is longer than the cell's length.
 		:raises ValueError: If the text of the cell has a line break.
 		"""
+		if self._renderedStyle is ReSTTableStyle.Grid:
+			self._canvas.DrawCell(self._rowIndex, self._columnIndex, cell)
+			self._columnIndex += 1
+			return
+
 		text = "" if cell._value is None else str(cell._value)
 		if "\n" in text:
 			ex = ValueError("Text of a cell has a line break.")
@@ -377,57 +525,25 @@ class ReSTRenderer(Visitor):
 			self._columnIndex += 1
 			return
 
-		gap =   3 if self._renderedStyle is ReSTTableStyle.Grid else 2
 		left =  self._offsets[self._columnIndex]
-		right = self._offsets[self._columnIndex + cell._columnSpan]
-		width = right - left - gap
+		width = self._offsets[self._columnIndex + cell._columnSpan] - left - 2
 		if len(text) > width:
 			ex = ValueError("Text of a cell is longer than the cell's length.")
 			ex.add_note(f"Got text '{text}' of a cell with length {cell.Length}.")
 			raise ex
 
-		start =      left + 2 if self._renderedStyle is ReSTTableStyle.Grid else left
 		horizontal = cell.HorizontalAlignment
-		if self._renderedStyle is ReSTTableStyle.Simple and self._columnIndex == 0 and text == "":
+		if self._columnIndex == 0 and text == "":
 			text =     ".."
-			position = start
+			position = left
 		elif horizontal is HorizontalAlignment.Right:
-			position = start + width - len(text)
+			position = left + width - len(text)
 		elif horizontal is HorizontalAlignment.Center:
-			position = start + (width - len(text)) // 2
+			position = left + (width - len(text)) // 2
 		else:
-			position = start
+			position = left
 
-		if self._renderedStyle is ReSTTableStyle.Simple:
-			self._lines[-1][position:position + len(text)] = text
-			self._columnIndex += 1
-			return
-
-		top =    2 * self._rowIndex
-		bottom = 2 * (self._rowIndex + cell._rowSpan)
-		lines =  self._lines
-		for line in (top, bottom):
-			for linePosition in range(left + 1, right):
-				if lines[line][linePosition] != "+":
-					lines[line][linePosition] = "-"
-
-			lines[line][left] =  "+"
-			lines[line][right] = "+"
-
-		for line in range(top + 1, bottom):
-			for linePosition in (left, right):
-				if lines[line][linePosition] != "+":
-					lines[line][linePosition] = "|"
-
-		vertical = cell.VerticalAlignment
-		if vertical is VerticalAlignment.Bottom:
-			textLine = bottom - 1
-		elif vertical is VerticalAlignment.Center:
-			textLine = (top + bottom) // 2
-		else:
-			textLine = top + 1
-
-		lines[textLine][position:position + len(text)] = text
+		self._lines[-1][position:position + len(text)] = text
 		self._columnIndex += 1
 
 	def VisitSpannedCell(self, cell: SpannedCell) -> None:
