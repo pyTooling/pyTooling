@@ -14,6 +14,10 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
+   * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses a
+     given argument list (new first parameter ``argv``) or :data:`sys.argv`; ``enableAutoComplete`` is passed by name, a
+     positional :class:`bool` is still accepted. ``allowUnknownArguments=False`` makes arguments no parser knows an
+     error (:exc:`~argparse.ArgumentError`); by default they are passed to the handler method as ``args.unknown``.
    * :mod:`pyTooling.Exceptions`: :exc:`~pyTooling.Exceptions.InternalError` for a state a program's design rules out,
      instead of an ``assert`` statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an
      invariant the program maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
@@ -42,13 +46,6 @@ Version 10.x (2026)
      ``NO_COLOR`` switches colors off, ``FORCE_COLOR`` on. The palettes are
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and
      :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdErrColors`.
-
-   .. rubric:: Breaking Changes
-
-   * ⚠️ :meth:`ArgParseHelperMixin.Run() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run>` parses a given
-     argument list (new first parameter ``argv``) or :data:`sys.argv`, and raises :exc:`~argparse.ArgumentError` for
-     arguments no parser knows instead of ignoring them. ``allowUnknownArguments=True`` passes them to the handler
-     method as ``args.unknown``. A call passing ``enableAutoComplete`` positionally passes it by name now.
 
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`

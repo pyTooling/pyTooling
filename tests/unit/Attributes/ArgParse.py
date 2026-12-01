@@ -69,8 +69,8 @@ class ProgramBase(ArgParseHelperMixin, mixin=True):
 	handler: Callable
 	args: Any
 
-	def __init__(self) -> None:
-		super().__init__(prog="Program.py")
+	def __init__(self, allowUnknownArguments: bool = True) -> None:
+		super().__init__(allowUnknownArguments, prog="Program.py")
 
 
 class Common(Testcase):
@@ -1509,7 +1509,7 @@ class ValuedFlagLists(Testcase):
 class RunArguments(Testcase):
 	"""'Run()' parses a given argument list or 'sys.argv', and rejects arguments no parser knows."""
 
-	def _Program(self) -> Any:
+	def _Program(self, allowUnknownArguments: bool = True) -> Any:
 		class Program(ProgramBase):
 			@DefaultHandler()
 			@FlagArgument(short="-v", long="--verbose", dest="verbose", help="Show verbose messages.")
@@ -1524,11 +1524,11 @@ class RunArguments(Testcase):
 				self.handler = self.NewUserHandler
 				self.args =    args
 
-		return Program()
+		return Program(allowUnknownArguments)
 
 	def test_Run(self) -> None:
-		prog = self._Program()
-		prog.Run(["-v"], False)
+		prog = self._Program(False)
+		prog.Run(["-v"], enableAutoComplete=False)
 
 		self.assertFalse(prog.AllowUnknownArguments)
 		self.assertEqual("HandleDefault", prog.handler.__name__)
@@ -1558,8 +1558,28 @@ class RunArguments(Testcase):
 		self.assertEqual("NewUserHandler", prog.handler.__name__)
 		self.assertEqual("bob", prog.args.username)
 
-	def test_Run_UnknownArgument(self) -> None:
+	def test_Run_Default(self) -> None:
+		"""Unknown arguments are allowed by default and passed to the handler method."""
 		prog = self._Program()
+		prog.Run(["-v", "--extra"], enableAutoComplete=False)
+
+		self.assertTrue(prog.AllowUnknownArguments)
+		self.assertTrue(prog.args.verbose)
+		self.assertListEqual(["--extra"], prog.args.unknown)
+
+	def test_Run_EnableAutoComplete_Positional(self) -> None:
+		"""A bool as first positional parameter is taken as 'enableAutoComplete' (earlier call form)."""
+		from unittest.mock import patch
+
+		prog = self._Program()
+		with patch("sys.argv", ["Program.py", "-v"]):
+			prog.Run(False)
+
+		self.assertTrue(prog.args.verbose)
+		self.assertListEqual([], prog.args.unknown)
+
+	def test_Run_UnknownArgument(self) -> None:
+		prog = self._Program(False)
 		with self.assertRaises(ArgumentError) as context:
 			prog.Run(["--verbos"], enableAutoComplete=False)
 
@@ -1567,7 +1587,7 @@ class RunArguments(Testcase):
 		self.assertFalse(hasattr(prog, "handler"))
 
 	def test_Run_UnknownArgument_Command(self) -> None:
-		prog = self._Program()
+		prog = self._Program(False)
 		with self.assertRaises(ArgumentError) as context:
 			prog.Run(["new-user", "alice", "--qouta=17", "carol"], enableAutoComplete=False)
 
@@ -1579,7 +1599,7 @@ class RunArguments(Testcase):
 			args: Any
 
 			def __init__(self) -> None:
-				super().__init__(prog="Program.py", exit_on_error=True)
+				super().__init__(False, prog="Program.py", exit_on_error=True)
 
 			@DefaultHandler()
 			def HandleDefault(self, args) -> None:
@@ -1639,7 +1659,7 @@ class RunArguments(Testcase):
 		self.assertIn("Got type 'str'.", context.exception.__notes__)
 
 	def test_Run_WrongType(self) -> None:
-		for argv in (True, "-v", 1):
+		for argv in ("-v", 1):
 			with self.subTest(argv=argv):
 				with self.assertRaises(TypeError) as context:
 					self._Program().Run(argv)
@@ -1649,13 +1669,13 @@ class RunArguments(Testcase):
 
 	def test_Run_None_EnableAutoComplete(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			self._Program().Run([], None)
+			self._Program().Run([], enableAutoComplete=None)
 
 		self.assertEqual("Parameter 'enableAutoComplete' is None.", str(context.exception))
 
 	def test_Run_WrongType_EnableAutoComplete(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			self._Program().Run([], "yes")
+			self._Program().Run([], enableAutoComplete="yes")
 
 		self.assertEqual("Parameter 'enableAutoComplete' is not of type 'bool'.", str(context.exception))
 		self.assertIn("Got type 'str'.", context.exception.__notes__)

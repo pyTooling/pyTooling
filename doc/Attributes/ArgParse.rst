@@ -376,24 +376,27 @@ without the program name:
    program = Program()
    program.Run(["new-user", "alice", "--quota=5GiB"], enableAutoComplete=False)
 
-**An argument no parser knows is an error.** ``--qouta=5GiB`` raises :exc:`~argparse.ArgumentError` with the message
-``unrecognized arguments: --qouta=5GiB``, instead of running the command without the value. A program created with
-:pycode:`exit_on_error=True` prints its usage and exits with code 2 instead, as :mod:`argparse` does.
+By default, arguments no parser knows are passed to the handler method as list ``unknown``, e.g. for a program
+passing arguments on to another tool:
 
-A program passing arguments on, e.g. to another tool, allows unknown arguments. The handler method receives them as
-list ``unknown``:
+.. code-block:: Python
+
+   @DefaultHandler()
+   def HandleDefault(self, args: Namespace) -> None:
+     for argument in args.unknown:   # an empty list, if all arguments are known
+       ...
+
+**A program created with** :pycode:`allowUnknownArguments=False` **treats them as an error.** ``--qouta=5GiB`` raises
+:exc:`~argparse.ArgumentError` with the message ``unrecognized arguments: --qouta=5GiB``, instead of running the command
+without the value. A program created with :pycode:`exit_on_error=True` prints its usage and exits with code 2 instead,
+as :mod:`argparse` does:
 
 .. code-block:: Python
 
    class Program(TerminalApplication, ArgParseHelperMixin):
      def __init__(self) -> None:
        super().__init__()
-       ArgParseHelperMixin.__init__(self, allowUnknownArguments=True, prog="wrapper")
-
-     @DefaultHandler()
-     def HandleDefault(self, args: Namespace) -> None:
-       for argument in args.unknown:   # an empty list, if all arguments are known
-         ...
+       ArgParseHelperMixin.__init__(self, allowUnknownArguments=False, prog="program")
 
 .. attention::
 

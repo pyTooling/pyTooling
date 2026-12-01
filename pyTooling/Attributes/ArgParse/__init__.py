@@ -391,14 +391,14 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 	_subParsers:            dict[str, ArgumentParser]  #: Sub-command name to its argument parser.
 	_allowUnknownArguments: bool                       #: If ``True``, unknown arguments are passed to the handler method.
 
-	def __init__(self, allowUnknownArguments: bool = False, **kwargs: Any) -> None:
+	def __init__(self, allowUnknownArguments: bool = True, **kwargs: Any) -> None:
 		"""
 		The mixin-constructor expects an optional list of named parameters which are passed without modification to the
 		:class:`ArgumentParser` constructor.
 
 		:param allowUnknownArguments: Optional, if ``True``, arguments no parser knows are passed to the handler method
 		                              as list ``unknown`` in the :class:`~argparse.Namespace`; otherwise they are an
-		                              error. Default: ``False``.
+		                              error. Default: ``True``.
 		:param kwargs:                Named parameters forwarded to the :class:`~argparse.ArgumentParser` constructor.
 		:raises ValueError:           If parameter 'allowUnknownArguments' is ``None``.
 		:raises TypeError:            If parameter 'allowUnknownArguments' is not of type :class:`bool`.
@@ -504,13 +504,15 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 			except KeyError:
 				self.WriteError(f"Command {command} is unknown.")
 
-	def Run(self, argv: Nullable[Sequence[str]] = None, enableAutoComplete: bool = True) -> None:
+	def Run(self, argv: Nullable[Sequence[str]] = None, *, enableAutoComplete: bool = True) -> None:
 		"""
 		Parse the command line arguments and call the handler method the command selects.
 
-		An argument no parser knows is an error: ``--lable=bug`` raises :exc:`~argparse.ArgumentError` instead of being
-		ignored. An application created with ``allowUnknownArguments=True`` passes such arguments to the handler method
-		instead.
+		Arguments no parser knows are passed to the handler method as list ``unknown``. An application created with
+		``allowUnknownArguments=False`` treats them as an error: ``--lable=bug`` raises :exc:`~argparse.ArgumentError`.
+
+		A :class:`bool` given as the first positional parameter is taken as ``enableAutoComplete``: the call form
+		``Run(self, enableAutoComplete)`` of earlier pyTooling versions keeps working.
 
 		:param argv:               Optional, the command line arguments to parse, without the program name. If ``None``,
 		                           :data:`sys.argv` is parsed. Default: ``None``.
@@ -522,6 +524,10 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		:raises ArgumentError:     If the command line contains arguments no parser knows, and unknown arguments aren't
 		                           allowed.
 		"""
+		if isinstance(argv, bool):
+			enableAutoComplete = argv
+			argv =               None
+
 		if argv is not None and (isinstance(argv, str) or not isinstance(argv, Sequence)):
 			ex = TypeError("Parameter 'argv' is not a sequence of strings.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(argv)}'.")
