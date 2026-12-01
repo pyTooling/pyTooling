@@ -35,6 +35,7 @@ A :class:`Table` holds an ordered list of row groups (:class:`RowGroup`) and an 
 (:class:`ColumnGroup`). Each group is a header, a body or a footer (:class:`GroupKind`). A row group holds rows
 (:class:`Row`), a column group holds columns (:class:`Column`). A row holds one cell (:class:`Cell`) per column of its
 table, in the order of the columns. A column holds the same cells: one per row of its table, in the order of the rows.
+A cell can span several columns and rows; the positions it covers hold a :class:`SpannedCell`.
 
 All elements carry a value of any type and arbitrary key-value-pairs.
 
@@ -88,6 +89,14 @@ class NotAttachedError(TableError, NotAChildError):
 class CellCountError(TableError):
 	"""
 	The exception is raised when a row has not one cell per column of its table, or a column not one cell per row.
+	"""
+
+
+@export
+class SpanError(TableError):
+	"""
+	The exception is raised when a cell's span leaves its table or its row group, or covers a cell of another span or a
+	cell with a value.
 	"""
 
 
@@ -199,11 +208,15 @@ class Cell(Base):
 
 	A cell belongs to a row (:attr:`Parent`) and, in a table, to a column (:attr:`Column`). It's given to a row or a
 	column by their constructors.
+
+	In a table, a cell can span several columns and rows (:meth:`SetSpan`).
 	"""
 
-	_parent: Nullable[Row]     #: Row holding the cell, or ``None``.
-	_column: Nullable[Column]  #: Column holding the cell, or ``None``.
-	_root:   Nullable[Table]   #: Table holding the cell, or ``None``.
+	_parent:     Nullable[Row]     #: Row holding the cell, or ``None``.
+	_column:     Nullable[Column]  #: Column holding the cell, or ``None``.
+	_root:       Nullable[Table]   #: Table holding the cell, or ``None``.
+	_columnSpan: int               #: Number of columns the cell spans, ``1`` for its own column.
+	_rowSpan:    int               #: Number of rows the cell spans, ``1`` for its own row.
 
 	def __init__(self, value: Nullable[Any] = None, keyValuePairs: Nullable[Mapping[Hashable, Any]] = None) -> None:
 		"""
@@ -215,9 +228,11 @@ class Cell(Base):
 		"""
 		super().__init__(value, keyValuePairs)
 
-		self._parent = None
-		self._column = None
-		self._root =   None
+		self._parent =     None
+		self._column =     None
+		self._root =       None
+		self._columnSpan = 1
+		self._rowSpan =    1
 
 	@readonly
 	def Parent(self) -> Nullable[Row]:
@@ -260,6 +275,183 @@ class Cell(Base):
 			return 0
 
 		return len(self._value)
+
+	@property
+	def ColumnSpan(self) -> int:
+		"""
+		Property to access the number of columns the cell spans (:attr:`_columnSpan`).
+
+		Assigning a number of columns calls :meth:`SetSpan` with the cell's row span.
+
+		:returns:           Number of columns, ``1`` for the cell's own column.
+		:raises ValueError: If the assigned span is None.
+		:raises TypeError:  If the assigned span is not of type :class:`int`.
+		:raises ValueError: If the assigned span isn't positive.
+		:raises SpanError:  If the cell belongs to no table.
+		:raises SpanError:  If the span leaves the table.
+		:raises SpanError:  If the span covers a cell of another span.
+		:raises SpanError:  If the span covers a cell with a value or key-value-pairs.
+		"""
+		return self._columnSpan
+
+	@ColumnSpan.setter
+	def ColumnSpan(self, columnSpan: int) -> None:
+		self.SetSpan(columnSpan, self._rowSpan)
+
+	@property
+	def RowSpan(self) -> int:
+		"""
+		Property to access the number of rows the cell spans (:attr:`_rowSpan`).
+
+		Assigning a number of rows calls :meth:`SetSpan` with the cell's column span.
+
+		:returns:           Number of rows, ``1`` for the cell's own row.
+		:raises ValueError: If the assigned span is None.
+		:raises TypeError:  If the assigned span is not of type :class:`int`.
+		:raises ValueError: If the assigned span isn't positive.
+		:raises SpanError:  If the cell belongs to no table.
+		:raises SpanError:  If the span leaves the row group of the cell's row.
+		:raises SpanError:  If the span covers a cell of another span.
+		:raises SpanError:  If the span covers a cell with a value or key-value-pairs.
+		"""
+		return self._rowSpan
+
+	@RowSpan.setter
+	def RowSpan(self, rowSpan: int) -> None:
+		self.SetSpan(self._columnSpan, rowSpan)
+
+	def SetSpan(self, columnSpan: int, rowSpan: int) -> None:
+		"""
+		Set the number of columns and rows the cell spans.
+
+		The cell is the anchor of its span: the top-left cell. The other positions of the span hold a :class:`SpannedCell`
+		referencing the anchor. A position the span covers no longer gets a new cell without a value. A span of one column
+		and one row is the cell's own position.
+
+		A span crosses column groups, but not row groups. A covered cell must have no value and no key-value-pairs, so
+		no data is dropped; it's replaced by a :class:`SpannedCell`.
+
+		:param columnSpan:  Number of columns, ``1`` for the cell's own column.
+		:param rowSpan:     Number of rows, ``1`` for the cell's own row.
+		:raises ValueError: If parameter 'columnSpan' is None.
+		:raises TypeError:  If parameter 'columnSpan' is not of type :class:`int`.
+		:raises ValueError: If parameter 'columnSpan' isn't positive.
+		:raises SpanError:  If parameter 'columnSpan' leaves the table.
+		:raises ValueError: If parameter 'rowSpan' is None.
+		:raises TypeError:  If parameter 'rowSpan' is not of type :class:`int`.
+		:raises ValueError: If parameter 'rowSpan' isn't positive.
+		:raises SpanError:  If parameter 'rowSpan' leaves the row group of the cell's row.
+		:raises SpanError:  If the cell belongs to no table.
+		:raises SpanError:  If the span covers a cell of another span.
+		:raises SpanError:  If the span covers a cell with a value or key-value-pairs.
+		"""
+		for name, span in (
+			("columnSpan", columnSpan),
+			("rowSpan",    rowSpan)
+		):
+			if span is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(span, int):
+				ex = TypeError(f"Parameter '{name}' is not of type 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(span)}'.")
+				raise ex
+			elif span < 1:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{span}'.")
+				raise ex
+
+		table = self._root
+		if table is None:
+			if columnSpan > 1 or rowSpan > 1:
+				raise SpanError("Cell belongs to no table, so it can't span several columns or rows.")
+
+			return
+
+		rows =        table.Rows
+		rowGroup =    self._parent._parent
+		rowIndex =    rows.index(self._parent)
+		columnIndex = self._parent._cells.index(self)
+		if columnIndex + columnSpan > (columnCount := len(self._parent._cells)):
+			ex = SpanError(f"Span of {columnSpan} columns leaves the table.")
+			ex.add_note(f"Got the cell in column {columnIndex} of {columnCount} columns.")
+			raise ex from ValueError("Parameter 'columnSpan' is too large.")
+		elif (groupIndex := rowGroup._rows.index(self._parent)) + rowSpan > (rowCount := len(rowGroup._rows)):
+			ex = SpanError(f"Span of {rowSpan} rows leaves the row group.")
+			ex.add_note(f"Got the cell in row {groupIndex} of {rowCount} rows of its row group.")
+			raise ex from ValueError("Parameter 'rowSpan' is too large.")
+
+		for row in rows[rowIndex:rowIndex + rowSpan]:
+			for cell in row._cells[columnIndex:columnIndex + columnSpan]:
+				if cell is self:
+					continue
+				elif isinstance(cell, SpannedCell):
+					if cell._anchor is not self:
+						ex = SpanError("Span covers a cell of another span.")
+						ex.add_note(f"Got a cell spanned by {cell._anchor!r}.")
+						raise ex from ValueError("Parameters 'columnSpan' and 'rowSpan' cover a cell of another span.")
+				elif cell._columnSpan > 1 or cell._rowSpan > 1:
+					ex = SpanError("Span covers a cell of another span.")
+					ex.add_note(f"Got {cell!r} spanning {cell._columnSpan} columns and {cell._rowSpan} rows.")
+					raise ex from ValueError("Parameters 'columnSpan' and 'rowSpan' cover a cell of another span.")
+				elif cell._value is not None or len(cell._dict) > 0:
+					ex = SpanError("Span covers a cell with a value or key-value-pairs.")
+					ex.add_note(f"Got {cell!r} with value '{cell._value}'.")
+					raise ex from ValueError("Parameters 'columnSpan' and 'rowSpan' cover a cell with a value.")
+
+		table._Respan(self, rows, rowIndex, columnIndex, columnSpan, rowSpan)
+
+
+@export
+class SpannedCell(Cell):
+	"""
+	A position of a table covered by the span of another cell: its anchor.
+
+	A table creates spanned cells, when a cell's span is set (:meth:`Cell.SetSpan`). A spanned cell has no value of its
+	own and no span; a renderer writes the anchor's value and leaves the spanned cells out or empty.
+	"""
+
+	_anchor: Cell  #: Cell spanning this position.
+
+	def __init__(self, anchor: Cell) -> None:
+		"""
+		Initializes a spanned cell referencing its anchor.
+
+		:param anchor:      The cell spanning this position.
+		:raises ValueError: If parameter 'anchor' is None.
+		:raises TypeError:  If parameter 'anchor' is not of type :class:`Cell`.
+		"""
+		super().__init__()
+
+		if anchor is None:
+			raise ValueError("Parameter 'anchor' is None.")
+		elif not isinstance(anchor, Cell):
+			ex = TypeError("Parameter 'anchor' is not of type 'Cell'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(anchor)}'.")
+			raise ex
+
+		self._anchor = anchor
+
+	@readonly
+	def Anchor(self) -> Cell:
+		"""
+		Read-only property to access the cell spanning this position (:attr:`_anchor`).
+
+		:returns: The anchor: the top-left cell of the span.
+		"""
+		return self._anchor
+
+	def SetSpan(self, columnSpan: int, rowSpan: int) -> None:
+		"""
+		Raise always, because a spanned cell is a position of its anchor's span.
+
+		:param columnSpan: Number of columns.
+		:param rowSpan:    Number of rows.
+		:raises SpanError: Always, because a spanned cell has no span of its own. |br|
+		                   Set the span of its anchor.
+		"""
+		ex = SpanError("Spanned cell has no span of its own.")
+		ex.add_note("Set the span of its anchor.")
+		raise ex
 
 
 @export
@@ -519,22 +711,31 @@ class Column(BaseWithCells):
 		"""
 		Read-only property to return the smallest length of the column's cells.
 
-		:returns:          The smallest length of the column's values, or ``0`` if the column has no cells.
+		Cells spanning several columns and spanned cells are left out.
+
+		:returns:          The smallest length of the column's values, or ``0`` if the column has no such cells.
 		:raises TypeError: If a value has no length.
 		"""
-		return min((cell.Length for cell in self._cells), default=0)
+		return min(
+			(cell.Length for cell in self._cells if cell._columnSpan == 1 and not isinstance(cell, SpannedCell)),
+			default=0
+		)
 
 	@readonly
 	def MaxLength(self) -> int:
 		"""
 		Read-only property to return the largest length of the column's cells.
 
-		E.g. a renderer makes the column as wide as its largest value.
+		E.g. a renderer makes the column as wide as its largest value. Cells spanning several columns and spanned cells are
+		left out.
 
-		:returns:          The largest length of the column's values, or ``0`` if the column has no cells.
+		:returns:          The largest length of the column's values, or ``0`` if the column has no such cells.
 		:raises TypeError: If a value has no length.
 		"""
-		return max((cell.Length for cell in self._cells), default=0)
+		return max(
+			(cell.Length for cell in self._cells if cell._columnSpan == 1 and not isinstance(cell, SpannedCell)),
+			default=0
+		)
 
 
 @export
@@ -712,7 +913,8 @@ class RowGroup(BaseGroup):
 		Insert a row at an index of the row group.
 
 		The row at that index and the rows below it move down by one. In a table, each of the row's cells is added to the
-		column at its position.
+		column at its position. A row inserted between two rows of a span enlarges the span: its cells at the span's
+		columns are replaced by spanned cells.
 
 		:param index:                 The index of the row in the row group, ``0`` for the top.
 		:param row:                   The row to insert.
@@ -724,6 +926,8 @@ class RowGroup(BaseGroup):
 		:raises AlreadyAttachedError: If parameter 'row' belongs to a row group.
 		:raises CellCountError:       If parameter 'row' has not one cell per column of the table.
 		:raises DuplicateRowError:    If the table has a row with the ID of parameter 'row' already.
+		:raises SpanError:            If parameter 'row' is inserted into a span, and has a cell with a value or
+		                              key-value-pairs at the span's columns.
 		"""
 		if index is None:
 			raise ValueError("Parameter 'index' is None.")
@@ -758,10 +962,22 @@ class RowGroup(BaseGroup):
 				ex = DuplicateRowError(f"Table has a row with ID '{row._id}' already.", rowID=row._id)
 				raise ex from ValueError("Parameter 'row' has the ID of another row.")
 
+			spans = table._CrossingRowSpans(self, index)
+			for anchor, columnIndex in spans:
+				for cell in row._cells[columnIndex:columnIndex + anchor._columnSpan]:
+					if cell._value is not None or len(cell._dict) > 0:
+						ex = SpanError("Row is inserted into a span, but has a value at the span's columns.")
+						ex.add_note(f"Got {cell!r} with value '{cell._value}' in the span of {anchor!r}.")
+						raise ex from ValueError("Parameter 'row' has a value at the span's columns.")
+
 		self._rows.insert(index, row)
 		row._parent = self
 		if table is not None:
 			table._ConnectRow(row, table._RowIndex(self) + index)
+			for anchor, columnIndex in spans:
+				anchor._rowSpan += 1
+				for spanColumnIndex in range(columnIndex, columnIndex + anchor._columnSpan):
+					table._ReplaceCell(row, spanColumnIndex, SpannedCell(anchor))
 
 	def AddRowBefore(self, row: Row, before: Row) -> None:
 		"""
@@ -823,7 +1039,10 @@ class RowGroup(BaseGroup):
 		"""
 		Remove a row from the row group.
 
-		The row keeps its cells. In a table, each of the row's cells is removed from its column.
+		The row keeps its cells. In a table, each of the row's cells is removed from its column. A span, whose anchor is in
+		the row, is removed: the anchor leaves with the row, the other positions of the span get cells without a value. A
+		span covering the row from a row above shrinks by one row. The row leaves without spans: its cells at a span's
+		positions are replaced by cells without a value.
 
 		:param row:               The row to remove.
 		:raises ValueError:       If parameter 'row' is None.
@@ -844,7 +1063,9 @@ class RowGroup(BaseGroup):
 		index = self._rows.index(row)
 		table = self._parent
 		if table is not None:
-			table._DisconnectRow(row, table._RowIndex(self) + index)
+			rowIndex = table._RowIndex(self) + index
+			table._UnspanRows(rowIndex, 1)
+			table._DisconnectRow(row, rowIndex)
 
 		del self._rows[index]
 		row._parent = None
@@ -990,7 +1211,8 @@ class ColumnGroup(BaseGroup):
 		Insert a column at an index of the column group.
 
 		The column at that index and the columns right of it move right by one. In a table, each of the column's cells is
-		added to the row at its position.
+		added to the row at its position. A column inserted between two columns of a span enlarges the span: its cells at
+		the span's rows are replaced by spanned cells.
 
 		:param index:                 The index of the column in the column group, ``0`` for the leftmost.
 		:param column:                The column to insert.
@@ -1002,6 +1224,8 @@ class ColumnGroup(BaseGroup):
 		:raises AlreadyAttachedError: If parameter 'column' belongs to a column group.
 		:raises CellCountError:       If parameter 'column' has not one cell per row of the table.
 		:raises DuplicateColumnError: If the table has a column with the ID of parameter 'column' already.
+		:raises SpanError:            If parameter 'column' is inserted into a span, and has a cell with a value or
+		                              key-value-pairs at the span's rows.
 		"""
 		if index is None:
 			raise ValueError("Parameter 'index' is None.")
@@ -1036,10 +1260,24 @@ class ColumnGroup(BaseGroup):
 				ex = DuplicateColumnError(f"Table has a column with ID '{column._id}' already.", columnID=column._id)
 				raise ex from ValueError("Parameter 'column' has the ID of another column.")
 
+			columnIndex = table._ColumnIndex(self) + index
+			spans =       table._CrossingColumnSpans(columnIndex)
+			for anchor, rowIndex in spans:
+				for cell in column._cells[rowIndex:rowIndex + anchor._rowSpan]:
+					if cell._value is not None or len(cell._dict) > 0:
+						ex = SpanError("Column is inserted into a span, but has a value at the span's rows.")
+						ex.add_note(f"Got {cell!r} with value '{cell._value}' in the span of {anchor!r}.")
+						raise ex from ValueError("Parameter 'column' has a value at the span's rows.")
+
 		self._columns.insert(index, column)
 		column._parent = self
 		if table is not None:
-			table._ConnectColumn(column, table._ColumnIndex(self) + index)
+			table._ConnectColumn(column, columnIndex)
+			rows = table.Rows
+			for anchor, rowIndex in spans:
+				anchor._columnSpan += 1
+				for row in rows[rowIndex:rowIndex + anchor._rowSpan]:
+					table._ReplaceCell(row, columnIndex, SpannedCell(anchor))
 
 	def AddColumnBefore(self, column: Column, before: Column) -> None:
 		"""
@@ -1101,7 +1339,10 @@ class ColumnGroup(BaseGroup):
 		"""
 		Remove a column from the column group.
 
-		The column keeps its cells. In a table, each of the column's cells is removed from its row.
+		The column keeps its cells. In a table, each of the column's cells is removed from its row. A span, whose anchor is
+		in the column, is removed: the anchor leaves with the column, the other positions of the span get cells without a
+		value. A span covering the column from a column left of it shrinks by one column. The column leaves without spans:
+		its cells at a span's positions are replaced by cells without a value.
 
 		:param column:            The column to remove.
 		:raises ValueError:       If parameter 'column' is None.
@@ -1122,7 +1363,9 @@ class ColumnGroup(BaseGroup):
 		index = self._columns.index(column)
 		table = self._parent
 		if table is not None:
-			table._DisconnectColumn(column, table._ColumnIndex(self) + index)
+			columnIndex = table._ColumnIndex(self) + index
+			table._UnspanColumns(columnIndex, 1)
+			table._DisconnectColumn(column, columnIndex)
 
 		del self._columns[index]
 		column._parent = None
@@ -1503,6 +1746,146 @@ class Table(Base):
 			cell._column = None
 			cell._root =   None
 
+	def _ReplaceCell(self, row: Row, columnIndex: int, cell: Cell) -> None:
+		"""
+		Replace the cell of a row at a column by another cell, which belongs to no row and no column.
+
+		The replaced cell belongs to no row, no column and no table afterwards.
+
+		:param row:         A row of the table.
+		:param columnIndex: The index of the column among all columns of the table.
+		:param cell:        The cell taking the place.
+		"""
+		replaced = row._cells[columnIndex]
+		column =   replaced._column
+		rowIndex = column._cells.index(replaced)
+
+		row._cells[columnIndex] = cell
+		column._cells[rowIndex] = cell
+
+		cell._parent =     row
+		cell._column =     column
+		cell._root =       self
+		replaced._parent = None
+		replaced._column = None
+		replaced._root =   None
+
+	def _Respan(
+		self,
+		anchor:      Cell,
+		rows:        tuple[Row, ...],
+		rowIndex:    int,
+		columnIndex: int,
+		columnSpan:  int,
+		rowSpan:     int
+	) -> None:
+		"""
+		Change the span of a cell: positions outside the new span get new cells, new positions get spanned cells.
+
+		:param anchor:      The cell.
+		:param rows:        All rows of the table.
+		:param rowIndex:    The index of the cell's row among all rows.
+		:param columnIndex: The index of the cell's column among all columns.
+		:param columnSpan:  New number of columns.
+		:param rowSpan:     New number of rows.
+		"""
+		for spanRowIndex in range(rowIndex, rowIndex + anchor._rowSpan):
+			for spanColumnIndex in range(columnIndex, columnIndex + anchor._columnSpan):
+				if spanRowIndex >= rowIndex + rowSpan or spanColumnIndex >= columnIndex + columnSpan:
+					self._ReplaceCell(rows[spanRowIndex], spanColumnIndex, Cell())
+
+		anchor._columnSpan = columnSpan
+		anchor._rowSpan =    rowSpan
+		for row in rows[rowIndex:rowIndex + rowSpan]:
+			for spanColumnIndex in range(columnIndex, columnIndex + columnSpan):
+				cell = row._cells[spanColumnIndex]
+				if cell is not anchor and not isinstance(cell, SpannedCell):
+					self._ReplaceCell(row, spanColumnIndex, SpannedCell(anchor))
+
+	def _CrossingRowSpans(self, rowGroup: RowGroup, index: int) -> list[tuple[Cell, int]]:
+		"""
+		Find the spans, which a row inserted at an index of a row group enlarges.
+
+		:param rowGroup: A row group of the table.
+		:param index:    The index of the inserted row in the row group.
+		:returns:        The anchor of each span and the index of its column among all columns.
+		"""
+		spans = []
+		for rowIndex, row in enumerate(rowGroup._rows[:index]):
+			for columnIndex, cell in enumerate(row._cells):
+				if rowIndex + cell._rowSpan > index:
+					spans.append((cell, columnIndex))
+
+		return spans
+
+	def _CrossingColumnSpans(self, index: int) -> list[tuple[Cell, int]]:
+		"""
+		Find the spans, which a column inserted at an index of all columns enlarges.
+
+		:param index: The index of the inserted column among all columns.
+		:returns:     The anchor of each span and the index of its row among all rows.
+		"""
+		spans = []
+		for rowIndex, row in enumerate(self.IterateRows()):
+			for columnIndex, cell in enumerate(row._cells[:index]):
+				if columnIndex + cell._columnSpan > index:
+					spans.append((cell, rowIndex))
+
+		return spans
+
+	def _UnspanRows(self, start: int, count: int) -> None:
+		"""
+		Shrink or remove the spans covering rows, before the rows are removed.
+
+		A span with its anchor in the rows is removed: its other positions get cells without a value. A span covering the
+		rows from a row above them shrinks; its positions in the rows get cells without a value.
+
+		:param start: The index of the first row among all rows.
+		:param count: The number of rows.
+		"""
+		end =  start + count
+		rows = self.Rows
+		for rowIndex, row in enumerate(rows[:end]):
+			for columnIndex, cell in enumerate(row._cells):
+				if rowIndex + cell._rowSpan <= start or (cell._rowSpan == 1 and cell._columnSpan == 1):
+					continue
+				elif rowIndex >= start:
+					self._Respan(cell, rows, rowIndex, columnIndex, 1, 1)
+					continue
+
+				for spanRow in rows[start:min(rowIndex + cell._rowSpan, end)]:
+					for spanColumnIndex in range(columnIndex, columnIndex + cell._columnSpan):
+						self._ReplaceCell(spanRow, spanColumnIndex, Cell())
+
+				cell._rowSpan -= min(rowIndex + cell._rowSpan, end) - start
+
+	def _UnspanColumns(self, start: int, count: int) -> None:
+		"""
+		Shrink or remove the spans covering columns, before the columns are removed.
+
+		A span with its anchor in the columns is removed: its other positions get cells without a value. A span covering
+		the columns from a column left of them shrinks; its positions in the columns get cells without a value.
+
+		:param start: The index of the first column among all columns.
+		:param count: The number of columns.
+		"""
+		end =  start + count
+		rows = self.Rows
+		for rowIndex, row in enumerate(rows):
+			for columnIndex in range(min(end, len(row._cells))):
+				cell = row._cells[columnIndex]
+				if columnIndex + cell._columnSpan <= start or (cell._rowSpan == 1 and cell._columnSpan == 1):
+					continue
+				elif columnIndex >= start:
+					self._Respan(cell, rows, rowIndex, columnIndex, 1, 1)
+					continue
+
+				for spanRow in rows[rowIndex:rowIndex + cell._rowSpan]:
+					for spanColumnIndex in range(start, min(columnIndex + cell._columnSpan, end)):
+						self._ReplaceCell(spanRow, spanColumnIndex, Cell())
+
+				cell._columnSpan -= min(columnIndex + cell._columnSpan, end) - start
+
 	def _ConnectColumn(self, column: Column, columnIndex: int) -> None:
 		"""
 		Register a column added to a column group of the table, and add each of its cells to the row at its position.
@@ -1618,7 +2001,8 @@ class Table(Base):
 		"""
 		Remove a row group from the table.
 
-		The row group keeps its rows, and the rows keep their cells. Each cell is removed from its column.
+		The row group keeps its rows, and the rows keep their cells. Each cell is removed from its column. The spans of
+		the rows are removed: their positions get cells without a value.
 
 		:param rowGroup:          The row group to remove.
 		:raises ValueError:       If parameter 'rowGroup' is None.
@@ -1637,6 +2021,7 @@ class Table(Base):
 			raise ex from ValueError("Parameter 'rowGroup' isn't a row group of this table.")
 
 		rowIndex = self._RowIndex(rowGroup)
+		self._UnspanRows(rowIndex, len(rowGroup._rows))
 		for row in rowGroup._rows:
 			self._DisconnectRow(row, rowIndex)
 
@@ -1662,7 +2047,8 @@ class Table(Base):
 		"""
 		Insert a column group at an index of the table's column groups.
 
-		Each cell of the column group's columns is added to the row at its position.
+		Each cell of the column group's columns is added to the row at its position. A column group inserted between two
+		columns of a span enlarges the span like :meth:`ColumnGroup.InsertColumn` describes.
 
 		:param index:                 The index of the column group, ``0`` for the leftmost.
 		:param columnGroup:           The column group to insert.
@@ -1676,6 +2062,8 @@ class Table(Base):
 		:raises DuplicateColumnError: If two columns of parameter 'columnGroup' have the same ID.
 		:raises DuplicateColumnError: If the table has a column with the ID of a column of parameter 'columnGroup'
 		                              already.
+		:raises SpanError:            If parameter 'columnGroup' is inserted into a span, and a column has a cell with a
+		                              value or key-value-pairs at the span's rows.
 		"""
 		if index is None:
 			raise ValueError("Parameter 'index' is None.")
@@ -1716,19 +2104,36 @@ class Table(Base):
 
 				columnIDs.add(column._id)
 
+		columnIndex = sum(len(group._columns) for group in self._columnGroups[:index])
+		spans =       self._CrossingColumnSpans(columnIndex)
+		for anchor, rowIndex in spans:
+			for column in columnGroup._columns:
+				for cell in column._cells[rowIndex:rowIndex + anchor._rowSpan]:
+					if cell._value is not None or len(cell._dict) > 0:
+						ex = SpanError("Column is inserted into a span, but has a value at the span's rows.")
+						ex.add_note(f"Got {cell!r} with value '{cell._value}' in the span of {anchor!r}.")
+						raise ex from ValueError("Parameter 'columnGroup' has a value at the span's rows.")
+
 		self._columnGroups.insert(index, columnGroup)
 		columnGroup._parent = self
 
-		columnIndex = self._ColumnIndex(columnGroup)
-		for column in columnGroup._columns:
-			self._ConnectColumn(column, columnIndex)
-			columnIndex += 1
+		for offset, column in enumerate(columnGroup._columns):
+			self._ConnectColumn(column, columnIndex + offset)
+
+		rows = self.Rows
+		for anchor, rowIndex in spans:
+			anchor._columnSpan += len(columnGroup._columns)
+			for row in rows[rowIndex:rowIndex + anchor._rowSpan]:
+				for offset in range(len(columnGroup._columns)):
+					self._ReplaceCell(row, columnIndex + offset, SpannedCell(anchor))
 
 	def RemoveColumnGroup(self, columnGroup: ColumnGroup) -> None:
 		"""
 		Remove a column group from the table.
 
-		The column group keeps its columns, and the columns keep their cells. Each cell is removed from its row.
+		The column group keeps its columns, and the columns keep their cells. Each cell is removed from its row. A span
+		with its anchor in the group is removed, a span covering columns of the group from a column left of it shrinks, like
+		:meth:`ColumnGroup.RemoveColumn` describes.
 
 		:param columnGroup:       The column group to remove.
 		:raises ValueError:       If parameter 'columnGroup' is None.
@@ -1747,6 +2152,7 @@ class Table(Base):
 			raise ex from ValueError("Parameter 'columnGroup' isn't a column group of this table.")
 
 		columnIndex = self._ColumnIndex(columnGroup)
+		self._UnspanColumns(columnIndex, len(columnGroup._columns))
 		for column in columnGroup._columns:
 			self._DisconnectColumn(column, columnIndex)
 

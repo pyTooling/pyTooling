@@ -24,6 +24,7 @@ Features
 * Rows and columns can have an ID, unique within their table. A table looks rows and columns up by their ID.
 * Rows and columns are added, inserted at an index, or added before or after another row or column.
 * Rows, columns and groups are removed - keeping their cells - or deleted.
+* A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
 
 
 .. _STRUCT/Table/Elements:
@@ -236,3 +237,45 @@ same methods for columns.
    table.AddRow(row)      # ... and is added again
 
    table.DeleteColumn(table.GetColumn("name"))
+
+
+.. _STRUCT/Table/Spans:
+
+Spans
+*****
+
+A cell spans several columns and rows: :attr:`~pyTooling.Table.Cell.ColumnSpan`, :attr:`~pyTooling.Table.Cell.RowSpan`
+or both at once by :meth:`~pyTooling.Table.Cell.SetSpan`. The cell is the anchor of its span: the top-left position.
+The other positions of the span hold a :class:`~pyTooling.Table.SpannedCell` referencing the anchor
+(:attr:`~pyTooling.Table.SpannedCell.Anchor`), so a row still holds one cell per column, and a column one cell per row.
+
+.. code-block:: Python
+
+   from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column(), Column())), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (
+         Row((Cell("Measurements"), Cell(), Cell())),
+         Row((Cell("min"), Cell("avg"), Cell("max")))
+       )),
+       RowGroup(GroupKind.Body, (Row((Cell("1"), Cell("2"), Cell("3"))), ))
+     )
+   )
+   table.Rows[0].Cells[0].ColumnSpan = 3
+
+* A span stays within its table and within the row group of its anchor. It crosses column groups.
+* A position a span covers must hold a cell without a value and without key-value-pairs: the span replaces it by a
+  spanned cell, so no data is dropped. A span covering a cell of another span raises a
+  :exc:`~pyTooling.Table.SpanError`.
+* A position a shrinking span no longer covers gets a new cell without a value.
+* A cell spans only in a table. A spanned cell has no span of its own.
+* A row inserted between two rows of a span enlarges the span, a column inserted between two columns of a span too.
+  Its cells at the span's positions must have no value; they're replaced by spanned cells.
+* A removed row or column, which holds a span's anchor, removes the span: the anchor - with its value - leaves with the
+  row or column, the other positions of the span get cells without a value. A removed row or column covered by a span
+  of an anchor above or left of it shrinks that span. The removed row or column leaves without spans: its positions of
+  a span get cells without a value.
+* :attr:`~pyTooling.Table.Column.MinLength` and :attr:`~pyTooling.Table.Column.MaxLength` leave out cells spanning
+  several columns and spanned cells.
