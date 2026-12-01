@@ -74,6 +74,10 @@ Version 10.x (2026)
    * :mod:`pyTooling.Cartesian2D.Render`: :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture
      for LaTeX without a third-party package, a group as ``scope``, with the font families mapped to LaTeX font
      commands.
+   * :mod:`pyTooling.Cartesian2D.Render`: :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` writes a
+     PNG, PDF or SVG image (:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`) with matplotlib (extra
+     ``pyTooling[diagram]``, imported when a drawing is rendered), with a resolution and a background color or a
+     transparent background. The file formats of every renderer are a :class:`~pyTooling.Common.StringEnum`.
 
    .. rubric:: Changes
 

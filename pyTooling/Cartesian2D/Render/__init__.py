@@ -47,7 +47,7 @@ from typing                        import ClassVar, Generic, Iterator, TypeVar, 
 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractmethod
-from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
@@ -72,12 +72,13 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	of a stroke. The drawing keeps the direction of its canvas' y-axis: what is on top of the canvas is on top of the
 	rendered drawing. An element without a canvas is drawn with the y-axis pointing up.
 
-	A derived class names the file formats it writes in :attr:`FORMATS` and implements :meth:`Render`, :meth:`_Encode`
+	A derived class names the file formats it writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
+	:attr:`FORMATS` and implements :meth:`Render`, :meth:`_Encode`
 	and a method per kind of element, like :meth:`_RenderCircle`. :meth:`_RenderElement` chooses the method by the
 	element's class, so a class derived from a drawable class is rendered like its base-class.
 	"""
 
-	FORMATS: ClassVar[tuple[str, ...]]  #: The file formats this renderer writes, by file suffix.
+	FORMATS: ClassVar[type[StringEnum]]  #: The file formats this renderer writes, an enumeration of their file suffixes.
 
 	DASH_PATTERN: ClassVar[tuple[float, float]] = (4.0, 2.0)  #: Length of a dash and a gap, as multiples of the width.
 	DOT_PATTERN:  ClassVar[tuple[float, float]] = (1.0, 2.0)  #: Length of a dot and a gap, as multiples of the width.
@@ -219,13 +220,13 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 			ex = TypeError("Parameter 'path' is not of type 'Path'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(path)}'.")
 			raise ex
-		elif (fileFormat := path.suffix.lower().lstrip(".")) not in self.FORMATS:
+		elif (suffix := path.suffix.lower().lstrip(".")) not in {fileFormat.value for fileFormat in self.FORMATS}:
 			ex = ValueError("Parameter 'path' has an unsupported file suffix.")
 			ex.add_note(f"Got path '{path}'.")
-			ex.add_note(f"Supported file suffixes: {', '.join(f'.{suffix}' for suffix in self.FORMATS)}")
+			ex.add_note(f"Supported file suffixes: {', '.join(f'.{fileFormat.value}' for fileFormat in self.FORMATS)}")
 			raise ex
 
-		content = self._Encode(fileFormat)
+		content = self._Encode(self.FORMATS(suffix))
 
 		try:
 			path.parent.mkdir(parents=True, exist_ok=True)
@@ -239,11 +240,11 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 			raise Cartesian2DError(f"File '{path}' couldn't be written.") from ex
 
 	@abstractmethod
-	def _Encode(self, fileFormat: str) -> bytes:
+	def _Encode(self, fileFormat: StringEnum) -> bytes:
 		"""
 		Render the drawing as the content of a file.
 
-		:param fileFormat: The file format, one of :attr:`FORMATS`.
+		:param fileFormat: The file format, a member of :attr:`FORMATS`.
 		:returns:          The file's content.
 		"""
 

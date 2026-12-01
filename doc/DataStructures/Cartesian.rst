@@ -67,7 +67,7 @@ Features
 * **Drawing styles** - colors, strokes, fills and fonts as values, which elements can share, and drawable shapes
   carrying an outline and a fill.
 * **Rendering** - a canvas, a group or a single drawable element is rendered as an SVG image or a TikZ picture,
-  without a third-party package.
+  without a third-party package, and with :term:`matplotlib` as a PNG image.
 * **Independent copies** - ``Copy()``, :func:`copy.copy` and :func:`copy.deepcopy` return an object sharing no point
   with the original. A shape's copy is of the same class, and its edges share the copied corners. A copy owns its
   points and isn't in a group.
@@ -1688,12 +1688,15 @@ single drawable element in a file format. The renderers live in :mod:`pyTooling.
   :ref:`STRUCT/Cartesian2D/Render/SVG`.
 * :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture for LaTeX - see
   :ref:`STRUCT/Cartesian2D/Render/TikZ`.
+* :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` writes a PNG, PDF or SVG image with
+  :term:`matplotlib` - see :ref:`STRUCT/Cartesian2D/Render/Matplotlib`.
 
 A renderer is created for the element it draws. :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render` returns the
-drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix
-names, one of :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`. Missing parent directories are created, and
-the drawing is rendered before the file is opened, so a failing rendering leaves an existing file intact. A directory
-or file which can't be written raises :exc:`~pyTooling.Cartesian2D.Cartesian2DError`.
+drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix names,
+one of :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, a :class:`~pyTooling.Common.StringEnum` of the file
+suffixes a renderer writes (e.g. :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`). Missing parent
+directories are created, and the drawing is rendered before the file is opened, so a failing rendering leaves an
+existing file intact. A directory or file which can't be written raises :exc:`~pyTooling.Cartesian2D.Cartesian2DError`.
 
 .. code-block:: Python
 
@@ -1742,7 +1745,8 @@ Every renderer draws a drawing alike:
   stays.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
-writes in :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
+writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
+:attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
 :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render`, ``_Encode`` and one method per kind of element, like
 ``_RenderCircle``. ``_RenderElement`` chooses the method by the element's class.
 
@@ -1857,6 +1861,49 @@ families ``monospace``, ``sans-serif`` and ``serif`` of
 ``\bfseries``, ``\scshape`` and ``\itshape`` or ``\slshape``; the font size and the line height are set with
 ``\fontsize``. The special characters of LaTeX are escaped. TikZ can't outline the glyphs of a text, so a text with a
 stroke raises :exc:`ValueError`.
+
+
+.. _STRUCT/Cartesian2D/Render/Matplotlib:
+
+Matplotlib
+==========
+
+:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` draws with :term:`matplotlib` and writes a PNG,
+PDF or SVG image: :meth:`Render() <pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer.Render>` takes the format,
+PNG by default, and returns the image file's content as :class:`bytes`. matplotlib is an optional dependency, installed
+by the extra ``pyTooling[diagram]``. It is imported when a drawing is rendered, so the module imports without it;
+rendering without it raises :exc:`~pyTooling.Exceptions.MissingDependencyError`. matplotlib's object API is used, so
+no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
+
+.. code-block:: Python
+
+   from pathlib                                 import Path
+   from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
+
+   png = MatplotlibRenderer(canvas).Render()
+   pdf = MatplotlibRenderer(canvas).Render(MatplotlibFormat.PDF)
+   MatplotlibRenderer(canvas, dpi=288, background=None).Write(Path("Box.png"))
+
+The figure is as large as the drawn area, one point per unit, so a PNG image has ``dpi / 72`` pixels per unit:
+``dpi=144``, the default, gives two. The ``background`` is white by default; ``None`` makes it transparent. The axes
+fill the figure and are hidden; their y-axis is inverted for a canvas with the y-axis pointing down.
+
+A line segment, an arc, a Bezier segment, a path and a polyline become a :class:`~matplotlib.patches.PathPatch`; an
+arc is approximated by cubic Bezier curves, as matplotlib does for every arc. A polygon, a circle and an ellipse become
+a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and :class:`~matplotlib.patches.Ellipse`.
+Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
+with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit.
+
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is drawn in its
+:meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA` color, black. A font's family is handed to matplotlib, which
+resolves a generic family and an installed font name.
+
+.. attention::
+
+   matplotlib doesn't draw small caps: a text with a font with
+   :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` is drawn in the font's normal letters. In an SVG image of
+   matplotlib, texts stay text, but the image is matplotlib's: use the
+   :ref:`SVG renderer <STRUCT/Cartesian2D/Render/SVG>` for an SVG image with groups and ``currentColor``.
 
 
 .. _STRUCT/Cartesian3D:

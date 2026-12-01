@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as a TikZ picture.
+Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as a :term:`TikZ` picture.
 
 .. code-block:: python
 
@@ -52,7 +52,7 @@ from math                          import atan2, degrees
 from typing                        import ClassVar, Iterator, Mapping, Optional as Nullable, Union
 
 from pyTooling.Decorators          import export, readonly
-from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
@@ -61,6 +61,14 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
                                           Ellipse, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
+
+
+@export
+class TikZFormat(StringEnum):
+	"""File format of a :class:`TikZRenderer`, by file suffix; both hold the same ``tikzpicture`` environment."""
+
+	TeX =  "tex"   #: A LaTeX file.
+	TikZ = "tikz"  #: A TikZ picture, e.g. for ``\input`` or ``\includestandalone``.
 
 
 @export
@@ -80,7 +88,7 @@ class TikZRenderer(Renderer[str, str]):
 	stroke raises :exc:`ValueError`.
 	"""
 
-	FORMATS: ClassVar[tuple[str, ...]] = ("tex", "tikz")  #: The file formats this renderer writes, by file suffix.
+	FORMATS: ClassVar[type[TikZFormat]] = TikZFormat  #: The file formats this renderer writes, by file suffix.
 
 	FONT_FAMILIES: ClassVar[dict[str, str]] = {
 		"monospace":  r"\ttfamily",
@@ -201,11 +209,11 @@ class TikZRenderer(Renderer[str, str]):
 		lines.append("\\end{tikzpicture}")
 		return "\n".join(lines) + "\n"
 
-	def _Encode(self, fileFormat: str) -> bytes:
+	def _Encode(self, fileFormat: TikZFormat) -> bytes:
 		"""
 		Render the drawing as the content of a LaTeX file.
 
-		:param fileFormat: The file format, ``tex`` or ``tikz``.
+		:param fileFormat: The file format, a member of :class:`TikZFormat`.
 		:returns:          The ``tikzpicture`` environment, encoded in UTF-8.
 		"""
 		return self.Render().encode("utf-8")

@@ -39,9 +39,9 @@ Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as an SVG image.
    svg = SVGRenderer(canvas).Render()
    SVGRenderer(canvas, title="Example").Write(Path("Example.svg"))
 
-The image is SVG 1.1 without external resources, built as an :mod:`xml.etree.ElementTree` element tree; it needs no
-third-party package. A group is an SVG group ``<g>``, texts stay text (selectable and searchable), and the same drawing
-gives the same text.
+The image is :term:`SVG` 1.1 without external resources, built as an :mod:`xml.etree.ElementTree` element tree; it needs
+no third-party package. A group is an SVG group ``<g>``, texts stay text (selectable and searchable), and the same
+drawing gives the same text.
 
 .. hint::
 
@@ -54,7 +54,7 @@ from typing                        import ClassVar, Iterator, Optional as Nullab
 from xml.etree.ElementTree         import Element, SubElement, indent, tostring
 
 from pyTooling.Decorators          import export, readonly
-from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D, SweepDirection
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
@@ -63,6 +63,13 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
                                           Ellipse, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
+
+
+@export
+class SVGFormat(StringEnum):
+	"""File format of an :class:`SVGRenderer`, by file suffix."""
+
+	SVG = "svg"  #: An SVG image.
 
 
 @export
@@ -82,7 +89,7 @@ class SVGRenderer(Renderer[str, Element]):
 	texts and attribute values and writes the document.
 	"""
 
-	FORMATS: ClassVar[tuple[str, ...]] = ("svg", )  #: The file formats this renderer writes, by file suffix.
+	FORMATS: ClassVar[type[SVGFormat]] = SVGFormat  #: The file formats this renderer writes, by file suffix.
 
 	_ALIGNMENTS: ClassVar[dict[TextAlignment, str]] = {
 		TextAlignment.Left:   "start",
@@ -182,11 +189,11 @@ class SVGRenderer(Renderer[str, Element]):
 		document = tostring(root, encoding="unicode")
 		return f"{document}\n"
 
-	def _Encode(self, fileFormat: str) -> bytes:
+	def _Encode(self, fileFormat: SVGFormat) -> bytes:
 		"""
 		Render the drawing as the content of an SVG file.
 
-		:param fileFormat: The file format, ``svg``.
+		:param fileFormat: The file format, :attr:`SVGFormat.SVG`.
 		:returns:          The SVG document, encoded in UTF-8.
 		"""
 		return self.Render().encode("utf-8")
