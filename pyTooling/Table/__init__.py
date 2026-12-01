@@ -37,7 +37,8 @@ A :class:`Table` holds an ordered list of row groups (:class:`RowGroup`) and an 
 table, in the order of the columns. A column holds the same cells: one per row of its table, in the order of the rows.
 A cell can span several columns and rows; the positions it covers hold a :class:`SpannedCell`.
 
-All elements carry a value of any type and arbitrary key-value-pairs.
+All elements carry a value of any type and arbitrary key-value-pairs. A :class:`Visitor` walks a table, e.g. a renderer
+of :mod:`pyTooling.Table.Markdown` or :mod:`pyTooling.Table.ReST`.
 
 .. hint::
 
@@ -58,8 +59,9 @@ from typing                import Any, Generator, Hashable, Iterable, Mapping, O
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, NotAChildError, ToolingException
-from pyTooling.MetaClasses import ExtendedType
+from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
+                                  ToolingException
+from pyTooling.MetaClasses import ExtendedType, abstractclass
 
 
 @export
@@ -98,6 +100,11 @@ class SpanError(TableError):
 	The exception is raised when a cell's span leaves its table or its row group, or covers a cell of another span or a
 	cell with a value.
 	"""
+
+
+@export
+class EmptyTableError(TableError, EmptyError):
+	"""The exception is raised when an operation needs a row of a table, but the table has none."""
 
 
 @export
@@ -400,6 +407,15 @@ class Cell(Base):
 
 		table._Respan(self, rows, rowIndex, columnIndex, columnSpan, rowSpan)
 
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this cell with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitCell(self)
+		visitor.DepartCell(self)
+
 
 @export
 class SpannedCell(Cell):
@@ -452,6 +468,15 @@ class SpannedCell(Cell):
 		ex = SpanError("Spanned cell has no span of its own.")
 		ex.add_note("Set the span of its anchor.")
 		raise ex
+
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this spanned cell with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitSpannedCell(self)
+		visitor.DepartSpannedCell(self)
 
 
 @export
@@ -637,6 +662,17 @@ class Row(BaseWithCells):
 		"""
 		return sum(cell.Length for cell in self._cells)
 
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this row and its cells with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitRow(self)
+		for cell in self._cells:
+			cell.Visit(visitor)
+		visitor.DepartRow(self)
+
 
 @export
 class Column(BaseWithCells):
@@ -736,6 +772,15 @@ class Column(BaseWithCells):
 			(cell.Length for cell in self._cells if cell._columnSpan == 1 and not isinstance(cell, SpannedCell)),
 			default=0
 		)
+
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this column with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitColumn(self)
+		visitor.DepartColumn(self)
 
 
 @export
@@ -892,6 +937,17 @@ class RowGroup(BaseGroup):
 		:returns: Number of rows.
 		"""
 		return len(self._rows)
+
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this row group and its rows with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitRowGroup(self)
+		for row in self._rows:
+			row.Visit(visitor)
+		visitor.DepartRowGroup(self)
 
 	def AddRow(self, row: Row) -> None:
 		"""
@@ -1190,6 +1246,17 @@ class ColumnGroup(BaseGroup):
 		:returns: Number of columns.
 		"""
 		return len(self._columns)
+
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this column group and its columns with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitColumnGroup(self)
+		for column in self._columns:
+			column.Visit(visitor)
+		visitor.DepartColumnGroup(self)
 
 	def AddColumn(self, column: Column) -> None:
 		"""
@@ -1681,6 +1748,104 @@ class Table(Base):
 				for column in columnGroup._columns:
 					if predicate(column):
 						yield column
+
+	def Visit(self, visitor: Visitor) -> None:
+		"""
+		Walk this table: its column groups, then its row groups with a visitor.
+
+		:param visitor: The visitor receiving the events.
+		"""
+		visitor.VisitTable(self)
+		for columnGroup in self._columnGroups:
+			columnGroup.Visit(visitor)
+
+		for rowGroup in self._rowGroups:
+			rowGroup.Visit(visitor)
+		visitor.DepartTable(self)
+
+	def MoveFirstRowToHeader(self) -> RowGroup:
+		"""
+		Make the table's first row a header row: move it into a new header row group above all row groups.
+
+		Nothing changes, if the first row group holding rows is a header row group of one row. The moved row keeps its
+		position among all rows, its cells and its ID, so the columns don't change. A cell of the row spanning rows below
+		it spans its row only afterwards, because a span doesn't cross row groups. A row group left without rows stays.
+
+		E.g. a pipe table of :mod:`pyTooling.Table.Markdown` needs such a header row.
+
+		:returns:                The header row group holding the first row.
+		:raises EmptyTableError: If the table has no rows.
+		"""
+		for rowGroup in self._rowGroups:
+			if len(rowGroup._rows) > 0:
+				break
+		else:
+			raise EmptyTableError("Table has no rows.")
+
+		if rowGroup._kind is GroupKind.Header and len(rowGroup._rows) == 1:
+			return rowGroup
+
+		rows = self.Rows
+		row =  rows[0]
+		for columnIndex, cell in enumerate(row._cells):
+			if cell._rowSpan > 1:
+				self._Respan(cell, rows, 0, columnIndex, cell._columnSpan, 1)
+
+		del rowGroup._rows[0]
+		row._parent = None
+
+		header =         RowGroup(GroupKind.Header, (row, ))
+		header._parent = self
+		self._rowGroups.insert(0, header)
+
+		return header
+
+	def MoveLastRowToFooter(self) -> RowGroup:
+		"""
+		Make the table's last row a footer row: move it into a new footer row group below all row groups.
+
+		Nothing changes, if the last row group holding rows is a footer row group of one row. The moved row keeps its
+		position among all rows, its cells and its ID, so the columns don't change. A cell above it spanning rows into
+		the moved row spans the rows above it only afterwards, because a span doesn't cross row groups. A row group left
+		without rows stays.
+
+		:returns:                The footer row group holding the last row.
+		:raises EmptyTableError: If the table has no rows.
+		"""
+		for rowGroup in reversed(self._rowGroups):
+			if len(rowGroup._rows) > 0:
+				break
+		else:
+			raise EmptyTableError("Table has no rows.")
+
+		if rowGroup._kind is GroupKind.Footer and len(rowGroup._rows) == 1:
+			return rowGroup
+
+		rows =      self.Rows
+		row =       rows[-1]
+		respanned = set()
+		for cell in tuple(row._cells):
+			if isinstance(cell, SpannedCell) and cell._anchor._parent is not row and cell._anchor not in respanned:
+				anchor =    cell._anchor
+				anchorRow = anchor._parent
+				respanned.add(anchor)
+				self._Respan(
+					anchor,
+					rows,
+					rows.index(anchorRow),
+					anchorRow._cells.index(anchor),
+					anchor._columnSpan,
+					anchor._rowSpan - 1
+				)
+
+		del rowGroup._rows[-1]
+		row._parent = None
+
+		footer =         RowGroup(GroupKind.Footer, (row, ))
+		footer._parent = self
+		self._rowGroups.append(footer)
+
+		return footer
 
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""
@@ -2484,3 +2649,122 @@ class Table(Base):
 			raise ex from ValueError("Parameter 'column' isn't a column of this table.")
 
 		column._parent.DeleteColumn(column)
+
+
+@export
+@abstractclass
+class Visitor(metaclass=ExtendedType, slots=True):
+	"""
+	Base-class of all visitors walking a table.
+
+	A renderer of a table is a visitor. A table element walks itself: :meth:`Table.Visit` reports the table, then its
+	column groups with their columns, then its row groups with their rows and the rows' cells, each as a pair of events to
+	the visitor:
+
+	``Visit<Class>(element)``
+	   The walk enters an element of class ``<Class>``, before its first child.
+
+	``Depart<Class>(element)``
+	   The walk leaves an element of class ``<Class>``, after its last child.
+
+	A position covered by a span reports a :class:`SpannedCell`, not a :class:`Cell`. Every event does nothing: a visitor
+	overrides the events it needs.
+	"""
+
+	def VisitTable(self, table: Table) -> None:
+		"""
+		Visit a table, before its column groups and row groups.
+
+		:param table: The table.
+		"""
+
+	def DepartTable(self, table: Table) -> None:
+		"""
+		Depart a table, after its column groups and row groups.
+
+		:param table: The table.
+		"""
+
+	def VisitColumnGroup(self, columnGroup: ColumnGroup) -> None:
+		"""
+		Visit a column group, before its columns.
+
+		:param columnGroup: The column group.
+		"""
+
+	def DepartColumnGroup(self, columnGroup: ColumnGroup) -> None:
+		"""
+		Depart a column group, after its columns.
+
+		:param columnGroup: The column group.
+		"""
+
+	def VisitColumn(self, column: Column) -> None:
+		"""
+		Visit a column. Its cells are visited with the rows.
+
+		:param column: The column.
+		"""
+
+	def DepartColumn(self, column: Column) -> None:
+		"""
+		Depart a column.
+
+		:param column: The column.
+		"""
+
+	def VisitRowGroup(self, rowGroup: RowGroup) -> None:
+		"""
+		Visit a row group, before its rows.
+
+		:param rowGroup: The row group.
+		"""
+
+	def DepartRowGroup(self, rowGroup: RowGroup) -> None:
+		"""
+		Depart a row group, after its rows.
+
+		:param rowGroup: The row group.
+		"""
+
+	def VisitRow(self, row: Row) -> None:
+		"""
+		Visit a row, before its cells.
+
+		:param row: The row.
+		"""
+
+	def DepartRow(self, row: Row) -> None:
+		"""
+		Depart a row, after its cells.
+
+		:param row: The row.
+		"""
+
+	def VisitCell(self, cell: Cell) -> None:
+		"""
+		Visit a cell, which no span of another cell covers.
+
+		:param cell: The cell.
+		"""
+
+	def DepartCell(self, cell: Cell) -> None:
+		"""
+		Depart a cell.
+
+		:param cell: The cell.
+		"""
+
+	def VisitSpannedCell(self, cell: SpannedCell) -> None:
+		"""
+		Visit a position covered by the span of another cell.
+
+		:param cell: The spanned cell.
+		"""
+
+	def DepartSpannedCell(self, cell: SpannedCell) -> None:
+		"""
+		Depart a position covered by the span of another cell.
+
+		:param cell: The spanned cell.
+		"""
