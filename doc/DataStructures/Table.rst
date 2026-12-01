@@ -20,6 +20,8 @@ Features
 * Rows and columns share their cells: a row holds one cell per column, a column one cell per row.
 * Rows and columns are grouped into headers, bodies and footers - any number of each kind, in any order.
 * Every element carries a value of any type and key-value-pairs.
+* A table holds its row groups and column groups in order. Its rows and columns are those of its groups.
+* Rows and columns can have an ID, unique within their table. A table looks rows and columns up by their ID.
 
 
 .. _STRUCT/Table/Elements:
@@ -92,3 +94,50 @@ levels, e.g. a title above three sub-titles. A column's :attr:`~pyTooling.Table.
      Row((Cell("x"), Cell("12"))),
      Row((Cell("y"), Cell("3")))
    ))
+
+
+.. _STRUCT/Table/Table:
+
+Tables
+******
+
+A :class:`~pyTooling.Table.Table` holds its row groups from top to bottom and its column groups from left to right. Its
+:attr:`~pyTooling.Table.Table.Rows` and :attr:`~pyTooling.Table.Table.Columns` are those of its groups, in this order.
+Every row has one cell per column of its table: a row with another number of cells raises a
+:exc:`~pyTooling.Table.CellCountError`. A table can have an ID and a :attr:`~pyTooling.Table.Table.Title`.
+
+A table's column groups are added before its row groups: the columns hold no cells, the rows bring them along. Each
+cell is added to the column at its position.
+
+.. code-block:: Python
+
+   from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+   table = Table(
+     title="Results",
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="name"), Column(columnID="value"))), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Value"))), )),
+       RowGroup(GroupKind.Body, (Row((Cell("x"), Cell("12")), "x"), Row((Cell("y"), Cell("3")), "y")))
+     )
+   )
+
+   print(table.RowCount)                    # 3
+   print(table.GetColumn("value").MaxLength)  # 5
+   print(table.GetRow("y").Cells[1].Value)  # 3
+
+:meth:`~pyTooling.Table.Table.AddRowGroup`, :meth:`~pyTooling.Table.Table.InsertRowGroup` and the same methods for
+column groups add a group to a table later. A group can also be given its table as ``parent``.
+
+.. rubric:: IDs
+
+A row and a column can have an ID: any hashable object, unique among the rows or the columns of a table. A second row
+with the same ID raises a :exc:`~pyTooling.Table.DuplicateRowError`, a second column a
+:exc:`~pyTooling.Table.DuplicateColumnError`. :meth:`~pyTooling.Table.Table.GetRow` and
+:meth:`~pyTooling.Table.Table.GetColumn` look a row or a column up by its ID,
+:meth:`~pyTooling.Table.Table.ContainsRow` and :meth:`~pyTooling.Table.Table.ContainsColumn` check for one.
+
+.. rubric:: Iterating
+
+:meth:`~pyTooling.Table.Table.IterateRows` and :meth:`~pyTooling.Table.Table.IterateColumns` iterate all rows or columns
+of a table, or those a :data:`~pyTooling.DataModel.Predicate` selects.

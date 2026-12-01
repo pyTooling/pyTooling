@@ -31,5 +31,6 @@
 """
 Unit tests for :mod:`pyTooling.Table`.
 
-The construction of cells, rows, columns and groups is tested in :mod:`tests.unit.Table.Elements`.
+The construction of cells, rows, columns and groups is tested in :mod:`tests.unit.Table.Elements`, and the construction
+of a table and adding groups in :mod:`tests.unit.Table.Table`.
 """

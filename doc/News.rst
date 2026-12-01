@@ -31,7 +31,8 @@ Version 10.x (2026)
    * :mod:`pyTooling.Table`: a table data structure: a :class:`~pyTooling.Table.Row` and a
      :class:`~pyTooling.Table.Column` share their cells (:class:`~pyTooling.Table.Cell`), which hold values of any type.
      Rows and columns are grouped into headers, bodies and footers (:class:`~pyTooling.Table.RowGroup`,
-     :class:`~pyTooling.Table.ColumnGroup`).
+     :class:`~pyTooling.Table.ColumnGroup`). A :class:`~pyTooling.Table.Table` holds its groups in order and looks rows
+     and columns up by their ID.
 
    .. rubric:: Changes
 

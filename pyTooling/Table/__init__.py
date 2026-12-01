@@ -31,7 +31,7 @@
 """
 A **table** data structure for Python: rows and columns, whose cells hold values of any type.
 
-A table holds an ordered list of row groups (:class:`RowGroup`) and an ordered list of column groups
+A :class:`Table` holds an ordered list of row groups (:class:`RowGroup`) and an ordered list of column groups
 (:class:`ColumnGroup`). Each group is a header, a body or a footer (:class:`GroupKind`). A row group holds rows
 (:class:`Row`), a column group holds columns (:class:`Column`). A row holds one cell (:class:`Cell`) per column of its
 table, in the order of the columns. A column holds the same cells: one per row of its table, in the order of the rows.
@@ -52,12 +52,12 @@ All elements carry a value of any type and arbitrary key-value-pairs.
 from __future__            import annotations
 
 from enum                  import Enum
-from typing                import Any, Hashable, Iterable, Mapping, Optional as Nullable
+from typing                import Any, Generator, Hashable, Iterable, Mapping, Optional as Nullable
 
 from pyTooling.Common      import getFullyQualifiedName
-from pyTooling.DataModel   import KeyValuePairsMixin
+from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import AlreadyInHierarchyError, ToolingException
+from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, ToolingException
 from pyTooling.MetaClasses import ExtendedType
 
 
@@ -73,6 +73,65 @@ class AlreadyAttachedError(TableError, AlreadyInHierarchyError):
 
 	For example, a row added to a row group, while another row group holds it.
 	"""
+
+
+@export
+class CellCountError(TableError):
+	"""
+	The exception is raised when a row has not one cell per column of its table, or a column not one cell per row.
+	"""
+
+
+@export
+class DuplicateRowError(TableError, DuplicateElementError):
+	"""The exception is raised when a row's ID is the ID of another row of the same table."""
+
+	_rowID: Hashable  #: ID of the rejected row.
+
+	def __init__(self, message: str, /, *, rowID: Hashable) -> None:
+		"""
+		Initializes the exception with the ID of the rejected row.
+
+		:param message: The exception's message.
+		:param rowID:   The ID of the rejected row.
+		"""
+		super().__init__(message)
+		self._rowID = rowID
+
+	@readonly
+	def RowID(self) -> Hashable:
+		"""
+		Read-only property to access the ID of the rejected row (:attr:`_rowID`).
+
+		:returns: The row's ID.
+		"""
+		return self._rowID
+
+
+@export
+class DuplicateColumnError(TableError, DuplicateElementError):
+	"""The exception is raised when a column's ID is the ID of another column of the same table."""
+
+	_columnID: Hashable  #: ID of the rejected column.
+
+	def __init__(self, message: str, /, *, columnID: Hashable) -> None:
+		"""
+		Initializes the exception with the ID of the rejected column.
+
+		:param message:  The exception's message.
+		:param columnID: The ID of the rejected column.
+		"""
+		super().__init__(message)
+		self._columnID = columnID
+
+	@readonly
+	def ColumnID(self) -> Hashable:
+		"""
+		Read-only property to access the ID of the rejected column (:attr:`_columnID`).
+
+		:returns: The column's ID.
+		"""
+		return self._columnID
 
 
 @export
@@ -135,6 +194,7 @@ class Cell(Base):
 
 	_parent: Nullable[Row]     #: Row holding the cell, or ``None``.
 	_column: Nullable[Column]  #: Column holding the cell, or ``None``.
+	_root:   Nullable[Table]   #: Table holding the cell, or ``None``.
 
 	def __init__(self, value: Nullable[Any] = None, keyValuePairs: Nullable[Mapping[Hashable, Any]] = None) -> None:
 		"""
@@ -148,6 +208,7 @@ class Cell(Base):
 
 		self._parent = None
 		self._column = None
+		self._root =   None
 
 	@readonly
 	def Parent(self) -> Nullable[Row]:
@@ -166,6 +227,15 @@ class Cell(Base):
 		:returns: The column, or ``None`` if the cell belongs to no column.
 		"""
 		return self._column
+
+	@readonly
+	def Root(self) -> Nullable[Table]:
+		"""
+		Read-only property to access the table holding the cell (:attr:`_root`).
+
+		:returns: The table, or ``None`` if the cell belongs to no table.
+		"""
+		return self._root
 
 	@readonly
 	def Length(self) -> int:
@@ -193,6 +263,7 @@ class BaseWithCells(Base):
 	"""
 
 	_id:    Nullable[Hashable]  #: ID of the row or column, unique within its table, or ``None``.
+	_root:  Nullable[Table]     #: Table holding the row or column, or ``None``.
 	_cells: list[Cell]          #: Cells of the row or column.
 
 	def __init__(
@@ -224,6 +295,7 @@ class BaseWithCells(Base):
 			ex.add_note(f"Got type '{getFullyQualifiedName(cells)}'.")
 			raise ex
 
+		self._root =  None
 		self._cells = cellList = []
 
 		if cells is None:
@@ -257,6 +329,15 @@ class BaseWithCells(Base):
 		:returns: ID of the row or column, unique within its table, or ``None``.
 		"""
 		return self._id
+
+	@readonly
+	def Root(self) -> Nullable[Table]:
+		"""
+		Read-only property to access the table holding the row or column (:attr:`_root`).
+
+		:returns: The table, or ``None`` if the row or column belongs to no table.
+		"""
+		return self._root
 
 	@readonly
 	def Cells(self) -> tuple[Cell, ...]:
@@ -422,10 +503,11 @@ class Column(BaseWithCells):
 @export
 class BaseGroup(Base):
 	"""
-	Base-class of row groups and column groups: a kind.
+	Base-class of row groups and column groups: a kind and a table holding the group.
 	"""
 
-	_kind: GroupKind  #: Kind of the group.
+	_kind:   GroupKind        #: Kind of the group.
+	_parent: Nullable[Table]  #: Table holding the group, or ``None``.
 
 	def __init__(
 		self,
@@ -452,7 +534,8 @@ class BaseGroup(Base):
 			ex.add_note(f"Got type '{getFullyQualifiedName(kind)}'.")
 			raise ex
 
-		self._kind = kind
+		self._kind =   kind
+		self._parent = None
 
 	@readonly
 	def Kind(self) -> GroupKind:
@@ -462,6 +545,15 @@ class BaseGroup(Base):
 		:returns: Kind of the group.
 		"""
 		return self._kind
+
+	@readonly
+	def Parent(self) -> Nullable[Table]:
+		"""
+		Read-only property to access the table holding the group (:attr:`_parent`).
+
+		:returns: The table, or ``None`` if the group belongs to no table.
+		"""
+		return self._parent
 
 
 @export
@@ -479,15 +571,18 @@ class RowGroup(BaseGroup):
 		kind:          GroupKind,
 		rows:          Nullable[Iterable[Row]]          = None,
 		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		*,
+		parent:        Nullable[Table]                  = None
 	) -> None:
 		"""
-		Initializes a row group.
+		Initializes a row group, and adds it to a table, if a parent is given.
 
 		:param kind:                  Kind of the row group.
 		:param rows:                  Optional, the row group's rows, from top to bottom. Default: ``None``.
 		:param value:                 Optional, any value attached to the row group. Default: ``None``.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                Optional, the table the row group is added to. Default: ``None``.
 		:raises ValueError:           If parameter 'kind' is None.
 		:raises TypeError:            If parameter 'kind' is not of type :class:`GroupKind`.
 		:raises TypeError:            If parameter 'rows' is not iterable.
@@ -496,12 +591,21 @@ class RowGroup(BaseGroup):
 		:raises AlreadyAttachedError: If an element of parameter 'rows' belongs to a row group.
 		:raises ValueError:           If an element of parameter 'rows' is given twice.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`Table`.
+		:raises CellCountError:       If a row has not one cell per column of the parent table.
+		:raises DuplicateRowError:    If two rows have the same ID.
+		:raises DuplicateRowError:    If the parent table has a row with the ID of a row already.
 		"""
 		super().__init__(kind, value, keyValuePairs)
 
 		if rows is not None and not isinstance(rows, Iterable):
 			ex = TypeError("Parameter 'rows' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(rows)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, Table):
+			ex = TypeError("Parameter 'parent' is not of type 'Table'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
 		self._rows = rowList = []
@@ -526,6 +630,9 @@ class RowGroup(BaseGroup):
 
 				givenRows.add(row)
 				rowList.append(row)
+
+		if parent is not None:
+			parent.AddRowGroup(self)
 
 		for row in rowList:
 			row._parent = self
@@ -564,15 +671,18 @@ class ColumnGroup(BaseGroup):
 		kind:          GroupKind,
 		columns:       Nullable[Iterable[Column]]       = None,
 		value:         Nullable[Any]                    = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		*,
+		parent:        Nullable[Table]                  = None
 	) -> None:
 		"""
-		Initializes a column group.
+		Initializes a column group, and adds it to a table, if a parent is given.
 
 		:param kind:                  Kind of the column group.
 		:param columns:               Optional, the column group's columns, from left to right. Default: ``None``.
 		:param value:                 Optional, any value attached to the column group. Default: ``None``.
 		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                Optional, the table the column group is added to. Default: ``None``.
 		:raises ValueError:           If parameter 'kind' is None.
 		:raises TypeError:            If parameter 'kind' is not of type :class:`GroupKind`.
 		:raises TypeError:            If parameter 'columns' is not iterable.
@@ -581,12 +691,21 @@ class ColumnGroup(BaseGroup):
 		:raises AlreadyAttachedError: If an element of parameter 'columns' belongs to a column group.
 		:raises ValueError:           If an element of parameter 'columns' is given twice.
 		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`Table`.
+		:raises CellCountError:       If a column has not one cell per row of the parent table.
+		:raises DuplicateColumnError: If two columns have the same ID.
+		:raises DuplicateColumnError: If the parent table has a column with the ID of a column already.
 		"""
 		super().__init__(kind, value, keyValuePairs)
 
 		if columns is not None and not isinstance(columns, Iterable):
 			ex = TypeError("Parameter 'columns' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(columns)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, Table):
+			ex = TypeError("Parameter 'parent' is not of type 'Table'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
 		self._columns = columnList = []
@@ -612,6 +731,9 @@ class ColumnGroup(BaseGroup):
 				givenColumns.add(column)
 				columnList.append(column)
 
+		if parent is not None:
+			parent.AddColumnGroup(self)
+
 		for column in columnList:
 			column._parent = self
 
@@ -632,3 +754,518 @@ class ColumnGroup(BaseGroup):
 		:returns: Number of columns.
 		"""
 		return len(self._columns)
+
+
+@export
+class Table(Base):
+	"""
+	A table: rows and columns, whose cells hold values of any type.
+
+	A table holds an ordered list of row groups (top to bottom) and an ordered list of column groups (left to right).
+	Its rows and columns are the rows and columns of its groups, in this order. Row IDs and column IDs are unique within
+	a table.
+
+	A row of a table holds one cell per column, a column one cell per row. A row is added with its cells, a column is
+	added with its cells.
+	"""
+
+	_id:            Nullable[Hashable]      #: ID of the table, or ``None``.
+	_title:         Nullable[str]           #: Title of the table, or ``None``.
+	_rowGroups:     list[RowGroup]          #: Row groups of the table, from top to bottom.
+	_columnGroups:  list[ColumnGroup]       #: Column groups of the table, from left to right.
+	_rowsWithID:    dict[Hashable, Row]     #: Rows of the table with an ID, by ID.
+	_columnsWithID: dict[Hashable, Column]  #: Columns of the table with an ID, by ID.
+
+	def __init__(
+		self,
+		tableID:       Nullable[Hashable]                = None,
+		title:         Nullable[str]                     = None,
+		columnGroups:  Nullable[Iterable[ColumnGroup]]   = None,
+		rowGroups:     Nullable[Iterable[RowGroup]]      = None,
+		value:         Nullable[Any]                     = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]]  = None
+	) -> None:
+		"""
+		Initializes a table.
+
+		The column groups are added before the row groups. So the columns of the column groups have no cells, while the
+		rows of the row groups have one cell per column.
+
+		:param tableID:               Optional, ID of the table. Default: ``None``.
+		:param title:                 Optional, title of the table. Default: ``None``.
+		:param columnGroups:          Optional, the table's column groups, from left to right. Default: ``None``.
+		:param rowGroups:             Optional, the table's row groups, from top to bottom. Default: ``None``.
+		:param value:                 Optional, any value attached to the table. Default: ``None``.
+		:param keyValuePairs:         Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:raises TypeError:            If parameter 'tableID' is not hashable.
+		:raises TypeError:            If parameter 'title' is not of type :class:`str`.
+		:raises TypeError:            If parameter 'columnGroups' is not iterable.
+		:raises ValueError:           If an element of parameter 'columnGroups' is None.
+		:raises TypeError:            If an element of parameter 'columnGroups' is not of type :class:`ColumnGroup`.
+		:raises AlreadyAttachedError: If an element of parameter 'columnGroups' belongs to a table.
+		:raises CellCountError:       If a column of an element of parameter 'columnGroups' has cells.
+		:raises DuplicateColumnError: If two columns of the elements of parameter 'columnGroups' have the same ID.
+		:raises TypeError:            If parameter 'rowGroups' is not iterable.
+		:raises ValueError:           If an element of parameter 'rowGroups' is None.
+		:raises TypeError:            If an element of parameter 'rowGroups' is not of type :class:`RowGroup`.
+		:raises AlreadyAttachedError: If an element of parameter 'rowGroups' belongs to a table.
+		:raises CellCountError:       If a row of an element of parameter 'rowGroups' has not one cell per column.
+		:raises DuplicateRowError:    If two rows of the elements of parameter 'rowGroups' have the same ID.
+		:raises TypeError:            If parameter 'keyValuePairs' is not a mapping.
+		"""
+		super().__init__(value, keyValuePairs)
+
+		if tableID is not None and not isinstance(tableID, Hashable):
+			ex = TypeError("Parameter 'tableID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(tableID)}'.")
+			raise ex
+
+		if title is not None and not isinstance(title, str):
+			ex = TypeError("Parameter 'title' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
+			raise ex
+
+		if columnGroups is not None and not isinstance(columnGroups, Iterable):
+			ex = TypeError("Parameter 'columnGroups' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(columnGroups)}'.")
+			raise ex
+
+		if rowGroups is not None and not isinstance(rowGroups, Iterable):
+			ex = TypeError("Parameter 'rowGroups' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rowGroups)}'.")
+			raise ex
+
+		self._id =            tableID
+		self._title =         title
+		self._rowGroups =     []
+		self._columnGroups =  []
+		self._rowsWithID =    {}
+		self._columnsWithID = {}
+
+		if columnGroups is not None:
+			for columnGroup in columnGroups:
+				if columnGroup is None:
+					raise ValueError("An element of parameter 'columnGroups' is None.")
+				elif not isinstance(columnGroup, ColumnGroup):
+					ex = TypeError("An element of parameter 'columnGroups' is not of type 'ColumnGroup'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(columnGroup)}'.")
+					raise ex
+				elif columnGroup._parent is not None:
+					ex = AlreadyAttachedError("Column group belongs to a table already.")
+					ex.add_note(f"Got {columnGroup!r} of table {columnGroup._parent!r}.")
+					raise ex from ValueError("An element of parameter 'columnGroups' belongs to a table.")
+
+				self.AddColumnGroup(columnGroup)
+
+		if rowGroups is not None:
+			for rowGroup in rowGroups:
+				if rowGroup is None:
+					raise ValueError("An element of parameter 'rowGroups' is None.")
+				elif not isinstance(rowGroup, RowGroup):
+					ex = TypeError("An element of parameter 'rowGroups' is not of type 'RowGroup'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(rowGroup)}'.")
+					raise ex
+				elif rowGroup._parent is not None:
+					ex = AlreadyAttachedError("Row group belongs to a table already.")
+					ex.add_note(f"Got {rowGroup!r} of table {rowGroup._parent!r}.")
+					raise ex from ValueError("An element of parameter 'rowGroups' belongs to a table.")
+
+				self.AddRowGroup(rowGroup)
+
+	@readonly
+	def ID(self) -> Nullable[Hashable]:
+		"""
+		Read-only property to access the table's ID (:attr:`_id`).
+
+		:returns: ID of the table, or ``None``.
+		"""
+		return self._id
+
+	@property
+	def Title(self) -> Nullable[str]:
+		"""
+		Property to access the table's title (:attr:`_title`).
+
+		:returns:          Title of the table, or ``None``.
+		:raises TypeError: If the assigned title is not of type :class:`str`.
+		"""
+		return self._title
+
+	@Title.setter
+	def Title(self, title: Nullable[str]) -> None:
+		if title is not None and not isinstance(title, str):
+			ex = TypeError("Parameter 'title' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
+			raise ex
+
+		self._title = title
+
+	@readonly
+	def RowGroups(self) -> tuple[RowGroup, ...]:
+		"""
+		Read-only property to return the table's row groups.
+
+		:returns: The row groups, from top to bottom.
+		"""
+		return tuple(self._rowGroups)
+
+	@readonly
+	def RowGroupCount(self) -> int:
+		"""
+		Read-only property to return the number of the table's row groups.
+
+		:returns: Number of row groups.
+		"""
+		return len(self._rowGroups)
+
+	@readonly
+	def ColumnGroups(self) -> tuple[ColumnGroup, ...]:
+		"""
+		Read-only property to return the table's column groups.
+
+		:returns: The column groups, from left to right.
+		"""
+		return tuple(self._columnGroups)
+
+	@readonly
+	def ColumnGroupCount(self) -> int:
+		"""
+		Read-only property to return the number of the table's column groups.
+
+		:returns: Number of column groups.
+		"""
+		return len(self._columnGroups)
+
+	@readonly
+	def Rows(self) -> tuple[Row, ...]:
+		"""
+		Read-only property to return the rows of all row groups.
+
+		:returns: The rows, from top to bottom.
+		"""
+		return tuple(self.IterateRows())
+
+	@readonly
+	def RowCount(self) -> int:
+		"""
+		Read-only property to return the number of rows of all row groups.
+
+		:returns: Number of rows.
+		"""
+		return sum(len(rowGroup._rows) for rowGroup in self._rowGroups)
+
+	@readonly
+	def Columns(self) -> tuple[Column, ...]:
+		"""
+		Read-only property to return the columns of all column groups.
+
+		:returns: The columns, from left to right.
+		"""
+		return tuple(self.IterateColumns())
+
+	@readonly
+	def ColumnCount(self) -> int:
+		"""
+		Read-only property to return the number of columns of all column groups.
+
+		:returns: Number of columns.
+		"""
+		return sum(len(columnGroup._columns) for columnGroup in self._columnGroups)
+
+	def ContainsRow(self, rowID: Hashable) -> bool:
+		"""
+		Check if the table has a row with the given ID.
+
+		:param rowID: ID of the row.
+		:returns:     ``True``, if the table has a row with that ID.
+		"""
+		return rowID in self._rowsWithID
+
+	def GetRow(self, rowID: Hashable) -> Row:
+		"""
+		Return the row with the given ID.
+
+		:param rowID:     ID of the row.
+		:returns:         The row with that ID.
+		:raises KeyError: If the table has no row with that ID.
+		"""
+		return self._rowsWithID[rowID]
+
+	def ContainsColumn(self, columnID: Hashable) -> bool:
+		"""
+		Check if the table has a column with the given ID.
+
+		:param columnID: ID of the column.
+		:returns:        ``True``, if the table has a column with that ID.
+		"""
+		return columnID in self._columnsWithID
+
+	def GetColumn(self, columnID: Hashable) -> Column:
+		"""
+		Return the column with the given ID.
+
+		:param columnID:  ID of the column.
+		:returns:         The column with that ID.
+		:raises KeyError: If the table has no column with that ID.
+		"""
+		return self._columnsWithID[columnID]
+
+	def IterateRows(self, predicate: Nullable[Predicate[Row]] = None) -> Generator[Row, None, None]:
+		"""
+		Iterate all or selected rows of all row groups.
+
+		If parameter ``predicate`` is not None, the given filter function is used to skip rows in the generator.
+
+		:param predicate: Optional, filter function accepting any row and returning a boolean.
+		:returns:         A generator to iterate the rows, from top to bottom.
+		"""
+		if predicate is None:
+			for rowGroup in self._rowGroups:
+				yield from rowGroup._rows
+		else:
+			for rowGroup in self._rowGroups:
+				for row in rowGroup._rows:
+					if predicate(row):
+						yield row
+
+	def IterateColumns(self, predicate: Nullable[Predicate[Column]] = None) -> Generator[Column, None, None]:
+		"""
+		Iterate all or selected columns of all column groups.
+
+		If parameter ``predicate`` is not None, the given filter function is used to skip columns in the generator.
+
+		:param predicate: Optional, filter function accepting any column and returning a boolean.
+		:returns:         A generator to iterate the columns, from left to right.
+		"""
+		if predicate is None:
+			for columnGroup in self._columnGroups:
+				yield from columnGroup._columns
+		else:
+			for columnGroup in self._columnGroups:
+				for column in columnGroup._columns:
+					if predicate(column):
+						yield column
+
+	def _RowIndex(self, rowGroup: RowGroup) -> int:
+		"""
+		Compute the index of a row group's first row among all rows of the table.
+
+		:param rowGroup: A row group of the table.
+		:returns:        The index of the row group's first row.
+		"""
+		index = 0
+		for group in self._rowGroups:
+			if group is rowGroup:
+				break
+
+			index += len(group._rows)
+
+		return index
+
+	def _ColumnIndex(self, columnGroup: ColumnGroup) -> int:
+		"""
+		Compute the index of a column group's first column among all columns of the table.
+
+		:param columnGroup: A column group of the table.
+		:returns:           The index of the column group's first column.
+		"""
+		index = 0
+		for group in self._columnGroups:
+			if group is columnGroup:
+				break
+
+			index += len(group._columns)
+
+		return index
+
+	def _ConnectRow(self, row: Row, rowIndex: int) -> None:
+		"""
+		Register a row added to a row group of the table, and add each of its cells to the column at its position.
+
+		:param row:      The row.
+		:param rowIndex: The index of the row among all rows of the table.
+		"""
+		if row._id is not None:
+			self._rowsWithID[row._id] = row
+
+		row._root = self
+		for cell, column in zip(row._cells, self.IterateColumns()):
+			cell._column = column
+			cell._root =   self
+			column._cells.insert(rowIndex, cell)
+
+	def _ConnectColumn(self, column: Column, columnIndex: int) -> None:
+		"""
+		Register a column added to a column group of the table, and add each of its cells to the row at its position.
+
+		:param column:      The column.
+		:param columnIndex: The index of the column among all columns of the table.
+		"""
+		if column._id is not None:
+			self._columnsWithID[column._id] = column
+
+		column._root = self
+		for cell, row in zip(column._cells, self.IterateRows()):
+			cell._parent = row
+			cell._root =   self
+			row._cells.insert(columnIndex, cell)
+
+	def AddRowGroup(self, rowGroup: RowGroup) -> None:
+		"""
+		Add a row group below the last row group of the table.
+
+		:param rowGroup:              The row group to add.
+		:raises ValueError:           If parameter 'rowGroup' is None.
+		:raises TypeError:            If parameter 'rowGroup' is not of type :class:`RowGroup`.
+		:raises AlreadyAttachedError: If parameter 'rowGroup' belongs to a table.
+		:raises CellCountError:       If a row of parameter 'rowGroup' has not one cell per column.
+		:raises DuplicateRowError:    If two rows of parameter 'rowGroup' have the same ID.
+		:raises DuplicateRowError:    If the table has a row with the ID of a row of parameter 'rowGroup' already.
+		"""
+		self.InsertRowGroup(len(self._rowGroups), rowGroup)
+
+	def InsertRowGroup(self, index: int, rowGroup: RowGroup) -> None:
+		"""
+		Insert a row group at an index of the table's row groups.
+
+		Each cell of the row group's rows is added to the column at its position.
+
+		:param index:                 The index of the row group, ``0`` for the top.
+		:param rowGroup:              The row group to insert.
+		:raises ValueError:           If parameter 'index' is None.
+		:raises TypeError:            If parameter 'index' is not of type :class:`int`.
+		:raises ValueError:           If parameter 'index' is out of range ``0`` to :attr:`RowGroupCount`.
+		:raises ValueError:           If parameter 'rowGroup' is None.
+		:raises TypeError:            If parameter 'rowGroup' is not of type :class:`RowGroup`.
+		:raises AlreadyAttachedError: If parameter 'rowGroup' belongs to a table.
+		:raises CellCountError:       If a row of parameter 'rowGroup' has not one cell per column.
+		:raises DuplicateRowError:    If two rows of parameter 'rowGroup' have the same ID.
+		:raises DuplicateRowError:    If the table has a row with the ID of a row of parameter 'rowGroup' already.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif not 0 <= index <= len(self._rowGroups):
+			ex = ValueError(f"Parameter 'index' is out of range 0..{len(self._rowGroups)}.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if rowGroup is None:
+			raise ValueError("Parameter 'rowGroup' is None.")
+		elif not isinstance(rowGroup, RowGroup):
+			ex = TypeError("Parameter 'rowGroup' is not of type 'RowGroup'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rowGroup)}'.")
+			raise ex
+		elif rowGroup._parent is not None:
+			ex = AlreadyAttachedError("Row group belongs to a table already.")
+			ex.add_note(f"Got {rowGroup!r} of table {rowGroup._parent!r}.")
+			raise ex from ValueError("Parameter 'rowGroup' belongs to a table.")
+
+		columnCount = self.ColumnCount
+		rowIDs =      set()
+		for row in rowGroup._rows:
+			if len(row._cells) != columnCount:
+				ex = CellCountError(f"Row has {len(row._cells)} cells, but the table has {columnCount} columns.")
+				ex.add_note(f"Got {row!r}.")
+				raise ex from ValueError("Parameter 'rowGroup' has a row with not one cell per column.")
+			elif row._id is not None:
+				if row._id in rowIDs:
+					ex = DuplicateRowError(f"Row group has two rows with ID '{row._id}'.", rowID=row._id)
+					raise ex from ValueError("Parameter 'rowGroup' has two rows with the same ID.")
+				elif row._id in self._rowsWithID:
+					ex = DuplicateRowError(f"Table has a row with ID '{row._id}' already.", rowID=row._id)
+					raise ex from ValueError("Parameter 'rowGroup' has a row with the ID of another row.")
+
+				rowIDs.add(row._id)
+
+		self._rowGroups.insert(index, rowGroup)
+		rowGroup._parent = self
+
+		rowIndex = self._RowIndex(rowGroup)
+		for row in rowGroup._rows:
+			self._ConnectRow(row, rowIndex)
+			rowIndex += 1
+
+	def AddColumnGroup(self, columnGroup: ColumnGroup) -> None:
+		"""
+		Add a column group right of the last column group of the table.
+
+		:param columnGroup:           The column group to add.
+		:raises ValueError:           If parameter 'columnGroup' is None.
+		:raises TypeError:            If parameter 'columnGroup' is not of type :class:`ColumnGroup`.
+		:raises AlreadyAttachedError: If parameter 'columnGroup' belongs to a table.
+		:raises CellCountError:       If a column of parameter 'columnGroup' has not one cell per row.
+		:raises DuplicateColumnError: If two columns of parameter 'columnGroup' have the same ID.
+		:raises DuplicateColumnError: If the table has a column with the ID of a column of parameter 'columnGroup'
+		                              already.
+		"""
+		self.InsertColumnGroup(len(self._columnGroups), columnGroup)
+
+	def InsertColumnGroup(self, index: int, columnGroup: ColumnGroup) -> None:
+		"""
+		Insert a column group at an index of the table's column groups.
+
+		Each cell of the column group's columns is added to the row at its position.
+
+		:param index:                 The index of the column group, ``0`` for the leftmost.
+		:param columnGroup:           The column group to insert.
+		:raises ValueError:           If parameter 'index' is None.
+		:raises TypeError:            If parameter 'index' is not of type :class:`int`.
+		:raises ValueError:           If parameter 'index' is out of range ``0`` to :attr:`ColumnGroupCount`.
+		:raises ValueError:           If parameter 'columnGroup' is None.
+		:raises TypeError:            If parameter 'columnGroup' is not of type :class:`ColumnGroup`.
+		:raises AlreadyAttachedError: If parameter 'columnGroup' belongs to a table.
+		:raises CellCountError:       If a column of parameter 'columnGroup' has not one cell per row.
+		:raises DuplicateColumnError: If two columns of parameter 'columnGroup' have the same ID.
+		:raises DuplicateColumnError: If the table has a column with the ID of a column of parameter 'columnGroup'
+		                              already.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif not 0 <= index <= len(self._columnGroups):
+			ex = ValueError(f"Parameter 'index' is out of range 0..{len(self._columnGroups)}.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if columnGroup is None:
+			raise ValueError("Parameter 'columnGroup' is None.")
+		elif not isinstance(columnGroup, ColumnGroup):
+			ex = TypeError("Parameter 'columnGroup' is not of type 'ColumnGroup'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(columnGroup)}'.")
+			raise ex
+		elif columnGroup._parent is not None:
+			ex = AlreadyAttachedError("Column group belongs to a table already.")
+			ex.add_note(f"Got {columnGroup!r} of table {columnGroup._parent!r}.")
+			raise ex from ValueError("Parameter 'columnGroup' belongs to a table.")
+
+		rowCount =  self.RowCount
+		columnIDs = set()
+		for column in columnGroup._columns:
+			if len(column._cells) != rowCount:
+				ex = CellCountError(f"Column has {len(column._cells)} cells, but the table has {rowCount} rows.")
+				ex.add_note(f"Got {column!r}.")
+				raise ex from ValueError("Parameter 'columnGroup' has a column with not one cell per row.")
+			elif column._id is not None:
+				if column._id in columnIDs:
+					ex = DuplicateColumnError(f"Column group has two columns with ID '{column._id}'.", columnID=column._id)
+					raise ex from ValueError("Parameter 'columnGroup' has two columns with the same ID.")
+				elif column._id in self._columnsWithID:
+					ex = DuplicateColumnError(f"Table has a column with ID '{column._id}' already.", columnID=column._id)
+					raise ex from ValueError("Parameter 'columnGroup' has a column with the ID of another column.")
+
+				columnIDs.add(column._id)
+
+		self._columnGroups.insert(index, columnGroup)
+		columnGroup._parent = self
+
+		columnIndex = self._ColumnIndex(columnGroup)
+		for column in columnGroup._columns:
+			self._ConnectColumn(column, columnIndex)
+			columnIndex += 1
