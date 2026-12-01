@@ -37,7 +37,9 @@ from argparse                                         import ArgumentError
 from contextlib                                       import redirect_stderr
 from io                                               import StringIO
 from pathlib                                          import Path
+from sys                                              import version_info
 from typing                                           import Callable, Any, Tuple, NoReturn
+from unittest                                         import skipIf
 from unittest.mock                                    import patch
 
 from pyTooling.Common                                 import StringEnum
@@ -1679,6 +1681,70 @@ class RunArguments(Testcase):
 
 		self.assertEqual("Parameter 'enableAutoComplete' is not of type 'bool'.", str(context.exception))
 		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+
+class CommandErrors(Testcase):
+	"""Errors in a command's own arguments are reported like those of the main parser (``exit_on_error``)."""
+
+	def _Program(self, exitOnError: bool = False, commandExitOnError: Any = None) -> Any:
+		commandArguments = {} if commandExitOnError is None else {"exit_on_error": commandExitOnError}
+
+		class Program(ArgParseHelperMixin):
+			args: Any
+
+			def __init__(self) -> None:
+				super().__init__(False, prog="Program.py", exit_on_error=exitOnError)
+
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+			@CommandHandler("add", help="Add an item.", **commandArguments)
+			@LongValuedFlag("--title", dest="title", metaName="TEXT", help="Title.")
+			def HandleAdd(self, args) -> None:
+				self.args = args
+
+		return Program()
+
+	def test_UnknownArgument(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["add", "--title=x", "--nothing"], enableAutoComplete=False)
+
+		self.assertEqual("unrecognized arguments: --nothing", str(context.exception))
+
+	def test_UnknownCommand(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["nothing"], enableAutoComplete=False)
+
+		self.assertTrue(str(context.exception).startswith("argument {add}: invalid choice: 'nothing'"))
+
+	def test_MissingValue(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["add", "--title"], enableAutoComplete=False)
+
+		self.assertEqual("argument --title: expected one argument", str(context.exception))
+
+	@skipIf(version_info < (3, 12, 5), "argparse exits for a missing required argument (CPython gh-121018).")
+	def test_MissingRequired(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["add"], enableAutoComplete=False)
+
+		self.assertEqual("the following arguments are required: --title", str(context.exception))
+
+	def test_ExitOnError(self) -> None:
+		with redirect_stderr(StringIO()) as stderr:
+			with self.assertRaises(SystemExit) as context:
+				self._Program(exitOnError=True).Run(["add", "--title"], enableAutoComplete=False)
+
+		self.assertEqual(2, context.exception.code)
+		self.assertIn("Program.py add: error: argument --title: expected one argument", stderr.getvalue())
+
+	def test_CommandSetting(self) -> None:
+		with redirect_stderr(StringIO()):
+			with self.assertRaises(SystemExit) as context:
+				self._Program(commandExitOnError=True).Run(["add", "--title"], enableAutoComplete=False)
+
+		self.assertEqual(2, context.exception.code)
 
 
 RepoOptions = ComposeArguments(
