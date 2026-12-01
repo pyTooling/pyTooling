@@ -22,6 +22,7 @@ Features
 * Every element carries a value of any type and key-value-pairs.
 * A table holds its row groups and column groups in order. Its rows and columns are those of its groups.
 * Rows and columns can have an ID, unique within their table. A table looks rows and columns up by their ID.
+* Rows and columns are added, inserted at an index, or added before or after another row or column.
 
 
 .. _STRUCT/Table/Elements:
@@ -141,3 +142,44 @@ with the same ID raises a :exc:`~pyTooling.Table.DuplicateRowError`, a second co
 
 :meth:`~pyTooling.Table.Table.IterateRows` and :meth:`~pyTooling.Table.Table.IterateColumns` iterate all rows or columns
 of a table, or those a :data:`~pyTooling.DataModel.Predicate` selects.
+
+
+.. _STRUCT/Table/Adding:
+
+Adding Rows and Columns
+***********************
+
+A row is added to a row group with its cells: one per column of the table. A column is added to a column group with
+its cells: one per row of the table. Each cell is added to the column or row at its position.
+
++-------------------------------------------------+----------------------------------------------------------------+
+| Row group                                       | Adds the row ...                                               |
++=================================================+================================================================+
+| :meth:`~pyTooling.Table.RowGroup.AddRow`        | below the last row of the group.                               |
++-------------------------------------------------+----------------------------------------------------------------+
+| :meth:`~pyTooling.Table.RowGroup.InsertRow`     | at an index of the group.                                      |
++-------------------------------------------------+----------------------------------------------------------------+
+| :meth:`~pyTooling.Table.RowGroup.AddRowBefore`  | above a row of the group.                                      |
++-------------------------------------------------+----------------------------------------------------------------+
+| :meth:`~pyTooling.Table.RowGroup.AddRowAfter`   | below a row of the group.                                      |
++-------------------------------------------------+----------------------------------------------------------------+
+
+A table has the same methods. :meth:`~pyTooling.Table.Table.AddRow` adds the row to the last row group,
+:meth:`~pyTooling.Table.Table.InsertRow` takes an index among all rows of the table. If the table has no row group, a
+body row group is added first. A column group and a table have the same methods for columns. A row or a column can also
+be given its group as ``parent``.
+
+.. code-block:: Python
+
+   from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+   table =   Table(title="Results")
+   columns = ColumnGroup(GroupKind.Body, parent=table)
+   Column(columnID="name", parent=columns)
+   Column(columnID="value", parent=columns)
+
+   header = RowGroup(GroupKind.Header, parent=table)
+   Row((Cell("Name"), Cell("Value")), parent=header)
+
+   table.AddRow(Row((Cell("x"), Cell("12")), "x"))
+   table.InsertColumn(1, Column((Cell("Unit"), Cell("ms"))))

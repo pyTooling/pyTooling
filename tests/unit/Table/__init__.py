@@ -31,6 +31,30 @@
 """
 Unit tests for :mod:`pyTooling.Table`.
 
-The construction of cells, rows, columns and groups is tested in :mod:`tests.unit.Table.Elements`, and the construction
-of a table and adding groups in :mod:`tests.unit.Table.Table`.
+The construction of cells, rows, columns and groups is tested in :mod:`tests.unit.Table.Elements`, the construction of a
+table and adding groups in :mod:`tests.unit.Table.Table`, and adding and inserting rows and columns in
+:mod:`tests.unit.Table.Insert`.
+
+The helper functions return the values of a table's cells.
 """
+from pyTooling.Table import Table
+
+
+def rowValues(table: Table) -> list[list]:
+	"""
+	Return the values of a table's cells, row by row.
+
+	:param table: The table.
+	:returns:     A list per row, holding the values of its cells.
+	"""
+	return [[cell.Value for cell in row.Cells] for row in table.Rows]
+
+
+def columnValues(table: Table) -> list[list]:
+	"""
+	Return the values of a table's cells, column by column.
+
+	:param table: The table.
+	:returns:     A list per column, holding the values of its cells.
+	"""
+	return [[cell.Value for cell in column.Cells] for column in table.Columns]
