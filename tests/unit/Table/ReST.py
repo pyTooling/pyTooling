@@ -29,7 +29,8 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Table.ReST`: rendering a table as a reStructuredText grid table.
+Unit tests for :mod:`pyTooling.Table.ReST`: rendering a table as a reStructuredText grid table, simple table or list
+table.
 
 The rendered grid tables are parsed by docutils, so a test fails, if docutils doesn't read the table as intended.
 """
@@ -38,8 +39,8 @@ from textwrap             import dedent
 from docutils.core        import publish_doctree
 from docutils.nodes       import Element, entry, row, table as tableNode, tbody, thead, title
 
-from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
-from pyTooling.Table.ReST import ReSTRenderer
+from pyTooling.Table      import GroupKind, HorizontalAlignment, Cell, Row, Column, RowGroup, ColumnGroup, Table
+from pyTooling.Table.ReST import ReSTTableStyle, ReSTTableError, ReSTRenderer
 from pyTooling.Testing    import Testcase
 
 
@@ -231,3 +232,181 @@ class Render(Testcase):
 		with self.assertRaises(TypeError) as context:
 			_ = ReSTRenderer().Render(Column())
 		self.assertEqual("Parameter 'table' is not of type 'Table'.", str(context.exception))
+
+
+def createSpanTable() -> Table:
+	"""
+	Create a table of a name column and two value columns, with two header rows and two body rows.
+
+	The first header row holds a title spanning the value columns. The first column of the second header row and of
+	the last body row is empty.
+
+	:returns: The table.
+	"""
+	table = Table(
+		title="Results",
+		columnGroups=(
+			ColumnGroup(GroupKind.Header, (Column(), )),
+			ColumnGroup(GroupKind.Body, (Column(horizontalAlignment=HorizontalAlignment.Center), Column()))
+		),
+		rowGroups=(
+			RowGroup(GroupKind.Header, (
+				Row((Cell("Name"), Cell("Measurements"), Cell())),
+				Row((Cell(), Cell("min"), Cell("max")))
+			)),
+			RowGroup(GroupKind.Body, (
+				Row((Cell("alpha"), Cell("1"), Cell("2"))),
+				Row((Cell(), Cell("10"), Cell("20", HorizontalAlignment.Right)))
+			))
+		)
+	)
+	table.Rows[0].Cells[1].ColumnSpan = 2
+
+	return table
+
+
+class Style(Testcase):
+	def test_Default(self) -> None:
+		self.assertIs(ReSTTableStyle.Grid, ReSTTableStyle.DEFAULT)
+		self.assertIs(ReSTTableStyle.Grid, ReSTRenderer().Style)
+		self.assertIs(ReSTTableStyle.ListTable, ReSTTableStyle.Parse("list-table"))
+
+	def test_Checks(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ReSTRenderer(None)
+		self.assertEqual("Parameter 'style' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = ReSTRenderer("simple")
+		self.assertEqual("Parameter 'style' is not of type 'ReSTTableStyle'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = ReSTRenderer().IsValid(None)
+		self.assertEqual("Parameter 'table' is None.", str(context.exception))
+
+	def test_IsValid(self) -> None:
+		rowSpan = createTable()
+		colSpan = createSpanTable()
+
+		self.assertTrue(ReSTRenderer(ReSTTableStyle.Grid).IsValid(rowSpan))
+		self.assertFalse(ReSTRenderer(ReSTTableStyle.Simple).IsValid(rowSpan))
+		self.assertTrue(ReSTRenderer(ReSTTableStyle.Simple).IsValid(colSpan))
+		self.assertFalse(ReSTRenderer(ReSTTableStyle.ListTable).IsValid(colSpan))
+
+
+class Simple(Testcase):
+	def test_Table(self) -> None:
+		rest = ReSTRenderer(ReSTTableStyle.Simple).Render(createSpanTable())
+
+		self.assertEqual(dedent("""\
+			.. table:: Results
+
+			   =====  ===  =======
+			   Name   Measurements
+			   -----  ------------
+			   ..     min  max
+			   =====  ===  =======
+			   alpha   1   2
+			   ..     10        20
+			   =====  ===  =======
+			"""),
+			rest
+		)
+
+	def test_Table_Docutils(self) -> None:
+		tableElement = parse(ReSTRenderer(ReSTTableStyle.Simple).Render(createSpanTable()))
+
+		self.assertEqual("Results", next(iter(tableElement.findall(title))).astext())
+		self.assertListEqual(
+			[["Name", "Measurements+1c"], ["", "min", "max"]],
+			entries(next(iter(tableElement.findall(thead))))
+		)
+		self.assertListEqual([["alpha", "1", "2"], ["", "10", "20"]], entries(next(iter(tableElement.findall(tbody)))))
+
+	def test_HeaderOnly(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(RowGroup(GroupKind.Header, (Row((Cell("a"), Cell("b"))), )), )
+		)
+
+		rest = ReSTRenderer(ReSTTableStyle.Simple).Render(table)
+
+		self.assertEqual("==  =\na   b\n==  =\n", rest)
+		self.assertListEqual([["a", "b"]], entries(next(iter(parse(rest).findall(tbody)))))
+
+	def test_OneColumn(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ),
+			rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("a"), )), Row((Cell("b"), )))), )
+		)
+
+		self.assertFalse(ReSTRenderer(ReSTTableStyle.Simple).IsValid(table))
+		with self.assertRaises(ReSTTableError) as context:
+			_ = ReSTRenderer(ReSTTableStyle.Simple).Render(table)
+		self.assertEqual("Table has one column, which a simple table can't express.", str(context.exception))
+
+	def test_RowSpan(self) -> None:
+		with self.assertRaises(ReSTTableError) as context:
+			_ = ReSTRenderer(ReSTTableStyle.Simple).Render(createTable())
+		self.assertEqual(
+			"Table has a cell spanning several rows, which a simple table can't express.",
+			str(context.exception)
+		)
+		self.assertIn("Use style 'ReSTTableStyle.Grid', which expresses every table.", context.exception.__notes__)
+
+
+class ListTable(Testcase):
+	def test_Table(self) -> None:
+		table = createSpanTable()
+		table.Rows[0].Cells[1].ColumnSpan = 1
+
+		rest = ReSTRenderer(ReSTTableStyle.ListTable).Render(table)
+
+		self.assertEqual(dedent("""\
+			.. list-table:: Results
+			   :header-rows: 2
+
+			   * - Name
+			     - Measurements
+			     -
+			   * -
+			     - min
+			     - max
+			   * - alpha
+			     - 1
+			     - 2
+			   * -
+			     - 10
+			     - 20
+			"""),
+			rest
+		)
+		tableElement = parse(rest)
+		self.assertEqual("Results", next(iter(tableElement.findall(title))).astext())
+		self.assertListEqual(
+			[["Name", "Measurements", ""], ["", "min", "max"]],
+			entries(next(iter(tableElement.findall(thead))))
+		)
+
+	def test_NoTitle(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ),
+			rowGroups=(RowGroup(GroupKind.Header, (Row((Cell("a"), )), )), )
+		)
+
+		rest = ReSTRenderer(ReSTTableStyle.ListTable).Render(table)
+
+		self.assertEqual(".. list-table::\n\n   * - a\n", rest)
+		self.assertListEqual([["a"]], entries(next(iter(parse(rest).findall(tbody)))))
+
+	def test_Span(self) -> None:
+		with self.assertRaises(ReSTTableError) as context:
+			_ = ReSTRenderer(ReSTTableStyle.ListTable).Render(createSpanTable())
+		self.assertEqual(
+			"Table has a cell spanning several columns or rows, which a list table can't express.",
+			str(context.exception)
+		)
+
+	def test_Empty(self) -> None:
+		self.assertEqual("", ReSTRenderer(ReSTTableStyle.ListTable).Render(Table()))
+		self.assertEqual("", ReSTRenderer(ReSTTableStyle.Simple).Render(Table()))
