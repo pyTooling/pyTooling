@@ -335,9 +335,22 @@ alignment, left without one.
 
 .. rubric:: Markdown
 
-:class:`~pyTooling.Table.Markdown.MarkdownRenderer` writes a pipe table of GitHub Flavored Markdown. A pipe table's
-first row is its header row, so the first row group holding rows must be a header row group of exactly one row:
-:meth:`~pyTooling.Table.Markdown.MarkdownRenderer.IsValid` checks it, rendering another table raises a
+:class:`~pyTooling.Table.Markdown.MarkdownRenderer` writes a table in one of two styles, given to its constructor as a
+:class:`~pyTooling.Table.Markdown.MarkdownTableStyle`:
+
++-------------------------+-------------------------------------------------+------------------------------------------+
+| Style                   | Expresses                                       | Alignment                                |
++=========================+=================================================+==========================================+
+| ``Pipe`` (default)      | one header row; no spans, no footer, no title   | columns (delimiter row)                  |
+| GitHub Flavored         |                                                 |                                          |
+| Markdown                |                                                 |                                          |
++-------------------------+-------------------------------------------------+------------------------------------------+
+| ``Grid``                | header and footer rows, column and row spans,   | columns (``:`` in the line below the     |
+| Pandoc's Markdown       | title as a caption                              | header rows)                             |
++-------------------------+-------------------------------------------------+------------------------------------------+
+
+A pipe table's first row is its header row, so the first row group holding rows must be a header row group of exactly
+one row: :meth:`~pyTooling.Table.Markdown.MarkdownRenderer.IsValid` checks it, rendering another table raises a
 :exc:`~pyTooling.Table.Markdown.MarkdownTableError`. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader` moves the
 table's first row into a new header row group at the top; :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` moves the
 last row into a new footer row group at the bottom.
@@ -374,6 +387,28 @@ last row into a new footer row group at the bottom.
 The delimiter row states each column's horizontal alignment
 (:attr:`~pyTooling.Table.AlignmentMixin.HorizontalAlignment`): ``:---`` left, ``:---:`` center, ``---:`` right, ``---``
 without one. A pipe table has no vertical alignment.
+
+A grid table of Pandoc's Markdown is written like a reStructuredText grid table: a span is one cell, the header rows
+are separated by a line of ``=``, which states each column's horizontal alignment (``:==`` left, ``:=:`` center,
+``==:`` right). The footer rows at the bottom are enclosed in lines of ``=``; Pandoc reads the first line of ``=`` as
+the end of the header rows, so a table without header rows has no footer rows. A table with a title is followed by a
+caption (``: title``).
+
+.. code-block:: Python
+
+   from pyTooling.Table.Markdown import MarkdownRenderer, MarkdownTableStyle
+
+   print(MarkdownRenderer(MarkdownTableStyle.Grid).Render(table))  # the table of section Spans
+
+.. code-block:: Markdown
+
+   +-----------------+
+   | Measurements    |
+   +-----+-----+-----+
+   | min | avg | max |
+   +=====+=====+=====+
+   | 1   | 2   | 3   |
+   +-----+-----+-----+
 
 .. rubric:: reStructuredText
 

@@ -48,6 +48,9 @@ Version 10.x (2026)
      by a :class:`~pyTooling.Table.ReST.ReSTTableStyle`, or ``Auto``: a simple table, if the table fits, else a grid
      table. A table the style can't express, e.g. a cell spanning several rows as a simple table, raises a
      :exc:`~pyTooling.Table.ReST.ReSTTableError`.
+   * :mod:`pyTooling.Table.Markdown`: the renderer writes a pipe table of GitHub Flavored Markdown or a grid table of
+     Pandoc's Markdown - with header and footer rows, spans and a caption -, chosen by a
+     :class:`~pyTooling.Table.Markdown.MarkdownTableStyle`.
 
    .. rubric:: Changes
 

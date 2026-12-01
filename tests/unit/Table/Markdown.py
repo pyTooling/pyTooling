@@ -29,14 +29,14 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Table.Markdown`: rendering a table as a pipe table of GitHub Flavored Markdown, and
-making a table's first row a header row for it.
+Unit tests for :mod:`pyTooling.Table.Markdown`: rendering pipe tables and grid tables, and making rows header rows and
+footer rows.
 """
 from textwrap                 import dedent
 
-from pyTooling.Table          import GroupKind, EmptyTableError, Cell, SpannedCell, Row, Column, RowGroup, \
-                                     ColumnGroup, Table
-from pyTooling.Table.Markdown import MarkdownTableError, MarkdownRenderer
+from pyTooling.Table          import GroupKind, HorizontalAlignment, VerticalAlignment, EmptyTableError, Cell, \
+                                     SpannedCell, Row, Column, RowGroup, ColumnGroup, Table
+from pyTooling.Table.Markdown import MarkdownTableStyle, MarkdownTableError, MarkdownRenderer
 from pyTooling.Testing        import Testcase
 
 
@@ -348,3 +348,131 @@ class MoveLastRowToFooter(Testcase):
 		with self.assertRaises(EmptyTableError) as context:
 			_ = table.MoveLastRowToFooter()
 		self.assertEqual("Table has no rows.", str(context.exception))
+
+
+def createGridTable() -> Table:
+	"""
+	Create a table of a name column and three value columns, with two header rows, three body rows and a footer row.
+
+	The first header row holds a title spanning the value columns, the name spans both header rows. A name in the body
+	spans two rows.
+
+	:returns: The table.
+	"""
+	table = Table(
+		title="Results",
+		columnGroups=(
+			ColumnGroup(GroupKind.Header, (Column(), )),
+			ColumnGroup(GroupKind.Body, (
+				Column(horizontalAlignment=HorizontalAlignment.Center),
+				Column(horizontalAlignment=HorizontalAlignment.Right),
+				Column()
+			))
+		),
+		rowGroups=(
+			RowGroup(GroupKind.Header, (
+				Row((Cell("Name"), Cell("Measurements"), Cell(), Cell())),
+				Row((Cell(), Cell("min"), Cell("avg"), Cell("max")))
+			)),
+			RowGroup(GroupKind.Body, (
+				Row((Cell("alpha"), Cell("1"), Cell("2"), Cell("3"))),
+				Row((Cell("beta", verticalAlignment=VerticalAlignment.Bottom), Cell("10"), Cell("20"), Cell("30"))),
+				Row((Cell(), Cell("4"), Cell("5"), Cell("6")))
+			)),
+			RowGroup(GroupKind.Footer, (Row((Cell("sum"), Cell("15"), Cell("27"), Cell("39"))), ))
+		)
+	)
+	table.Rows[0].Cells[0].RowSpan =    2
+	table.Rows[0].Cells[1].ColumnSpan = 3
+	table.Rows[3].Cells[0].RowSpan =    2
+
+	return table
+
+
+class Style(Testcase):
+	def test_Default(self) -> None:
+		self.assertIs(MarkdownTableStyle.Pipe, MarkdownTableStyle.DEFAULT)
+		self.assertIs(MarkdownTableStyle.Pipe, MarkdownRenderer().Style)
+		self.assertIs(MarkdownTableStyle.Grid, MarkdownTableStyle.Parse("grid"))
+
+	def test_Checks(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = MarkdownRenderer(None)
+		self.assertEqual("Parameter 'style' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = MarkdownRenderer("grid")
+		self.assertEqual("Parameter 'style' is not of type 'MarkdownTableStyle'.", str(context.exception))
+
+	def test_IsValid(self) -> None:
+		table = createTable(header=False)
+
+		self.assertFalse(MarkdownRenderer(MarkdownTableStyle.Pipe).IsValid(table))
+		self.assertTrue(MarkdownRenderer(MarkdownTableStyle.Grid).IsValid(table))
+		self.assertTrue(MarkdownRenderer(MarkdownTableStyle.Grid).IsValid(createGridTable()))
+
+
+class Grid(Testcase):
+	def test_Table(self) -> None:
+		markdown = MarkdownRenderer(MarkdownTableStyle.Grid).Render(createGridTable())
+
+		self.assertEqual(dedent("""\
+			+-------+-----------------+
+			| Name  |  Measurements   |
+			|       +-----+-----+-----+
+			|       | min | avg | max |
+			+=======+:===:+====:+=====+
+			| alpha |  1  |   2 | 3   |
+			+-------+-----+-----+-----+
+			|       | 10  |  20 | 30  |
+			|       +-----+-----+-----+
+			| beta  |  4  |   5 | 6   |
+			+=======+=====+=====+=====+
+			| sum   | 15  |  27 | 39  |
+			+=======+=====+=====+=====+
+
+			: Results
+			"""),
+			markdown
+		)
+
+	def test_NoHeader(self) -> None:
+		table = Table(
+			horizontalAlignment=HorizontalAlignment.Left,
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(
+				RowGroup(GroupKind.Body, (Row((Cell("a"), Cell("b"))), )),
+				RowGroup(GroupKind.Footer, (Row((Cell("s"), Cell("t"))), ))
+			)
+		)
+
+		markdown = MarkdownRenderer(MarkdownTableStyle.Grid).Render(table)
+
+		self.assertEqual("+:--+:--+\n| a | b |\n+---+---+\n| s | t |\n+---+---+\n", markdown)
+
+	def test_HeaderOnly(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(RowGroup(GroupKind.Header, (Row((Cell("h"), Cell("i"))), )), )
+		)
+
+		markdown = MarkdownRenderer(MarkdownTableStyle.Grid).Render(table)
+
+		self.assertEqual("+---+---+\n| h | i |\n+===+===+\n", markdown)
+
+	def test_Empty(self) -> None:
+		renderer = MarkdownRenderer(MarkdownTableStyle.Grid)
+
+		self.assertEqual("", renderer.Render(Table()))
+		self.assertEqual("", renderer.Render(Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ))))
+
+	def test_Text(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ),
+			rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("x\ny"), )), )), )
+		)
+
+		with self.assertRaises(ValueError) as context:
+			_ = MarkdownRenderer(MarkdownTableStyle.Grid).Render(table)
+		self.assertEqual("Text of a cell has a line break.", str(context.exception))
+

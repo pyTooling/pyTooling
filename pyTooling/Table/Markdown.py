@@ -29,7 +29,8 @@
 # ==================================================================================================================== #
 #
 """
-A renderer writing a :class:`~pyTooling.Table.Table` as a pipe table of GitHub Flavored Markdown.
+A renderer writing a :class:`~pyTooling.Table.Table` as a Markdown table: a pipe table of GitHub Flavored Markdown or
+a grid table of Pandoc's Markdown.
 
 .. hint::
 
@@ -42,15 +43,37 @@ A renderer writing a :class:`~pyTooling.Table.Table` as a pipe table of GitHub F
 """
 from typing               import ClassVar, Optional as Nullable
 
-from pyTooling.Common     import getFullyQualifiedName
-from pyTooling.Decorators import export
+from pyTooling.Common     import StringEnum, getFullyQualifiedName
+from pyTooling.Decorators import export, readonly
 from pyTooling.Table      import GroupKind, HorizontalAlignment, TableError, Cell, SpannedCell, Row, Table, Visitor
+from pyTooling.Table.ReST import _GridCanvas
+
+
+@export
+class MarkdownTableStyle(StringEnum):
+	"""
+	Syntax of the table a :class:`MarkdownRenderer` writes.
+
+	.. seealso::
+
+	   `GitHub Flavored Markdown: Tables <https://github.github.com/gfm/#tables-extension->`__
+	      |rarr| The specification of pipe tables.
+	   `Pandoc: Grid Tables <https://pandoc.org/MANUAL.html#extension-grid_tables>`__
+	      |rarr| The specification of Pandoc's grid tables.
+	"""
+
+	Pipe = "pipe"  #: A pipe table of GitHub Flavored Markdown: one header row, no spans, column alignment.
+	Grid = "grid"  #: A grid table of Pandoc's Markdown: header and footer rows, spans, column alignment.
+
+	DEFAULT = Pipe  #: The style used if none is given.
 
 
 @export
 class MarkdownTableError(TableError):
 	"""
-	The exception is raised when a table can't be written as a pipe table, because it has no header row of its own.
+	The exception is raised when a table can't be written in the style of a :class:`MarkdownRenderer`.
+
+	For example, a table without a header row of its own can't be written as a pipe table.
 
 	:meth:`Table.MoveFirstRowToHeader() <pyTooling.Table.Table.MoveFirstRowToHeader>` makes the first row a header row.
 	"""
@@ -59,12 +82,12 @@ class MarkdownTableError(TableError):
 @export
 class MarkdownRenderer(Visitor):
 	"""
-	A renderer writing a table as a pipe table of GitHub Flavored Markdown.
+	A renderer writing a table as a Markdown table in one of the styles of :class:`MarkdownTableStyle`.
 
-	A pipe table has one header row: the table's first row. The first row group holding rows must be a header row group
-	of one row (:meth:`IsValid`), else rendering raises a :exc:`MarkdownTableError`.
-	:meth:`Table.MoveFirstRowToHeader() <pyTooling.Table.Table.MoveFirstRowToHeader>` makes the first row such a header
-	row. A pipe table has no spans, no column groups and no title, so:
+	**Pipe table** (GitHub Flavored Markdown, the default). A pipe table has one header row: the table's first row. The
+	first row group holding rows must be a header row group of one row (:meth:`IsValid`), else rendering raises a
+	:exc:`MarkdownTableError`. :meth:`Table.MoveFirstRowToHeader() <pyTooling.Table.Table.MoveFirstRowToHeader>` makes the
+	first row such a header row. A pipe table has no spans, no column groups and no title, so:
 
 	* Further header rows and the footer rows are written as body rows.
 	* A cell spanning several columns or rows is written at its own position; the positions its span covers are empty.
@@ -79,11 +102,15 @@ class MarkdownRenderer(Visitor):
 	(:attr:`~pyTooling.Table.AlignmentMixin.HorizontalAlignment`), left without an alignment. A pipe table has no vertical
 	alignment.
 
-	.. seealso::
-
-	   `GitHub Flavored Markdown: Tables <https://github.github.com/gfm/#tables-extension->`__
-	      |rarr| The specification of pipe tables.
-	"""
+	**Grid table** (Pandoc's Markdown). A grid table expresses every table, like a reStructuredText grid table: a cell
+	spanning several columns or rows is one cell of the grid table. The rows of the header row groups at the top are the
+	header rows, separated from the body rows by a line of ``=``; the rows of the footer row groups at the bottom are the
+	footer rows, enclosed in lines of ``=``. Pandoc reads the first line of ``=`` as the end of the header rows, so a
+	table without header rows has no footer rows. Further header and footer rows are written as body rows, column groups
+	aren't written. A table with a title is followed by a caption (``: title``). The line below the header rows - or the
+	top line of a table without header rows - states each column's horizontal alignment: ``:==`` left, ``:=:`` center,
+	``==:`` right. A cell's text is placed by the cell's horizontal and vertical alignment, like
+	:class:`~pyTooling.Table.ReST.ReSTRenderer` does. """
 
 	_FORMATS: ClassVar[dict[Nullable[HorizontalAlignment], str]] = {
 		None:                       "<",
@@ -92,29 +119,60 @@ class MarkdownRenderer(Visitor):
 		HorizontalAlignment.Right:  ">"
 	}  #: Format specification padding a cell's text, by horizontal alignment.
 
-	_buffer:        list[str]  #: Fragments of the Markdown text written by :meth:`Render`.
-	_widths:        list[int]  #: Width of each column, without the spaces around the text.
-	_delimiterRow:  str        #: The delimiter row below the header row.
-	_columnIndex:   int        #: Index of the next column of the row being written.
-	_headerPending: bool       #: The delimiter row follows the row being written.
+	_style:         MarkdownTableStyle     #: Syntax of the tables written.
+	_buffer:        list[str]              #: Fragments of the Markdown text written by :meth:`Render`.
+	_widths:        list[int]              #: Width of each column, without the spaces around the text.
+	_delimiterRow:  str                    #: The delimiter row below the header row of a pipe table.
+	_canvas:        Nullable[_GridCanvas]  #: The grid table being drawn, or ``None``.
+	_headerRows:    int                    #: Number of header rows of a grid table.
+	_footerRows:    int                    #: Number of footer rows of a grid table.
+	_rowIndex:      int                    #: Index of the row being written.
+	_columnIndex:   int                    #: Index of the next column of the row being written.
+	_headerPending: bool                   #: The delimiter row follows the row being written.
 
-	def __init__(self) -> None:
+	def __init__(self, style: MarkdownTableStyle = MarkdownTableStyle.DEFAULT) -> None:
 		"""
 		Initializes a Markdown renderer.
+
+		:param style:       Optional, syntax of the tables written. Default: :attr:`MarkdownTableStyle.Pipe`.
+		:raises ValueError: If parameter 'style' is None.
+		:raises TypeError:  If parameter 'style' is not of type :class:`MarkdownTableStyle`.
 		"""
 		super().__init__()
 
+		if style is None:
+			raise ValueError("Parameter 'style' is None.")
+		elif not isinstance(style, MarkdownTableStyle):
+			ex = TypeError("Parameter 'style' is not of type 'MarkdownTableStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		self._style =         style
 		self._buffer =        []
 		self._widths =        []
 		self._delimiterRow =  ""
+		self._canvas =        None
+		self._headerRows =    0
+		self._footerRows =    0
+		self._rowIndex =      0
 		self._columnIndex =   0
 		self._headerPending = False
 
+	@readonly
+	def Style(self) -> MarkdownTableStyle:
+		"""
+		Read-only property to access the syntax of the tables written (:attr:`_style`).
+
+		:returns: The style of the renderer.
+		"""
+		return self._style
+
 	def IsValid(self, table: Table) -> bool:
 		"""
-		Check if a table can be written as a pipe table: the first row group holding rows is a header row group of one row.
+		Check if a table can be written in the renderer's style.
 
-		A table without columns is valid: it's written as an empty text.
+		A pipe table needs a header row of its own: the first row group holding rows is a header row group of one row. A
+		table without columns is valid: it's written as an empty text. A grid table expresses every table.
 
 		:param table:       The table to check.
 		:returns:           ``True``, if the table can be rendered.
@@ -128,7 +186,7 @@ class MarkdownRenderer(Visitor):
 			ex.add_note(f"Got type '{getFullyQualifiedName(table)}'.")
 			raise ex
 
-		if table.ColumnCount == 0:
+		if self._style is MarkdownTableStyle.Grid or table.ColumnCount == 0:
 			return True
 
 		for rowGroup in table._rowGroups:
@@ -139,18 +197,20 @@ class MarkdownRenderer(Visitor):
 
 	def Render(self, table: Table) -> str:
 		"""
-		Render a table as a pipe table.
+		Render a table in the renderer's style.
 
-		A table without columns is rendered as an empty text.
+		A table without columns, or a grid table without rows, is rendered as an empty text.
 
 		:param table:               The table to render.
-		:returns:                   The pipe table: one line per row and a delimiter row below the header row.
+		:returns:                   The pipe table or grid table.
 		:raises ValueError:         If parameter 'table' is None.
 		:raises TypeError:          If parameter 'table' is not of type :class:`~pyTooling.Table.Table`.
-		:raises MarkdownTableError: If the first row group holding rows isn't a header row group of one row. |br|
+		:raises MarkdownTableError: If a pipe table's first row group holding rows isn't a header row group of one row. |br|
 		                            Call :meth:`Table.MoveFirstRowToHeader() <pyTooling.Table.Table.MoveFirstRowToHeader>`
 		                            to make the first row a header row.
 		:raises TypeError:          If a value of the table has no length.
+		:raises ValueError:         If the text of a grid table's cell is longer than the cell's length.
+		:raises ValueError:         If the text of a grid table's cell has a line break.
 		"""
 		if not self.IsValid(table):
 			ex = MarkdownTableError("Table has no header row of its own at the top.")
@@ -161,21 +221,61 @@ class MarkdownRenderer(Visitor):
 		self._buffer =        []
 		self._widths =        []
 		self._delimiterRow =  ""
+		self._canvas =        None
+		self._headerRows =    0
+		self._footerRows =    0
+		self._rowIndex =      0
 		self._columnIndex =   0
 		self._headerPending = False
 		table.Visit(self)
 
-		return "".join(self._buffer)
+		if self._style is MarkdownTableStyle.Pipe:
+			return "".join(self._buffer)
+		elif self._canvas is None:
+			return ""
+
+		rowCount = self._rowIndex
+		if self._headerRows > 0:
+			self._canvas.MarkBorder(self._headerRows, "=")
+
+		if self._footerRows > 0:
+			self._canvas.MarkBorder(rowCount - self._footerRows, "=")
+			self._canvas.MarkBorder(rowCount, "=")
+
+		self._canvas.MarkAlignments(self._headerRows, [column.HorizontalAlignment for column in table.IterateColumns()])
+		lines = "".join(self._canvas.Lines())
+		if table._title is None:
+			return lines
+
+		return f"{lines}\n: {table._title}\n"
 
 	def VisitTable(self, table: Table) -> None:
 		"""
-		Compute the width of each column and the delimiter row.
+		Compute the width of each column and the delimiter row of a pipe table, or prepare the canvas of a grid table.
 
-		A cell spanning several columns is written at its own position, so its column is as wide as its text too. The
-		delimiter row states each column's horizontal alignment.
+		In a pipe table, a cell spanning several columns is written at its own position, so its column is as wide as its
+		text too. The delimiter row states each column's horizontal alignment. A grid table counts the header rows at the
+		top and, if it has header rows, the footer rows at the bottom.
 
 		:param table: The table.
 		"""
+		if self._style is MarkdownTableStyle.Grid:
+			if table.ColumnCount > 0 and table.RowCount > 0:
+				self._canvas = _GridCanvas(table)
+				for rowGroup in table._rowGroups:
+					if rowGroup._kind is not GroupKind.Header:
+						break
+
+					self._headerRows += len(rowGroup._rows)
+
+				for rowGroup in reversed(table._rowGroups):
+					if rowGroup._kind is not GroupKind.Footer or self._headerRows == 0:
+						break
+
+					self._footerRows += len(rowGroup._rows)
+
+			return
+
 		self._widths = widths = [max(3, column.MaxLength) for column in table.IterateColumns()]
 		if len(widths) == 0:
 			return
@@ -206,19 +306,18 @@ class MarkdownRenderer(Visitor):
 
 		:param row: The row.
 		"""
-		if len(self._widths) == 0:
-			return
-
 		self._columnIndex = 0
-		self._buffer.append("|")
+		if self._style is MarkdownTableStyle.Pipe and len(self._widths) > 0:
+			self._buffer.append("|")
 
 	def DepartRow(self, row: Row) -> None:
 		"""
-		End a row, and write the delimiter row below the header row.
+		End a row, and write the delimiter row below a pipe table's header row.
 
 		:param row: The row.
 		"""
-		if len(self._widths) == 0:
+		self._rowIndex += 1
+		if self._style is MarkdownTableStyle.Grid or len(self._widths) == 0:
 			return
 
 		self._buffer.append("\n")
@@ -228,10 +327,17 @@ class MarkdownRenderer(Visitor):
 
 	def VisitCell(self, cell: Cell) -> None:
 		"""
-		Write a cell's text, padded by the cell's horizontal alignment.
+		Write a cell's text, padded by the cell's horizontal alignment, and in a grid table the borders of its span.
 
-		:param cell: The cell.
+		:param cell:        The cell.
+		:raises ValueError: If the text of a grid table's cell is longer than the cell's length.
+		:raises ValueError: If the text of a grid table's cell has a line break.
 		"""
+		if self._style is MarkdownTableStyle.Grid:
+			self._canvas.DrawCell(self._rowIndex, self._columnIndex, cell)
+			self._columnIndex += 1
+			return
+
 		text =    "" if cell._value is None else str(cell._value).replace("|", "\\|")
 		padding = self._FORMATS[cell.HorizontalAlignment]
 		self._buffer.append(f" {text:{padding}{self._widths[self._columnIndex]}} |")
@@ -239,9 +345,13 @@ class MarkdownRenderer(Visitor):
 
 	def VisitSpannedCell(self, cell: SpannedCell) -> None:
 		"""
-		Write an empty position covered by the span of another cell.
+		Write an empty position covered by the span of another cell; a grid table's anchor drew the span.
 
 		:param cell: The spanned cell.
 		"""
+		if self._style is MarkdownTableStyle.Grid:
+			self._columnIndex += 1
+			return
+
 		self._buffer.append(f" {' ' * self._widths[self._columnIndex]} |")
 		self._columnIndex += 1
