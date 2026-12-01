@@ -32,8 +32,8 @@
 Unit tests for :mod:`pyTooling.Table`.
 
 The construction of cells, rows, columns and groups is tested in :mod:`tests.unit.Table.Elements`, the construction of a
-table and adding groups in :mod:`tests.unit.Table.Table`, and adding and inserting rows and columns in
-:mod:`tests.unit.Table.Insert`.
+table and adding groups in :mod:`tests.unit.Table.Table`, adding and inserting rows and columns in
+:mod:`tests.unit.Table.Insert`, and removing and deleting them in :mod:`tests.unit.Table.Remove`.
 
 The helper functions return the values of a table's cells.
 """

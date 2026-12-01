@@ -819,6 +819,57 @@ class RowGroup(BaseGroup):
 
 		self.InsertRow(self._rows.index(after) + 1, row)
 
+	def RemoveRow(self, row: Row) -> None:
+		"""
+		Remove a row from the row group.
+
+		The row keeps its cells. In a table, each of the row's cells is removed from its column.
+
+		:param row:               The row to remove.
+		:raises ValueError:       If parameter 'row' is None.
+		:raises TypeError:        If parameter 'row' is not of type :class:`Row`.
+		:raises NotAttachedError: If parameter 'row' isn't a row of this row group.
+		"""
+		if row is None:
+			raise ValueError("Parameter 'row' is None.")
+		elif not isinstance(row, Row):
+			ex = TypeError("Parameter 'row' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(row)}'.")
+			raise ex
+		elif row._parent is not self:
+			ex = NotAttachedError("Row isn't a row of this row group.")
+			ex.add_note(f"Got {row!r} of row group {row._parent!r}.")
+			raise ex from ValueError("Parameter 'row' isn't a row of this row group.")
+
+		index = self._rows.index(row)
+		table = self._parent
+		if table is not None:
+			table._DisconnectRow(row, table._RowIndex(self) + index)
+
+		del self._rows[index]
+		row._parent = None
+
+	def DeleteRow(self, row: Row) -> None:
+		"""
+		Delete a row and its cells.
+
+		The row is removed like :meth:`RemoveRow` does. Then the row and its cells are disconnected: the row has no cells,
+		a cell has no row, and their key-value-pairs are removed. Their values are kept.
+
+		:param row:               The row to delete.
+		:raises ValueError:       If parameter 'row' is None.
+		:raises TypeError:        If parameter 'row' is not of type :class:`Row`.
+		:raises NotAttachedError: If parameter 'row' isn't a row of this row group.
+		"""
+		self.RemoveRow(row)
+
+		for cell in row._cells:
+			cell._parent = None
+			cell._dict.clear()
+
+		row._cells = []
+		row._dict.clear()
+
 
 @export
 class ColumnGroup(BaseGroup):
@@ -1045,6 +1096,57 @@ class ColumnGroup(BaseGroup):
 			raise ex from ValueError("Parameter 'after' isn't a column of this column group.")
 
 		self.InsertColumn(self._columns.index(after) + 1, column)
+
+	def RemoveColumn(self, column: Column) -> None:
+		"""
+		Remove a column from the column group.
+
+		The column keeps its cells. In a table, each of the column's cells is removed from its row.
+
+		:param column:            The column to remove.
+		:raises ValueError:       If parameter 'column' is None.
+		:raises TypeError:        If parameter 'column' is not of type :class:`Column`.
+		:raises NotAttachedError: If parameter 'column' isn't a column of this column group.
+		"""
+		if column is None:
+			raise ValueError("Parameter 'column' is None.")
+		elif not isinstance(column, Column):
+			ex = TypeError("Parameter 'column' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(column)}'.")
+			raise ex
+		elif column._parent is not self:
+			ex = NotAttachedError("Column isn't a column of this column group.")
+			ex.add_note(f"Got {column!r} of column group {column._parent!r}.")
+			raise ex from ValueError("Parameter 'column' isn't a column of this column group.")
+
+		index = self._columns.index(column)
+		table = self._parent
+		if table is not None:
+			table._DisconnectColumn(column, table._ColumnIndex(self) + index)
+
+		del self._columns[index]
+		column._parent = None
+
+	def DeleteColumn(self, column: Column) -> None:
+		"""
+		Delete a column and its cells.
+
+		The column is removed like :meth:`RemoveColumn` does. Then the column and its cells are disconnected: the column
+		has no cells, a cell has no column, and their key-value-pairs are removed. Their values are kept.
+
+		:param column:            The column to delete.
+		:raises ValueError:       If parameter 'column' is None.
+		:raises TypeError:        If parameter 'column' is not of type :class:`Column`.
+		:raises NotAttachedError: If parameter 'column' isn't a column of this column group.
+		"""
+		self.RemoveColumn(column)
+
+		for cell in column._cells:
+			cell._column = None
+			cell._dict.clear()
+
+		column._cells = []
+		column._dict.clear()
 
 
 @export
@@ -1385,6 +1487,22 @@ class Table(Base):
 			cell._root =   self
 			column._cells.insert(rowIndex, cell)
 
+	def _DisconnectRow(self, row: Row, rowIndex: int) -> None:
+		"""
+		Unregister a row removed from a row group of the table, and remove each of its cells from its column.
+
+		:param row:      The row.
+		:param rowIndex: The index of the row among all rows of the table.
+		"""
+		if row._id is not None:
+			del self._rowsWithID[row._id]
+
+		row._root = None
+		for cell in row._cells:
+			del cell._column._cells[rowIndex]
+			cell._column = None
+			cell._root =   None
+
 	def _ConnectColumn(self, column: Column, columnIndex: int) -> None:
 		"""
 		Register a column added to a column group of the table, and add each of its cells to the row at its position.
@@ -1400,6 +1518,22 @@ class Table(Base):
 			cell._parent = row
 			cell._root =   self
 			row._cells.insert(columnIndex, cell)
+
+	def _DisconnectColumn(self, column: Column, columnIndex: int) -> None:
+		"""
+		Unregister a column removed from a column group of the table, and remove each of its cells from its row.
+
+		:param column:      The column.
+		:param columnIndex: The index of the column among all columns of the table.
+		"""
+		if column._id is not None:
+			del self._columnsWithID[column._id]
+
+		column._root = None
+		for cell in column._cells:
+			del cell._parent._cells[columnIndex]
+			cell._parent = None
+			cell._root =   None
 
 	def AddRowGroup(self, rowGroup: RowGroup) -> None:
 		"""
@@ -1479,6 +1613,35 @@ class Table(Base):
 		for row in rowGroup._rows:
 			self._ConnectRow(row, rowIndex)
 			rowIndex += 1
+
+	def RemoveRowGroup(self, rowGroup: RowGroup) -> None:
+		"""
+		Remove a row group from the table.
+
+		The row group keeps its rows, and the rows keep their cells. Each cell is removed from its column.
+
+		:param rowGroup:          The row group to remove.
+		:raises ValueError:       If parameter 'rowGroup' is None.
+		:raises TypeError:        If parameter 'rowGroup' is not of type :class:`RowGroup`.
+		:raises NotAttachedError: If parameter 'rowGroup' isn't a row group of this table.
+		"""
+		if rowGroup is None:
+			raise ValueError("Parameter 'rowGroup' is None.")
+		elif not isinstance(rowGroup, RowGroup):
+			ex = TypeError("Parameter 'rowGroup' is not of type 'RowGroup'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rowGroup)}'.")
+			raise ex
+		elif rowGroup._parent is not self:
+			ex = NotAttachedError("Row group isn't a row group of this table.")
+			ex.add_note(f"Got {rowGroup!r} of table {rowGroup._parent!r}.")
+			raise ex from ValueError("Parameter 'rowGroup' isn't a row group of this table.")
+
+		rowIndex = self._RowIndex(rowGroup)
+		for row in rowGroup._rows:
+			self._DisconnectRow(row, rowIndex)
+
+		self._rowGroups.remove(rowGroup)
+		rowGroup._parent = None
 
 	def AddColumnGroup(self, columnGroup: ColumnGroup) -> None:
 		"""
@@ -1560,6 +1723,35 @@ class Table(Base):
 		for column in columnGroup._columns:
 			self._ConnectColumn(column, columnIndex)
 			columnIndex += 1
+
+	def RemoveColumnGroup(self, columnGroup: ColumnGroup) -> None:
+		"""
+		Remove a column group from the table.
+
+		The column group keeps its columns, and the columns keep their cells. Each cell is removed from its row.
+
+		:param columnGroup:       The column group to remove.
+		:raises ValueError:       If parameter 'columnGroup' is None.
+		:raises TypeError:        If parameter 'columnGroup' is not of type :class:`ColumnGroup`.
+		:raises NotAttachedError: If parameter 'columnGroup' isn't a column group of this table.
+		"""
+		if columnGroup is None:
+			raise ValueError("Parameter 'columnGroup' is None.")
+		elif not isinstance(columnGroup, ColumnGroup):
+			ex = TypeError("Parameter 'columnGroup' is not of type 'ColumnGroup'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(columnGroup)}'.")
+			raise ex
+		elif columnGroup._parent is not self:
+			ex = NotAttachedError("Column group isn't a column group of this table.")
+			ex.add_note(f"Got {columnGroup!r} of table {columnGroup._parent!r}.")
+			raise ex from ValueError("Parameter 'columnGroup' isn't a column group of this table.")
+
+		columnIndex = self._ColumnIndex(columnGroup)
+		for column in columnGroup._columns:
+			self._DisconnectColumn(column, columnIndex)
+
+		self._columnGroups.remove(columnGroup)
+		columnGroup._parent = None
 
 	def AddRow(self, row: Row) -> None:
 		"""
@@ -1678,6 +1870,52 @@ class Table(Base):
 
 		after._parent.AddRowAfter(row, after)
 
+	def RemoveRow(self, row: Row) -> None:
+		"""
+		Remove a row from its row group.
+
+		The row keeps its cells. Each of the row's cells is removed from its column.
+
+		:param row:               The row to remove.
+		:raises ValueError:       If parameter 'row' is None.
+		:raises TypeError:        If parameter 'row' is not of type :class:`Row`.
+		:raises NotAttachedError: If parameter 'row' isn't a row of this table.
+		"""
+		if row is None:
+			raise ValueError("Parameter 'row' is None.")
+		elif not isinstance(row, Row):
+			ex = TypeError("Parameter 'row' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(row)}'.")
+			raise ex
+		elif row._root is not self:
+			ex = NotAttachedError("Row isn't a row of this table.")
+			ex.add_note(f"Got {row!r} of table {row._root!r}.")
+			raise ex from ValueError("Parameter 'row' isn't a row of this table.")
+
+		row._parent.RemoveRow(row)
+
+	def DeleteRow(self, row: Row) -> None:
+		"""
+		Delete a row and its cells, like :meth:`RowGroup.DeleteRow` does.
+
+		:param row:               The row to delete.
+		:raises ValueError:       If parameter 'row' is None.
+		:raises TypeError:        If parameter 'row' is not of type :class:`Row`.
+		:raises NotAttachedError: If parameter 'row' isn't a row of this table.
+		"""
+		if row is None:
+			raise ValueError("Parameter 'row' is None.")
+		elif not isinstance(row, Row):
+			ex = TypeError("Parameter 'row' is not of type 'Row'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(row)}'.")
+			raise ex
+		elif row._root is not self:
+			ex = NotAttachedError("Row isn't a row of this table.")
+			ex.add_note(f"Got {row!r} of table {row._root!r}.")
+			raise ex from ValueError("Parameter 'row' isn't a row of this table.")
+
+		row._parent.DeleteRow(row)
+
 	def AddColumn(self, column: Column) -> None:
 		"""
 		Add a column right of the last column of the last column group.
@@ -1794,3 +2032,49 @@ class Table(Base):
 			raise ex from ValueError("Parameter 'after' isn't a column of this table.")
 
 		after._parent.AddColumnAfter(column, after)
+
+	def RemoveColumn(self, column: Column) -> None:
+		"""
+		Remove a column from its column group.
+
+		The column keeps its cells. Each of the column's cells is removed from its row.
+
+		:param column:            The column to remove.
+		:raises ValueError:       If parameter 'column' is None.
+		:raises TypeError:        If parameter 'column' is not of type :class:`Column`.
+		:raises NotAttachedError: If parameter 'column' isn't a column of this table.
+		"""
+		if column is None:
+			raise ValueError("Parameter 'column' is None.")
+		elif not isinstance(column, Column):
+			ex = TypeError("Parameter 'column' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(column)}'.")
+			raise ex
+		elif column._root is not self:
+			ex = NotAttachedError("Column isn't a column of this table.")
+			ex.add_note(f"Got {column!r} of table {column._root!r}.")
+			raise ex from ValueError("Parameter 'column' isn't a column of this table.")
+
+		column._parent.RemoveColumn(column)
+
+	def DeleteColumn(self, column: Column) -> None:
+		"""
+		Delete a column and its cells, like :meth:`ColumnGroup.DeleteColumn` does.
+
+		:param column:            The column to delete.
+		:raises ValueError:       If parameter 'column' is None.
+		:raises TypeError:        If parameter 'column' is not of type :class:`Column`.
+		:raises NotAttachedError: If parameter 'column' isn't a column of this table.
+		"""
+		if column is None:
+			raise ValueError("Parameter 'column' is None.")
+		elif not isinstance(column, Column):
+			ex = TypeError("Parameter 'column' is not of type 'Column'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(column)}'.")
+			raise ex
+		elif column._root is not self:
+			ex = NotAttachedError("Column isn't a column of this table.")
+			ex.add_note(f"Got {column!r} of table {column._root!r}.")
+			raise ex from ValueError("Parameter 'column' isn't a column of this table.")
+
+		column._parent.DeleteColumn(column)

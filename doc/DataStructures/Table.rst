@@ -23,6 +23,7 @@ Features
 * A table holds its row groups and column groups in order. Its rows and columns are those of its groups.
 * Rows and columns can have an ID, unique within their table. A table looks rows and columns up by their ID.
 * Rows and columns are added, inserted at an index, or added before or after another row or column.
+* Rows, columns and groups are removed - keeping their cells - or deleted.
 
 
 .. _STRUCT/Table/Elements:
@@ -215,3 +216,23 @@ Rows and columns are added to an existing table at any time:
 
    table.AddRow(Row((Cell("y"), Cell("7")), "y"))
    table.InsertColumn(1, Column((Cell("Unit"), Cell("ms"), Cell("ms"))))
+
+
+.. _STRUCT/Table/Removing:
+
+Removing Rows and Columns
+*************************
+
+:meth:`~pyTooling.Table.RowGroup.RemoveRow` removes a row from its group: the row keeps its cells, each cell is removed
+from its column. The row can be added to a table again. :meth:`~pyTooling.Table.RowGroup.DeleteRow` removes a row and
+disconnects it from its cells, so neither can be used any more. A table has the same methods for all its rows,
+:meth:`~pyTooling.Table.Table.RemoveRowGroup` removes a row group with its rows. A column group and a table have the
+same methods for columns.
+
+.. code-block:: Python
+
+   row = table.GetRow("x")
+   table.RemoveRow(row)   # the row keeps its cells ...
+   table.AddRow(row)      # ... and is added again
+
+   table.DeleteColumn(table.GetColumn("name"))
