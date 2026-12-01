@@ -41,7 +41,7 @@ from unittest.mock        import patch
 
 from pyTooling.Exceptions import ExceptionBase, MissingDependencyError
 from pyTooling            import TerminalUI
-from pyTooling.TerminalUI import TerminalBaseApplication, TerminalApplication, Mode
+from pyTooling.TerminalUI import TerminalBaseApplication, TerminalApplication, Mode, Severity
 from pyTooling.Testing    import Testcase
 
 
@@ -212,6 +212,29 @@ class Messages(Testcase):
 		noColor = TerminalApplication.FOREGROUND["NOCOLOR"]
 		self.assertEqual(f"{white}Normal message.{noColor}\n", application._stdout.getvalue())
 		self.assertEqual("[ERROR]     Error message.\n", application._stderr.getvalue())
+
+	def test_DerivedFormat(self) -> None:
+		"""A derived class' message formats are used; the colors are filled in once per route."""
+		class Application(TerminalApplication):
+			_LOG_MESSAGE_FORMAT__ =                 TerminalApplication._LOG_MESSAGE_FORMAT__.copy()
+			_LOG_MESSAGE_FORMAT__[Severity.Error] = "{RED}error: {message} (see log){NOCOLOR}"
+
+		application = createApplication(Application, True, True)
+		application.WriteError("Error message.")
+
+		red =     TerminalApplication.FOREGROUND["RED"]
+		noColor = TerminalApplication.FOREGROUND["NOCOLOR"]
+		self.assertEqual(f"{red}error: Error message. (see log){noColor}\n", application._stdout.getvalue())
+
+	def test_Braces(self) -> None:
+		"""Braces in a message are written as they are, not interpreted as format fields."""
+		class Application(TerminalApplication):
+			pass
+
+		application = createApplication(Application, False, False)
+		application.WriteNormal("Set {name} to {{value}}.")
+
+		self.assertEqual("Set {name} to {{value}}.\n", application._stdout.getvalue())
 
 	def test_Headline_NoTerminal(self) -> None:
 		class Application(TerminalApplication):

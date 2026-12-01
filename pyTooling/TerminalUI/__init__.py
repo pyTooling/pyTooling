@@ -1068,7 +1068,7 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		Severity.Debug:          "{DARK_GRAY}{message}{NOCOLOR}"
 	}                          #: Message formatting rules.
 
-	_LOG_LEVEL_ROUTING__: dict[Severity, tuple[tuple[Callable[[str, str], int], dict[str, str]]]]  #: Message routing rules.
+	_LOG_LEVEL_ROUTING__: dict[Severity, tuple[tuple[Callable[[str, str], int], dict[str, str], tuple[str, ...]], ...]]  #: Message routing rules.
 	_verbose:       bool        #: ``True``, if verbose messages are written.
 	_debug:         bool        #: ``True``, if debug messages are written.
 	_silent:        bool        #: ``True``, if no messages are written at all.
@@ -1116,22 +1116,32 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		"""
 		Expand a routing mode into a routing table containing one writing method per severity level.
 
+		Each route holds the writing method, the colors of its stream and the message format of the severity with these
+		colors filled in, split at the message. :meth:`WriteLine` joins a message with these parts, instead of formatting
+		the color table into every line.
+
 		:param mode:           Optional, routing mode to expand.
 		:raises ExceptionBase: If the routing mode is not supported. |br|
 		                       The note lists the modes that are supported.
 		"""
+		def route(severity: Severity, method: Callable[[str, str], int], colors: dict[str, str]) -> tuple:
+			"""Nested function creating the route of a severity to a writing method with the colors of its stream."""
+			messageFormat = self._LOG_MESSAGE_FORMAT__.get(severity, "{message}")
+			parts =         tuple(messageFormat.format(message="\x00", **colors).split("\x00"))
+			return ((method, colors, parts), )
+
 		if mode is Mode.TextToStdOut_ErrorsToStdErr:
 			for severity in Severity:
 				if severity >= Severity.Silent and severity != Severity.Quiet:
-					self._LOG_LEVEL_ROUTING__[severity] = ((self.WriteLineToStdErr, self._stderrColors), )
+					self._LOG_LEVEL_ROUTING__[severity] = route(severity, self.WriteLineToStdErr, self._stderrColors)
 				else:
-					self._LOG_LEVEL_ROUTING__[severity] = ((self.WriteLineToStdOut, self._stdoutColors), )
+					self._LOG_LEVEL_ROUTING__[severity] = route(severity, self.WriteLineToStdOut, self._stdoutColors)
 		elif mode is Mode.AllLinearToStdOut:
 			for severity in Severity:
-				self._LOG_LEVEL_ROUTING__[severity] =   ((self.WriteLineToStdOut, self._stdoutColors), )
+				self._LOG_LEVEL_ROUTING__[severity] =   route(severity, self.WriteLineToStdOut, self._stdoutColors)
 		elif mode is Mode.DataToStdOut_OtherToStdErr:
 			for severity in Severity:
-				self._LOG_LEVEL_ROUTING__[severity] =   ((self.WriteLineToStdErr, self._stderrColors), )
+				self._LOG_LEVEL_ROUTING__[severity] =   route(severity, self.WriteLineToStdErr, self._stderrColors)
 		else:  # pragma: no cover
 			ex = ExceptionBase(f"Unsupported mode '{mode}'.")
 			ex.add_note(f"Unsupported modes '{', '.join(m.name for m in Mode)}'.")
@@ -1157,7 +1167,7 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		if width == 0:
 			width = self._width
 
-		_, colors = self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
+		_, colors, _ = self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
 
 		headline = colors["HEADLINE"]
 		reset =    colors["NOCOLOR"]
@@ -1200,7 +1210,7 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 				ex.add_note("A module with dunder variables is set as class constant 'DUNDER_MODULE'.")
 			raise ex
 
-		_, colors =    self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
+		_, colors, _ = self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
 		dunderModule = self.DUNDER_MODULE
 		red =          colors["DARK_RED"]
 
@@ -1476,10 +1486,10 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 			return False
 
 		self._lines.append(line)
-		for method, colors in self._LOG_LEVEL_ROUTING__[line.Severity]:
-			indentedMessage =  self.INDENT * line.Indent + line.Message
-			formattedMessage = self._LOG_MESSAGE_FORMAT__[line.Severity].format(message=indentedMessage, **colors)
-			method(formattedMessage, end="\n" if line.AppendLinebreak else "")
+		indentedMessage = self.INDENT * line.Indent + line.Message
+		end =             "\n" if line.AppendLinebreak else ""
+		for method, _, parts in self._LOG_LEVEL_ROUTING__[line.Severity]:
+			method(indentedMessage.join(parts), end=end)
 
 		return True
 
