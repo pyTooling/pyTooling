@@ -52,7 +52,7 @@ class Elements(Testcase):
 		self.assertEqual(0, len(cell), "A new cell has no key-value-pairs.")
 
 	def test_Cell_Value(self) -> None:
-		cell = Cell("text", {"format": "bold"})
+		cell = Cell("text", None, None, {"format": "bold"})
 
 		self.assertEqual("text", cell.Value)
 		self.assertEqual(4, cell.Length)
@@ -67,7 +67,7 @@ class Elements(Testcase):
 
 	def test_Cell_KeyValuePairs(self) -> None:
 		with self.assertRaises(TypeError):
-			_ = Cell("text", ["format"])
+			_ = Cell("text", keyValuePairs=["format"])
 
 	def test_Row(self) -> None:
 		row = Row()
@@ -82,7 +82,7 @@ class Elements(Testcase):
 	def test_Row_Cells(self) -> None:
 		cell1 = Cell("ab")
 		cell2 = Cell("cde")
-		row =   Row((cell1, cell2), "r1", "value", {"key": 1})
+		row =   Row((cell1, cell2), "r1", None, None, "value", {"key": 1})
 
 		self.assertEqual("r1", row.ID)
 		self.assertEqual("value", row.Value)
@@ -137,7 +137,7 @@ class Elements(Testcase):
 		cell1 =  Cell("ab")
 		cell2 =  Cell("cde")
 		cell3 =  Cell()
-		column = Column((cell1, cell2, cell3), "c1", "value", {"key": 1})
+		column = Column((cell1, cell2, cell3), "c1", None, None, "value", {"key": 1})
 
 		self.assertEqual("c1", column.ID)
 		self.assertEqual("value", column.Value)

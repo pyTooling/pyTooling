@@ -42,7 +42,8 @@ A renderer writing a :class:`~pyTooling.Table.Table` as a reStructuredText grid 
 """
 from pyTooling.Common     import getFullyQualifiedName
 from pyTooling.Decorators import export
-from pyTooling.Table      import GroupKind, Cell, SpannedCell, Row, RowGroup, Table, Visitor
+from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, SpannedCell, Row, RowGroup, \
+                                 Table, Visitor
 
 
 @export
@@ -59,6 +60,10 @@ class ReSTRenderer(Visitor):
 	A cell's text is :pycode:`str(value)`, or empty for a cell without a value. It's reStructuredText, so markup in it is
 	interpreted. A column is as wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`), at least 1
 	character; the last column of a span is wider, if the text of the span's anchor needs more space.
+
+	A cell's text is placed by the cell's horizontal alignment (:attr:`~pyTooling.Table.Cell.HorizontalAlignment`), left
+	without an alignment. In a cell spanning several rows, the text is in the top, middle or bottom line by the cell's
+	vertical alignment (:attr:`~pyTooling.Table.Cell.VerticalAlignment`), top without an alignment.
 
 	.. seealso::
 
@@ -192,7 +197,9 @@ class ReSTRenderer(Visitor):
 		"""
 		Write a cell: its borders and its text.
 
-		A cell spanning several columns or rows is written with the borders of its span.
+		A cell spanning several columns or rows is written with the borders of its span. The text is placed by the cell's
+		horizontal alignment (left without an alignment) and, in a cell spanning several rows, by its vertical alignment
+		(top without an alignment).
 
 		:param cell:        The cell.
 		:raises ValueError: If the text of the cell is longer than the cell's length.
@@ -226,7 +233,23 @@ class ReSTRenderer(Visitor):
 				if lines[line][position] != "+":
 					lines[line][position] = "|"
 
-		lines[top + 1][left + 2:left + 2 + len(text)] = text
+		horizontal = cell.HorizontalAlignment
+		if horizontal is HorizontalAlignment.Right:
+			position = right - 1 - len(text)
+		elif horizontal is HorizontalAlignment.Center:
+			position = left + 2 + (right - left - 3 - len(text)) // 2
+		else:
+			position = left + 2
+
+		vertical = cell.VerticalAlignment
+		if vertical is VerticalAlignment.Bottom:
+			textLine = bottom - 1
+		elif vertical is VerticalAlignment.Center:
+			textLine = (top + bottom) // 2
+		else:
+			textLine = top + 1
+
+		lines[textLine][position:position + len(text)] = text
 		self._columnIndex += 1
 
 	def VisitSpannedCell(self, cell: SpannedCell) -> None:

@@ -26,6 +26,8 @@ Features
 * Rows, columns and groups are removed - keeping their cells - or deleted.
 * A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
 * A visitor walks a table. Renderers write a table as a Markdown pipe table or a reStructuredText grid table.
+* Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
+  its column's, else its table's.
 
 
 .. _STRUCT/Table/Elements:
@@ -282,6 +284,34 @@ The other positions of the span hold a :class:`~pyTooling.Table.SpannedCell` ref
   several columns and spanned cells.
 
 
+.. _STRUCT/Table/Alignment:
+
+Alignment
+*********
+
+A cell, a row, a column and a table have a horizontal alignment (:class:`~pyTooling.Table.HorizontalAlignment`: left,
+center, right) and a vertical alignment (:class:`~pyTooling.Table.VerticalAlignment`: top, center, bottom). Both are
+given to the constructor or assigned later, e.g. :attr:`Cell.HorizontalAlignment
+<pyTooling.Table.Cell.HorizontalAlignment>`. ``None`` means the element has no alignment of its own, so it's looked up:
+
+* A cell takes its row's alignment, else its column's, else its table's.
+* A row and a column take their table's alignment.
+* A table without an alignment returns ``None``: a renderer chooses its default.
+* A spanned cell takes its anchor's alignment.
+
+So an alignment set on a row is overridden in a few of its cells, and assigning ``None`` removes an element's own
+alignment again.
+
+.. code-block:: Python
+
+   from pyTooling.Table import HorizontalAlignment, VerticalAlignment
+
+   table.HorizontalAlignment = HorizontalAlignment.Left              # all cells left aligned ...
+   table.Columns[1].HorizontalAlignment = HorizontalAlignment.Right  # ... but the cells of the 2nd column
+   table.Rows[0].HorizontalAlignment = HorizontalAlignment.Center    # ... and the cells of the 1st row
+   table.Rows[0].Cells[1].HorizontalAlignment = None                 # the cell takes its row's alignment: center
+
+
 .. _STRUCT/Table/Rendering:
 
 Rendering
@@ -295,7 +325,8 @@ span is reported as a spanned cell (:meth:`~pyTooling.Table.Visitor.VisitSpanned
 it needs; the others do nothing.
 
 Two renderers are visitors. A cell's text is :pycode:`str(value)`, or empty for a cell without a value. A column is as
-wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`).
+wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`). A cell's text is padded by the cell's horizontal
+alignment, left without one.
 
 .. rubric:: Markdown
 
@@ -335,10 +366,14 @@ last row into a new footer row group at the bottom.
    * A cell spanning several columns or rows is written at its own position; the positions its span covers are empty.
    * Column groups and the table's title aren't written.
 
+The delimiter row states each column's horizontal alignment (:attr:`~pyTooling.Table.Column.HorizontalAlignment`):
+``:---`` left, ``:---:`` center, ``---:`` right, ``---`` without one. A pipe table has no vertical alignment.
+
 .. rubric:: reStructuredText
 
 :class:`~pyTooling.Table.ReST.ReSTRenderer` writes a grid table. A span is one cell of the grid table. The rows of the
-header row groups at the top are its header rows. A table with a title is written as a ``table`` directive.
+header row groups at the top are its header rows. A table with a title is written as a ``table`` directive. The text of
+a cell spanning several rows is in its top, middle or bottom line by the cell's vertical alignment, top without one.
 
 .. code-block:: Python
 

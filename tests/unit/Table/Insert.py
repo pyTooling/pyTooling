@@ -70,7 +70,7 @@ class InsertRows(Testcase):
 		self.assertEqual("Parameter 'parent' is not of type 'ColumnGroup'.", str(context.exception))
 
 		with self.assertRaises(TypeError):
-			_ = Row(None, None, None, None, header)
+			_ = Row(None, None, None, None, None, None, header)
 
 	def test_RowGroup(self) -> None:
 		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(), )), ))

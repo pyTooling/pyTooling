@@ -40,9 +40,11 @@ A renderer writing a :class:`~pyTooling.Table.Table` as a pipe table of GitHub F
    :mod:`pyTooling.Table.ReST`
       |rarr| A renderer writing a table as a reStructuredText grid table.
 """
+from typing               import ClassVar, Optional as Nullable
+
 from pyTooling.Common     import getFullyQualifiedName
 from pyTooling.Decorators import export
-from pyTooling.Table      import GroupKind, TableError, Cell, SpannedCell, Row, Table, Visitor
+from pyTooling.Table      import GroupKind, HorizontalAlignment, TableError, Cell, SpannedCell, Row, Table, Visitor
 
 
 @export
@@ -71,14 +73,27 @@ class MarkdownRenderer(Visitor):
 	A cell's text is :pycode:`str(value)`, or empty for a cell without a value; a ``|`` is escaped as ``\\|``. A column is
 	as wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`), at least 3 characters.
 
+	The delimiter row states each column's horizontal alignment (:attr:`~pyTooling.Table.Column.HorizontalAlignment`):
+	``:---`` left, ``:---:`` center, ``---:`` right, ``---`` without an alignment. A cell's text is padded by the cell's
+	horizontal alignment (:attr:`~pyTooling.Table.Cell.HorizontalAlignment`), left without an alignment. A pipe table has
+	no vertical alignment.
+
 	.. seealso::
 
 	   `GitHub Flavored Markdown: Tables <https://github.github.com/gfm/#tables-extension->`__
 	      |rarr| The specification of pipe tables.
 	"""
 
+	_FORMATS: ClassVar[dict[Nullable[HorizontalAlignment], str]] = {
+		None:                       "<",
+		HorizontalAlignment.Left:   "<",
+		HorizontalAlignment.Center: "^",
+		HorizontalAlignment.Right:  ">"
+	}  #: Format specification padding a cell's text, by horizontal alignment.
+
 	_buffer:        list[str]  #: Fragments of the Markdown text written by :meth:`Render`.
 	_widths:        list[int]  #: Width of each column, without the spaces around the text.
+	_delimiterRow:  str        #: The delimiter row below the header row.
 	_columnIndex:   int        #: Index of the next column of the row being written.
 	_headerPending: bool       #: The delimiter row follows the row being written.
 
@@ -90,6 +105,7 @@ class MarkdownRenderer(Visitor):
 
 		self._buffer =        []
 		self._widths =        []
+		self._delimiterRow =  ""
 		self._columnIndex =   0
 		self._headerPending = False
 
@@ -143,6 +159,7 @@ class MarkdownRenderer(Visitor):
 
 		self._buffer =        []
 		self._widths =        []
+		self._delimiterRow =  ""
 		self._columnIndex =   0
 		self._headerPending = False
 		table.Visit(self)
@@ -151,9 +168,10 @@ class MarkdownRenderer(Visitor):
 
 	def VisitTable(self, table: Table) -> None:
 		"""
-		Compute the width of each column.
+		Compute the width of each column and the delimiter row.
 
-		A cell spanning several columns is written at its own position, so its column is as wide as its text too.
+		A cell spanning several columns is written at its own position, so its column is as wide as its text too. The
+		delimiter row states each column's horizontal alignment.
 
 		:param table: The table.
 		"""
@@ -166,6 +184,19 @@ class MarkdownRenderer(Visitor):
 				if cell._columnSpan > 1 and (length := cell.Length) > widths[columnIndex]:
 					widths[columnIndex] = length
 
+		delimiters = []
+		for column, width in zip(table.IterateColumns(), widths):
+			alignment = column.HorizontalAlignment
+			if alignment is HorizontalAlignment.Left:
+				delimiters.append(f":{'-' * (width + 1)}")
+			elif alignment is HorizontalAlignment.Center:
+				delimiters.append(f":{'-' * width}:")
+			elif alignment is HorizontalAlignment.Right:
+				delimiters.append(f"{'-' * (width + 1)}:")
+			else:
+				delimiters.append("-" * (width + 2))
+
+		self._delimiterRow =  f"|{'|'.join(delimiters)}|\n"
 		self._headerPending = True
 
 	def VisitRow(self, row: Row) -> None:
@@ -192,16 +223,17 @@ class MarkdownRenderer(Visitor):
 		self._buffer.append("\n")
 		if self._headerPending:
 			self._headerPending = False
-			self._buffer.append(f"|{'|'.join('-' * (width + 2) for width in self._widths)}|\n")
+			self._buffer.append(self._delimiterRow)
 
 	def VisitCell(self, cell: Cell) -> None:
 		"""
-		Write a cell's text.
+		Write a cell's text, padded by the cell's horizontal alignment.
 
 		:param cell: The cell.
 		"""
-		text = "" if cell._value is None else str(cell._value).replace("|", "\\|")
-		self._buffer.append(f" {text:<{self._widths[self._columnIndex]}} |")
+		text =    "" if cell._value is None else str(cell._value).replace("|", "\\|")
+		padding = self._FORMATS[cell.HorizontalAlignment]
+		self._buffer.append(f" {text:{padding}{self._widths[self._columnIndex]}} |")
 		self._columnIndex += 1
 
 	def VisitSpannedCell(self, cell: SpannedCell) -> None:

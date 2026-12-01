@@ -61,7 +61,7 @@ class Construction(Testcase):
 		self.assertEqual(0, len(table), "A new table has no key-value-pairs.")
 
 	def test_Table_Title(self) -> None:
-		table = Table("t1", "Results", None, None, "value", {"key": 1})
+		table = Table("t1", "Results", None, None, None, None, "value", {"key": 1})
 
 		self.assertEqual("t1", table.ID)
 		self.assertEqual("Results", table.Title)
