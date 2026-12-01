@@ -524,6 +524,7 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		:raises ArgumentError:     If the command line contains arguments no parser knows, and unknown arguments aren't
 		                           allowed.
 		"""
+		# WORKAROUND: until pyTooling v11.0.0
 		if isinstance(argv, bool):
 			enableAutoComplete = argv
 			argv =               None
