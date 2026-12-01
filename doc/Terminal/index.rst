@@ -73,8 +73,6 @@ Classes at a Glance
 +---------------------------------------------------------------+---------------------------------------------------------------------------+
 | :ref:`ILineTerminal <TERM/ILineTerminal>`                     | Mixin giving any class the ``Write*`` methods of an attached terminal.    |
 +---------------------------------------------------------------+---------------------------------------------------------------------------+
-| :ref:`TextTable <TERM/TextTable>`                             | Plain-text table of left-aligned columns for command line output.         |
-+---------------------------------------------------------------+---------------------------------------------------------------------------+
 
 
 .. _TERM/Terminal:
@@ -375,6 +373,42 @@ Every written line is also kept in :attr:`~pyTooling.TerminalUI.TerminalApplicat
 application, runs it and inspects the recorded messages and their severities.
 
 
+.. _TERM/WriteTable:
+
+Writing Tables
+==============
+
+:meth:`~pyTooling.TerminalUI.TerminalApplication.WriteTable` writes a :class:`~pyTooling.Table.Table` as aligned columns
+of plain text - findings, labels, repositories - each line as a normal message, so the base indentation and the colors
+of the stream apply. A :class:`~pyTooling.Table.Text.TextRenderer` renders the table; another renderer, e.g. with a
+separator ``" | "`` or a line below the header rows, is given as the second parameter. See
+:ref:`plain-text tables <STRUCT/Table/Text>` for the rules of the renderer.
+
+.. code-block:: Python
+
+   from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column(), Column())), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (Row((Cell("ID"), Cell("PRIORITY"), Cell("TITLE"))), )),
+       RowGroup(GroupKind.Body, (
+         Row((Cell("VM1"), Cell("high"), Cell("Name resolution ignores context items"))),
+         Row((Cell("VM2"), Cell("low"), Cell("Typo")))
+       ))
+     )
+   )
+
+   self.WriteTable(table)  # in a TerminalApplication
+
+.. code-block:: text
+
+   ID   PRIORITY  TITLE
+   ----------------------------------------------------
+   VM1  high      Name resolution ignores context items
+   VM2  low       Typo
+
+
 .. _TERM/Severity:
 
 Severity Levels
@@ -493,46 +527,6 @@ dependent on a check without an ``if`` statement:
      def Parse(self, file) -> None:
        self.WriteVerbose(f"Parsing '{file}'...")
        self.WriteWarning(f"File '{file}' is empty.", condition=file.stat().st_size == 0)
-
-
-.. _TERM/TextTable:
-
-TextTable
-*********
-
-A command line program listing items - findings, labels, repositories - prints them as aligned columns.
-:class:`~pyTooling.TerminalUI.TextTable` collects a header and rows of text cells and formats them on
-:pycode:`str(table)`: every column is as wide as its widest cell, columns are joined by a separator (default: two
-blanks), and the last column isn't padded, so a long text in it doesn't produce trailing blanks. The table writes no
-escape sequences; it is plain text for :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteNormal`, a file or a pipe.
-
-.. grid:: 2
-
-   .. grid-item::
-      :columns: 6
-
-      .. code-block:: Python
-
-         from pyTooling.TerminalUI import TextTable
-
-         table = TextTable("ID", "PRIORITY", "TITLE")
-         table.AddRow("VM1", "high", "Name resolution ignores context items")
-         table.AddRows([("VM2", "low", "Typo")])
-
-         print(table)
-
-   .. grid-item::
-      :columns: 6
-
-      .. code-block:: text
-
-         ID   PRIORITY  TITLE
-         VM1  high      Name resolution ignores context items
-         VM2  low       Typo
-
-Every row has one cell per column; :meth:`~pyTooling.TerminalUI.TextTable.AddRow` and
-:meth:`~pyTooling.TerminalUI.TextTable.AddRows` raise a :exc:`ValueError` for a row with more or fewer cells, and a
-:exc:`TypeError` for a cell that isn't a :class:`str`. :pycode:`len(table)` is the number of rows without the header.
 
 
 .. _TERM/ProgramInformation:
