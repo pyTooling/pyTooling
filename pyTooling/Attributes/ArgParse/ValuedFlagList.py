@@ -94,25 +94,19 @@ class ValuedFlagList(NamedAndValuedArgument):
 		:raises TypeError:  If parameter 'help' is not of type :class:`str`.
 		"""
 		args = []
-		if short is not None:
-			args.append(short)
+		for name, value in (
+			("short", short),
+			("long",  long)
+		):
+			if value is not None:
+				if not isinstance(value, str):
+					ex = TypeError(f"Parameter '{name}' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+					raise ex
 
-		if long is not None:
-			args.append(long)
-
-		kwargs = {
-			"dest":     dest,
-			"action":   "append",
-			"metavar":  metaName,
-			"default":  [],
-			"help":     help,
-			"required": not optional
-		}
-		super().__init__(*args, **kwargs)
+				args.append(value)
 
 		for name, value in (
-			("short",    short),
-			("long",     long),
 			("dest",     dest),
 			("metaName", metaName)
 		):
@@ -132,6 +126,16 @@ class ValuedFlagList(NamedAndValuedArgument):
 			ex = TypeError("Parameter 'help' is not of type 'str'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(help)}'.")
 			raise ex
+
+		kwargs = {
+			"dest":     dest,
+			"action":   "append",
+			"metavar":  metaName,
+			"default":  [],
+			"help":     help,
+			"required": not optional
+		}
+		super().__init__(*args, **kwargs)
 
 
 @export
