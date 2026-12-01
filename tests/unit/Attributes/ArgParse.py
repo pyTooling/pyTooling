@@ -43,7 +43,7 @@ from unittest.mock                                    import patch
 from pyTooling.Common                                 import StringEnum
 from pyTooling.MetaClasses                            import UnfulfilledExpectationError
 from pyTooling.Attributes.ArgParse                    import ArgParseHelperMixin, DefaultHandler, CommandHandler, \
-                                                             CommandLineArgument, splitFormat
+                                                             CommandLineArgument, ComposeArguments, splitFormat
 from pyTooling.Attributes.ArgParse.Argument           import StringArgument, StringListArgument, PositionalArgument, \
                                                              PathArgument, PathListArgument, ListArgument, \
                                                              IntegerArgument, IntegerListArgument, FloatArgument, \
@@ -1679,6 +1679,156 @@ class RunArguments(Testcase):
 
 		self.assertEqual("Parameter 'enableAutoComplete' is not of type 'bool'.", str(context.exception))
 		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+
+RepoOptions = ComposeArguments(
+	lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+	lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+)
+
+ListOptions = ComposeArguments(
+	RepoOptions,
+	lambda: LongFlag("--all", dest="all", help="Include closed items.")
+)
+
+
+class ComposedArguments(Testcase):
+	"""A composition of argument attributes is declared once and decorates several handler methods."""
+
+	def test_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ComposeArguments()
+
+		self.assertEqual("Parameter 'factories' is empty.", str(context.exception))
+
+	def test_AttributeInstance(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ComposeArguments(LongFlag("--all", dest="all"))
+
+		self.assertEqual(
+			"Parameter 'factories' contains an attribute instead of a factory creating it.",
+			str(context.exception)
+		)
+		self.assertIn("Got type 'pyTooling.Attributes.ArgParse.Flag.LongFlag'.", context.exception.__notes__)
+
+	def test_NotCallable(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ComposeArguments(lambda: LongFlag("--all", dest="all"), "--repo")
+
+		self.assertEqual("Parameter 'factories' contains an element, which is not callable.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_FactoryResult(self) -> None:
+		composition = ComposeArguments(lambda: "--all")
+
+		with self.assertRaises(TypeError) as context:
+			class Program(ProgramBase):
+				@DefaultHandler()
+				@composition
+				def HandleDefault(self, args) -> None:
+					pass
+
+		self.assertEqual("Factory didn't create a command line argument attribute.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_Commands(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+			@CommandHandler("list", help="List items.")
+			@RepoOptions
+			def HandleList(self, args) -> None:
+				self.handler = self.HandleList
+				self.args =    args
+
+			@CommandHandler("show", help="Show an item.")
+			@RepoOptions
+			@StringArgument(dest="id", metaName="ID", help="Item to show.")
+			def HandleShow(self, args) -> None:
+				self.handler = self.HandleShow
+				self.args =    args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["list", "--repo=pyTooling", "--dir=data"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleList)
+		self.assertEqual("pyTooling", prog.args.repo)
+		self.assertEqual("data", prog.args.dir)
+
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["show", "--repo=pyVHDLModel", "T1"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleShow)
+		self.assertEqual("pyVHDLModel", prog.args.repo)
+		self.assertIsNone(prog.args.dir)
+		self.assertEqual("T1", prog.args.id)
+
+	def test_NewInstances(self) -> None:
+		"""Each decorated method gets its own attribute instances."""
+		class Program(ProgramBase):
+			@CommandHandler("list", help="List items.")
+			@RepoOptions
+			def HandleList(self, args) -> None:
+				pass
+
+			@CommandHandler("show", help="Show an item.")
+			@RepoOptions
+			def HandleShow(self, args) -> None:
+				pass
+
+		listAttributes = CommandLineArgument.GetAttributes(Program.HandleList)
+		showAttributes = CommandLineArgument.GetAttributes(Program.HandleShow)
+
+		self.assertEqual(2, len(listAttributes))
+		self.assertEqual(2, len(showAttributes))
+		for listAttribute, showAttribute in zip(listAttributes, showAttributes):
+			self.assertIsNot(listAttribute, showAttribute)
+			self.assertTupleEqual(listAttribute.Args, showAttribute.Args)
+
+	def test_Order(self) -> None:
+		"""The attributes are applied in the written order, and placed where the composition is written."""
+		class Program(ProgramBase):
+			@CommandHandler("list", help="List items.")
+			@LongFlag("--first", dest="first")
+			@ListOptions
+			@LongFlag("--last", dest="last")
+			def HandleList(self, args) -> None:
+				pass
+
+		attributes = CommandLineArgument.GetAttributes(Program.HandleList)
+
+		self.assertListEqual(
+			["--first", "--repo", "--dir", "--all", "--last"],
+			[attribute.Args[0] for attribute in attributes]
+		)
+
+		helpPage = Program().SubParsers["list"].format_help()
+		self.assertLess(helpPage.index("--first"), helpPage.index("--repo"))
+		self.assertLess(helpPage.index("--repo"), helpPage.index("--dir"))
+		self.assertLess(helpPage.index("--dir"), helpPage.index("--all"))
+		self.assertLess(helpPage.index("--all"), helpPage.index("--last"))
+
+	def test_Nested(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@ListOptions
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["--all", "--repo=pyTooling"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertTrue(prog.args.all)
+		self.assertEqual("pyTooling", prog.args.repo)
+		self.assertIsNone(prog.args.dir)
 
 
 class Program(ProgramBase, mixin=True):

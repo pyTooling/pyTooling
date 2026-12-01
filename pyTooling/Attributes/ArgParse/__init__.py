@@ -379,6 +379,89 @@ class CommandHandler(ArgParseAttribute, _HandlerMixin):  #, _KwArgsMixin):
 
 
 @export
+class ComposeArguments(metaclass=ExtendedType, slots=True):
+	"""
+	A decorator applying a composition of command line argument attributes to a handler method.
+
+	A program offering the same options on several commands declares them once as a composition, and decorates each
+	handler method with it. The composition calls its factories for every handler method it decorates, so each method
+	gets its own attribute instances. It applies them in the written order (outermost first), so the help page lists
+	them in that order. A composition may contain compositions.
+
+	.. admonition:: ``Program.py``
+
+	   .. code-block:: python
+
+	      RepoOptions = ComposeArguments(
+	        lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+	        lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+	      )
+
+	      class Program(TerminalApplication, ArgParseHelperMixin):
+	        @CommandHandler("list", help="List items.")
+	        @RepoOptions
+	        def HandleList(self, args: Namespace) -> None:
+	          ...
+	"""
+
+	_factories: tuple[Callable[..., Any], ...]  #: Attribute factories and nested compositions, outermost first.
+
+	def __init__(self, *factories: Callable[[], CommandLineArgument] | "ComposeArguments") -> None:
+		"""
+		Initializes a composition of command line argument attributes.
+
+		:param factories:   Callables without parameters, each creating one command line argument attribute, or nested
+		                    compositions; outermost first.
+		:raises ValueError: If parameter 'factories' is empty.
+		:raises TypeError:  If parameter 'factories' contains an attribute instead of a factory creating it. |br|
+		                    Write :pycode:`lambda: <Attribute>(...)`, so every method gets its own attribute.
+		:raises TypeError:  If parameter 'factories' contains an element, which is not callable.
+		"""
+		super().__init__()
+
+		if len(factories) == 0:
+			raise ValueError("Parameter 'factories' is empty.")
+
+		for factory in factories:
+			if isinstance(factory, ArgParseAttribute):
+				ex = TypeError("Parameter 'factories' contains an attribute instead of a factory creating it.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(factory)}'.")
+				ex.add_note("Write 'lambda: <Attribute>(...)', so every method gets its own attribute.")
+				raise ex
+			elif not callable(factory):
+				ex = TypeError("Parameter 'factories' contains an element, which is not callable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(factory)}'.")
+				raise ex
+
+		self._factories = factories
+
+	def __call__(self, func: M) -> M:
+		"""
+		Apply the composed attributes to a handler method.
+
+		Each factory is called to create a new attribute for this method; a nested composition applies its attributes at
+		its position.
+
+		:param func:       The handler method.
+		:returns:          The same method, now carrying the composed attributes.
+		:raises TypeError: If a factory doesn't create a command line argument attribute.
+		"""
+		for factory in reversed(self._factories):
+			if isinstance(factory, ComposeArguments):
+				func = factory(func)
+			else:
+				attribute = factory()
+				if not isinstance(attribute, CommandLineArgument):
+					ex = TypeError("Factory didn't create a command line argument attribute.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(attribute)}'.")
+					raise ex
+
+				func = attribute(func)
+
+		return func
+
+
+@export
 class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class to implement an :mod:`argparse`-base command line argument processor.
