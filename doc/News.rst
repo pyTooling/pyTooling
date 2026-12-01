@@ -58,6 +58,10 @@ Version 10.x (2026)
    * :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` declares a set of command line arguments once, to
      decorate several handler methods with it. It takes factories creating the argument attributes, so each method
      gets its own instances, and it may contain other compositions.
+   * :mod:`pyTooling.Table.Text`: a :class:`~pyTooling.Table.Text.TextRenderer` writes a table as plain text for
+     command line output: aligned columns joined by a separator, no escape sequences, no trailing blanks, a rule
+     below the header rows. :meth:`TerminalApplication.WriteTable()
+     <pyTooling.TerminalUI.TerminalApplication.WriteTable>` writes a table with it.
 
    .. rubric:: Changes
 

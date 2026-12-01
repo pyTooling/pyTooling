@@ -25,7 +25,7 @@ Features
 * Rows and columns are added, inserted at an index, or added before or after another row or column.
 * Rows, columns and groups are removed - keeping their cells - or deleted.
 * A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
-* A visitor walks a table. Renderers write a table as a Markdown pipe table or a reStructuredText grid table.
+* A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -329,7 +329,7 @@ element is reported by a pair of events, ``Visit<Class>`` before its children an
 span is reported as a spanned cell (:meth:`~pyTooling.Table.Visitor.VisitSpannedCell`). A visitor overrides the events
 it needs; the others do nothing.
 
-Two renderers are visitors. A cell's text is :pycode:`str(value)`, or empty for a cell without a value. A column is as
+Three renderers are visitors. A cell's text is :pycode:`str(value)`, or empty for a cell without a value. A column is as
 wide as its longest cell (:attr:`~pyTooling.Table.Column.MaxLength`). A cell's text is padded by the cell's horizontal
 alignment, left without one.
 
@@ -492,3 +492,42 @@ continues the row above.
      written. A table of header rows only is written without a header, because a table needs a body row.
    * A cell's text is reStructuredText: markup in it is interpreted. A text with a line break, or - in a grid or simple
      table - longer than its cell's length (:pycode:`len(value)`), raises a :exc:`ValueError`.
+
+.. _STRUCT/Table/Text:
+
+.. rubric:: Plain text
+
+:class:`~pyTooling.Table.Text.TextRenderer` writes a table as plain text for command line output: a line per row, the
+columns aligned and joined by a separator (default: two blanks). The text has no escape sequences and no blanks at the
+end of a line, so a left aligned last column isn't padded. A cell spanning several columns covers the separators, the
+text of a cell spanning several rows is in its top, middle or bottom row by its vertical alignment. Header, body and
+footer rows follow each other; a line of the ``headerRule`` character (default ``-``, ``None`` for none) follows the
+header rows. The title and
+the column groups aren't written. A text with a line break raises a :exc:`ValueError`. A
+:class:`~pyTooling.TerminalUI.TerminalApplication` writes a table by
+:meth:`~pyTooling.TerminalUI.TerminalApplication.WriteTable` (:ref:`TERM/WriteTable`).
+
+.. code-block:: Python
+
+   from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.Text import TextRenderer
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column(), Column())), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (Row((Cell("ID"), Cell("PRIORITY"), Cell("TITLE"))), )),
+       RowGroup(GroupKind.Body, (
+         Row((Cell("VM1"), Cell("high"), Cell("Name resolution ignores context items"))),
+         Row((Cell("VM2"), Cell("low"), Cell("Typo")))
+       ))
+     )
+   )
+
+   print(TextRenderer().Render(table), end="")
+
+.. code-block:: text
+
+   ID   PRIORITY  TITLE
+   ----------------------------------------------------
+   VM1  high      Name resolution ignores context items
+   VM2  low       Typo

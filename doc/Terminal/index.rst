@@ -373,6 +373,42 @@ Every written line is also kept in :attr:`~pyTooling.TerminalUI.TerminalApplicat
 application, runs it and inspects the recorded messages and their severities.
 
 
+.. _TERM/WriteTable:
+
+Writing Tables
+==============
+
+:meth:`~pyTooling.TerminalUI.TerminalApplication.WriteTable` writes a :class:`~pyTooling.Table.Table` as aligned columns
+of plain text - findings, labels, repositories - each line as a normal message, so the base indentation and the colors
+of the stream apply. A :class:`~pyTooling.Table.Text.TextRenderer` renders the table; another renderer, e.g. with a
+separator ``" | "`` or a line below the header rows, is given as the second parameter. See
+:ref:`plain-text tables <STRUCT/Table/Text>` for the rules of the renderer.
+
+.. code-block:: Python
+
+   from pyTooling.Table import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column(), Column())), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (Row((Cell("ID"), Cell("PRIORITY"), Cell("TITLE"))), )),
+       RowGroup(GroupKind.Body, (
+         Row((Cell("VM1"), Cell("high"), Cell("Name resolution ignores context items"))),
+         Row((Cell("VM2"), Cell("low"), Cell("Typo")))
+       ))
+     )
+   )
+
+   self.WriteTable(table)  # in a TerminalApplication
+
+.. code-block:: text
+
+   ID   PRIORITY  TITLE
+   ----------------------------------------------------
+   VM1  high      Name resolution ignores context items
+   VM2  low       Typo
+
+
 .. _TERM/Severity:
 
 Severity Levels

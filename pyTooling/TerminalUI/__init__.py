@@ -43,23 +43,27 @@ Colors need the optional package colorama (extra ``terminal``); without it, the 
    :mod:`pyTooling.Warning`
       |rarr| Collecting warnings that the application then writes.
 """
-from __future__            import annotations
+from __future__             import annotations
 
-from datetime              import datetime
-from enum                  import Enum, unique
-from io                    import TextIOWrapper
-from os                    import getenv
-from sys                   import stdin, stdout, stderr
-from textwrap              import dedent
-from types                 import ModuleType
-from typing                import NoReturn, Any, Optional as Nullable, Callable, ClassVar, Protocol
+from datetime               import datetime
+from enum                   import Enum, unique
+from io                     import TextIOWrapper
+from os                     import getenv
+from sys                    import stdin, stdout, stderr
+from textwrap               import dedent
+from types                  import ModuleType
+from typing                 import TYPE_CHECKING, NoReturn, Any, Optional as Nullable, Callable, ClassVar, Protocol
 
-from pyTooling.Decorators  import export, readonly, InheritDocString
-from pyTooling.MetaClasses import ExtendedType, mixin
-from pyTooling.Exceptions  import MissingDependencyError, PlatformNotSupportedError, ExceptionBase
-from pyTooling.Common      import lastItem, getFullyQualifiedName
-from pyTooling.Platform    import Platform
-from pyTooling.Versioning  import PythonVersion
+from pyTooling.Decorators   import export, readonly, InheritDocString
+from pyTooling.MetaClasses  import ExtendedType, mixin
+from pyTooling.Exceptions   import MissingDependencyError, PlatformNotSupportedError, ExceptionBase
+from pyTooling.Common       import lastItem, getFullyQualifiedName
+from pyTooling.Platform     import Platform
+from pyTooling.Versioning   import PythonVersion
+
+if TYPE_CHECKING:
+	from pyTooling.Table      import Table
+	from pyTooling.Table.Text import TextRenderer
 
 
 @export
@@ -1707,6 +1711,43 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		:returns:               True, if message was actually written.
 		"""
 		return self.WriteLine(Line(message, Severity.Normal, indent=self._baseIndent + indent, appendLinebreak=appendLinebreak))
+
+	def WriteTable(self, table: Table, renderer: Nullable[TextRenderer] = None) -> None:
+		"""
+		Write a table as plain text, a normal message per line.
+
+		A :class:`~pyTooling.Table.Text.TextRenderer` renders the table (see :ref:`plain-text tables
+		<STRUCT/Table/Text>`), :meth:`WriteNormal` writes each line, so the base indentation, the stream and its colors
+		apply. A table without columns or without rows writes nothing.
+
+		:param table:       The table to write.
+		:param renderer:    Optional, the renderer, e.g. with another separator or a header rule. Default: ``None``, a new
+		                    :class:`~pyTooling.Table.Text.TextRenderer`.
+		:raises ValueError: If parameter 'table' is None.
+		:raises TypeError:  If parameter 'table' is not of type :class:`~pyTooling.Table.Table`.
+		:raises TypeError:  If parameter 'renderer' is not of type :class:`~pyTooling.Table.Text.TextRenderer`.
+		:raises TypeError:  If a value of the table has no length.
+		:raises ValueError: If the text of a cell has a line break.
+		"""
+		from pyTooling.Table      import Table
+		from pyTooling.Table.Text import TextRenderer
+
+		if table is None:
+			raise ValueError("Parameter 'table' is None.")
+		elif not isinstance(table, Table):
+			ex = TypeError("Parameter 'table' is not of type 'Table'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(table)}'.")
+			raise ex
+
+		if renderer is None:
+			renderer = TextRenderer()
+		elif not isinstance(renderer, TextRenderer):
+			ex = TypeError("Parameter 'renderer' is not of type 'TextRenderer'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(renderer)}'.")
+			raise ex
+
+		for line in renderer.Render(table).splitlines():
+			self.WriteNormal(line)
 
 	def WriteVerbose(
 		self,
