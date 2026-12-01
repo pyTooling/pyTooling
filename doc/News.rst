@@ -33,7 +33,8 @@ Version 10.x (2026)
      Rows and columns are grouped into headers, bodies and footers (:class:`~pyTooling.Table.RowGroup`,
      :class:`~pyTooling.Table.ColumnGroup`). A :class:`~pyTooling.Table.Table` holds its groups in order and looks rows
      and columns up by their ID. Rows and columns are added at the end, at an index, or before or after another one,
-     each with its cells. Rows, columns and groups are removed - keeping their cells - or deleted.
+     each with its cells. Rows, columns and groups are removed - keeping their cells - or deleted. A cell spans several
+     columns and rows; the covered positions hold a :class:`~pyTooling.Table.SpannedCell`.
 
    .. rubric:: Changes
 
