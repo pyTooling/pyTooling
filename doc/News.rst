@@ -14,6 +14,10 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
+   * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses a
+     given argument list (new first parameter ``argv``) or :data:`sys.argv`; ``enableAutoComplete`` is passed by name, a
+     positional :class:`bool` is still accepted. ``allowUnknownArguments=False`` makes arguments no parser knows an
+     error (:exc:`~argparse.ArgumentError`); by default they are passed to the handler method as ``args.unknown``.
    * :mod:`pyTooling.Exceptions`: :exc:`~pyTooling.Exceptions.InternalError` for a state a program's design rules out,
      instead of an ``assert`` statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an
      invariant the program maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and

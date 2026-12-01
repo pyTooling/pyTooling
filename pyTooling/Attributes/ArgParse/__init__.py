@@ -43,9 +43,9 @@ the command line's structure is written down once - next to the code implementin
    :class:`~pyTooling.Attributes.ArgParse.CommandHandler`
       |rarr| Marks the method implementing a sub-command.
 """
-from argparse              import ArgumentParser, Namespace
+from argparse              import ArgumentError, ArgumentParser, Namespace
 from pathlib               import Path
-from typing                import Callable, Any, TypeVar, Optional as Nullable
+from typing                import Callable, Any, Sequence, TypeVar, Optional as Nullable
 from pyTooling.Decorators  import export, readonly
 from pyTooling.MetaClasses import ExtendedType, expects
 from pyTooling.Exceptions  import ToolingException
@@ -383,24 +383,39 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class to implement an :mod:`argparse`-base command line argument processor.
 	"""
-	_mainParser: ArgumentParser             #: The main argument parser of the application.
+	_mainParser:            ArgumentParser             #: The main argument parser of the application.
 	# TODO: Find type
-	_formatter:  Any                        #: Help page formatter class used by every parser.
+	_formatter:             Any                        #: Help page formatter class used by every parser.
 	# TODO: Find type
-	_subParser:  Any                        #: The sub-parser action the sub-commands are registered at.
-	_subParsers: dict[str, ArgumentParser]  #: Sub-command name to its argument parser.
+	_subParser:             Any                        #: The sub-parser action the sub-commands are registered at.
+	_subParsers:            dict[str, ArgumentParser]  #: Sub-command name to its argument parser.
+	_allowUnknownArguments: bool                       #: If ``True``, unknown arguments are passed to the handler method.
 
-	def __init__(self, **kwargs: Any) -> None:
+	def __init__(self, allowUnknownArguments: bool = True, **kwargs: Any) -> None:
 		"""
 		The mixin-constructor expects an optional list of named parameters which are passed without modification to the
 		:class:`ArgumentParser` constructor.
 
-		:param kwargs:         Named parameters forwarded to the :class:`~argparse.ArgumentParser` constructor.
-		:raises ArgParseError: If more than one method is marked as the default handler.
+		:param allowUnknownArguments: Optional, if ``True``, arguments no parser knows are passed to the handler method
+		                              as list ``unknown`` in the :class:`~argparse.Namespace`; otherwise they are an
+		                              error. Default: ``True``.
+		:param kwargs:                Named parameters forwarded to the :class:`~argparse.ArgumentParser` constructor.
+		:raises ValueError:           If parameter 'allowUnknownArguments' is ``None``.
+		:raises TypeError:            If parameter 'allowUnknownArguments' is not of type :class:`bool`.
+		:raises ArgParseError:        If more than one method is marked as the default handler.
 		"""
 		from .Argument import CommandLineArgument
 
 		super().__init__()
+
+		if allowUnknownArguments is None:
+			raise ValueError("Parameter 'allowUnknownArguments' is None.")
+		elif not isinstance(allowUnknownArguments, bool):
+			ex = TypeError("Parameter 'allowUnknownArguments' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(allowUnknownArguments)}'.")
+			raise ex
+
+		self._allowUnknownArguments = allowUnknownArguments
 
 		self._subParser = None
 		self._subParsers = {}
@@ -489,17 +504,47 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 			except KeyError:
 				self.WriteError(f"Command {command} is unknown.")
 
-	def Run(self, enableAutoComplete: bool = True) -> None:
+	def Run(self, argv: Nullable[Sequence[str]] = None, *, enableAutoComplete: bool = True) -> None:
 		"""
 		Parse the command line arguments and call the handler method the command selects.
 
+		Arguments no parser knows are passed to the handler method as list ``unknown``. An application created with
+		``allowUnknownArguments=False`` treats them as an error: ``--lable=bug`` raises :exc:`~argparse.ArgumentError`.
+
+		A :class:`bool` given as the first positional parameter is taken as ``enableAutoComplete``: the call form
+		``Run(self, enableAutoComplete)`` of earlier pyTooling versions keeps working.
+
+		:param argv:               Optional, the command line arguments to parse, without the program name. If ``None``,
+		                           :data:`sys.argv` is parsed. Default: ``None``.
 		:param enableAutoComplete: Optional, if ``True``, register the parser with ``argcomplete``, if that package is
-		                           installed.
+		                           installed. Default: ``True``.
+		:raises TypeError:         If parameter 'argv' is not a sequence of strings.
+		:raises ValueError:        If parameter 'enableAutoComplete' is ``None``.
+		:raises TypeError:         If parameter 'enableAutoComplete' is not of type :class:`bool`.
+		:raises ArgumentError:     If the command line contains arguments no parser knows, and unknown arguments aren't
+		                           allowed.
 		"""
+		# WORKAROUND: until pyTooling v11.0.0
+		if isinstance(argv, bool):
+			enableAutoComplete = argv
+			argv =               None
+
+		if argv is not None and (isinstance(argv, str) or not isinstance(argv, Sequence)):
+			ex = TypeError("Parameter 'argv' is not a sequence of strings.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(argv)}'.")
+			raise ex
+
+		if enableAutoComplete is None:
+			raise ValueError("Parameter 'enableAutoComplete' is None.")
+		elif not isinstance(enableAutoComplete, bool):
+			ex = TypeError("Parameter 'enableAutoComplete' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(enableAutoComplete)}'.")
+			raise ex
+
 		if enableAutoComplete:
 			self._EnabledAutoComplete()
 
-		self._ParseArguments()
+		self._ParseArguments(argv)
 
 	def _EnabledAutoComplete(self) -> None:
 		"""
@@ -513,12 +558,30 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		except ImportError:  # pragma: no cover
 			pass
 
-	def _ParseArguments(self) -> None:
+	def _ParseArguments(self, argv: Nullable[Sequence[str]]) -> None:
 		"""
 		Parse the command line arguments and route them to the selected handler method.
+
+		If unknown arguments are allowed (:attr:`_allowUnknownArguments`), arguments no parser knows are stored as list
+		``unknown`` in the :class:`~argparse.Namespace`. Otherwise, they are reported like
+		:meth:`~argparse.ArgumentParser.parse_args` does with the main parser's ``exit_on_error`` setting: as
+		:exc:`~argparse.ArgumentError`, or by exiting the program.
+
+		:param argv:           The command line arguments to parse, without the program name. If ``None``,
+		                       :data:`sys.argv` is parsed.
+		:raises ArgumentError: If the command line contains arguments no parser knows, and unknown arguments aren't
+		                       allowed.
 		"""
-		# parse command line options and process split arguments in callback functions
-		parsed, args = self._mainParser.parse_known_args()
+		parsed, unknownArguments = self._mainParser.parse_known_args(argv)
+		if self._allowUnknownArguments:
+			parsed.unknown = unknownArguments
+		elif len(unknownArguments) > 0:
+			message = f"unrecognized arguments: {' '.join(unknownArguments)}"
+			if self._mainParser.exit_on_error:
+				self._mainParser.error(message)
+			else:
+				raise ArgumentError(None, message)
+
 		self._RouteToHandler(parsed)
 
 	def _RouteToHandler(self, args: Namespace) -> None:
@@ -540,6 +603,16 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		:returns: The main argument parser.
 		"""
 		return self._mainParser
+
+	@readonly
+	def AllowUnknownArguments(self) -> bool:
+		"""
+		Read-only property to access whether unknown arguments are passed to the handler method
+		(:attr:`_allowUnknownArguments`).
+
+		:returns: ``True``, if arguments no parser knows are passed to the handler method as list ``unknown``.
+		"""
+		return self._allowUnknownArguments
 
 	@readonly
 	def SubParsers(self) -> dict[str, ArgumentParser]:
