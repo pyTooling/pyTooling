@@ -24,6 +24,14 @@ Version 10.x (2026)
      :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is counted as nested, if the outermost file lock is
      ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS and :func:`msvcrt.locking` on Windows.
 
+   .. rubric:: Bug Fixes
+
+   * ⚠️ :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` wrote ANSI escape sequences
+     into pipes and files. Messages and exception reports are colored per stream, only if the stream is a terminal;
+     ``NO_COLOR`` switches colors off, ``FORCE_COLOR`` on. The palettes are
+     :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and
+     :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdErrColors`.
+
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 
