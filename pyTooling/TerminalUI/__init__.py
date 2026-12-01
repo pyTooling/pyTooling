@@ -75,11 +75,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 	terminal's width.
 	"""
 
-	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`.
-	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called.
-	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler.
-	MISSING_DEPENDENCY_EXIT_CODE:        ClassVar[int] = MissingDependencyError.EXIT_CODE  #: Return code (242), if an optional dependency is missing; the value lives on the exception - see :meth:`PrintMissingDependencyError`.
-	FATAL_EXIT_CODE:                     ClassVar[int] = 255                               #: Return code for fatal exits.
+	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`. See :ref:`TERM/ExitCodes`.
+	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called. See :ref:`TERM/ExitCodes`.
+	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler. See :ref:`TERM/ExitCodes`.
+	MISSING_DEPENDENCY_EXIT_CODE:        ClassVar[int] = MissingDependencyError.EXIT_CODE  #: Return code (242), if an optional dependency is missing; the value lives on the exception - see :meth:`PrintMissingDependencyError`. See :ref:`TERM/ExitCodes`.
+	FATAL_EXIT_CODE:                     ClassVar[int] = 255                               #: Return code for fatal exits. See :ref:`TERM/ExitCodes`.
 	INDENT:                              ClassVar[str] = "  "                              #: Indentation. Default: ``"  "`` (2 spaces)
 	DUNDER_MODULE:                       ClassVar[Nullable[ModuleType]] = None             #: Module declaring the application's dunder variables, e.g. ``__version__``, read by :meth:`TerminalApplication._PrintVersion` and the exception printers. Default: ``None``, i.e. none declared.
 
@@ -422,6 +422,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Exit the terminal application by uninitializing color support and returning a fatal Exit code.
 
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+
 		:param returnCode: Optional, return code for application exit.
 		"""
 		self.Exit(self.FATAL_EXIT_CODE if returnCode == 0 else returnCode)
@@ -433,6 +438,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		``STDOUT`` is flushed first: if its reader closed the pipe meanwhile, e.g. ``| head``, the application exits
 		quietly with :attr:`BROKEN_PIPE_EXIT_CODE` (see :meth:`ExitOnBrokenPipe`) instead of an error message at the end of
 		the interpreter.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param returnCode: Optional, return code for application exit.
 		"""
@@ -449,15 +459,17 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		Exit the terminal application quietly, because the reader of ``STDOUT`` closed the pipe.
 
 		The reader of a pipe closes it early, e.g. ``program | head``: the output just isn't wanted anymore, so nothing is
-		written: ``STDOUT`` is pointed to the null device, so the
-		output left in its buffer can't fail again, and the application exits with :attr:`BROKEN_PIPE_EXIT_CODE`, as a
-		shell reports for a program ended by ``SIGPIPE``. A topmost exception handler calls it for a
-		:exc:`BrokenPipeError`; :meth:`PrintException` calls it, if the error was raised while writing to ``STDOUT``.
+		written: ``STDOUT`` is pointed to the null device, so the output left in its buffer can't fail again, and the
+		application exits with :attr:`BROKEN_PIPE_EXIT_CODE`, as a shell reports for a program ended by ``SIGPIPE``. A
+		topmost exception handler calls it for a :exc:`BrokenPipeError`; :meth:`PrintException` calls it, if the error was
+		raised while writing to ``STDOUT``.
 
 		.. seealso::
 
 		   `Note on SIGPIPE <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__
 		      |rarr| The recommendation of the Python documentation, which this method follows.
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:returns: Never - the method exits the application with :attr:`BROKEN_PIPE_EXIT_CODE`.
 		"""
@@ -484,6 +496,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		A :exc:`BrokenPipeError` raised while the application wrote to ``STDOUT`` (:meth:`WriteToStdOut`,
 		:meth:`WriteLineToStdOut`) isn't printed: the reader of ``STDOUT`` closed the pipe, so the application exits
 		quietly via :meth:`ExitOnBrokenPipe`. Other broken pipes, e.g. to a subprocess, are printed as any exception.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param ex: The exception to print.
 		"""
@@ -570,6 +587,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		      |rarr| Print an unhandled exception and its traceback.
 		   :meth:`PrintNotImplementedError`
 		      |rarr| Print a call to an unimplemented function or abstract method.
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 		"""
 		message  = "{RED}[MISSING DEPENDENCY] An optional dependency is not installed!{NOCOLOR}\n"
 		message += f"{{indent}}{{YELLOW}}Missing package:{{NOCOLOR}}      {{DARK_RED}}{ex.Dependency}{{NOCOLOR}}\n"
@@ -591,6 +610,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param ex: The exception to print.
 		"""
@@ -627,6 +651,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param ex: The exception to print.
 		"""
@@ -1473,6 +1502,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	def ExitOnPreviousErrors(self) -> None:
 		"""
 		Exit application if errors have been printed.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 		"""
 		if self._errorCount > 0:
 			self.WriteFatal("Too many errors in previous steps.")
@@ -1483,6 +1517,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	) -> None:
 		"""
 		Exit application if error or critical warnings have been printed.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param includeErrors: Optional, if ``True``, count previous errors as well as critical warnings.
 		"""
@@ -1501,6 +1540,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	) -> None:
 		"""
 		Exit application if error or (critical) warnings have been printed.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param includeCriticalWarnings: Optional, if ``True``, count previous critical warnings as well as warnings.
 		:param includeErrors:           Optional, if ``True``, count previous errors as well.
