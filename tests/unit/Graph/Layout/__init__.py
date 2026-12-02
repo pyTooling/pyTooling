@@ -231,6 +231,8 @@ class Route(Testcase):
 		self.assertEqual((5, 30), (route.End.X, route.End.Y))
 		self.assertFalse(route.IsReversed)
 		self.assertFalse(route.IsSelfLoop)
+		self.assertIsNone(route.SourcePort)
+		self.assertIsNone(route.DestinationPort)
 		self.assertEqual(BoundingBox2D(5, 10, 8, 30), route.BoundingBox)
 		self.assertIs(route, layout.GetRoute(edge))
 		self.assertEqual(1, layout.RouteCount)
@@ -294,6 +296,8 @@ class Route(Testcase):
 		for keywords, message in (
 			({"sourceSide": "South"},      "Parameter 'sourceSide' is not of type 'PortSide'."),
 			({"destinationSide": "North"}, "Parameter 'destinationSide' is not of type 'PortSide'."),
+			({"sourcePort": "out"},        "Parameter 'sourcePort' is not of type 'PortPlacement'."),
+			({"destinationPort": "in"},    "Parameter 'destinationPort' is not of type 'PortPlacement'."),
 			({"junctions": 1},             "Parameter 'junctions' is not iterable."),
 			({"junctions": [(1, 2)]},      "Element of parameter 'junctions' is not of type 'Point2D'."),
 			({"parent": Graph()},          "Parameter 'parent' is not of type 'GraphLayout'."),
@@ -333,6 +337,74 @@ class Route(Testcase):
 		self.assertIs(PortSide.East, route.SourceSide)
 		self.assertIs(PortSide.West, route.DestinationSide)
 		self.assertEqual((junction, ), route.Junctions)
+
+	def test_Route_Ports(self) -> None:
+		layout, source, destination = self._Layout()
+		outputPort = PortPlacement("q", PortSide.South, Point2D(5, 10), parent=layout.GetPlacement(source))
+		inputPort =  PortPlacement("d", PortSide.North, Point2D(5, 30), parent=layout.GetPlacement(destination))
+		route =      EdgeRoute(
+			source.EdgeToVertex(destination),
+			(Point2D(5, 10), Point2D(5, 30)),
+			sourcePort=outputPort,
+			destinationPort=inputPort,
+			parent=layout
+		)
+
+		self.assertIs(outputPort, route.SourcePort)
+		self.assertIs(inputPort, route.DestinationPort)
+
+	def test_Route_Ports_OfOtherVertex(self) -> None:
+		layout, source, destination = self._Layout()
+		edge =       source.EdgeToVertex(destination)
+		points =     (Point2D(5, 10), Point2D(5, 30))
+		outputPort = PortPlacement("q", PortSide.South, Point2D(5, 10), parent=layout.GetPlacement(source))
+		inputPort =  PortPlacement("d", PortSide.North, Point2D(5, 30), parent=layout.GetPlacement(destination))
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, points, sourcePort=inputPort)
+		self.assertEqual("Port isn't a named port of the edge's source.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"Parameter 'sourcePort' is not a named port of the edge's source.",
+			str(context.exception.__cause__)
+		)
+		self.assertListEqual(
+			[f"Got port 'd' of placement {layout.GetPlacement(destination)!r}.", f"Expected a port of vertex {source!r}."],
+			context.exception.__notes__
+		)
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, points, destinationPort=outputPort)
+		self.assertEqual("Port isn't a named port of the edge's destination.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"Parameter 'destinationPort' is not a named port of the edge's destination.",
+			str(context.exception.__cause__)
+		)
+		self.assertListEqual(
+			[f"Got port 'q' of placement {layout.GetPlacement(source)!r}.", f"Expected a port of vertex {destination!r}."],
+			context.exception.__notes__
+		)
+
+	def test_Route_Ports_NoParent(self) -> None:
+		layout, source, destination = self._Layout()
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(
+				source.EdgeToVertex(destination),
+				(Point2D(5, 10), Point2D(5, 30)),
+				sourcePort=PortPlacement("q", PortSide.South, Point2D(5, 10))
+			)
+		self.assertEqual("Port isn't a named port of the edge's source.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"Parameter 'sourcePort' is not a named port of the edge's source.",
+			str(context.exception.__cause__)
+		)
+		self.assertListEqual(
+			["Got port 'q' of placement None.", f"Expected a port of vertex {source!r}."],
+			context.exception.__notes__
+		)
 
 
 class Layout(Testcase):

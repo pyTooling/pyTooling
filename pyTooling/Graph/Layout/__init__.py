@@ -671,8 +671,9 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 
 	The first point is on the border of the source's box, the last point on the border of the destination's box, so a
 	drawer puts the arrowhead at the last point. These points are the route's ports: the route leaves the source's box
-	at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`. An edge reversed to break
-	a cycle (:attr:`IsReversed`) is still routed from its source to its destination.
+	at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`; an end at a named port
+	names it (:attr:`SourcePort`, :attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`) is
+	still routed from its source to its destination.
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
@@ -684,6 +685,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 	_reversed:        bool                        #: If ``True``, the edge was reversed to break a cycle.
 	_sourceSide:      PortSide                    #: The side of the source's box, where the route leaves it.
 	_destinationSide: PortSide                    #: The side of the destination's box, where the route enters it.
+	_sourcePort:      Nullable[PortPlacement]     #: The named port of the source, where the route starts, or ``None``.
+	_destinationPort: Nullable[PortPlacement]     #: The named port of the destination, where the route ends, or ``None``.
 	_junctions:       tuple[Point2D[float], ...]  #: Points, where the route branches off another route of its bus.
 
 	def __init__(
@@ -694,6 +697,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		*,
 		sourceSide:      Nullable[PortSide] = None,
 		destinationSide: Nullable[PortSide] = None,
+		sourcePort:      Nullable[PortPlacement] = None,
+		destinationPort: Nullable[PortPlacement] = None,
 		junctions:       Nullable[Iterable[Point2D[float]]] = None,
 		parent:          Nullable[GraphLayout] = None
 	) -> None:
@@ -708,6 +713,10 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		                             ``None``, the side the first line of the route points to.
 		:param destinationSide:      Optional, the side of the destination's box, where the route enters it. Default:
 		                             ``None``, the side the last line of the route comes from.
+		:param sourcePort:           Optional, the named port of the source, where the route starts. Default: ``None``,
+		                             the route starts at no named port.
+		:param destinationPort:      Optional, the named port of the destination, where the route ends. Default:
+		                             ``None``, the route ends at no named port.
 		:param junctions:            Optional, points, where the route branches off another route of its bus. Default:
 		                             ``None``, no junction.
 		:param parent:               Optional, the layout holding the route. Default: ``None``, no layout.
@@ -723,6 +732,11 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:raises TypeError:           If parameter 'isReversed' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'sourceSide' is not of type :class:`PortSide`.
 		:raises TypeError:           If parameter 'destinationSide' is not of type :class:`PortSide`.
+		:raises TypeError:           If parameter 'sourcePort' is not of type :class:`PortPlacement`.
+		:raises LayoutError:         If parameter 'sourcePort' is not a named port of the edge's source's placement.
+		:raises TypeError:           If parameter 'destinationPort' is not of type :class:`PortPlacement`.
+		:raises LayoutError:         If parameter 'destinationPort' is not a named port of the edge's destination's
+		                             placement.
 		:raises TypeError:           If parameter 'junctions' is not iterable.
 		:raises TypeError:           If an element of parameter 'junctions' is not of type
 		                             :class:`~pyTooling.Cartesian2D.Point2D`.
@@ -776,6 +790,21 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
 				raise ex
 
+		for name, port, end, vertex in (
+			("sourcePort",      sourcePort,      "source",      edge._source),
+			("destinationPort", destinationPort, "destination", edge._destination)
+		):
+			if port is not None:
+				if not isinstance(port, PortPlacement):
+					ex = TypeError(f"Parameter '{name}' is not of type 'PortPlacement'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(port)}'.")
+					raise ex
+				elif port._parent is None or port._parent._vertex is not vertex:
+					ex = LayoutError(f"Port isn't a named port of the edge's {end}.")
+					ex.add_note(f"Got port {port._name!r} of placement {port._parent!r}.")
+					ex.add_note(f"Expected a port of vertex {vertex!r}.")
+					raise ex from ValueError(f"Parameter '{name}' is not a named port of the edge's {end}.")
+
 		junctionList = []
 		if junctions is not None:
 			if not isinstance(junctions, Iterable):
@@ -808,6 +837,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		self._reversed =        isReversed
 		self._sourceSide =      sourceSide
 		self._destinationSide = destinationSide
+		self._sourcePort =      sourcePort
+		self._destinationPort = destinationPort
 		self._junctions =       tuple(junctionList)
 
 		if parent is not None:
@@ -891,6 +922,24 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:returns: The side.
 		"""
 		return self._destinationSide
+
+	@readonly
+	def SourcePort(self) -> Nullable[PortPlacement]:
+		"""
+		Read-only property to access the named port of the source, where the route starts (:attr:`_sourcePort`).
+
+		:returns: The named port, or ``None``, if the route starts at no named port.
+		"""
+		return self._sourcePort
+
+	@readonly
+	def DestinationPort(self) -> Nullable[PortPlacement]:
+		"""
+		Read-only property to access the named port of the destination, where the route ends (:attr:`_destinationPort`).
+
+		:returns: The named port, or ``None``, if the route ends at no named port.
+		"""
+		return self._destinationPort
 
 	@readonly
 	def Junctions(self) -> tuple[Point2D[float], ...]:

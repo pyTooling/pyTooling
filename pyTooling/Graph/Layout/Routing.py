@@ -38,8 +38,9 @@ edges to the boxes and route them through the channels between the ranks:
   :class:`~pyTooling.Graph.Layout.Port` requested by the caller, an edge leaves its box on the side facing the later
   ranks and enters it on the side facing the earlier ranks; a reversed edge leaves on the side facing its
   destination. The ports of a side are spread evenly, sorted by the position of their other end; a box grows, if its
-  ports need more room. A named port, which no edge uses, takes room on its side, too. A port on a side facing along
-  the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
+  ports need more room. Edges using one named port share its connection point; a named port, which no edge uses, takes
+  room on its side, too. A port on a side facing along the rank, or on the side facing away from the edge's other end,
+  is connected through a lane beside the box.
 * **Orthogonal routes** (Sander, 2003): between two ranks, a route runs down from its upper end, horizontally on a
   track of the channel, and down into its lower end. Two horizontal lines, which overlap, get different tracks; for each
   such pair, the order causing fewer crossings with the vertical lines is chosen, cycles are broken, and the tracks are
@@ -48,7 +49,8 @@ edges to the boxes and route them through the channels between the ranks:
 * **Polyline routes:** a route runs straight from its upper end to its lower end, and vertically through each rank it
   passes.
 * **Buses:** merged edges, which share a port, share the line from it to the track and the track itself; the points,
-  where a route branches off its bus, are its junctions.
+  where a route branches off its bus, are its junctions. Without merging, each edge leaves a shared named port on its
+  own line to its own track, through its own lane, if the port needs one.
 
 All steps work in abstract coordinates: *along* a rank and *across* the ranks, in which the first rank is on top. A
 side is named as for :attr:`~pyTooling.Graph.Layout.LayoutDirection.TopToBottom`: north faces the earlier ranks, west
@@ -247,8 +249,8 @@ class RoutingMixin(
 		The ends of chain ``n`` are numbered ``2 * n`` (at its first node, leaving towards the later ranks) and
 		``2 * n + 1`` (at its last node, entering from the earlier ranks). A box grows, if the ports of a side need more
 		room than it has; a port on the west or east side, or on the side facing away from the chain, gets a lane beside the
-		box, which reserves room along the rank. A named port is one connection point, shared by all ends using it; a named
-		port, which no end uses, takes room on its side, too.
+		box, which reserves room along the rank. A named port is one connection point, shared by all ends using it; without
+		merging, each of them leaves it on its own line. A named port, which no end uses, takes room on its side, too.
 
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param requests: The port the caller requests for each end, or ``None``.
@@ -264,9 +266,9 @@ class RoutingMixin(
 		:returns:        For each end: its abstract side, its position relative to the box' center (along the rank on the
 		                 north and south side, across the ranks on the west and east side), the offset along the rank,
 		                 at which the route meets the channel, relative to the box' center, the distance of the line
-		                 leading around the box from the box' border (``0`` for others), and the key of its connection
-		                 point; for each vertex: the room its lanes need on its west and on its east side, and the abstract
-		                 side and position of each named port.
+		                 leading around the box from the box' border (``0`` for others), and the key of its line leaving
+		                 the box; for each vertex: the room its lanes need on its west and on its east side, and the
+		                 abstract side and position of each named port.
 		"""
 		toAbstract =  self._ABSTRACT_SIDES[self._direction]
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -291,18 +293,22 @@ class RoutingMixin(
 			rank = ranks[rankOf[node]]
 			return position[node] / (len(rank) - 1) if len(rank) > 1 else 0.5
 
-		# Sides, keys and lanes: a key names a connection point, shared by merged edges and by the ends using a named port.
-		slots:     dict[Hashable, list[int]]      = {}
-		lane:      dict[Hashable, PortSide]       = {}
-		other:     dict[Hashable, int]            = {}
-		namedKeys: list[dict[Hashable, Hashable]] = []
-		keyValue:  dict[Hashable, float]          = {}
+		# Sides, keys, lines and lanes: a key names a connection point, shared by merged edges and by the ends using a named
+		# port; a line leaves the box at a connection point, shared by merged edges, but one per end of a named port without
+		# merging.
+		points:    dict[Hashable, list[int]]                  = {}
+		slots:     dict[Hashable, list[int]]                  = {}
+		lines:     dict[tuple[int, PortSide], list[Hashable]] = {}
+		lane:      dict[Hashable, PortSide]                   = {}
+		other:     dict[Hashable, int]                        = {}
+		namedKeys: list[dict[Hashable, Hashable]]             = []
+		keyValue:  dict[Hashable, float]                      = {}
 		for node, ports in enumerate(named):
 			keys = {}
 			if ports is not None:
 				for name, port in ports.items():
-					keys[name] = key = (node, toAbstract[port._side], port._order, port._offset, None, name)
-					slots[key] = []
+					keys[name] =  key = (node, toAbstract[port._side], port._order, port._offset, None, name)
+					points[key] = []
 
 			namedKeys.append(keys)
 
@@ -327,22 +333,25 @@ class RoutingMixin(
 				else:
 					key = (node, side, order, offset, sources[end], end)
 
+				line =         key if names[end] is None or self._mergeEdges else (key, end)
 				endSide[end] = side
-				endKey[end] =  key
-				if key not in other:
-					slots.setdefault(key, [])
-					other[key] = chain[1] if atTop else chain[-2]
+				endKey[end] =  line
+				if line not in other:
+					slots[line] = []
+					lines.setdefault((node, side), []).append(line)
+					other[line] = chain[1] if atTop else chain[-2]
 					if (atTop and side is PortSide.North) or (not atTop and side is PortSide.South):
-						lane[key] = PortSide.West if relative(other[key]) < relative(node) else PortSide.East
+						lane[line] = PortSide.West if relative(other[line]) < relative(node) else PortSide.East
 					elif side is PortSide.West or side is PortSide.East:
-						lane[key] = side
+						lane[line] = side
 
-				slots[key].append(end)
+				points.setdefault(key, []).append(end)
+				slots[line].append(end)
 
 		# Order the connection points of each side: on the north and south side, those with a lane on the west first, those
 		# with a lane on the east last; on the west and east side, those towards the earlier ranks first.
 		sides: dict[tuple[int, PortSide], list[Hashable]] = {}
-		for key in slots:
+		for key in points:
 			sides.setdefault((key[0], key[1]), []).append(key)
 
 		def sortKey(key: Hashable) -> tuple:
@@ -350,21 +359,22 @@ class RoutingMixin(
 			Nested function returning the sort key of a connection point on its side.
 
 			:param key: The connection point.
-			:returns:   Group, given order, position of the other end and number of the first end; a named port, which no
-			            end uses, sorts as an end after all others.
+			:returns:   Group, given order, position of the other end and number of the first end, decided by the line of
+			            the first end; a named port, which no end uses, sorts as an end after all others.
 			"""
 			node, side, order, _, _ = key[:5]
-			end = slots[key][0] if len(slots[key]) > 0 else endCount
+			end =  points[key][0] if len(points[key]) > 0 else endCount
+			line = endKey[end] if end < endCount else None
 			if side is PortSide.West or side is PortSide.East:
 				group = 0 if end % 2 == 1 else 1
 				if flipped and order is not None:
 					order = -order
-			elif key in lane:
-				group = 0 if lane[key] is PortSide.West else 2
+			elif line in lane:
+				group = 0 if lane[line] is PortSide.West else 2
 			else:
 				group = 1
 
-			nearby = relative(other[key]) if key in other else 0.5
+			nearby = relative(other[line]) if line in other else 0.5
 			return group, 0 if order is not None else 1, order if order is not None else 0, nearby, end
 
 		for (node, side), keys in sides.items():
@@ -381,7 +391,7 @@ class RoutingMixin(
 
 			for number, key in enumerate(spread, start=1):
 				keyValue[key] = value = -length / 2 + length * number / (len(spread) + 1)
-				for end in slots[key]:
+				for end in points[key]:
 					endPosition[end] = value
 
 			for key in fixed:
@@ -390,14 +400,14 @@ class RoutingMixin(
 					value = -value
 
 				keyValue[key] = value
-				for end in slots[key]:
+				for end in points[key]:
 					endPosition[end] = value
 
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
 		# the ports leading around the box.
 		for node in range(vertexCount):
 			for laneSide in (PortSide.West, PortSide.East):
-				direct = [key for key in sides.get((node, laneSide), ()) if key in lane]
+				direct = [key for key in lines.get((node, laneSide), ()) if key in lane]
 				down =   sorted((key for key in direct if slots[key][0] % 2 == 0), key=lambda key: -endPosition[slots[key][0]])
 				up =     sorted((key for key in direct if slots[key][0] % 2 == 1), key=lambda key: endPosition[slots[key][0]])
 				first =  loops[node] if laneSide is PortSide.East else 0
@@ -409,7 +419,7 @@ class RoutingMixin(
 				# A port leading around the box: the nearer to the lane's side, the nearer its line to the box.
 				around = []
 				for side in (PortSide.North, PortSide.South):
-					keys = [key for key in sides.get((node, side), ()) if lane.get(key, None) is laneSide]
+					keys = [key for key in lines.get((node, side), ()) if lane.get(key, None) is laneSide]
 					keys.sort(key=lambda key: endPosition[slots[key][0]], reverse=laneSide is PortSide.East)
 					for number, key in enumerate(keys, start=1):
 						for end in slots[key]:
@@ -538,7 +548,7 @@ class RoutingMixin(
 
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param endEntry: For each end, the offset along the rank, at which its route meets the channel.
-		:param endKey:   For each end, the key of its connection point.
+		:param endKey:   For each end, the key of its line leaving the box.
 		:param rankOf:   The rank of each node.
 		:param along:    The coordinate of each node's center along its rank.
 		:param channels: The number of channels.

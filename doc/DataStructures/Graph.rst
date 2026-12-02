@@ -459,7 +459,9 @@ the box.
 
    layout = LayeredLayout(direction=LayoutDirection.LeftToRight, port=port).Compute(graph)
 
-A named port is one connection point: edges naming it share it, and with ``mergeEdges=True`` they form a bus. A named
+A named port is one connection point: edges naming it share it. Without merging, each of them leaves the port on its
+own line to its own track, through its own lane, if the port needs one, and without junctions; their lines overlap from
+the port up to where they part. With ``mergeEdges=True``, they form a bus: one line, one track and junctions. A named
 port, which no edge uses, like an unconnected pin, takes room on its side, too.
 
 .. code-block:: python
@@ -487,7 +489,9 @@ Each :class:`~pyTooling.Graph.Layout.EdgeRoute` reports the sides of its ports a
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`;
 each :class:`~pyTooling.Graph.Layout.VertexPlacement` reports its named ports in
 :attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`, a :class:`~pyTooling.Graph.Layout.PortPlacement` per name with
-its side and its position, where the routes using it start or end.
+its side and its position, where the routes using it start or end. A route names the named ports it starts and ends at
+as :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort`
+(``None`` for an end at no named port, and for both ends of a self-loop).
 
 
 .. _STRUCT/Graph/Layout/Model:
@@ -498,8 +502,8 @@ Layout Data Model
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
 label, bounding box, rank, order in the rank and named ports - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
 edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
-ports, and its junctions. The coordinates are screen coordinates: x grows to the right, y downwards, starting at
-``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+ports, its named ports, and its junctions. The coordinates are screen coordinates: x grows to the right, y downwards,
+starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
 
 .. code-block:: python
 

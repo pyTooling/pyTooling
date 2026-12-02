@@ -368,19 +368,103 @@ class NamedPorts(Testcase):
 					self.assertTrue(box.MinY < port.Position.Y < box.MaxY)
 
 	def test_Shared(self) -> None:
-		"""Edges naming one port share it; with ``mergeEdges=True`` they form a bus."""
+		"""Edges naming one port share its point; without merging, each has its own lane and track, and no junctions."""
 		graph, center, others = fan(3)
-		layout = LayeredLayout(
-			mergeEdges=True,
-			ports=lambda vertex: {"y": Port(PortSide.South)} if vertex is center else None,
-			edgePort=lambda vertex, edge: "y" if vertex is center else None
-		).Compute(graph)
-		port = layout.GetPlacement(center).Ports["y"]
+		for side in (PortSide.South, PortSide.East):
+			with self.subTest(side=side.name):
+				layout = LayeredLayout(
+					ports=lambda vertex: {"y": Port(side)} if vertex is center else None,
+					edgePort=lambda vertex, edge: "y" if vertex is center else None
+				).Compute(graph)
+				port =     layout.GetPlacement(center).Ports["y"]
+				bottom =   layout.GetPlacement(center).BoundingBox.MaxY
+				segments = [
+					(start.Y, min(start.X, end.X), max(start.X, end.X))
+					for route in layout.Routes for start, end in zip(route.Points, route.Points[1:])
+					if start.Y > bottom and abs(start.Y - end.Y) < 1e-6
+				]
 
-		self.assertEqual({(port.Position.X, port.Position.Y)}, {(route.Start.X, route.Start.Y) for route in layout.Routes})
-		self.assertGreater(sum(len(route.Junctions) for route in layout.Routes), 0)
-		for other in others:
-			self.assertIsNone(layout.GetPlacement(other).Ports)
+				self.assertEqual(
+					{(port.Position.X, port.Position.Y)},
+					{(route.Start.X, route.Start.Y) for route in layout.Routes}
+				)
+				self.assertGreater(len(segments), 1)
+				for number, (track, low, high) in enumerate(segments):
+					for otherTrack, otherLow, otherHigh in segments[number + 1:]:
+						self.assertFalse(abs(track - otherTrack) < 1e-6 and min(high, otherHigh) - max(low, otherLow) > 1e-6)
+
+				self.assertEqual(0, sum(len(route.Junctions) for route in layout.Routes))
+				if side is PortSide.East:
+					self.assertEqual(3, len({route.Points[1].X for route in layout.Routes}))
+
+				for other in others:
+					self.assertIsNone(layout.GetPlacement(other).Ports)
+
+	def test_Shared_MergeEdges(self) -> None:
+		"""Edges naming one port share its point; with ``mergeEdges=True``, they form a bus: one lane, one track."""
+		graph, center, others = fan(3)
+		for side in (PortSide.South, PortSide.East):
+			with self.subTest(side=side.name):
+				layout = LayeredLayout(
+					mergeEdges=True,
+					ports=lambda vertex: {"y": Port(side)} if vertex is center else None,
+					edgePort=lambda vertex, edge: "y" if vertex is center else None
+				).Compute(graph)
+				port =   layout.GetPlacement(center).Ports["y"]
+				bottom = layout.GetPlacement(center).BoundingBox.MaxY
+				tracks = [
+					start.Y for route in layout.Routes for start, end in zip(route.Points, route.Points[1:])
+					if start.Y > bottom and abs(start.Y - end.Y) < 1e-6
+				]
+
+				self.assertEqual(
+					{(port.Position.X, port.Position.Y)},
+					{(route.Start.X, route.Start.Y) for route in layout.Routes}
+				)
+				self.assertGreater(len(tracks), 1)
+				self.assertEqual(1, len(set(tracks)))
+				self.assertGreater(sum(len(route.Junctions) for route in layout.Routes), 0)
+				if side is PortSide.East:
+					self.assertEqual(1, len({route.Points[1].X for route in layout.Routes}))
+
+	def test_RoutePorts(self) -> None:
+		"""A route names the named ports it starts and ends at; other ends and self-loops name none."""
+		graph =        Graph()
+		a =            Vertex(vertexID="A", graph=graph)
+		b =            Vertex(vertexID="B", graph=graph)
+		c =            Vertex(vertexID="C", graph=graph)
+		ab =           a.EdgeToVertex(b)
+		ac =           a.EdgeToVertex(c)
+		ba =           b.EdgeToVertex(a)
+		aa =           a.EdgeToVertex(a)
+		ab["signal"] = "x"
+		ac["signal"] = "y"
+		ba["signal"] = "x"
+		aa["signal"] = "x"
+		pins = {
+			a: {"x": Port(PortSide.East), "y": Port(PortSide.South)},
+			b: {"x": Port(PortSide.West)}
+		}
+		for mergeEdges in (False, True):
+			with self.subTest(mergeEdges=mergeEdges):
+				layout = LayeredLayout(
+					mergeEdges=mergeEdges,
+					ports=pins.get,
+					edgePort=lambda vertex, edge: edge["signal"] if edge["signal"] in pins.get(vertex, {}) else None
+				).Compute(graph)
+				portsA = layout.GetPlacement(a).Ports
+				portsB = layout.GetPlacement(b).Ports
+
+				self.assertIs(portsA["x"], layout.GetRoute(ab).SourcePort)
+				self.assertIs(portsB["x"], layout.GetRoute(ab).DestinationPort)
+				self.assertIs(portsA["y"], layout.GetRoute(ac).SourcePort)
+				self.assertIsNone(layout.GetRoute(ac).DestinationPort)
+				self.assertIs(portsB["x"], layout.GetRoute(ba).SourcePort)
+				self.assertIs(portsA["x"], layout.GetRoute(ba).DestinationPort)
+				self.assertIsNone(layout.GetRoute(aa).SourcePort)
+				self.assertIsNone(layout.GetRoute(aa).DestinationPort)
+				for route in (layout.GetRoute(ab), layout.GetRoute(ac), layout.GetRoute(ba)):
+					self.assertEqual((route.SourcePort.Position.X, route.SourcePort.Position.Y), (route.Start.X, route.Start.Y))
 
 	def test_Unconnected(self) -> None:
 		"""A named port, which no edge uses, has a position, keeps its order or offset, and makes room on its side."""

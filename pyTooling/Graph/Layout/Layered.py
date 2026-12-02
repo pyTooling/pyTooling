@@ -137,10 +137,13 @@ binds.
 """
 
 
-_AbstractRoute = tuple[list[tuple[float, float]], bool, PortSide, PortSide, list[tuple[float, float]]]
+_AbstractRoute = tuple[
+	list[tuple[float, float]], bool, PortSide, PortSide, Hashable, Hashable, list[tuple[float, float]]
+]
 """
 The route of an edge in abstract coordinates ('along' a rank, 'across' the ranks): its points, whether it was reversed,
-the sides of its source's and its destination's port, and its junctions.
+the sides of its source's and its destination's port, the names of its source's and its destination's named port
+(``None`` for an end at no named port), and its junctions.
 """
 
 _AbstractPort = tuple[PortSide, tuple[float, float]]
@@ -695,14 +698,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			for name, (side, point) in portPoints[node].items():
 				PortPlacement(name, toSide[side], Point2D(*transform(*point)), parent=placement)
 
+		placements = layout._placements
 		for edge in edges:
-			points, isReversed, sourceSide, destinationSide, junctions = routes[edge]
+			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions = routes[edge]
+			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
+			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
 			EdgeRoute(
 				edge,
 				[Point2D(*transform(along, across)) for along, across in points],
 				isReversed,
 				sourceSide=toSide[sourceSide],
 				destinationSide=toSide[destinationSide],
+				sourcePort=sourcePort,
+				destinationPort=destinationPort,
 				junctions=[Point2D(*transform(along, across)) for along, across in junctions],
 				parent=layout
 			)
@@ -740,7 +748,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param rankOf:      Receives the rank of each vertex.
 		:param orderOf:     Receives the index of each vertex in its rank.
 		:param routes:      Receives the route points, the reversal, the abstract sides of the source's and the
-		                    destination's port, and the junctions of each edge.
+		                    destination's port, the names of their named ports, and the junctions of each edge.
 		:param portPoints:  Receives the abstract side and the point of each vertex' named ports.
 		:returns:           The smallest and largest coordinate along the ranks, and the largest one across them.
 		"""
@@ -935,12 +943,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 				points.reverse()
 				sourceSide =      endSide[2 * number + 1]
 				destinationSide = endSide[2 * number]
+				sourceName =      names[2 * number + 1]
+				destinationName = names[2 * number]
 			else:
 				sourceSide =      endSide[2 * number]
 				destinationSide = endSide[2 * number + 1]
+				sourceName =      names[2 * number]
+				destinationName = names[2 * number + 1]
 
 			for edge in chainEdges[number]:
-				routes[edge] = (points, chainReversed[number], sourceSide, destinationSide, dots)
+				routes[edge] = (points, chainReversed[number], sourceSide, destinationSide, sourceName, destinationName, dots)
 
 		# Self-loops: nested loops on the east side of the box, from its upper half back into its lower half.
 		for number, edgeLoops in enumerate(selfLoops):
@@ -954,7 +966,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 					(reach, center - height),
 					(reach, center + height),
 					(side,  center + height)
-				], False, PortSide.East, PortSide.East, [])
+				], False, PortSide.East, PortSide.East, None, None, [])
 
 		return alongMin + shift, alongMax + shift, bandStart[-1] + thickness[-1] + trailing
 
