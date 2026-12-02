@@ -40,9 +40,10 @@ from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import InvalidOperationError
 from pyTooling.MetaClasses import abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
-from pyTooling.Cartesian2D import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                  Segment2D, LineSegment2D, ArcSegment2D, AlreadyOwnedError, DuplicatePointError, \
-                                  NotEnoughCornersError, CrossingEdgesError, chordPoint, circumcenter
+from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, BoundingBox2D, \
+                                  Element2D, Segment2D, LineSegment2D, ArcSegment2D, AlreadyOwnedError, \
+                                  DuplicatePointError, DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, \
+                                  chordPoint, circumcenter
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -59,10 +60,363 @@ class Shape(Element2D[Coordinate], Generic[Coordinate]):
 
 	A shape owns its points. A group or canvas can hold it: given as parameter ``parent``, it registers the shape, when
 	the shape is fully initialized.
+
+	A shape can have :attr:`Ports`: named points, where a line can start or end. A port's position is relative to the
+	shape's :attr:`ReferencePoint`, so it moves and mirrors with the shape.
 	"""
+
+	_ports: Nullable[dict[Hashable, Port[Coordinate]]]  #: Ports of the shape by ID, or ``None``, if it has no ports.
+
+	def __init__(
+		self,
+		*,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a shape without ports.
+
+		:param value:         Optional, value of the shape. Default: ``None``.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, the group or canvas the derived class registers the shape in. Default: ``None``,
+		                      no parent.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+
+		self._ports = None
+
+	@readonly
+	def Ports(self) -> Nullable[dict[Hashable, Port[Coordinate]]]:
+		"""
+		Read-only property to access the shape's ports by their ID (:attr:`_ports`).
+
+		A port is added by creating it with the shape as parameter ``parent``.
+
+		:returns: Dictionary of ports by their ID, or ``None``, if the shape has no ports.
+		"""
+		return self._ports
+
+	@readonly
+	@abstractmethod
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to access the point, the positions of the shape's ports are relative to.
+
+		It's the point the shape's coordinates start with, like a polygon's first corner or a circle's center.
+
+		:returns: The shape's reference point.
+		"""
 
 
 Segment2D._PARENT_TYPE = (Shape, )
+
+
+@export
+class Port(Base2D[Coordinate], Generic[Coordinate]):
+	"""
+	A port is a named point of a shape, where a line can start or end.
+
+	A port has no size and isn't drawn. Its position is an :attr:`Offset` from the shape's
+	:attr:`~Shape.ReferencePoint`, so it moves and mirrors with the shape. An optional :attr:`Direction` points the way a
+	line leaves or enters the shape at the port.
+
+	An optional :attr:`Marker` is a shape drawn at the port's position, like a small square or triangle. Its coordinates
+	are relative to the port's position.
+	"""
+
+	_id:        Hashable                     #: ID of the port, unique within its shape.
+	_offset:    Offset2D[Coordinate]         #: Position of the port, relative to the shape's reference point.
+	_direction: Nullable[Vector2D[float]]    #: Direction of a line leaving the shape at the port, or ``None``.
+	_marker:    Nullable[Shape[Coordinate]]  #: Shape drawn at the port's position, or ``None``.
+
+	def __init__(
+		self,
+		portID:    Hashable,
+		offset:    Offset2D[Coordinate],
+		*,
+		direction: Nullable[Vector2D[float]] = None,
+		marker:    Nullable[Shape[Coordinate]] = None,
+		parent:    Nullable[Shape[Coordinate]] = None
+	) -> None:
+		"""
+		Initializes a port at an offset from a shape's reference point.
+
+		The port takes the marker, which must not belong to another element.
+
+		:param portID:              ID of the port, unique within its shape.
+		:param offset:              Position of the port, relative to the shape's reference point.
+		:param direction:           Optional, direction of a line leaving the shape at the port, like the outward normal
+		                            of the edge the port is on. Default: ``None``, no direction.
+		:param marker:              Optional, shape drawn at the port's position. Default: ``None``, no marker.
+		:param parent:              Optional, the shape the port is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'portID' is None.
+		:raises TypeError:          If parameter 'portID' is not hashable.
+		:raises ValueError:         If parameter 'offset' is None.
+		:raises TypeError:          If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.Vector2D`.
+		:raises ValueError:         If parameter 'direction' has no length.
+		:raises TypeError:          If parameter 'marker' is not of type :class:`Shape`.
+		:raises AlreadyOwnedError:  If parameter 'marker' belongs to another element.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`Shape`.
+		:raises DuplicatePortError: If parameter 'parent' has a port with the same ID.
+		"""
+		super().__init__(parent=parent)
+
+		if portID is None:
+			raise ValueError("Parameter 'portID' is None.")
+		elif not isinstance(portID, Hashable):
+			ex = TypeError("Parameter 'portID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(portID)}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, Offset2D):
+			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		if direction is not None:
+			if not isinstance(direction, Vector2D):
+				ex = TypeError("Parameter 'direction' is not of type 'Vector2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+				raise ex
+			elif direction._xOffset == 0 and direction._yOffset == 0:
+				ex = ValueError("Parameter 'direction' has no length.")
+				ex.add_note(f"Got {direction!r}.")
+				raise ex
+
+		if marker is not None:
+			if not isinstance(marker, Shape):
+				ex = TypeError("Parameter 'marker' is not of type 'Shape'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
+				raise ex
+			elif marker._parent is not None:
+				ex = AlreadyOwnedError("Element is owned by another element already.")
+				ex.add_note(f"Got {marker!r} owned by {marker._parent!r}.")
+				raise ex from ValueError("Parameter 'marker' belongs to another element.")
+
+		if parent is not None:
+			ports = parent._ports
+			if ports is None:
+				parent._ports = ports = {}
+			elif portID in ports:
+				ex = DuplicatePortError("Shape has a port with this ID already.")
+				ex.add_note(f"Got ID '{portID}'.")
+				raise ex from ValueError("Parameter 'parent' has a port with the same ID.")
+
+			ports[portID] = self
+
+		self._id =        portID
+		self._offset =    offset.Copy()
+		self._direction = direction
+		self._marker =    marker
+
+		if marker is not None:
+			marker._parent = self
+
+	@Base2D.Parent.setter
+	def Parent(self, parent: Nullable[Shape[Coordinate]]) -> None:
+		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+		ex.add_note("A port is added to a shape, when it's created with the shape as parent.")
+		raise ex
+
+	@readonly
+	def ID(self) -> Hashable:
+		"""
+		Read-only property to access the port's ID (:attr:`_id`).
+
+		:returns: ID of the port, unique within its shape.
+		"""
+		return self._id
+
+	@readonly
+	def Offset(self) -> Offset2D[Coordinate]:
+		"""
+		Read-only property to access the port's position relative to its shape's reference point (:attr:`_offset`).
+
+		:returns: Offset of the port from the shape's reference point.
+		"""
+		return self._offset
+
+	@readonly
+	def Direction(self) -> Nullable[Vector2D[float]]:
+		"""
+		Read-only property to access the direction of a line leaving the shape at the port (:attr:`_direction`).
+
+		A line entering the shape at the port runs against this direction.
+
+		:returns: The direction, or ``None``, if the port has no direction.
+		"""
+		return self._direction
+
+	@readonly
+	def Marker(self) -> Nullable[Shape[Coordinate]]:
+		"""
+		Read-only property to access the shape drawn at the port's position (:attr:`_marker`).
+
+		The marker's coordinates are relative to the port's position.
+
+		:returns: The marker, or ``None``, if the port has no marker.
+		"""
+		return self._marker
+
+	@readonly
+	def Position(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the port's position in its shape's frame.
+
+		It's the shape's :attr:`~Shape.ReferencePoint` moved by :attr:`Offset`. A port without a shape is at its offset
+		from the origin.
+
+		:returns: A new 2D-point without parent.
+		"""
+		offset = self._offset
+		if (shape := self._parent) is None:
+			return Point2D(offset._xOffset, offset._yOffset)
+
+		reference = shape.ReferencePoint
+		return Point2D(reference._x + offset._xOffset, reference._y + offset._yOffset)
+
+	@readonly
+	def AbsolutePosition(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the port's position relative to the origin.
+
+		A line in another group starting or ending at the port takes this position, converted into its own frame.
+
+		:returns: A new 2D-point without parent.
+		"""
+		offset = self.AbsoluteOffset
+		return Point2D(offset._xOffset, offset._yOffset)
+
+	@readonly
+	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
+		"""
+		Read-only property to return the offset of the port's position relative to the origin.
+
+		The port is the frame of its marker, so this is the offset the marker's coordinates are moved by.
+
+		:returns: A new 2D-offset.
+		"""
+		position = self.Position
+		offset =   Offset2D(position._x, position._y)
+		frame =    self.Frame
+		return offset if frame is None else offset + frame.AbsoluteOffset
+
+	@readonly
+	def _ChildFrame(self) -> Port[Coordinate]:
+		"""
+		Read-only property to access the frame the coordinates of the port's marker are relative to: the port itself.
+
+		:returns: This port.
+		"""
+		return self
+
+	def _MirrorX(self) -> None:
+		"""
+		Mirror the port at a vertical axis through the shape's reference point (inplace).
+
+		The offset, the direction and the marker flip their x-coordinates.
+		"""
+		self._offset._xOffset = -self._offset._xOffset
+		if (direction := self._direction) is not None:
+			self._direction = Vector2D(-direction._xOffset, direction._yOffset)
+
+		if self._marker is not None:
+			self._marker._MirrorX(0)
+
+	def _MirrorY(self) -> None:
+		"""
+		Mirror the port at a horizontal axis through the shape's reference point (inplace).
+
+		The offset, the direction and the marker flip their y-coordinates.
+		"""
+		self._offset._yOffset = -self._offset._yOffset
+		if (direction := self._direction) is not None:
+			self._direction = Vector2D(direction._xOffset, -direction._yOffset)
+
+		if self._marker is not None:
+			self._marker._MirrorY(0)
+
+	def _MirrorAt(self, normal: Vector2D[float]) -> None:
+		"""
+		Mirror the port at a line through the shape's reference point (inplace).
+
+		:param normal: The normal of the line, of length 1.
+		"""
+		offset = self._offset
+		factor = 2 * (normal._xOffset * offset._xOffset + normal._yOffset * offset._yOffset)
+		offset._xOffset -= factor * normal._xOffset
+		offset._yOffset -= factor * normal._yOffset
+
+		if (direction := self._direction) is not None:
+			factor = 2 * (normal._xOffset * direction._xOffset + normal._yOffset * direction._yOffset)
+			self._direction = Vector2D(
+				direction._xOffset - factor * normal._xOffset,
+				direction._yOffset - factor * normal._yOffset
+			)
+
+		if self._marker is not None:
+			self._marker._MirrorAt(normal, 0)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new port as a copy of this port.
+
+		The copy has no parent. It holds a copy of the offset and of the marker, and the same direction.
+
+		:returns: Copy of this port.
+		"""
+		return self.__class__(
+			self._id,
+			self._offset,
+			direction=self._direction,
+			marker=None if self._marker is None else self._marker.Copy()
+		)
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this port for :func:`copy.copy`.
+
+		:returns: Copy of this port.
+		"""
+		return self.Copy()
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this port for :func:`copy.deepcopy`.
+
+		The copy has no parent. It holds a copy of the offset, the same direction and a deep copy of the marker.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this port.
+		"""
+		return self.__class__(self._id, self._offset, direction=self._direction, marker=deepcopy(self._marker, memo))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the port's ID and offset.
+
+		:returns: Raw representation of the port.
+		"""
+		return f"Port({self._id!r}, {self._offset!r})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the port's ID and offset.
+
+		:returns: String representation of the port.
+		"""
+		return f"Port {self._id} at {self._offset}"
+
+
+Port._PARENT_TYPE = (Shape, )
 
 
 @export
@@ -352,6 +706,15 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return BoundingBox2D.FromPoints(self._points)
 
+	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the polygon's first corner, the positions of its ports are relative to.
+
+		:returns: The polygon's first corner.
+		"""
+		return self._points[0]
+
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the polygon by moving all its corners (inplace).
@@ -383,6 +746,10 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		for point in self._points:
 			point._y = twiceAxis - point._y
 
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the polygon at a vertical axis by mirroring all its corners (inplace).
@@ -393,6 +760,10 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		for point in self._points:
 			point._x = twiceAxis - point._x
+
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -405,6 +776,10 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		for point in self._points:
 			point._MirrorAt(normal, distance)
+
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorAt(normal)
 
 	def __repr__(self) -> str:
 		"""
@@ -791,6 +1166,15 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._center
 
+	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to access the shape's center, the positions of its ports are relative to.
+
+		:returns: The shape's center point.
+		"""
+		return self._center
+
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the shape by moving its center (inplace).
@@ -816,6 +1200,10 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center._y = twiceAxis - self._center._y
 
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the shape at a vertical axis by mirroring its center (inplace).
@@ -823,6 +1211,10 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._center._x = twiceAxis - self._center._x
+
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -832,6 +1224,10 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		self._center._MirrorAt(normal, distance)
+
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorAt(normal)
 
 
 @export
@@ -1776,6 +2172,15 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		self._points =   (start, ) + self._points
 		self._segments = (edge, ) + self._segments
 
+	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the path's start point, the positions of its ports are relative to.
+
+		:returns: The start point of the path's first segment.
+		"""
+		return self._points[0]
+
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the path by moving all its points (inplace).
@@ -1813,6 +2218,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MirrorInnerY(twiceAxis)
 
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the path at a vertical axis by mirroring all its points (inplace).
@@ -1826,6 +2235,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		for segment in self._segments:
 			segment._MirrorInnerX(twiceAxis)
+
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -1841,6 +2254,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		for segment in self._segments:
 			segment._MirrorInnerAt(normal, distance)
+
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorAt(normal)
 
 	def ToPolyline(self) -> Polyline[Coordinate]:
 		"""

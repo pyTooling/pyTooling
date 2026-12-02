@@ -243,6 +243,15 @@ class DuplicatePointError(Cartesian2DError, DuplicateElementError):
 
 
 @export
+class DuplicatePortError(Cartesian2DError, DuplicateElementError):
+	"""
+	The exception is raised when a shape is given a port with an ID, which another port of the shape has already.
+
+	For example, two ports named ``"east"`` given to a rectangle.
+	"""
+
+
+@export
 class NotEnoughCornersError(Cartesian2DError):
 	"""
 	The exception is raised when a shape is given fewer corners than it needs.
@@ -317,7 +326,8 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		Property to access the parent of this object (:attr:`_parent`).
 
 		A point's parent is the segment or shape owning it. A segment's parent is the shape it's an edge of, or the group
-		or canvas holding it. A shape's or group's parent is the group or canvas holding it.
+		or canvas holding it. A shape's or group's parent is the group or canvas holding it. A port's parent is its shape,
+		a marker's parent is its port.
 
 		Only an :class:`Element2D` can be assigned a parent. Assigning a group or canvas moves the element into it,
 		assigning ``None`` removes it from its parent. The element keeps its local coordinates, so its absolute position
@@ -326,6 +336,7 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		:returns:                  The parent, or ``None``, if this object has no parent.
 		:raises TypeError:         If an assigned value is not of a type in :attr:`_PARENT_TYPE`.
 		:raises TypeError:         If a parent is assigned to a :class:`Point2D`.
+		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises TypeError:         If an assigned value is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, while this object is an

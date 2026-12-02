@@ -78,6 +78,11 @@ Version 10.x (2026)
      PNG, PDF or SVG image (:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`) with matplotlib (extra
      ``pyTooling[diagram]``, imported when a drawing is rendered), with a resolution and a background color or a
      transparent background. The file formats of every renderer are a :class:`~pyTooling.Common.StringEnum`.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape,
+     where a line starts or ends, at an offset from the shape's
+     :attr:`~pyTooling.Cartesian2D.Shapes.Shape.ReferencePoint`, with an optional direction and a marker the renderers
+     draw. A shape's :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Ports` is a dictionary by ID; ports move and mirror with
+     their shape.
 
    .. rubric:: Changes
 

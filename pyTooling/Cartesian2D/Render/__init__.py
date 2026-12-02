@@ -50,6 +50,7 @@ from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractm
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Shapes  import Shape, Port
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, \
                                           Rectangle, Square, Circle, Ellipse, Path as DrawablePath, Polyline, Text
@@ -76,6 +77,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	:attr:`FORMATS` and implements :meth:`Render`, :meth:`_Encode`
 	and a method per kind of element, like :meth:`_RenderCircle`. :meth:`_RenderElement` chooses the method by the
 	element's class, so a class derived from a drawable class is rendered like its base-class.
+
+	The markers of a shape's ports are drawn after the shape, by :meth:`_RenderMarker`.
 	"""
 
 	FORMATS: ClassVar[type[StringEnum]]  #: The file formats this renderer writes, an enumeration of their file suffixes.
@@ -253,6 +256,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Render an element with the method :attr:`_ELEMENT_METHODS` names for the element's class or its nearest
 		base-class.
 
+		A shape with ports is followed by the markers of its ports.
+
 		:param element:    The element to render.
 		:returns:          The parts the element is rendered to.
 		:raises TypeError: If parameter 'element' is not of a class of :attr:`_ELEMENT_METHODS` or derived from one. |br|
@@ -261,12 +266,29 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		methods = self._ELEMENT_METHODS
 		for cls in element.__class__.__mro__:
 			if cls in methods:
-				return getattr(self, methods[cls])(element)
+				items = getattr(self, methods[cls])(element)
+				if isinstance(element, Shape) and element._ports is not None:
+					return self._RenderWithMarkers(items, element)
+
+				return items
 
 		ex = TypeError(f"Element is not supported by '{self.__class__.__name__}'.")
 		ex.add_note(f"Got type '{getFullyQualifiedName(element)}'.")
 		ex.add_note("Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'.")
 		raise ex
+
+	def _RenderWithMarkers(self, items: Iterator[_Item], shape: Shape) -> Iterator[_Item]:
+		"""
+		Render a shape's parts, followed by the markers of its ports.
+
+		:param items: The parts the shape is rendered to.
+		:param shape: The shape.
+		:returns:     The shape's parts and the markers' parts.
+		"""
+		yield from items
+		for port in shape._ports.values():
+			if port._marker is not None:
+				yield from self._RenderMarker(port)
 
 	@staticmethod
 	def _AbsoluteOffset(element: Element2D) -> Offset2D[float]:
@@ -418,4 +440,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param group: The group.
 		:returns:     The parts the group is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderMarker(self, port: Port) -> Iterator[_Item]:
+		"""
+		Render the marker of a port at the port's position.
+
+		The marker's coordinates are relative to :attr:`Port.Position <pyTooling.Cartesian2D.Shapes.Port.Position>`.
+
+		:param port: The port.
+		:returns:    The parts the marker is rendered to.
 		"""
