@@ -73,6 +73,7 @@ Features
 * A vertex knows its inbound and outbound edges.
 * An edge can have a weight.
 * A directed acyclic graph can be reduced to its transitive reduction.
+* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in ranks (layers).
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
 
@@ -99,8 +100,9 @@ Out of Scope
   modification, which might leave the graph in a corrupted state.
 * Export the graph data structure to various file formats like JSON, YAML, TOML, ...
 * Import a graph data structure from various file formats like JSON, YAML, TOML, ...
-* Laying out or drawing a graph: :ref:`exporting <STRUCT/Graph/Export>` it to GraphML or Graphviz' DOT language is
-  in scope, the layout and the drawing are Graphviz', yEd's or another tool's job.
+* Layouts other than the :ref:`layered layout <STRUCT/Graph/Layout>`, e.g. force-directed or orthogonal layouts: they
+  are Graphviz', yEd's or another tool's job, which reads a graph :ref:`exported <STRUCT/Graph/Export>` to GraphML or
+  Graphviz' DOT language.
 
 
 .. _STRUCT/Graph/ByFeature:
@@ -345,6 +347,111 @@ What an element becomes is decided by ``_ConvertVertex()``, ``_ConvertEdge()``, 
    class TypeGraph(DotGraph):
      def _ConvertVertex(self, vertex: Vertex, identifier: str) -> Node:
        return Node(identifier, RecordLabel([vertex.ID, vertex["members"]], flipped=True), {"shape": "record"})
+
+
+.. _STRUCT/Graph/Layout:
+
+Layout
+******
+
+:mod:`pyTooling.Graph.Layout` computes, where the vertices of a directed graph go, without an external tool: a box per
+vertex, sized for its label, in a rank. The result is a data model of its own, a
+:class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns into a picture.
+
+.. code-block:: python
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+
+   graph = Graph()
+   library = Vertex(vertexID="lib", graph=graph)
+   package = Vertex(vertexID="lib.pkg", graph=graph)
+   entity =  Vertex(vertexID="lib.top", graph=graph)
+   entity.EdgeToVertex(package)
+   entity.EdgeToVertex(library)
+   package.EdgeToVertex(library)
+
+   layout = LayeredLayout(direction=LayoutDirection.TopToBottom).Compute(graph)
+
+
+.. _STRUCT/Graph/Layout/Layered:
+
+Layered Layout
+==============
+
+:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` puts the vertices into ranks, so every edge points from a rank
+to a later one, in the style of Sugiyama, Tagawa and Toda. It fits graphs, whose edges express an order:
+dependencies, a compile order, a design hierarchy, a control flow. A rank is what the literature also calls a layer or
+level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids the layers of a drawing.
+
+1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left (greedy heuristic of Eades, Lin and Smyth);
+   a directed acyclic graph keeps all its edges.
+2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
+   simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
+   with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
+   instead: a vertex goes into the rank after its deepest predecessor, then moves between its predecessors and
+   successors, while that shortens its edges in total.
+3. **Coordinate assignment:** each rank is packed and centered, its vertices in the graph's order.
+
+The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
+(``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
+:class:`~pyTooling.Graph.Layout.Layered.Ranking`, the font and padding sizing the boxes, the spacings between boxes,
+ranks and components.
+
+* A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
+  the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
+* A box is as wide as the label's longest line times the font's
+  :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides.
+* Vertices without a path between them (components) are laid out on their own and placed side by side.
+* The same graph gives the same layout: every decision follows the order of the graph's vertices and edges.
+
+
+.. _STRUCT/Graph/Layout/Model:
+
+Layout Data Model
+=================
+
+A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
+label, bounding box, rank and order in the rank. The coordinates are screen coordinates: x grows to the right, y
+downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+
+.. code-block:: python
+
+   for placement in layout.Placements:
+     print(placement.Label, placement.Rank, placement.BoundingBox)
+
+A :class:`~pyTooling.Graph.Layout.Port` requests a connection point for an end of an edge: a
+:class:`~pyTooling.Graph.Layout.PortSide` of the vertex' box, where the edge leaves or enters it perpendicular to the
+side, and optionally the port's order among the ports of the side or its offset from the side's first corner. Its
+:class:`~pyTooling.Graph.Layout.PortConstraint` tells, how much a layout may change it.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   input =  Port(PortSide.West, order=0)     # the first port on the left side
+   output = Port(PortSide.East, offset=12)   # 12 points below the upper right corner
+
+
+.. _STRUCT/Graph/Layout/Portion:
+
+Laying Out a Part
+=================
+
+Parameter ``vertices`` of :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` lays out only the given
+vertices of a graph, with the edges between them; an edge to a vertex left out is listed in
+:attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`. The vertices may come from a filter or a
+:class:`~pyTooling.Graph.View`:
+
+.. code-block:: python
+
+   # only packages
+   layout = LayeredLayout().Compute(graph, graph.IterateVertices(lambda vertex: vertex["kind"] == "package"))
+
+A graph with subgraphs is laid out by subgraph, or by passing the graph's own vertices: the vertices of its subgraphs
+aren't part of the graph's vertices, so :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises a
+:exc:`~pyTooling.Graph.Layout.LayoutError` instead of leaving them out unnoticed.
 
 
 .. _STRUCT/Graph/Competitors:
