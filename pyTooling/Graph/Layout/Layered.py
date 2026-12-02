@@ -521,13 +521,13 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 				pairs.append((source, destination))
 
 		sequence = self._BreakCycles(count, pairs)
-		rank =     [0] * count
+		position = [0] * count
 		for number, node in enumerate(sequence):
-			rank[node] = number
+			position[node] = number
 
 		oriented = []
 		for source, destination in pairs:
-			if rank[source] < rank[destination]:
+			if position[source] < position[destination]:
 				oriented.append((source, destination))
 			else:
 				oriented.append((destination, source))
