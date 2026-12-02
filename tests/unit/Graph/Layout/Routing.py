@@ -370,6 +370,27 @@ class Merging(Testcase):
 		self.assertEqual(1, len({(route.End.X, route.End.Y) for route in layout.Routes}))
 
 
+
+class ChannelHeights(Testcase):
+	def _Gap(self, **settings) -> float:
+		graph = Graph()
+		upper = Vertex(vertexID="upper", graph=graph)
+		lower = Vertex(vertexID="lower", graph=graph)
+		upper.EdgeToVertex(lower)
+		layout = LayeredLayout(direction=LayoutDirection.TopToBottom, rankSpacing=100, **settings).Compute(graph)
+
+		return layout.GetPlacement(lower).BoundingBox.MinY - layout.GetPlacement(upper).BoundingBox.MaxY
+
+	def test_Orthogonal_Shrinks(self) -> None:
+		"""An orthogonal channel without tracks is ``2 * channelMargin`` high, even with a larger rank spacing."""
+		self.assertEqual(30, self._Gap())
+		self.assertEqual(16, self._Gap(channelMargin=8))
+
+	def test_Polyline_RankSpacing(self) -> None:
+		"""Polyline routes have no tracks: the ranks are the rank spacing apart."""
+		self.assertEqual(100, self._Gap(edgeRouting=EdgeRouting.Polyline))
+
+
 class Tracks(Testcase):
 	def test_Disjoint(self) -> None:
 		tracks, count = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (20, 30, (20, ), (30, ))], 1)

@@ -400,8 +400,8 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 6. **Coordinate assignment:** each rank is packed and centered.
 7. **Edge routes:** by default, orthogonal routes (Sander): between two ranks, an edge runs vertically from its upper
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
-   get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need, at
-   least the rank spacing. A long edge runs vertically through each rank it passes.
+   get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
+   channelMargin`` for one track). A long edge runs vertically through each rank it passes.
    :attr:`~pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline` draws straight lines between the ranks instead.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`

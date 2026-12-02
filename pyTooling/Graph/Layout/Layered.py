@@ -197,7 +197,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
-		:param rankSpacing:      Optional, gap between two ranks. Default: ``30``.
+		:param rankSpacing:      Optional, gap between two ranks of polyline routes; an orthogonal channel is as high as
+		                         its tracks need. Default: ``30``.
 		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
@@ -422,7 +423,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	@readonly
 	def RankSpacing(self) -> float:
 		"""
-		Read-only property to access the gap between two ranks (:attr:`_rankSpacing`).
+		Read-only property to access the gap between two ranks of polyline routes (:attr:`_rankSpacing`).
+
+		An orthogonal channel is as high as its tracks need.
 
 		:returns: The rank spacing.
 		"""
@@ -833,7 +836,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		shift =    offset - alongMin
 		along =    [coordinate + shift for coordinate in along]
 
-		# Ranks across: as thick as their thickest box; channels as high as their tracks need.
+		# Ranks across: as thick as their thickest box; orthogonal channels as high as their tracks need.
 		thickness = [0.0] * rankCount
 		for number in range(count):
 			thickness[rank[number]] = max(thickness[rank[number]], depths[number])
@@ -843,7 +846,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		if orthogonal:
 			tracks, junctions, trackCounts = self._AssignChannels(chains, endEntry, endKey, rank, along, rankCount - 1)
 			for channel, trackCount in enumerate(trackCounts):
-				gaps[channel] = max(self._rankSpacing, 2 * self._channelMargin + (trackCount - 1) * self._edgeSpacing)
+				gaps[channel] = 2 * self._channelMargin + max(trackCount - 1, 0) * self._edgeSpacing
 
 		# A route leading around a box of the first or last rank needs room before or after the ranks.
 		leading =  0.0
