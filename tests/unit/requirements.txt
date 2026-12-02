@@ -22,7 +22,7 @@ ruamel.yaml ~= 0.19.1
 setuptools ~= 84.2
 
 # For pyTooling.Licensing testing - PyPI's canonical classifier list
-trove-classifiers >= 2025.1
+trove-classifiers >= 2026.9.21.13
 
 # For pyTooling.TerminalUI testing
 colorama ~= 0.4.6
