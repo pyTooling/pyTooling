@@ -405,7 +405,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				raise ex
 
 		self._direction =        direction
-		self._ranking =         ranking
+		self._ranking =          ranking
 		self._nodePlacement =    nodePlacement
 		self._edgeRouting =      edgeRouting
 		self._font =             font
