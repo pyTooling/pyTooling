@@ -35,8 +35,8 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
-                                          PortSide, PortConstraint, Port, VertexPlacement, EdgeRoute, GraphLayout, \
-                                          collectNeighbourhood
+                                          DuplicatePortError, PortSide, PortConstraint, Port, VertexPlacement, \
+                                          PortPlacement, EdgeRoute, GraphLayout, collectNeighbourhood
 from pyTooling.Testing             import Testcase
 
 
@@ -113,6 +113,7 @@ class Placement(Testcase):
 		self.assertEqual((20, 40), (placement.Center.X, placement.Center.Y))
 		self.assertEqual(2, placement.Rank)
 		self.assertEqual(1, placement.Order)
+		self.assertIsNone(placement.Ports)
 		self.assertIs(placement, layout.GetPlacement(vertex))
 		self.assertTrue(layout.ContainsVertex(vertex))
 		self.assertEqual(1, layout.PlacementCount)
@@ -159,6 +160,52 @@ class Placement(Testcase):
 		with self.assertRaises(TypeError) as context:
 			VertexPlacement(vertex, "", box, 0, 0, parent=Graph())
 		self.assertEqual("Parameter 'parent' is not of type 'GraphLayout'.", str(context.exception))
+
+
+class NamedPort(Testcase):
+	def test_NamedPort(self) -> None:
+		placement = VertexPlacement(Vertex(), "", BoundingBox2D(0, 0, 20, 10), 0, 0)
+		position =  Point2D(20, 4)
+		port =      PortPlacement("out", PortSide.East, position, parent=placement)
+
+		self.assertIs(placement, port.Parent)
+		self.assertEqual("out", port.Name)
+		self.assertIs(PortSide.East, port.Side)
+		self.assertIs(position, port.Position)
+		self.assertEqual({"out": port}, placement.Ports)
+		self.assertEqual("<PortPlacement 'out' East Point2D(20, 4)>", repr(port))
+
+	def test_NamedPort_NoParent(self) -> None:
+		port = PortPlacement(0, PortSide.North, Point2D(0, 0))
+
+		self.assertIsNone(port.Parent)
+
+	def test_NamedPort_Duplicate(self) -> None:
+		placement = VertexPlacement(Vertex(), "", BoundingBox2D(0, 0, 20, 10), 0, 0)
+		PortPlacement("out", PortSide.East, Point2D(20, 4), parent=placement)
+
+		with self.assertRaises(DuplicatePortError) as context:
+			PortPlacement("out", PortSide.West, Point2D(0, 4), parent=placement)
+		self.assertEqual("Port is placed at this vertex already.", str(context.exception))
+
+	def test_NamedPort_Parameters(self) -> None:
+		point = Point2D(0, 0)
+		for arguments, exceptionType, message in (
+			((None,  PortSide.West, point),  ValueError, "Parameter 'name' is None."),
+			((["a"], PortSide.West, point),  TypeError,  "Parameter 'name' is not hashable."),
+			(("a",   None,          point),  ValueError, "Parameter 'side' is None."),
+			(("a",   "West",        point),  TypeError,  "Parameter 'side' is not of type 'PortSide'."),
+			(("a",   PortSide.West, None),   ValueError, "Parameter 'position' is None."),
+			(("a",   PortSide.West, (0, 0)), TypeError,  "Parameter 'position' is not of type 'Point2D'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					PortPlacement(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			PortPlacement("a", PortSide.West, point, parent=Graph())
+		self.assertEqual("Parameter 'parent' is not of type 'VertexPlacement'.", str(context.exception))
 
 
 class Route(Testcase):

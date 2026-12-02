@@ -108,8 +108,8 @@ Version 10.x (2026)
      outline, directed along the outward normal, like six ports evenly on a circle.
    * :mod:`pyTooling.Graph.Layout`: the layered layout routes the edges (:class:`~pyTooling.Graph.Layout.EdgeRoute`)
      orthogonally on tracks between the ranks, or as polylines, reversed edges, self-loops and parallel edges included,
-     reduces their crossings, and connects them to ports on the boxes' sides, which a caller may fix; edges sharing a
-     port can be merged into a bus.
+     reduces their crossings, and connects them to ports on the boxes' sides, which a caller may fix or name per
+     vertex (:class:`~pyTooling.Graph.Layout.PortPlacement`); edges sharing a port can be merged into a bus.
      :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a vertex.
 
    .. rubric:: Changes

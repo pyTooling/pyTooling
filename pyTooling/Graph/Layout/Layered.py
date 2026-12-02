@@ -87,7 +87,7 @@ from __future__                     import annotations
 
 from collections                    import deque
 from enum                           import Enum
-from typing                         import Callable, ClassVar, Iterable, Optional as Nullable
+from typing                         import Callable, ClassVar, Hashable, Iterable, Mapping, Optional as Nullable
 
 from pyTooling.Common               import getFullyQualifiedName
 from pyTooling.Decorators           import export, readonly
@@ -95,8 +95,8 @@ from pyTooling.MetaClasses          import ExtendedType
 from pyTooling.Graph                import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, VertexPlacement, EdgeRoute, \
-                                           GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, VertexPlacement, \
+                                           PortPlacement, EdgeRoute, GraphLayout
 from pyTooling.Graph.Layout.Ranking import RankingMixin
 from pyTooling.Graph.Layout.Routing import RoutingMixin
 
@@ -143,6 +143,9 @@ The route of an edge in abstract coordinates ('along' a rank, 'across' the ranks
 the sides of its source's and its destination's port, and its junctions.
 """
 
+_AbstractPort = tuple[PortSide, tuple[float, float]]
+"""A named port in abstract coordinates ('along' a rank, 'across' the ranks): its side and its point."""
+
 
 @export
 class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=True):
@@ -172,6 +175,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
 	_label:            Nullable[Callable[[Vertex], str]]  #: Function computing a vertex' label.
 	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]  #: Function requesting an edge's port.
+	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
+	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]  #: Function naming an edge's port.
 
 	def __init__(
 		self,
@@ -190,7 +195,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		sweeps:           int = 12,
 		mergeEdges:       bool = False,
 		label:            Nullable[Callable[[Vertex], str]] = None,
-		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None
+		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
+		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
+		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None
 	) -> None:
 		"""
 		Initializes a layered layout with its settings.
@@ -223,6 +230,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param port:             Optional, function returning the port of an edge's end at a vertex, called with the
 		                         vertex and the edge, or ``None`` to let the layout choose it. Default: ``None``, the layout
 		                         chooses every port.
+		:param ports:            Optional, function returning the named ports of a vertex, a mapping of names to ports,
+		                         or ``None``, if the vertex has no named ports. Default: ``None``, no named ports.
+		:param edgePort:         Optional, function returning the name of the named port of an edge's end at a vertex,
+		                         called with the vertex and the edge, or ``None`` to fall back to parameter ``port``.
+		                         Default: ``None``, no edge uses a named port.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
 		:raises ValueError:      If parameter 'ranking' is None.
@@ -259,6 +271,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:raises TypeError:       If parameter 'mergeEdges' is not of type :class:`bool`.
 		:raises TypeError:       If parameter 'label' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
+		:raises TypeError:       If parameter 'ports' is not callable.
+		:raises TypeError:       If parameter 'edgePort' is not callable.
 		"""
 		if direction is None:
 			raise ValueError("Parameter 'direction' is None.")
@@ -340,8 +354,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			raise ex
 
 		for name, function in (
-			("label", label),
-			("port",  port)
+			("label",    label),
+			("port",     port),
+			("ports",    ports),
+			("edgePort", edgePort)
 		):
 			if function is not None and not callable(function):
 				ex = TypeError(f"Parameter '{name}' is not callable.")
@@ -363,6 +379,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		self._mergeEdges =       mergeEdges
 		self._label =            label
 		self._port =             port
+		self._ports =            ports
+		self._edgePort =         edgePort
 
 	@readonly
 	def Direction(self) -> LayoutDirection:
@@ -506,6 +524,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:raises TypeError:      If an element of parameter 'vertices' is not of type :class:`~pyTooling.Graph.Vertex`.
 		:raises NotInSameGraph: If an element of parameter 'vertices' isn't a vertex of parameter 'graph'.
 		:raises TypeError:      If the label function returns no :class:`str`.
+		:raises TypeError:      If the ports function returns no :class:`~typing.Mapping`.
+		:raises ValueError:     If the ports function returns a port named ``None``.
+		:raises TypeError:      If the ports function returns a port, which is no :class:`~pyTooling.Graph.Layout.Port`.
+		:raises TypeError:      If the edge port function returns a name, which isn't hashable.
+		:raises LayoutError:    If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:      If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
 		"""
 		if graph is None:
@@ -561,6 +584,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		labels =      []
 		alongSizes =  []
 		acrossSizes = []
+		namedPorts =  []
 		font =        self._font
 		horizontal =  self._direction.IsHorizontal
 		for vertex in vertexList:
@@ -584,6 +608,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			labels.append(label)
 			alongSizes.append(height if horizontal else width)
 			acrossSizes.append(width if horizontal else height)
+			namedPorts.append(self._NamedPorts(vertex))
 
 		layout = GraphLayout(graph, self._direction, font, omittedEdges)
 		if len(vertexList) == 0:
@@ -620,17 +645,18 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			componentEdges[find(index[edge._source])].append(edge)
 
 		# Lay out each component in abstract coordinates: 'along' a rank and 'across' the ranks.
-		alongs:   list[float]                = [0.0] * len(vertexList)
-		acrosses: list[float]                = [0.0] * len(vertexList)
-		rankOf:   list[int]                  = [0] * len(vertexList)
-		orderOf:  list[int]                  = [0] * len(vertexList)
-		routes:   dict[Edge, _AbstractRoute] = {}
+		alongs:     list[float]                              = [0.0] * len(vertexList)
+		acrosses:   list[float]                              = [0.0] * len(vertexList)
+		rankOf:     list[int]                                = [0] * len(vertexList)
+		orderOf:    list[int]                                = [0] * len(vertexList)
+		routes:     dict[Edge, _AbstractRoute]               = {}
+		portPoints: dict[int, dict[Hashable, _AbstractPort]] = {}
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
-				nodes, componentEdges[representative], index, alongSizes, acrossSizes, offset,
-				alongs, acrosses, rankOf, orderOf, routes
+				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, offset,
+				alongs, acrosses, rankOf, orderOf, routes, portPoints
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -654,10 +680,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 
 			return along, across
 
+		toSide = {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
 		for node, vertex in enumerate(vertexList):
 			x1, y1 = transform(alongs[node] - alongSizes[node] / 2, acrosses[node] - acrossSizes[node] / 2)
 			x2, y2 = transform(alongs[node] + alongSizes[node] / 2, acrosses[node] + acrossSizes[node] / 2)
-			VertexPlacement(
+			placement = VertexPlacement(
 				vertex,
 				labels[node],
 				BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)),
@@ -665,8 +692,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 				orderOf[node],
 				parent=layout
 			)
+			for name, (side, point) in portPoints[node].items():
+				PortPlacement(name, toSide[side], Point2D(*transform(*point)), parent=placement)
 
-		toSide = {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
 		for edge in edges:
 			points, isReversed, sourceSide, destinationSide, junctions = routes[edge]
 			EdgeRoute(
@@ -688,12 +716,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		index:       dict[Vertex, int],
 		alongSizes:  list[float],
 		acrossSizes: list[float],
+		namedPorts:  list[Nullable[dict[Hashable, Port]]],
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
 		rankOf:      list[int],
 		orderOf:     list[int],
-		routes:      dict[Edge, _AbstractRoute]
+		routes:      dict[Edge, _AbstractRoute],
+		portPoints:  dict[int, dict[Hashable, _AbstractPort]]
 	) -> tuple[float, float, float]:
 		"""
 		Lay out one component in abstract coordinates and record the result in the given lists.
@@ -703,6 +733,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param index:       Index of every laid out vertex.
 		:param alongSizes:  Size of each box along a rank.
 		:param acrossSizes: Size of each box across the ranks.
+		:param namedPorts:  Named ports of each vertex by name, or ``None``.
 		:param offset:      Coordinate along the ranks, where the component starts.
 		:param alongs:      Receives the coordinate of each box' center along its rank.
 		:param acrosses:    Receives the coordinate of each box' center across the ranks.
@@ -710,8 +741,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param orderOf:     Receives the index of each vertex in its rank.
 		:param routes:      Receives the route points, the reversal, the abstract sides of the source's and the
 		                    destination's port, and the junctions of each edge.
+		:param portPoints:  Receives the abstract side and the point of each vertex' named ports.
 		:returns:           The smallest and largest coordinate along the ranks, and the largest one across them.
-		:raises TypeError:  If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
 		"""
 		count = len(nodes)
 		local = {node: number for number, node in enumerate(nodes)}
@@ -756,30 +787,23 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		chainEdges:    list[list[Edge]]     = []
 		chainReversed: list[bool]           = []
 		requests:      list[Nullable[Port]] = []
+		names:         list[Hashable]       = []
 		sources:       list[bool]           = []
 		merged:        dict[tuple, int]     = {}
 		for number, (top, bottom) in enumerate(oriented):
-			edge =          pairEdges[number]
-			isReversed =    reversedPairs[number]
-			topVertex =     edge._destination if isReversed else edge._source
-			bottomVertex =  edge._source if isReversed else edge._destination
-			topRequest =    None if self._port is None else self._port(topVertex, edge)
-			bottomRequest = None if self._port is None else self._port(bottomVertex, edge)
-			if topRequest is not None and not isinstance(topRequest, Port):
-				ex = TypeError("Port function returned no 'Port'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(topRequest)}' for vertex {topVertex!r}.")
-				raise ex
+			edge =         pairEdges[number]
+			isReversed =   reversedPairs[number]
+			topVertex =    edge._destination if isReversed else edge._source
+			bottomVertex = edge._source if isReversed else edge._destination
 
-			if bottomRequest is not None and not isinstance(bottomRequest, Port):
-				ex = TypeError("Port function returned no 'Port'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(bottomRequest)}' for vertex {bottomVertex!r}.")
-				raise ex
-
+			topRequest, topName =       self._RequestPort(topVertex, edge, namedPorts[index[topVertex]])
+			bottomRequest, bottomName = self._RequestPort(bottomVertex, edge, namedPorts[index[bottomVertex]])
 			if self._mergeEdges:
 				key = (
 					top, bottom, isReversed,
 					None if topRequest is None else (topRequest._side, topRequest._order, topRequest._offset),
-					None if bottomRequest is None else (bottomRequest._side, bottomRequest._order, bottomRequest._offset)
+					None if bottomRequest is None else (bottomRequest._side, bottomRequest._order, bottomRequest._offset),
+					topName, bottomName
 				)
 				if key in merged:
 					chainEdges[merged[key]].append(edge)
@@ -805,6 +829,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			chainReversed.append(isReversed)
 			requests.append(topRequest)
 			requests.append(bottomRequest)
+			names.append(topName)
+			names.append(bottomName)
 			sources.append(not isReversed)
 			sources.append(isReversed)
 
@@ -823,8 +849,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		sizes =  [alongSizes[node] for node in nodes]
 		depths = [acrossSizes[node] for node in nodes]
 		loops =  [len(selfLoops[number]) for number in range(count)]
-		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom = self._AssignPorts(
-			chains, requests, sources, ranks, rank, position, sizes, depths, loops
+		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
+			chains, requests, names, sources, [namedPorts[node] for node in nodes], ranks, rank, position, sizes, depths,
+			loops
 		)
 		for number, node in enumerate(nodes):
 			alongSizes[node] =  sizes[number]
@@ -871,9 +898,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 
 		middles = [bandStart[rank[number]] + thickness[rank[number]] / 2 for number in range(count)]
 		for number, node in enumerate(nodes):
-			alongs[node] =   along[number]
-			acrosses[node] = middles[number]
-			rankOf[node] =   rank[number]
+			alongs[node] =     along[number]
+			acrosses[node] =   middles[number]
+			rankOf[node] =     rank[number]
+			portPoints[node] = {
+				name: (side, self._PortPoint(side, value, along[number], middles[number], sizes[number], depths[number]))
+				for name, (side, value) in namedPositions[number].items()
+			}
 
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):

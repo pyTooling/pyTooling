@@ -48,7 +48,7 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
 from __future__                    import annotations
 
 from enum                          import Enum
-from typing                        import Generator, Iterable, Optional as Nullable
+from typing                        import Generator, Hashable, Iterable, Optional as Nullable
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
@@ -92,6 +92,11 @@ class DuplicatePlacementError(LayoutError, DuplicateElementError):
 @export
 class DuplicateRouteError(LayoutError, DuplicateElementError):
 	"""The exception raised, if an edge is routed twice in a layout."""
+
+
+@export
+class DuplicatePortError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a named port is placed twice at a vertex."""
 
 
 @export
@@ -337,15 +342,16 @@ class Port(metaclass=ExtendedType, slots=True):
 @export
 class VertexPlacement(metaclass=ExtendedType, slots=True):
 	"""
-	The box of a vertex in a layout: its label, its bounding box, its rank and its order in the rank.
+	The box of a vertex in a layout: its label, its bounding box, its rank, its order in the rank and its named ports.
 	"""
 
-	_parent:      Nullable[GraphLayout]  #: The layout holding the placement.
-	_vertex:      _Vertex                #: The placed vertex.
-	_label:       str                    #: The text shown in the box, lines separated by newlines.
-	_boundingBox: BoundingBox2D[float]   #: The box of the vertex.
-	_rank:        int                    #: Index of the rank holding the vertex.
-	_order:       int                    #: Index of the vertex in its rank, counted along the rank.
+	_parent:      Nullable[GraphLayout]                    #: The layout holding the placement.
+	_vertex:      _Vertex                                  #: The placed vertex.
+	_label:       str                                      #: The text shown in the box, lines separated by newlines.
+	_boundingBox: BoundingBox2D[float]                     #: The box of the vertex.
+	_rank:        int                                      #: Index of the rank holding the vertex.
+	_order:       int                                      #: Index of the vertex in its rank, counted along the rank.
+	_ports:       Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
 
 	def __init__(
 		self,
@@ -429,6 +435,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		self._boundingBox = boundingBox
 		self._rank =        rank
 		self._order =       order
+		self._ports =       None
 
 		if parent is not None:
 			parent._AddPlacement(self)
@@ -501,6 +508,34 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		"""
 		return self._order
 
+	@readonly
+	def Ports(self) -> Nullable[dict[Hashable, PortPlacement]]:
+		"""
+		Read-only property to access the vertex' named ports by their name (:attr:`_ports`).
+
+		A port is added by creating it with the placement as parameter ``parent``.
+
+		:returns: The named ports, or ``None``, if the vertex has no named ports.
+		"""
+		return self._ports
+
+	def _AddPort(self, port: PortPlacement) -> None:
+		"""
+		Register a named port, which names this placement as its parent.
+
+		:param port:                The named port.
+		:raises DuplicatePortError: If the vertex has a named port with the same name already.
+		"""
+		ports = self._ports
+		if ports is None:
+			self._ports = ports = {}
+		elif port._name in ports:
+			ex = DuplicatePortError("Port is placed at this vertex already.")
+			ex.add_note(f"Got name {port._name!r}.")
+			raise ex
+
+		ports[port._name] = port
+
 	def __repr__(self) -> str:
 		"""
 		Return a detailed string representation of the placement.
@@ -508,6 +543,125 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		:returns: The label, the rank, the order and the bounding box.
 		"""
 		return f"<VertexPlacement {self._label!r} rank={self._rank} order={self._order} {self._boundingBox!r}>"
+
+
+@export
+class PortPlacement(metaclass=ExtendedType, slots=True):
+	"""
+	A named port of a vertex in a layout: the side of the vertex' box and the port's position on it.
+
+	A route of an edge using the port starts or ends at :attr:`Position`; a named port, which no edge uses, has a
+	position, too.
+	"""
+
+	_parent:   Nullable[VertexPlacement]  #: The placement of the vertex having the port.
+	_name:     Hashable                   #: The name of the port, unique within its vertex.
+	_side:     PortSide                   #: The side of the box.
+	_position: Point2D[float]             #: The position of the port on the border of the box.
+
+	def __init__(
+		self,
+		name:     Hashable,
+		side:     PortSide,
+		position: Point2D[float],
+		*,
+		parent:   Nullable[VertexPlacement] = None
+	) -> None:
+		"""
+		Initializes the placement of a named port and registers it at its vertex' placement.
+
+		:param name:                The name of the port, unique within its vertex.
+		:param side:                The side of the box.
+		:param position:            The position of the port on the border of the box.
+		:param parent:              Optional, the placement of the vertex having the port. Default: ``None``, no vertex.
+		:raises ValueError:         If parameter 'name' is None.
+		:raises TypeError:          If parameter 'name' is not hashable.
+		:raises ValueError:         If parameter 'side' is None.
+		:raises TypeError:          If parameter 'side' is not of type :class:`PortSide`.
+		:raises ValueError:         If parameter 'position' is None.
+		:raises TypeError:          If parameter 'position' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`VertexPlacement`.
+		:raises DuplicatePortError: If the placement given by parameter 'parent' has a named port with the same name.
+		"""
+		if name is None:
+			raise ValueError("Parameter 'name' is None.")
+		elif not isinstance(name, Hashable):
+			ex = TypeError("Parameter 'name' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(name)}'.")
+			raise ex
+
+		if side is None:
+			raise ValueError("Parameter 'side' is None.")
+		elif not isinstance(side, PortSide):
+			ex = TypeError("Parameter 'side' is not of type 'PortSide'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
+			raise ex
+
+		if position is None:
+			raise ValueError("Parameter 'position' is None.")
+		elif not isinstance(position, Point2D):
+			ex = TypeError("Parameter 'position' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, VertexPlacement):
+			ex = TypeError("Parameter 'parent' is not of type 'VertexPlacement'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =   parent
+		self._name =     name
+		self._side =     side
+		self._position = position
+
+		if parent is not None:
+			parent._AddPort(self)
+
+	@readonly
+	def Parent(self) -> Nullable[VertexPlacement]:
+		"""
+		Read-only property to access the placement of the vertex having the port (:attr:`_parent`).
+
+		:returns: The vertex' placement, or ``None``, if the port belongs to no placement.
+		"""
+		return self._parent
+
+	@readonly
+	def Name(self) -> Hashable:
+		"""
+		Read-only property to access the name of the port (:attr:`_name`).
+
+		:returns: The name, unique within its vertex.
+		"""
+		return self._name
+
+	@readonly
+	def Side(self) -> PortSide:
+		"""
+		Read-only property to access the side of the box (:attr:`_side`).
+
+		A route using the port leaves or enters the box perpendicular to this side.
+
+		:returns: The side.
+		"""
+		return self._side
+
+	@readonly
+	def Position(self) -> Point2D[float]:
+		"""
+		Read-only property to access the position of the port on the border of the box (:attr:`_position`).
+
+		:returns: The position.
+		"""
+		return self._position
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the named port.
+
+		:returns: The name, the side and the position.
+		"""
+		return f"<PortPlacement {self._name!r} {self._side.name} {self._position!r}>"
 
 
 @export

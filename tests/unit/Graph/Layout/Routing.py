@@ -34,7 +34,7 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Routing`: ports and edge routes of t
 from random                         import Random
 
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection, PortSide, Port, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
 from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -326,6 +326,182 @@ class Ports(Testcase):
 		with self.assertRaises(TypeError) as context:
 			LayeredLayout(port=lambda vertex, edge: PortSide.West).Compute(graph)
 		self.assertEqual("Port function returned no 'Port'.", str(context.exception))
+
+
+class NamedPorts(Testcase):
+	def test_Sides(self) -> None:
+		"""Edges use the named ports of a vertex: each route starts and ends at its named port, on the port's side."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		a.EdgeToVertex(b)["signal"] = "x"
+		a.EdgeToVertex(c)["signal"] = "y"
+		b.EdgeToVertex(c)["signal"] = "z"
+		pins = {
+			a: {"x": Port(PortSide.East), "y": Port(PortSide.South)},
+			b: {"x": Port(PortSide.West), "z": Port(PortSide.East)},
+			c: {"y": Port(PortSide.West, order=0), "z": Port(PortSide.West, order=1)}
+		}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					ports=pins.get,
+					edgePort=lambda vertex, edge: edge["signal"]
+				).Compute(graph)
+
+				for route in layout.Routes:
+					edge =        route.Edge
+					source =      layout.GetPlacement(edge.Source).Ports[edge["signal"]]
+					destination = layout.GetPlacement(edge.Destination).Ports[edge["signal"]]
+					self.assertIs(pins[edge.Source][edge["signal"]].Side, source.Side)
+					self.assertIs(pins[edge.Destination][edge["signal"]].Side, destination.Side)
+					self.assertIs(source.Side, route.SourceSide)
+					self.assertIs(destination.Side, route.DestinationSide)
+					self.assertEqual((source.Position.X, source.Position.Y), (route.Start.X, route.Start.Y))
+					self.assertEqual((destination.Position.X, destination.Position.Y), (route.End.X, route.End.Y))
+
+				box = layout.GetPlacement(c).BoundingBox
+				for port in layout.GetPlacement(c).Ports.values():
+					self.assertAlmostEqual(box.MinX, port.Position.X)
+					self.assertTrue(box.MinY < port.Position.Y < box.MaxY)
+
+	def test_Shared(self) -> None:
+		"""Edges naming one port share it; with ``mergeEdges=True`` they form a bus."""
+		graph, center, others = fan(3)
+		layout = LayeredLayout(
+			mergeEdges=True,
+			ports=lambda vertex: {"y": Port(PortSide.South)} if vertex is center else None,
+			edgePort=lambda vertex, edge: "y" if vertex is center else None
+		).Compute(graph)
+		port = layout.GetPlacement(center).Ports["y"]
+
+		self.assertEqual({(port.Position.X, port.Position.Y)}, {(route.Start.X, route.Start.Y) for route in layout.Routes})
+		self.assertGreater(sum(len(route.Junctions) for route in layout.Routes), 0)
+		for other in others:
+			self.assertIsNone(layout.GetPlacement(other).Ports)
+
+	def test_Unconnected(self) -> None:
+		"""A named port, which no edge uses, has a position, keeps its order or offset, and makes room on its side."""
+		graph, center, others = fan(2)
+		solo = Vertex(vertexID="solo", graph=graph)
+		used = {others[0]: "a", others[1]: "b"}
+		for direction, side, border, length in (
+			(LayoutDirection.TopToBottom, PortSide.South, "MaxY", "Width"),
+			(LayoutDirection.LeftToRight, PortSide.East,  "MaxX", "Height")
+		):
+			with self.subTest(direction=direction.name):
+				pins = {
+					center: {"a": Port(side, order=0), "nc": Port(side, order=1), "b": Port(side, order=2)},
+					solo:   {"p": Port(PortSide.West, offset=5)}
+				}
+				layout = LayeredLayout(
+					direction=direction,
+					portSpacing=12,
+					ports=pins.get,
+					edgePort=lambda vertex, edge: used[edge.Destination] if vertex is center else None
+				).Compute(graph)
+				box =    layout.GetPlacement(center).BoundingBox
+				ports =  layout.GetPlacement(center).Ports
+				places = [port.Position.X if side is PortSide.South else port.Position.Y for port in ports.values()]
+
+				self.assertEqual(["a", "nc", "b"], list(ports))
+				for port in ports.values():
+					self.assertIs(side, port.Side)
+					self.assertAlmostEqual(getattr(box, border), port.Position.X if side is PortSide.East else port.Position.Y)
+
+				self.assertGreaterEqual(places[1] - places[0], 12 - 1e-6)
+				self.assertGreaterEqual(places[2] - places[1], 12 - 1e-6)
+				self.assertGreaterEqual(getattr(box, length), 4 * 12 - 1e-6)
+				self.assertEqual(
+					{(ports[name].Position.X, ports[name].Position.Y) for name in ("a", "b")},
+					{(layout.GetRoute(edge).Start.X, layout.GetRoute(edge).Start.Y) for edge in center.IterateOutboundEdges()}
+				)
+
+				soloBox =  layout.GetPlacement(solo).BoundingBox
+				soloPort = layout.GetPlacement(solo).Ports["p"]
+				self.assertIs(PortSide.West, soloPort.Side)
+				self.assertAlmostEqual(soloBox.MinX, soloPort.Position.X)
+				self.assertAlmostEqual(soloBox.MinY + 5, soloPort.Position.Y)
+
+				del pins[center]["nc"]
+				narrower = LayeredLayout(
+					direction=direction,
+					portSpacing=12,
+					ports=pins.get,
+					edgePort=lambda vertex, edge: used[edge.Destination] if vertex is center else None
+				).Compute(graph)
+				self.assertLess(getattr(narrower.GetPlacement(center).BoundingBox, length), getattr(box, length))
+
+	def test_Precedence(self) -> None:
+		"""A named port wins over a requested port, which wins over the layout's choice."""
+		graph, center, others = fan(3)
+		layout = LayeredLayout(
+			ports=lambda vertex: {"out": Port(PortSide.East)},
+			edgePort=lambda vertex, edge: "out" if vertex is center and edge.Destination is others[0] else None,
+			port=lambda vertex, edge: Port(PortSide.West) if vertex is center else None
+		).Compute(graph)
+
+		for number, other in enumerate(others):
+			route = layout.GetRoute(next(center.IterateOutboundEdges(lambda edge: edge.Destination is other)))
+			self.assertIs(PortSide.East if number == 0 else PortSide.West, route.SourceSide)
+			self.assertIs(PortSide.North, route.DestinationSide)
+
+		port = layout.GetPlacement(center).Ports["out"]
+		self.assertEqual((port.Position.X, port.Position.Y), (layout.Routes[0].Start.X, layout.Routes[0].Start.Y))
+		for placement in layout.Placements:
+			self.assertEqual(["out"], list(placement.Ports))
+
+	def test_UnknownName(self) -> None:
+		graph, center, others = fan(1)
+
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(
+				ports=lambda vertex: {"a": Port(PortSide.South), 2: Port(PortSide.East)},
+				edgePort=lambda vertex, edge: "b"
+			).Compute(graph)
+		self.assertEqual("Edge port function returned an unknown port name.", str(context.exception))
+		self.assertListEqual([f"Got name 'b' for vertex {center!r}.", "Known names: 'a', 2."], context.exception.__notes__)
+
+	def test_UnknownName_NoNamedPorts(self) -> None:
+		graph, center, others = fan(1)
+
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(edgePort=lambda vertex, edge: "a").Compute(graph)
+		self.assertEqual("Edge port function returned an unknown port name.", str(context.exception))
+		self.assertListEqual(
+			[f"Got name 'a' for vertex {center!r}.", "Vertex has no named ports."],
+			context.exception.__notes__
+		)
+
+	def test_PortsFunction_NoMapping(self) -> None:
+		graph, center, others = fan(1)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(ports=lambda vertex: [Port(PortSide.West)]).Compute(graph)
+		self.assertEqual("Ports function returned no 'Mapping'.", str(context.exception))
+
+	def test_PortsFunction_NoName(self) -> None:
+		graph, center, others = fan(1)
+
+		with self.assertRaises(ValueError) as context:
+			LayeredLayout(ports=lambda vertex: {None: Port(PortSide.West)}).Compute(graph)
+		self.assertEqual("Ports function returned a port named None.", str(context.exception))
+
+	def test_PortsFunction_NoPort(self) -> None:
+		graph, center, others = fan(1)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(ports=lambda vertex: {"a": PortSide.West}).Compute(graph)
+		self.assertEqual("Ports function returned a port, which is no 'Port'.", str(context.exception))
+
+	def test_EdgePortFunction_NotHashable(self) -> None:
+		graph, center, others = fan(1)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(ports=lambda vertex: {"a": Port(PortSide.West)}, edgePort=lambda vertex, edge: ["a"]).Compute(graph)
+		self.assertEqual("Edge port function returned a name, which isn't hashable.", str(context.exception))
 
 
 class Merging(Testcase):

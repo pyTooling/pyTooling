@@ -175,6 +175,8 @@ class Settings(Testcase):
 			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
+			({"ports": "West"},          TypeError,  "Parameter 'ports' is not callable."),
+			({"edgePort": "out"},        TypeError,  "Parameter 'edgePort' is not callable."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:

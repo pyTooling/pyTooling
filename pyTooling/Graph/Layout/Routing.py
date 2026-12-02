@@ -34,12 +34,12 @@ Ports and edge routes of a layered graph layout.
 :class:`RoutingMixin` provides the steps of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`, which connect the
 edges to the boxes and route them through the channels between the ranks:
 
-* **Ports:** each end of an edge gets a connection point on a side of its box. Without a
+* **Ports:** each end of an edge gets a connection point on a side of its box. Without a named port or a
   :class:`~pyTooling.Graph.Layout.Port` requested by the caller, an edge leaves its box on the side facing the later
   ranks and enters it on the side facing the earlier ranks; a reversed edge leaves on the side facing its
   destination. The ports of a side are spread evenly, sorted by the position of their other end; a box grows, if its
-  ports need more room. A port on a side facing along the rank, or on the side facing away from the edge's other end,
-  is connected through a lane beside the box.
+  ports need more room. A named port, which no edge uses, takes room on its side, too. A port on a side facing along
+  the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
 * **Orthogonal routes** (Sander, 2003): between two ranks, a route runs down from its upper end, horizontally on a
   track of the channel, and down into its lower end. Two horizontal lines, which overlap, get different tracks; for each
   such pair, the order causing fewer crossings with the vertical lines is chosen, cycles are broken, and the tracks are
@@ -61,24 +61,30 @@ the smaller coordinates along a rank.
 """
 from __future__              import annotations
 
-from typing                  import ClassVar, Hashable, Optional as Nullable
+from typing                  import ClassVar, Hashable, Mapping, Optional as Nullable
 
+from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
 from pyTooling.MetaClasses   import ExtendedType
-from pyTooling.Graph.Layout  import LayoutDirection, PortSide, Port
+from pyTooling.Graph         import Vertex, Edge
+from pyTooling.Graph.Layout  import LayoutDirection, LayoutError, PortSide, Port
 
 
 @export
 class RoutingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
-	expects=("_direction", "_edgeSpacing", "_channelMargin", "_portSpacing", "_mergeEdges", "_BreakCycles")
+	expects=(
+		"_direction", "_edgeSpacing", "_channelMargin", "_portSpacing", "_mergeEdges", "_port", "_ports", "_edgePort",
+		"_BreakCycles"
+	)
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
 	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_portSpacing`` and
-	``_mergeEdges``, and the cycle breaking ``_BreakCycles``, which orders the tracks of a channel.
+	``_mergeEdges``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting ports, and the cycle breaking
+	``_BreakCycles``, which orders the tracks of a channel.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -109,29 +115,146 @@ class RoutingMixin(
 	}  #: The abstract side of each side of a box, by layout direction.
 	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
 
+	def _NamedPorts(self, vertex: Vertex) -> Nullable[dict[Hashable, Port]]:
+		"""
+		Return the named ports of a vertex, which the ports function gives.
+
+		:param vertex:      The vertex.
+		:returns:           The named ports by name, or ``None``, if the vertex has no named ports.
+		:raises TypeError:  If the ports function returns no :class:`~typing.Mapping`.
+		:raises ValueError: If the ports function returns a port named ``None``.
+		:raises TypeError:  If the ports function returns a port, which is no :class:`~pyTooling.Graph.Layout.Port`.
+		"""
+		if self._ports is None:
+			return None
+
+		ports = self._ports(vertex)
+		if ports is None:
+			return None
+		elif not isinstance(ports, Mapping):
+			ex = TypeError("Ports function returned no 'Mapping'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ports)}' for vertex {vertex!r}.")
+			raise ex
+
+		for name, port in ports.items():
+			if name is None:
+				ex = ValueError("Ports function returned a port named None.")
+				ex.add_note(f"Got vertex {vertex!r}.")
+				raise ex
+			elif not isinstance(port, Port):
+				ex = TypeError("Ports function returned a port, which is no 'Port'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(port)}' for port {name!r} of vertex {vertex!r}.")
+				raise ex
+
+		return dict(ports)
+
+	def _RequestPort(
+		self,
+		vertex: Vertex,
+		edge:   Edge,
+		ports:  Nullable[dict[Hashable, Port]]
+	) -> tuple[Nullable[Port], Hashable]:
+		"""
+		Return the port requested for the end of an edge at a vertex, and its name, if it is a named port.
+
+		A name returned by the edge port function wins over a port returned by the port function.
+
+		:param vertex:       The vertex at the edge's end.
+		:param edge:         The edge.
+		:param ports:        The vertex' named ports by name, or ``None``, if it has none.
+		:returns:            The requested port, or ``None`` to let the layout choose it; and the name of the named port,
+		                     or ``None``, if it isn't one.
+		:raises TypeError:   If the edge port function returns a name, which isn't hashable.
+		:raises LayoutError: If the edge port function returns a name, which isn't a named port of the vertex.
+		:raises TypeError:   If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
+		"""
+		if self._edgePort is not None and (name := self._edgePort(vertex, edge)) is not None:
+			if not isinstance(name, Hashable):
+				ex = TypeError("Edge port function returned a name, which isn't hashable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(name)}' for vertex {vertex!r}.")
+				raise ex
+			elif ports is None:
+				ex = LayoutError("Edge port function returned an unknown port name.")
+				ex.add_note(f"Got name {name!r} for vertex {vertex!r}.")
+				ex.add_note("Vertex has no named ports.")
+				raise ex
+
+			try:
+				return ports[name], name
+			except KeyError as cause:
+				ex = LayoutError("Edge port function returned an unknown port name.")
+				ex.add_note(f"Got name {name!r} for vertex {vertex!r}.")
+				ex.add_note(f"Known names: {', '.join(repr(known) for known in ports)}.")
+				raise ex from cause
+
+		if self._port is None:
+			return None, None
+
+		port = self._port(vertex, edge)
+		if port is not None and not isinstance(port, Port):
+			ex = TypeError("Port function returned no 'Port'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(port)}' for vertex {vertex!r}.")
+			raise ex
+
+		return port, None
+
+	@staticmethod
+	def _PortPoint(
+		side:     PortSide,
+		position: float,
+		along:    float,
+		across:   float,
+		size:     float,
+		depth:    float
+	) -> tuple[float, float]:
+		"""
+		Return the point of a port on the border of its box, in abstract coordinates.
+
+		:param side:     The abstract side of the port.
+		:param position: The position of the port relative to the box' center, along the rank on the north and south side,
+		                 across the ranks on the west and east side.
+		:param along:    The coordinate of the box' center along its rank.
+		:param across:   The coordinate of the box' center across the ranks.
+		:param size:     The size of the box along its rank.
+		:param depth:    The size of the box across the ranks.
+		:returns:        The coordinates along the rank and across the ranks.
+		"""
+		if side is PortSide.North or side is PortSide.South:
+			return along + position, across + (depth / 2 if side is PortSide.South else -depth / 2)
+
+		return along + (size / 2 if side is PortSide.East else -size / 2), across + position
+
 	def _AssignPorts(
 		self,
 		chains:   list[list[int]],
 		requests: list[Nullable[Port]],
+		names:    list[Hashable],
 		sources:  list[bool],
+		named:    list[Nullable[dict[Hashable, Port]]],
 		ranks:    list[list[int]],
 		rankOf:   list[int],
 		position: list[int],
 		sizes:    list[float],
 		depths:   list[float],
 		loops:    list[int]
-	) -> tuple[list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float]]:
+	) -> tuple[
+		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
+		list[dict[Hashable, tuple[PortSide, float]]]
+	]:
 		"""
-		Assign each end of a chain a port on a side of its box.
+		Assign each end of a chain a port on a side of its box, and place the named ports.
 
 		The ends of chain ``n`` are numbered ``2 * n`` (at its first node, leaving towards the later ranks) and
 		``2 * n + 1`` (at its last node, entering from the earlier ranks). A box grows, if the ports of a side need more
 		room than it has; a port on the west or east side, or on the side facing away from the chain, gets a lane beside the
-		box, which reserves room along the rank.
+		box, which reserves room along the rank. A named port is one connection point, shared by all ends using it; a named
+		port, which no end uses, takes room on its side, too.
 
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param requests: The port the caller requests for each end, or ``None``.
+		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
+		:param named:    For each vertex, its named ports by name, or ``None``.
 		:param ranks:    The nodes of each rank, in order.
 		:param rankOf:   The rank of each node.
 		:param position: The index of each node in its rank.
@@ -142,7 +265,8 @@ class RoutingMixin(
 		                 north and south side, across the ranks on the west and east side), the offset along the rank,
 		                 at which the route meets the channel, relative to the box' center, the distance of the line
 		                 leading around the box from the box' border (``0`` for others), and the key of its connection
-		                 point; for each vertex: the room its lanes need on its west and on its east side.
+		                 point; for each vertex: the room its lanes need on its west and on its east side, and the abstract
+		                 side and position of each named port.
 		"""
 		toAbstract =  self._ABSTRACT_SIDES[self._direction]
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -167,10 +291,21 @@ class RoutingMixin(
 			rank = ranks[rankOf[node]]
 			return position[node] / (len(rank) - 1) if len(rank) > 1 else 0.5
 
-		# Sides, keys and lanes: a key names a connection point, shared by merged edges.
-		slots: dict[Hashable, list[int]] = {}
-		lane:  dict[Hashable, PortSide]  = {}
-		other: dict[Hashable, int]       = {}
+		# Sides, keys and lanes: a key names a connection point, shared by merged edges and by the ends using a named port.
+		slots:     dict[Hashable, list[int]]      = {}
+		lane:      dict[Hashable, PortSide]       = {}
+		other:     dict[Hashable, int]            = {}
+		namedKeys: list[dict[Hashable, Hashable]] = []
+		keyValue:  dict[Hashable, float]          = {}
+		for node, ports in enumerate(named):
+			keys = {}
+			if ports is not None:
+				for name, port in ports.items():
+					keys[name] = key = (node, toAbstract[port._side], port._order, port._offset, None, name)
+					slots[key] = []
+
+			namedKeys.append(keys)
+
 		for chainNumber, chain in enumerate(chains):
 			for end in (2 * chainNumber, 2 * chainNumber + 1):
 				atTop = end % 2 == 0
@@ -185,15 +320,17 @@ class RoutingMixin(
 					order =  port._order
 					offset = port._offset
 
-				if self._mergeEdges:
-					key: Hashable = (node, side, order, offset, sources[end])
+				if names[end] is not None:
+					key: Hashable = namedKeys[node][names[end]]
+				elif self._mergeEdges:
+					key = (node, side, order, offset, sources[end])
 				else:
 					key = (node, side, order, offset, sources[end], end)
 
 				endSide[end] = side
 				endKey[end] =  key
-				if key not in slots:
-					slots[key] = []
+				if key not in other:
+					slots.setdefault(key, [])
 					other[key] = chain[1] if atTop else chain[-2]
 					if (atTop and side is PortSide.North) or (not atTop and side is PortSide.South):
 						lane[key] = PortSide.West if relative(other[key]) < relative(node) else PortSide.East
@@ -213,10 +350,11 @@ class RoutingMixin(
 			Nested function returning the sort key of a connection point on its side.
 
 			:param key: The connection point.
-			:returns:   Group, given order, position of the other end and number of the first end.
+			:returns:   Group, given order, position of the other end and number of the first end; a named port, which no
+			            end uses, sorts as an end after all others.
 			"""
 			node, side, order, _, _ = key[:5]
-			end = slots[key][0]
+			end = slots[key][0] if len(slots[key]) > 0 else endCount
 			if side is PortSide.West or side is PortSide.East:
 				group = 0 if end % 2 == 1 else 1
 				if flipped and order is not None:
@@ -226,7 +364,8 @@ class RoutingMixin(
 			else:
 				group = 1
 
-			return group, 0 if order is not None else 1, order if order is not None else 0, relative(other[key]), end
+			nearby = relative(other[key]) if key in other else 0.5
+			return group, 0 if order is not None else 1, order if order is not None else 0, nearby, end
 
 		for (node, side), keys in sides.items():
 			keys.sort(key=sortKey)
@@ -241,7 +380,7 @@ class RoutingMixin(
 				length =       depths[node]
 
 			for number, key in enumerate(spread, start=1):
-				value = -length / 2 + length * number / (len(spread) + 1)
+				keyValue[key] = value = -length / 2 + length * number / (len(spread) + 1)
 				for end in slots[key]:
 					endPosition[end] = value
 
@@ -250,6 +389,7 @@ class RoutingMixin(
 				if flipped and (side is PortSide.West or side is PortSide.East):
 					value = -value
 
+				keyValue[key] = value
 				for end in slots[key]:
 					endPosition[end] = value
 
@@ -294,7 +434,8 @@ class RoutingMixin(
 				for end in ends:
 					endEntry[end] = endPosition[end]
 
-		return endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom
+		namedPositions = [{name: (key[1], keyValue[key]) for name, key in keys.items()} for keys in namedKeys]
+		return endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions
 
 	@classmethod
 	def _AssignTracks(
@@ -510,16 +651,14 @@ class RoutingMixin(
 			middle =   across[node]
 			entry =    center + endEntry[end]
 			outwards = 1 if atTop else -1
+			port =     self._PortPoint(side, endPosition[end], center, middle, sizes[node], depths[node])
 			if side is PortSide.North or side is PortSide.South:
-				border = middle + (depths[node] / 2 if side is PortSide.South else -depths[node] / 2)
-				port =   (center + endPosition[end], border)
 				if (side is PortSide.South) is atTop:
 					path = [port]
 				else:
-					turn = border - outwards * endAround[end]
+					turn = port[1] - outwards * endAround[end]
 					path = [port, (port[0], turn), (entry, turn)]
 			else:
-				port = (center + (sizes[node] / 2 if side is PortSide.East else -sizes[node] / 2), middle + endPosition[end])
 				path = [port, (entry, port[1])]
 
 			if not atTop:
