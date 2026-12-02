@@ -36,7 +36,7 @@ from copy                          import copy, deepcopy
 from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Line2D, LineSegment2D, AlreadyOwnedError, \
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Circle, Ellipse, Path, Polyline
-from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare
 from pyTooling.Testing             import Testcase
 
@@ -423,6 +423,57 @@ class GroupPorts(Testcase):
 		_ =      Port("in", Offset2D(-10, 5), marker=marker, parent=group)
 
 		self.assertTupleEqual((88, 53), marker.Points[0].Absolute.ToTuple())
+
+
+
+class DecoratedBoundingBoxes(Testcase):
+	def test_WithoutMarkers(self) -> None:
+		rectangle = _Rectangle()
+		_ =         Port("east", Offset2D(40, 10), parent=rectangle)
+
+		self.assertEqual(rectangle.BoundingBox, rectangle.DecoratedBoundingBox)
+
+	def test_Shape(self) -> None:
+		rectangle = _Rectangle()
+		_ =         Port("east", Offset2D(40, 10), marker=_Marker(), parent=rectangle)
+
+		self.assertTupleEqual((0, 0, 40, 20), rectangle.BoundingBox.ToTuple())
+		self.assertTupleEqual((0, 0, 42, 20), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_Shape_InGroup(self) -> None:
+		group =     Group2D(Offset2D(100, 50))
+		rectangle = _Rectangle(parent=group)
+		_ =         Port("east", Offset2D(40, 10), marker=_Marker(), parent=rectangle)
+
+		self.assertTupleEqual((0, 0, 42, 20), rectangle.DecoratedBoundingBox.ToTuple())
+		self.assertTupleEqual((100, 50, 142, 70), rectangle.AbsoluteDecoratedBoundingBox.ToTuple())
+		self.assertTupleEqual((100, 50, 142, 70), group.DecoratedBoundingBox.ToTuple())
+		self.assertTupleEqual((100, 50, 140, 70), group.BoundingBox.ToTuple())
+
+	def test_Group(self) -> None:
+		group = Group2D(Offset2D(10, 10), (_Rectangle(), ))
+		_ =     Port("in", Offset2D(-5, 0), marker=_Marker(), parent=group)
+
+		self.assertTupleEqual((3, 8, 50, 30), group.DecoratedBoundingBox.ToTuple())
+
+	def test_Canvas(self) -> None:
+		canvas =    Canvas2D()
+		rectangle = _Rectangle(parent=canvas)
+		_ =         Port("east", Offset2D(40, 10), marker=_Marker(), parent=rectangle)
+
+		self.assertTupleEqual((0, 0, 42, 20), canvas.DecoratedBoundingBox.ToTuple())
+
+	def test_Marker_WithMarkers(self) -> None:
+		rectangle = _Rectangle()
+		marker =    _Marker()
+		_ =         Port("tip", Offset2D(0, 2), marker=_Marker(), parent=marker)
+		_ =         Port("east", Offset2D(40, 10), marker=marker, parent=rectangle)
+
+		self.assertTupleEqual((0, 0, 42, 20), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_Empty(self) -> None:
+		with self.assertRaises(EmptyGroupError):
+			_ = Group2D().DecoratedBoundingBox
 
 
 class Copies(Testcase):

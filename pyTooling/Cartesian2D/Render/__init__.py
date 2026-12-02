@@ -180,8 +180,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Read-only property to return the drawn area relative to the origin.
 
 		The area is the canvas' :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size` from the origin, if a canvas with a
-		size is drawn, else the absolute bounding box of the canvas' children or the element. :attr:`Margin` is added on
-		each side.
+		size is drawn, else the absolute decorated bounding box of the canvas' children or the element, which includes the
+		markers of ports. :attr:`Margin` is added on each side.
 
 		:returns:                A new bounding box.
 		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
@@ -189,9 +189,9 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		element = self._element
 		if isinstance(element, Canvas2D):
 			size = element._size
-			box =  element.BoundingBox if size is None else BoundingBox2D(0, 0, size._width, size._height)
+			box =  element.DecoratedBoundingBox if size is None else BoundingBox2D(0, 0, size._width, size._height)
 		else:
-			box = element.AbsoluteBoundingBox
+			box = element.AbsoluteDecoratedBoundingBox
 
 		margin = self._margin
 		return BoundingBox2D(box._minX - margin, box._minY - margin, box._maxX + margin, box._maxY + margin)

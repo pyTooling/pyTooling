@@ -83,6 +83,8 @@ Version 10.x (2026)
      :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, with an optional direction and a marker the
      renderers draw. :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a dictionary by ID; ports move and
      mirror with their shape or group.
+   * :mod:`pyTooling.Cartesian2D`: :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses an element and
+     its decorations, like port markers (SVG 2's decorated bounding box); the renderers draw its area.
 
    .. rubric:: Changes
 

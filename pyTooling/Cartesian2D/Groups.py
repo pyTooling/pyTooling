@@ -160,6 +160,27 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 		return box
 
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing all children and their decorations.
+
+		The bounding box is the union of the children's decorated bounding boxes, in the coordinates of the children.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the container or a group inside it has no children.
+		"""
+		if len(self._children) == 0:
+			ex = EmptyGroupError(f"{self.__class__.__name__} has no children.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		box = self._children[0].DecoratedBoundingBox
+		for child in self._children[1:]:
+			box = box.Union(child.DecoratedBoundingBox)
+
+		return box
+
 	def AddChild(self, child: Element2D) -> None:
 		"""
 		Add a shape, segment or group to this container.
@@ -446,6 +467,19 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
 		return Container2DMixin.BoundingBox.fget(self) + self._offset
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing all children and their decorations.
+
+		The union of the children's decorated bounding boxes and of the group's port markers is shifted by :attr:`Offset`,
+		so the bounding box is in the group's frame.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the group or a group inside it has no children.
+		"""
+		return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""

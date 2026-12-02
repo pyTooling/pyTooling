@@ -231,6 +231,14 @@ class Extents(Testcase):
 
 		self.assertEqual((105, 215, 115, 225), (extent.MinX, extent.MinY, extent.MaxX, extent.MaxY))
 
+	def test_Markers(self) -> None:
+		canvas = Canvas2D()
+		circle = Circle(Point2D(10, 20), 5, parent=canvas)
+		_ =      Shapes.Port("east", Offset2D(5, 0), marker=Square(*_Corners(-2, -2, 4, 4)), parent=circle)
+
+		self.assertTupleEqual((5, 15, 17, 25), NameRenderer(canvas).Extent.ToTuple())
+		self.assertTupleEqual((5, 15, 17, 25), NameRenderer(circle).Extent.ToTuple())
+
 
 class Dispatch(Testcase):
 	def test_Segments(self) -> None:

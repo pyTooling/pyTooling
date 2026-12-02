@@ -114,6 +114,21 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 			for port in self._ports.values():
 				port._MirrorAt(normal)
 
+	def _UniteMarkerBoxes(self, box: BoundingBox2D) -> BoundingBox2D:
+		"""
+		Unite a bounding box with the decorated bounding boxes of the ports' markers.
+
+		:param box: The bounding box, in the frame of the ports.
+		:returns:   The united bounding box, or ``box``, if no port has a marker.
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				if port._marker is not None:
+					position = port.Position
+					box =      box.Union(port._marker.DecoratedBoundingBox + Offset2D(position._x, position._y))
+
+		return box
+
 
 @export
 @abstractclass
@@ -152,6 +167,17 @@ class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		PortsMixin.__init__(self)
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the shape and its port markers.
+
+		The bounding box is in the shape's frame.
+
+		:returns: A new bounding box.
+		"""
+		return self._UniteMarkerBoxes(self.BoundingBox)
 
 
 Segment2D._PARENT_TYPE = (Shape, )

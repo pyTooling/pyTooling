@@ -1392,6 +1392,11 @@ ports inside the group, after its children.
    east.Position                      # Point2D(0, 10)
    east.Direction                     # Vector2D(-1, 0)
 
+A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
+of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
+:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
+group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
+
 :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy` copies a port, without a parent and with a copy of its marker.
 
 .. seealso::
@@ -1811,9 +1816,9 @@ Every renderer draws a drawing alike:
 * **Units** - one unit of the coordinates is one point (1/72 inch) of the drawing, like the size of a font and the
   width of a stroke.
 * **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
-  :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the bounding box of what is drawn. The
-  ``margin`` is added on each side. A canvas without a size and without children has no area and raises
-  :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+  :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the decorated bounding box of what is drawn,
+  which includes the markers of ports. The ``margin`` is added on each side. A canvas without a size and without
+  children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
 * **Up is up** - what is on top of the canvas is on top of the drawing, for both
   :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
 * **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without
@@ -1831,9 +1836,8 @@ Every renderer draws a drawing alike:
   the stroke's width.
 * **An invisible element** - without a stroke and without a fill - is written anyway, so the drawing's structure
   stays.
-* **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children. The
-  drawn area of a drawing without a canvas size doesn't include them; a marker sticking out of its shape needs a
-  ``margin``.
+* **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
+  The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
 writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in

@@ -822,6 +822,31 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		frame = self.Frame
 		return self.BoundingBox if frame is None else self.BoundingBox + frame.AbsoluteOffset
 
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
+
+		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports. It's
+		the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*. An element
+		without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
+
+		:returns: A new bounding box.
+		"""
+		return self.BoundingBox
+
+	@readonly
+	def AbsoluteDecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the element's decorated bounding box relative to the origin.
+
+		The offsets of all groups up the parent chain are added to :attr:`DecoratedBoundingBox`.
+
+		:returns: A new bounding box.
+		"""
+		frame = self.Frame
+		return self.DecoratedBoundingBox if frame is None else self.DecoratedBoundingBox + frame.AbsoluteOffset
+
 	@abstractmethod
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
