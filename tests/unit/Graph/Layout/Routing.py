@@ -127,6 +127,36 @@ def overlaps(layout: GraphLayout) -> list[str]:
 	return found
 
 
+def crossedArrowheads(layout: GraphLayout) -> list[str]:
+	"""
+	Return the arrowheads, which a line of a route touches or crosses: not farther from the box' border than the layout's
+	arrow length.
+
+	:param layout: The layout.
+	:returns:      Descriptions of the crossed arrowheads.
+	"""
+	outwards = {PortSide.North: (0, -1), PortSide.East: (1, 0), PortSide.South: (0, 1), PortSide.West: (-1, 0)}
+	lines =    [(start, end) for route in layout.Routes for start, end in zip(route.Points, route.Points[1:])]
+	found =    []
+	for route in layout.Routes:
+		tip =    route.End
+		dx, dy = outwards[route.DestinationSide]
+		for start, end in lines:
+			if dx == 0 and abs(start.Y - end.Y) < 1e-6:
+				distance = (start.Y - tip.Y) * dy
+				crossing = min(start.X, end.X) - 1e-6 <= tip.X <= max(start.X, end.X) + 1e-6
+			elif dy == 0 and abs(start.X - end.X) < 1e-6:
+				distance = (start.X - tip.X) * dx
+				crossing = min(start.Y, end.Y) - 1e-6 <= tip.Y <= max(start.Y, end.Y) + 1e-6
+			else:
+				continue
+
+			if crossing and 1e-6 < distance < layout.ArrowLength + 1e-6:
+				found.append(f"{route!r} by a line at distance {distance}")
+
+	return found
+
+
 def fan(count: int, outbound: bool = True) -> tuple[Graph, Vertex, list[Vertex]]:
 	"""
 	Return a vertex with edges to (or from) a number of other vertices.
@@ -191,13 +221,15 @@ class Orthogonal(Testcase):
 
 	def test_ChannelGrows(self) -> None:
 		graph, center, others = fan(12)
-		layout = LayeredLayout(rankSpacing=5, channelMargin=10, edgeSpacing=4).Compute(graph)
+		layout = LayeredLayout(rankSpacing=5, channelMargin=10, edgeSpacing=4, arrowLength=6).Compute(graph)
 		upper =  layout.GetPlacement(center).BoundingBox
 		lower =  layout.GetPlacement(others[0]).BoundingBox
 		tracks = {round(point.Y, 6) for route in layout.Routes for point in route.Points[1:-1]}
 
 		self.assertGreater(len(tracks), 1)
-		self.assertAlmostEqual(2 * 10 + (len(tracks) - 1) * 4, lower.MinY - upper.MaxY)
+		self.assertAlmostEqual(2 * 10 + (len(tracks) - 1) * 4 + 6, lower.MinY - upper.MaxY)
+		self.assertAlmostEqual(lower.MinY - 6 - 10, max(tracks))
+		self.assertAlmostEqual(upper.MaxY + 10, min(tracks))
 
 	def test_LongEdge(self) -> None:
 		graph =    Graph()
@@ -273,6 +305,25 @@ class Ports(Testcase):
 
 		self.assertEqual([], throughBoxes(layout))
 		self.assertEqual([], overlaps(layout))
+
+	def test_AroundBox_Entering(self) -> None:
+		"""An edge entering its box on the side facing away from its source leads around the box behind its arrowhead."""
+		graph, center, others = fan(3, outbound=False)
+		layout = LayeredLayout(
+			channelMargin=6,
+			arrowLength=8,
+			port=lambda vertex, edge: Port(PortSide.South) if vertex is center else None
+		).Compute(graph)
+		box =    layout.GetPlacement(center).BoundingBox
+
+		for route in layout.Routes:
+			self.assertIs(PortSide.South, route.DestinationSide)
+			self.assertAlmostEqual(box.MaxY, route.End.Y)
+			self.assertAlmostEqual(route.End.X, route.Points[-2].X)
+			self.assertTrue(8 < route.Points[-2].Y - box.MaxY < 8 + 6)
+
+		self.assertEqual([], throughBoxes(layout))
+		self.assertEqual([], crossedArrowheads(layout))
 
 	def test_LeftToRight(self) -> None:
 		"""A block diagram: inputs on the west side, outputs on the east side."""
@@ -672,13 +723,80 @@ class ChannelHeights(Testcase):
 		return layout.GetPlacement(lower).BoundingBox.MinY - layout.GetPlacement(upper).BoundingBox.MaxY
 
 	def test_Orthogonal_Shrinks(self) -> None:
-		"""An orthogonal channel without tracks is ``2 * channelMargin`` high, even with a larger rank spacing."""
-		self.assertEqual(30, self._Gap())
-		self.assertEqual(16, self._Gap(channelMargin=8))
+		"""An orthogonal channel without tracks is ``2 * channelMargin + arrowLength`` high, whatever the rank spacing."""
+		self.assertEqual(38, self._Gap())
+		self.assertEqual(24, self._Gap(channelMargin=8))
+
+	def test_Orthogonal_ArrowLength(self) -> None:
+		"""Only the side of a channel, where an edge enters a box, reserves the room of an arrowhead."""
+		self.assertEqual(33, self._Gap(arrowLength=3))
+		self.assertEqual(8 + 3, self._Gap(channelMargin=4, arrowLength=3))
+
+	def test_Orthogonal_Directions(self) -> None:
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				graph = Graph()
+				upper = Vertex(vertexID="upper", graph=graph)
+				lower = Vertex(vertexID="lower", graph=graph)
+				upper.EdgeToVertex(lower)
+				layout = LayeredLayout(direction=direction, channelMargin=8, arrowLength=5).Compute(graph)
+				first =  layout.GetPlacement(upper).BoundingBox
+				second = layout.GetPlacement(lower).BoundingBox
+				if direction.IsHorizontal:
+					gap = max(second.MinX - first.MaxX, first.MinX - second.MaxX)
+				else:
+					gap = max(second.MinY - first.MaxY, first.MinY - second.MaxY)
+
+				self.assertEqual(2 * 8 + 5, gap)
+
+	def test_Orthogonal_Reversed(self) -> None:
+		"""A reversed edge enters its box from the channel's upper side, which reserves the room of an arrowhead too."""
+		graph = Graph()
+		upper = Vertex(vertexID="upper", graph=graph)
+		lower = Vertex(vertexID="lower", graph=graph)
+		upper.EdgeToVertex(lower)
+		back =   lower.EdgeToVertex(upper)
+		layout = LayeredLayout(channelMargin=8, arrowLength=5).Compute(graph)
+		first =  layout.GetPlacement(upper).BoundingBox
+		second = layout.GetPlacement(lower).BoundingBox
+		tracks = {round(point.Y, 6) for route in layout.Routes for point in route.Points[1:-1]}
+
+		self.assertTrue(layout.GetRoute(back).IsReversed)
+		self.assertEqual(5 + 2 * 8 + max(len(tracks) - 1, 0) * 10 + 5, second.MinY - first.MaxY)
 
 	def test_Polyline_RankSpacing(self) -> None:
 		"""Polyline routes have no tracks: the ranks are the rank spacing apart."""
 		self.assertEqual(100, self._Gap(edgeRouting=EdgeRouting.Polyline))
+
+
+class Arrowheads(Testcase):
+	def test_NoLineCrossesAnArrowhead(self) -> None:
+		"""With a channel margin as small as an arrowhead, no line touches or crosses an arrowhead, in all directions."""
+		graph = randomGraph(60, 60, 8)
+		for direction in LayoutDirection:
+			for mergeEdges in (False, True):
+				with self.subTest(direction=direction.name, mergeEdges=mergeEdges):
+					layout = LayeredLayout(
+						direction=direction, channelMargin=8, arrowLength=8, mergeEdges=mergeEdges
+					).Compute(graph)
+
+					self.assertEqual([], crossedArrowheads(layout))
+
+	def test_NoLineCrossesAnArrowhead_Ports(self) -> None:
+		"""Edges entering and leaving their boxes on every side, around a box too, touch or cross no arrowhead."""
+		graph =  randomGraph(40, 40, 12)
+		sides =  (PortSide.North, PortSide.East, PortSide.South, PortSide.West)
+		layout = LayeredLayout(
+			channelMargin=8,
+			arrowLength=8,
+			port=lambda vertex, edge: Port(
+				sides[(int(vertex.ID[1:]) + int(edge.Source.ID[1:]) + 2 * int(edge.Destination.ID[1:])) % 4]
+			)
+		).Compute(graph)
+
+		self.assertEqual(set(sides), {route.DestinationSide for route in layout.Routes})
+		self.assertTrue(any(route.IsReversed for route in layout.Routes))
+		self.assertEqual([], crossedArrowheads(layout))
 
 
 class Tracks(Testcase):

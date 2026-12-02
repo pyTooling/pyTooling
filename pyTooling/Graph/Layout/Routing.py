@@ -77,16 +77,16 @@ class RoutingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
 	expects=(
-		"_direction", "_edgeSpacing", "_channelMargin", "_portSpacing", "_mergeEdges", "_port", "_ports", "_edgePort",
-		"_BreakCycles"
+		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portSpacing", "_mergeEdges", "_port", "_ports",
+		"_edgePort", "_BreakCycles"
 	)
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
-	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_portSpacing`` and
-	``_mergeEdges``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting ports, and the cycle breaking
-	``_BreakCycles``, which orders the tracks of a channel.
+	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_arrowLength``,
+	``_portSpacing`` and ``_mergeEdges``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting ports, and the
+	cycle breaking ``_BreakCycles``, which orders the tracks of a channel.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -424,14 +424,16 @@ class RoutingMixin(
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 
-				# A port leading around the box: the nearer to the lane's side, the nearer its line to the box.
+				# A port leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room
+				# of an arrowhead, if an edge enters the box there.
 				around = []
 				for side in (PortSide.North, PortSide.South):
 					keys = [key for key in lines.get((node, side), ()) if lane.get(key, None) is laneSide]
 					keys.sort(key=lambda key: endPosition[slots[key][0]], reverse=laneSide is PortSide.East)
+					arrow = self._arrowLength if any(not sources[end] for key in keys for end in slots[key]) else 0.0
 					for number, key in enumerate(keys, start=1):
 						for end in slots[key]:
-							endAround[end] = self._channelMargin * number / (len(keys) + 1)
+							endAround[end] = arrow + self._channelMargin * number / (len(keys) + 1)
 
 					around.extend(keys)
 
