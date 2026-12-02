@@ -48,6 +48,7 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
 from __future__                    import annotations
 
 from enum                          import Enum
+from math                          import inf
 from typing                        import Generator, Iterable, Optional as Nullable
 
 from pyTooling.Common              import getFullyQualifiedName
@@ -71,6 +72,16 @@ _Font = Font
 Alias of :class:`~pyTooling.Cartesian2D.Drawing.Font` for annotations in a class with a property named ``Font``, which
 the class body binds.
 """
+
+
+@export
+class LayoutError(GraphError):
+	"""The exception raised by :mod:`pyTooling.Graph.Layout`, if a graph can't be laid out."""
+
+
+@export
+class DuplicatePlacementError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a vertex is placed twice in a layout."""
 
 
 @export
@@ -237,16 +248,6 @@ class Port(metaclass=ExtendedType, slots=True):
 			return f"<Port {self._side.name} order={self._order}>"
 
 		return f"<Port {self._side.name}>"
-
-
-@export
-class LayoutError(GraphError):
-	"""The exception raised by :mod:`pyTooling.Graph.Layout`, if a graph can't be laid out."""
-
-
-@export
-class DuplicatePlacementError(LayoutError, DuplicateElementError):
-	"""The exception raised, if a vertex is placed twice in a layout."""
 
 
 @export
@@ -580,8 +581,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		if len(self._placements) == 0:
 			return BoundingBox2D(0, 0, 0, 0)
 
-		minX = minY = float("inf")
-		maxX = maxY = float("-inf")
+		minX = minY = inf
+		maxX = maxY = -inf
 		for placement in self._placements.values():
 			box =  placement._boundingBox
 			minX = min(minX, box._minX)

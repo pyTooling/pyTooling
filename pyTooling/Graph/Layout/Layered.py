@@ -29,16 +29,17 @@
 # ==================================================================================================================== #
 #
 """
-A layered layout of a directed graph, in the style of Sugiyama, Tagawa and Toda.
+A layered layout of a directed graph, in the style of Sugiyama, Tagawa and Toda [#Sugiyama1981]_.
 
 The vertices are put into layers, so that an edge points from a layer to a later one; every edge is then drawn in the
 same direction, e.g. from top to bottom. This fits graphs, whose edges express an order: dependencies, a compile order,
 a design hierarchy, a control flow. The layout runs in three phases:
 
 1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left (greedy
-   heuristic of Eades, Lin and Smyth: in a directed acyclic graph, no edge is reversed).
+   heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed).
 2. **Layer assignment:** the layers, for which the edges span as few layers as possible in total (network simplex of
-   Gansner et al.), or each vertex in the layer after its deepest predecessor (longest path), see :class:`Layering`.
+   Gansner et al. [#Gansner1993]_), or each vertex in the layer after its deepest predecessor (longest path), see
+   :class:`Layering`.
 3. **Coordinate assignment:** each layer is packed and centered, its vertices in the graph's order.
 
 Vertices without a connection between them (components) are laid out on their own and placed side by side. Equal input
@@ -58,6 +59,18 @@ gives equal output: every decision is made in the order of the graph's vertices 
       |rarr| The layout's data model.
    :mod:`pyTooling.Graph.Layout.Ranking`
       |rarr| The layer assignments.
+
+.. rubric:: References
+
+.. [#Sugiyama1981] K. Sugiyama, S. Tagawa, M. Toda: *Methods for Visual Understanding of Hierarchical System
+   Structures*. IEEE Transactions on Systems, Man, and Cybernetics 11 (2), 1981, pp. 109-125,
+   `doi:10.1109/TSMC.1981.4308636 <https://doi.org/10.1109/TSMC.1981.4308636>`__.
+.. [#Eades1993] P. Eades, X. Lin, W. F. Smyth: *A fast and effective heuristic for the feedback arc set problem*.
+   Information Processing Letters 47 (6), 1993, pp. 319-323,
+   `doi:10.1016/0020-0190(93)90079-O <https://doi.org/10.1016/0020-0190(93)90079-O>`__.
+.. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
+   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
 """
 from __future__                     import annotations
 
@@ -346,7 +359,7 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			vertexList = [vertex for vertex in graph.IterateVertices() if vertex in selection]
 
 		index = {vertex: number for number, vertex in enumerate(vertexList)}
-		edges: list[Edge] = []
+		edges:        list[Edge] = []
 		omittedEdges: list[Edge] = []
 		for vertex in vertexList:
 			for edge in vertex._outboundEdges:
@@ -421,10 +434,10 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			componentEdges[find(index[edge._source])].append(edge)
 
 		# Lay out each component in abstract coordinates: 'along' a layer and 'across' the layers.
-		alongs: list[float] = [0.0] * len(vertexList)
+		alongs:   list[float] = [0.0] * len(vertexList)
 		acrosses: list[float] = [0.0] * len(vertexList)
-		layerOf: list[int] = [0] * len(vertexList)
-		orderOf: list[int] = [0] * len(vertexList)
+		layerOf:  list[int]   = [0] * len(vertexList)
+		orderOf:  list[int]   = [0] * len(vertexList)
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
@@ -568,7 +581,7 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		:param pairs: Edges as pairs of source and destination; no self-loops.
 		:returns:     The nodes in order.
 		"""
-		successors: list[list[int]] = [[] for _ in range(count)]
+		successors:   list[list[int]] = [[] for _ in range(count)]
 		predecessors: list[list[int]] = [[] for _ in range(count)]
 		for source, destination in pairs:
 			successors[source].append(destination)
@@ -578,7 +591,7 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		inDegree =  [len(nodes) for nodes in predecessors]
 		removed =   [False] * count
 		front: list[int] = []
-		back: list[int] = []
+		back:  list[int] = []
 		sinks =   deque(node for node in range(count) if outDegree[node] == 0)
 		sources = deque(node for node in range(count) if inDegree[node] == 0 and outDegree[node] > 0)
 

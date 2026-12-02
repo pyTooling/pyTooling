@@ -38,9 +38,9 @@ one.
 * **Longest path:** each node goes into the layer after its deepest predecessor, then moves between its predecessors
   and successors, while that shortens its edges in total. Fast, but long edges stay long, if a node has as many
   predecessors as successors.
-* **Network simplex** (Gansner, Koutsofios, North and Vo, 1993): the layers, for which the edges span as few layers as
-  possible in total, so the layout gets few points of long edges. Afterwards, a node with as many inbound as outbound
-  edges moves to the layer with the fewest nodes, which keeps its edges as short.
+* **Network simplex** (Gansner, Koutsofios, North and Vo, 1993 [#Gansner1993]_): the layers, for which the edges span as
+  few layers as possible in total, so the layout gets few points of long edges. Afterwards, a node with as many inbound
+  as outbound edges moves to the layer with the fewest nodes, which keeps its edges as short.
 
 Both work on the nodes of one component, numbered from ``0``, and on edges as pairs of node numbers, which already point
 forwards in an order of the nodes (cycles broken).
@@ -49,6 +49,12 @@ forwards in an order of the nodes (cycles broken).
 
    :mod:`pyTooling.Graph.Layout.Layered`
       |rarr| The layered layout using this layer assignment.
+
+.. rubric:: References
+
+.. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
+   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
 """
 from pyTooling.Decorators  import export
 from pyTooling.MetaClasses import ExtendedType
@@ -78,7 +84,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		:param oriented: Edges as pairs of the earlier and the later node.
 		:returns:        The layer of each node.
 		"""
-		successors: list[list[int]] = [[] for _ in range(count)]
+		successors:   list[list[int]] = [[] for _ in range(count)]
 		predecessors: list[list[int]] = [[] for _ in range(count)]
 		for top, bottom in oriented:
 			successors[top].append(bottom)
@@ -129,8 +135,8 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		for pair in oriented:
 			weights[pair] = weights.get(pair, 0) + 1
 
-		tails: list[int] = []
-		heads: list[int] = []
+		tails:  list[int] = []
+		heads:  list[int] = []
 		weight: list[int] = []
 		for (top, bottom), multiplicity in weights.items():
 			tails.append(top)
@@ -269,7 +275,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		position =   [0] * count
 		cut: list[float] = [0] * edgeCount
 
-		def number(start: int) -> list[int]:
+		def numberSubtree(start: int) -> list[int]:
 			"""
 			Nested function numbering the subtree below a node in postorder, from the node's smallest number on.
 
@@ -303,7 +309,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 
 		# Cut value of a tree edge: weight of the edges from its tail's side to its head's side, minus the opposite ones.
 		low[root] = 1
-		for child in reversed(number(root)[1:]):
+		for child in reversed(numberSubtree(root)[1:]):
 			edge =        parentEdge[child]
 			childIsTail = tails[edge] == child
 			value =       weights[edge]
@@ -389,6 +395,6 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			treeAdjacent[heads[leaving]].remove(leaving)
 			treeAdjacent[tails[entering]].append(entering)
 			treeAdjacent[heads[entering]].append(entering)
-			number(ancestor)
+			numberSubtree(ancestor)
 
 		return rank
