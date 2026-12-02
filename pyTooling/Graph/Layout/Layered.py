@@ -170,13 +170,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		self,
 		*,
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
-		ranking:         _Ranking = Ranking.NetworkSimplex,
+		ranking:          _Ranking = Ranking.NetworkSimplex,
 		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
 		font:             _Font = Font("monospace", 10),
 		padding:          float = 4,
 		vertexSpacing:    float = 20,
 		componentSpacing: float = 30,
-		rankSpacing:     float = 30,
+		rankSpacing:      float = 30,
 		edgeSpacing:      float = 10,
 		channelMargin:    float = 15,
 		portSpacing:      float = 10,
@@ -685,7 +685,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
-		rankOf:     list[int],
+		rankOf:      list[int],
 		orderOf:     list[int],
 		routes:      dict[Edge, tuple[list[tuple[float, float]], bool, PortSide, PortSide, list[tuple[float, float]]]]
 	) -> tuple[float, float, float]:
@@ -1003,7 +1003,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	@classmethod
 	def _OrderRanks(
 		cls,
-		ranks: list[list[int]],
+		ranks:  list[list[int]],
 		upper:  list[list[int]],
 		lower:  list[list[int]],
 		sweeps: int
@@ -1115,7 +1115,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	@classmethod
 	def _Transpose(
 		cls,
-		ranks:   list[list[int]],
+		ranks:    list[list[int]],
 		upper:    list[list[int]],
 		lower:    list[list[int]],
 		position: list[int]
@@ -1169,7 +1169,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 
 	def _AssignCoordinates(
 		self,
-		ranks:      list[list[int]],
+		ranks:       list[list[int]],
 		upper:       list[list[int]],
 		lower:       list[list[int]],
 		vertexCount: int,

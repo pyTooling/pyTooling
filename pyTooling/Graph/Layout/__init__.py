@@ -352,7 +352,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		vertex:      _Vertex,
 		label:       str,
 		boundingBox: BoundingBox2D[float],
-		rank:       int,
+		rank:        int,
 		order:       int,
 		*,
 		parent:      Nullable[GraphLayout] = None

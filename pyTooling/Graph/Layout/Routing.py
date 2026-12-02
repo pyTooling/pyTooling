@@ -111,15 +111,15 @@ class RoutingMixin(
 
 	def _AssignPorts(
 		self,
-		chains:    list[list[int]],
-		requests:  list[Nullable[Port]],
-		sources:   list[bool],
+		chains:   list[list[int]],
+		requests: list[Nullable[Port]],
+		sources:  list[bool],
 		ranks:    list[list[int]],
 		rankOf:   list[int],
-		position:  list[int],
-		sizes:     list[float],
-		depths:    list[float],
-		loops:     list[int]
+		position: list[int],
+		sizes:    list[float],
+		depths:   list[float],
+		loops:    list[int]
 	) -> tuple[list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float]]:
 		"""
 		Assign each end of a chain a port on a side of its box.
@@ -387,7 +387,7 @@ class RoutingMixin(
 		chains:   list[list[int]],
 		endEntry: list[float],
 		endKey:   list[Hashable],
-		rankOf:  list[int],
+		rankOf:   list[int],
 		along:    list[float],
 		channels: int
 	) -> tuple[list[list[int]], list[list[list[float]]], list[int]]:
@@ -472,7 +472,7 @@ class RoutingMixin(
 		across:      list[float],
 		sizes:       list[float],
 		depths:      list[float],
-		rankOf:     list[int],
+		rankOf:      list[int],
 		bandStart:   list[float],
 		thickness:   list[float],
 		tracks:      Nullable[list[float]],
