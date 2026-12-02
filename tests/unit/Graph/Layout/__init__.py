@@ -31,11 +31,12 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout`: the layout's data model and the selection of a neighbourhood.
 """
-from pyTooling.Cartesian2D         import BoundingBox2D
+from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
-from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, PortSide, \
-                                          PortConstraint, Port, VertexPlacement, GraphLayout
+from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
+                                          PortSide, PortConstraint, Port, VertexPlacement, EdgeRoute, GraphLayout, \
+                                          collectNeighbourhood
 from pyTooling.Testing             import Testcase
 
 
@@ -160,6 +161,133 @@ class Placement(Testcase):
 		self.assertEqual("Parameter 'parent' is not of type 'GraphLayout'.", str(context.exception))
 
 
+class Route(Testcase):
+	def _Layout(self) -> tuple[GraphLayout, Vertex, Vertex]:
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(0, 30, 10, 40), 1, 0, parent=layout)
+
+		return layout, source, destination
+
+	def test_Route(self) -> None:
+		layout, source, destination = self._Layout()
+		edge =  source.EdgeToVertex(destination)
+		route = EdgeRoute(edge, (Point2D(5, 10), Point2D(8, 20), Point2D(5, 30)), parent=layout)
+
+		self.assertIs(layout, route.Parent)
+		self.assertIs(edge, route.Edge)
+		self.assertEqual(3, len(route.Points))
+		self.assertEqual((5, 10), (route.Start.X, route.Start.Y))
+		self.assertEqual((5, 30), (route.End.X, route.End.Y))
+		self.assertFalse(route.IsReversed)
+		self.assertFalse(route.IsSelfLoop)
+		self.assertEqual(BoundingBox2D(5, 10, 8, 30), route.BoundingBox)
+		self.assertIs(route, layout.GetRoute(edge))
+		self.assertEqual(1, layout.RouteCount)
+		self.assertEqual(0, layout.ReversedEdgeCount)
+		self.assertEqual(BoundingBox2D(0, 0, 10, 40), layout.BoundingBox)
+		self.assertEqual("<EdgeRoute 'A' -> 'B' points=3>", repr(route))
+
+	def test_Route_Reversed(self) -> None:
+		layout, source, destination = self._Layout()
+		edge =  destination.EdgeToVertex(source)
+		route = EdgeRoute(edge, (Point2D(5, 30), Point2D(5, 10)), True, parent=layout)
+
+		self.assertTrue(route.IsReversed)
+		self.assertEqual(1, layout.ReversedEdgeCount)
+		self.assertEqual("<EdgeRoute 'B' -> 'A' points=2 reversed>", repr(route))
+
+	def test_Route_SelfLoop(self) -> None:
+		layout, source, _ = self._Layout()
+		edge =  source.EdgeToVertex(source)
+		route = EdgeRoute(edge, (Point2D(10, 2), Point2D(15, 2), Point2D(15, 8), Point2D(10, 8)), parent=layout)
+
+		self.assertTrue(route.IsSelfLoop)
+		self.assertEqual(BoundingBox2D(0, 0, 15, 40), layout.BoundingBox)
+
+	def test_Route_Duplicate(self) -> None:
+		layout, source, destination = self._Layout()
+		edge = source.EdgeToVertex(destination)
+		EdgeRoute(edge, (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+
+		with self.assertRaises(DuplicateRouteError) as context:
+			EdgeRoute(edge, (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+		self.assertEqual("Edge is routed in this layout already.", str(context.exception))
+
+	def test_Route_NotPlaced(self) -> None:
+		layout, source, _ = self._Layout()
+		edge = source.EdgeToVertex(Vertex(graph=layout.Graph))
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+		self.assertEqual("Edge connects a vertex, which isn't placed in this layout.", str(context.exception))
+
+	def test_Route_Parameters(self) -> None:
+		edge =   Vertex().EdgeToNewVertex()
+		points = (Point2D(0, 0), Point2D(1, 1))
+		for arguments, exceptionType, message in (
+			((None, points),                ValueError, "Parameter 'edge' is None."),
+			((1,    points),                TypeError,  "Parameter 'edge' is not of type 'Edge'."),
+			((edge, None),                  ValueError, "Parameter 'points' is None."),
+			((edge, 1),                     TypeError,  "Parameter 'points' is not iterable."),
+			((edge, (Point2D(0, 0), None)), ValueError, "Element of parameter 'points' is None."),
+			((edge, (Point2D(0, 0), 1)),    TypeError,  "Element of parameter 'points' is not of type 'Point2D'."),
+			((edge, (Point2D(0, 0), )),     ValueError, "Parameter 'points' has fewer than 2 points."),
+			((edge, points, None),          ValueError, "Parameter 'isReversed' is None."),
+			((edge, points, 1),             TypeError,  "Parameter 'isReversed' is not of type 'bool'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					EdgeRoute(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+		for keywords, message in (
+			({"sourceSide": "South"},      "Parameter 'sourceSide' is not of type 'PortSide'."),
+			({"destinationSide": "North"}, "Parameter 'destinationSide' is not of type 'PortSide'."),
+			({"junctions": 1},             "Parameter 'junctions' is not iterable."),
+			({"junctions": [(1, 2)]},      "Element of parameter 'junctions' is not of type 'Point2D'."),
+			({"parent": Graph()},          "Parameter 'parent' is not of type 'GraphLayout'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(TypeError) as context:
+					EdgeRoute(edge, points, **keywords)
+				self.assertEqual(message, str(context.exception))
+
+	def test_Route_Sides(self) -> None:
+		edge = Vertex().EdgeToNewVertex()
+		for points, sourceSide, destinationSide in (
+			((Point2D(5, 10), Point2D(5, 20), Point2D(9, 20), Point2D(9, 30)), PortSide.South, PortSide.North),
+			((Point2D(5, 30), Point2D(5, 20), Point2D(9, 20), Point2D(9, 10)), PortSide.North, PortSide.South),
+			((Point2D(10, 5), Point2D(20, 5), Point2D(20, 9), Point2D(30, 9)), PortSide.East,  PortSide.West),
+			((Point2D(30, 5), Point2D(20, 5), Point2D(20, 9), Point2D(10, 9)), PortSide.West,  PortSide.East),
+			((Point2D(5, 10), Point2D(5, 10), Point2D(5, 20)),                 PortSide.South, PortSide.North),
+		):
+			with self.subTest(sourceSide=sourceSide.name, destinationSide=destinationSide.name):
+				route = EdgeRoute(edge, points)
+
+				self.assertIs(sourceSide, route.SourceSide)
+				self.assertIs(destinationSide, route.DestinationSide)
+				self.assertEqual((), route.Junctions)
+
+	def test_Route_GivenSides(self) -> None:
+		edge =     Vertex().EdgeToNewVertex()
+		junction = Point2D(5, 20)
+		route = EdgeRoute(
+			edge,
+			(Point2D(5, 10), Point2D(5, 30)),
+			sourceSide=PortSide.East,
+			destinationSide=PortSide.West,
+			junctions=[junction]
+		)
+
+		self.assertIs(PortSide.East, route.SourceSide)
+		self.assertIs(PortSide.West, route.DestinationSide)
+		self.assertEqual((junction, ), route.Junctions)
+
+
 class Layout(Testcase):
 	def test_Empty(self) -> None:
 		graph =  Graph()
@@ -169,10 +297,11 @@ class Layout(Testcase):
 		self.assertIs(LayoutDirection.LeftToRight, layout.Direction)
 		self.assertIs(FONT, layout.Font)
 		self.assertEqual((), layout.Placements)
+		self.assertEqual((), layout.Routes)
 		self.assertEqual((), layout.OmittedEdges)
 		self.assertEqual(0, layout.RankCount)
 		self.assertEqual(BoundingBox2D(0, 0, 0, 0), layout.BoundingBox)
-		self.assertEqual("<GraphLayout LeftToRight placements=0 ranks=0>", repr(layout))
+		self.assertEqual("<GraphLayout LeftToRight placements=0 routes=0 ranks=0>", repr(layout))
 
 	def test_OmittedEdges(self) -> None:
 		graph =  Graph()
@@ -184,12 +313,17 @@ class Layout(Testcase):
 	def test_Lookup(self) -> None:
 		graph =  Graph()
 		vertex = Vertex(graph=graph)
+		edge =   vertex.EdgeToNewVertex()
 		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
 
 		self.assertFalse(layout.ContainsVertex(vertex))
 		with self.assertRaises(LayoutError) as context:
 			layout.GetPlacement(vertex)
 		self.assertEqual("Vertex isn't placed in this layout.", str(context.exception))
+
+		with self.assertRaises(LayoutError) as context:
+			layout.GetRoute(edge)
+		self.assertEqual("Edge isn't routed in this layout.", str(context.exception))
 
 	def test_Iterate(self) -> None:
 		graph =    Graph()
@@ -199,9 +333,13 @@ class Layout(Testcase):
 			VertexPlacement(vertex, vertex.ID, BoundingBox2D(0, 20 * rank, 10, 20 * rank + 10), rank, 0, parent=layout)
 			for rank, vertex in enumerate(vertices)
 		]
+		first =  EdgeRoute(vertices[0].EdgeToVertex(vertices[1]), (Point2D(5, 10), Point2D(5, 20)), parent=layout)
+		second = EdgeRoute(vertices[1].EdgeToVertex(vertices[2]), (Point2D(5, 30), Point2D(5, 40)), parent=layout)
 
 		self.assertEqual(placements, list(layout.IteratePlacements()))
 		self.assertEqual([placements[2]], list(layout.IteratePlacements(lambda placement: placement.Rank == 2)))
+		self.assertEqual([first, second], list(layout.IterateRoutes()))
+		self.assertEqual([second], list(layout.IterateRoutes(lambda route: route.Start.Y == 30)))
 
 	def test_Parameters(self) -> None:
 		graph = Graph()
@@ -219,4 +357,50 @@ class Layout(Testcase):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
 					GraphLayout(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+
+class Neighbourhood(Testcase):
+	def _Chain(self) -> list[Vertex]:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=name, graph=graph) for name in "ABCDE"]
+		for source, destination in zip(vertices, vertices[1:]):
+			source.EdgeToVertex(destination)
+
+		return vertices
+
+	def test_Depth(self) -> None:
+		a, b, c, d, e = self._Chain()
+
+		self.assertEqual({c}, collectNeighbourhood(c, 0))
+		self.assertEqual({b, c, d}, collectNeighbourhood(c, 1))
+		self.assertEqual({a, b, c, d, e}, collectNeighbourhood(c, 2))
+		self.assertEqual({a, b, c, d, e}, collectNeighbourhood(c, 10))
+
+	def test_Outbound(self) -> None:
+		a, b, c, d, e = self._Chain()
+
+		self.assertEqual({c, d, e}, collectNeighbourhood(c, 2, inbound=False))
+
+	def test_Inbound(self) -> None:
+		a, b, c, d, e = self._Chain()
+
+		self.assertEqual({a, b, c}, collectNeighbourhood(c, 2, outbound=False))
+
+	def test_Parameters(self) -> None:
+		vertex = Vertex()
+		for arguments, keywords, exceptionType, message in (
+			((None,   1),    {},                ValueError, "Parameter 'vertex' is None."),
+			(("v",    1),    {},                TypeError,  "Parameter 'vertex' is not of type 'Vertex'."),
+			((vertex, None), {},                ValueError, "Parameter 'depth' is None."),
+			((vertex, 1.0),  {},                TypeError,  "Parameter 'depth' is not of type 'int'."),
+			((vertex, -1),   {},                ValueError, "Parameter 'depth' is negative."),
+			((vertex, 1),    {"outbound": None}, ValueError, "Parameter 'outbound' is None."),
+			((vertex, 1),    {"outbound": 1},    TypeError,  "Parameter 'outbound' is not of type 'bool'."),
+			((vertex, 1),    {"inbound": None},  ValueError, "Parameter 'inbound' is None."),
+			((vertex, 1),    {"inbound": 1},     TypeError,  "Parameter 'inbound' is not of type 'bool'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					collectNeighbourhood(*arguments, **keywords)
 				self.assertEqual(message, str(context.exception))
