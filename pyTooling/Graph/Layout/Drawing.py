@@ -79,8 +79,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  corner; enclosing groups come first.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D`, whose value is the edge, holding a
-	  :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`,
-	  and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`
+	  of the layout's :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
+	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` at the box' top left corner, whose value is the
 	  vertex, holding a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
 	  :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font.
@@ -95,7 +96,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	_vertexFill:   Nullable[Fill]  #: Area of the boxes.
 	_labelFill:    Fill            #: Glyphs of the labels.
 	_edgeStroke:   Stroke          #: Line of the edges, and outline of the arrowheads.
-	_arrowLength:  float           #: Length of an arrowhead.
 	_arrowWidth:   float           #: Width of an arrowhead.
 	_junctionSize: float           #: Diameter of a junction's dot.
 	_groupStroke:  Stroke          #: Outline of the groups.
@@ -108,7 +108,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		vertexFill:   Nullable[Fill] = None,
 		labelFill:    Fill = Fill(RGBAColor(0, 0, 0)),
 		edgeStroke:   Stroke = Stroke(1, RGBAColor(0, 0, 0)),
-		arrowLength:  float = 8,
 		arrowWidth:   float = 6,
 		junctionSize: float = 5,
 		groupStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed)
@@ -122,7 +121,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param labelFill:    Optional, glyphs of the labels. Default: black.
 		:param edgeStroke:   Optional, line of the edges, and outline of the arrowheads, which are filled in its color.
 		                     Default: a black line of width ``1``.
-		:param arrowLength:  Optional, length of an arrowhead along its edge. Default: ``8``.
 		:param arrowWidth:   Optional, width of an arrowhead across its edge. Default: ``6``.
 		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
 		:param groupStroke:  Optional, outline of the groups. Default: a black dashed line of width ``1``.
@@ -136,9 +134,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises TypeError:   If parameter 'labelFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises ValueError:  If parameter 'edgeStroke' is None.
 		:raises TypeError:   If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
-		:raises ValueError:  If parameter 'arrowLength' is None.
-		:raises TypeError:   If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:  If parameter 'arrowLength' isn't positive.
 		:raises ValueError:  If parameter 'arrowWidth' is None.
 		:raises TypeError:   If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:  If parameter 'arrowWidth' isn't positive.
@@ -186,7 +181,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		for name, size in (
-			("arrowLength",  arrowLength),
 			("arrowWidth",   arrowWidth),
 			("junctionSize", junctionSize)
 		):
@@ -213,7 +207,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		self._vertexFill =   vertexFill
 		self._labelFill =    labelFill
 		self._edgeStroke =   edgeStroke
-		self._arrowLength =  arrowLength
 		self._arrowWidth =   arrowWidth
 		self._junctionSize = junctionSize
 		self._groupStroke =  groupStroke
@@ -262,15 +255,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns: The stroke.
 		"""
 		return self._edgeStroke
-
-	@readonly
-	def ArrowLength(self) -> float:
-		"""
-		Read-only property to access the length of an arrowhead (:attr:`_arrowLength`).
-
-		:returns: The length along the edge.
-		"""
-		return self._arrowLength
 
 	@readonly
 	def ArrowWidth(self) -> float:
@@ -328,20 +312,22 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
 
 		for route in layout._routes.values():
-			canvas.AddChild(self._DrawEdge(route, xOffset, yOffset))
+			canvas.AddChild(self._DrawEdge(route, layout, xOffset, yOffset))
 
 		for placement in layout._placements.values():
 			canvas.AddChild(self._DrawVertex(placement, layout, xOffset, yOffset))
 
 		return canvas
 
-	def _DrawEdge(self, route: EdgeRoute, xOffset: float, yOffset: float) -> Group2D[float]:
+	def _DrawEdge(self, route: EdgeRoute, layout: GraphLayout, xOffset: float, yOffset: float) -> Group2D[float]:
 		"""
 		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
 
-		The line stops at the base of the arrowhead, so a wide line doesn't stick out of the arrowhead's tip.
+		The arrowhead is as long as the room the layout reserved for it. The line stops at the base of the arrowhead, so a
+		wide line doesn't stick out of the arrowhead's tip.
 
 		:param route:        The edge's route.
+		:param layout:       The layout, whose arrow length the arrowhead has.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
 		:returns:            The group, whose value is the edge.
@@ -361,7 +347,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got route {route!r}.")
 			raise ex
 
-		arrowLength = min(self._arrowLength, length)
+		arrowLength = min(layout._arrowLength, length)
 		ux =          dx / length
 		uy =          dy / length
 		baseX =       tip._x - ux * arrowLength

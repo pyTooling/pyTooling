@@ -411,7 +411,9 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 7. **Edge routes:** by default, orthogonal routes (Sander): between two ranks, an edge runs vertically from its upper
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
-   channelMargin`` for one track). A long edge runs vertically through each rank it passes.
+   channelMargin`` for one track). Where an edge enters a box from a channel, the channel reserves the room of an
+   arrowhead (``arrowLength``) in addition, so the nearest track keeps ``channelMargin`` from the arrowhead's base; a
+   reversed edge enters its box from the channel's other side. A long edge runs vertically through each rank it passes.
    :attr:`~pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline` draws straight lines between the ranks instead.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
@@ -419,7 +421,7 @@ The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph
 :class:`~pyTooling.Graph.Layout.Layered.Ranking`, :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` and
 :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the font and padding sizing the boxes, the spacings between
 boxes, ranks, long edges, tracks and ports, the channel margin (distance of the outer tracks from the ranks) and
-components, and the number of crossing reduction sweeps.
+components, the room of an arrowhead, and the number of crossing reduction sweeps.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -602,12 +604,14 @@ points down, as large as the layout plus a margin. Each edge becomes a group of 
 dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each
 vertex a group of a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
 :class:`~pyTooling.Cartesian2D.Drawing.Text`. The edges come first, so the boxes are drawn on top of them; each group's
-value is its edge or vertex.
+value is its edge or vertex. An arrowhead is as long as the room the layout reserved for it
+(:attr:`GraphLayout.ArrowLength <pyTooling.Graph.Layout.GraphLayout.ArrowLength>`), like a label is written in the
+layout's font.
 
 Each group becomes a group of a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and its label, drawn before
-the edges. The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived
-class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()`` or
-``_GroupStroke()``:
+the edges. The styles are keyword parameters of the builder (strokes, fills, arrowhead width and junction size). A
+derived class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``,
+``_EdgeStroke()`` or ``_GroupStroke()``:
 
 .. code-block:: python
 

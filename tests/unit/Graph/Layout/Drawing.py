@@ -60,7 +60,6 @@ class Settings(Testcase):
 		self.assertIsNone(builder.VertexFill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), builder.LabelFill)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.EdgeStroke)
-		self.assertEqual(8, builder.ArrowLength)
 		self.assertEqual(6, builder.ArrowWidth)
 		self.assertEqual(5, builder.JunctionSize)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed), builder.GroupStroke)
@@ -77,9 +76,6 @@ class Settings(Testcase):
 			({"labelFill": RED},     TypeError,  "Parameter 'labelFill' is not of type 'Fill'."),
 			({"edgeStroke": None},   ValueError, "Parameter 'edgeStroke' is None."),
 			({"edgeStroke": RED},    TypeError,  "Parameter 'edgeStroke' is not of type 'Stroke'."),
-			({"arrowLength": None},  ValueError, "Parameter 'arrowLength' is None."),
-			({"arrowLength": "8"},   TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
-			({"arrowLength": 0},     ValueError, "Parameter 'arrowLength' isn't positive."),
 			({"arrowWidth": 0},      ValueError, "Parameter 'arrowWidth' isn't positive."),
 			({"junctionSize": None}, ValueError, "Parameter 'junctionSize' is None."),
 			({"junctionSize": "5"},  TypeError,  "Parameter 'junctionSize' is not of type 'float' or 'int'."),
@@ -153,7 +149,7 @@ class Build(Testcase):
 	def test_Edge(self) -> None:
 		layout = self._Layout()
 		route =  layout.Routes[0]
-		group =  CanvasBuilder(margin=5, arrowLength=8, arrowWidth=6).Build(layout).Children[0]
+		group =  CanvasBuilder(margin=5, arrowWidth=6).Build(layout).Children[0]
 
 		line, arrowhead = group.Children
 		self.assertIsInstance(line, Polyline)
@@ -173,6 +169,19 @@ class Build(Testcase):
 		base2 = arrowhead.Points[2]
 		self.assertAlmostEqual(6, ((base1.X - base2.X) ** 2 + (base1.Y - base2.Y) ** 2) ** 0.5)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), arrowhead.Fill)
+
+	def test_Edge_ArrowLength(self) -> None:
+		"""The arrowhead is as long as the room the layout reserved for it."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		layout = LayeredLayout(arrowLength=12).Compute(graph)
+		group =  CanvasBuilder().Build(layout).Children[0]
+
+		line, arrowhead = group.Children
+		tip =     arrowhead.Points[0]
+		lineEnd = line.Points[-1]
+		self.assertEqual(12, layout.ArrowLength)
+		self.assertAlmostEqual(12, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
 
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
@@ -231,7 +240,7 @@ class Build(Testcase):
 	def test_ZeroLengthRoute(self) -> None:
 		graph =  Graph()
 		vertex = Vertex(graph=graph)
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10))
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
 		VertexPlacement(vertex, "", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
 		EdgeRoute(vertex.EdgeToVertex(vertex), (Point2D(10, 5), Point2D(10, 5)), parent=layout)
 
