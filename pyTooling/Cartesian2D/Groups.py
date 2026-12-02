@@ -52,10 +52,10 @@ from pyTooling.Decorators         import export, readonly
 from pyTooling.Exceptions         import EmptyError
 from pyTooling.MetaClasses        import ExtendedType
 from pyTooling.Common             import getFullyQualifiedName
-from pyTooling.Cartesian2D        import Coordinate, Base2D, BaseVector2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         Alignment2D, Element2D, Segment2D, Cartesian2DError, AlreadyOwnedError, \
-                                         GroupCycleError, NotOwnedError, NotInSameFrameError
-from pyTooling.Cartesian2D.Shapes import Shape
+from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, Size2D, \
+                                         BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
+                                         AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError
+from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin
 
 
 @export
@@ -313,12 +313,16 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
-class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
+class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coordinate]):
 	"""
 	A group holds shapes, segments and other groups at an offset.
 
 	The coordinates of the group's children are relative to the group's origin, which is placed at :attr:`Offset` in the
 	group's own frame. A group without a parent is relative to the origin.
+
+	A group can have :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports`, like a shape, so shapes composed in a group
+	expose their connection points at the group. A port's position is relative to the group's origin, in the coordinates
+	of its children.
 	"""
 
 	_offset: Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
@@ -356,6 +360,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		Container2DMixin.__init__(self, children)
+		PortsMixin.__init__(self)
 
 		if offset is not None and not isinstance(offset, Offset2D):
 			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
@@ -421,6 +426,15 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		return self
 
 	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the group's origin, the positions of its ports are relative to.
+
+		:returns: A new 2D-point ``(0, 0)``, in the coordinates of the group's children.
+		"""
+		return Point2D(0, 0)
+
+	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing all children.
@@ -464,6 +478,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		for child in self._children:
 			child._MirrorY(0)
 
+		self._MirrorPortsY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the group at a vertical axis by mirroring the x-component of its :attr:`Offset` (inplace).
@@ -475,6 +491,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		self._offset._xOffset = twiceAxis - self._offset._xOffset
 		for child in self._children:
 			child._MirrorX(0)
+
+		self._MirrorPortsX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -491,6 +509,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		offset._yOffset -= factor * normal._yOffset
 		for child in self._children:
 			child._MirrorAt(normal, 0)
+
+		self._MirrorPortsAt(normal)
 
 	def Copy(self) -> Self:
 		"""
@@ -782,3 +802,4 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 
 Element2D._PARENT_TYPE = (Group2D, Canvas2D)
 Segment2D._PARENT_TYPE = (Shape, Group2D, Canvas2D)
+Port._PARENT_TYPE =      (Shape, Group2D)

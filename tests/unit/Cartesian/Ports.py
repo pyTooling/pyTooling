@@ -36,7 +36,7 @@ from copy                          import copy, deepcopy
 from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Line2D, LineSegment2D, AlreadyOwnedError, \
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Circle, Ellipse, Path, Polyline
-from pyTooling.Cartesian2D.Groups  import Group2D
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D
 from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare
 from pyTooling.Testing             import Testcase
 
@@ -154,12 +154,12 @@ class Instantiation(Testcase):
 		self.assertIsInstance(context.exception.__cause__, ValueError)
 		self.assertEqual("Parameter 'marker' belongs to another element.", str(context.exception.__cause__))
 
-	def test_ParentGroup(self) -> None:
+	def test_ParentCanvas(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = Port("east", Offset2D(0, 0), parent=Group2D())
+			_ = Port("east", Offset2D(0, 0), parent=Canvas2D())
 
-		self.assertEqual("Parameter 'parent' is not of type 'Shape'.", str(context.exception))
-		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Groups.Group2D'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'parent' is not of type 'Shape' or 'Group2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Groups.Canvas2D'."], context.exception.__notes__)
 
 	def test_ParentDuplicateID(self) -> None:
 		rectangle = _Rectangle()
@@ -168,7 +168,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(DuplicatePortError) as context:
 			_ = Port("east", Offset2D(40, 0), parent=rectangle)
 
-		self.assertEqual("Shape has a port with this ID already.", str(context.exception))
+		self.assertEqual("Element has a port with this ID already.", str(context.exception))
 		self.assertListEqual(["Got ID 'east'."], context.exception.__notes__)
 		self.assertIsInstance(context.exception.__cause__, ValueError)
 		self.assertEqual("Parameter 'parent' has a port with the same ID.", str(context.exception.__cause__))
@@ -349,6 +349,80 @@ class Mirroring(Testcase):
 
 		self.assertTupleEqual((-40, 10), port.Position.ToTuple())
 		self.assertTupleEqual((0, 10), port.AbsolutePosition.ToTuple())
+
+
+class GroupPorts(Testcase):
+	def test_NoPorts(self) -> None:
+		self.assertIsNone(Group2D().Ports)
+
+	def test_Ports(self) -> None:
+		group = Group2D(Offset2D(100, 50))
+		port =  Port("in", Offset2D(-10, 5), direction=Vector2D(-1, 0), parent=group)
+
+		self.assertIs(group, port.Parent)
+		self.assertIs(group, port.Frame)
+		self.assertDictEqual({"in": port}, group.Ports)
+		self.assertTupleEqual((0, 0), group.ReferencePoint.ToTuple())
+		self.assertTupleEqual((-10, 5), port.Position.ToTuple())
+		self.assertTupleEqual((90, 55), port.AbsolutePosition.ToTuple())
+
+	def test_NestedGroups(self) -> None:
+		outer = Group2D(Offset2D(100, 50))
+		inner = Group2D(Offset2D(10, 20), parent=outer)
+		port =  Port("in", Offset2D(-10, 5), parent=inner)
+
+		self.assertTupleEqual((100, 75), port.AbsolutePosition.ToTuple())
+
+	def test_DuplicateID(self) -> None:
+		group = Group2D()
+		_ =     Port("in", Offset2D(0, 0), parent=group)
+
+		with self.assertRaises(DuplicatePortError):
+			_ = Port("in", Offset2D(1, 0), parent=group)
+
+	def test_Move(self) -> None:
+		group = Group2D(Offset2D(100, 50))
+		port =  Port("in", Offset2D(-10, 5), parent=group)
+		group.Move(Offset2D(5, 5))
+
+		self.assertTupleEqual((-10, 5), port.Position.ToTuple())
+		self.assertTupleEqual((95, 60), port.AbsolutePosition.ToTuple())
+
+	def test_MirrorX(self) -> None:
+		group =  Group2D()
+		_ =      _Rectangle(parent=group)
+		marker = DrawableSquare(Point2D(0, 0), Point2D(0, 2), Point2D(2, 2), Point2D(2, 0))
+		port =   Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=marker, parent=group)
+		group.MirrorX()
+
+		self.assertTupleEqual((0, 10), port.AbsolutePosition.ToTuple())
+		self.assertEqual(Vector2D(-1, 0), port.Direction)
+		self.assertTupleEqual((-2, 2), marker.Points[2].ToTuple())
+
+	def test_MirrorY(self) -> None:
+		group = Group2D(Offset2D(0, 100))
+		_ =     _Rectangle(parent=group)
+		port =  Port("north", Offset2D(20, 20), direction=Vector2D(0, 1), parent=group)
+		group.MirrorY()
+
+		self.assertTupleEqual((20, 100), port.AbsolutePosition.ToTuple())
+		self.assertEqual(Vector2D(0, -1), port.Direction)
+
+	def test_MirrorAt(self) -> None:
+		group = Group2D()
+		_ =     _Rectangle(parent=group)
+		port =  Port("east", Offset2D(40, 10), parent=group)
+		group.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertAlmostEqual(10, port.AbsolutePosition.X)
+		self.assertAlmostEqual(40, port.AbsolutePosition.Y)
+
+	def test_Marker(self) -> None:
+		group =  Group2D(Offset2D(100, 50))
+		marker = _Marker()
+		_ =      Port("in", Offset2D(-10, 5), marker=marker, parent=group)
+
+		self.assertTupleEqual((88, 53), marker.Points[0].Absolute.ToTuple())
 
 
 class Copies(Testcase):

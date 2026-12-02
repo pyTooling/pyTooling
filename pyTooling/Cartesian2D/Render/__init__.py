@@ -50,7 +50,7 @@ from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractm
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Shapes  import Shape, Port
+from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, \
                                           Rectangle, Square, Circle, Ellipse, Path as DrawablePath, Polyline, Text
@@ -78,7 +78,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	and a method per kind of element, like :meth:`_RenderCircle`. :meth:`_RenderElement` chooses the method by the
 	element's class, so a class derived from a drawable class is rendered like its base-class.
 
-	The markers of a shape's ports are drawn after the shape, by :meth:`_RenderMarker`.
+	The markers of a shape's ports are drawn after the shape, the markers of a group's ports inside the group after its
+	children, by :meth:`_RenderMarker`.
 	"""
 
 	FORMATS: ClassVar[type[StringEnum]]  #: The file formats this renderer writes, an enumeration of their file suffixes.
@@ -286,9 +287,19 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		:returns:     The shape's parts and the markers' parts.
 		"""
 		yield from items
-		for port in shape._ports.values():
-			if port._marker is not None:
-				yield from self._RenderMarker(port)
+		yield from self._RenderMarkers(shape)
+
+	def _RenderMarkers(self, element: PortsMixin) -> Iterator[_Item]:
+		"""
+		Render the markers of a shape's or group's ports.
+
+		:param element: The shape or group.
+		:returns:       The markers' parts.
+		"""
+		if element._ports is not None:
+			for port in element._ports.values():
+				if port._marker is not None:
+					yield from self._RenderMarker(port)
 
 	@staticmethod
 	def _AbsoluteOffset(element: Element2D) -> Offset2D[float]:
@@ -436,7 +447,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	@abstractmethod
 	def _RenderGroup(self, group: Group2D) -> Iterator[_Item]:
 		"""
-		Render a group and its children.
+		Render a group, its children and the markers of its ports.
 
 		:param group: The group.
 		:returns:     The parts the group is rendered to.

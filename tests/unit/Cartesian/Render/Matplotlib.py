@@ -357,6 +357,14 @@ class Artists(Testcase):
 		self.assertEqual(2, len(artists))
 		self.assertEqual((16, 28), artists[1].center)
 
+	def test_Marker_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ))
+		_ =     Shapes.Port("out", Offset2D(1, 0), marker=Circle(Point2D(0, 0), 1, stroke=BLACK), parent=group)
+
+		artists = self._Artists(group)
+		self.assertEqual(2, len(artists))
+		self.assertEqual((11, 20), artists[1].center)
+
 
 @skipUnless(HAS_MATPLOTLIB, "Needs matplotlib, installed by the extra 'pyTooling[diagram]'.")
 class Styles(Testcase):

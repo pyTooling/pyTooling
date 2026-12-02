@@ -245,7 +245,7 @@ class DuplicatePointError(Cartesian2DError, DuplicateElementError):
 @export
 class DuplicatePortError(Cartesian2DError, DuplicateElementError):
 	"""
-	The exception is raised when a shape is given a port with an ID, which another port of the shape has already.
+	The exception is raised when a shape or group is given a port with an ID, which another of its ports has already.
 
 	For example, two ports named ``"east"`` given to a rectangle.
 	"""

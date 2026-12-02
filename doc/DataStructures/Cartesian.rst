@@ -50,8 +50,9 @@ Features
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
 * **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place.
-* **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape, where a line starts or ends,
-  with an optional direction and a marker drawn at its position. It moves and mirrors with its shape.
+* **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or group, where a line starts
+  or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
+  so shapes composed in a group expose their connection points at the group.
 * **Lines in Hesse normal form** - a :class:`~pyTooling.Cartesian2D.Line2D` from two points, a point and a direction,
   or a point and a normal; it measures the signed distance of a point, projects a point onto it and intersects a ray.
 * **Mirroring at a shared line** - a :class:`~pyTooling.Cartesian2D.Line2D`, like a
@@ -1324,18 +1325,20 @@ curve, as a curve can't be converted without an approximation.
 Port
 ====
 
-A :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a :ref:`shape <STRUCT/Cartesian2D/Shape>`, where a
-line starts or ends, like a pin of a symbol or a connection point of a box in a diagram. A port has no size and isn't
-drawn itself. A shape's :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Ports` is a dictionary of its ports by their
-:attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if the shape has no ports. An ID is any hashable value,
-like ``"east"`` or the name of a model object's port.
+A :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a :ref:`shape <STRUCT/Cartesian2D/Shape>` or a
+:ref:`group <STRUCT/Cartesian2D/Group2D>`, where a line starts or ends, like a pin of a symbol or a connection point of
+a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups share the ports through
+:class:`~pyTooling.Cartesian2D.Shapes.PortsMixin`: :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a
+dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
+ID is any hashable value, like ``"east"`` or the name of a model object's port.
 
-A port is added to a shape by creating it with the shape as parameter ``parent``. A second port with the same ID raises
-:exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port belongs to one shape, its
+A port is added by creating it with the shape or group as parameter ``parent``. A second port with the same ID raises
+:exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port belongs to one shape or group, its
 :attr:`~pyTooling.Cartesian2D.Shapes.Port.Parent` is read-only.
 
-A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the shape's
-:attr:`~pyTooling.Cartesian2D.Shapes.Shape.ReferencePoint`, the point the shape's coordinates start with:
+A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the
+:attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, the point the coordinates of the shape or group start
+with:
 
 +---------------------------------------------+------------------------------------------+
 | Shape                                       | Reference point                          |
@@ -1346,10 +1349,17 @@ A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relat
 +---------------------------------------------+------------------------------------------+
 | Path, polyline                              | the start point                          |
 +---------------------------------------------+------------------------------------------+
+| Group                                       | its origin (children's coordinates)      |
++---------------------------------------------+------------------------------------------+
 
-So a port moves and mirrors with its shape: moving a shape moves its reference point, and mirroring mirrors the
-reference point and the port's offset. :attr:`~pyTooling.Cartesian2D.Shapes.Port.Position` is the port's position in
-the shape's frame, :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` its position relative to the origin. A
+So a port moves and mirrors with its shape or group: moving a shape moves its reference point, moving a group its
+offset, and mirroring mirrors the reference point and the port's offset.
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Position` is the port's position in its frame - the frame of a shape, the
+group itself for a group - :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` its position relative to the
+origin.
+
+A group's ports compose a complex shape: a symbol built from a box, a name and pin markers exposes its pins at the
+group, and a layout connects lines to the group's ports without looking into it. A
 line starting or ending at a port takes a copy of that position; it doesn't follow the port, when the shape is moved
 afterwards.
 
@@ -1359,7 +1369,8 @@ shape at the port runs against it.
 
 The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
 square or triangle. The port owns it, and the marker's coordinates are relative to the port's position. A
-:ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape.
+:ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape, and those of a group's
+ports inside the group, after its children.
 
 .. code-block:: Python
 
@@ -1386,7 +1397,9 @@ square or triangle. The port owns it, and the marker's coordinates are relative 
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Shape`
-      |rarr| The base-class of the shapes, which holds the ports.
+      |rarr| The base-class of the shapes, which have ports.
+   :ref:`STRUCT/Cartesian2D/Group2D`
+      |rarr| The group of elements, which has ports too.
 
 
 .. _STRUCT/Cartesian2D/Groups:
@@ -1818,8 +1831,9 @@ Every renderer draws a drawing alike:
   the stroke's width.
 * **An invisible element** - without a stroke and without a fill - is written anyway, so the drawing's structure
   stays.
-* **Markers of ports** are drawn after their shape, at the port's position. The drawn area of a drawing without a
-  canvas size doesn't include them; a marker sticking out of its shape needs a ``margin``.
+* **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children. The
+  drawn area of a drawing without a canvas size doesn't include them; a marker sticking out of its shape needs a
+  ``margin``.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
 writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in

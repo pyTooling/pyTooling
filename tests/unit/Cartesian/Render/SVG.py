@@ -322,6 +322,16 @@ class Elements(Testcase):
 
 		self.assertEqual("translate(5,-8)", list(_Render(circle, direction=YAxisDirection.Up))[1].get("transform"))
 
+	def test_Marker_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ))
+		_ =     Shapes.Port("out", Offset2D(1, 0), marker=Circle(Point2D(0, 0), 1, stroke=BLACK), parent=group)
+
+		frame =  _Child(group)
+		marker = list(frame)[1]
+		self.assertEqual("translate(10,20)", frame.get("transform"))
+		self.assertEqual(f"{NS}g", marker.tag)
+		self.assertEqual("translate(1,0)", marker.get("transform"))
+
 	def test_Marker_WithoutMarker(self) -> None:
 		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
 		_ =      Shapes.Port("north", Offset2D(0, 3), parent=circle)

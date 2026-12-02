@@ -111,6 +111,9 @@ class NameRenderer(Renderer[str, str]):
 			for line in self._RenderElement(child):
 				yield f"  {line}"
 
+		for line in self._RenderMarkers(group):
+			yield f"  {line}"
+
 	def _RenderMarker(self, port: Shapes.Port) -> Iterator[str]:
 		yield f"Marker {port._id}"
 		for line in self._RenderElement(port._marker):
@@ -294,6 +297,15 @@ class Dispatch(Testcase):
 		Shapes.Port("north", Offset2D(0, 2), marker=Square(*_Corners(-1, -1, 2, 2)), parent=circle)
 
 		self.assertEqual("Group\n  Circle\n  Marker north\n    Polygon", NameRenderer(canvas).Render())
+
+	def test_Markers_OfGroup(self) -> None:
+		canvas = Canvas2D()
+		group =  Group2D(parent=canvas)
+		Circle(Point2D(0, 0), 2, parent=group)
+		Shapes.Port("in", Offset2D(-2, 0), parent=group)
+		Shapes.Port("out", Offset2D(2, 0), marker=Square(*_Corners(-1, -1, 2, 2)), parent=group)
+
+		self.assertEqual("Group\n  Circle\n  Marker out\n    Polygon", NameRenderer(canvas).Render())
 
 	def test_Marker_Geometry(self) -> None:
 		canvas = Canvas2D()
