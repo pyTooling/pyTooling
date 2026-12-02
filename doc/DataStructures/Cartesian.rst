@@ -1332,8 +1332,14 @@ a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups
 dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
 ID is any hashable value, like ``"east"`` or the name of a model object's port.
 
-A port is added by creating it with the shape or group as parameter ``parent``. A second port with the same ID raises
-:exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port belongs to one shape or group, its
+A port is added in two ways:
+
+* created with the shape or group as parameter ``parent``, or
+* given to the initializer of the shape or group in parameter ``ports``, which every shape class and
+  :class:`~pyTooling.Cartesian2D.Groups.Group2D` take.
+
+A port belongs to one shape or group: a port of another one raises :exc:`~pyTooling.Cartesian2D.AlreadyOwnedError`, a
+second port with the same ID :exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port's
 :attr:`~pyTooling.Cartesian2D.Shapes.Port.Parent` is read-only.
 
 A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the
@@ -1397,7 +1403,9 @@ of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or 
 :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
 group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
 
-:meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy` copies a port, without a parent and with a copy of its marker.
+A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its ports, and so does
+a shape converted into another one, like a polygon into a polyline. :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy`
+copies a single port, without a parent and with a copy of its marker.
 
 .. seealso::
 

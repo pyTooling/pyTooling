@@ -81,8 +81,9 @@ Version 10.x (2026)
    * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or
      group, where a line starts or ends, at an offset from the
      :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, with an optional direction and a marker the
-     renderers draw. :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a dictionary by ID; ports move and
-     mirror with their shape or group.
+     renderers draw. :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a dictionary by ID, filled by a port's
+     ``parent`` or the ``ports`` parameter of every shape and group; ports move, mirror and copy with their shape or
+     group.
    * :mod:`pyTooling.Cartesian2D`: :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses an element and
      its decorations, like port markers (SVG 2's decorated bounding box); the renderers draw its area.
 
