@@ -1245,7 +1245,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			used =    sorted(set(rank))
 			compact = {value: rank for rank, value in enumerate(used)}
-			rank =   [compact[value] for value in rank]
+			rank =    [compact[value] for value in rank]
 
 		rank = rank[:count]
 
