@@ -156,7 +156,7 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 		box = self._children[0].BoundingBox
 		for child in self._children[1:]:
-			box = box.Union(child.BoundingBox)
+			box |= child.BoundingBox
 
 		return box
 
@@ -177,7 +177,7 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 		box = self._children[0].DecoratedBoundingBox
 		for child in self._children[1:]:
-			box = box.Union(child.DecoratedBoundingBox)
+			box |= child.DecoratedBoundingBox
 
 		return box
 

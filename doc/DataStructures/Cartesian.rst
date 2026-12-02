@@ -375,7 +375,8 @@ read-only properties :attr:`~pyTooling.Cartesian2D.BoundingBox2D.MinX`,
 
 It is a computed value, not a shape: the ``BoundingBox`` property of a shape, segment or group returns a new one on
 every access, so it always follows moved points. :meth:`~pyTooling.Cartesian2D.BoundingBox2D.FromPoints` encloses any
-number of points, and ``box + offset`` returns a shifted bounding box.
+number of points, :meth:`~pyTooling.Cartesian2D.BoundingBox2D.FromBoxes` any number of bounding boxes, and
+``box + offset`` returns a shifted bounding box.
 
 .. list-table::
    :header-rows: 1
@@ -383,8 +384,12 @@ number of points, and ``box + offset`` returns a shifted bounding box.
 
    * - Expression
      - Result
-   * - ``box.Union(other)``
+   * - ``box.Union(other)``, ``box | other``
      - A new :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing both.
+   * - ``box |= other``
+     - Enlarges ``box`` in place to enclose ``other``.
+   * - ``BoundingBox2D.FromBoxes(boxes)``
+     - One new :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing all boxes, without a new box per step.
    * - ``box.HasOverlap(other)``
      - ``True``, if the inner areas overlap - touching borders don't count.
    * - ``box.ContainsPoint(point)``, ``point in box``
@@ -2155,9 +2160,10 @@ read-only properties :attr:`~pyTooling.Cartesian3D.BoundingBox3D.MinX` to
 :attr:`~pyTooling.Cartesian3D.BoundingBox3D.Center`. Its constructor takes the smallest coordinates first, then the
 largest: ``BoundingBox3D(minX, minY, minZ, maxX, maxY, maxZ)``.
 
-It unites, overlaps, contains points, shifts by an :class:`~pyTooling.Cartesian3D.Offset3D`, compares and copies as
-its 2D counterpart does. :meth:`~pyTooling.Cartesian3D.BoundingBox3D.HasOverlap` compares the inner volumes, so boxes
-touching at a face, an edge or a corner don't overlap. There is no conversion to a volume yet.
+It unites (also with ``|``, ``|=`` and :meth:`~pyTooling.Cartesian3D.BoundingBox3D.FromBoxes`), overlaps, contains
+points, shifts by an :class:`~pyTooling.Cartesian3D.Offset3D`, compares and copies as its 2D counterpart does.
+:meth:`~pyTooling.Cartesian3D.BoundingBox3D.HasOverlap` compares the inner volumes, so boxes touching at a face, an edge
+or a corner don't overlap. There is no conversion to a volume yet.
 
 .. code-block:: Python
 
