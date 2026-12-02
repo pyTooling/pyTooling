@@ -965,7 +965,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			used =    sorted(set(rank))
 			compact = {value: rank for rank, value in enumerate(used)}
-			rank =   [compact[value] for value in rank]
+			rank =    [compact[value] for value in rank]
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain.
 		upper:         list[list[int]]      = [[] for _ in range(count)]

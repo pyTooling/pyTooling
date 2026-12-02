@@ -164,7 +164,7 @@ class GroupingMixin(
 				return number if len(paths[number]) == depth else paths[number][:depth + 1]
 
 			children: dict[tuple[str, ...], tuple] = {}
-			items: dict[Hashable, Vertex] = {}
+			items:    dict[Hashable, Vertex]       = {}
 			graph = Graph()
 			for number in members:
 				item = itemOf(number)
@@ -191,9 +191,9 @@ class GroupingMixin(
 					tempNamed.append(namedPorts[item])
 
 			# Edges on this level: between two items, or to an end point in the first or last rank, if they cross the border.
-			tempEdges: list[Edge] = []
-			original: dict[Edge, tuple[Edge, int]] = {}
-			pinned: dict[int, bool] = {}
+			tempEdges: list[Edge]                   = []
+			original:  dict[Edge, tuple[Edge, int]] = {}
+			pinned:    dict[int, bool]              = {}
 			for edge in edges:
 				sourceInside =      paths[index[edge._source]][:depth] == level
 				destinationInside = paths[index[edge._destination]][:depth] == level
@@ -261,19 +261,19 @@ class GroupingMixin(
 
 			dx = 0.0 if depth == 0 else padding
 			dy = 0.0 if depth == 0 else padding + header
-			resultBoxes: dict[int, BoundingBox2D[float]] = {}
-			resultRanks: dict[int, int] = {}
-			resultOrders: dict[int, int] = {}
-			resultPorts: dict[int, dict[Hashable, tuple[PortSide, Point2D[float]]]] = {}
-			resultRoutes: dict[Edge, _Route] = {}
-			resultGroups: dict[str, BoundingBox2D[float]] = {}
-			parts: dict[tuple[Edge, bool], tuple[list[Point2D[float]], PortSide, Hashable, list[Point2D[float]]]] = {}
-			ends: dict[tuple[Edge, bool], Point2D[float]] = {}
+			resultBoxes:  dict[int, BoundingBox2D[float]]                                                                = {}
+			resultRanks:  dict[int, int]                                                                                 = {}
+			resultOrders: dict[int, int]                                                                                 = {}
+			resultPorts:  dict[int, dict[Hashable, tuple[PortSide, Point2D[float]]]]                                     = {}
+			resultRoutes: dict[Edge, _Route]                                                                             = {}
+			resultGroups: dict[str, BoundingBox2D[float]]                                                                = {}
+			parts:        dict[tuple[Edge, bool], tuple[list[Point2D[float]], PortSide, Hashable, list[Point2D[float]]]] = {}
+			ends:         dict[tuple[Edge, bool], Point2D[float]]                                                        = {}
 			for number, item in enumerate(itemList):
 				box = move(boxes[number], dx, dy)
 				if not isinstance(item, tuple):
 					resultBoxes[item] =  box
-					resultRanks[item] = ranks[number]
+					resultRanks[item] =  ranks[number]
 					resultOrders[item] = orders[number]
 					resultPorts[item] =  {name: (side, shift(point, dx, dy)) for name, (side, point) in ports[number].items()}
 					continue
