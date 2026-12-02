@@ -34,18 +34,18 @@ Coordinate assignment of a layered graph layout: each node gets a coordinate alo
 :class:`PlacementMixin` provides the algorithms :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` chooses from by
 its :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` setting:
 
-* **Brandes-Koepf** (Brandes and Koepf, 2001): each node is aligned with a median neighbour in the previous rank, so
-  chains of nodes form vertical blocks; an edge between two nodes of a block runs straight. Edges between points of long
-  edges win over edges crossing them, so long edges run straight. The blocks are compacted towards one side, keeping
-  the smallest distances in each rank; four such layouts (aligned upwards or downwards, compacted to the left or to
-  the right) are balanced: each node gets the mean of its two median coordinates. The alignment is port-aware: an edge
-  is straight, if its ports, not its boxes' centers, are above each other.
-* **Network simplex** (Gansner, Koutsofios, North and Vo, 1993): the coordinates, for which the edges' horizontal
-  extents, weighted by their kind, are the smallest in total, keeping the smallest distances in each rank. An edge
-  between two points of a long edge weighs 8, an edge from or to such a point 2, other edges 1, so long edges run
+* **Brandes-Koepf** (Brandes and Koepf, 2001 [#Brandes2001]_): each node is aligned with a median neighbour in the
+  previous rank, so chains of nodes form vertical blocks; an edge between two nodes of a block runs straight. Edges
+  between points of long edges win over edges crossing them, so long edges run straight. The blocks are compacted
+  towards one side, keeping the smallest distances in each rank; four such layouts (aligned upwards or downwards,
+  compacted to the left or to the right) are balanced: each node gets the mean of its two median coordinates. The
+  alignment is port-aware: an edge is straight, if its ports, not its boxes' centers, are above each other.
+* **Network simplex** (Gansner, Koutsofios, North and Vo, 1993 [#Gansner1993]_): the coordinates, for which the edges'
+  horizontal extents, weighted by their kind, are the smallest in total, keeping the smallest distances in each rank. An
+  edge between two points of a long edge weighs 8, an edge from or to such a point 2, other edges 1, so long edges run
   straight. Like Brandes-Koepf, it measures an edge between its ports.
-* **Priority method** (Sugiyama, Tagawa and Toda, 1981): passes down and up move each node towards the mean position of
-  its neighbours; points of long edges move first, then the vertices with the most neighbours.
+* **Priority method** (Sugiyama, Tagawa and Toda, 1981 [#Sugiyama1981]_): passes down and up move each node towards the
+  mean position of its neighbours; points of long edges move first, then the vertices with the most neighbours.
 
 Both work on the nodes of one component, the vertices numbered from ``0``, followed by the points of long edges, and
 on each node's extent to its left and to its right, which includes the room for its self-loops and lanes.
@@ -54,7 +54,20 @@ on each node's extent to its left and to its right, which includes the room for 
 
    :mod:`pyTooling.Graph.Layout.Layered`
       |rarr| The layered layout using this coordinate assignment.
+
+.. rubric:: References
+
+.. [#Brandes2001] U. Brandes, B. Koepf: *Fast and Simple Horizontal Coordinate Assignment*. Graph Drawing (GD 2001),
+   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44,
+   `doi:10.1007/3-540-45848-4_3 <https://doi.org/10.1007/3-540-45848-4_3>`__.
+.. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
+   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
+.. [#Sugiyama1981] K. Sugiyama, S. Tagawa, M. Toda: *Methods for Visual Understanding of Hierarchical System
+   Structures*. IEEE Transactions on Systems, Man, and Cybernetics 11 (2), 1981, pp. 109-125,
+   `doi:10.1109/TSMC.1981.4308636 <https://doi.org/10.1109/TSMC.1981.4308636>`__.
 """
+from math                  import inf
 from typing                import Callable, ClassVar
 
 from pyTooling.Decorators  import export
@@ -88,9 +101,9 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		Gansner et al. solve this with the network simplex on an auxiliary graph: the nodes of each rank, in order, are
 		chained by edges of the smallest distance of two neighbours as minimal length and weight ``0``; each edge between
 		two ranks becomes a node with an edge to each of the edge's ends, of the negative port offset as minimal length and
-		the edge's weight. The coordinates are the ranks of the ranks' nodes.
+		the edge's weight. The network simplex values of a rank's nodes are their coordinates.
 
-		:param ranks:      The nodes of each rank, in order.
+		:param ranks:       The nodes of each rank, in order.
 		:param segments:    The edges between neighbouring ranks: upper node, lower node, and the offset of the edge's
 		                    port from the upper and from the lower node's center.
 		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges.
@@ -99,8 +112,8 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		:returns:           The coordinate of each node's center along its rank.
 		"""
 		count = len(leftExtent)
-		tails: list[int] = []
-		heads: list[int] = []
+		tails:   list[int]   = []
+		heads:   list[int]   = []
 		weights: list[float] = []
 		lengths: list[float] = []
 		for rank in ranks:
@@ -139,7 +152,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		"""
 		Assign each node a coordinate along its rank (Brandes and Koepf), so that many edges run straight.
 
-		:param ranks:      The nodes of each rank, in order.
+		:param ranks:       The nodes of each rank, in order.
 		:param segments:    The edges between neighbouring ranks: upper node, lower node, and the offset of the edge's
 		                    port from the upper and from the lower node's center.
 		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges.
@@ -206,10 +219,10 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 			if not downwards:
 				order.reverse()
 
-			rank = [0] * count
+			indexInRank = [0] * count
 			for rank in order:
 				for index, node in enumerate(rank):
-					rank[node] = index
+					indexInRank[node] = index
 
 			# Vertical alignment: each node joins the block of a median neighbour, unless that crosses an alignment made.
 			root =  list(range(count))
@@ -226,21 +239,21 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 					if len(neighbours) == 0:
 						continue
 
-					neighbours.sort(key=lambda neighbour: (rank[neighbour[0]], sign * neighbour[1]))
+					neighbours.sort(key=lambda neighbour: (indexInRank[neighbour[0]], sign * neighbour[1]))
 					middle = len(neighbours) - 1
 					for median in sorted({middle // 2, (middle + 1) // 2}):
 						other, otherOffset, ownOffset, number = neighbours[median]
-						if align[node] == node and not marked[number] and least < rank[other]:
+						if align[node] == node and not marked[number] and least < indexInRank[other]:
 							align[other] = node
 							root[node] =   root[other]
 							align[node] =  root[node]
 							shift[node] =  shift[other] + sign * (otherOffset - ownOffset)
-							least =        rank[other]
+							least =        indexInRank[other]
 
 			# Horizontal compaction: blocks as far to one side as their neighbours in each rank allow, then pulled towards
 			# their right neighbours.
-			successors: dict[int, dict[int, float]] = {}
-			predecessors: dict[int, int] = {}
+			successors:   dict[int, dict[int, float]] = {}
+			predecessors: dict[int, int]              = {}
 			for rank in order:
 				for left, right in zip(rank, rank[1:]):
 					distance = shift[left] - shift[right] + separation(left, right, extents)
@@ -310,7 +323,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		never one, which moved before it. At last, the points of each long edge move to their median coordinate, if their
 		neighbours leave room for it, so the edge runs straight.
 
-		:param ranks:      The nodes of each rank, in order.
+		:param ranks:       The nodes of each rank, in order.
 		:param upper:       Neighbours of each node in the rank above, one per edge.
 		:param lower:       Neighbours of each node in the rank below, one per edge.
 		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges.
@@ -347,7 +360,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 			"""
 			Nested function moving the nodes of a rank towards the mean position of their neighbours.
 
-			:param rank:      The nodes of the rank, in order.
+			:param rank:       The nodes of the rank, in order.
 			:param neighbours: Function returning the neighbours of a node, which pull it.
 			"""
 			size = len(rank)
@@ -404,11 +417,11 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 			place(rank, lambda node: upper[node] + lower[node])
 
 		# Straighten long edges: all points of a long edge move to one coordinate, if their neighbours leave room for it.
-		rankOf = [0] * len(upper)
+		rankOf =  [0] * len(upper)
 		orderOf = [0] * len(upper)
 		for number, rank in enumerate(ranks):
 			for order, node in enumerate(rank):
-				rankOf[node] = number
+				rankOf[node] =  number
 				orderOf[node] = order
 
 		for node in range(vertexCount):
@@ -420,10 +433,10 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 				while lower[chain[-1]][0] >= vertexCount:
 					chain.append(lower[chain[-1]][0])
 
-				least = float("-inf")
-				most =  float("inf")
+				least = -inf
+				most =  inf
 				for dummy in chain:
-					rank = ranks[rankOf[dummy]]
+					rank =  ranks[rankOf[dummy]]
 					order = orderOf[dummy]
 					if order > 0:
 						least = max(least, along[rank[order - 1]] + separation(rank[order - 1], dummy))
