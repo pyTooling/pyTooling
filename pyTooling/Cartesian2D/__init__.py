@@ -4511,6 +4511,18 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._controlPoints
 
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to return the length of the curve, computed numerically.
+
+		A Bezier curve's length has no closed form; it is integrated by adaptive Gauss-Legendre quadrature, with a relative
+		error below ``1e-9``.
+
+		:returns: Length of the curve.
+		"""
+		return self._LengthBetween(0, 1)
+
 	def PointAt(self, t: Union[int, float]) -> Point2D[float]:
 		"""
 		Compute the point of the curve at a curve parameter.

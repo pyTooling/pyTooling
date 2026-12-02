@@ -808,11 +808,13 @@ tuples, in curve order.
    hill = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0))
    hill.PointAt(0.5)                  # (2.0, 2.0)
    hill.BoundingBox                   # BoundingBox2D(0, 0, 4, 2.0)
+   hill.Length                        # 5.91577143017839
 
    bow = CubicBezierSegment2D(Point2D(0, 0), Point2D(6, 0), Point2D(6, 6), Point2D(0, 6))
    bow.BoundingBox                    # BoundingBox2D(0, 0, 4.5, 6)
 
-A Bezier curve has no ``Length``: a cubic curve's length has no closed form, it needs a numeric approximation.
+A Bezier curve's :attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length` has no closed form: it is integrated by adaptive
+Gauss-Legendre quadrature, with a relative error below 1e-9.
 
 .. seealso::
 
@@ -1244,8 +1246,9 @@ tells whether the path is closed. The given segments stay as they are; an edge r
    drop.BoundingBox                   # BoundingBox2D(0, 0, 6.0, 5.0)
 
 The :attr:`~pyTooling.Cartesian2D.Shapes.Path.BoundingBox` is the union of the edges' exact bounding boxes.
-:attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths; a Bezier curve has none, so a path with one
-raises :exc:`~pyTooling.Exceptions.InvalidOperationError`. Moving or mirroring a path moves or mirrors each joint once
+:attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths, a Bezier curve's computed numerically. A
+closed path's :attr:`~pyTooling.Cartesian2D.Shapes.Path.SignedArea` is the enclosed area, positive if the path runs
+counterclockwise (y-axis up), negative if clockwise. Moving or mirroring a path moves or mirrors each joint once
 and the edges' other points; a mirrored arc reverses its direction. A copy shares its copied joints between its edges,
 like the original. The point, the direction and the normal at a fraction of the path's length are described with the
 :ref:`outlines <STRUCT/Cartesian2D/Outline>`.
@@ -1335,8 +1338,8 @@ Outline
 
 Every shape traces its outline as a :ref:`path <STRUCT/Cartesian2D/Path>`:
 :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` returns a new geometric path in the shape's frame, without parent,
-ports and value. It is computed on every access, so it follows a shape, which was moved or mirrored. Its start point and
-orientation depend on the shape; *counterclockwise* means with the y-axis pointing up:
+ports and values. It is computed on every access, so it follows a shape, which was moved or mirrored. Its start point
+and orientation depend on the shape; *counterclockwise* means with the y-axis pointing up:
 
 * polygon, trapezium, rectangle, square - a closed :ref:`polyline <STRUCT/Cartesian2D/Polyline>` through the corners.
   It starts at the first corner and runs in the order the corners are given, counterclockwise or clockwise;
@@ -1347,16 +1350,16 @@ orientation depend on the shape; *counterclockwise* means with the y-axis pointi
   approximation: their control points are at ``kappa = 4 * (sqrt(2) - 1) / 3`` (about 0.5523) of the semi-axes from
   the curves' end points. They pass the ends of the axes and deviate from the ellipse by at most 0.03 % of the larger
   radius;
-* path, polyline - a copy, open or closed like the shape, starting at its start point.
+* path, polyline - a geometric copy, open or closed like the shape, starting at its start point. Its edges have no
+  values and key-value-pairs.
 
 A position along a path is a fraction of its length, from 0 at the start point to 1 at the end point:
 
-* :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAt` - the point at that position;
-* :meth:`~pyTooling.Cartesian2D.Shapes.Path.DirectionAt` - the unit tangent, pointing along the path;
-* :meth:`~pyTooling.Cartesian2D.Shapes.Path.NormalAt` - the unit normal, the tangent turned by -90 degrees (clockwise).
-  It is on the right of the path: outwards on a closed path running counterclockwise, inwards on one running
-  clockwise. With the y-axis pointing down, like in :term:`SVG`, the turn and the orientation appear mirrored: the
-  normal points outwards on a path appearing clockwise.
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAtFraction` - the point at that position;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.DirectionAtFraction` - the unit tangent, pointing along the path;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.NormalAtFraction` - the unit normal. On a closed path, it points outwards,
+  whichever way the path runs (the sign of :attr:`~pyTooling.Cartesian2D.Shapes.Path.SignedArea` decides). On an open
+  path, it points to the right, seen in the path's direction: the tangent turned by -90 degrees (clockwise, y-axis up).
 
 Unlike :meth:`BezierSegment2D.PointAt() <pyTooling.Cartesian2D.BezierSegment2D.PointAt>`, which takes the curve
 parameter, the fraction is measured along the path's length. At a joint, the direction is the one of the segment
@@ -1372,14 +1375,15 @@ less than 1e-9 of the curve's length. A fraction out of range 0..1 raises :exc:`
    from pyTooling.Cartesian2D.Shapes import Circle, Polyline
 
    wire = Polyline((Point2D(0, 0), Point2D(4, 0), Point2D(4, 3)))
-   wire.PointAt(2 / 7)                # Point2D(2.0, 0.0)
-   wire.DirectionAt(4 / 7)            # Vector2D(0.0, 1.0), the joint's next segment
-   wire.NormalAt(2 / 7)               # Vector2D(0.0, -1.0), right of the path
+   wire.PointAtFraction(2 / 7)        # Point2D(2.0, 0.0)
+   wire.DirectionAtFraction(4 / 7)    # Vector2D(0.0, 1.0), the joint's next segment
+   wire.NormalAtFraction(2 / 7)       # Vector2D(0.0, -1.0), right of the open path
 
    outline = Circle(Point2D(0, 0), 2).Outline
    len(outline.Segments)              # 2 arcs
    outline.Length                     # 12.566370614359172
-   outline.PointAt(0.25)              # Point2D(1.2246467991473532e-16, 2.0)
+   outline.PointAtFraction(0.25)      # Point2D(1.2246467991473532e-16, 2.0)
+   outline.NormalAtFraction(0.25)     # Vector2D(6.123233995736766e-17, 1.0), outwards
 
 :meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a
 :ref:`port <STRUCT/Cartesian2D/Port>` at a position along a shape's outline.

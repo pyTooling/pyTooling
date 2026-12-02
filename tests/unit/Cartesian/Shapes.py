@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Shapes` - polygon, polyline, trapeziu
 and path.
 """
 from copy                         import copy, deepcopy
-from math                         import cos, isclose, pi, radians, sin, sqrt
+from math                         import asinh, cos, isclose, pi, radians, sin, sqrt
 
 from pyTooling.Cartesian2D        import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, LineSegment2D, \
                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, \
@@ -4216,13 +4216,8 @@ class PathGeometry(Testcase):
 		self.assertEqual(4 + 2 * pi, closedPath().Length)
 
 	def test_Length_Bezier(self) -> None:
-		path = openPath()
-
-		with self.assertRaises(InvalidOperationError) as context:
-			_ = path.Length
-
-		self.assertEqual("Path has a segment without a length.", str(context.exception))
-		self.assertListEqual(["Got QuadraticBezierSegment2D((4, 4), (2, 6), (0, 4))."], context.exception.__notes__)
+		"""A line of length 4, a semicircle of length 2 pi and a parabola of length 2 sqrt(2) + 2 asinh(1)."""
+		self.assertAlmostEqual(4 + 2 * pi + 2 * sqrt(2) + 2 * asinh(1), openPath().Length, places=9)
 
 	def test_BoundingBox_Open(self) -> None:
 		"""The arc bulges to x = 6, the curve to y = 5."""

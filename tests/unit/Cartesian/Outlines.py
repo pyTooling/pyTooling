@@ -160,7 +160,7 @@ class Outlines(Testcase):
 		outline = Ellipse(Point2D(0, 0), 4, 2).Outline
 
 		for index in range(48):
-			point =  outline.PointAt(index / 48)
+			point =  outline.PointAtFraction(index / 48)
 			radius = sqrt(point.X ** 2 + point.Y ** 2)
 			scale =  sqrt((point.X / 4) ** 2 + (point.Y / 2) ** 2)
 			self.assertLess(abs(radius - radius / scale), 3e-4 * 4)
@@ -196,6 +196,22 @@ class Outlines(Testcase):
 		self.assertIsNot(path.Segments[1], outline.Segments[1])
 		self.assertAlmostEqual(path.Length, outline.Length)
 
+	def test_Path_Values(self) -> None:
+		"""An outline is bare geometry: its edges have neither the values nor the key-value-pairs of the path's edges."""
+		path =    Path((
+			LineSegment2D(Point2D(0, 0), Point2D(4, 0), value="bottom", keyValuePairs={"layer": 1}),
+			LineSegment2D(Point2D(4, 0), Point2D(4, 3), value="right", keyValuePairs={"layer": 2})
+		))
+		outline = path.Outline
+
+		for edge in outline.Segments:
+			with self.subTest(edge=edge):
+				self.assertIsNone(edge.Value)
+				self.assertEqual(0, len(edge))
+
+		self.assertEqual("bottom", path.Segments[0].Value)
+		self.assertEqual(1, path.Segments[0]["layer"])
+
 	def test_Polyline(self) -> None:
 		outline = _Wire().Outline
 
@@ -225,71 +241,71 @@ class Outlines(Testcase):
 
 
 class PathPositions(Testcase):
-	def test_PointAt_Line(self) -> None:
-		point = _Wire().PointAt(2 / 7)
+	def test_PointAtFraction_Line(self) -> None:
+		point = _Wire().PointAtFraction(2 / 7)
 
 		self.assertAlmostEqual(2, point.X)
 		self.assertAlmostEqual(0, point.Y)
 
-	def test_PointAt_Ends(self) -> None:
+	def test_PointAtFraction_Ends(self) -> None:
 		wire = _Wire()
 
-		self.assertTupleEqual((0, 0), wire.PointAt(0).ToTuple())
-		self.assertTupleEqual((4, 3), wire.PointAt(1).ToTuple())
+		self.assertTupleEqual((0, 0), wire.PointAtFraction(0).ToTuple())
+		self.assertTupleEqual((4, 3), wire.PointAtFraction(1).ToTuple())
 
-	def test_PointAt_Joint(self) -> None:
-		point = _Wire().PointAt(4 / 7)
+	def test_PointAtFraction_Joint(self) -> None:
+		point = _Wire().PointAtFraction(4 / 7)
 
 		self.assertAlmostEqual(4, point.X)
 		self.assertAlmostEqual(0, point.Y)
 
-	def test_PointAt_NoOwner(self) -> None:
-		self.assertIsNone(_Wire().PointAt(0.5).Parent)
+	def test_PointAtFraction_NoOwner(self) -> None:
+		self.assertIsNone(_Wire().PointAtFraction(0.5).Parent)
 
-	def test_DirectionAt_Line(self) -> None:
-		self.assertTupleEqual((1, 0), _Wire().DirectionAt(2 / 7).ToTuple())
+	def test_DirectionAtFraction_Line(self) -> None:
+		self.assertTupleEqual((1, 0), _Wire().DirectionAtFraction(2 / 7).ToTuple())
 
-	def test_DirectionAt_Joint(self) -> None:
+	def test_DirectionAtFraction_Joint(self) -> None:
 		"""At a joint, the direction is the one of the segment starting there."""
-		self.assertTupleEqual((0, 1), _Wire().DirectionAt(4 / 7).ToTuple())
+		self.assertTupleEqual((0, 1), _Wire().DirectionAtFraction(4 / 7).ToTuple())
 
-	def test_DirectionAt_End(self) -> None:
-		self.assertTupleEqual((0, 1), _Wire().DirectionAt(1).ToTuple())
+	def test_DirectionAtFraction_End(self) -> None:
+		self.assertTupleEqual((0, 1), _Wire().DirectionAtFraction(1).ToTuple())
 
-	def test_DirectionAt_Diagonal(self) -> None:
-		direction = Polyline((Point2D(0, 0), Point2D(3, 4))).DirectionAt(0.5)
+	def test_DirectionAtFraction_Diagonal(self) -> None:
+		direction = Polyline((Point2D(0, 0), Point2D(3, 4))).DirectionAtFraction(0.5)
 
 		self.assertAlmostEqual(0.6, direction.XOffset)
 		self.assertAlmostEqual(0.8, direction.YOffset)
 
-	def test_NormalAt_Line(self) -> None:
+	def test_NormalAtFraction_Line(self) -> None:
 		"""The normal is on the right of the path's direction."""
-		self.assertTupleEqual((0, -1), _Wire().NormalAt(2 / 7).ToTuple())
+		self.assertTupleEqual((0, -1), _Wire().NormalAtFraction(2 / 7).ToTuple())
 
 	def test_ZeroLengthSegments(self) -> None:
 		"""Segments without length are skipped, also at the path's end."""
 		polyline = Polyline((Point2D(0, 0), Point2D(0, 0), Point2D(4, 0), Point2D(4, 0)))
 
-		self.assertTupleEqual((1, 0), polyline.DirectionAt(0).ToTuple())
-		self.assertTupleEqual((1, 0), polyline.DirectionAt(1).ToTuple())
-		self.assertTupleEqual((4, 0), polyline.PointAt(1).ToTuple())
+		self.assertTupleEqual((1, 0), polyline.DirectionAtFraction(0).ToTuple())
+		self.assertTupleEqual((1, 0), polyline.DirectionAtFraction(1).ToTuple())
+		self.assertTupleEqual((4, 0), polyline.PointAtFraction(1).ToTuple())
 
 	def test_Arc_Counterclockwise(self) -> None:
 		outline = Circle(Point2D(1, 2), 3).Outline
-		point =   outline.PointAt(0.25)
+		point =   outline.PointAtFraction(0.25)
 
 		self.assertAlmostEqual(1, point.X)
 		self.assertAlmostEqual(5, point.Y)
 
 	def test_Arc_Counterclockwise_Direction(self) -> None:
-		direction = Circle(Point2D(1, 2), 3).Outline.DirectionAt(0.25)
+		direction = Circle(Point2D(1, 2), 3).Outline.DirectionAtFraction(0.25)
 
 		self.assertAlmostEqual(-1, direction.XOffset)
 		self.assertAlmostEqual(0, direction.YOffset)
 
 	def test_Arc_Counterclockwise_Normal(self) -> None:
 		"""The normal of a counterclockwise outline points outwards."""
-		normal = Circle(Point2D(1, 2), 3).Outline.NormalAt(0.25)
+		normal = Circle(Point2D(1, 2), 3).Outline.NormalAtFraction(0.25)
 
 		self.assertAlmostEqual(0, normal.XOffset)
 		self.assertAlmostEqual(1, normal.YOffset)
@@ -299,9 +315,9 @@ class PathPositions(Testcase):
 		path = Path((
 			ArcSegment2D(Point2D(4, 0), Point2D(0, 0), center=Point2D(2, 0), direction=SweepDirection.Clockwise),
 		))
-		point =     path.PointAt(0.5)
-		direction = path.DirectionAt(0.5)
-		normal =    path.NormalAt(0.5)
+		point =     path.PointAtFraction(0.5)
+		direction = path.DirectionAtFraction(0.5)
+		normal =    path.NormalAtFraction(0.5)
 
 		self.assertAlmostEqual(2, point.X)
 		self.assertAlmostEqual(-2, point.Y)
@@ -313,16 +329,30 @@ class PathPositions(Testcase):
 	def test_Bezier_Quadratic(self) -> None:
 		"""The symmetric curve's middle is its highest point, where it runs to the right."""
 		path =      Path((QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 2), Point2D(4, 0)), ))
-		point =     path.PointAt(0.5)
-		direction = path.DirectionAt(0.5)
+		point =     path.PointAtFraction(0.5)
+		direction = path.DirectionAtFraction(0.5)
 
 		self.assertAlmostEqual(2, point.X)
 		self.assertAlmostEqual(1, point.Y)
 		self.assertAlmostEqual(1, direction.XOffset)
 		self.assertAlmostEqual(0, direction.YOffset)
 
+	def test_NormalAtFraction_Clockwise(self) -> None:
+		"""On a closed path running clockwise, the normal points outwards too: to the left of the path."""
+		rectangle = Polyline((Point2D(0, 0), Point2D(0, 3), Point2D(4, 3), Point2D(4, 0)), closed=True)
+
+		self.assertTupleEqual((0, 1), rectangle.DirectionAtFraction(1 / 14).ToTuple())
+		self.assertTupleEqual((-1, 0), rectangle.NormalAtFraction(1 / 14).ToTuple())
+
+	def test_NormalAtFraction_Counterclockwise(self) -> None:
+		"""On a closed path running counterclockwise, the outward normal is the one on the right of the path."""
+		rectangle = Polyline((Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3)), closed=True)
+
+		self.assertTupleEqual((1, 0), rectangle.DirectionAtFraction(2 / 14).ToTuple())
+		self.assertTupleEqual((0, -1), rectangle.NormalAtFraction(2 / 14).ToTuple())
+
 	def test_Bezier_Quadratic_Normal(self) -> None:
-		normal = Path((QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 2), Point2D(4, 0)), )).NormalAt(0)
+		normal = Path((QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 2), Point2D(4, 0)), )).NormalAtFraction(0)
 
 		self.assertAlmostEqual(sqrt(0.5), normal.XOffset)
 		self.assertAlmostEqual(-sqrt(0.5), normal.YOffset)
@@ -331,12 +361,12 @@ class PathPositions(Testcase):
 		"""The length of a quadratic curve has a closed form."""
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(1, 2), Point2D(2, 0))
 
-		self.assertAlmostEqual(sqrt(5) + asinh(2) / 2, curve._LengthBetween(0, 1), places=12)
+		self.assertAlmostEqual(sqrt(5) + asinh(2) / 2, curve.Length, places=12)
 
 	def test_Bezier_ArcLength(self) -> None:
 		"""A cubic curve on a line runs slow at its ends: a third of its length isn't at a third of its parameter."""
 		path =  Path((CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 0), Point2D(3, 0), Point2D(3, 0)), ))
-		point = path.PointAt(1 / 3)
+		point = path.PointAtFraction(1 / 3)
 
 		self.assertAlmostEqual(1, point.X, places=9)
 		self.assertEqual(0, point.Y)
@@ -352,7 +382,7 @@ class PathPositions(Testcase):
 		"""A control point at the start point: the tangent is the limit towards the curve."""
 		path = Path((QuadraticBezierSegment2D(Point2D(0, 0), Point2D(0, 0), Point2D(4, 0)), ))
 
-		self.assertTupleEqual((1, 0), path.DirectionAt(0).ToTuple())
+		self.assertTupleEqual((1, 0), path.DirectionAtFraction(0).ToTuple())
 
 	def test_Mixed(self) -> None:
 		"""A line of length 4 and a semicircle of length 2 pi: the arc's middle is at (4 + pi) / (4 + 2 pi)."""
@@ -360,7 +390,7 @@ class PathPositions(Testcase):
 			LineSegment2D(Point2D(0, 0), Point2D(4, 0)),
 			ArcSegment2D(Point2D(4, 0), Point2D(4, 4), center=Point2D(4, 2), direction=SweepDirection.Counterclockwise)
 		))
-		point = path.PointAt((4 + pi) / (4 + 2 * pi))
+		point = path.PointAtFraction((4 + pi) / (4 + 2 * pi))
 
 		self.assertAlmostEqual(6, point.X)
 		self.assertAlmostEqual(2, point.Y)
@@ -376,113 +406,113 @@ class PathPositions(Testcase):
 
 		for index in range(20):
 			with self.subTest(fraction=index / 20):
-				direction = path.DirectionAt(index / 20)
-				normal =    path.NormalAt(index / 20)
+				direction = path.DirectionAtFraction(index / 20)
+				normal =    path.NormalAtFraction(index / 20)
 				self.assertAlmostEqual(1, direction.XOffset ** 2 + direction.YOffset ** 2)
 				self.assertAlmostEqual(0, direction.XOffset * normal.XOffset + direction.YOffset * normal.YOffset)
 
 
 class PathPositionChecks(Testcase):
-	def test_PointAt_None(self) -> None:
+	def test_PointAtFraction_None(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().PointAt(None)
+			_ = _Wire().PointAtFraction(None)
 
 		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
 
-	def test_PointAt_Str(self) -> None:
+	def test_PointAtFraction_Str(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = _Wire().PointAt("half")
+			_ = _Wire().PointAtFraction("half")
 
 		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
-	def test_PointAt_OutOfRange(self) -> None:
+	def test_PointAtFraction_OutOfRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().PointAt(1.5)
+			_ = _Wire().PointAtFraction(1.5)
 
 		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
 		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
 
-	def test_PointAt_Negative(self) -> None:
+	def test_PointAtFraction_Negative(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().PointAt(-0.1)
+			_ = _Wire().PointAtFraction(-0.1)
 
 		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
 		self.assertListEqual(["Got value '-0.1'."], context.exception.__notes__)
 
-	def test_PointAt_NoLength(self) -> None:
+	def test_PointAtFraction_NoLength(self) -> None:
 		path = Path((LineSegment2D(Point2D(1, 1), Point2D(1, 1)), ))
 
 		with self.assertRaises(InvalidOperationError) as context:
-			_ = path.PointAt(0.5)
+			_ = path.PointAtFraction(0.5)
 
 		self.assertEqual("Path has no length.", str(context.exception))
 		self.assertListEqual(["Got Path(LineSegment2D((1, 1), (1, 1)), closed=False)."], context.exception.__notes__)
 
-	def test_DirectionAt_None(self) -> None:
+	def test_DirectionAtFraction_None(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().DirectionAt(None)
+			_ = _Wire().DirectionAtFraction(None)
 
 		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
 
-	def test_DirectionAt_Str(self) -> None:
+	def test_DirectionAtFraction_Str(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = _Wire().DirectionAt("half")
+			_ = _Wire().DirectionAtFraction("half")
 
 		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
-	def test_DirectionAt_OutOfRange(self) -> None:
+	def test_DirectionAtFraction_OutOfRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().DirectionAt(1.5)
+			_ = _Wire().DirectionAtFraction(1.5)
 
 		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
 		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
 
-	def test_DirectionAt_NoLength(self) -> None:
+	def test_DirectionAtFraction_NoLength(self) -> None:
 		polyline = Polyline((Point2D(1, 1), Point2D(1, 1)))
 
 		with self.assertRaises(InvalidOperationError) as context:
-			_ = polyline.DirectionAt(0.5)
+			_ = polyline.DirectionAtFraction(0.5)
 
 		self.assertEqual("Polyline has no length.", str(context.exception))
 		self.assertListEqual(["Got Polyline((1, 1), (1, 1))."], context.exception.__notes__)
 
-	def test_NormalAt_None(self) -> None:
+	def test_NormalAtFraction_None(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().NormalAt(None)
+			_ = _Wire().NormalAtFraction(None)
 
 		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
 
-	def test_NormalAt_Str(self) -> None:
+	def test_NormalAtFraction_Str(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = _Wire().NormalAt("half")
+			_ = _Wire().NormalAtFraction("half")
 
 		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
-	def test_NormalAt_OutOfRange(self) -> None:
+	def test_NormalAtFraction_OutOfRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = _Wire().NormalAt(1.5)
+			_ = _Wire().NormalAtFraction(1.5)
 
 		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
 		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
 
-	def test_NormalAt_NoLength(self) -> None:
+	def test_NormalAtFraction_NoLength(self) -> None:
 		path = Path((LineSegment2D(Point2D(1, 1), Point2D(1, 1)), ))
 
 		with self.assertRaises(InvalidOperationError) as context:
-			_ = path.NormalAt(0.5)
+			_ = path.NormalAtFraction(0.5)
 
 		self.assertEqual("Path has no length.", str(context.exception))
 
 
 class SignedAreas(Testcase):
 	def test_Counterclockwise(self) -> None:
-		self.assertAlmostEqual(9 * pi, Circle(Point2D(1, 2), 3).Outline._SignedArea())
+		self.assertAlmostEqual(9 * pi, Circle(Point2D(1, 2), 3).Outline.SignedArea)
 
 	def test_Clockwise(self) -> None:
-		self.assertEqual(-800, _Rectangle().Outline._SignedArea())
+		self.assertEqual(-800, _Rectangle().Outline.SignedArea)
 
 	def test_Bezier(self) -> None:
 		"""Exact for the polynomials of a Bezier curve: the area under a parabola of height 2 over a width of 4."""
@@ -491,7 +521,7 @@ class SignedAreas(Testcase):
 			LineSegment2D(Point2D(0, 0), Point2D(4, 0))
 		), closed=True)
 
-		self.assertAlmostEqual(16 / 3, path._SignedArea())
+		self.assertAlmostEqual(16 / 3, path.SignedArea)
 
 	def test_Arc_Clockwise(self) -> None:
 		path = Path((
@@ -499,7 +529,14 @@ class SignedAreas(Testcase):
 			LineSegment2D(Point2D(4, 0), Point2D(0, 0))
 		), closed=True)
 
-		self.assertAlmostEqual(-2 * pi, path._SignedArea())
+		self.assertAlmostEqual(-2 * pi, path.SignedArea)
+
+	def test_Open(self) -> None:
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = _Wire().SignedArea
+
+		self.assertEqual("Polyline is open.", str(context.exception))
+		self.assertListEqual(["An open path encloses no area."], context.exception.__notes__)
 
 
 class OutlinePorts(Testcase):
