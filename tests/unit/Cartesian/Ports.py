@@ -37,7 +37,7 @@ from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Line2D, L
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Circle, Ellipse, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, EmptyGroupError
-from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare
+from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare, Rectangle as DrawableRectangle, Stroke, RGBAColor
 from pyTooling.Testing             import Testcase
 
 
@@ -202,6 +202,91 @@ class ShapePorts(Testcase):
 		self.assertDictEqual({"east": east, "west": west}, rectangle.Ports)
 		self.assertListEqual(["east", "west"], list(rectangle.Ports))
 
+
+
+	def test_PortsParameter(self) -> None:
+		east =      Port("east", Offset2D(40, 10))
+		west =      Port("west", Offset2D(0, 10))
+		rectangle = _Rectangle(ports=(east, west))
+
+		self.assertDictEqual({"east": east, "west": west}, rectangle.Ports)
+		self.assertIs(rectangle, east.Parent)
+		self.assertIs(rectangle, west.Parent)
+
+	def test_EmptyPorts(self) -> None:
+		self.assertIsNone(_Rectangle(ports=[]).Ports)
+
+	def test_PortsAndParent(self) -> None:
+		east =      Port("east", Offset2D(40, 10))
+		rectangle = _Rectangle(ports=(east, ))
+		west =      Port("west", Offset2D(0, 10), parent=rectangle)
+
+		self.assertListEqual(["east", "west"], list(rectangle.Ports))
+		self.assertIs(west, rectangle.Ports["west"])
+
+	def test_PortsInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Rectangle(ports=1)
+
+		self.assertEqual("Parameter 'ports' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_PortsElementNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Rectangle(ports=(None, ))
+
+		self.assertEqual("An element of parameter 'ports' is None.", str(context.exception))
+
+	def test_PortsElementPoint(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Rectangle(ports=(Point2D(0, 0), ))
+
+		self.assertEqual("An element of parameter 'ports' is not of type 'Port'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Point2D'."], context.exception.__notes__)
+
+	def test_PortsElementOwned(self) -> None:
+		port = Port("east", Offset2D(40, 10), parent=_Rectangle())
+
+		with self.assertRaises(AlreadyOwnedError) as context:
+			_ = _Rectangle(ports=(port, ))
+
+		self.assertEqual("Port is owned by another element already.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"An element of parameter 'ports' belongs to another shape or group.",
+			str(context.exception.__cause__)
+		)
+
+	def test_PortsDuplicateID(self) -> None:
+		first =  Port("east", Offset2D(40, 10))
+		second = Port("east", Offset2D(40, 0))
+
+		with self.assertRaises(DuplicatePortError) as context:
+			_ = _Rectangle(ports=(first, second))
+
+		self.assertEqual("Element has a port with this ID already.", str(context.exception))
+		self.assertListEqual(["Got ID 'east'."], context.exception.__notes__)
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual("Two elements of parameter 'ports' have the same ID.", str(context.exception.__cause__))
+		self.assertIsNone(first.Parent)
+		self.assertIsNone(second.Parent)
+
+	def test_Drawable(self) -> None:
+		port =      Port("east", Offset2D(40, 10))
+		rectangle = DrawableRectangle(
+			Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0),
+			stroke=Stroke(1, RGBAColor(0, 0, 0)),
+			ports=(port, )
+		)
+
+		self.assertIs(rectangle, port.Parent)
+
+	def test_CircleFromPoints(self) -> None:
+		port =   Port("east", Offset2D(1, 0))
+		circle = Circle.FromPoints((Point2D(0, 1), Point2D(1, 0), Point2D(-1, 0)), ports=(port, ))
+
+		self.assertIs(circle, port.Parent)
+		self.assertTupleEqual((1, 0), port.Position.ToTuple())
 
 
 class ReferencePoints(Testcase):
@@ -424,6 +509,19 @@ class GroupPorts(Testcase):
 
 		self.assertTupleEqual((88, 53), marker.Points[0].Absolute.ToTuple())
 
+	def test_PortsParameter(self) -> None:
+		port =  Port("in", Offset2D(-10, 5))
+		group = Group2D(Offset2D(100, 50), ports=(port, ))
+
+		self.assertIs(group, port.Parent)
+		self.assertDictEqual({"in": port}, group.Ports)
+
+	def test_PortsElementOwned(self) -> None:
+		port = Port("in", Offset2D(0, 0), parent=Group2D())
+
+		with self.assertRaises(AlreadyOwnedError):
+			_ = Group2D(ports=(port, ))
+
 
 
 class DecoratedBoundingBoxes(Testcase):
@@ -502,6 +600,56 @@ class Copies(Testcase):
 			[point.ToTuple() for point in other.Marker.Points]
 		)
 
+	def test_Shape_Copy(self) -> None:
+		rectangle = _Rectangle()
+		port =      Port("east", Offset2D(40, 10), parent=rectangle)
+		other =     rectangle.Copy()
+
+		self.assertListEqual(["east"], list(other.Ports))
+		self.assertIsNot(port, other.Ports["east"])
+		self.assertIs(other, other.Ports["east"].Parent)
+		self.assertIs(rectangle, port.Parent)
+
+	def test_Shape_CopyWithoutPorts(self) -> None:
+		self.assertIsNone(_Rectangle().Copy().Ports)
+
+	def test_Shape_DeepCopy(self) -> None:
+		circle = Circle(Point2D(5, 5), 3)
+		_ =      Port("north", Offset2D(0, 3), marker=_Marker(), parent=circle)
+		other =  deepcopy(circle)
+
+		self.assertIs(other, other.Ports["north"].Parent)
+		self.assertTupleEqual((5, 8), other.Ports["north"].Position.ToTuple())
+
+	def test_Conversions(self) -> None:
+		polygon =  Polygon((Point2D(1, 2), Point2D(5, 2), Point2D(3, 6)))
+		_ =        Port("tip", Offset2D(2, 4), parent=polygon)
+		polyline = polygon.ToPolyline()
+		other =    polyline.ToPolygon()
+
+		self.assertIs(polyline, polyline.Ports["tip"].Parent)
+		self.assertTupleEqual((3, 6), polyline.Ports["tip"].Position.ToTuple())
+		self.assertIs(other, other.Ports["tip"].Parent)
+		self.assertTupleEqual((3, 6), other.Ports["tip"].Position.ToTuple())
+
+	def test_Drawable_Copy(self) -> None:
+		square = _Marker()
+		_ =      Port("corner", Offset2D(4, 4), parent=square)
+
+		self.assertListEqual(["corner"], list(square.Copy().Ports))
+		self.assertListEqual(["corner"], list(deepcopy(square).Ports))
+
+	def test_Group_Copy(self) -> None:
+		group = Group2D(Offset2D(100, 50), (_Rectangle(), ))
+		port =  Port("in", Offset2D(-10, 5), marker=_Marker(), parent=group)
+		other = group.Copy()
+		deep =  deepcopy(group)
+
+		self.assertIsNot(port, other.Ports["in"])
+		self.assertIs(other, other.Ports["in"].Parent)
+		self.assertTupleEqual((90, 55), other.Ports["in"].AbsolutePosition.ToTuple())
+		self.assertIs(deep, deep.Ports["in"].Parent)
+		self.assertIsNot(port.Marker, deep.Ports["in"].Marker)
 
 
 class Representations(Testcase):

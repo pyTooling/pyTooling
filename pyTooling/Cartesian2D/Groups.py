@@ -353,35 +353,44 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		offset:        Nullable[Offset2D[Coordinate]] = None,
 		children:      Nullable[Iterable[Element2D[Coordinate]]] = None,
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a group at an offset, holding the given children.
+		Initializes a group at an offset, holding the given children and ports.
 
 		The group takes the children, which must not belong to another element. When parameter 'parent' can't take the
 		group, the children stay free.
 
-		:param offset:             Optional, offset of the group's origin. Default: ``None``, which places it at ``(0, 0)``.
-		:param children:           Optional, shapes, segments and groups held by the group. Default: ``None``.
-		:param value:              Optional, value of the group. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas this group is added to. Default: ``None``, no parent.
-		:raises TypeError:         If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
-		:raises TypeError:         If parameter 'children' is not iterable.
-		:raises ValueError:        If an element of parameter 'children' is None.
-		:raises TypeError:         If an element of parameter 'children' is not of type
-		                           :class:`~pyTooling.Cartesian2D.Element2D`.
-		:raises AlreadyOwnedError: If an element of parameter 'children' belongs to another element.
-		:raises ValueError:        If an element of parameter 'children' is given twice.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
-		:raises GroupCycleError:   If parameter 'parent' is inside an element of parameter 'children'.
+		:param offset:              Optional, offset of the group's origin. Default: ``None``, which places it at ``(0,
+		                            0)``.
+		:param children:            Optional, shapes, segments and groups held by the group. Default: ``None``.
+		:param ports:               Optional, ports of the group. Default: ``None``, no ports.
+		:param value:               Optional, value of the group. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas this group is added to. Default: ``None``, no parent.
+		:raises TypeError:          If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		:raises TypeError:          If parameter 'children' is not iterable.
+		:raises ValueError:         If an element of parameter 'children' is None.
+		:raises TypeError:          If an element of parameter 'children' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises AlreadyOwnedError:  If an element of parameter 'children' belongs to another element.
+		:raises ValueError:         If an element of parameter 'children' is given twice.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
+		:raises GroupCycleError:    If parameter 'parent' is inside an element of parameter 'children'.
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		Container2DMixin.__init__(self, children)
-		PortsMixin.__init__(self)
+		PortsMixin.__init__(self, ports)
 
 		if offset is not None and not isinstance(offset, Offset2D):
 			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
@@ -550,14 +559,15 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Create a new group as a copy of this group.
 
-		The copy holds a copy of the offset and a copy of each child, made by the child's ``Copy()``. It references the
-		same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no parent.
+		The copy holds a copy of the offset, a copy of each child, made by the child's ``Copy()``, and copies of the ports.
+		It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no parent.
 
 		:returns: Copy of this group.
 		"""
 		return self.__class__(
 			self._offset,
 			(child.Copy() for child in self._children),
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -574,8 +584,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Returns a copy of this group for :func:`copy.deepcopy`.
 
-		The copy holds a copy of the offset, deep copies of the children, and deep copies of the :attr:`Value` and the
-		key-value-pairs.
+		The copy holds a copy of the offset, deep copies of the children and ports, and deep copies of the :attr:`Value` and
+		the key-value-pairs.
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this group.
@@ -583,6 +593,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		return self.__class__(
 			self._offset,
 			(deepcopy(child, memo) for child in self._children),
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
