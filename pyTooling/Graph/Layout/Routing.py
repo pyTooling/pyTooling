@@ -148,13 +148,14 @@ class RoutingMixin(
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		vertexCount = len(sizes)
 		endCount =    2 * len(chains)
-		endSide =     [PortSide.South] * endCount
-		endKey: list[Hashable] = [None] * endCount
-		endPosition = [0.0] * endCount
-		endEntry =    [0.0] * endCount
-		endAround =   [0.0] * endCount
-		lowRoom =     [0.0] * vertexCount
-		highRoom =    [0.0] * vertexCount
+
+		endSide:     list[PortSide] = [PortSide.South] * endCount
+		endKey:      list[Hashable] = [None] * endCount
+		endPosition: list[float]    = [0.0] * endCount
+		endEntry:    list[float]    = [0.0] * endCount
+		endAround:   list[float]    = [0.0] * endCount
+		lowRoom:     list[float]    = [0.0] * vertexCount
+		highRoom:    list[float]    = [0.0] * vertexCount
 
 		def relative(node: int) -> float:
 			"""

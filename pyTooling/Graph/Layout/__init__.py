@@ -344,7 +344,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 	_vertex:      _Vertex                #: The placed vertex.
 	_label:       str                    #: The text shown in the box, lines separated by newlines.
 	_boundingBox: BoundingBox2D[float]   #: The box of the vertex.
-	_rank:       int                     #: Index of the rank holding the vertex.
+	_rank:        int                    #: Index of the rank holding the vertex.
 	_order:       int                    #: Index of the vertex in its rank, counted along the rank.
 
 	def __init__(

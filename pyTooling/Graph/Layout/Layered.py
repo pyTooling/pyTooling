@@ -137,6 +137,13 @@ binds.
 """
 
 
+_AbstractRoute = tuple[list[tuple[float, float]], bool, PortSide, PortSide, list[tuple[float, float]]]
+"""
+The route of an edge in abstract coordinates ('along' a rank, 'across' the ranks): its points, whether it was reversed,
+the sides of its source's and its destination's port, and its junctions.
+"""
+
+
 @export
 class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=True):
 	"""
@@ -151,13 +158,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	_TRANSPOSE_PASSES: ClassVar[int]   =   4  #: Maximum number of passes swapping neighbours in a rank.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
-	_ranking:         _Ranking                            #: Algorithm assigning the vertices to ranks.
+	_ranking:          _Ranking                           #: Algorithm assigning the vertices to ranks.
 	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
 	_font:             _Font                              #: Font of the labels.
 	_padding:          float                              #: Distance between a label and its box.
 	_vertexSpacing:    float                              #: Smallest gap between two boxes in a rank.
 	_componentSpacing: float                              #: Gap between two components.
-	_rankSpacing:     float                               #: Gap between two ranks.
+	_rankSpacing:      float                              #: Gap between two ranks.
 	_edgeSpacing:      float                              #: Smallest gap between a long edge and its neighbours.
 	_channelMargin:    float                              #: Distance between a rank and the nearest track.
 	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
@@ -613,12 +620,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			componentEdges[find(index[edge._source])].append(edge)
 
 		# Lay out each component in abstract coordinates: 'along' a rank and 'across' the ranks.
-		alongs:   list[float] = [0.0] * len(vertexList)
-		acrosses: list[float] = [0.0] * len(vertexList)
-		rankOf:   list[int]   = [0] * len(vertexList)
-		orderOf:  list[int]   = [0] * len(vertexList)
-
-		routes: dict[Edge, tuple[list[tuple[float, float]], bool, PortSide, PortSide, list[tuple[float, float]]]] = {}
+		alongs:   list[float]                = [0.0] * len(vertexList)
+		acrosses: list[float]                = [0.0] * len(vertexList)
+		rankOf:   list[int]                  = [0] * len(vertexList)
+		orderOf:  list[int]                  = [0] * len(vertexList)
+		routes:   dict[Edge, _AbstractRoute] = {}
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
@@ -687,7 +693,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		acrosses:    list[float],
 		rankOf:      list[int],
 		orderOf:     list[int],
-		routes:      dict[Edge, tuple[list[tuple[float, float]], bool, PortSide, PortSide, list[tuple[float, float]]]]
+		routes:      dict[Edge, _AbstractRoute]
 	) -> tuple[float, float, float]:
 		"""
 		Lay out one component in abstract coordinates and record the result in the given lists.
