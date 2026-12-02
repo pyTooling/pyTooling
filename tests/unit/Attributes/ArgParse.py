@@ -33,8 +33,8 @@
 Unit tests for :mod:`pyTooling.Attributes.ArgParse`: an application declaring its commands and options as
 decorated methods, and the command line it accepts as a result.
 """
-from argparse                                         import ArgumentError
-from contextlib                                       import redirect_stderr
+from argparse                                         import ArgumentError, Namespace
+from contextlib                                       import redirect_stderr, redirect_stdout
 from io                                               import StringIO
 from pathlib                                          import Path
 from sys                                              import version_info
@@ -2014,6 +2014,7 @@ class PrintHelpWithoutATerminal(Testcase):
 			"Method 'Application._PrintHelp()' expects members this class doesn't provide.",
 			str(exceptionCapture.exception)
 		)
+		self.assertIn("Missing 'WriteToStdOut'.", exceptionCapture.exception.__notes__)
 		self.assertIn("Missing 'WriteWarning'.", exceptionCapture.exception.__notes__)
 		self.assertIn("Missing 'WriteError'.", exceptionCapture.exception.__notes__)
 
@@ -2034,6 +2035,71 @@ class PrintHelpWithoutATerminal(Testcase):
 			pass
 
 		self.assertFalse(hasattr(Application._PrintHelp, "__raises_unfulfilled_expectation_error__"))
+
+
+class ClosedPipe(StringIO):
+	"""A stream, whose reader has closed it."""
+
+	def write(self, message: str) -> int:
+		raise BrokenPipeError(32, "Broken pipe")
+
+
+class PrintHelp(Testcase):
+	"""'_PrintHelp()' formats the help page with argparse and writes it through 'WriteToStdOut()' (#805)."""
+
+	@staticmethod
+	def _Application() -> TerminalApplication:
+		class Application(TerminalApplication, ArgParseHelperMixin):    # own class per test: the base class is a singleton
+			def __init__(self) -> None:
+				TerminalApplication.__init__(self)
+				ArgParseHelperMixin.__init__(self, prog="app", add_help=False)
+
+			@CommandHandler("list", help="List something.")
+			def HandleList(self, args: Namespace) -> None:
+				pass
+
+		application =         Application()
+		application._stdout = StringIO()
+		application._stderr = StringIO()
+		return application
+
+	def test_MainParser(self) -> None:
+		application = self._Application()
+		with redirect_stdout(StringIO()) as terminal:
+			application._PrintHelp()
+
+		self.assertIn("usage: app", application._stdout.getvalue())
+		self.assertEqual("", terminal.getvalue())
+
+	def test_Command(self) -> None:
+		application = self._Application()
+		with redirect_stdout(StringIO()) as terminal:
+			application._PrintHelp("list")
+
+		self.assertIn("usage: app list", application._stdout.getvalue())
+		self.assertEqual("", terminal.getvalue())
+
+	def test_Command_Unknown(self) -> None:
+		application = self._Application()
+		application._PrintHelp("unknown")
+
+		self.assertIn("Command unknown is unknown.", application._stdout.getvalue() + application._stderr.getvalue())
+
+	def test_Quiet(self) -> None:
+		"""The help page is what the user asked for: quiet mode doesn't suppress it."""
+		application =        self._Application()
+		application._quiet = True
+		application._PrintHelp()
+
+		self.assertIn("usage: app", application._stdout.getvalue())
+
+	def test_ClosedPipe(self) -> None:
+		"""A pipe closed by its reader isn't ignored, like argparse's print_help() does."""
+		application =         self._Application()
+		application._stdout = ClosedPipe()
+
+		with self.assertRaises(BrokenPipeError):
+			application._PrintHelp()
 
 
 class ReportFormat(StringEnum):
