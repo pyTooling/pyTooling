@@ -1870,6 +1870,68 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		return cls(minX, minY, maxX, maxY)
 
+	@classmethod
+	def FromBoxes(cls, boxes: Iterable[BoundingBox2D[Coordinate]]) -> Self:
+		"""
+		Create the smallest bounding box enclosing all given bounding boxes.
+
+		Unlike a chain of :meth:`Union` calls, it creates a single bounding box.
+
+		:param boxes:       Bounding boxes to enclose.
+		:returns:           Bounding box enclosing all bounding boxes.
+		:raises ValueError: If parameter 'boxes' is None.
+		:raises TypeError:  If parameter 'boxes' is not iterable.
+		:raises ValueError: If an element of parameter 'boxes' is None.
+		:raises TypeError:  If an element of parameter 'boxes' is not of type :class:`BoundingBox2D`.
+		:raises ValueError: If parameter 'boxes' is empty.
+		"""
+		if boxes is None:
+			raise ValueError("Parameter 'boxes' is None.")
+		elif not isinstance(boxes, Iterable):
+			ex = TypeError("Parameter 'boxes' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boxes)}'.")
+			raise ex
+
+		iterator = iter(boxes)
+		try:
+			box = next(iterator)
+		except StopIteration as ex:
+			raise ValueError("Parameter 'boxes' is empty.") from ex
+
+		if box is None:
+			raise ValueError("An element of parameter 'boxes' is None.")
+		elif not isinstance(box, BoundingBox2D):
+			ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+			raise ex
+
+		minX = box._minX
+		maxX = box._maxX
+		minY = box._minY
+		maxY = box._maxY
+
+		for box in iterator:
+			if box is None:
+				raise ValueError("An element of parameter 'boxes' is None.")
+			elif not isinstance(box, BoundingBox2D):
+				ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+				raise ex
+
+			if box._minX < minX:
+				minX = box._minX
+
+			if box._maxX > maxX:
+				maxX = box._maxX
+
+			if box._minY < minY:
+				minY = box._minY
+
+			if box._maxY > maxY:
+				maxY = box._maxY
+
+		return cls(minX, minY, maxX, maxY)
+
 	@readonly
 	def MinX(self) -> Coordinate:
 		"""
@@ -2066,6 +2128,55 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 			self._maxX + other._xOffset,
 			self._maxY + other._yOffset
 		)
+
+	def __or__(self, other: Any) -> BoundingBox2D[Coordinate]:
+		"""
+		Unites this bounding box with another bounding box and creates a new bounding box, like :meth:`Union`.
+
+		:param other:      The second bounding box.
+		:returns:          A new bounding box enclosing both bounding boxes.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox2D`.
+		"""
+		if not isinstance(other, BoundingBox2D):
+			ex = TypeError("Second operand is not supported by | operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox2D")
+			raise ex
+
+		return self.__class__(
+			min(self._minX, other._minX),
+			min(self._minY, other._minY),
+			max(self._maxX, other._maxX),
+			max(self._maxY, other._maxY)
+		)
+
+	def __ior__(self, other: Any) -> Self:
+		"""
+		Unites this bounding box with another bounding box (inplace).
+
+		:param other:      The second bounding box.
+		:returns:          This bounding box, enlarged to enclose the second one.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox2D`.
+		"""
+		if not isinstance(other, BoundingBox2D):
+			ex = TypeError("Second operand is not supported by |= operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox2D")
+			raise ex
+
+		if other._minX < self._minX:
+			self._minX = other._minX
+
+		if other._maxX > self._maxX:
+			self._maxX = other._maxX
+
+		if other._minY < self._minY:
+			self._minY = other._minY
+
+		if other._maxY > self._maxY:
+			self._maxY = other._maxY
+
+		return self
 
 	def Copy(self) -> Self:
 		"""

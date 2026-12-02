@@ -62,6 +62,10 @@ Version 10.x (2026)
      command line output: aligned columns joined by a separator, no escape sequences, no trailing blanks, a rule
      below the header rows. :meth:`TerminalApplication.WriteTable()
      <pyTooling.TerminalUI.TerminalApplication.WriteTable>` writes a table with it.
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`: :meth:`BoundingBox2D.FromBoxes()
+     <pyTooling.Cartesian2D.BoundingBox2D.FromBoxes>` encloses any number of bounding boxes with one new box; ``|``
+     unites two bounding boxes like ``Union()``, ``|=`` in place. The bounding box of a group, canvas or path unites its
+     parts in place: 32 children 38 -> 22 us (Python 3.15), one child as before.
    * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
      of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
    * :mod:`pyTooling.Cartesian2D.Render`: renderers draw a canvas, a group or a single drawable element, with the

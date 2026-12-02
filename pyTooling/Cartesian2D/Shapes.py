@@ -175,16 +175,16 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 
 	def _UniteMarkerBoxes(self, box: BoundingBox2D) -> BoundingBox2D:
 		"""
-		Unite a bounding box with the decorated bounding boxes of the ports' markers.
+		Unite a new bounding box with the decorated bounding boxes of the ports' markers (inplace).
 
-		:param box: The bounding box, in the frame of the ports.
-		:returns:   The united bounding box, or ``box``, if no port has a marker.
+		:param box: A new bounding box, in the frame of the ports.
+		:returns:   The bounding box, enlarged by the markers' boxes.
 		"""
 		if self._ports is not None:
 			for port in self._ports.values():
 				if port._marker is not None:
 					position = port.Position
-					box =      box.Union(port._marker.DecoratedBoundingBox + Offset2D(position._x, position._y))
+					box |= port._marker.DecoratedBoundingBox + Offset2D(position._x, position._y)
 
 		return box
 
@@ -2316,7 +2316,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		box = self._segments[0].BoundingBox
 		for segment in self._segments[1:]:
-			box = box.Union(segment.BoundingBox)
+			box |= segment.BoundingBox
 
 		return box
 
