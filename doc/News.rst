@@ -132,6 +132,11 @@ Version 10.x (2026)
      call the overridden method with ``super()``: the call raised
      :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class provides the expected members. The
      replacement checks the instance's class now and calls the original method (#806).
+   * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin._PrintHelp`
+     printed with argparse's ``print_help()``, which writes to :data:`sys.stdout` and ignores every :exc:`OSError`: a
+     pipe closed by its reader ended an unbuffered program with exit code 0, and the help page bypassed the
+     application's ``STDOUT`` stream. argparse formats the help page now, and
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.WriteToStdOut` writes it (#805).
 
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`

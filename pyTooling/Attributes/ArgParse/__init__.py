@@ -564,10 +564,14 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 
 			self._subParsers[attribute.Command] = subParser
 
-	@expects("WriteWarning", "WriteError")
+	@expects("WriteToStdOut", "WriteWarning", "WriteError")
 	def _PrintHelp(self, command: Nullable[str] = None) -> None:
 		"""
 		Helper method to print the command line parser's help page, or the help page of one sub-command.
+
+		argparse formats the help page, :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.WriteToStdOut` writes it: to
+		the application's ``STDOUT`` stream, without a message prefix, and also with ``--quiet``, because the help page is
+		what the user asked for. A pipe closed by its reader raises :exc:`BrokenPipeError`, like any other output.
 
 		.. attention::
 
@@ -581,14 +585,16 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		                                     :class:`~pyTooling.TerminalUI.TerminalApplication`.
 		"""
 		if command is None:
-			self._mainParser.print_help()
+			self.WriteToStdOut(self._mainParser.format_help())
 		elif command == "help":
 			self.WriteWarning("This is a recursion ...")
 		else:
 			try:
-				self._subParsers[command].print_help()
+				parser = self._subParsers[command]
 			except KeyError:
 				self.WriteError(f"Command {command} is unknown.")
+			else:
+				self.WriteToStdOut(parser.format_help())
 
 	def Run(self, argv: Nullable[Sequence[str]] = None, *, enableAutoComplete: bool = True) -> None:
 		"""
