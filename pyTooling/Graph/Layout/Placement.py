@@ -85,11 +85,11 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 
 	_DUMMY_PRIORITY:   ClassVar[int] =                  1 << 30    #: Priority of a long edge's point (priority method).
 	_PLACEMENT_PASSES: ClassVar[int] =                  4          #: Number of down and up passes (priority method).
-	_EDGE_WEIGHTS:     ClassVar[tuple[int, int, int]] = (1, 2, 8)  #: Weight of an edge by its count of long edge points.
+	_EDGE_WEIGHTS:     ClassVar[tuple[int, int, int, int]] = (1, 2, 3, 8)  #: Weight of a segment by its kinds of nodes.
 
 	def _AssignCoordinatesNetworkSimplex(
 		self,
-		ranks:      list[list[int]],
+		ranks:       list[list[int]],
 		segments:    list[tuple[int, int, float, float]],
 		vertexCount: int,
 		leftExtent:  list[float],
@@ -102,6 +102,10 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		chained by edges of the smallest distance of two neighbours as minimal length and weight ``0``; each edge between
 		two ranks becomes a node with an edge to each of the edge's ends, of the negative port offset as minimal length and
 		the edge's weight. The network simplex values of a rank's nodes are their coordinates.
+
+		An edge weighs ``1`` between two vertices and ``8`` between two points of a long edge, so long edges run straight;
+		between a vertex and a long edge's point ``2``, or ``3`` if the vertex is below - a long edge enters its lower end
+		straight, its horizontal step stays near its upper end.
 
 		:param ranks:       The nodes of each rank, in order.
 		:param segments:    The edges between neighbouring ranks: upper node, lower node, and the offset of the edge's
@@ -125,7 +129,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 				lengths.append(rightExtent[left] + gap + leftExtent[right])
 
 		for number, (upper, lower, upperOffset, lowerOffset) in enumerate(segments):
-			weight = self._EDGE_WEIGHTS[(upper >= vertexCount) + (lower >= vertexCount)]
+			weight = self._EDGE_WEIGHTS[2 * (upper >= vertexCount) + (lower >= vertexCount)]
 			for node, offset in (
 				(upper, upperOffset),
 				(lower, lowerOffset)
@@ -143,7 +147,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 
 	def _AssignCoordinatesBrandesKoepf(
 		self,
-		ranks:      list[list[int]],
+		ranks:       list[list[int]],
 		segments:    list[tuple[int, int, float, float]],
 		vertexCount: int,
 		leftExtent:  list[float],
@@ -307,7 +311,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 
 	def _AssignCoordinatesPriority(
 		self,
-		ranks:      list[list[int]],
+		ranks:       list[list[int]],
 		upper:       list[list[int]],
 		lower:       list[list[int]],
 		vertexCount: int,

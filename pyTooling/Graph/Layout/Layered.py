@@ -210,7 +210,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self,
 		*,
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
-		ranking:         _Ranking = Ranking.NetworkSimplex,
+		ranking:          _Ranking = Ranking.NetworkSimplex,
 		nodePlacement:    _NodePlacement = NodePlacement.NetworkSimplex,
 		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
 		font:             _Font = Font("monospace", 10),
