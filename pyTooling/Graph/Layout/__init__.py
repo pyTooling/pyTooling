@@ -1137,6 +1137,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
 	_direction:    LayoutDirection                   #: The direction of the ranks.
 	_font:         _Font                             #: The font, the boxes were sized for.
+	_arrowLength:  float                             #: The room of an arrowhead, which the layout reserved.
 	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
 	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
 	_groups:       dict[str, GroupPlacement]         #: The groups, by path, in insertion order.
@@ -1147,6 +1148,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		graph:        BaseGraph,
 		direction:    LayoutDirection,
 		font:         _Font,
+		arrowLength:  float,
 		omittedEdges: Nullable[Iterable[Edge]] = None
 	) -> None:
 		"""
@@ -1155,6 +1157,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		:param graph:        The graph or subgraph, which is laid out.
 		:param direction:    The direction of the ranks.
 		:param font:         The font, the boxes are sized for.
+		:param arrowLength:  The room of an arrowhead along its edge, which the layout reserves.
 		:param omittedEdges: Optional, edges between a laid out vertex and a vertex, which was left out. Default:
 		                     ``None``, no edge was left out.
 		:raises ValueError:  If parameter 'graph' is None.
@@ -1163,6 +1166,9 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		:raises TypeError:   If parameter 'direction' is not of type :class:`LayoutDirection`.
 		:raises ValueError:  If parameter 'font' is None.
 		:raises TypeError:   If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises ValueError:  If parameter 'arrowLength' is None.
+		:raises TypeError:   If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'arrowLength' isn't positive.
 		:raises TypeError:   If parameter 'omittedEdges' is not iterable.
 		:raises TypeError:   If an element of parameter 'omittedEdges' is not of type :class:`~pyTooling.Graph.Edge`.
 		"""
@@ -1187,6 +1193,17 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(font)}'.")
 			raise ex
 
+		if arrowLength is None:
+			raise ValueError("Parameter 'arrowLength' is None.")
+		elif not isinstance(arrowLength, (float, int)):
+			ex = TypeError("Parameter 'arrowLength' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(arrowLength)}'.")
+			raise ex
+		elif arrowLength <= 0:
+			ex = ValueError("Parameter 'arrowLength' isn't positive.")
+			ex.add_note(f"Got value '{arrowLength}'.")
+			raise ex
+
 		edgeList = []
 		if omittedEdges is not None:
 			if not isinstance(omittedEdges, Iterable):
@@ -1205,6 +1222,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		self._graph =        graph
 		self._direction =    direction
 		self._font =         font
+		self._arrowLength =  arrowLength
 		self._placements =   {}
 		self._routes =       {}
 		self._groups =       {}
@@ -1238,6 +1256,17 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		:returns: The font.
 		"""
 		return self._font
+
+	@readonly
+	def ArrowLength(self) -> float:
+		"""
+		Read-only property to access the room of an arrowhead, which the layout reserved (:attr:`_arrowLength`).
+
+		A drawer draws the arrowheads this long, so they fit into the room between a box and the nearest horizontal line.
+
+		:returns: The length of an arrowhead along its edge.
+		"""
+		return self._arrowLength
 
 	@readonly
 	def Placements(self) -> tuple[VertexPlacement, ...]:
