@@ -111,6 +111,14 @@ class NameRenderer(Renderer[str, str]):
 			for line in self._RenderElement(child):
 				yield f"  {line}"
 
+		for line in self._RenderMarkers(group):
+			yield f"  {line}"
+
+	def _RenderMarker(self, port: Shapes.Port) -> Iterator[str]:
+		yield f"Marker {port._id}"
+		for line in self._RenderElement(port._marker):
+			yield f"  {line}"
+
 
 class DerivedCircle(Circle):
 	"""A class derived from a drawable class."""
@@ -223,6 +231,14 @@ class Extents(Testcase):
 
 		self.assertEqual((105, 215, 115, 225), (extent.MinX, extent.MinY, extent.MaxX, extent.MaxY))
 
+	def test_Markers(self) -> None:
+		canvas = Canvas2D()
+		circle = Circle(Point2D(10, 20), 5, parent=canvas)
+		_ =      Shapes.Port("east", Offset2D(5, 0), marker=Square(*_Corners(-2, -2, 4, 4)), parent=circle)
+
+		self.assertTupleEqual((5, 15, 17, 25), NameRenderer(canvas).Extent.ToTuple())
+		self.assertTupleEqual((5, 15, 17, 25), NameRenderer(circle).Extent.ToTuple())
+
 
 class Dispatch(Testcase):
 	def test_Segments(self) -> None:
@@ -272,6 +288,49 @@ class Dispatch(Testcase):
 		Circle(Point2D(0, 0), 1, parent=group)
 
 		self.assertEqual("Group\n  Circle", NameRenderer(canvas).Render())
+
+	def test_Markers(self) -> None:
+		canvas =    Canvas2D()
+		rectangle = Rectangle(*_Corners(0, 0, 4, 2), parent=canvas)
+		Shapes.Port("west", Offset2D(0, 1), parent=rectangle)
+		Shapes.Port("east", Offset2D(4, 1), marker=Circle(Point2D(0, 0), 1), parent=rectangle)
+		Circle(Point2D(0, 0), 1, parent=canvas)
+
+		self.assertEqual("Polygon\nMarker east\n  Circle\nCircle", NameRenderer(canvas).Render())
+
+	def test_Markers_InGroup(self) -> None:
+		canvas = Canvas2D()
+		group =  Group2D(parent=canvas)
+		circle = Circle(Point2D(0, 0), 2, parent=group)
+		Shapes.Port("north", Offset2D(0, 2), marker=Square(*_Corners(-1, -1, 2, 2)), parent=circle)
+
+		self.assertEqual("Group\n  Circle\n  Marker north\n    Polygon", NameRenderer(canvas).Render())
+
+	def test_Markers_OfGroup(self) -> None:
+		canvas = Canvas2D()
+		group =  Group2D(parent=canvas)
+		Circle(Point2D(0, 0), 2, parent=group)
+		Shapes.Port("in", Offset2D(-2, 0), parent=group)
+		Shapes.Port("out", Offset2D(2, 0), marker=Square(*_Corners(-1, -1, 2, 2)), parent=group)
+
+		self.assertEqual("Group\n  Circle\n  Marker out\n    Polygon", NameRenderer(canvas).Render())
+
+	def test_Marker_Geometry(self) -> None:
+		canvas = Canvas2D()
+		circle = Circle(Point2D(0, 0), 2, parent=canvas)
+		Shapes.Port("north", Offset2D(0, 2), marker=Shapes.Circle(Point2D(0, 0), 1), parent=circle)
+
+		with self.assertRaises(TypeError) as context:
+			_ = NameRenderer(canvas).Render()
+
+		self.assertEqual("Element is not supported by 'NameRenderer'.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got type 'pyTooling.Cartesian2D.Shapes.Circle'.",
+				"Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'."
+			],
+			context.exception.__notes__
+		)
 
 	def test_DerivedClass(self) -> None:
 		canvas = Canvas2D()

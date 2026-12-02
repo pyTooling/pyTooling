@@ -56,6 +56,7 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
                                           CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
@@ -475,7 +476,7 @@ class TikZRenderer(Renderer[str, str]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
 		"""
-		Render a group as a ``scope``, moved by its offset, holding its children.
+		Render a group as a ``scope``, moved by its offset, holding its children and the markers of its ports.
 
 		:param group:      The group.
 		:returns:          The group's lines, its children indented.
@@ -485,5 +486,23 @@ class TikZRenderer(Renderer[str, str]):
 		for child in group._children:
 			for line in self._RenderElement(child):
 				yield f"\t{line}"
+
+		for line in self._RenderMarkers(group):
+			yield f"\t{line}"
+
+		yield "\\end{scope}"
+
+	def _RenderMarker(self, port: Port) -> Iterator[str]:
+		"""
+		Render the marker of a port in a ``scope``, moved to the port's position.
+
+		:param port:       The port.
+		:returns:          The lines of the scope.
+		:raises TypeError: If the marker isn't drawable.
+		"""
+		position = port.Position
+		yield f"\\begin{{scope}}{self._Shift(Offset2D(position._x, position._y))}"
+		for line in self._RenderElement(port._marker):
+			yield f"\t{line}"
 
 		yield "\\end{scope}"

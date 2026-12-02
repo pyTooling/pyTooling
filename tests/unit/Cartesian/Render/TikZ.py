@@ -311,6 +311,26 @@ class Elements(Testcase):
 
 		self.assertEqual("\t\\begin{scope}", lines[2])
 
+	def test_Marker(self) -> None:
+		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
+		_ =      Shapes.Port("north", Offset2D(0, 3), marker=Circle(Point2D(0, 0), 1), parent=circle)
+		lines =  _Lines(circle)
+
+		self.assertEqual("\t\\begin{scope}[shift={(5,8)}]", lines[3])
+		self.assertEqual("\t\t\\path (0,0) circle[radius=1];", lines[4])
+		self.assertEqual("\t\\end{scope}", lines[5])
+
+	def test_Marker_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ))
+		_ =     Shapes.Port("out", Offset2D(1, 0), marker=Circle(Point2D(0, 0), 1), parent=group)
+
+		lines = _Lines(group)
+		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[2])
+		self.assertEqual("\t\t\\begin{scope}[shift={(1,0)}]", lines[4])
+		self.assertEqual("\t\t\t\\path (0,0) circle[radius=1];", lines[5])
+		self.assertEqual("\t\t\\end{scope}", lines[6])
+		self.assertEqual("\t\\end{scope}", lines[7])
+
 
 class Styles(Testcase):
 	def test_NoStyle(self) -> None:

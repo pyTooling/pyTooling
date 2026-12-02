@@ -61,7 +61,7 @@ class Instantiation(Testcase):
 
 		self.assertEqual(
 			"Class 'Shape' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', "
-			"'_MirrorY', '_MirrorAt' need to be overridden in a derived class.",
+			"'_MirrorY', '_MirrorAt', 'ReferencePoint' need to be overridden in a derived class.",
 			str(context.exception)
 		)
 
@@ -71,7 +71,7 @@ class Instantiation(Testcase):
 
 		self.assertEqual(
 			"Class 'Geometry2D' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', "
-			"'_MirrorY', '_MirrorAt', 'Area', 'Perimeter' need to be overridden in a derived class.",
+			"'_MirrorY', '_MirrorAt', 'ReferencePoint', 'Area', 'Perimeter' need to be overridden in a derived class.",
 			str(context.exception)
 		)
 

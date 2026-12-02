@@ -304,6 +304,40 @@ class Elements(Testcase):
 
 		self.assertIsNone(frame.get("transform"))
 
+	def test_Marker(self) -> None:
+		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
+		_ =      Shapes.Port("north", Offset2D(0, 3), marker=Circle(Point2D(0, 0), 1, stroke=BLACK), parent=circle)
+
+		elements = list(_Render(circle))
+
+		self.assertEqual(f"{NS}circle", elements[0].tag)
+		self.assertEqual(f"{NS}g", elements[1].tag)
+		self.assertEqual("translate(5,8)", elements[1].get("transform"))
+		self.assertEqual(f"{NS}circle", list(elements[1])[0].tag)
+		self.assertEqual("0", list(elements[1])[0].get("cx"))
+
+	def test_Marker_Up(self) -> None:
+		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
+		_ =      Shapes.Port("north", Offset2D(0, 3), marker=Circle(Point2D(0, 0), 1, stroke=BLACK), parent=circle)
+
+		self.assertEqual("translate(5,-8)", list(_Render(circle, direction=YAxisDirection.Up))[1].get("transform"))
+
+	def test_Marker_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ))
+		_ =     Shapes.Port("out", Offset2D(1, 0), marker=Circle(Point2D(0, 0), 1, stroke=BLACK), parent=group)
+
+		frame =  _Child(group)
+		marker = list(frame)[1]
+		self.assertEqual("translate(10,20)", frame.get("transform"))
+		self.assertEqual(f"{NS}g", marker.tag)
+		self.assertEqual("translate(1,0)", marker.get("transform"))
+
+	def test_Marker_WithoutMarker(self) -> None:
+		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
+		_ =      Shapes.Port("north", Offset2D(0, 3), parent=circle)
+
+		self.assertEqual(1, len(list(_Render(circle))))
+
 
 class Styles(Testcase):
 	def test_NoStroke(self) -> None:

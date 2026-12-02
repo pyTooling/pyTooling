@@ -58,6 +58,7 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
                                           CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
@@ -480,7 +481,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Artist]:
 		"""
-		Render a group's children; matplotlib draws them at their absolute positions.
+		Render a group's children and the markers of its ports; matplotlib draws them at their absolute positions.
 
 		:param group:      The group.
 		:returns:          The artists of the group's children.
@@ -488,3 +489,15 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		for child in group._children:
 			yield from self._RenderElement(child)
+
+		yield from self._RenderMarkers(group)
+
+	def _RenderMarker(self, port: Port) -> Iterator[Artist]:
+		"""
+		Render the marker of a port; matplotlib draws it at its absolute position.
+
+		:param port:       The port.
+		:returns:          The artists of the marker.
+		:raises TypeError: If the marker isn't drawable.
+		"""
+		yield from self._RenderElement(port._marker)

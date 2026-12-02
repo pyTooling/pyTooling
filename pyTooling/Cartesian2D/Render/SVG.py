@@ -58,6 +58,7 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D, SweepDirection
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
                                           CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
@@ -444,7 +445,7 @@ class SVGRenderer(Renderer[str, Element]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Element]:
 		"""
-		Render a group as ``<g>``, moved by its offset, holding its children.
+		Render a group as ``<g>``, moved by its offset, holding its children and the markers of its ports.
 
 		:param group:      The group.
 		:returns:          The element.
@@ -453,5 +454,20 @@ class SVGRenderer(Renderer[str, Element]):
 		element = Element("g", self._Translate(group._offset))
 		for child in group._children:
 			element.extend(self._RenderElement(child))
+
+		element.extend(self._RenderMarkers(group))
+		yield element
+
+	def _RenderMarker(self, port: Port) -> Iterator[Element]:
+		"""
+		Render the marker of a port as ``<g>``, moved to the port's position.
+
+		:param port:       The port.
+		:returns:          The element.
+		:raises TypeError: If the marker isn't drawable.
+		"""
+		position = port.Position
+		element =  Element("g", self._Translate(Offset2D(position._x, position._y)))
+		element.extend(self._RenderElement(port._marker))
 
 		yield element

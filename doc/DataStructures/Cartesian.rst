@@ -50,6 +50,9 @@ Features
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
 * **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place.
+* **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or group, where a line starts
+  or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
+  so shapes composed in a group expose their connection points at the group.
 * **Lines in Hesse normal form** - a :class:`~pyTooling.Cartesian2D.Line2D` from two points, a point and a direction,
   or a point and a normal; it measures the signed distance of a point, projects a point onto it and intersects a ray.
 * **Mirroring at a shared line** - a :class:`~pyTooling.Cartesian2D.Line2D`, like a
@@ -868,16 +871,19 @@ shapes, but no geometries.
 Shape
 =====
 
-:class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries no fields; it
-exists so a function can accept *a shape*. Instantiating it raises :exc:`~pyTooling.MetaClasses.AbstractClassError`.
+:class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries the shape's
+:ref:`ports <STRUCT/Cartesian2D/Port>`; it exists so a function can accept *a shape*. Instantiating it raises
+:exc:`~pyTooling.MetaClasses.AbstractClassError`.
 
 A shape is an :ref:`element <STRUCT/Cartesian2D/Element2D>`, so a group can hold it. Every shape implements the
-element's two abstract members:
+element's two abstract members and one of its own:
 
 * :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the smallest axis-aligned
   :ref:`bounding box <STRUCT/Cartesian2D/BoundingBox2D>` enclosing the shape, computed on every access;
 * :meth:`~pyTooling.Cartesian2D.Element2D.Move` - shifts all points of the shape by an
-  :class:`~pyTooling.Cartesian2D.Offset2D`, in place. Edges share the corners, so they move along.
+  :class:`~pyTooling.Cartesian2D.Offset2D`, in place. Edges share the corners, so they move along;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Shape.ReferencePoint` - the point the shape's coordinates start with, which the
+  positions of its ports are relative to.
 
 Every shape is created by :class:`~pyTooling.MetaClasses.ExtendedType` and stores its fields in slots, so a class
 derived from a shape can declare ``slots=True`` too and gets no instance dictionary.
@@ -1314,6 +1320,93 @@ curve, as a curve can't be converted without an approximation.
       |rarr| The closed shape of straight edges, which encloses an area.
 
 
+.. _STRUCT/Cartesian2D/Port:
+
+Port
+====
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a :ref:`shape <STRUCT/Cartesian2D/Shape>` or a
+:ref:`group <STRUCT/Cartesian2D/Group2D>`, where a line starts or ends, like a pin of a symbol or a connection point of
+a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups share the ports through
+:class:`~pyTooling.Cartesian2D.Shapes.PortsMixin`: :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a
+dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
+ID is any hashable value, like ``"east"`` or the name of a model object's port.
+
+A port is added by creating it with the shape or group as parameter ``parent``. A second port with the same ID raises
+:exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port belongs to one shape or group, its
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Parent` is read-only.
+
+A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the
+:attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, the point the coordinates of the shape or group start
+with:
+
++---------------------------------------------+------------------------------------------+
+| Shape                                       | Reference point                          |
++=============================================+==========================================+
+| Polygon, trapezium, rectangle, square       | the first corner                         |
++---------------------------------------------+------------------------------------------+
+| Circle, ellipse                             | the center                               |
++---------------------------------------------+------------------------------------------+
+| Path, polyline                              | the start point                          |
++---------------------------------------------+------------------------------------------+
+| Group                                       | its origin (children's coordinates)      |
++---------------------------------------------+------------------------------------------+
+
+So a port moves and mirrors with its shape or group: moving a shape moves its reference point, moving a group its
+offset, and mirroring mirrors the reference point and the port's offset.
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Position` is the port's position in its frame - the frame of a shape, the
+group itself for a group - :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` its position relative to the
+origin.
+
+A group's ports compose a complex shape: a symbol built from a box, a name and pin markers exposes its pins at the
+group, and a layout connects lines to the group's ports without looking into it. A
+line starting or ending at a port takes a copy of that position; it doesn't follow the port, when the shape is moved
+afterwards.
+
+The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction` is a :class:`~pyTooling.Cartesian2D.Vector2D`, the
+direction a line leaves the shape at the port, like the outward normal of the edge the port is on. A line entering the
+shape at the port runs against it.
+
+The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
+square or triangle. The port owns it, and the marker's coordinates are relative to the port's position. A
+:ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape, and those of a group's
+ports inside the group, after its children.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D, Offset2D, Vector2D
+   from pyTooling.Cartesian2D.Shapes  import Port
+   from pyTooling.Cartesian2D.Groups  import Group2D
+   from pyTooling.Cartesian2D.Drawing import Rectangle, Square
+
+   group = Group2D(Offset2D(100, 50))
+   box =   Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), parent=group)
+   pin =   Square(Point2D(-2, -2), Point2D(-2, 2), Point2D(2, 2), Point2D(2, -2))
+   east =  Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=pin, parent=box)
+
+   box.Ports                          # {'east': Port('east', Offset2D(40, 10))}
+   east.Position                      # Point2D(40, 10)
+   east.AbsolutePosition              # Point2D(140, 60)
+
+   box.MirrorX()
+   east.Position                      # Point2D(0, 10)
+   east.Direction                     # Vector2D(-1, 0)
+
+A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
+of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
+:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
+group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
+
+:meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy` copies a port, without a parent and with a copy of its marker.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Shape`
+      |rarr| The base-class of the shapes, which have ports.
+   :ref:`STRUCT/Cartesian2D/Group2D`
+      |rarr| The group of elements, which has ports too.
+
+
 .. _STRUCT/Cartesian2D/Groups:
 
 Groups
@@ -1723,9 +1816,9 @@ Every renderer draws a drawing alike:
 * **Units** - one unit of the coordinates is one point (1/72 inch) of the drawing, like the size of a font and the
   width of a stroke.
 * **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
-  :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the bounding box of what is drawn. The
-  ``margin`` is added on each side. A canvas without a size and without children has no area and raises
-  :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+  :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the decorated bounding box of what is drawn,
+  which includes the markers of ports. The ``margin`` is added on each side. A canvas without a size and without
+  children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
 * **Up is up** - what is on top of the canvas is on top of the drawing, for both
   :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
 * **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without
@@ -1743,12 +1836,15 @@ Every renderer draws a drawing alike:
   the stroke's width.
 * **An invisible element** - without a stroke and without a fill - is written anyway, so the drawing's structure
   stays.
+* **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
+  The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
 writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
 :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
 :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render`, ``_Encode`` and one method per kind of element, like
-``_RenderCircle``. ``_RenderElement`` chooses the method by the element's class.
+``_RenderCircle``, and ``_RenderMarker`` for the marker of a port. ``_RenderElement`` chooses the method by the
+element's class.
 
 
 .. _STRUCT/Cartesian2D/Render/SVG:
