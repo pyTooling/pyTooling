@@ -37,7 +37,8 @@ from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Line2D, L
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Circle, Ellipse, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, EmptyGroupError
-from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare, Rectangle as DrawableRectangle, Stroke, RGBAColor
+from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare, Rectangle as DrawableRectangle, \
+                                          Circle as DrawableCircle, Stroke, RGBAColor
 from pyTooling.Testing             import Testcase
 
 
@@ -140,7 +141,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(TypeError) as context:
 			_ = Port("east", Offset2D(0, 0), marker=Point2D(0, 0))
 
-		self.assertEqual("Parameter 'marker' is not of type 'Shape'.", str(context.exception))
+		self.assertEqual("Parameter 'marker' is not of type 'Shape' or 'Group2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Point2D'."], context.exception.__notes__)
 
 	def test_MarkerOwned(self) -> None:
@@ -572,6 +573,78 @@ class DecoratedBoundingBoxes(Testcase):
 	def test_Empty(self) -> None:
 		with self.assertRaises(EmptyGroupError):
 			_ = Group2D().DecoratedBoundingBox
+
+
+
+def _GroupMarker() -> Group2D:
+	return Group2D(Offset2D(1, 0), (_Marker(), DrawableCircle(Point2D(0, 0), 3)))
+
+
+class GroupMarkers(Testcase):
+	def test_Marker(self) -> None:
+		marker = _GroupMarker()
+		port =   Port("east", Offset2D(40, 10), marker=marker, parent=_Rectangle())
+
+		self.assertIs(marker, port.Marker)
+		self.assertIs(port, marker.Parent)
+		self.assertIs(port, marker.Frame)
+
+	def test_MarkerOwned(self) -> None:
+		marker = _GroupMarker()
+		_ =      Group2D(children=(marker, ))
+
+		with self.assertRaises(AlreadyOwnedError):
+			_ = Port("east", Offset2D(0, 0), marker=marker)
+
+	def test_ParentReadOnly(self) -> None:
+		marker = _GroupMarker()
+		_ =      Port("east", Offset2D(40, 10), marker=marker)
+
+		with self.assertRaises(AlreadyOwnedError):
+			marker.Parent = Group2D()
+
+	def test_AbsolutePositions(self) -> None:
+		group =     Group2D(Offset2D(100, 50))
+		rectangle = _Rectangle(parent=group)
+		marker =    _GroupMarker()
+		_ =         Port("east", Offset2D(40, 10), marker=marker, parent=rectangle)
+
+		self.assertEqual(Offset2D(141, 60), marker.AbsoluteOffset)
+		self.assertTupleEqual((139, 58), marker.Children[0].Points[0].Absolute.ToTuple())
+
+	def test_DecoratedBoundingBox(self) -> None:
+		rectangle = _Rectangle()
+		_ =         Port("east", Offset2D(40, 10), marker=_GroupMarker(), parent=rectangle)
+
+		self.assertTupleEqual((0, 0, 44, 20), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_EmptyGroup(self) -> None:
+		rectangle = _Rectangle()
+		_ =         Port("east", Offset2D(40, 10), marker=Group2D(), parent=rectangle)
+
+		with self.assertRaises(EmptyGroupError):
+			_ = rectangle.DecoratedBoundingBox
+
+	def test_MirrorX(self) -> None:
+		rectangle = _Rectangle()
+		marker =    _GroupMarker()
+		_ =         Port("east", Offset2D(40, 10), marker=marker, parent=rectangle)
+		rectangle.MirrorX()
+
+		self.assertEqual(Offset2D(-1, 0), marker.Offset)
+		self.assertTupleEqual((2, -2), marker.Children[0].Points[0].ToTuple())
+
+	def test_Copy(self) -> None:
+		marker = _GroupMarker()
+		port =   Port("east", Offset2D(40, 10), marker=marker)
+		other =  port.Copy()
+		deep =   deepcopy(port)
+
+		self.assertIsInstance(other.Marker, Group2D)
+		self.assertIsNot(marker, other.Marker)
+		self.assertEqual(2, len(other.Marker.Children))
+		self.assertIs(other, other.Marker.Parent)
+		self.assertIsNot(marker.Children[0], deep.Marker.Children[0])
 
 
 class Copies(Testcase):

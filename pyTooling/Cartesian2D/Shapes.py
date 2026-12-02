@@ -33,8 +33,8 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from math                  import degrees, isclose, pi, sqrt
-from typing                import TYPE_CHECKING, Any, Generic, Hashable, Iterable, Mapping, Optional as Nullable, \
-                                  Self, Union
+from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
+                                  Optional as Nullable, Self, Union
 
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import InvalidOperationError
@@ -258,14 +258,16 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 	:attr:`~PortsMixin.ReferencePoint` of its shape or group, so it moves and mirrors with it. An optional
 	:attr:`Direction` points the way a line leaves or enters the shape at the port.
 
-	An optional :attr:`Marker` is a shape drawn at the port's position, like a small square or triangle. Its coordinates
-	are relative to the port's position.
+	An optional :attr:`Marker` is a shape or group drawn at the port's position, like a small square or triangle - a group
+	combines several shapes, like a circle with a cross. Its coordinates are relative to the port's position.
 	"""
+
+	_MARKER_TYPE: ClassVar[tuple[type, ...]]  #: Types a marker can have: a shape, or a group of shapes.
 
 	_id:        Hashable                     #: ID of the port, unique within its shape or group.
 	_offset:    Offset2D[Coordinate]         #: Position of the port, relative to the reference point.
 	_direction: Nullable[Vector2D[float]]    #: Direction of a line leaving the shape at the port, or ``None``.
-	_marker:    Nullable[Shape[Coordinate]]  #: Shape drawn at the port's position, or ``None``.
+	_marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]  #: Drawn at the port's position, or ``None``.
 
 	def __init__(
 		self,
@@ -273,7 +275,7 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		offset:    Offset2D[Coordinate],
 		*,
 		direction: Nullable[Vector2D[float]] = None,
-		marker:    Nullable[Shape[Coordinate]] = None,
+		marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]] = None,
 		parent:    Nullable[PortsMixin] = None
 	) -> None:
 		"""
@@ -285,7 +287,7 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		:param offset:              Position of the port, relative to the reference point of its shape or group.
 		:param direction:           Optional, direction of a line leaving the shape at the port, like the outward normal
 		                            of the edge the port is on. Default: ``None``, no direction.
-		:param marker:              Optional, shape drawn at the port's position. Default: ``None``, no marker.
+		:param marker:              Optional, shape or group drawn at the port's position. Default: ``None``, no marker.
 		:param parent:              Optional, the shape or group the port is added to. Default: ``None``, no parent.
 		:raises ValueError:         If parameter 'portID' is None.
 		:raises TypeError:          If parameter 'portID' is not hashable.
@@ -293,7 +295,8 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		:raises TypeError:          If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
 		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.Vector2D`.
 		:raises ValueError:         If parameter 'direction' has no length.
-		:raises TypeError:          If parameter 'marker' is not of type :class:`Shape`.
+		:raises TypeError:          If parameter 'marker' is not of type :class:`Shape` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
 		:raises AlreadyOwnedError:  If parameter 'marker' belongs to another element.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`Shape` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
@@ -326,8 +329,9 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 				raise ex
 
 		if marker is not None:
-			if not isinstance(marker, Shape):
-				ex = TypeError("Parameter 'marker' is not of type 'Shape'.")
+			if not isinstance(marker, self._MARKER_TYPE):
+				typeNames = " or ".join(f"'{markerType.__name__}'" for markerType in self._MARKER_TYPE)
+				ex =        TypeError(f"Parameter 'marker' is not of type {typeNames}.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
 				raise ex
 			elif marker._parent is not None:
@@ -391,9 +395,9 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		return self._direction
 
 	@readonly
-	def Marker(self) -> Nullable[Shape[Coordinate]]:
+	def Marker(self) -> Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]:
 		"""
-		Read-only property to access the shape drawn at the port's position (:attr:`_marker`).
+		Read-only property to access the shape or group drawn at the port's position (:attr:`_marker`).
 
 		The marker's coordinates are relative to the port's position.
 
@@ -551,7 +555,8 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		return f"Port {self._id} at {self._offset}"
 
 
-Port._PARENT_TYPE = (Shape, )
+Port._PARENT_TYPE =  (Shape, )
+Port._MARKER_TYPE = (Shape, )
 
 
 @export

@@ -1379,7 +1379,8 @@ direction a line leaves the shape at the port, like the outward normal of the ed
 shape at the port runs against it.
 
 The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
-square or triangle. The port owns it, and the marker's coordinates are relative to the port's position. A
+square or triangle, or a :class:`~pyTooling.Cartesian2D.Groups.Group2D` combining several shapes, like a circle with a
+cross. The port owns it, and the marker's coordinates are relative to the port's position. A
 :ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape, and those of a group's
 ports inside the group, after its children.
 

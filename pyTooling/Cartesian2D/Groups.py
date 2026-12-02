@@ -848,3 +848,4 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 Element2D._PARENT_TYPE = (Group2D, Canvas2D)
 Segment2D._PARENT_TYPE = (Shape, Group2D, Canvas2D)
 Port._PARENT_TYPE =      (Shape, Group2D)
+Port._MARKER_TYPE =      (Shape, Group2D)
