@@ -32,7 +32,7 @@
 from __future__            import annotations
 
 from copy                  import deepcopy
-from math                  import degrees, isclose, pi, sqrt
+from math                  import atan2, cos, degrees, isclose, pi, sin, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
 
@@ -41,9 +41,10 @@ from pyTooling.Exceptions  import InvalidOperationError
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, BoundingBox2D, \
-                                  Element2D, Segment2D, LineSegment2D, ArcSegment2D, AlreadyOwnedError, \
-                                  DuplicatePointError, DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, \
-                                  chordPoint, circumcenter
+                                  Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
+                                  CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
+                                  DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, chordPoint, \
+                                  circumcenter
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -196,8 +197,8 @@ class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 	Abstract base-class for all 2D cartesian shapes.
 
 	A derived class declares its fields as slots, so a class derived from a shape can use slots too. It implements
-	:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox`, :meth:`~pyTooling.Cartesian2D.Element2D.Move` and
-	:attr:`~PortsMixin.ReferencePoint`.
+	:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox`, :meth:`~pyTooling.Cartesian2D.Element2D.Move`,
+	:attr:`~PortsMixin.ReferencePoint` and :attr:`Outline`.
 
 	A shape owns its points. A group or canvas can hold it: given as parameter ``parent``, it registers the shape, when
 	the shape is fully initialized.
@@ -233,6 +234,19 @@ class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		PortsMixin.__init__(self, ports)
+
+	@readonly
+	@abstractmethod
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a path tracing the shape's outline.
+
+		The path is computed on each access, so it follows changes of the shape. It is in the shape's frame. A position
+		along the outline is given as a fraction of its length to :meth:`Path.PointAt`, like for
+		:meth:`Port.FromOutline`.
+
+		:returns: A new geometric path without parent, ports and value.
+		"""
 
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -357,6 +371,85 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 
 		if marker is not None:
 			marker._parent = self
+
+	@classmethod
+	def FromOutline(
+		cls,
+		portID:   Hashable,
+		shape:    Shape[Coordinate],
+		fraction: Union[int, float],
+		*,
+		marker:   Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a port on the outline of a shape, at a fraction of the outline's length.
+
+		The port is added to the shape. Its offset is the point at the fraction of the shape's :attr:`~Shape.Outline`,
+		relative to the shape's :attr:`~PortsMixin.ReferencePoint`. Its direction is the outward normal of a closed outline
+		there: :meth:`Path.NormalAt` of a counterclockwise outline, reversed for a clockwise one. On an open path, it is
+		:meth:`Path.NormalAt`, the normal on the right of the path. The port keeps its offset and direction, when the shape
+		is changed afterwards.
+
+		Six ports evenly on a circle are at the fractions ``k / 6`` for ``k`` from 0 to 5.
+
+		:param portID:                 ID of the port, unique within the shape.
+		:param shape:                  The shape the port is added to.
+		:param fraction:               Position on the outline, as a fraction of its length from 0 (start point) to 1 (end
+		                               point).
+		:param marker:                 Optional, shape or group drawn at the port's position. Default: ``None``, no marker.
+		:returns:                      The new port of the shape.
+		:raises ValueError:            If parameter 'portID' is None.
+		:raises TypeError:             If parameter 'portID' is not hashable.
+		:raises ValueError:            If parameter 'shape' is None.
+		:raises TypeError:             If parameter 'shape' is not of type :class:`Shape`.
+		:raises DuplicatePortError:    If parameter 'shape' has a port with the same ID.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises TypeError:             If parameter 'marker' is not of type :class:`Shape` or
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises AlreadyOwnedError:     If parameter 'marker' belongs to another element.
+		:raises InvalidOperationError: If the shape's outline has no length.
+		"""
+		if shape is None:
+			raise ValueError("Parameter 'shape' is None.")
+		elif not isinstance(shape, Shape):
+			ex = TypeError("Parameter 'shape' is not of type 'Shape'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(shape)}'.")
+			raise ex
+
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		outline = shape.Outline
+		lengths = outline._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError("Outline of the shape has no length.")
+			ex.add_note(f"Got {shape!r}.")
+			raise ex
+
+		point, direction = outline._PointAndDirectionAt(fraction * length, lengths)
+		if outline._closed and outline._SignedArea() < 0:
+			normal = Vector2D(-direction._yOffset + 0, direction._xOffset + 0)
+		else:
+			normal = Vector2D(direction._yOffset + 0, -direction._xOffset + 0)
+
+		reference = shape.ReferencePoint
+		return cls(
+			portID,
+			Offset2D(point._x - reference._x, point._y - reference._y),
+			direction=normal,
+			marker=marker,
+			parent=shape
+		)
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: Nullable[PortsMixin]) -> None:
@@ -869,6 +962,18 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		:returns: The polygon's first corner.
 		"""
 		return self._points[0]
+
+	@readonly
+	def Outline(self) -> Polyline[Coordinate]:
+		"""
+		Read-only property to return a closed polyline through the polygon's corners, tracing its outline.
+
+		The polyline starts at the first corner and runs through the corners in their order, so it runs counterclockwise
+		(y-axis up) or clockwise, as the corners are given. It holds copies of the corners.
+
+		:returns: A new closed geometric polyline without parent, ports and value.
+		"""
+		return Polyline(self._points, closed=True)
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -1778,6 +1883,29 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		radius = self._radius
 		return BoundingBox2D(center._x - radius, center._y - radius, center._x + radius, center._y + radius)
 
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of two semicircular arcs, tracing the circle's outline.
+
+		The path starts at the point :attr:`Radius` right of the :attr:`Center` (the positive x-direction) and runs
+		counterclockwise (y-axis up), the first arc through the topmost point, the second one through the bottommost
+		point.
+
+		:returns: A new closed geometric path without parent, ports and value.
+		"""
+		center = self._center
+		radius = self._radius
+		right =  Point2D(center._x + radius, center._y)
+		left =   Point2D(center._x - radius, center._y)
+		return Path(
+			(
+				ArcSegment2D(right, left, center=center, direction=SweepDirection.Counterclockwise),
+				ArcSegment2D(left, right, center=center, direction=SweepDirection.Counterclockwise)
+			),
+			closed=True
+		)
+
 	def __repr__(self) -> str:
 		"""
 		Returns the circle's string representation.
@@ -2057,6 +2185,43 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		halfHeight =   sqrt((directionY * firstRadius) ** 2 + (directionX * secondRadius) ** 2)
 		return BoundingBox2D(center._x - halfWidth, center._y - halfHeight, center._x + halfWidth, center._y + halfHeight)
 
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of four cubic Bezier curves, approximating the ellipse's outline.
+
+		The path starts at the end of the :attr:`FirstAxis` and runs counterclockwise (y-axis up) through the ends of the
+		:attr:`SecondAxis` and of both reversed semi-axes. Each curve approximates a quarter of the ellipse, with its
+		control points at ``kappa = 4 * (sqrt(2) - 1) / 3`` (about 0.5523) of the semi-axes from the curve's end points.
+		The curves pass the ends of the axes and deviate from the ellipse by at most 0.03 % of the larger radius; the
+		path's length differs from the :attr:`Perimeter`, which is an approximation too.
+
+		:returns: A new closed geometric path without parent, ports and value.
+		"""
+		kappa =      4 * (sqrt(2) - 1) / 3
+		center =     self._center
+		firstAxis =  self.FirstAxis
+		secondAxis = self.SecondAxis
+		axes =       (
+			(firstAxis._xOffset,   firstAxis._yOffset),
+			(secondAxis._xOffset,  secondAxis._yOffset),
+			(-firstAxis._xOffset,  -firstAxis._yOffset),
+			(-secondAxis._xOffset, -secondAxis._yOffset)
+		)
+		ends =       tuple(Point2D(center._x + x, center._y + y) for x, y in axes)
+		return Path(
+			(
+				CubicBezierSegment2D(
+					start,
+					Point2D(start._x + kappa * nextX, start._y + kappa * nextY),
+					Point2D(end._x + kappa * x, end._y + kappa * y),
+					end
+				)
+				for (x, y), (nextX, nextY), start, end in zip(axes, (*axes[1:], axes[0]), ends, (*ends[1:], ends[0]))
+			),
+			closed=True
+		)
+
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the ellipse at a horizontal axis by mirroring its center and its direction (inplace).
@@ -2324,6 +2489,210 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			box |= segment.BoundingBox
 
 		return box
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a geometric copy of the path, which traces its outline.
+
+		The copy is open or closed like the path, and starts at its start point. Its edges are copies of the path's edges.
+
+		:returns: A new geometric path without parent, ports and value.
+		"""
+		return Path(self._segments, closed=self._closed)
+
+	def PointAt(self, fraction: Union[int, float]) -> Point2D[float]:
+		"""
+		Compute the point of the path at a fraction of its length.
+
+		The path starts at fraction ``0`` and ends at fraction ``1``. The length of a line segment or an arc is exact, the
+		length of a Bezier curve is computed numerically, as described for :meth:`DirectionAt`.
+
+		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
+		:returns:                      A new 2D-point without owner.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises InvalidOperationError: If the path has no length.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		lengths = self._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError(f"{self.__class__.__name__} has no length.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		point, _ = self._PointAndDirectionAt(fraction * length, lengths)
+		return point
+
+	def DirectionAt(self, fraction: Union[int, float]) -> Vector2D[float]:
+		"""
+		Compute the direction of the path at a fraction of its length, the unit tangent pointing along the path.
+
+		At a joint, it is the direction of the segment starting there; at fraction ``1``, the direction of the last segment.
+		The length of a Bezier curve is integrated by adaptive Gauss-Legendre quadrature and the curve parameter at a
+		distance is found by Newton's method: the distance to a point differs from the exact one by less than ``1e-9`` of
+		the curve's length.
+
+		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
+		:returns:                      A new 2D-vector of length 1.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises InvalidOperationError: If the path has no length.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		lengths = self._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError(f"{self.__class__.__name__} has no length.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		_, direction = self._PointAndDirectionAt(fraction * length, lengths)
+		return direction
+
+	def NormalAt(self, fraction: Union[int, float]) -> Vector2D[float]:
+		"""
+		Compute the normal of the path at a fraction of its length, the unit vector on the right of the path's direction.
+
+		It is the :meth:`DirectionAt` turned by -90 degrees (clockwise, y-axis up). So it points outwards on a closed path
+		running counterclockwise, inwards on one running clockwise. On an open path, it points to the right side, seen in
+		the path's direction. In a frame with the y-axis pointing down, like SVG, the turn appears counterclockwise: the
+		normal points outwards on a path appearing clockwise there.
+
+		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
+		:returns:                      A new 2D-vector of length 1.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises InvalidOperationError: If the path has no length.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		lengths = self._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError(f"{self.__class__.__name__} has no length.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		_, direction = self._PointAndDirectionAt(fraction * length, lengths)
+		return Vector2D(direction._yOffset + 0, -direction._xOffset + 0)
+
+	def _SegmentLengths(self) -> tuple[float, ...]:
+		"""
+		Compute the lengths of the path's segments, numerically for a Bezier curve.
+
+		:returns: Tuple of the segments' lengths, in drawing order.
+		"""
+		return tuple(
+			segment._LengthBetween(0, 1) if isinstance(segment, BezierSegment2D) else segment.Length
+			for segment in self._segments
+		)
+
+	def _PointAndDirectionAt(
+		self,
+		distance: float,
+		lengths:  tuple[float, ...]
+	) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the path at a distance from its start point.
+
+		The segment holding the point is the one the distance ends in; at a joint, the segment starting there. A distance
+		at the path's end selects the last segment having a length.
+
+		:param distance: The distance along the path from its start point, from 0 to the path's length.
+		:param lengths:  The lengths of the path's segments, as computed by :meth:`_SegmentLengths`.
+		:returns:        The new point and the new 2D-vector of length 1.
+		"""
+		for index, length in enumerate(lengths):
+			if distance < length:
+				break
+
+			distance -= length
+		else:
+			index =    max(position for position, segmentLength in enumerate(lengths) if segmentLength > 0)
+			length =   lengths[index]
+			distance = length
+
+		segment = self._segments[index]
+		start =   segment._start
+		if isinstance(segment, LineSegment2D):
+			end = segment._end
+			x =   (end._x - start._x) / length
+			y =   (end._y - start._y) / length
+			return Point2D(start._x + distance * x, start._y + distance * y), Vector2D(x, y)
+		elif isinstance(segment, ArcSegment2D):
+			center = segment.Center
+			radius = sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)
+			sign =   -1 if segment._height > 0 else 1
+			angle =  atan2(start._y - center._y, start._x - center._x) + sign * distance / radius
+			return (
+				Point2D(center._x + radius * cos(angle), center._y + radius * sin(angle)),
+				Vector2D(-sign * sin(angle) + 0, sign * cos(angle) + 0)
+			)
+
+		t =    segment._ParameterAt(distance, length)
+		x, y = segment._DerivativeAt(t)
+		if x == 0 and y == 0:
+			x, y = segment._DerivativeAt(t + 1e-9 if t < 1 else t - 1e-9)
+
+		speed = sqrt(x ** 2 + y ** 2)
+		return segment._PointAt(t), Vector2D(x / speed, y / speed)
+
+	def _SignedArea(self) -> float:
+		"""
+		Compute the area enclosed by the closed path, positive if it runs counterclockwise (y-axis up).
+
+		Each segment adds the integral of ``(x * dy - y * dx) / 2`` along it: exact for line segments and arcs, and exact by
+		Gauss-Legendre quadrature for the polynomials of a Bezier curve.
+
+		:returns: The signed area.
+		"""
+		twiceArea = 0.0
+		for segment in self._segments:
+			start = segment._start
+			end =   segment._end
+			if isinstance(segment, BezierSegment2D):
+				for node, weight in segment._GAUSS_LEGENDRE:
+					point = segment._PointAt((node + 1) / 2)
+					x, y =  segment._DerivativeAt((node + 1) / 2)
+					twiceArea += weight / 2 * (point._x * y - point._y * x)
+			else:
+				twiceArea += start._x * end._y - end._x * start._y
+				if isinstance(segment, ArcSegment2D):
+					sweepAngle = segment.SweepAngle
+					twiceArea += segment.Radius ** 2 * (sweepAngle - sin(sweepAngle))
+
+		return twiceArea / 2
 
 	def AppendSegment(self, segment: Segment2D[Coordinate]) -> None:
 		"""
@@ -2746,6 +3115,17 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		)
 
 		self.Parent = parent
+
+	@readonly
+	def Outline(self) -> Polyline[Coordinate]:
+		"""
+		Read-only property to return a geometric copy of the polyline, which traces its outline.
+
+		The copy is open or closed like the polyline, and starts at its first point. It holds copies of the points.
+
+		:returns: A new geometric polyline without parent, ports and value.
+		"""
+		return Polyline(self._points, closed=self._closed)
 
 	def Copy(self) -> Self:
 		"""

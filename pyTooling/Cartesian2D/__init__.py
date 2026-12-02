@@ -4418,6 +4418,14 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	only in special cases. The control points are owned like the start and end point.
 	"""
 
+	_GAUSS_LEGENDRE: ClassVar[tuple[tuple[float, float], ...]] = (
+		(-0.9061798459386640, 0.2369268850561891),
+		(-0.5384693101056831, 0.4786286704993665),
+		( 0.0,                0.5688888888888889),
+		( 0.5384693101056831, 0.4786286704993665),
+		( 0.9061798459386640, 0.2369268850561891)
+	)  #: Nodes in -1..1 and weights of the 5-point Gauss-Legendre quadrature.
+
 	_controlPoints: tuple[Point2D[Coordinate], ...]  #: Control points of the curve, in curve order.
 
 	@property
@@ -4536,6 +4544,100 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param t: The curve parameter, from 0 to 1.
 		:returns: A new 2D-point on the curve.
 		"""
+
+	@abstractmethod
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+
+	def _LengthBetween(self, start: Union[int, float], end: Union[int, float]) -> float:
+		"""
+		Compute the length of the curve between two curve parameters by adaptive Gauss-Legendre quadrature.
+
+		An interval is halved, until the 5-point quadratures of its halves differ from the quadrature of the interval by at
+		most ``1e-12`` of the control polygon's length, scaled to the interval's width. The relative error stays below
+		``1e-9``, also near a cusp.
+
+		:param start: The curve parameter the length is measured from, from 0 to 1.
+		:param end:   The curve parameter the length is measured to, from 0 to 1.
+		:returns:     The length of the curve between both curve parameters, negative if ``end`` is less than ``start``.
+		"""
+		def quadrature(lower: float, upper: float) -> float:
+			"""
+			Nested function integrating the curve's speed from a lower to an upper curve parameter by 5 nodes.
+
+			:param lower: The curve parameter the integral starts at.
+			:param upper: The curve parameter the integral ends at.
+			:returns:     The 5-point Gauss-Legendre quadrature of the curve's speed.
+			"""
+			halfWidth = (upper - lower) / 2
+			middle =    lower + halfWidth
+			total =     0.0
+			for node, weight in self._GAUSS_LEGENDRE:
+				x, y = self._DerivativeAt(middle + halfWidth * node)
+				total += weight * sqrt(x ** 2 + y ** 2)
+
+			return total * halfWidth
+
+		polygonLength = 0.0
+		previous =      self._start
+		for point in (*self._controlPoints, self._end):
+			polygonLength += sqrt((point._x - previous._x) ** 2 + (point._y - previous._y) ** 2)
+			previous = point
+
+		tolerance = 1e-12 * polygonLength
+		length =    0.0
+		intervals = [(start, end, quadrature(start, end))]
+		while len(intervals) > 0:
+			lower, upper, whole = intervals.pop()
+			middle = (lower + upper) / 2
+			left =   quadrature(lower, middle)
+			right =  quadrature(middle, upper)
+			if abs(left + right - whole) <= tolerance * abs(upper - lower) or abs(upper - lower) < 1e-9:
+				length += left + right
+			else:
+				intervals.append((lower, middle, left))
+				intervals.append((middle, upper, right))
+
+		return length
+
+	def _ParameterAt(self, distance: float, length: float) -> float:
+		"""
+		Compute the curve parameter, where the curve's length from its start point reaches a distance.
+
+		Newton's method finds the parameter, falling back to bisection, when a step leaves the interval known to hold it.
+		The length to the parameter differs from the distance by at most ``1e-12`` of the curve's length, besides the
+		error of :meth:`_LengthBetween`.
+
+		:param distance: The distance along the curve from its start point, from 0 to the curve's length.
+		:param length:   The curve's length, as computed by :meth:`_LengthBetween` from 0 to 1.
+		:returns:        The curve parameter, from 0 to 1.
+		"""
+		t =        distance / length
+		lower =    0.0
+		upper =    1.0
+		measured = self._LengthBetween(0, t)
+		for _ in range(100):
+			error = measured - distance
+			if abs(error) <= 1e-12 * length or upper - lower <= 1e-15:
+				break
+			elif error < 0:
+				lower = t
+			else:
+				upper = t
+
+			x, y = self._DerivativeAt(t)
+			if (speed := sqrt(x ** 2 + y ** 2)) == 0 or not lower < (nextT := t - error / speed) < upper:
+				nextT = (lower + upper) / 2
+
+			measured += self._LengthBetween(t, nextT)
+			t = nextT
+
+		return t
 
 	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -4727,6 +4829,22 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 		return Point2D(
 			inverse ** 2 * start._x + 2 * inverse * t * controlPoint._x + t ** 2 * end._x,
 			inverse ** 2 * start._y + 2 * inverse * t * controlPoint._y + t ** 2 * end._y
+		)
+
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+		start =        self._start
+		controlPoint = self._controlPoints[0]
+		end =          self._end
+		inverse =      1 - t
+		return (
+			2 * (inverse * (controlPoint._x - start._x) + t * (end._x - controlPoint._x)),
+			2 * (inverse * (controlPoint._y - start._y) + t * (end._y - controlPoint._y))
 		)
 
 	@readonly
@@ -5017,6 +5135,29 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			t ** 3 * end._x,
 			inverse ** 3 * start._y + 3 * inverse ** 2 * t * controlPoint1._y + 3 * inverse * t ** 2 * controlPoint2._y +
 			t ** 3 * end._y
+		)
+
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+		start =         self._start
+		controlPoint1 = self._controlPoints[0]
+		controlPoint2 = self._controlPoints[1]
+		end =           self._end
+		inverse =       1 - t
+		return (
+			3 * (
+				inverse ** 2 * (controlPoint1._x - start._x) + 2 * inverse * t * (controlPoint2._x - controlPoint1._x) +
+				t ** 2 * (end._x - controlPoint2._x)
+			),
+			3 * (
+				inverse ** 2 * (controlPoint1._y - start._y) + 2 * inverse * t * (controlPoint2._y - controlPoint1._y) +
+				t ** 2 * (end._y - controlPoint2._y)
+			)
 		)
 
 	@readonly

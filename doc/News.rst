@@ -95,6 +95,13 @@ Version 10.x (2026)
      longest path), in four directions, and returns a :class:`~pyTooling.Graph.Layout.GraphLayout` of vertex
      placements, sized for their labels. :class:`~pyTooling.Graph.Layout.Port` requests a connection point on a side of
      a vertex' box.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` traces a shape's outline
+     as a new path: a closed polyline through a polygon's corners, two arcs for a circle, four cubic Bezier curves
+     approximating an ellipse, a copy of a path. :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAt`,
+     :meth:`~pyTooling.Cartesian2D.Shapes.Path.DirectionAt` and :meth:`~pyTooling.Cartesian2D.Shapes.Path.NormalAt`
+     return the point, the unit tangent and the unit normal at a fraction of a path's length, numerically along Bezier
+     curves. :meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a port at a fraction of
+     a shape's outline, directed along the outward normal, like six ports evenly on a circle.
 
    .. rubric:: Changes
 

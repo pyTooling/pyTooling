@@ -881,14 +881,16 @@ Shape
 :exc:`~pyTooling.MetaClasses.AbstractClassError`.
 
 A shape is an :ref:`element <STRUCT/Cartesian2D/Element2D>`, so a group can hold it. Every shape implements the
-element's two abstract members and one of its own:
+element's two abstract members and two of its own:
 
 * :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the smallest axis-aligned
   :ref:`bounding box <STRUCT/Cartesian2D/BoundingBox2D>` enclosing the shape, computed on every access;
 * :meth:`~pyTooling.Cartesian2D.Element2D.Move` - shifts all points of the shape by an
   :class:`~pyTooling.Cartesian2D.Offset2D`, in place. Edges share the corners, so they move along;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Shape.ReferencePoint` - the point the shape's coordinates start with, which the
-  positions of its ports are relative to.
+  positions of its ports are relative to;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` - a new :ref:`path <STRUCT/Cartesian2D/Path>` tracing the
+  shape's :ref:`outline <STRUCT/Cartesian2D/Outline>`, computed on every access.
 
 Every shape is created by :class:`~pyTooling.MetaClasses.ExtendedType` and stores its fields in slots, so a class
 derived from a shape can declare ``slots=True`` too and gets no instance dictionary.
@@ -1245,7 +1247,8 @@ The :attr:`~pyTooling.Cartesian2D.Shapes.Path.BoundingBox` is the union of the e
 :attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths; a Bezier curve has none, so a path with one
 raises :exc:`~pyTooling.Exceptions.InvalidOperationError`. Moving or mirroring a path moves or mirrors each joint once
 and the edges' other points; a mirrored arc reverses its direction. A copy shares its copied joints between its edges,
-like the original.
+like the original. The point, the direction and the normal at a fraction of the path's length are described with the
+:ref:`outlines <STRUCT/Cartesian2D/Outline>`.
 
 An open path grows at both ends: :meth:`~pyTooling.Cartesian2D.Shapes.Path.AppendSegment` takes a segment starting at
 the path's end point, :meth:`~pyTooling.Cartesian2D.Shapes.Path.PrependSegment` one ending at its start point. The path
@@ -1323,6 +1326,70 @@ curve, as a curve can't be converted without an approximation.
       |rarr| Its base-class, the chain of segments of any kind.
    :ref:`STRUCT/Cartesian2D/Polygon`
       |rarr| The closed shape of straight edges, which encloses an area.
+
+
+.. _STRUCT/Cartesian2D/Outline:
+
+Outline
+=======
+
+Every shape traces its outline as a :ref:`path <STRUCT/Cartesian2D/Path>`:
+:attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` returns a new geometric path in the shape's frame, without parent,
+ports and value. It is computed on every access, so it follows a shape, which was moved or mirrored. Its start point and
+orientation depend on the shape; *counterclockwise* means with the y-axis pointing up:
+
+* polygon, trapezium, rectangle, square - a closed :ref:`polyline <STRUCT/Cartesian2D/Polyline>` through the corners.
+  It starts at the first corner and runs in the order the corners are given, counterclockwise or clockwise;
+* circle - a closed path of two semicircular :class:`~pyTooling.Cartesian2D.ArcSegment2D`. It starts at the point
+  right of the center, in the positive x-direction, and runs counterclockwise;
+* ellipse - a closed path of four :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`, one per quarter. It starts at
+  the end of the :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.FirstAxis` and runs counterclockwise. The curves are an
+  approximation: their control points are at ``kappa = 4 * (sqrt(2) - 1) / 3`` (about 0.5523) of the semi-axes from
+  the curves' end points. They pass the ends of the axes and deviate from the ellipse by at most 0.03 % of the larger
+  radius;
+* path, polyline - a copy, open or closed like the shape, starting at its start point.
+
+A position along a path is a fraction of its length, from 0 at the start point to 1 at the end point:
+
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAt` - the point at that position;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.DirectionAt` - the unit tangent, pointing along the path;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.NormalAt` - the unit normal, the tangent turned by -90 degrees (clockwise).
+  It is on the right of the path: outwards on a closed path running counterclockwise, inwards on one running
+  clockwise. With the y-axis pointing down, like in :term:`SVG`, the turn and the orientation appear mirrored: the
+  normal points outwards on a path appearing clockwise.
+
+Unlike :meth:`BezierSegment2D.PointAt() <pyTooling.Cartesian2D.BezierSegment2D.PointAt>`, which takes the curve
+parameter, the fraction is measured along the path's length. At a joint, the direction is the one of the segment
+starting there; at fraction 1, the one of the last segment. Segments without length are skipped. The lengths of line
+segments and arcs are exact; a Bezier curve's length is integrated by adaptive Gauss-Legendre quadrature, and the
+position on the curve is found by Newton's method: a point's distance along the curve differs from the exact one by
+less than 1e-9 of the curve's length. A fraction out of range 0..1 raises :exc:`ValueError`, a path without length
+:exc:`~pyTooling.Exceptions.InvalidOperationError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Circle, Polyline
+
+   wire = Polyline((Point2D(0, 0), Point2D(4, 0), Point2D(4, 3)))
+   wire.PointAt(2 / 7)                # Point2D(2.0, 0.0)
+   wire.DirectionAt(4 / 7)            # Vector2D(0.0, 1.0), the joint's next segment
+   wire.NormalAt(2 / 7)               # Vector2D(0.0, -1.0), right of the path
+
+   outline = Circle(Point2D(0, 0), 2).Outline
+   len(outline.Segments)              # 2 arcs
+   outline.Length                     # 12.566370614359172
+   outline.PointAt(0.25)              # Point2D(1.2246467991473532e-16, 2.0)
+
+:meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a
+:ref:`port <STRUCT/Cartesian2D/Port>` at a position along a shape's outline.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Path`
+      |rarr| The chain of segments an outline is.
+   :ref:`STRUCT/Cartesian2D/Port`
+      |rarr| The named points of a shape, placed on its outline by a fraction of its length.
 
 
 .. _STRUCT/Cartesian2D/Port:
@@ -1403,6 +1470,30 @@ ports inside the group, after its children.
    box.MirrorX()
    east.Position                      # Point2D(0, 10)
    east.Direction                     # Vector2D(-1, 0)
+
+A port on a shape's :ref:`outline <STRUCT/Cartesian2D/Outline>` is created by
+:meth:`~pyTooling.Cartesian2D.Shapes.Port.FromOutline` from a fraction of the outline's length, like ports evenly
+spread on a circle at ``k / 6``. The port is added to the shape; its offset is the point on the outline relative to the
+reference point, its direction the outline's outward normal there - also for a polygon with clockwise corners. On an
+open path, the direction is the normal on the right of the path. The port keeps its offset and direction, when the
+shape is changed afterwards. A group has no outline, so its ports are placed by their offset.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Port, Circle, Rectangle
+
+   circle = Circle(Point2D(0, 0), 10)
+   for index in range(6):
+     Port.FromOutline(index, circle, index / 6)
+
+   circle.Ports[1]                    # Port(1, Offset2D(5.000000000000001, 8.660254037844386))
+   circle.Ports[1].Direction          # Vector2D(0.5000000000000001, 0.8660254037844386)
+
+   box =  Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0))
+   east = Port.FromOutline("east", box, 70 / 120)
+   east                               # Port('east', Offset2D(40.0, 10.0))
+   east.Direction                     # Vector2D(1.0, 0.0)
 
 A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
 of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
