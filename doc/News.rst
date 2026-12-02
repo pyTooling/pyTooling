@@ -117,6 +117,10 @@ Version 10.x (2026)
      :exc:`BrokenPipeError` with a traceback and exit code 241, or as an ignored exception at the end of the
      interpreter. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
      :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` exit quietly with exit code 141 now.
+   * :mod:`pyTooling.MetaClasses`: an override of a method marked with :deco:`~pyTooling.MetaClasses.expects` couldn't
+     call the overridden method with ``super()``: the call raised
+     :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class provides the expected members. The
+     replacement checks the instance's class now and calls the original method (#806).
 
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
