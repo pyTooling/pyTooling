@@ -36,10 +36,11 @@ same direction, e.g. from top to bottom. This fits graphs, whose edges express a
 a design hierarchy, a control flow. The layout runs in seven phases:
 
 1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left (greedy
-   heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed). A reversed edge is still drawn
-   from its source to its destination.
+   heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed). A reversed edge
+   is still drawn from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
-   Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see :class:`Ranking`.
+   Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
+   :class:`Ranking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of their neighbours, sweeping
    down and up, and neighbours in a rank are swapped, while it reduces the crossings. The order with the fewest
@@ -147,16 +148,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 	"""
 
 	_LINE_HEIGHT:      ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
-	_TRANSPOSE_PASSES: ClassVar[int] =   4    #: Maximum number of passes swapping neighbours in a rank.
+	_TRANSPOSE_PASSES: ClassVar[int]   =   4  #: Maximum number of passes swapping neighbours in a rank.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
-	_ranking:         _Ranking                          #: Algorithm assigning the vertices to ranks.
+	_ranking:         _Ranking                            #: Algorithm assigning the vertices to ranks.
 	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
 	_font:             _Font                              #: Font of the labels.
 	_padding:          float                              #: Distance between a label and its box.
 	_vertexSpacing:    float                              #: Smallest gap between two boxes in a rank.
 	_componentSpacing: float                              #: Gap between two components.
-	_rankSpacing:     float                              #: Gap between two ranks.
+	_rankSpacing:     float                               #: Gap between two ranks.
 	_edgeSpacing:      float                              #: Smallest gap between a long edge and its neighbours.
 	_channelMargin:    float                              #: Distance between a rank and the nearest track.
 	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
@@ -196,7 +197,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
-		:param rankSpacing:     Optional, gap between two ranks. Default: ``30``.
+		:param rankSpacing:      Optional, gap between two ranks. Default: ``30``.
 		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
@@ -340,13 +341,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 				raise ex
 
 		self._direction =        direction
-		self._ranking =         ranking
+		self._ranking =          ranking
 		self._edgeRouting =      edgeRouting
 		self._font =             font
 		self._padding =          padding
 		self._vertexSpacing =    vertexSpacing
 		self._componentSpacing = componentSpacing
-		self._rankSpacing =     rankSpacing
+		self._rankSpacing =      rankSpacing
 		self._edgeSpacing =      edgeSpacing
 		self._channelMargin =    channelMargin
 		self._portSpacing =      portSpacing
@@ -611,8 +612,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		# Lay out each component in abstract coordinates: 'along' a rank and 'across' the ranks.
 		alongs:   list[float] = [0.0] * len(vertexList)
 		acrosses: list[float] = [0.0] * len(vertexList)
-		rankOf: list[int] = [0] * len(vertexList)
-		orderOf: list[int] = [0] * len(vertexList)
+		rankOf:   list[int]   = [0] * len(vertexList)
+		orderOf:  list[int]   = [0] * len(vertexList)
+
 		routes: dict[Edge, tuple[list[tuple[float, float]], bool, PortSide, PortSide, list[tuple[float, float]]]] = {}
 		offset =      0.0
 		totalAcross = 0.0
@@ -706,9 +708,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		local = {node: number for number, node in enumerate(nodes)}
 
 		# Edges as pairs of local indices; self-loops are drawn beside their vertex.
-		pairs: list[tuple[int, int]] = []
-		pairEdges: list[Edge] = []
-		selfLoops: list[list[Edge]] = [[] for _ in range(count)]
+		pairs:     list[tuple[int, int]] = []
+		pairEdges: list[Edge]            = []
+		selfLoops: list[list[Edge]]      = [[] for _ in range(count)]
 		for edge in edges:
 			source =      local[index[edge._source]]
 			destination = local[index[edge._destination]]
@@ -739,14 +741,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			rank = self._AssignRanksLongestPath(count, sequence, oriented)
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain.
-		upper: list[list[int]] = [[] for _ in range(count)]
-		lower: list[list[int]] = [[] for _ in range(count)]
-		chains: list[list[int]] = []
-		chainEdges: list[list[Edge]] = []
-		chainReversed: list[bool] = []
-		requests: list[Nullable[Port]] = []
-		sources: list[bool] = []
-		merged: dict[tuple, int] = {}
+		upper:         list[list[int]]      = [[] for _ in range(count)]
+		lower:         list[list[int]]      = [[] for _ in range(count)]
+		chains:        list[list[int]]      = []
+		chainEdges:    list[list[Edge]]     = []
+		chainReversed: list[bool]           = []
+		requests:      list[Nullable[Port]] = []
+		sources:       list[bool]           = []
+		merged:        dict[tuple, int]     = {}
 		for number, (top, bottom) in enumerate(oriented):
 			edge =          pairEdges[number]
 			isReversed =    reversedPairs[number]
@@ -777,9 +779,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 				merged[key] = len(chains)
 
 			chain = [top]
-			for dummyLayer in range(rank[top] + 1, rank[bottom]):
+			for dummyRank in range(rank[top] + 1, rank[bottom]):
 				dummy = len(rank)
-				rank.append(dummyLayer)
+				rank.append(dummyRank)
 				upper.append([])
 				lower.append([])
 				chain.append(dummy)
@@ -802,7 +804,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		for node, nodeRank in enumerate(rank):
 			ranks[nodeRank].append(node)
 
-		ranks =   self._OrderLayers(ranks, upper, lower, self._sweeps)
+		ranks =    self._OrderRanks(ranks, upper, lower, self._sweeps)
 		position = [0] * len(rank)
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
@@ -862,7 +864,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		for number, node in enumerate(nodes):
 			alongs[node] =   along[number]
 			acrosses[node] = middles[number]
-			rankOf[node] =  rank[number]
+			rankOf[node] =   rank[number]
 
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
@@ -988,7 +990,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		return front + back
 
 	@classmethod
-	def _OrderLayers(
+	def _OrderRanks(
 		cls,
 		ranks: list[list[int]],
 		upper:  list[list[int]],
@@ -1002,7 +1004,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		sweeps, upwards in odd sweeps - and then swaps neighbours in a rank, while that reduces crossings. The order with
 		the fewest crossings is returned.
 
-		:param ranks: The nodes of each rank, in their initial order.
+		:param ranks:  The nodes of each rank, in their initial order.
 		:param upper:  Neighbours of each node in the rank above, one per edge.
 		:param lower:  Neighbours of each node in the rank below, one per edge.
 		:param sweeps: Number of sweeps.
@@ -1024,7 +1026,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			Nested function sorting a rank by the mean position of its nodes' neighbours; a node without neighbours keeps
 			its position.
 
-			:param rank:      The nodes of the rank, sorted in place.
+			:param rank:       The nodes of the rank, sorted in place.
 			:param neighbours: Neighbours of each node in the reference rank.
 			"""
 			keys = {}
@@ -1074,15 +1076,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		The edges between two ranks, sorted by their upper and then by their lower end, cross as often as their lower ends
 		are out of order; these inversions are counted with a binary indexed tree.
 
-		:param ranks:   The nodes of each rank, in order.
+		:param ranks:    The nodes of each rank, in order.
 		:param lower:    Neighbours of each node in the rank below, one per edge.
 		:param position: Position of each node in its rank.
 		:returns:        The number of crossings.
 		"""
 		crossings = 0
-		for upperLayer, lowerLayer in zip(ranks, ranks[1:]):
-			ends = sorted((position[node], position[neighbour]) for node in upperLayer for neighbour in lower[node])
-			size = len(lowerLayer)
+		for upperRank, lowerRank in zip(ranks, ranks[1:]):
+			ends = sorted((position[node], position[neighbour]) for node in upperRank for neighbour in lower[node])
+			size = len(lowerRank)
 			tree = [0] * (size + 1)
 			for seen, (_, end) in enumerate(ends):
 				counted = 0
@@ -1110,7 +1112,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		"""
 		Swap neighbouring nodes of a rank, while that reduces the crossings of their edges.
 
-		:param ranks:   The nodes of each rank, changed in place.
+		:param ranks:    The nodes of each rank, changed in place.
 		:param upper:    Neighbours of each node in the rank above, one per edge.
 		:param lower:    Neighbours of each node in the rank below, one per edge.
 		:param position: Position of each node in its rank, changed in place.
@@ -1147,9 +1149,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 					if swapped < current:
 						rank[order] =     right
 						rank[order + 1] = left
-						position[right] =  order
-						position[left] =   order + 1
-						improved =         True
+						position[right] = order
+						position[left] =  order + 1
+						improved =        True
 
 			if not improved:
 				break
@@ -1168,7 +1170,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 
 		Each rank is packed: its nodes keep the smallest distance to each other, and the rank is centered.
 
-		:param ranks:      The nodes of each rank, in order.
+		:param ranks:       The nodes of each rank, in order.
 		:param upper:       Neighbours of each node in the rank above, one per edge.
 		:param lower:       Neighbours of each node in the rank below, one per edge.
 		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges.

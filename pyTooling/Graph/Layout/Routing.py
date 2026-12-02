@@ -132,8 +132,8 @@ class RoutingMixin(
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param requests: The port the caller requests for each end, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
-		:param ranks:   The nodes of each rank, in order.
-		:param rankOf:  The rank of each node.
+		:param ranks:    The nodes of each rank, in order.
+		:param rankOf:   The rank of each node.
 		:param position: The index of each node in its rank.
 		:param sizes:    The size of each vertex' box along its rank, grown in place.
 		:param depths:   The size of each vertex' box across the ranks, grown in place.
@@ -168,8 +168,8 @@ class RoutingMixin(
 
 		# Sides, keys and lanes: a key names a connection point, shared by merged edges.
 		slots: dict[Hashable, list[int]] = {}
-		lane: dict[Hashable, PortSide] = {}
-		other: dict[Hashable, int] = {}
+		lane:  dict[Hashable, PortSide]  = {}
+		other: dict[Hashable, int]       = {}
 		for chainNumber, chain in enumerate(chains):
 			for end in (2 * chainNumber, 2 * chainNumber + 1):
 				atTop = end % 2 == 0
@@ -391,7 +391,7 @@ class RoutingMixin(
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param endEntry: For each end, the offset along the rank, at which its route meets the channel.
 		:param endKey:   For each end, the key of its connection point.
-		:param rankOf:  The rank of each node.
+		:param rankOf:   The rank of each node.
 		:param along:    The coordinate of each node's center along its rank.
 		:param channels: The number of channels.
 		:returns:        Per chain and channel it passes: the track of its net (``-1`` for a net of vertical lines only),
@@ -407,7 +407,7 @@ class RoutingMixin(
 				bottomKey = endKey[2 * number + 1] if step + 1 == last else chain[step + 1]
 				segments[rankOf[chain[step]]].append((number, step, top, bottom, topKey, bottomKey))
 
-		tracks: list[list[int]] = [[-1] * (len(chain) - 1) for chain in chains]
+		tracks:    list[list[int]]         = [[-1] * (len(chain) - 1) for chain in chains]
 		junctions: list[list[list[float]]] = [[[] for _ in range(len(chain) - 1)] for chain in chains]
 		counts = [0] * channels
 		for channel, channelSegments in enumerate(segments):
@@ -485,7 +485,7 @@ class RoutingMixin(
 		:param across:      The coordinate of each vertex' center across the ranks.
 		:param sizes:       The size of each vertex' box along its rank.
 		:param depths:      The size of each vertex' box across the ranks.
-		:param rankOf:     The rank of each node.
+		:param rankOf:      The rank of each node.
 		:param bandStart:   The coordinate across the ranks, where each rank starts.
 		:param thickness:   The size of each rank across the ranks.
 		:param tracks:      For an orthogonal route, the coordinate across the ranks of its track in each channel it
