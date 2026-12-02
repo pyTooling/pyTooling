@@ -103,7 +103,7 @@ class VertexPlacements(Testcase):
 	def test_Placement(self) -> None:
 		graph =     Graph()
 		vertex =    Vertex(vertexID="A", graph=graph)
-		layout =    GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		layout =    GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
 		placement = VertexPlacement(vertex, "A", BoundingBox2D(10, 20, 30, 60), 2, 1, parent=layout)
 
 		self.assertIs(layout, placement.Parent)
@@ -128,7 +128,7 @@ class VertexPlacements(Testcase):
 	def test_Placement_Duplicate(self) -> None:
 		graph =  Graph()
 		vertex = Vertex(graph=graph)
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
 		VertexPlacement(vertex, "", BoundingBox2D(0, 0, 1, 1), 0, 0, parent=layout)
 
 		with self.assertRaises(DuplicatePlacementError) as context:
@@ -213,7 +213,7 @@ class Route(Testcase):
 		graph =       Graph()
 		source =      Vertex(vertexID="A", graph=graph)
 		destination = Vertex(vertexID="B", graph=graph)
-		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
 		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
 		VertexPlacement(destination, "B", BoundingBox2D(0, 30, 10, 40), 1, 0, parent=layout)
 
@@ -484,7 +484,7 @@ class Route(Testcase):
 		layout, source, destination = self._Layout()
 		edge =       source.EdgeToVertex(destination)
 		points =     (Point2D(5, 10), Point2D(5, 30))
-		other =      GraphLayout(layout.Graph, LayoutDirection.TopToBottom, FONT)
+		other =      GraphLayout(layout.Graph, LayoutDirection.TopToBottom, FONT, 8)
 		placement =  VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=other)
 		outputPort = PortPlacement("q", PortSide.South, Point2D(5, 10), parent=placement)
 		inputPort =  PortPlacement("d", PortSide.North, Point2D(5, 30), parent=layout.GetPlacement(destination))
@@ -515,11 +515,12 @@ class Route(Testcase):
 class Layout(Testcase):
 	def test_Empty(self) -> None:
 		graph =  Graph()
-		layout = GraphLayout(graph, LayoutDirection.LeftToRight, FONT)
+		layout = GraphLayout(graph, LayoutDirection.LeftToRight, FONT, 8)
 
 		self.assertIs(graph, layout.Graph)
 		self.assertIs(LayoutDirection.LeftToRight, layout.Direction)
 		self.assertIs(FONT, layout.Font)
+		self.assertEqual(8, layout.ArrowLength)
 		self.assertEqual((), layout.Placements)
 		self.assertEqual((), layout.Routes)
 		self.assertEqual((), layout.OmittedEdges)
@@ -530,7 +531,7 @@ class Layout(Testcase):
 	def test_OmittedEdges(self) -> None:
 		graph =  Graph()
 		edge =   Vertex(graph=graph).EdgeToNewVertex()
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, [edge])
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8, [edge])
 
 		self.assertEqual((edge, ), layout.OmittedEdges)
 
@@ -538,7 +539,7 @@ class Layout(Testcase):
 		graph =  Graph()
 		vertex = Vertex(graph=graph)
 		edge =   vertex.EdgeToNewVertex()
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
 
 		self.assertFalse(layout.ContainsVertex(vertex))
 		with self.assertRaises(LayoutError) as context:
@@ -552,7 +553,7 @@ class Layout(Testcase):
 	def test_Iterate(self) -> None:
 		graph =    Graph()
 		vertices = [Vertex(vertexID=name, graph=graph) for name in "ABC"]
-		layout =   GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
+		layout =   GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
 		placements = [
 			VertexPlacement(vertex, vertex.ID, BoundingBox2D(0, 20 * rank, 10, 20 * rank + 10), rank, 0, parent=layout)
 			for rank, vertex in enumerate(vertices)
@@ -569,14 +570,17 @@ class Layout(Testcase):
 		graph = Graph()
 		down =  LayoutDirection.TopToBottom
 		for arguments, exceptionType, message in (
-			((None,  down, FONT),      ValueError, "Parameter 'graph' is None."),
-			((1,     down, FONT),      TypeError,  "Parameter 'graph' is not of type 'BaseGraph'."),
-			((graph, None, FONT),      ValueError, "Parameter 'direction' is None."),
-			((graph, 1,    FONT),      TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
-			((graph, down, None),      ValueError, "Parameter 'font' is None."),
-			((graph, down, "mono"),    TypeError,  "Parameter 'font' is not of type 'Font'."),
-			((graph, down, FONT, 1),   TypeError,  "Parameter 'omittedEdges' is not iterable."),
-			((graph, down, FONT, [1]), TypeError,  "Element of parameter 'omittedEdges' is not of type 'Edge'."),
+			((None,  down, FONT,   8),         ValueError, "Parameter 'graph' is None."),
+			((1,     down, FONT,   8),         TypeError,  "Parameter 'graph' is not of type 'BaseGraph'."),
+			((graph, None, FONT,   8),         ValueError, "Parameter 'direction' is None."),
+			((graph, 1,    FONT,   8),         TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
+			((graph, down, None,   8),         ValueError, "Parameter 'font' is None."),
+			((graph, down, "mono", 8),         TypeError,  "Parameter 'font' is not of type 'Font'."),
+			((graph, down, FONT,   None),      ValueError, "Parameter 'arrowLength' is None."),
+			((graph, down, FONT,   "8"),       TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
+			((graph, down, FONT,   0),         ValueError, "Parameter 'arrowLength' isn't positive."),
+			((graph, down, FONT,   8,    1),   TypeError,  "Parameter 'omittedEdges' is not iterable."),
+			((graph, down, FONT,   8,    [1]), TypeError,  "Element of parameter 'omittedEdges' is not of type 'Edge'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:

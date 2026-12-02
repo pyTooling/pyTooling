@@ -352,7 +352,7 @@ class Metrics(Testcase):
 		graph =  Graph()
 		a =      Vertex(vertexID="A", graph=graph)
 		b =      Vertex(vertexID="B", graph=graph)
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10))
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
 		VertexPlacement(a, "A", BoundingBox2D(0, 0, 20, 10), 0, 0, parent=layout)
 		VertexPlacement(b, "B", BoundingBox2D(0, 40, 20, 50), 1, 0, parent=layout)
 		for points in routes:
@@ -392,7 +392,7 @@ class Metrics(Testcase):
 
 	def test_BoxOverlaps(self) -> None:
 		graph =  Graph()
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10))
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
 		for name, box in (
 			("A", BoundingBox2D(0, 0, 20, 10)),
 			("B", BoundingBox2D(20, 0, 40, 10)),
