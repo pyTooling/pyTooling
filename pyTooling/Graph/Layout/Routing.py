@@ -308,7 +308,8 @@ class RoutingMixin(
 		coordinates of its vertical lines from the upper rank and to the lower rank. For each pair of overlapping nets,
 		the order with fewer crossings of the one's horizontal line with the other's vertical lines is chosen; an order,
 		in which a vertical line of the one would overlap or run close beside one of the other, is avoided. Cycles of this
-		relation are broken, then the tracks are numbered by the longest path from the upper rank.
+		relation are broken, keeping the orders the other one costs most for, then the tracks are numbered by the longest
+		path from the upper rank.
 
 		:param nets: Per net: its smallest and largest coordinate along the rank, the coordinates of its vertical lines
 		             from the upper rank and those of its lines to the lower rank.
@@ -344,16 +345,21 @@ class RoutingMixin(
 
 			return value
 
-		above: list[tuple[int, int]] = []
+		above:   list[tuple[int, int]] = []
+		weights: list[int]             = []
 		for first, net in enumerate(bent):
 			for second in bent[first + 1:]:
 				if nets[net][0] <= nets[second][1] + 1e-6 and nets[second][0] <= nets[net][1] + 1e-6:
-					if cost(net, second) <= cost(second, net):
+					netAbove =    cost(net, second)
+					secondAbove = cost(second, net)
+					if netAbove <= secondAbove:
 						above.append((local[net], local[second]))
 					else:
 						above.append((local[second], local[net]))
 
-		sequence = cls._BreakCycles(len(bent), above)
+					weights.append(1 + abs(netAbove - secondAbove))
+
+		sequence = cls._BreakCycles(len(bent), above, weights)
 		position = [0] * len(bent)
 		for number, node in enumerate(sequence):
 			position[node] = number

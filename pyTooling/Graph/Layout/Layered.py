@@ -723,7 +723,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 				pairs.append((source, destination))
 				pairEdges.append(edge)
 
-		sequence = self._BreakCycles(count, pairs)
+		sequence = self._BreakCycles(count, pairs, [1] * len(pairs))
 		position = [0] * count
 		for number, node in enumerate(sequence):
 			position[node] = number
@@ -922,22 +922,28 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 		return alongMin + shift, alongMax + shift, bandStart[-1] + thickness[-1] + trailing
 
 	@staticmethod
-	def _BreakCycles(count: int, pairs: list[tuple[int, int]]) -> list[int]:
+	def _BreakCycles(count: int, pairs: list[tuple[int, int]], weights: list[int]) -> list[int]:
 		"""
 		Order the nodes, so that few edges point backwards in the order (greedy heuristic of Eades, Lin and Smyth).
 
 		Sinks go to the end of the order, sources to its front; if neither is left, the node with the largest surplus of
-		outbound over inbound edges goes to the front. A directed acyclic graph gets a topological order.
+		outbound over inbound edge weight goes to the front, so heavy edges point forwards rather than light ones. A
+		directed acyclic graph gets a topological order.
 
-		:param count: Number of nodes.
-		:param pairs: Edges as pairs of source and destination; no self-loops.
-		:returns:     The nodes in order.
+		:param count:   Number of nodes.
+		:param pairs:   Edges as pairs of source and destination; no self-loops.
+		:param weights: Weight of each edge, how much pointing backwards costs.
+		:returns:       The nodes in order.
 		"""
-		successors:   list[list[int]] = [[] for _ in range(count)]
-		predecessors: list[list[int]] = [[] for _ in range(count)]
-		for source, destination in pairs:
-			successors[source].append(destination)
-			predecessors[destination].append(source)
+		successors:   list[list[tuple[int, int]]] = [[] for _ in range(count)]
+		predecessors: list[list[tuple[int, int]]] = [[] for _ in range(count)]
+		outWeight = [0] * count
+		inWeight =  [0] * count
+		for (source, destination), weight in zip(pairs, weights):
+			successors[source].append((destination, weight))
+			predecessors[destination].append((source, weight))
+			outWeight[source] +=     weight
+			inWeight[destination] += weight
 
 		outDegree = [len(nodes) for nodes in successors]
 		inDegree =  [len(nodes) for nodes in predecessors]
@@ -954,15 +960,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			:param node: The removed node.
 			"""
 			removed[node] = True
-			for successor in successors[node]:
+			for successor, weight in successors[node]:
 				if not removed[successor]:
 					inDegree[successor] -= 1
+					inWeight[successor] -= weight
 					if inDegree[successor] == 0:
 						sources.append(successor)
 
-			for predecessor in predecessors[node]:
+			for predecessor, weight in predecessors[node]:
 				if not removed[predecessor]:
 					outDegree[predecessor] -= 1
+					outWeight[predecessor] -= weight
 					if outDegree[predecessor] == 0:
 						sinks.append(predecessor)
 
@@ -983,7 +991,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, metaclass=ExtendedType, slots=Tr
 			else:
 				node = max(
 					(node for node in range(count) if not removed[node]),
-					key=lambda node: (outDegree[node] - inDegree[node], -node)
+					key=lambda node: (outWeight[node] - inWeight[node], -node)
 				)
 				front.append(node)
 				remove(node)
