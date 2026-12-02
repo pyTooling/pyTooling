@@ -181,7 +181,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		The area is the canvas' :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size` from the origin, if a canvas with a
 		size is drawn, else the absolute decorated bounding box of the canvas' children or the element, which includes the
-		markers of ports. :attr:`Margin` is added on each side.
+		markers of ports and encloses rotated groups. :attr:`Margin` is added on each side.
 
 		:returns:                A new bounding box.
 		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
@@ -311,6 +311,17 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		"""
 		frame = element.Frame
 		return Offset2D(0, 0) if frame is None else frame.AbsoluteOffset
+
+	@staticmethod
+	def _AbsoluteRotation(element: Element2D) -> float:
+		"""
+		Compute the angle of an element's frame relative to the origin's axes.
+
+		:param element: The element.
+		:returns:       The angle in radians, counterclockwise with the y-axis up, ``0.0`` for an element without a frame.
+		"""
+		frame = element.Frame
+		return 0.0 if frame is None else frame.AbsoluteRotation
 
 	def _Baselines(self, text: Text) -> tuple[float, ...]:
 		"""

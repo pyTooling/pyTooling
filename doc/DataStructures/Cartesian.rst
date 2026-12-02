@@ -61,8 +61,8 @@ Features
 * **Points owned by one element** - a shape or segment owns its points, so a point can't silently belong to two
   shapes. Coordinates of different frames aren't mixed in a computation.
 * **Groups with relative coordinates** - a :class:`~pyTooling.Cartesian2D.Groups.Group2D` holds shapes, segments and
-  groups at an offset, so moving a group moves everything in it. Absolute positions, alignment and distribution are
-  computed across groups.
+  groups at an offset, rotated by an angle, so moving or rotating a group moves or rotates everything in it. Absolute
+  positions, exact bounding boxes, alignment and distribution are computed across groups.
 * **Data attached to elements** - every shape, segment and group carries a value and key-value-pairs, so a drawing
   element knows the model object it draws.
 * **A canvas knowing its y-axis** - a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` is the root of a drawing, with
@@ -82,8 +82,8 @@ Features
 Missing Features
 ================
 
-* Rotation and scaling - an element can be shifted and mirrored at any line, but not rotated or
-  scaled.
+* Scaling - an element can be shifted, rotated in a group and mirrored at any line, but not scaled. A single shape is
+  rotated by putting it into a rotated group.
 * Rotated ellipses and elliptical arcs.
 * The length of a Bezier curve.
 * Exact containment and intersection tests (*is this point inside that rotated rectangle?*). Only bounding boxes are
@@ -1585,10 +1585,10 @@ isn't in the group or canvas of the original.
 Group2D
 =======
 
-A :class:`~pyTooling.Cartesian2D.Groups.Group2D` has an :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Offset` and
-:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Children`. The coordinates of all children are **relative to the group**,
-and a group without a parent is relative to the origin. So moving a group changes its offset only - the coordinates of
-its children stay as they are.
+A :class:`~pyTooling.Cartesian2D.Groups.Group2D` has an :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Offset`, a
+:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` and :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Children`. The
+coordinates of all children are **relative to the group**, and a group without a parent is relative to the origin. So
+moving a group changes its offset only - the coordinates of its children stay as they are.
 
 .. code-block:: Python
 
@@ -1619,12 +1619,66 @@ The frame of a point, segment or shape inside a group is that group. Subtracting
 :exc:`~pyTooling.Cartesian2D.NotInSameFrameError`; subtract their absolute positions instead.
 
 ``Copy()`` and :func:`copy.copy` copy a group or a canvas with a copy of each child, made by the child's ``Copy()``;
-:func:`copy.deepcopy` uses deep copies of the children. The copy of a group has no parent.
+:func:`copy.deepcopy` uses deep copies of the children. The copy of a group has no parent and the same rotation.
 
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Ownership`
       |rarr| How points belong to shapes and segments.
+
+
+.. _STRUCT/Cartesian2D/Group2D/Rotation:
+
+Rotation
+--------
+
+A group's :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` is an angle in radians, counterclockwise with the
+y-axis pointing up, given by the keyword-only parameter ``rotation`` or assigned later. The children's axes are rotated
+by this angle about the group's origin, then moved by the offset: a child's point ``p`` is at
+``R(rotation) * p + offset`` in the group's frame. Rotating a group changes its rotation only - the coordinates of its
+children stay as they are, like when it is moved. A nested group adds its rotation to its parent's, so
+:attr:`~pyTooling.Cartesian2D.Groups.Group2D.AbsoluteRotation` is the sum up the parent chain. On a canvas with the
+y-axis pointing down, a counterclockwise rotation looks clockwise.
+
+.. code-block:: Python
+
+   from math                         import pi
+   from pyTooling.Cartesian2D        import Point2D, Offset2D
+   from pyTooling.Cartesian2D.Shapes import Circle
+   from pyTooling.Cartesian2D.Groups import Group2D
+
+   wheel = Circle(Point2D(1, 0), 1)
+   axle =  Group2D(Offset2D(10, 0), (wheel, ), rotation=pi / 2)
+
+   wheel.Center                       # (1, 0), relative to axle
+   wheel.Center.Absolute              # (10.0, 1.0), up to rounding
+   axle.BoundingBox                   # BoundingBox2D(9.0, 0.0, 11.0, 2.0), up to rounding
+   axle.Rotation = pi                 # wheel.Center.Absolute is (9.0, 0.0)
+
+Everything computed across groups takes the rotations into account:
+
+* :attr:`~pyTooling.Cartesian2D.Point2D.Absolute`, :attr:`~pyTooling.Cartesian2D.Groups.Group2D.AbsoluteOffset` and a
+  port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` rotate and move a position through every group up
+  the parent chain. :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction.
+* A rotated group's :attr:`~pyTooling.Cartesian2D.Groups.Group2D.BoundingBox`, and an element's
+  :attr:`~pyTooling.Cartesian2D.Element2D.AbsoluteBoundingBox` in a rotated group, is the axis-aligned box of the
+  rotated geometry, not the rotated box: a rotated circle keeps its circle's box around its rotated center, a rotated
+  rectangle encloses its rotated corners, an arc, a Bezier curve and an ellipse their rotated curves. The decorated
+  bounding boxes rotate the markers of ports along.
+* Mirroring a rotated group mirrors its offset and its children like an unrotated group, and **negates its
+  rotation**, so the mirrored drawing is the mirror image of the rotated one. :meth:`Canvas2D.Mirror()
+  <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>` keeps a drawing's appearance with rotated groups too.
+* :meth:`~pyTooling.Cartesian2D.Element2D.MirrorAt` converts its absolute line into a rotated frame, so an element in a
+  rotated group is mirrored at the same absolute line.
+* :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo` keeps the absolute position across frames of different rotations: a
+  shape or segment is rotated by the difference of both rotations, a group changes its rotation. A text moves to its
+  new position, but keeps its glyphs upright.
+* :meth:`~pyTooling.Cartesian2D.Element2D.AlignTo` moves an element in a rotated group along the absolute axes.
+* :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeX` and
+  :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeY` distribute along the axes of the group or canvas
+  holding the children.
+
+A :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` isn't rotated: a group holding the whole drawing rotates it.
 
 
 .. _STRUCT/Cartesian2D/Canvas2D:
@@ -1990,11 +2044,12 @@ gives the same text.
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
      - ``<text>``, a ``<tspan>`` per line for a text of several lines
    * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
-     - ``<g>``, moved by ``transform="translate(x,y)"``
+     - ``<g>``, moved by ``transform="translate(x,y)"``, a rotated group by ``transform="translate(x,y) rotate(a)"``
 
-The y-axis of SVG points down. On a canvas with the y-axis pointing up, every y-coordinate is negated, so the
-``viewBox`` starts at the negated top of the drawn area. A single element inside a group is wrapped in a ``<g>``
-moved to its frame's absolute offset.
+The y-axis of SVG points down. On a canvas with the y-axis pointing up, every y-coordinate and the angle of ``rotate``
+are negated, so the ``viewBox`` starts at the negated top of the drawn area, and a counterclockwise rotation stays
+counterclockwise. A single element inside a group is wrapped in a ``<g>`` moved to its frame's absolute offset and
+rotated by its absolute rotation.
 
 A color is written as ``#rrggbb``, a translucent one with ``stroke-opacity`` or ``fill-opacity``.
 :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is written as ``currentColor``: the image takes the text color of
@@ -2047,9 +2102,10 @@ with ``\input``.
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
      - ``\node`` per line, anchored on the line's baseline
    * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
-     - ``scope``, moved by ``shift={(x,y)}``
+     - ``scope``, moved by ``shift={(x,y)}``, a rotated group by ``shift={(x,y)}, rotate=a, transform shape``
 
 The y-axis of TikZ points up. On a canvas with the y-axis pointing down, every y-coordinate and every angle is negated.
+``transform shape`` rotates the nodes of a text in a rotated group too.
 A quadratic Bezier segment is written as the cubic one with the same curve: TikZ's ``.. controls (c) ..`` uses its
 one control point twice, which is another curve.
 
@@ -2097,7 +2153,9 @@ A line segment, an arc, a Bezier segment, a path and a polyline become a :class:
 arc is approximated by cubic Bezier curves, as matplotlib does for every arc. A polygon, a circle and an ellipse become
 a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and :class:`~matplotlib.patches.Ellipse`.
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
-with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit.
+with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
+:class:`~matplotlib.transforms.Affine2D` transform rotates and moves the coordinates of each element's frame, an
+ellipse's angle adds the frame's rotation, and a text's lines are rotated about their anchors.
 
 :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is drawn in its
 :meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA` color, black. A font's family is handed to matplotlib, which

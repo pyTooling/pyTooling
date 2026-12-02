@@ -31,6 +31,7 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render` - the base-class of all renderers.
 """
+from math                          import pi
 from pathlib                       import Path
 from tempfile                      import TemporaryDirectory
 from typing                        import Iterator
@@ -238,6 +239,14 @@ class Extents(Testcase):
 
 		self.assertTupleEqual((5, 15, 17, 25), NameRenderer(canvas).Extent.ToTuple())
 		self.assertTupleEqual((5, 15, 17, 25), NameRenderer(circle).Extent.ToTuple())
+
+	def test_Rotated(self) -> None:
+		canvas = Canvas2D()
+		group =  Group2D(Offset2D(100, 200), rotation=pi / 2, parent=canvas)
+		circle = Circle(Point2D(10, 20), 5, parent=group)
+
+		self.assertTupleEqual((75, 205, 85, 215), tuple(round(value, 9) for value in NameRenderer(canvas).Extent.ToTuple()))
+		self.assertTupleEqual((75, 205, 85, 215), tuple(round(value, 9) for value in NameRenderer(circle).Extent.ToTuple()))
 
 
 class Dispatch(Testcase):

@@ -32,6 +32,7 @@
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.Matplotlib`.
 """
 from importlib.util                          import find_spec
+from math                                    import pi
 from pathlib                                 import Path
 from struct                                  import unpack
 from tempfile                                import TemporaryDirectory
@@ -404,3 +405,61 @@ class Styles(Testcase):
 		circle = self._Circle(fill=Fill(RGBAColor(0, 0, 255)))
 
 		self.assertEqual((0.0, 0.0, 1.0, 1.0), circle.get_facecolor())
+
+
+@skipUnless(HAS_MATPLOTLIB, "Needs matplotlib, installed by the extra 'pyTooling[diagram]'.")
+class Rotation(Testcase):
+	def _Artists(self, element: object, direction: YAxisDirection = YAxisDirection.Down) -> list:
+		canvas = Canvas2D(direction, Size2D(100, 50), (element, ))
+		return list(MatplotlibRenderer(canvas)._RenderElement(element))
+
+	def test_Circle(self) -> None:
+		group =  Group2D(Offset2D(10, 20), (Circle(Point2D(1, 2), 1, stroke=BLACK), ), rotation=pi / 2)
+		circle = self._Artists(group)[0]
+
+		self.assertAlmostEqual(8, circle.center[0])
+		self.assertAlmostEqual(21, circle.center[1])
+
+	def test_Polygon(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(0, 3)), stroke=BLACK)
+		group =    Group2D(Offset2D(10, 0), (polygon, ), rotation=pi)
+		vertices = self._Artists(group)[0].get_xy().tolist()
+
+		self.assertEqual([[10, 0], [6, 0], [10, -3], [10, 0]], [[round(x, 9), round(y, 9)] for x, y in vertices])
+
+	def test_LineSegment(self) -> None:
+		group = Group2D(Offset2D(10, 0), (LineSegment2D(Point2D(1, 0), Point2D(2, 0), stroke=BLACK), ), rotation=pi / 2)
+		path =  self._Artists(group)[0].get_path()
+
+		self.assertEqual([[10, 1], [10, 2]], [[round(x, 9) + 0, round(y, 9) + 0] for x, y in path.vertices.tolist()])
+
+	def test_Ellipse(self) -> None:
+		group =   Group2D(Offset2D(10, 0), (Ellipse(Point2D(1, 0), 3, 1, stroke=BLACK), ), rotation=pi / 2)
+		ellipse = self._Artists(group)[0]
+
+		self.assertAlmostEqual(10, ellipse.center[0])
+		self.assertAlmostEqual(1, ellipse.center[1])
+		self.assertAlmostEqual(90, ellipse.angle)
+
+	def test_Text(self) -> None:
+		group = Group2D(Offset2D(10, 0), (Text(Point2D(5, 0), "a"), ), rotation=pi / 2)
+		text =  self._Artists(group, YAxisDirection.Up)[0]
+
+		self.assertAlmostEqual(10, text.get_position()[0])
+		self.assertAlmostEqual(5, text.get_position()[1])
+		self.assertEqual(90, text.get_rotation())
+		self.assertEqual("anchor", text.get_rotation_mode())
+
+	def test_Text_Down(self) -> None:
+		group = Group2D(Offset2D(10, 0), (Text(Point2D(5, 0), "a"), ), rotation=pi / 2)
+		text =  self._Artists(group)[0]
+
+		self.assertEqual(270, text.get_rotation())
+
+	def test_Marker_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ), rotation=pi)
+		_ =     Shapes.Port("out", Offset2D(2, 0), marker=Circle(Point2D(1, 0), 1, stroke=BLACK), parent=group)
+
+		marker = self._Artists(group)[1]
+		self.assertAlmostEqual(7, marker.center[0])
+		self.assertAlmostEqual(20, marker.center[1])

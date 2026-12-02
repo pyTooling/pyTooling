@@ -31,8 +31,8 @@
 """
 Groups and canvases of 2D cartesian shapes, segments and groups.
 
-The coordinates of everything inside a group are relative to the group, so moving a group changes its offset only. A
-canvas is the root of such a tree and knows the direction of its y-axis.
+The coordinates of everything inside a group are relative to the group, so moving a group changes its offset only, and
+rotating a group changes its rotation only. A canvas is the root of such a tree and knows the direction of its y-axis.
 
 .. seealso::
 
@@ -45,6 +45,7 @@ from __future__                   import annotations
 
 from copy                         import deepcopy
 from enum                         import Enum
+from math                         import cos, sin
 from typing                       import Any, Generic, Hashable, Iterable, Mapping, Optional as Nullable, Self, \
                                          Union
 
@@ -336,30 +337,33 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 @export
 class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coordinate]):
 	"""
-	A group holds shapes, segments and other groups at an offset.
+	A group holds shapes, segments and other groups at an offset, rotated by an angle.
 
 	The coordinates of the group's children are relative to the group's origin, which is placed at :attr:`Offset` in the
-	group's own frame. A group without a parent is relative to the origin.
+	group's own frame. The children's axes are rotated by :attr:`Rotation` about the group's origin: a child's point
+	``p`` is at ``R(Rotation) * p + Offset`` in the group's frame. A group without a parent is relative to the origin.
 
 	A group can have :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports`, like a shape, so shapes composed in a group
 	expose their connection points at the group. A port's position is relative to the group's origin, in the coordinates
 	of its children.
 	"""
 
-	_offset: Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
+	_offset:   Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
+	_rotation: float                 #: Angle of the children's axes in radians, counterclockwise with the y-axis up.
 
 	def __init__(
 		self,
 		offset:        Nullable[Offset2D[Coordinate]] = None,
 		children:      Nullable[Iterable[Element2D[Coordinate]]] = None,
 		*,
+		rotation:      float = 0.0,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a group at an offset, holding the given children and ports.
+		Initializes a group at an offset and rotated by an angle, holding the given children and ports.
 
 		The group takes the children, which must not belong to another element. When parameter 'parent' can't take the
 		group, the children stay free.
@@ -367,6 +371,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:param offset:              Optional, offset of the group's origin. Default: ``None``, which places it at ``(0,
 		                            0)``.
 		:param children:            Optional, shapes, segments and groups held by the group. Default: ``None``.
+		:param rotation:            Optional, angle of the children's axes in radians, counterclockwise with the y-axis
+		                            up. Default: ``0.0``.
 		:param ports:               Optional, ports of the group. Default: ``None``, no ports.
 		:param value:               Optional, value of the group. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
@@ -378,6 +384,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		                            :class:`~pyTooling.Cartesian2D.Element2D`.
 		:raises AlreadyOwnedError:  If an element of parameter 'children' belongs to another element.
 		:raises ValueError:         If an element of parameter 'children' is given twice.
+		:raises ValueError:         If parameter 'rotation' is None.
+		:raises TypeError:          If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:          If parameter 'ports' is not iterable.
 		:raises ValueError:         If an element of parameter 'ports' is None.
 		:raises TypeError:          If an element of parameter 'ports' is not of type
@@ -397,7 +405,15 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
 			raise ex
 
-		self._offset = Offset2D(0, 0) if offset is None else offset.Copy()
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._offset =   Offset2D(0, 0) if offset is None else offset.Copy()
+		self._rotation = rotation
 
 		for child in self._children:
 			child._parent = self
@@ -434,17 +450,58 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		self._offset = offset.Copy()
 
+	@property
+	def Rotation(self) -> float:
+		"""
+		Property to access the angle of the children's axes (:attr:`_rotation`).
+
+		The children are rotated by this angle about the group's origin, then moved by :attr:`Offset`. Their coordinates
+		stay as they are, when the angle changes. Mirroring the group negates the angle.
+
+		:returns:           The angle in radians, counterclockwise with the y-axis up.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._rotation
+
+	@Rotation.setter
+	def Rotation(self, rotation: float) -> None:
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._rotation = rotation
+
 	@readonly
 	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
 		"""
 		Read-only property to return the offset of the group's origin relative to the origin.
 
-		The offsets of all groups up the parent chain are added to :attr:`Offset`.
+		:attr:`Offset` is rotated by the rotations and moved by the offsets of all groups up the parent chain.
 
 		:returns: A new 2D-offset.
 		"""
+		if (frame := self.Frame) is None:
+			return self._offset.Copy()
+		elif (rotation := frame.AbsoluteRotation) == 0:
+			return self._offset + frame.AbsoluteOffset
+
+		return self._offset._Rotated(cos(rotation), sin(rotation)) + frame.AbsoluteOffset
+
+	@readonly
+	def AbsoluteRotation(self) -> float:
+		"""
+		Read-only property to return the angle of the children's axes relative to the origin's axes.
+
+		It's the sum of :attr:`Rotation` and the rotations of all groups up the parent chain.
+
+		:returns: The angle in radians, counterclockwise with the y-axis up.
+		"""
 		frame = self.Frame
-		return self._offset.Copy() if frame is None else self._offset + frame.AbsoluteOffset
+		return self._rotation if frame is None else self._rotation + frame.AbsoluteRotation
 
 	@readonly
 	def _ChildFrame(self) -> Group2D[Coordinate]:
@@ -470,12 +527,16 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		Read-only property to return the smallest axis-aligned bounding box enclosing all children.
 
 		The union of the children's bounding boxes is shifted by :attr:`Offset`, so the bounding box is in the group's
-		frame.
+		frame. In a rotated group, it's the union of the boxes of the rotated children, each the smallest box of the
+		child's rotated geometry: the corners of a rotated rectangle, the rotated center of a circle plus its radius.
 
 		:returns:                A new bounding box.
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
-		return Container2DMixin.BoundingBox.fget(self) + self._offset
+		if self._rotation == 0:
+			return Container2DMixin.BoundingBox.fget(self) + self._offset
+
+		return self._RotatedBoundingBox(1, 0)
 
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -483,12 +544,68 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		Read-only property to return the smallest axis-aligned bounding box enclosing all children and their decorations.
 
 		The union of the children's decorated bounding boxes and of the group's port markers is shifted by :attr:`Offset`,
-		so the bounding box is in the group's frame.
+		so the bounding box is in the group's frame. In a rotated group, the children and markers are rotated first, like
+		for :attr:`BoundingBox`.
 
 		:returns:                A new bounding box.
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
-		return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
+		if self._rotation == 0:
+			return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
+
+		return self._RotatedDecoratedBoundingBox(1, 0)
+
+	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the group's children rotated about the group's frame's
+		origin.
+
+		The children are rotated by :attr:`Rotation` plus the angle, the offset by the angle.
+
+		:param cosine:           Cosine of the angle, counterclockwise with the y-axis up.
+		:param sine:             Sine of the angle.
+		:returns:                A new bounding box, in the group's frame.
+		:raises EmptyGroupError: If the group or a group inside it has no children.
+		"""
+		if len(self._children) == 0:
+			ex = EmptyGroupError(f"{self.__class__.__name__} has no children.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		groupCosine = cos(self._rotation)
+		groupSine =   sin(self._rotation)
+		childCosine = cosine * groupCosine - sine * groupSine
+		childSine =   sine * groupCosine + cosine * groupSine
+		box =         self._children[0]._RotatedBoundingBox(childCosine, childSine)
+		for child in self._children[1:]:
+			box |= child._RotatedBoundingBox(childCosine, childSine)
+
+		return box + self._offset._Rotated(cosine, sine)
+
+	def _RotatedDecoratedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the group's children, their decorations and the group's
+		port markers rotated about the group's frame's origin.
+
+		:param cosine:           Cosine of the angle, counterclockwise with the y-axis up.
+		:param sine:             Sine of the angle.
+		:returns:                A new bounding box, in the group's frame.
+		:raises EmptyGroupError: If the group or a group inside it has no children.
+		"""
+		if len(self._children) == 0:
+			ex = EmptyGroupError(f"{self.__class__.__name__} has no children.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		groupCosine = cos(self._rotation)
+		groupSine =   sin(self._rotation)
+		childCosine = cosine * groupCosine - sine * groupSine
+		childSine =   sine * groupCosine + cosine * groupSine
+		box =         self._children[0]._RotatedDecoratedBoundingBox(childCosine, childSine)
+		for child in self._children[1:]:
+			box |= child._RotatedDecoratedBoundingBox(childCosine, childSine)
+
+		return self._UniteRotatedMarkerBoxes(box, childCosine, childSine) + self._offset._Rotated(cosine, sine)
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -509,15 +626,29 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		self._offset += offset
 
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the group about its frame's origin by rotating its :attr:`Offset` and adding to its :attr:`Rotation`
+		(inplace).
+
+		The children keep their coordinates.
+
+		:param angle: The angle in radians, counterclockwise with the y-axis up.
+		"""
+		self._offset = self._offset._Rotated(cos(angle), sin(angle))
+		self._rotation += angle
+
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the group at a horizontal axis by mirroring the y-component of its :attr:`Offset` (inplace).
 
-		The children are mirrored at the group's origin: every y-coordinate inside the group is negated.
+		The children are mirrored at the group's origin: every y-coordinate inside the group is negated. :attr:`Rotation`
+		is negated, so the mirrored children are rotated the other way.
 
 		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		self._offset._yOffset = twiceAxis - self._offset._yOffset
+		self._rotation =        -self._rotation + 0
 		for child in self._children:
 			child._MirrorY(0)
 
@@ -527,11 +658,13 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Mirror the group at a vertical axis by mirroring the x-component of its :attr:`Offset` (inplace).
 
-		The children are mirrored at the group's origin: every x-coordinate inside the group is negated.
+		The children are mirrored at the group's origin: every x-coordinate inside the group is negated. :attr:`Rotation`
+		is negated, so the mirrored children are rotated the other way.
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._offset._xOffset = twiceAxis - self._offset._xOffset
+		self._rotation =        -self._rotation + 0
 		for child in self._children:
 			child._MirrorX(0)
 
@@ -541,13 +674,15 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Mirror the group at a line by mirroring its :attr:`Offset` like a point (inplace).
 
-		The children are mirrored at the line through the group's origin with the same normal.
+		The children are mirrored at the line through the group's origin with the same normal, in the children's
+		coordinates. :attr:`Rotation` is negated, so the mirrored children are rotated the other way.
 
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
-		offset = self._offset
-		factor = 2 * (normal.ScalarProduct(offset) - distance)
+		self._rotation = -self._rotation + 0
+		offset =         self._offset
+		factor =         2 * (normal.ScalarProduct(offset) - distance)
 		offset._xOffset -= factor * normal._xOffset
 		offset._yOffset -= factor * normal._yOffset
 		for child in self._children:
@@ -559,14 +694,16 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Create a new group as a copy of this group.
 
-		The copy holds a copy of the offset, a copy of each child, made by the child's ``Copy()``, and copies of the ports.
-		It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no parent.
+		The copy holds a copy of the offset, the same rotation, a copy of each child, made by the child's ``Copy()``, and
+		copies of the ports. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no
+		parent.
 
 		:returns: Copy of this group.
 		"""
 		return self.__class__(
 			self._offset,
 			(child.Copy() for child in self._children),
+			rotation=self._rotation,
 			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
@@ -584,8 +721,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Returns a copy of this group for :func:`copy.deepcopy`.
 
-		The copy holds a copy of the offset, deep copies of the children and ports, and deep copies of the :attr:`Value` and
-		the key-value-pairs.
+		The copy holds a copy of the offset, the same rotation, deep copies of the children and ports, and deep copies of
+		the :attr:`Value` and the key-value-pairs.
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this group.
@@ -593,6 +730,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		return self.__class__(
 			self._offset,
 			(deepcopy(child, memo) for child in self._children),
+			rotation=self._rotation,
 			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
@@ -602,9 +740,13 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		Returns the group's string representation.
 
-		:returns: The string representation of the group, its offset and number of children.
+		:returns: The string representation of the group, its offset, its rotation, if it's rotated, and its number of
+		          children.
 		"""
-		return f"Group2D({self._offset}, children={len(self._children)})"
+		if self._rotation == 0:
+			return f"Group2D({self._offset}, children={len(self._children)})"
+
+		return f"Group2D({self._offset}, rotation={self._rotation}, children={len(self._children)})"
 
 
 @export
@@ -616,7 +758,7 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 	one, it is open in every direction.
 
 	As the root, it has no parent and no frame: :attr:`~pyTooling.Cartesian2D.Base2D.Parent` and
-	:attr:`~pyTooling.Cartesian2D.Base2D.Frame` are always ``None``.
+	:attr:`~pyTooling.Cartesian2D.Base2D.Frame` are always ``None``. It has no offset and no rotation.
 	"""
 
 	_direction: YAxisDirection    #: Direction, in which the y-coordinates grow.
@@ -696,6 +838,17 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		:returns: A new 2D-offset ``(0, 0)``.
 		"""
 		return Offset2D(0, 0)
+
+	@readonly
+	def AbsoluteRotation(self) -> float:
+		"""
+		Read-only property to return the angle of the canvas' axes relative to the origin's axes.
+
+		A canvas isn't rotated; a :class:`Group2D` holding the whole drawing rotates it.
+
+		:returns: The angle ``0.0``.
+		"""
+		return 0.0
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: None) -> None:

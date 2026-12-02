@@ -56,7 +56,7 @@ from pyTooling.Decorators          import export, readonly
 from pyTooling.Exceptions          import MissingDependencyError
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
-from pyTooling.Cartesian2D         import Offset2D, Element2D, Segment2D
+from pyTooling.Cartesian2D         import Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
@@ -67,6 +67,7 @@ from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
 	from matplotlib.artist           import Artist
+	from matplotlib.transforms       import Affine2D
 
 
 @export
@@ -92,6 +93,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 	resolves a generic family like ``monospace`` and a font name.
 
 	matplotlib's object API is used, so no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
+	Every element is drawn at its absolute coordinates: the coordinates of its frame are rotated and moved by an
+	:class:`~matplotlib.transforms.Affine2D` transform.
 	"""
 
 	FORMATS: ClassVar[type[MatplotlibFormat]] = MatplotlibFormat  #: The file formats this renderer writes, by file suffix.
@@ -267,24 +270,33 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		style["facecolor"] = "none" if fill is None else self._Color(fill._color)
 		return style
 
-	def _SegmentPath(self, segment: Segment2D, offset: Offset2D) -> tuple[list[tuple[float, float]], list[int]]:
+	def _FrameTransform(self, element: Element2D) -> Affine2D:
+		"""
+		Create the transform from the coordinates of an element's frame to absolute coordinates.
+
+		:param element: The element.
+		:returns:       A transform rotating by the frame's absolute rotation, then moving by its absolute offset.
+		"""
+		from matplotlib.transforms import Affine2D
+
+		offset = self._AbsoluteOffset(element)
+		return Affine2D().rotate(self._AbsoluteRotation(element)).translate(offset._xOffset, offset._yOffset)
+
+	def _SegmentPath(self, segment: Segment2D) -> tuple[list[tuple[float, float]], list[int]]:
 		"""
 		Compute the vertices and codes of a matplotlib path drawing a segment from its start point.
 
 		An arc segment is approximated by cubic Bezier curves, as matplotlib does for every arc.
 
 		:param segment:    The line segment, arc segment or Bezier segment.
-		:param offset:     Offset of the segment's frame relative to the origin.
-		:returns:          The vertices and codes, without the start point.
+		:returns:          The vertices and codes, without the start point, in the segment's frame.
 		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
 		"""
 		from matplotlib.path import Path as MatplotlibPath
 
-		dx = offset._xOffset
-		dy = offset._yOffset
 		if isinstance(segment, Cartesian2D.LineSegment2D):
 			end = segment._end
-			return [(end._x + dx, end._y + dy)], [MatplotlibPath.LINETO]
+			return [(end._x, end._y)], [MatplotlibPath.LINETO]
 		elif isinstance(segment, Cartesian2D.ArcSegment2D):
 			center = segment.Center
 			radius = segment.Radius
@@ -295,14 +307,14 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			else:
 				arc = MatplotlibPath.arc(start + sweep, start).vertices[::-1]
 
-			vertices = [(center._x + dx + radius * x, center._y + dy + radius * y) for x, y in arc[1:]]
+			vertices = [(center._x + radius * x, center._y + radius * y) for x, y in arc[1:]]
 			return vertices, [MatplotlibPath.CURVE4] * len(vertices)
 		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
 			control = segment._controlPoints[0]
 			end =     segment._end
-			return [(control._x + dx, control._y + dy), (end._x + dx, end._y + dy)], [MatplotlibPath.CURVE3] * 2
+			return [(control._x, control._y), (end._x, end._y)], [MatplotlibPath.CURVE3] * 2
 		elif isinstance(segment, Cartesian2D.CubicBezierSegment2D):
-			vertices = [(point._x + dx, point._y + dy) for point in (*segment._controlPoints, segment._end)]
+			vertices = [(point._x, point._y) for point in (*segment._controlPoints, segment._end)]
 			return vertices, [MatplotlibPath.CURVE4] * 3
 
 		ex = TypeError(f"Segment is not supported by '{self.__class__.__name__}'.")
@@ -311,30 +323,30 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 
 	def _PathPatch(
 		self,
-		segments: tuple[Segment2D, ...],
-		closed:   bool,
-		offset:   Offset2D,
-		stroke:   Nullable[Stroke],
-		fill:     Nullable[Fill]
+		segments:  tuple[Segment2D, ...],
+		closed:    bool,
+		transform: Affine2D,
+		stroke:    Nullable[Stroke],
+		fill:      Nullable[Fill]
 	) -> Artist:
 		"""
 		Create a patch drawing a chain of segments.
 
-		:param segments: The segments, each starting at the end point of the previous one.
-		:param closed:   If ``True``, the path is closed.
-		:param offset:   Offset of the segments' frame relative to the origin.
-		:param stroke:   The stroke, or ``None`` for no outline.
-		:param fill:     The fill, or ``None`` for a transparent area.
-		:returns:        A matplotlib path patch.
+		:param segments:  The segments, each starting at the end point of the previous one.
+		:param closed:    If ``True``, the path is closed.
+		:param transform: Transform from the segments' frame to absolute coordinates.
+		:param stroke:    The stroke, or ``None`` for no outline.
+		:param fill:      The fill, or ``None`` for a transparent area.
+		:returns:         A matplotlib path patch.
 		"""
 		from matplotlib.patches import PathPatch
 		from matplotlib.path    import Path as MatplotlibPath
 
 		start =    segments[0]._start
-		vertices = [(start._x + offset._xOffset, start._y + offset._yOffset)]
+		vertices = [(start._x, start._y)]
 		codes =    [MatplotlibPath.MOVETO]
 		for segment in segments:
-			segmentVertices, segmentCodes = self._SegmentPath(segment, offset)
+			segmentVertices, segmentCodes = self._SegmentPath(segment)
 			vertices.extend(segmentVertices)
 			codes.extend(segmentCodes)
 
@@ -342,7 +354,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			vertices.append(vertices[0])
 			codes.append(MatplotlibPath.CLOSEPOLY)
 
-		return PathPatch(MatplotlibPath(vertices, codes), capstyle="butt", **self._Style(stroke, fill))
+		path = MatplotlibPath(vertices, codes).transformed(transform)
+		return PathPatch(path, capstyle="butt", **self._Style(stroke, fill))
 
 	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[Artist]:
 		"""
@@ -351,7 +364,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:param segment: The line segment.
 		:returns:       The element's patch.
 		"""
-		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+		yield self._PathPatch((segment, ), False, self._FrameTransform(segment), segment._stroke, None)
 
 	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[Artist]:
 		"""
@@ -360,7 +373,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:param segment: The arc segment.
 		:returns:       The element's patch.
 		"""
-		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+		yield self._PathPatch((segment, ), False, self._FrameTransform(segment), segment._stroke, None)
 
 	def _RenderQuadraticBezierSegment(self, segment: QuadraticBezierSegment2D) -> Iterator[Artist]:
 		"""
@@ -369,7 +382,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:param segment: The quadratic Bezier segment.
 		:returns:       The element's patch.
 		"""
-		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+		yield self._PathPatch((segment, ), False, self._FrameTransform(segment), segment._stroke, None)
 
 	def _RenderCubicBezierSegment(self, segment: CubicBezierSegment2D) -> Iterator[Artist]:
 		"""
@@ -378,7 +391,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:param segment: The cubic Bezier segment.
 		:returns:       The element's patch.
 		"""
-		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+		yield self._PathPatch((segment, ), False, self._FrameTransform(segment), segment._stroke, None)
 
 	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[Artist]:
 		"""
@@ -389,11 +402,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		from matplotlib.patches import Polygon as PolygonPatch
 
-		offset = self._AbsoluteOffset(polygon)
-		dx =     offset._xOffset
-		dy =     offset._yOffset
 		yield PolygonPatch(
-			[(point._x + dx, point._y + dy) for point in polygon._points],
+			self._FrameTransform(polygon).transform([(point._x, point._y) for point in polygon._points]),
 			closed=True,
 			**self._Style(polygon._stroke, polygon._fill)
 		)
@@ -407,31 +417,30 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		from matplotlib.patches import Circle as CirclePatch
 
-		offset = self._AbsoluteOffset(circle)
 		center = circle._center
 		yield CirclePatch(
-			(center._x + offset._xOffset, center._y + offset._yOffset),
+			tuple(self._FrameTransform(circle).transform_point((center._x, center._y)).tolist()),
 			circle._radius,
 			**self._Style(circle._stroke, circle._fill)
 		)
 
 	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[Artist]:
 		"""
-		Render a drawable ellipse as an ellipse patch, rotated in the direction of its first axis.
+		Render a drawable ellipse as an ellipse patch, rotated in the direction of its first axis and by its frame's
+		rotation.
 
 		:param ellipse: The ellipse.
 		:returns:       The element's patch.
 		"""
 		from matplotlib.patches import Ellipse as EllipsePatch
 
-		offset =    self._AbsoluteOffset(ellipse)
 		center =    ellipse._center
 		direction = ellipse._direction
 		yield EllipsePatch(
-			(center._x + offset._xOffset, center._y + offset._yOffset),
+			tuple(self._FrameTransform(ellipse).transform_point((center._x, center._y)).tolist()),
 			2 * ellipse._firstRadius,
 			2 * ellipse._secondRadius,
-			angle=degrees(atan2(direction._yOffset, direction._xOffset)),
+			angle=degrees(atan2(direction._yOffset, direction._xOffset) + self._AbsoluteRotation(ellipse)),
 			**self._Style(ellipse._stroke, ellipse._fill)
 		)
 
@@ -442,13 +451,14 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:param path: The path.
 		:returns:    The element's patch.
 		"""
-		yield self._PathPatch(path._segments, path._closed, self._AbsoluteOffset(path), path._stroke, path._fill)
+		yield self._PathPatch(path._segments, path._closed, self._FrameTransform(path), path._stroke, path._fill)
 
 	def _RenderText(self, text: Text) -> Iterator[Artist]:
 		"""
 		Render a text as a matplotlib text per line, aligned on the line's baseline.
 
-		A stroke outlines the glyphs with a path effect.
+		A stroke outlines the glyphs with a path effect. In a rotated frame, each line is rotated about its anchor; the
+		angle is negated on a canvas with the y-axis pointing down, as matplotlib measures it on the screen.
 
 		:param text: The text.
 		:returns:    A text per line of the text.
@@ -456,17 +466,21 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		from matplotlib.patheffects import withStroke
 		from matplotlib.text        import Text as MatplotlibText
 
-		offset =  self._AbsoluteOffset(text)
-		font =    text._font
-		stroke =  text._stroke
-		x =       text._position._x + offset._xOffset
-		color =   (0.0, 0.0, 0.0, 0.0) if text._fill is None else self._Color(text._fill._color)
-		effects = [] if stroke is None else [withStroke(linewidth=stroke._width, foreground=self._Color(stroke._color))]
+		transform = self._FrameTransform(text)
+		angle =     degrees(self._AbsoluteRotation(text))
+		font =      text._font
+		stroke =    text._stroke
+		x =         text._position._x
+		color =     (0.0, 0.0, 0.0, 0.0) if text._fill is None else self._Color(text._fill._color)
+		effects =   [] if stroke is None else [withStroke(linewidth=stroke._width, foreground=self._Color(stroke._color))]
 		for line, baseline in zip(text.Lines, self._Baselines(text)):
+			position = transform.transform_point((x, baseline)).tolist()
 			yield MatplotlibText(
-				x,
-				baseline + offset._yOffset,
+				position[0],
+				position[1],
 				line,
+				rotation=angle if self._direction is YAxisDirection.Up else -angle,
+				rotation_mode="anchor",
 				color=color,
 				horizontalalignment=self._ALIGNMENTS[text._alignment],
 				verticalalignment="baseline",
