@@ -48,7 +48,6 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
 from __future__                    import annotations
 
 from enum                          import Enum
-from math                          import inf
 from typing                        import Generator, Iterable, Optional as Nullable
 
 from pyTooling.Common              import getFullyQualifiedName
@@ -581,16 +580,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		if len(self._placements) == 0:
 			return BoundingBox2D(0, 0, 0, 0)
 
-		minX = minY = inf
-		maxX = maxY = -inf
-		for placement in self._placements.values():
-			box =  placement._boundingBox
-			minX = min(minX, box._minX)
-			minY = min(minY, box._minY)
-			maxX = max(maxX, box._maxX)
-			maxY = max(maxY, box._maxY)
-
-		return BoundingBox2D(minX, minY, maxX, maxY)
+		return BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
 
 	def ContainsVertex(self, vertex: Vertex) -> bool:
 		"""
