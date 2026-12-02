@@ -215,6 +215,13 @@ exits:
    except Exception as ex:
      program.PrintException(ex)
 
+:meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
+:meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` report the cause like the exception: its
+type, message, notes and where it was raised, and its traceback after the exception's one. This matters for an
+exception re-raised in another thread: a :exc:`~pyTooling.Warning.SupervisedThreadError` is raised by
+:meth:`ThreadSupervisor.ReRaise() <pyTooling.Warning.ThreadSupervisor.ReRaise>` in the supervising thread, while its
+cause's traceback shows where the error happened in the supervised thread.
+
 
 .. _TERM/BrokenPipe:
 

@@ -50,7 +50,6 @@ from enum                   import Enum, unique
 from io                     import TextIOWrapper
 from os                     import getenv
 from sys                    import stdin, stdout, stderr
-from textwrap               import dedent
 from types                  import ModuleType
 from typing                 import TYPE_CHECKING, NoReturn, Any, Optional as Nullable, Callable, ClassVar, Protocol
 
@@ -488,7 +487,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Prints an exception of type :exc:`Exception` and its traceback.
 
-		If the exception as a nested action, the cause is printed as well.
+		The cause is reported like the exception, with its notes, where it was raised and its traceback - for a
+		:exc:`~pyTooling.Warning.SupervisedThreadError`, the traceback in the supervised thread.
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
@@ -504,20 +504,56 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		:param ex: The exception to print.
 		"""
-		from traceback import format_tb, walk_tb
+		from traceback import walk_tb
 
 		if isinstance(ex, BrokenPipeError):
 			for frame, _ in walk_tb(ex.__traceback__):
 				if frame.f_code.co_name in ("WriteToStdOut", "WriteLineToStdOut") and frame.f_locals.get("self") is self:
 					self.ExitOnBrokenPipe()
 
-		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
-		filename = frame.f_code.co_filename
-		funcName = frame.f_code.co_name
+		message = self._ExceptionReport(
+			ex,
+			"{RED}[FATAL] An unknown or unhandled exception reached the topmost exception handler!{NOCOLOR}\n"
+		)
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
+		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
+
+	def _ExceptionReport(self, ex: BaseException, headline: str) -> str:
+		"""
+		Compose the report of an exception, which reached the topmost exception handler.
+
+		The report names the exception's type, message and notes, and where it was raised; for its cause the same. Both
+		tracebacks follow: an exception re-raised in another thread, like a :exc:`~pyTooling.Warning.SupervisedThreadError`,
+		was raised by its cause, so the cause's traceback shows where the error happened.
+
+		:param ex:       The exception to report.
+		:param headline: The first line of the report.
+		:returns:        The report, with placeholders for the indentations and colors.
+		"""
+		from traceback import format_tb, walk_tb
+
+		def location(exception: BaseException) -> str:
+			"""
+			Nested function naming the function, file and line, where an exception was raised.
+
+			:param exception: The exception.
+			:returns:         Function, file and line.
+			"""
+			frame, sourceLine = lastItem(walk_tb(exception.__traceback__))
+			return f"{frame.f_code.co_name}(...) in file '{frame.f_code.co_filename}' at line {sourceLine}"
+
+		def traceback(exception: BaseException) -> str:
+			"""
+			Nested function formatting the traceback of an exception, with its braces escaped for :meth:`str.format`.
+
+			:param exception: The exception.
+			:returns:         The traceback's lines.
+			"""
+			return "".join(line.replace("{", "{{").replace("}", "}}") for line in format_tb(exception.__traceback__))
 
 		exceptionType = getFullyQualifiedName(ex)
 
-		message  = "{RED}[FATAL] An unknown or unhandled exception reached the topmost exception handler!{NOCOLOR}\n"
+		message  = headline
 		message += f"{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}\n"
 		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}\n"
 
@@ -527,31 +563,36 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			for note in iterator:
 				message += f"{{indent}}                      {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
 
-		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\n"
+		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {location(ex)}\n"
 
-		if (ex2 := ex.__cause__) is not None:
-			causeType = getFullyQualifiedName(ex2)
+		if (cause := ex.__cause__) is not None:
+			causeType = getFullyQualifiedName(cause)
 
 			message += f"{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}\n"
-			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {ex2!s}{{NOCOLOR}}\n"
+			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{cause!s}{{NOCOLOR}}\n"
 
-			if hasattr(ex2, "__notes__") and len(ex2.__notes__) > 0:
-				note = next(iterator := iter(ex2.__notes__))
+			if hasattr(cause, "__notes__") and len(cause.__notes__) > 0:
+				note = next(iterator := iter(cause.__notes__))
 				message += f"{{indent2}}{{DARK_YELLOW}}Notes:{{NOCOLOR}}              {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
 				for note in iterator:
 					message += f"{{indent2}}                    {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
 
+			if cause.__traceback__ is not None:
+				message += f"{{indent2}}{{DARK_YELLOW}}Caused in:{{NOCOLOR}}          {location(cause)}\n"
+
 		message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}\n"
-		for line in format_tb(ex.__traceback__):
-			message += f"{line.replace('{', '{{').replace('}', '}}')}"
+		message += traceback(ex)
+		if cause is not None and cause.__traceback__ is not None:
+			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}\n"
+			message += "{indent}{YELLOW}Traceback of the cause:{NOCOLOR}\n"
+			message += traceback(cause)
 		message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
 		if (issueTrackerURL := getattr(self.DUNDER_MODULE, "__issue_tracker_url__", None)) is not None:
 			message += f"\n{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}\n"
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT*2, **self._stderrColors))
-		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
+		return message
 
 	def PrintMissingDependencyError(self, ex: MissingDependencyError) -> NoReturn:
 		"""
@@ -647,7 +688,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Prints an exception of type :exc:`~pyTooling.Exceptions.ExceptionBase` and its traceback.
 
-		If the exception as a nested action, the cause is printed as well.
+		The cause is reported like the exception, with its notes, where it was raised and its traceback - for a
+		:exc:`~pyTooling.Warning.SupervisedThreadError`, the traceback in the supervised thread.
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
@@ -659,39 +701,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		:param ex: The exception to print.
 		"""
-		from traceback import print_tb, walk_tb
-
-		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
-		filename = frame.f_code.co_filename
-		funcName = frame.f_code.co_name
-
-		exceptionType = getFullyQualifiedName(ex)
-
-		self.WriteLineToStdErr(dedent(f"""\
-			{{RED}}[FATAL] A known but unhandled exception reached the topmost exception handler!{{NOCOLOR}}
-			{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}
-			{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}
-			{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\
-			""").format(indent=self.INDENT, **self._stderrColors))
-
-		if ex.__cause__ is not None:
-			causeType = getFullyQualifiedName(ex.__cause__)
-
-			self.WriteLineToStdErr(dedent(f"""\
-				{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}
-				{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{ex.__cause__!s}{{NOCOLOR}}\
-				""").format(indent2=self.INDENT * 2, **self._stderrColors))
-
-		self.WriteLineToStdErr(f"{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}".format(indent=self.INDENT, **self._stderrColors))
-		print_tb(ex.__traceback__, file=self._stderr)
-		self.WriteLineToStdErr(f"{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}".format(indent=self.INDENT, **self._stderrColors))
-
-		if (issueTrackerURL := getattr(self.DUNDER_MODULE, "__issue_tracker_url__", None)) is not None:
-			self.WriteLineToStdErr(dedent(f"""\
-				{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}
-				{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}\
-				""").format(indent=self.INDENT, **self._stderrColors))
-
+		message = self._ExceptionReport(
+			ex,
+			"{RED}[FATAL] A known but unhandled exception reached the topmost exception handler!{NOCOLOR}\n"
+		)
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
 
 
