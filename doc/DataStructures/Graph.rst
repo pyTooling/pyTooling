@@ -73,7 +73,7 @@ Features
 * A vertex knows its inbound and outbound edges.
 * An edge can have a weight.
 * A directed acyclic graph can be reduced to its transitive reduction.
-* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in layers and drawn on a canvas.
+* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in ranks (layers) and drawn on a canvas.
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
 
