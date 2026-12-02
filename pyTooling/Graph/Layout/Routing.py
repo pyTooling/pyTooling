@@ -354,13 +354,13 @@ class RoutingMixin(
 						above.append((local[second], local[net]))
 
 		sequence = cls._BreakCycles(len(bent), above)
-		rank =     [0] * len(bent)
+		position = [0] * len(bent)
 		for number, node in enumerate(sequence):
-			rank[node] = number
+			position[node] = number
 
 		lower: list[list[int]] = [[] for _ in bent]
 		for upper, below in above:
-			if rank[upper] < rank[below]:
+			if position[upper] < position[below]:
 				lower[upper].append(below)
 			else:
 				lower[below].append(upper)
