@@ -128,6 +128,13 @@ Version 10.x (2026)
      :exc:`BrokenPipeError` with a traceback and exit code 241, or as an ignored exception at the end of the
      interpreter. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
      :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` exit quietly with exit code 141 now.
+   * :mod:`pyTooling.TerminalUI`: the exception reports of
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` lacked the cause's traceback and
+     location: for a :exc:`~pyTooling.Warning.SupervisedThreadError`, the traceback ended in
+     ``ThreadSupervisor.ReRaise()`` instead of showing where the supervised thread failed.
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` didn't report notes and ended lines with
+     tabs. Both share one report now.
    * :mod:`pyTooling.MetaClasses`: an override of a method marked with :deco:`~pyTooling.MetaClasses.expects` couldn't
      call the overridden method with ``super()``: the call raised
      :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class provides the expected members. The
