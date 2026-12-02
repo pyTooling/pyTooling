@@ -40,7 +40,7 @@ from pytest                         import mark
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError
-from pyTooling.Graph.Layout.Layered import Layering, LayeredLayout
+from pyTooling.Graph.Layout.Layered import Ranking, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 
@@ -100,19 +100,19 @@ class Settings(Testcase):
 		layout = LayeredLayout()
 
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
-		self.assertIs(Layering.NetworkSimplex, layout.Layering)
+		self.assertIs(Ranking.NetworkSimplex, layout.Ranking)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
 		self.assertEqual(20, layout.VertexSpacing)
 		self.assertEqual(30, layout.ComponentSpacing)
-		self.assertEqual(30, layout.LayerSpacing)
+		self.assertEqual(30, layout.RankSpacing)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
 			({"direction": None},        ValueError, "Parameter 'direction' is None."),
 			({"direction": "TB"},        TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
-			({"layering": None},         ValueError, "Parameter 'layering' is None."),
-			({"layering": "simplex"},    TypeError,  "Parameter 'layering' is not of type 'Layering'."),
+			({"ranking": None},         ValueError, "Parameter 'ranking' is None."),
+			({"ranking": "simplex"},    TypeError,  "Parameter 'ranking' is not of type 'Ranking'."),
 			({"font": None},             ValueError, "Parameter 'font' is None."),
 			({"font": "monospace"},      TypeError,  "Parameter 'font' is not of type 'Font'."),
 			({"padding": None},          ValueError, "Parameter 'padding' is None."),
@@ -120,9 +120,9 @@ class Settings(Testcase):
 			({"padding": -1},            ValueError, "Parameter 'padding' is negative."),
 			({"vertexSpacing": -1},      ValueError, "Parameter 'vertexSpacing' is negative."),
 			({"componentSpacing": -1},   ValueError, "Parameter 'componentSpacing' is negative."),
-			({"layerSpacing": None},     ValueError, "Parameter 'layerSpacing' is None."),
-			({"layerSpacing": "30"},     TypeError,  "Parameter 'layerSpacing' is not of type 'float' or 'int'."),
-			({"layerSpacing": 0},        ValueError, "Parameter 'layerSpacing' isn't positive."),
+			({"rankSpacing": None},     ValueError, "Parameter 'rankSpacing' is None."),
+			({"rankSpacing": "30"},     TypeError,  "Parameter 'rankSpacing' is not of type 'float' or 'int'."),
+			({"rankSpacing": 0},        ValueError, "Parameter 'rankSpacing' isn't positive."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 		):
 			with self.subTest(message=message):
@@ -235,7 +235,7 @@ class Labels(Testcase):
 		self.assertAlmostEqual(10 + 12 + 6, second.Height)
 
 
-class Layers(Testcase):
+class Ranks(Testcase):
 	def _Stretched(self) -> tuple[Graph, Vertex, Vertex]:
 		"""
 		Return a chain of six vertices, and two vertices in a row before its end, which are pulled down only together.
@@ -256,18 +256,18 @@ class Layers(Testcase):
 
 	def test_NetworkSimplex(self) -> None:
 		graph, first, second = self._Stretched()
-		layout = LayeredLayout(layering=Layering.NetworkSimplex).Compute(graph)
+		layout = LayeredLayout(ranking=Ranking.NetworkSimplex).Compute(graph)
 
-		self.assertEqual(3, layout.GetPlacement(first).Layer)
-		self.assertEqual(4, layout.GetPlacement(second).Layer)
+		self.assertEqual(3, layout.GetPlacement(first).Rank)
+		self.assertEqual(4, layout.GetPlacement(second).Rank)
 
 	def test_LongestPath(self) -> None:
 		graph, first, second = self._Stretched()
-		layout = LayeredLayout(layering=Layering.LongestPath).Compute(graph)
+		layout = LayeredLayout(ranking=Ranking.LongestPath).Compute(graph)
 
-		self.assertIs(Layering.LongestPath, LayeredLayout(layering=Layering.LongestPath).Layering)
-		self.assertEqual(0, layout.GetPlacement(first).Layer)
-		self.assertEqual(1, layout.GetPlacement(second).Layer)
+		self.assertIs(Ranking.LongestPath, LayeredLayout(ranking=Ranking.LongestPath).Ranking)
+		self.assertEqual(0, layout.GetPlacement(first).Rank)
+		self.assertEqual(1, layout.GetPlacement(second).Rank)
 
 	def test_Chain(self) -> None:
 		graph =    Graph()
@@ -277,10 +277,10 @@ class Layers(Testcase):
 
 		layout = LayeredLayout().Compute(graph)
 
-		self.assertEqual(4, layout.LayerCount)
-		self.assertEqual([0, 1, 2, 3], [layout.GetPlacement(vertex).Layer for vertex in vertices])
+		self.assertEqual(4, layout.RankCount)
+		self.assertEqual([0, 1, 2, 3], [layout.GetPlacement(vertex).Rank for vertex in vertices])
 
-	def test_EdgesDifferInLayer(self) -> None:
+	def test_EdgesDifferInRank(self) -> None:
 		for name, graph in (
 			("example", exampleGraph()),
 			("random",  randomGraph(60, 60, 8))
@@ -288,9 +288,9 @@ class Layers(Testcase):
 			with self.subTest(graph=name):
 				layout = LayeredLayout().Compute(graph)
 				for edge in graph.IterateEdges():
-					sourceLayer =      layout.GetPlacement(edge.Source).Layer
-					destinationLayer = layout.GetPlacement(edge.Destination).Layer
-					self.assertNotEqual(sourceLayer, destinationLayer)
+					sourceRank =      layout.GetPlacement(edge.Source).Rank
+					destinationRank = layout.GetPlacement(edge.Destination).Rank
+					self.assertNotEqual(sourceRank, destinationRank)
 
 	def test_SourcePulledDown(self) -> None:
 		graph = Graph()
@@ -302,15 +302,15 @@ class Layers(Testcase):
 
 		layout = LayeredLayout().Compute(graph)
 
-		self.assertEqual(2, layout.GetPlacement(e).Layer)
+		self.assertEqual(2, layout.GetPlacement(e).Rank)
 
 	def test_Acyclic(self) -> None:
 		graph = randomGraph(80, 80, 0)
-		for layering in Layering:
-			with self.subTest(layering=layering.name):
-				layout = LayeredLayout(layering=layering).Compute(graph)
+		for ranking in Ranking:
+			with self.subTest(ranking=ranking.name):
+				layout = LayeredLayout(ranking=ranking).Compute(graph)
 				for edge in graph.IterateEdges():
-					self.assertLess(layout.GetPlacement(edge.Source).Layer, layout.GetPlacement(edge.Destination).Layer)
+					self.assertLess(layout.GetPlacement(edge.Source).Rank, layout.GetPlacement(edge.Destination).Rank)
 
 	def test_Cycle(self) -> None:
 		graph = Graph()
@@ -321,15 +321,15 @@ class Layers(Testcase):
 
 		layout = LayeredLayout().Compute(graph)
 
-		self.assertEqual(3, layout.LayerCount)
-		self.assertEqual([0, 1, 2], [layout.GetPlacement(vertex).Layer for vertex in (a, b, c)])
+		self.assertEqual(3, layout.RankCount)
+		self.assertEqual([0, 1, 2], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c)])
 
 	def test_ExampleCycles(self) -> None:
 		graph =  exampleGraph()
 		layout = LayeredLayout().Compute(graph)
 		upwards = [
 			edge for edge in graph.IterateEdges()
-			if layout.GetPlacement(edge.Source).Layer > layout.GetPlacement(edge.Destination).Layer
+			if layout.GetPlacement(edge.Source).Rank > layout.GetPlacement(edge.Destination).Rank
 		]
 
 		self.assertEqual(2, len(upwards))
@@ -408,7 +408,7 @@ class Special(Testcase):
 		self.assertAlmostEqual(firstRight + 50, secondLeft)
 		self.assertAlmostEqual(secondRight + 50, layout.GetPlacement(single).BoundingBox.MinX)
 		for vertex in (first[0], second[0], single):
-			self.assertEqual(0, layout.GetPlacement(vertex).Layer)
+			self.assertEqual(0, layout.GetPlacement(vertex).Rank)
 			self.assertAlmostEqual(0, layout.GetPlacement(vertex).BoundingBox.MinY)
 
 

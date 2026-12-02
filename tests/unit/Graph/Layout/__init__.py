@@ -110,13 +110,13 @@ class Placement(Testcase):
 		self.assertEqual("A", placement.Label)
 		self.assertEqual(BoundingBox2D(10, 20, 30, 60), placement.BoundingBox)
 		self.assertEqual((20, 40), (placement.Center.X, placement.Center.Y))
-		self.assertEqual(2, placement.Layer)
+		self.assertEqual(2, placement.Rank)
 		self.assertEqual(1, placement.Order)
 		self.assertIs(placement, layout.GetPlacement(vertex))
 		self.assertTrue(layout.ContainsVertex(vertex))
 		self.assertEqual(1, layout.PlacementCount)
-		self.assertEqual(3, layout.LayerCount)
-		self.assertEqual("<VertexPlacement 'A' layer=2 order=1 BoundingBox2D(10, 20, 30, 60)>", repr(placement))
+		self.assertEqual(3, layout.RankCount)
+		self.assertEqual("<VertexPlacement 'A' rank=2 order=1 BoundingBox2D(10, 20, 30, 60)>", repr(placement))
 
 	def test_Placement_NoParent(self) -> None:
 		placement = VertexPlacement(Vertex(), "", BoundingBox2D(0, 0, 1, 1), 0, 0)
@@ -143,9 +143,9 @@ class Placement(Testcase):
 			((vertex, 1,    box,  0,    0),    TypeError,  "Parameter 'label' is not of type 'str'."),
 			((vertex, "",   None, 0,    0),    ValueError, "Parameter 'boundingBox' is None."),
 			((vertex, "",   1,    0,    0),    TypeError,  "Parameter 'boundingBox' is not of type 'BoundingBox2D'."),
-			((vertex, "",   box,  None, 0),    ValueError, "Parameter 'layer' is None."),
-			((vertex, "",   box,  0.5,  0),    TypeError,  "Parameter 'layer' is not of type 'int'."),
-			((vertex, "",   box,  -1,   0),    ValueError, "Parameter 'layer' is negative."),
+			((vertex, "",   box,  None, 0),    ValueError, "Parameter 'rank' is None."),
+			((vertex, "",   box,  0.5,  0),    TypeError,  "Parameter 'rank' is not of type 'int'."),
+			((vertex, "",   box,  -1,   0),    ValueError, "Parameter 'rank' is negative."),
 			((vertex, "",   box,  0,    None), ValueError, "Parameter 'order' is None."),
 			((vertex, "",   box,  0,    "0"),  TypeError,  "Parameter 'order' is not of type 'int'."),
 			((vertex, "",   box,  0,    -1),   ValueError, "Parameter 'order' is negative."),
@@ -170,9 +170,9 @@ class Layout(Testcase):
 		self.assertIs(FONT, layout.Font)
 		self.assertEqual((), layout.Placements)
 		self.assertEqual((), layout.OmittedEdges)
-		self.assertEqual(0, layout.LayerCount)
+		self.assertEqual(0, layout.RankCount)
 		self.assertEqual(BoundingBox2D(0, 0, 0, 0), layout.BoundingBox)
-		self.assertEqual("<GraphLayout LeftToRight placements=0 layers=0>", repr(layout))
+		self.assertEqual("<GraphLayout LeftToRight placements=0 ranks=0>", repr(layout))
 
 	def test_OmittedEdges(self) -> None:
 		graph =  Graph()
@@ -196,12 +196,12 @@ class Layout(Testcase):
 		vertices = [Vertex(vertexID=name, graph=graph) for name in "ABC"]
 		layout =   GraphLayout(graph, LayoutDirection.TopToBottom, FONT)
 		placements = [
-			VertexPlacement(vertex, vertex.ID, BoundingBox2D(0, 20 * layer, 10, 20 * layer + 10), layer, 0, parent=layout)
-			for layer, vertex in enumerate(vertices)
+			VertexPlacement(vertex, vertex.ID, BoundingBox2D(0, 20 * rank, 10, 20 * rank + 10), rank, 0, parent=layout)
+			for rank, vertex in enumerate(vertices)
 		]
 
 		self.assertEqual(placements, list(layout.IteratePlacements()))
-		self.assertEqual([placements[2]], list(layout.IteratePlacements(lambda placement: placement.Layer == 2)))
+		self.assertEqual([placements[2]], list(layout.IteratePlacements(lambda placement: placement.Rank == 2)))
 
 	def test_Parameters(self) -> None:
 		graph = Graph()

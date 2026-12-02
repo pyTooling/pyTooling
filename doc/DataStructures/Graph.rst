@@ -73,7 +73,7 @@ Features
 * A vertex knows its inbound and outbound edges.
 * An edge can have a weight.
 * A directed acyclic graph can be reduced to its transitive reduction.
-* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in layers.
+* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in ranks (layers).
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
 
@@ -355,7 +355,7 @@ Layout
 ******
 
 :mod:`pyTooling.Graph.Layout` computes, where the vertices of a directed graph go, without an external tool: a box per
-vertex, sized for its label, in a layer. The result is a data model of its own, a
+vertex, sized for its label, in a rank. The result is a data model of its own, a
 :class:`~pyTooling.Graph.Layout.GraphLayout`, which a drawer turns into a picture.
 
 .. code-block:: python
@@ -380,23 +380,24 @@ vertex, sized for its label, in a layer. The result is a data model of its own, 
 Layered Layout
 ==============
 
-:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` puts the vertices into layers, so every edge points from a layer
+:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` puts the vertices into ranks, so every edge points from a rank
 to a later one, in the style of Sugiyama, Tagawa and Toda. It fits graphs, whose edges express an order:
-dependencies, a compile order, a design hierarchy, a control flow.
+dependencies, a compile order, a design hierarchy, a control flow. A rank is what the literature also calls a layer or
+level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids the layers of a drawing.
 
 1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left (greedy heuristic of Eades, Lin and Smyth);
    a directed acyclic graph keeps all its edges.
-2. **Layer assignment:** by default, the layers, for which the edges span as few layers as possible in total (network
-   simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a layer
-   with fewer vertices. Parameter ``layering`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Layering.LongestPath`
-   instead: a vertex goes into the layer after its deepest predecessor, then moves between its predecessors and
+2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
+   simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
+   with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
+   instead: a vertex goes into the rank after its deepest predecessor, then moves between its predecessors and
    successors, while that shortens its edges in total.
-3. **Coordinate assignment:** each layer is packed and centered, its vertices in the graph's order.
+3. **Coordinate assignment:** each rank is packed and centered, its vertices in the graph's order.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
 (``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
-:class:`~pyTooling.Graph.Layout.Layered.Layering`, the font and padding sizing the boxes, the spacings between boxes,
-layers and components.
+:class:`~pyTooling.Graph.Layout.Layered.Ranking`, the font and padding sizing the boxes, the spacings between boxes,
+ranks and components.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -412,13 +413,13 @@ Layout Data Model
 =================
 
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
-label, bounding box, layer and order in the layer. The coordinates are screen coordinates: x grows to the right, y
+label, bounding box, rank and order in the rank. The coordinates are screen coordinates: x grows to the right, y
 downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
 
 .. code-block:: python
 
    for placement in layout.Placements:
-     print(placement.Label, placement.Layer, placement.BoundingBox)
+     print(placement.Label, placement.Rank, placement.BoundingBox)
 
 A :class:`~pyTooling.Graph.Layout.Port` requests a connection point for an end of an edge: a
 :class:`~pyTooling.Graph.Layout.PortSide` of the vertex' box, where the edge leaves or enters it perpendicular to the

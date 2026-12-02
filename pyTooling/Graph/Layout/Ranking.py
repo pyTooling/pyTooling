@@ -29,18 +29,18 @@
 # ==================================================================================================================== #
 #
 """
-Layer assignment of a layered graph layout: each node gets a layer, so that each edge points from a layer to a later
+Rank assignment of a layered graph layout: each node gets a rank, so that each edge points from a rank to a later
 one.
 
 :class:`RankingMixin` provides the algorithms :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` chooses from by its
-:class:`~pyTooling.Graph.Layout.Layered.Layering` setting:
+:class:`~pyTooling.Graph.Layout.Layered.Ranking` setting:
 
-* **Longest path:** each node goes into the layer after its deepest predecessor, then moves between its predecessors
+* **Longest path:** each node goes into the rank after its deepest predecessor, then moves between its predecessors
   and successors, while that shortens its edges in total. Fast, but long edges stay long, if a node has as many
   predecessors as successors.
-* **Network simplex** (Gansner, Koutsofios, North and Vo, 1993 [#Gansner1993]_): the layers, for which the edges span as
-  few layers as possible in total, so the layout gets few points of long edges. Afterwards, a node with as many inbound
-  as outbound edges moves to the layer with the fewest nodes, which keeps its edges as short.
+* **Network simplex** (Gansner, Koutsofios, North and Vo, 1993 [#Gansner1993]_): the ranks, for which the edges span as
+  few ranks as possible in total, so the layout gets few points of long edges. Afterwards, a node with as many inbound
+  as outbound edges moves to the rank with the fewest nodes, which keeps its edges as short.
 
 Both work on the nodes of one component, numbered from ``0``, and on edges as pairs of node numbers, which already point
 forwards in an order of the nodes (cycles broken).
@@ -48,7 +48,7 @@ forwards in an order of the nodes (cycles broken).
 .. seealso::
 
    :mod:`pyTooling.Graph.Layout.Layered`
-      |rarr| The layered layout using this layer assignment.
+      |rarr| The layered layout using this rank assignment.
 
 .. rubric:: References
 
@@ -63,26 +63,26 @@ from pyTooling.MetaClasses import ExtendedType
 @export
 class RankingMixin(metaclass=ExtendedType, mixin=True):
 	"""
-	A mixin providing the layer assignments of a layered layout.
+	A mixin providing the rank assignments of a layered layout.
 
-	The methods get the nodes and edges of one component and return the layer of each node; the first layer is ``0`` and
-	no layer is empty. :meth:`_NetworkSimplex` solves the general problem behind the network simplex layering: ranks for
+	The methods get the nodes and edges of one component and return the rank of each node; the first rank is ``0`` and
+	no rank is empty. :meth:`_NetworkSimplex` solves the general problem behind the network simplex ranking: ranks for
 	edges of any weight and minimal length.
 	"""
 
 	@staticmethod
-	def _AssignLayersLongestPath(count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
+	def _AssignRanksLongestPath(count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
 		"""
-		Assign each node to a layer by the longest path to it, then move nodes, while that shortens their edges.
+		Assign each node to a rank by the longest path to it, then move nodes, while that shortens their edges.
 
-		Each node starts in the layer after its deepest predecessor. Then each node moves between its predecessors and
-		successors to the end with more edges, while that shortens its edges in total, until no node moves. Empty layers are
+		Each node starts in the rank after its deepest predecessor. Then each node moves between its predecessors and
+		successors to the end with more edges, while that shortens its edges in total, until no node moves. Empty ranks are
 		removed.
 
 		:param count:    Number of nodes.
 		:param sequence: The nodes in an order, in which every edge points forwards.
 		:param oriented: Edges as pairs of the earlier and the later node.
-		:returns:        The layer of each node.
+		:returns:        The rank of each node.
 		"""
 		successors:   list[list[int]] = [[] for _ in range(count)]
 		predecessors: list[list[int]] = [[] for _ in range(count)]
@@ -90,12 +90,12 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			successors[top].append(bottom)
 			predecessors[bottom].append(top)
 
-		layer = [0] * count
+		rank = [0] * count
 		for node in sequence:
 			for predecessor in predecessors[node]:
-				layer[node] = max(layer[node], layer[predecessor] + 1)
+				rank[node] = max(rank[node], rank[predecessor] + 1)
 
-		deepest = max(layer, default=0)
+		deepest = max(rank, default=0)
 		moved =   True
 		while moved:
 			moved = False
@@ -103,33 +103,33 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 				inCount =  len(predecessors[node])
 				outCount = len(successors[node])
 				if outCount > inCount:
-					target = min((layer[successor] for successor in successors[node]), default=deepest + 1) - 1
+					target = min((rank[successor] for successor in successors[node]), default=deepest + 1) - 1
 				elif inCount > outCount:
-					target = max((layer[predecessor] for predecessor in predecessors[node]), default=-1) + 1
+					target = max((rank[predecessor] for predecessor in predecessors[node]), default=-1) + 1
 				else:
 					continue
 
-				if target != layer[node]:
-					layer[node] = target
-					moved =       True
+				if target != rank[node]:
+					rank[node] = target
+					moved =      True
 
-		used =    sorted(set(layer))
+		used =    sorted(set(rank))
 		compact = {value: number for number, value in enumerate(used)}
-		return [compact[value] for value in layer]
+		return [compact[value] for value in rank]
 
 	@classmethod
-	def _AssignLayersNetworkSimplex(cls, count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
+	def _AssignRanksNetworkSimplex(cls, count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
 		"""
-		Assign each node to a layer, so that the edges span as few layers as possible in total (network simplex).
+		Assign each node to a rank, so that the edges span as few ranks as possible in total (network simplex).
 
-		The layers are the optimal ranks of :meth:`_NetworkSimplex` for edges of length ``1``, parallel edges counting as
+		The ranks are the optimal ranks of :meth:`_NetworkSimplex` for edges of length ``1``, parallel edges counting as
 		one edge of their number as weight. Afterwards, each node with as many inbound as outbound edges moves to the
-		possible layer with the fewest nodes, which keeps its edges as short.
+		possible rank with the fewest nodes, which keeps its edges as short.
 
 		:param count:    Number of nodes, which the edges connect to one component.
 		:param sequence: The nodes in an order, in which every edge points forwards.
 		:param oriented: Edges as pairs of the earlier and the later node; parallel edges allowed, no self-loops.
-		:returns:        The layer of each node.
+		:returns:        The rank of each node.
 		"""
 		weights: dict[tuple[int, int], int] = {}
 		for pair in oriented:
@@ -145,9 +145,9 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 
 		rank = cls._NetworkSimplex(count, sequence, tails, heads, weight, [1] * len(tails))
 
-		# Balance: a node with as many inbound as outbound edges goes to the possible layer with the fewest nodes.
+		# Balance: a node with as many inbound as outbound edges goes to the possible rank with the fewest nodes.
 		least =     min(rank)
-		layer =     [value - least for value in rank]
+		rank =      [value - least for value in rank]
 		inWeight =  [0] * count
 		outWeight = [0] * count
 		incident: list[list[int]] = [[] for _ in range(count)]
@@ -157,29 +157,29 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			incident[tails[edge]].append(edge)
 			incident[heads[edge]].append(edge)
 
-		layerSizes: dict[int, int] = {}
-		for value in layer:
-			layerSizes[value] = layerSizes.get(value, 0) + 1
+		rankSizes: dict[int, int] = {}
+		for value in rank:
+			rankSizes[value] = rankSizes.get(value, 0) + 1
 
 		for node in sequence:
 			if inWeight[node] == outWeight[node] and inWeight[node] > 0:
-				first =    max(layer[tails[edge]] + 1 for edge in incident[node] if heads[edge] == node)
-				last =     min(layer[heads[edge]] - 1 for edge in incident[node] if tails[edge] == node)
-				best =     layer[node]
-				bestSize = layerSizes[best] - 1
+				first =    max(rank[tails[edge]] + 1 for edge in incident[node] if heads[edge] == node)
+				last =     min(rank[heads[edge]] - 1 for edge in incident[node] if tails[edge] == node)
+				best =     rank[node]
+				bestSize = rankSizes[best] - 1
 				for candidate in range(first, last + 1):
-					if layerSizes.get(candidate, 0) < bestSize:
+					if rankSizes.get(candidate, 0) < bestSize:
 						best =     candidate
-						bestSize = layerSizes[candidate]
+						bestSize = rankSizes[candidate]
 
-				if best != layer[node]:
-					layerSizes[layer[node]] -= 1
-					layerSizes[best] = layerSizes.get(best, 0) + 1
-					layer[node] =      best
+				if best != rank[node]:
+					rankSizes[rank[node]] -= 1
+					rankSizes[best] = rankSizes.get(best, 0) + 1
+					rank[node] =      best
 
-		used =    sorted(set(layer))
+		used =    sorted(set(rank))
 		compact = {value: number for number, value in enumerate(used)}
-		return [compact[value] for value in layer]
+		return [compact[value] for value in rank]
 
 	@staticmethod
 	def _NetworkSimplex(

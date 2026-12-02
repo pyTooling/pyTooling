@@ -31,16 +31,16 @@
 """
 A layered layout of a directed graph, in the style of Sugiyama, Tagawa and Toda [#Sugiyama1981]_.
 
-The vertices are put into layers, so that an edge points from a layer to a later one; every edge is then drawn in the
+The vertices are put into ranks, so that an edge points from a rank to a later one; every edge is then drawn in the
 same direction, e.g. from top to bottom. This fits graphs, whose edges express an order: dependencies, a compile order,
 a design hierarchy, a control flow. The layout runs in three phases:
 
 1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left (greedy
    heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed).
-2. **Layer assignment:** the layers, for which the edges span as few layers as possible in total (network simplex of
-   Gansner et al. [#Gansner1993]_), or each vertex in the layer after its deepest predecessor (longest path), see
-   :class:`Layering`.
-3. **Coordinate assignment:** each layer is packed and centered, its vertices in the graph's order.
+2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
+   Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
+   :class:`Ranking`.
+3. **Coordinate assignment:** each rank is packed and centered, its vertices in the graph's order.
 
 Vertices without a connection between them (components) are laid out on their own and placed side by side. Equal input
 gives equal output: every decision is made in the order of the graph's vertices and edges.
@@ -51,14 +51,14 @@ gives equal output: every decision is made in the order of the graph's vertices 
 
    layout = LayeredLayout(label=lambda vertex: vertex.ID).Compute(graph)
    for placement in layout.Placements:
-     print(placement.Label, placement.Layer, placement.BoundingBox)
+     print(placement.Label, placement.Rank, placement.BoundingBox)
 
 .. seealso::
 
    :mod:`pyTooling.Graph.Layout`
       |rarr| The layout's data model.
    :mod:`pyTooling.Graph.Layout.Ranking`
-      |rarr| The layer assignments.
+      |rarr| The rank assignments.
 
 .. rubric:: References
 
@@ -96,16 +96,16 @@ the class body binds.
 
 
 @export
-class Layering(Enum):
-	"""Algorithm assigning the vertices of a layered layout to layers."""
+class Ranking(Enum):
+	"""Algorithm assigning the vertices of a layered layout to ranks."""
 
-	LongestPath =    0  #: The layer after the deepest predecessor; then vertices move, while that shortens their edges.
-	NetworkSimplex = 1  #: The layers, for which the edges span as few layers as possible in total.
+	LongestPath =    0  #: The rank after the deepest predecessor; then vertices move, while that shortens their edges.
+	NetworkSimplex = 1  #: The ranks, for which the edges span as few ranks as possible in total.
 
 
-_Layering = Layering
+_Ranking = Ranking
 """
-Alias of :class:`Layering` for annotations in a class with a property named ``Layering``, which the class body binds.
+Alias of :class:`Ranking` for annotations in a class with a property named ``Ranking``, which the class body binds.
 """
 
 
@@ -122,44 +122,44 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 	_LINE_HEIGHT: ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
-	_layering:         _Layering                          #: Algorithm assigning the vertices to layers.
+	_ranking:         _Ranking                            #: Algorithm assigning the vertices to ranks.
 	_font:             _Font                              #: Font of the labels.
 	_padding:          float                              #: Distance between a label and its box.
-	_vertexSpacing:    float                              #: Smallest gap between two boxes in a layer.
+	_vertexSpacing:    float                              #: Smallest gap between two boxes in a rank.
 	_componentSpacing: float                              #: Gap between two components.
-	_layerSpacing:     float                              #: Gap between two layers.
+	_rankSpacing:     float                               #: Gap between two ranks.
 	_label:            Nullable[Callable[[Vertex], str]]  #: Function computing a vertex' label.
 
 	def __init__(
 		self,
 		*,
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
-		layering:         _Layering = Layering.NetworkSimplex,
+		ranking:         _Ranking = Ranking.NetworkSimplex,
 		font:             _Font = Font("monospace", 10),
 		padding:          float = 4,
 		vertexSpacing:    float = 20,
 		componentSpacing: float = 30,
-		layerSpacing:     float = 30,
+		rankSpacing:     float = 30,
 		label:            Nullable[Callable[[Vertex], str]] = None
 	) -> None:
 		"""
 		Initializes a layered layout with its settings.
 
-		:param direction:        Optional, direction, in which the edges point from layer to layer. Default:
+		:param direction:        Optional, direction, in which the edges point from rank to rank. Default:
 		                         ``LayoutDirection.TopToBottom``.
-		:param layering:         Optional, algorithm assigning the vertices to layers. Default:
-		                         ``Layering.NetworkSimplex``.
+		:param ranking:          Optional, algorithm assigning the vertices to ranks. Default:
+		                         ``Ranking.NetworkSimplex``.
 		:param font:             Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
-		:param vertexSpacing:    Optional, smallest gap between two boxes of a layer. Default: ``20``.
+		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
-		:param layerSpacing:     Optional, gap between two layers. Default: ``30``.
+		:param rankSpacing:      Optional, gap between two ranks. Default: ``30``.
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
-		:raises ValueError:      If parameter 'layering' is None.
-		:raises TypeError:       If parameter 'layering' is not of type :class:`Layering`.
+		:raises ValueError:      If parameter 'ranking' is None.
+		:raises TypeError:       If parameter 'ranking' is not of type :class:`Ranking`.
 		:raises ValueError:      If parameter 'font' is None.
 		:raises TypeError:       If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
 		:raises ValueError:      If parameter 'padding' is None.
@@ -171,9 +171,9 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		:raises ValueError:      If parameter 'componentSpacing' is None.
 		:raises TypeError:       If parameter 'componentSpacing' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'componentSpacing' is negative.
-		:raises ValueError:      If parameter 'layerSpacing' is None.
-		:raises TypeError:       If parameter 'layerSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'layerSpacing' isn't positive.
+		:raises ValueError:      If parameter 'rankSpacing' is None.
+		:raises TypeError:       If parameter 'rankSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'rankSpacing' isn't positive.
 		:raises TypeError:       If parameter 'label' is not callable.
 		"""
 		if direction is None:
@@ -183,11 +183,11 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
 			raise ex
 
-		if layering is None:
-			raise ValueError("Parameter 'layering' is None.")
-		elif not isinstance(layering, Layering):
-			ex = TypeError("Parameter 'layering' is not of type 'Layering'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(layering)}'.")
+		if ranking is None:
+			raise ValueError("Parameter 'ranking' is None.")
+		elif not isinstance(ranking, Ranking):
+			ex = TypeError("Parameter 'ranking' is not of type 'Ranking'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ranking)}'.")
 			raise ex
 
 		if font is None:
@@ -213,15 +213,15 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got value '{distance}'.")
 				raise ex
 
-		if layerSpacing is None:
-			raise ValueError("Parameter 'layerSpacing' is None.")
-		elif not isinstance(layerSpacing, (float, int)):
-			ex = TypeError("Parameter 'layerSpacing' is not of type 'float' or 'int'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(layerSpacing)}'.")
+		if rankSpacing is None:
+			raise ValueError("Parameter 'rankSpacing' is None.")
+		elif not isinstance(rankSpacing, (float, int)):
+			ex = TypeError("Parameter 'rankSpacing' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rankSpacing)}'.")
 			raise ex
-		elif layerSpacing <= 0:
-			ex = ValueError("Parameter 'layerSpacing' isn't positive.")
-			ex.add_note(f"Got value '{layerSpacing}'.")
+		elif rankSpacing <= 0:
+			ex = ValueError("Parameter 'rankSpacing' isn't positive.")
+			ex.add_note(f"Got value '{rankSpacing}'.")
 			raise ex
 
 		if label is not None and not callable(label):
@@ -230,12 +230,12 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			raise ex
 
 		self._direction =        direction
-		self._layering =         layering
+		self._ranking =          ranking
 		self._font =             font
 		self._padding =          padding
 		self._vertexSpacing =    vertexSpacing
 		self._componentSpacing = componentSpacing
-		self._layerSpacing =     layerSpacing
+		self._rankSpacing =      rankSpacing
 		self._label =            label
 
 	@readonly
@@ -248,13 +248,13 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		return self._direction
 
 	@readonly
-	def Layering(self) -> _Layering:
+	def Ranking(self) -> _Ranking:
 		"""
-		Read-only property to access the algorithm assigning the vertices to layers (:attr:`_layering`).
+		Read-only property to access the algorithm assigning the vertices to ranks (:attr:`_ranking`).
 
-		:returns: The layer assignment.
+		:returns: The rank assignment.
 		"""
-		return self._layering
+		return self._ranking
 
 	@readonly
 	def Font(self) -> _Font:
@@ -277,7 +277,7 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 	@readonly
 	def VertexSpacing(self) -> float:
 		"""
-		Read-only property to access the smallest gap between two boxes of a layer (:attr:`_vertexSpacing`).
+		Read-only property to access the smallest gap between two boxes of a rank (:attr:`_vertexSpacing`).
 
 		:returns: The vertex spacing.
 		"""
@@ -293,13 +293,13 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		return self._componentSpacing
 
 	@readonly
-	def LayerSpacing(self) -> float:
+	def RankSpacing(self) -> float:
 		"""
-		Read-only property to access the gap between two layers (:attr:`_layerSpacing`).
+		Read-only property to access the gap between two ranks (:attr:`_rankSpacing`).
 
-		:returns: The layer spacing.
+		:returns: The rank spacing.
 		"""
-		return self._layerSpacing
+		return self._rankSpacing
 
 	def Compute(self, graph: BaseGraph, vertices: Nullable[Iterable[Vertex]] = None) -> GraphLayout:
 		"""
@@ -433,17 +433,17 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		for edge in edges:
 			componentEdges[find(index[edge._source])].append(edge)
 
-		# Lay out each component in abstract coordinates: 'along' a layer and 'across' the layers.
+		# Lay out each component in abstract coordinates: 'along' a rank and 'across' the ranks.
 		alongs:   list[float] = [0.0] * len(vertexList)
 		acrosses: list[float] = [0.0] * len(vertexList)
-		layerOf:  list[int]   = [0] * len(vertexList)
+		rankOf:   list[int]   = [0] * len(vertexList)
 		orderOf:  list[int]   = [0] * len(vertexList)
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
 				nodes, componentEdges[representative], index, alongSizes, acrossSizes, offset,
-				alongs, acrosses, layerOf, orderOf
+				alongs, acrosses, rankOf, orderOf
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -455,8 +455,8 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			"""
 			Nested function mapping a point's abstract coordinates onto x and y.
 
-			:param along:  Coordinate along a layer.
-			:param across: Coordinate across the layers.
+			:param along:  Coordinate along a rank.
+			:param across: Coordinate across the ranks.
 			:returns:      The x- and y-coordinate.
 			"""
 			if flipped:
@@ -474,7 +474,7 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 				vertex,
 				labels[node],
 				BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)),
-				layerOf[node],
+				rankOf[node],
 				orderOf[node],
 				parent=layout
 			)
@@ -491,7 +491,7 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
-		layerOf:     list[int],
+		rankOf:     list[int],
 		orderOf:     list[int]
 	) -> tuple[float, float, float]:
 		"""
@@ -500,19 +500,19 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		:param nodes:       Indices of the component's vertices, in the graph's order.
 		:param edges:       Edges of the component, in the graph's order.
 		:param index:       Index of every laid out vertex.
-		:param alongSizes:  Size of each box along a layer.
-		:param acrossSizes: Size of each box across the layers.
-		:param offset:      Coordinate along the layers, where the component starts.
-		:param alongs:      Receives the coordinate of each box' center along its layer.
-		:param acrosses:    Receives the coordinate of each box' center across the layers.
-		:param layerOf:     Receives the layer of each vertex.
-		:param orderOf:     Receives the index of each vertex in its layer.
-		:returns:           The smallest and largest coordinate along the layers, and the largest one across them.
+		:param alongSizes:  Size of each box along a rank.
+		:param acrossSizes: Size of each box across the ranks.
+		:param offset:      Coordinate along the ranks, where the component starts.
+		:param alongs:      Receives the coordinate of each box' center along its rank.
+		:param acrosses:    Receives the coordinate of each box' center across the ranks.
+		:param rankOf:      Receives the rank of each vertex.
+		:param orderOf:     Receives the index of each vertex in its rank.
+		:returns:           The smallest and largest coordinate along the ranks, and the largest one across them.
 		"""
 		count = len(nodes)
 		local = {node: number for number, node in enumerate(nodes)}
 
-		# Edges as pairs of local indices; a self-loop doesn't influence the layers.
+		# Edges as pairs of local indices; a self-loop doesn't influence the ranks.
 		pairs: list[tuple[int, int]] = []
 		for edge in edges:
 			source =      local[index[edge._source]]
@@ -532,39 +532,39 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 			else:
 				oriented.append((destination, source))
 
-		if self._layering is Layering.NetworkSimplex:
-			layer = self._AssignLayersNetworkSimplex(count, sequence, oriented)
+		if self._ranking is Ranking.NetworkSimplex:
+			rank = self._AssignRanksNetworkSimplex(count, sequence, oriented)
 		else:
-			layer = self._AssignLayersLongestPath(count, sequence, oriented)
+			rank = self._AssignRanksLongestPath(count, sequence, oriented)
 
-		layerCount = 1 + max(layer)
-		layers: list[list[int]] = [[] for _ in range(layerCount)]
-		for node, nodeLayer in enumerate(layer):
-			layers[nodeLayer].append(node)
+		rankCount = 1 + max(rank)
+		ranks: list[list[int]] = [[] for _ in range(rankCount)]
+		for node, nodeRank in enumerate(rank):
+			ranks[nodeRank].append(node)
 
 		sizes = [alongSizes[node] for node in nodes]
-		along = self._AssignCoordinates(layers, sizes)
+		along = self._AssignCoordinates(ranks, sizes)
 
 		alongMin = min(along[node] - sizes[node] / 2 for node in range(count))
 		alongMax = max(along[node] + sizes[node] / 2 for node in range(count))
 		shift =    offset - alongMin
 
-		# Layers across: as thick as their thickest box.
-		thickness = [0.0] * layerCount
+		# Ranks across: as thick as their thickest box.
+		thickness = [0.0] * rankCount
 		for number, node in enumerate(nodes):
-			thickness[layer[number]] = max(thickness[layer[number]], acrossSizes[node])
+			thickness[rank[number]] = max(thickness[rank[number]], acrossSizes[node])
 
-		bandStart = [0.0] * layerCount
-		for number in range(1, layerCount):
-			bandStart[number] = bandStart[number - 1] + thickness[number - 1] + self._layerSpacing
+		bandStart = [0.0] * rankCount
+		for number in range(1, rankCount):
+			bandStart[number] = bandStart[number - 1] + thickness[number - 1] + self._rankSpacing
 
 		for number, node in enumerate(nodes):
 			alongs[node] =   along[number] + shift
-			acrosses[node] = bandStart[layer[number]] + thickness[layer[number]] / 2
-			layerOf[node] =  layer[number]
+			acrosses[node] = bandStart[rank[number]] + thickness[rank[number]] / 2
+			rankOf[node] =   rank[number]
 
-		for nodeLayer in layers:
-			for order, node in enumerate(nodeLayer):
+		for nodeRank in ranks:
+			for order, node in enumerate(nodeRank):
 				orderOf[nodes[node]] = order
 
 		return alongMin + shift, alongMax + shift, bandStart[-1] + thickness[-1]
@@ -640,27 +640,27 @@ class LayeredLayout(RankingMixin, metaclass=ExtendedType, slots=True):
 		back.reverse()
 		return front + back
 
-	def _AssignCoordinates(self, layers: list[list[int]], sizes: list[float]) -> list[float]:
+	def _AssignCoordinates(self, ranks: list[list[int]], sizes: list[float]) -> list[float]:
 		"""
-		Assign each vertex a coordinate along its layer.
+		Assign each vertex a coordinate along its rank.
 
-		Each layer is packed: its vertices keep the smallest distance to each other, and the layer is centered.
+		Each rank is packed: its vertices keep the smallest distance to each other, and the rank is centered.
 
-		:param layers: The vertices of each layer, in order.
-		:param sizes:  Size of each vertex along its layer.
-		:returns:      The coordinate of each vertex' center along its layer.
+		:param ranks: The vertices of each rank, in order.
+		:param sizes: Size of each vertex along its rank.
+		:returns:     The coordinate of each vertex' center along its rank.
 		"""
 		along = [0.0] * len(sizes)
-		for layer in layers:
+		for rank in ranks:
 			coordinate = 0.0
-			for order, node in enumerate(layer):
+			for order, node in enumerate(rank):
 				if order > 0:
-					coordinate += (sizes[layer[order - 1]] + sizes[node]) / 2 + self._vertexSpacing
+					coordinate += (sizes[rank[order - 1]] + sizes[node]) / 2 + self._vertexSpacing
 
 				along[node] = coordinate
 
-			center = (along[layer[0]] - sizes[layer[0]] / 2 + along[layer[-1]] + sizes[layer[-1]] / 2) / 2
-			for node in layer:
+			center = (along[rank[0]] - sizes[rank[0]] / 2 + along[rank[-1]] + sizes[rank[-1]] / 2) / 2
+			for node in rank:
 				along[node] -= center
 
 		return along

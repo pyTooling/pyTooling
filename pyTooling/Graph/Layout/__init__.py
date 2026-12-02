@@ -86,17 +86,17 @@ class DuplicatePlacementError(LayoutError, DuplicateElementError):
 
 @export
 class LayoutDirection(Enum):
-	"""Direction, in which the edges of a layered layout point from layer to layer."""
+	"""Direction, in which the edges of a layered layout point from rank to rank."""
 
-	TopToBottom = 0  #: The first layer is at the top, edges point downwards.
-	BottomToTop = 1  #: The first layer is at the bottom, edges point upwards.
-	LeftToRight = 2  #: The first layer is at the left, edges point to the right.
-	RightToLeft = 3  #: The first layer is at the right, edges point to the left.
+	TopToBottom = 0  #: The first rank is at the top, edges point downwards.
+	BottomToTop = 1  #: The first rank is at the bottom, edges point upwards.
+	LeftToRight = 2  #: The first rank is at the left, edges point to the right.
+	RightToLeft = 3  #: The first rank is at the right, edges point to the left.
 
 	@readonly
 	def IsHorizontal(self) -> bool:
 		"""
-		Read-only property to return, if the layers are columns side by side.
+		Read-only property to return, if the ranks are columns side by side.
 
 		:returns: ``True`` for :attr:`LeftToRight` and :attr:`RightToLeft`.
 		"""
@@ -253,22 +253,22 @@ class Port(metaclass=ExtendedType, slots=True):
 @export
 class VertexPlacement(metaclass=ExtendedType, slots=True):
 	"""
-	The box of a vertex in a layout: its label, its bounding box, its layer and its order in the layer.
+	The box of a vertex in a layout: its label, its bounding box, its rank and its order in the rank.
 	"""
 
 	_parent:      Nullable[GraphLayout]  #: The layout holding the placement.
 	_vertex:      _Vertex                #: The placed vertex.
 	_label:       str                    #: The text shown in the box, lines separated by newlines.
 	_boundingBox: BoundingBox2D[float]   #: The box of the vertex.
-	_layer:       int                    #: Index of the layer holding the vertex.
-	_order:       int                    #: Index of the vertex in its layer, counted along the layer.
+	_rank:       int                     #: Index of the rank holding the vertex.
+	_order:       int                    #: Index of the vertex in its rank, counted along the rank.
 
 	def __init__(
 		self,
 		vertex:      _Vertex,
 		label:       str,
 		boundingBox: BoundingBox2D[float],
-		layer:       int,
+		rank:       int,
 		order:       int,
 		*,
 		parent:      Nullable[GraphLayout] = None
@@ -279,8 +279,8 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		:param vertex:                   The placed vertex.
 		:param label:                    The text shown in the box, lines separated by newlines.
 		:param boundingBox:              The box of the vertex.
-		:param layer:                    Index of the layer holding the vertex.
-		:param order:                    Index of the vertex in its layer.
+		:param rank:                     Index of the rank holding the vertex.
+		:param order:                    Index of the vertex in its rank.
 		:param parent:                   Optional, the layout holding the placement. Default: ``None``, no layout.
 		:raises ValueError:              If parameter 'vertex' is None.
 		:raises TypeError:               If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
@@ -289,9 +289,9 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		:raises ValueError:              If parameter 'boundingBox' is None.
 		:raises TypeError:               If parameter 'boundingBox' is not of type
 		                                 :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
-		:raises ValueError:              If parameter 'layer' is None.
-		:raises TypeError:               If parameter 'layer' is not of type :class:`int`.
-		:raises ValueError:              If parameter 'layer' is negative.
+		:raises ValueError:              If parameter 'rank' is None.
+		:raises TypeError:               If parameter 'rank' is not of type :class:`int`.
+		:raises ValueError:              If parameter 'rank' is negative.
 		:raises ValueError:              If parameter 'order' is None.
 		:raises TypeError:               If parameter 'order' is not of type :class:`int`.
 		:raises ValueError:              If parameter 'order' is negative.
@@ -320,7 +320,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		for name, index in (
-			("layer", layer),
+			("rank", rank),
 			("order", order)
 		):
 			if index is None:
@@ -343,7 +343,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		self._vertex =      vertex
 		self._label =       label
 		self._boundingBox = boundingBox
-		self._layer =       layer
+		self._rank =        rank
 		self._order =       order
 
 		if parent is not None:
@@ -396,22 +396,22 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		return Point2D((box._minX + box._maxX) / 2, (box._minY + box._maxY) / 2)
 
 	@readonly
-	def Layer(self) -> int:
+	def Rank(self) -> int:
 		"""
-		Read-only property to access the index of the layer holding the vertex (:attr:`_layer`).
+		Read-only property to access the index of the rank holding the vertex (:attr:`_rank`).
 
-		Layer ``0`` is the first layer in the layout's :class:`LayoutDirection`.
+		Rank ``0`` is the first rank in the layout's :class:`LayoutDirection`.
 
-		:returns: The layer index.
+		:returns: The rank index.
 		"""
-		return self._layer
+		return self._rank
 
 	@readonly
 	def Order(self) -> int:
 		"""
-		Read-only property to access the index of the vertex in its layer (:attr:`_order`).
+		Read-only property to access the index of the vertex in its rank (:attr:`_order`).
 
-		:returns: The index in the layer.
+		:returns: The index in the rank.
 		"""
 		return self._order
 
@@ -419,9 +419,9 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		"""
 		Return a detailed string representation of the placement.
 
-		:returns: The label, the layer, the order and the bounding box.
+		:returns: The label, the rank, the order and the bounding box.
 		"""
-		return f"<VertexPlacement {self._label!r} layer={self._layer} order={self._order} {self._boundingBox!r}>"
+		return f"<VertexPlacement {self._label!r} rank={self._rank} order={self._order} {self._boundingBox!r}>"
 
 
 @export
@@ -435,7 +435,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	"""
 
 	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
-	_direction:    LayoutDirection                   #: The direction of the layers.
+	_direction:    LayoutDirection                   #: The direction of the ranks.
 	_font:         _Font                             #: The font, the boxes were sized for.
 	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
 	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
@@ -451,7 +451,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		Initializes an empty layout of a graph.
 
 		:param graph:        The graph or subgraph, which is laid out.
-		:param direction:    The direction of the layers.
+		:param direction:    The direction of the ranks.
 		:param font:         The font, the boxes are sized for.
 		:param omittedEdges: Optional, edges between a laid out vertex and a vertex, which was left out. Default:
 		                     ``None``, no edge was left out.
@@ -518,7 +518,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	@readonly
 	def Direction(self) -> LayoutDirection:
 		"""
-		Read-only property to access the direction of the layers (:attr:`_direction`).
+		Read-only property to access the direction of the ranks (:attr:`_direction`).
 
 		:returns: The layout direction.
 		"""
@@ -563,13 +563,13 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		return self._omittedEdges
 
 	@readonly
-	def LayerCount(self) -> int:
+	def RankCount(self) -> int:
 		"""
-		Read-only property to return the number of layers holding a vertex.
+		Read-only property to return the number of ranks holding a vertex.
 
-		:returns: One more than the highest layer index, or ``0`` for an empty layout.
+		:returns: One more than the highest rank index, or ``0`` for an empty layout.
 		"""
-		return 1 + max((placement._layer for placement in self._placements.values()), default=-1)
+		return 1 + max((placement._rank for placement in self._placements.values()), default=-1)
 
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
@@ -652,6 +652,6 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Return a detailed string representation of the layout.
 
-		:returns: The direction and the numbers of placements and layers.
+		:returns: The direction and the numbers of placements and ranks.
 		"""
-		return f"<GraphLayout {self._direction.name} placements={len(self._placements)} layers={self.LayerCount}>"
+		return f"<GraphLayout {self._direction.name} placements={len(self._placements)} ranks={self.RankCount}>"
