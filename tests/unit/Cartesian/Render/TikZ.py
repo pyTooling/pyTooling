@@ -398,3 +398,11 @@ class Rotation(Testcase):
 		self.assertEqual("\t\\useasboundingbox (9,24) rectangle (11,26);", lines[1])
 		self.assertEqual("\t\\begin{scope}[shift={(10,20)}, rotate=90, transform shape]", lines[2])
 		self.assertEqual("\t\t\\path (5,0) circle[radius=1];", lines[3])
+
+	def test_Canvas(self) -> None:
+		canvas = Canvas2D(children=(Circle(Point2D(5, 0), 1), ), rotation=90)
+
+		lines = TikZRenderer(canvas).Render().splitlines()
+		self.assertEqual("\t\\begin{scope}[rotate=90, transform shape]", lines[2])
+		self.assertEqual("\t\t\\path (5,0) circle[radius=1];", lines[3])
+		self.assertEqual("\t\\end{scope}", lines[4])

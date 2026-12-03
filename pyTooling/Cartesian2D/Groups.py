@@ -758,20 +758,24 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 	one, it is open in every direction.
 
 	As the root, it has no parent and no frame: :attr:`~pyTooling.Cartesian2D.Base2D.Parent` and
-	:attr:`~pyTooling.Cartesian2D.Base2D.Frame` are always ``None``. It has no offset and no rotation.
+	:attr:`~pyTooling.Cartesian2D.Base2D.Frame` are always ``None``. It has no offset; its children's axes are rotated by
+	:attr:`Rotation` about the origin, like those of a :class:`Group2D`.
 	"""
 
 	_direction: YAxisDirection    #: Direction, in which the y-coordinates grow.
 	_size:      Nullable[Size2D]  #: Width and height of the canvas from the origin, or ``None`` for an open canvas.
+	_rotation:  float             #: Angle of the children's axes in degrees, counterclockwise with the y-axis up.
 
 	def __init__(
 		self,
 		direction: YAxisDirection = YAxisDirection.Up,
 		size:      Nullable[Size2D[Coordinate]] = None,
-		children:  Nullable[Iterable[Element2D[Coordinate]]] = None
+		children:  Nullable[Iterable[Element2D[Coordinate]]] = None,
+		*,
+		rotation:  float = 0.0
 	) -> None:
 		"""
-		Initializes a canvas with a y-axis direction and an optional size, holding the given children.
+		Initializes a canvas with a y-axis direction, an optional size and a rotation, holding the given children.
 
 		The canvas takes the children, which must not belong to another element.
 
@@ -779,6 +783,8 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		:param size:               Optional, width and height of the canvas, starting at the origin. Default: ``None``,
 		                           which makes an open canvas.
 		:param children:           Optional, shapes, segments and groups held by the canvas. Default: ``None``.
+		:param rotation:           Optional, angle of the children's axes in degrees, counterclockwise with the y-axis
+		                           up, stored from 0 to less than 360. Default: ``0.0``.
 		:raises ValueError:        If parameter 'direction' is None.
 		:raises TypeError:         If parameter 'direction' is not of type :class:`YAxisDirection`.
 		:raises TypeError:         If parameter 'size' is not of type :class:`~pyTooling.Cartesian2D.Size2D`.
@@ -788,6 +794,8 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		                           :class:`~pyTooling.Cartesian2D.Element2D`.
 		:raises AlreadyOwnedError: If an element of parameter 'children' belongs to another element.
 		:raises ValueError:        If an element of parameter 'children' is given twice.
+		:raises ValueError:        If parameter 'rotation' is None.
+		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		"""
 		super().__init__()
 		Container2DMixin.__init__(self, children)
@@ -804,8 +812,16 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
 			raise ex
 
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
 		self._direction = direction
 		self._size =      None if size is None else size.Copy()
+		self._rotation =  rotation % 360
 
 		for child in self._children:
 			child._parent = self
@@ -830,6 +846,32 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		"""
 		return self._size
 
+	@property
+	def Rotation(self) -> float:
+		"""
+		Property to access the angle of the children's axes (:attr:`_rotation`).
+
+		The children are rotated by this angle about the origin; their coordinates stay as they are, when the angle
+		changes. An assigned angle is normalized to the range from 0 to less than 360; a multiple of 90 rotates exactly.
+		:meth:`Mirror` negates the angle.
+
+		:returns:           The angle in degrees, counterclockwise with the y-axis up.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._rotation
+
+	@Rotation.setter
+	def Rotation(self, rotation: float) -> None:
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._rotation = rotation % 360
+
 	@readonly
 	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
 		"""
@@ -842,13 +884,13 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 	@readonly
 	def AbsoluteRotation(self) -> float:
 		"""
-		Read-only property to return the angle of the canvas' axes relative to the origin's axes.
+		Read-only property to access the angle of the canvas' axes relative to the origin's axes (:attr:`_rotation`).
 
-		A canvas isn't rotated; a :class:`Group2D` holding the whole drawing rotates it.
+		As the root, it is the canvas' :attr:`Rotation`.
 
-		:returns: The angle ``0.0``.
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		return 0.0
+		return self._rotation
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: None) -> None:
@@ -864,6 +906,55 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		:returns: This canvas.
 		"""
 		return self
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing all children.
+
+		Without a rotation, the bounding box is in the coordinates of the children. On a rotated canvas, it's the union of
+		the boxes of the rotated children, relative to the origin, like for a rotated :class:`Group2D`.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the canvas or a group inside it has no children.
+		"""
+		if self._rotation == 0:
+			return Container2DMixin.BoundingBox.fget(self)
+		elif len(self._children) == 0:
+			ex = EmptyGroupError(f"{self.__class__.__name__} has no children.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		cosine, sine = _cosineSine(self._rotation)
+		box =          self._children[0]._RotatedBoundingBox(cosine, sine)
+		for child in self._children[1:]:
+			box |= child._RotatedBoundingBox(cosine, sine)
+
+		return box
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing all children and their decorations.
+
+		On a rotated canvas, the children are rotated first, like for :attr:`BoundingBox`.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the canvas or a group inside it has no children.
+		"""
+		if self._rotation == 0:
+			return Container2DMixin.DecoratedBoundingBox.fget(self)
+		elif len(self._children) == 0:
+			ex = EmptyGroupError(f"{self.__class__.__name__} has no children.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		cosine, sine = _cosineSine(self._rotation)
+		box =          self._children[0]._RotatedDecoratedBoundingBox(cosine, sine)
+		for child in self._children[1:]:
+			box |= child._RotatedDecoratedBoundingBox(cosine, sine)
+
+		return box
 
 	@readonly
 	def TopAlignment(self) -> Alignment2D:
@@ -951,11 +1042,21 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 
 		Every level of the drawing negates its y-coordinates: a group's offset relative to its parent, and every point
 		relative to its group. On a canvas with a :attr:`Size`, the top level uses ``height - y`` instead, so the
-		drawing stays within the canvas.
+		drawing stays within the canvas. A rotated canvas negates its :attr:`Rotation`, and moves its children, so the
+		height is added along the y-axis of the drawn area.
 		"""
 		height = 0 if self._size is None else self._size._height
-		for child in self._children:
-			child._MirrorY(height)
+		if self._rotation == 0:
+			for child in self._children:
+				child._MirrorY(height)
+		else:
+			cosine, sine = _cosineSine(self._rotation)
+			offset =       Offset2D(-height * sine, height * cosine)
+			for child in self._children:
+				child._MirrorY(0)
+				child.Move(offset)
+
+			self._rotation = -self._rotation % 360
 
 		self._direction = YAxisDirection.Down if self._direction is YAxisDirection.Up else YAxisDirection.Up
 
@@ -963,12 +1064,17 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		"""
 		Create a new canvas as a copy of this canvas.
 
-		The copy has the same y-axis direction, a copy of the size, and a copy of each child, made by the child's
-		``Copy()``.
+		The copy has the same y-axis direction and rotation, a copy of the size, and a copy of each child, made by the
+		child's ``Copy()``.
 
 		:returns: Copy of this canvas.
 		"""
-		return self.__class__(self._direction, self._size, (child.Copy() for child in self._children))
+		return self.__class__(
+			self._direction,
+			self._size,
+			(child.Copy() for child in self._children),
+			rotation=self._rotation
+		)
 
 	def __copy__(self) -> Self:
 		"""
@@ -982,20 +1088,28 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		"""
 		Returns a copy of this canvas for :func:`copy.deepcopy`.
 
-		The copy has the same y-axis direction, a copy of the size, and deep copies of the children.
+		The copy has the same y-axis direction and rotation, a copy of the size, and deep copies of the children.
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this canvas.
 		"""
-		return self.__class__(self._direction, self._size, (deepcopy(child, memo) for child in self._children))
+		return self.__class__(
+			self._direction,
+			self._size,
+			(deepcopy(child, memo) for child in self._children),
+			rotation=self._rotation
+		)
 
 	def __repr__(self) -> str:
 		"""
 		Returns the canvas' string representation.
 
-		:returns: The string representation of the canvas, its direction, size and number of children.
+		:returns: The string representation of the canvas, its direction, size, rotation and number of children.
 		"""
-		return f"Canvas2D({self._direction.name}, {self._size}, children={len(self._children)})"
+		if self._rotation == 0:
+			return f"Canvas2D({self._direction.name}, {self._size}, children={len(self._children)})"
+
+		return f"Canvas2D({self._direction.name}, {self._size}, rotation={self._rotation}, children={len(self._children)})"
 
 
 Element2D._PARENT_TYPE = (Group2D, Canvas2D)

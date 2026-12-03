@@ -173,9 +173,13 @@ class SVGRenderer(Renderer[str, Element]):
 			SubElement(root, "title").text = self._title
 
 		element = self._element
-		if isinstance(element, Canvas2D):
+		if isinstance(element, Canvas2D) and element._rotation == 0:
 			for child in element._children:
 				root.extend(self._RenderElement(child))
+		elif isinstance(element, Canvas2D):
+			frame = SubElement(root, "g", self._Transform(Offset2D(0, 0), element._rotation))
+			for child in element._children:
+				frame.extend(self._RenderElement(child))
 		else:
 			frame = SubElement(root, "g", self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element)))
 			frame.extend(self._RenderElement(element))

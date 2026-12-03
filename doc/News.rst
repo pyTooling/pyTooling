@@ -116,7 +116,9 @@ Version 10.x (2026)
      with the y-axis up, stored from 0 to less than 360; multiples of 90 are exact). Absolute positions, bounding boxes
      (the exact box of the rotated geometry), mirroring (negates the rotation),
      :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers follow it;
-     :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction.
+     :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction. A
+     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
+     :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`.
 
    .. rubric:: Changes
 

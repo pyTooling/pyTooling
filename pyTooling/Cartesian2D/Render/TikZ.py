@@ -196,10 +196,17 @@ class TikZRenderer(Renderer[str, str]):
 			f"rectangle ({number(extent._maxX)},{number(self._yFactor * extent._maxY)});"
 		]
 		element = self._element
-		if isinstance(element, Canvas2D):
+		if isinstance(element, Canvas2D) and element._rotation == 0:
 			for child in element._children:
 				for line in self._RenderElement(child):
 					lines.append(f"\t{line}")
+		elif isinstance(element, Canvas2D):
+			lines.append(f"\t\\begin{{scope}}{self._Transform(Offset2D(0, 0), element._rotation)}")
+			for child in element._children:
+				for line in self._RenderElement(child):
+					lines.append(f"\t\t{line}")
+
+			lines.append("\t\\end{scope}")
 		else:
 			transform = self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element))
 			lines.append(f"\t\\begin{{scope}}{transform}")

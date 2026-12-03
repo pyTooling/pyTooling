@@ -462,3 +462,11 @@ class Rotation(Testcase):
 		marker = self._Artists(group)[1]
 		self.assertAlmostEqual(7, marker.center[0])
 		self.assertAlmostEqual(20, marker.center[1])
+
+	def test_Canvas(self) -> None:
+		circle = Circle(Point2D(5, 0), 1, stroke=BLACK)
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(100, 50), (circle, ), rotation=90)
+
+		artist = list(MatplotlibRenderer(canvas)._RenderElement(circle))[0]
+		self.assertAlmostEqual(0, artist.center[0])
+		self.assertAlmostEqual(5, artist.center[1])

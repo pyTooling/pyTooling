@@ -425,3 +425,12 @@ class Rotation(Testcase):
 		self.assertEqual("9 24 2 2", root.get("viewBox"))
 		self.assertEqual("translate(10,20) rotate(90)", frame.get("transform"))
 		self.assertEqual("5", list(frame)[0].get("cx"))
+
+	def test_Canvas(self) -> None:
+		canvas = Canvas2D(YAxisDirection.Down, children=(Circle(Point2D(5, 0), 1, stroke=BLACK), ), rotation=90)
+
+		root =  fromstring(SVGRenderer(canvas).Render())
+		frame = list(root)[0]
+		self.assertEqual("-1 4 2 2", root.get("viewBox"))
+		self.assertEqual("rotate(90)", frame.get("transform"))
+		self.assertEqual("5", list(frame)[0].get("cx"))

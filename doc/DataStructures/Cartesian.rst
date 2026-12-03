@@ -1679,7 +1679,9 @@ Everything computed across groups takes the rotations into account:
   :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeY` distribute along the axes of the group or canvas
   holding the children.
 
-A :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` isn't rotated: a group holding the whole drawing rotates it.
+A :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` has a :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation` too
+(keyword-only parameter ``rotation``): it rotates the whole drawing about the origin, see
+:ref:`STRUCT/Cartesian2D/Canvas2D`.
 
 
 .. _STRUCT/Cartesian2D/Canvas2D:
@@ -1698,10 +1700,15 @@ group does, but has no offset and no parent: its children are relative to the or
 A canvas has an optional :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, a
 :class:`~pyTooling.Cartesian2D.Size2D` starting at the origin. Without one, it is open in every direction.
 
+A canvas' :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation` rotates its children's axes about the origin, like the
+rotation of a group (:ref:`STRUCT/Cartesian2D/Group2D/Rotation`): absolute positions, the canvas' bounding boxes and the
+renderers include it. The size isn't rotated: it stays the drawn area, starting at the origin.
+
 :meth:`~pyTooling.Cartesian2D.Groups.Canvas2D.Mirror` flips the canvas to the other direction, so the drawing looks the
 same afterwards. Every level of the drawing negates its y-coordinates - a group's offset relative to its parent, every
 point relative to its group. On a canvas with a size, the top level uses ``height - y`` instead, so the drawing stays
-on the canvas.
+on the canvas. A rotated canvas negates its rotation and moves its children, so a point at ``y`` is at ``height - y``
+of the drawn area afterwards.
 
 .. code-block:: Python
 

@@ -35,9 +35,9 @@ moving and copies.
 from copy                          import copy, deepcopy
 from math                          import sqrt
 
-from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Alignment2D, Line2D, VerticalLine2D, \
-                                          HorizontalLine2D, LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
-                                          CubicBezierSegment2D, SweepDirection
+from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, Line2D, \
+                                          VerticalLine2D, HorizontalLine2D, LineSegment2D, ArcSegment2D, \
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Font, Text
@@ -550,3 +550,91 @@ class Copies(Testcase):
 		groupCopy.Rotation = 0.0
 
 		self.assertEqual(60, group.Rotation)
+
+
+class CanvasRotation(Testcase):
+	def test_Default(self) -> None:
+		canvas = Canvas2D()
+
+		self.assertEqual(0, canvas.Rotation)
+		self.assertEqual(0, canvas.AbsoluteRotation)
+
+	def test_Rotation(self) -> None:
+		circle = Circle(Point2D(1, 0), 1)
+		canvas = Canvas2D(children=(circle, ), rotation=-270)
+
+		self.assertEqual(90, canvas.Rotation)
+		self.assertEqual(90, canvas.AbsoluteRotation)
+		self.assertTupleEqual((0, 1), circle.Center.Absolute.ToTuple())
+		self.assertEqual("Canvas2D(Up, None, rotation=90, children=1)", repr(canvas))
+
+	def test_Rotation_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Canvas2D(rotation=None)
+
+		self.assertEqual("Parameter 'rotation' is None.", str(context.exception))
+
+	def test_Rotation_String(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Canvas2D(rotation="90")
+
+		self.assertEqual("Parameter 'rotation' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Property(self) -> None:
+		circle = Circle(Point2D(1, 0), 1)
+		canvas = Canvas2D(children=(circle, ))
+
+		canvas.Rotation = -90
+
+		self.assertEqual(270, canvas.Rotation)
+		self.assertTupleEqual((0, -1), circle.Center.Absolute.ToTuple())
+
+	def test_Property_None(self) -> None:
+		canvas = Canvas2D(rotation=30)
+
+		with self.assertRaises(ValueError) as context:
+			canvas.Rotation = None
+
+		self.assertEqual("Parameter 'rotation' is None.", str(context.exception))
+		self.assertEqual(30, canvas.Rotation)
+
+	def test_Group(self) -> None:
+		group = Group2D(Offset2D(10, 0), rotation=90)
+		_ =     Canvas2D(children=(group, ), rotation=90)
+
+		self.assertEqual(180, group.AbsoluteRotation)
+		self.assertTupleEqual((0, 10), group.AbsoluteOffset.ToTuple())
+
+	def test_BoundingBox(self) -> None:
+		canvas = Canvas2D(children=(_Rectangle(0, 0, 4, 2), ), rotation=90)
+
+		self.assertEqual(BoundingBox2D(-2, 0, 0, 4), canvas.BoundingBox)
+		self.assertEqual(BoundingBox2D(-2, 0, 0, 4), canvas.DecoratedBoundingBox)
+
+	def test_BoundingBox_Empty(self) -> None:
+		canvas = Canvas2D(rotation=90)
+
+		with self.assertRaises(EmptyGroupError):
+			_ = canvas.BoundingBox
+
+		with self.assertRaises(EmptyGroupError):
+			_ = canvas.DecoratedBoundingBox
+
+	def test_Mirror(self) -> None:
+		"""A mirrored rotated canvas keeps the drawing's appearance: a point at y is at height - y afterwards."""
+		circle = Circle(Point2D(1, 2), 1)
+		canvas = Canvas2D(YAxisDirection.Up, Size2D(10, 10), (circle, ), rotation=90)
+
+		canvas.Mirror()
+
+		self.assertEqual(270, canvas.Rotation)
+		self.assertIs(YAxisDirection.Down, canvas.Direction)
+		self.assertTupleEqual((-2, 9), circle.Center.Absolute.ToTuple())
+
+	def test_Copy(self) -> None:
+		canvas = Canvas2D(children=(Circle(Point2D(1, 0), 1), ), rotation=30)
+
+		self.assertEqual(30, canvas.Copy().Rotation)
+		self.assertEqual(30, copy(canvas).Rotation)
+		self.assertEqual(30, deepcopy(canvas).Rotation)
