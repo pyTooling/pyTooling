@@ -148,6 +148,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		off for both streams, otherwise a non-empty environment variable ``FORCE_COLOR`` [#f_forcecolor]_ switches them
 		on for both streams.
 
+		If ``STDOUT`` or ``STDERR`` is no terminal, e.g. a pipe or a file, the stream is reconfigured to write UTF-8.
+
 		.. [#f_colorama] Colorama on GitHub: :gh:`tartley/colorama`
 		.. [#f_nocolor] NO_COLOR: https://no-color.org/
 		.. [#f_forcecolor] FORCE_COLOR: https://force-color.org/
@@ -156,6 +158,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		self._stdin =  stdin
 		self._stdout = stdout
 		self._stderr = stderr
+		if isinstance(stdout, TextIOWrapper) and not stdout.isatty():
+			stdout.reconfigure(encoding="utf-8")
+
+		if isinstance(stderr, TextIOWrapper) and not stderr.isatty():
+			stderr.reconfigure(encoding="utf-8")
+
 		if stdout.isatty():
 			self.InitializeColors()
 		else:
