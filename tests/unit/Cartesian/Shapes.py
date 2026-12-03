@@ -29,19 +29,20 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Cartesian2D.Shapes` - polygon, polyline, trapezium, rectangle, square, circle, ellipse
-and path.
+Unit tests for :mod:`pyTooling.Cartesian2D.Shapes` - polygon, polyline, triangles, trapezium, rectangle, square, circle,
+ellipse and path.
 """
 from copy                         import copy, deepcopy
-from math                         import asinh, cos, isclose, pi, radians, sin, sqrt
+from math                         import asin, asinh, cos, isclose, pi, radians, sin, sqrt
 
 from pyTooling.Cartesian2D        import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, LineSegment2D, \
                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, \
                                          SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
                                          AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
-from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Trapezium, \
-                                         Rectangle, Square, Circle, Ellipse, Path
+from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
+                                         RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, \
+                                         Square, Circle, Ellipse, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError
@@ -788,6 +789,163 @@ class Instantiation(Testcase):
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
 
+class Triangles(Testcase):
+	def test_Triangle(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
+
+		self.assertIsInstance(triangle, Polygon)
+		self.assertTupleEqual(((0, 0), (4, 0), (2, 3)), tuple(point.ToTuple() for point in triangle.Points))
+		self.assertEqual(3, len(triangle.Segments))
+		self.assertEqual(6.0, triangle.Area)
+
+	def test_Triangle_InnerAngles(self) -> None:
+		"""The inner angles are given in the order of the corners and add up to 180 degrees."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		angles = triangle.InnerAngles
+
+		self.assertTrue(isclose(pi / 2, angles[0]))
+		self.assertTrue(isclose(asin(3 / 5), angles[1]))
+		self.assertTrue(isclose(asin(4 / 5), angles[2]))
+		self.assertTrue(isclose(pi, sum(angles)))
+
+	def test_Triangle_Collinear(self) -> None:
+		"""Three corners on one line make the edges run back along each other."""
+		with self.assertRaises(CrossingEdgesError) as context:
+			_ = Triangle(Point2D(0, 0), Point2D(2, 0), Point2D(4, 0))
+
+		self.assertEqual("Polygon has overlapping edges.", str(context.exception))
+
+	def test_Triangle_str(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Triangle(Point2D(0, 0), Point2D(4, 0), "2, 3")
+
+		self.assertEqual("An element of parameter 'points' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Triangle_Copy(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), value=1)
+
+		newTriangle = triangle.Copy()
+
+		self.assertIs(Triangle, type(newTriangle))
+		self.assertIsNot(triangle.Points[0], newTriangle.Points[0])
+		self.assertTupleEqual(((0, 0), (4, 0), (2, 3)), tuple(point.ToTuple() for point in newTriangle.Points))
+		self.assertEqual(1, newTriangle.Value)
+
+	def test_RightTriangle(self) -> None:
+		"""The right angle is at the first corner."""
+		triangle = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		self.assertIsInstance(triangle, Triangle)
+		self.assertEqual(12.0, triangle.Perimeter)
+
+	def test_RightTriangle_AnyCorner(self) -> None:
+		"""The right angle may be at any corner."""
+		for corners in (
+			(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3)),
+			(Point2D(0, 3), Point2D(0, 0), Point2D(4, 0)),
+			(Point2D(4, 0), Point2D(0, 3), Point2D(0, 0))
+		):
+			with self.subTest(corners=corners):
+				_ = RightTriangle(*corners)
+
+	def test_RightTriangle_Rotated(self) -> None:
+		"""A right triangle rotated by 30 degrees, with floating-point corners."""
+		angle = radians(30)
+		triangle = RightTriangle(
+			Point2D(0.0, 0.0),
+			Point2D(4 * cos(angle), 4 * sin(angle)),
+			Point2D(-3 * sin(angle), 3 * cos(angle))
+		)
+
+		self.assertTrue(isclose(pi / 2, triangle.InnerAngles[0]))
+
+	def test_RightTriangle_NoRightAngle(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
+
+		self.assertEqual("No inner angle of a right triangle is 90°.", str(context.exception))
+		self.assertListEqual(["Got 56.31°, 56.31° and 67.38°."], context.exception.__notes__)
+
+	def test_RightTriangle_Parent(self) -> None:
+		"""A triangle failing the check isn't added to the group."""
+		group = Group2D()
+
+		with self.assertRaises(ValueError):
+			_ = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), parent=group)
+
+		self.assertTupleEqual((), group.Children)
+
+	def test_IsoscelesTriangle(self) -> None:
+		triangle = IsoscelesTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
+
+		self.assertIsInstance(triangle, Triangle)
+		self.assertNotIsInstance(triangle, RightTriangle)
+
+	def test_IsoscelesTriangle_AnyEdges(self) -> None:
+		"""The two equally long edges may be any two of the three edges."""
+		for corners in (
+			(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3)),
+			(Point2D(2, 3), Point2D(0, 0), Point2D(4, 0)),
+			(Point2D(4, 0), Point2D(2, 3), Point2D(0, 0))
+		):
+			with self.subTest(corners=corners):
+				_ = IsoscelesTriangle(*corners)
+
+	def test_IsoscelesTriangle_RightTriangle(self) -> None:
+		"""A right triangle with two equally long legs is isosceles too."""
+		_ = IsoscelesTriangle(Point2D(0, 0), Point2D(3, 0), Point2D(0, 3))
+
+	def test_IsoscelesTriangle_Scalene(self) -> None:
+		"""No two edges are equally long."""
+		with self.assertRaises(ValueError) as context:
+			_ = IsoscelesTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		self.assertEqual(
+			"No two line segments (edges) of an isosceles triangle have the same length.",
+			str(context.exception)
+		)
+		self.assertListEqual(["Got lengths 4.0, 5.0 and 3.0."], context.exception.__notes__)
+
+	def test_EquilateralTriangle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0.0, 0.0), Point2D(2.0, 0.0), Point2D(1.0, sqrt(3)))
+
+		self.assertIsInstance(triangle, IsoscelesTriangle)
+		for angle in triangle.InnerAngles:
+			self.assertTrue(isclose(pi / 3, angle))
+
+	def test_EquilateralTriangle_Isosceles(self) -> None:
+		"""Two edges are equally long, the third one isn't."""
+		with self.assertRaises(ValueError) as context:
+			_ = EquilateralTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
+
+		self.assertEqual("Line segments (edges) of an equilateral triangle have different lengths.", str(context.exception))
+		self.assertListEqual(
+			["Got lengths 4.0, 3.605551275463989 and 3.605551275463989."],
+			context.exception.__notes__
+		)
+
+	def test_EquilateralTriangle_Scalene(self) -> None:
+		"""No two edges are equally long: the isosceles check fails first."""
+		with self.assertRaises(ValueError) as context:
+			_ = EquilateralTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		self.assertEqual(
+			"No two line segments (edges) of an isosceles triangle have the same length.",
+			str(context.exception)
+		)
+
+	def test_EquilateralTriangle_deepcopy(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0.0, 0.0), Point2D(2.0, 0.0), Point2D(1.0, sqrt(3)), value=[1])
+
+		newTriangle = deepcopy(triangle)
+
+		self.assertIs(EquilateralTriangle, type(newTriangle))
+		self.assertIsNot(triangle.Value, newTriangle.Value)
+		self.assertListEqual([1], newTriangle.Value)
+
+
 class CrossingEdges(Testcase):
 	def test_BowTie(self) -> None:
 		corners = (Point2D(0, 0), Point2D(2, 2), Point2D(2, 0), Point2D(0, 2))
@@ -1150,6 +1308,20 @@ class Slots(Testcase):
 		self.assertTupleEqual(("_label", ), LabeledPolyline.__slots__)
 		self.assertFalse(hasattr(polyline, "__dict__"))
 		self.assertEqual("path", polyline._label)
+
+	def test_Triangle(self) -> None:
+		class LabeledTriangle(RightTriangle, metaclass=ExtendedType, slots=True):
+			_label: str
+
+			def __init__(self, p0: Point2D, p1: Point2D, p2: Point2D, label: str) -> None:
+				super().__init__(p0, p1, p2)
+				self._label = label
+
+		triangle = LabeledTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), "triangle")
+
+		self.assertTupleEqual(("_label", ), LabeledTriangle.__slots__)
+		self.assertFalse(hasattr(triangle, "__dict__"))
+		self.assertEqual("triangle", triangle._label)
 
 	def test_Trapezium(self) -> None:
 		class LabeledTrapezium(Trapezium, metaclass=ExtendedType, slots=True):

@@ -42,7 +42,8 @@ Features
 * **Shapes placed by their corners**, so a shape is positioned by the points it is built from - a circle by its
   center.
 * Shapes validated on construction: a :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with any number of corners, the
-  four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
+  three-cornered :class:`~pyTooling.Cartesian2D.Shapes.Triangle` narrowed down to a right, isosceles or equilateral
+  triangle, the four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
   :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Circle` and an
   :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
@@ -970,8 +971,58 @@ place later aren't checked again.
       |rarr| Its base-class, the base-class of the closed 2-dimensional shapes.
    :ref:`STRUCT/Cartesian2D/Polyline`
       |rarr| A path of line segments, built from points like a polygon.
+   :ref:`STRUCT/Cartesian2D/Triangle`
+      |rarr| The polygon with exactly three corners, given as three parameters.
    :ref:`STRUCT/Cartesian2D/Trapezium`
       |rarr| The polygon with exactly four corners, given as four parameters.
+
+
+.. _STRUCT/Cartesian2D/Triangle:
+
+Triangle
+========
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Triangle` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
+three corners, given as three parameters ``p0``, ``p1``, ``p2``. It copies them, and inherits everything else from the
+polygon: the corners, the three edges sharing them, its area, perimeter and bounding box, moving and mirroring.
+:attr:`~pyTooling.Cartesian2D.Shapes.Triangle.InnerAngles` returns the inner angles at the corners, in radians.
+
+Three corners on one line make edges running back along each other, which the polygon rejects with
+:exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Triangle
+
+   roof = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
+   roof.Area                          # 6.0
+
+The derived classes check one more property each, with :func:`math.isclose`, so a triangle rotated by an arbitrary
+angle, with floating-point corners, is accepted. They raise :exc:`ValueError`, before the triangle is added to its
+parent:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Class
+     - Checked property
+   * - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
+     - One inner angle is 90 |degree|, at any corner.
+   * - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
+     - Two edges have the same length, any two of the three.
+   * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+     - All three edges have the same length. It is an isosceles triangle.
+
+A right triangle with two equally long legs is isosceles too, but it is created as either one of both classes.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Polygon`
+      |rarr| Its base-class, the closed shape with any number of corners.
+   :ref:`STRUCT/Cartesian2D/Rectangle`
+      |rarr| The four-cornered shape checked the same way, for its right angles and edge lengths.
 
 
 .. _STRUCT/Cartesian2D/Trapezium:
@@ -1764,7 +1815,9 @@ Drawable Shapes
 A drawable shape is a geometry class with a style, and has **the same name**:
 :class:`pyTooling.Cartesian2D.Drawing.Rectangle` is a :class:`pyTooling.Cartesian2D.Shapes.Rectangle`, so it is
 checked, measured, moved, mirrored and grouped like one. :mod:`~pyTooling.Cartesian2D.Drawing` has a drawable
-:class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+:class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Triangle`,
+:class:`~pyTooling.Cartesian2D.Drawing.RightTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.IsoscelesTriangle`,
+:class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
 :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`,
 :class:`~pyTooling.Cartesian2D.Drawing.Circle`, :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`,
 :class:`~pyTooling.Cartesian2D.Drawing.Path` and :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, and the drawable
@@ -1978,7 +2031,9 @@ gives the same text.
        :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
        :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
      - ``<path>`` with one command ``A``, ``Q`` or ``C``
-   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Triangle`,
+       :class:`~pyTooling.Cartesian2D.Drawing.RightTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.IsoscelesTriangle`,
+       :class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
        :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`
      - ``<polygon>``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
@@ -2035,7 +2090,9 @@ with ``\input``.
    * - :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
        :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
      - ``\path (x,y) .. controls (x,y) and (x,y) .. (x,y);``
-   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Triangle`,
+       :class:`~pyTooling.Cartesian2D.Drawing.RightTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.IsoscelesTriangle`,
+       :class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
        :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`
      - ``\path (x,y) -- ... -- cycle;``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
