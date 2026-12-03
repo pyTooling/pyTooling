@@ -144,6 +144,10 @@ Version 10.x (2026)
      call the overridden method with ``super()``: the call raised
      :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class provides the expected members. The
      replacement checks the instance's class now and calls the original method (#806).
+   * :mod:`pyTooling.Cartesian2D`: :attr:`CubicBezierSegment2D.BoundingBox
+     <pyTooling.Cartesian2D.CubicBezierSegment2D.BoundingBox>` could miss an extreme of the curve: the textbook root
+     formula loses a root by cancellation, when the derivative's quadratic coefficient is tiny relative to the others,
+     e.g. rounding noise of a computed control point. A numerically stable root formula is used now.
    * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin._PrintHelp`
      printed with argparse's ``print_help()``, which writes to :data:`sys.stdout` and ignores every :exc:`OSError`: a
      pipe closed by its reader ended an unbuffered program with exit code 0, and the help page bypassed the
