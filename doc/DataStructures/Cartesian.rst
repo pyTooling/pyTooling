@@ -985,7 +985,7 @@ Triangle
 A :class:`~pyTooling.Cartesian2D.Shapes.Triangle` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 three corners, given as three parameters ``p0``, ``p1``, ``p2``. It copies them, and inherits everything else from the
 polygon: the corners, the three edges sharing them, its area, perimeter and bounding box, moving and mirroring.
-:attr:`~pyTooling.Cartesian2D.Shapes.Triangle.InnerAngles` returns the inner angles at the corners, in radians.
+:attr:`~pyTooling.Cartesian2D.Shapes.Triangle.InnerAngles` returns the inner angles at the corners, in degrees.
 
 Three corners on one line make edges running back along each other, which the polygon rejects with
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.

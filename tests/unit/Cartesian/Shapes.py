@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Shapes` - polygon, polyline, triangle
 ellipse and path.
 """
 from copy                         import copy, deepcopy
-from math                         import asin, asinh, cos, isclose, pi, radians, sin, sqrt
+from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt
 
 from pyTooling.Cartesian2D        import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, LineSegment2D, \
                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, \
@@ -804,10 +804,10 @@ class Triangles(Testcase):
 
 		angles = triangle.InnerAngles
 
-		self.assertTrue(isclose(pi / 2, angles[0]))
-		self.assertTrue(isclose(asin(3 / 5), angles[1]))
-		self.assertTrue(isclose(asin(4 / 5), angles[2]))
-		self.assertTrue(isclose(pi, sum(angles)))
+		self.assertTrue(isclose(90.0, angles[0]))
+		self.assertTrue(isclose(degrees(asin(3 / 5)), angles[1]))
+		self.assertTrue(isclose(degrees(asin(4 / 5)), angles[2]))
+		self.assertTrue(isclose(180.0, sum(angles)))
 
 	def test_Triangle_Collinear(self) -> None:
 		"""Three corners on one line make the edges run back along each other."""
@@ -859,7 +859,7 @@ class Triangles(Testcase):
 			Point2D(-3 * sin(angle), 3 * cos(angle))
 		)
 
-		self.assertTrue(isclose(pi / 2, triangle.InnerAngles[0]))
+		self.assertTrue(isclose(90.0, triangle.InnerAngles[0]))
 
 	def test_RightTriangle_NoRightAngle(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -913,7 +913,7 @@ class Triangles(Testcase):
 
 		self.assertIsInstance(triangle, IsoscelesTriangle)
 		for angle in triangle.InnerAngles:
-			self.assertTrue(isclose(pi / 3, angle))
+			self.assertTrue(isclose(60.0, angle))
 
 	def test_EquilateralTriangle_Isosceles(self) -> None:
 		"""Two edges are equally long, the third one isn't."""
