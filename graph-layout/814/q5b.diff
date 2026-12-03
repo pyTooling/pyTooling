@@ -1,0 +1,57 @@
+diff -ru tree/pyTooling/Graph/Layout/Layered.py tree-q5b/pyTooling/Graph/Layout/Layered.py
+--- tree/pyTooling/Graph/Layout/Layered.py	2026-12-02 20:12:53.000000000 +0000
++++ tree-q5b/pyTooling/Graph/Layout/Layered.py	2026-12-03 08:08:39.247863613 +0000
+@@ -1049,7 +1049,7 @@
+ 		# Sizes of the nodes along a rank; a vertex reserves room for its self-loops and lanes beside it.
+ 		leftExtent =  [sizes[number] / 2 + lowRoom[number] for number in range(count)] + [0.0] * (len(rank) - count)
+ 		rightExtent = [
+-			sizes[number] / 2 + loops[number] * self._edgeSpacing + highRoom[number] for number in range(count)
++			sizes[number] / 2 + (loops[number] * self._edgeSpacing + max(self._edgeSpacing, self._arrowLength) - self._edgeSpacing if loops[number] > 0 else 0.0) + highRoom[number] for number in range(count)
+ 		] + [0.0] * (len(rank) - count)
+ 		if self._nodePlacement is NodePlacement.Priority:
+ 			along = self._AssignCoordinatesPriority(ranks, upper, lower, count, leftExtent, rightExtent)
+@@ -1081,7 +1081,7 @@
+ 			thickness[rank[number]] = max(thickness[rank[number]], depths[number])
+ 
+ 		orthogonal = self._edgeRouting is EdgeRouting.Orthogonal
+-		gaps =       [self._rankSpacing] * (rankCount - 1)
++		gaps =       [max(self._rankSpacing, self._arrowLength)] * (rankCount - 1)
+ 		if orthogonal:
+ 			# Arrowheads: a channel reserves their room at its upper or lower side, where an edge enters a box.
+ 			upperArrows = [0.0] * (rankCount - 1)
+@@ -1170,7 +1170,7 @@
+ 			side =   along[number] + sizes[number] / 2
+ 			center = middles[number]
+ 			for loop, edge in enumerate(edgeLoops, start=1):
+-				reach =  side + loop * self._edgeSpacing
++				reach =  side + max(self._edgeSpacing, self._arrowLength) + (loop - 1) * self._edgeSpacing
+ 				height = depths[number] / 2 * loop / (len(edgeLoops) + 1)
+ 				routes[edge] = ([
+ 					(side,  center - height),
+diff -ru tree/pyTooling/Graph/Layout/Routing.py tree-q5b/pyTooling/Graph/Layout/Routing.py
+--- tree/pyTooling/Graph/Layout/Routing.py	2026-12-02 20:12:53.000000000 +0000
++++ tree-q5b/pyTooling/Graph/Layout/Routing.py	2026-12-03 08:08:39.246753241 +0000
+@@ -412,7 +412,7 @@
+ 				up =     sorted((key for key in direct if slots[key][0] % 2 == 1), key=lambda key: endPosition[slots[key][0]])
+ 				first =  loops[node] if laneSide is PortSide.East else 0
+ 				for number, key in enumerate(down + up, start=first + 1):
+-					distance = sizes[node] / 2 + number * self._edgeSpacing
++					distance = sizes[node] / 2 + max(self._edgeSpacing, self._arrowLength) + (number - 1) * self._edgeSpacing
+ 					for end in slots[key]:
+ 						endEntry[end] = distance if laneSide is PortSide.East else -distance
+ 
+@@ -431,11 +431,12 @@
+ 
+ 				around.sort(key=lambda key: endAround[slots[key][0]])
+ 				for number, key in enumerate(around, start=first + len(down) + len(up) + 1):
+-					distance = sizes[node] / 2 + number * self._edgeSpacing
++					distance = sizes[node] / 2 + max(self._edgeSpacing, self._arrowLength) + (number - 1) * self._edgeSpacing
+ 					for end in slots[key]:
+ 						endEntry[end] = distance if laneSide is PortSide.East else -distance
+ 
+-				room = (len(down) + len(up) + len(around)) * self._edgeSpacing
++				laneCount = len(down) + len(up) + len(around)
++				room = laneCount * self._edgeSpacing + (max(self._edgeSpacing, self._arrowLength) - self._edgeSpacing if first == 0 and laneCount > 0 else 0.0)
+ 				if laneSide is PortSide.East:
+ 					highRoom[node] = room
+ 				else:

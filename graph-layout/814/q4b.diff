@@ -1,0 +1,37 @@
+diff -ru tree/pyTooling/Graph/Layout/Grouping.py tree-q4b/pyTooling/Graph/Layout/Grouping.py
+--- tree/pyTooling/Graph/Layout/Grouping.py	2026-12-02 20:12:53.000000000 +0000
++++ tree-q4b/pyTooling/Graph/Layout/Grouping.py	2026-12-03 08:08:49.890685409 +0000
+@@ -255,9 +255,12 @@
+ 				offset =  point._x if side is PortSide.North or side is PortSide.South else point._y
+ 				return Port(side, offset=offset), None
+ 
++			from pyTooling.Graph.Layout import Layered as _Layered
++			_Layered._HEADLESS = {i for i, v in enumerate(tempList) if i in pinned or isinstance(v._value, tuple)}
+ 			boxes, ranks, orders, ports, routes = self._Arrange(
+ 				tempList, tempEdges, tempAlong, tempAcross, tempNamed, pinned, request
+ 			)
++			_Layered._HEADLESS = set()
+ 
+ 			dx = 0.0 if depth == 0 else padding
+ 			dy = 0.0 if depth == 0 else padding + header
+diff -ru tree/pyTooling/Graph/Layout/Layered.py tree-q4b/pyTooling/Graph/Layout/Layered.py
+--- tree/pyTooling/Graph/Layout/Layered.py	2026-12-02 20:12:53.000000000 +0000
++++ tree-q4b/pyTooling/Graph/Layout/Layered.py	2026-12-03 08:08:49.890569882 +0000
+@@ -119,6 +119,8 @@
+ """
+ 
+ 
++_HEADLESS: set = set()  # PROTOTYPE #814 Q4 (b): vertex indices of _Arrange, where no head is drawn
++
+ @export
+ class Ranking(Enum):
+ 	"""Algorithm assigning the vertices of a layered layout to ranks."""
+@@ -1087,7 +1089,7 @@
+ 			upperArrows = [0.0] * (rankCount - 1)
+ 			lowerArrows = [0.0] * (rankCount - 1)
+ 			for end, side in enumerate(endSide):
+-				if not sources[end]:
++				if not sources[end] and nodes[chains[end // 2][0 if end % 2 == 0 else -1]] not in _HEADLESS:
+ 					endRank = rank[chains[end // 2][0 if end % 2 == 0 else -1]]
+ 					if side is PortSide.North and endRank > 0:
+ 						lowerArrows[endRank - 1] = self._arrowLength
