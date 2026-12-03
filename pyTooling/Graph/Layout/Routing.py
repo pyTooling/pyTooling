@@ -250,7 +250,9 @@ class RoutingMixin(
 		``2 * n + 1`` (at its last node, entering from the earlier ranks). A box grows, if the ports of a side need more
 		room than it has; a port on the west or east side, or on the side facing away from the chain, gets a lane beside the
 		box, which reserves room along the rank. A named port is one connection point, shared by all ends using it; without
-		merging, each of them leaves it on its own line. A named port, which no end uses, takes room on its side, too.
+		merging, each of them leaves it on its own line; with merging, only the ends of one direction share a line: of the
+		same edge direction (leaving or entering the vertex) and the same chain direction (towards the later or from the
+		earlier ranks). A named port, which no end uses, takes room on its side, too.
 
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param requests: The port the caller requests for each end, or ``None``.
@@ -295,7 +297,7 @@ class RoutingMixin(
 
 		# Sides, keys, lines and lanes: a key names a connection point, shared by merged edges and by the ends using a named
 		# port; a line leaves the box at a connection point, shared by merged edges, but one per end of a named port without
-		# merging.
+		# merging, and one per direction of a named port with merging.
 		points:    dict[Hashable, list[int]]                  = {}
 		slots:     dict[Hashable, list[int]]                  = {}
 		lines:     dict[tuple[int, PortSide], list[Hashable]] = {}
@@ -333,7 +335,13 @@ class RoutingMixin(
 				else:
 					key = (node, side, order, offset, sources[end], end)
 
-				line =         key if names[end] is None or self._mergeEdges else (key, end)
+				if names[end] is None:
+					line: Hashable = key
+				elif self._mergeEdges:
+					line = (key, atTop, sources[end])
+				else:
+					line = (key, end)
+
 				endSide[end] = side
 				endKey[end] =  line
 				if line not in other:

@@ -427,6 +427,36 @@ class NamedPorts(Testcase):
 				if side is PortSide.East:
 					self.assertEqual(1, len({route.Points[1].X for route in layout.Routes}))
 
+	def test_Shared_MergeEdges_BothDirections(self) -> None:
+		"""With ``mergeEdges=True``, the edges of a port used in both directions share lines only per direction."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		d =     Vertex(vertexID="D", graph=graph)
+		a.EdgeToVertex(b)["pin"] = "io"
+		b.EdgeToVertex(c)["pin"] = "io"
+		b.EdgeToVertex(d)["pin"] = "io"
+		for side in (PortSide.North, PortSide.East, PortSide.South, PortSide.West):
+			for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight):
+				with self.subTest(side=side.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						mergeEdges=True,
+						ports=lambda vertex: {"io": Port(side)} if vertex is b else None,
+						edgePort=lambda vertex, edge: "io" if vertex is b else None
+					).Compute(graph)
+					port = layout.GetPlacement(b).Ports["io"]
+
+					for route in layout.Routes:
+						for start, end in zip(route.Points, route.Points[1:]):
+							self.assertTrue(abs(start.X - end.X) < 1e-6 or abs(start.Y - end.Y) < 1e-6)
+
+						if route.Edge.Source is b:
+							self.assertEqual((port.Position.X, port.Position.Y), (route.Start.X, route.Start.Y))
+						else:
+							self.assertEqual((port.Position.X, port.Position.Y), (route.End.X, route.End.Y))
+
 	def test_RoutePorts(self) -> None:
 		"""A route names the named ports it starts and ends at; other ends and self-loops name none."""
 		graph =        Graph()
