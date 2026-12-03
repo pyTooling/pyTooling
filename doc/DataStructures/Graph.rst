@@ -427,16 +427,24 @@ and padding sizing the boxes, the spacings between boxes, ranks, long edges, tra
 Ports
 =====
 
-An edge leaves or enters a box at a port on one of the box' sides, perpendicular to that side. Without further
-settings, the layout chooses each port: an edge leaves its source on the side facing the later ranks and enters its
-destination on the side facing the earlier ranks (``TopToBottom``: south and north); a reversed edge leaves on the side
-facing its destination. The ports of a side are spread evenly, sorted by the position of their other end, and a box
-grows, if its ports need more room than ``portSpacing`` between two of them.
+An edge leaves or enters a box at a port on one of the box' sides, perpendicular to that side. Each end of an edge gets
+its port in one of three ways; the first one giving a port wins:
 
-Parameter ``port`` gives a function, which returns the :class:`~pyTooling.Graph.Layout.Port` of an edge's end at a
-vertex, or ``None`` to let the layout choose it. A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and
-optionally its order among the ports of the side, or its offset from the side's first corner. A port on a side facing
-along the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
+1. **Named port:** parameter ``ports`` gives a function, which returns the named ports of a vertex - a mapping of names
+   to :class:`~pyTooling.Graph.Layout.Port`, like the pins of a symbol - or ``None``. Parameter ``edgePort`` gives a
+   function, which returns the name of the port an edge's end uses at a vertex, or ``None``. A name, which isn't a
+   named port of the vertex, raises a :exc:`~pyTooling.Graph.Layout.LayoutError`.
+2. **Requested port:** parameter ``port`` gives a function, which returns the :class:`~pyTooling.Graph.Layout.Port` of
+   an edge's end at a vertex, or ``None``.
+3. **Layout's choice:** an edge leaves its source on the side facing the later ranks and enters its destination on the
+   side facing the earlier ranks (``TopToBottom``: south and north); a reversed edge leaves on the side facing its
+   destination.
+
+A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and optionally its order among the ports of the side, or
+its offset from the side's first corner. The ports of a side are spread evenly, sorted by their order or by the position
+of their other end, and a box grows, if its ports need more room than ``portSpacing`` between two of them. A port on a
+side facing along the rank, or on the side facing away from the edge's other end, is connected through a lane beside
+the box.
 
 .. code-block:: python
 
@@ -451,8 +459,39 @@ along the rank, or on the side facing away from the edge's other end, is connect
 
    layout = LayeredLayout(direction=LayoutDirection.LeftToRight, port=port).Compute(graph)
 
+A named port is one connection point: edges naming it share it. Without merging, each of them leaves the port on its
+own line to its own track, through its own lane, if the port needs one, and without junctions; their lines overlap from
+the port up to where they part. With ``mergeEdges=True``, they form a bus: one line, one track and junctions. A named
+port, which no edge uses, like an unconnected pin, takes room on its side, too.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   # a register symbol: its pins are named ports, pin 'en' may stay unconnected
+   pins = {
+     "d":   Port(PortSide.West, order=0),
+     "en":  Port(PortSide.West, order=1),
+     "clk": Port(PortSide.West, order=2),
+     "q":   Port(PortSide.East, order=0)
+   }
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     ports=lambda vertex: pins if vertex["kind"] == "register" else None,
+     edgePort=lambda vertex, edge: edge["sourcePin"] if vertex is edge.Source else edge["destinationPin"]
+   ).Compute(graph)
+
+   for name, port in layout.GetPlacement(register).Ports.items():
+     print(name, port.Side, port.Position)
+
 Each :class:`~pyTooling.Graph.Layout.EdgeRoute` reports the sides of its ports as
-:attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`.
+:attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`;
+each :class:`~pyTooling.Graph.Layout.VertexPlacement` reports its named ports in
+:attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`, a :class:`~pyTooling.Graph.Layout.PortPlacement` per name with
+its side and its position, where the routes using it start or end. A route names the named ports it starts and ends at
+as :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort`
+(``None`` for an end at no named port, and for both ends of a self-loop).
 
 
 .. _STRUCT/Graph/Layout/Model:
@@ -461,11 +500,10 @@ Layout Data Model
 =================
 
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
-label, bounding box, rank and order in the rank - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per edge - the
-points of a line from the border of the source's box to the border of the destination's box, the sides of its ports,
-and its junctions. The coordinates are
-screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing
-in it is a color or a line width.
+label, bounding box, rank, order in the rank and named ports - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
+edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
+ports, its named ports, and its junctions. The coordinates are screen coordinates: x grows to the right, y downwards,
+starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
 
 .. code-block:: python
 

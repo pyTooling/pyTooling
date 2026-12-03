@@ -48,7 +48,7 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
 from __future__                    import annotations
 
 from enum                          import Enum
-from typing                        import Generator, Iterable, Optional as Nullable
+from typing                        import Generator, Hashable, Iterable, Optional as Nullable
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
@@ -92,6 +92,11 @@ class DuplicatePlacementError(LayoutError, DuplicateElementError):
 @export
 class DuplicateRouteError(LayoutError, DuplicateElementError):
 	"""The exception raised, if an edge is routed twice in a layout."""
+
+
+@export
+class DuplicatePortError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a named port is placed twice at a vertex."""
 
 
 @export
@@ -337,15 +342,16 @@ class Port(metaclass=ExtendedType, slots=True):
 @export
 class VertexPlacement(metaclass=ExtendedType, slots=True):
 	"""
-	The box of a vertex in a layout: its label, its bounding box, its rank and its order in the rank.
+	The box of a vertex in a layout: its label, its bounding box, its rank, its order in the rank and its named ports.
 	"""
 
-	_parent:      Nullable[GraphLayout]  #: The layout holding the placement.
-	_vertex:      _Vertex                #: The placed vertex.
-	_label:       str                    #: The text shown in the box, lines separated by newlines.
-	_boundingBox: BoundingBox2D[float]   #: The box of the vertex.
-	_rank:        int                    #: Index of the rank holding the vertex.
-	_order:       int                    #: Index of the vertex in its rank, counted along the rank.
+	_parent:      Nullable[GraphLayout]                    #: The layout holding the placement.
+	_vertex:      _Vertex                                  #: The placed vertex.
+	_label:       str                                      #: The text shown in the box, lines separated by newlines.
+	_boundingBox: BoundingBox2D[float]                     #: The box of the vertex.
+	_rank:        int                                      #: Index of the rank holding the vertex.
+	_order:       int                                      #: Index of the vertex in its rank, counted along the rank.
+	_ports:       Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
 
 	def __init__(
 		self,
@@ -429,6 +435,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		self._boundingBox = boundingBox
 		self._rank =        rank
 		self._order =       order
+		self._ports =       None
 
 		if parent is not None:
 			parent._AddPlacement(self)
@@ -501,6 +508,34 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		"""
 		return self._order
 
+	@readonly
+	def Ports(self) -> Nullable[dict[Hashable, PortPlacement]]:
+		"""
+		Read-only property to access the vertex' named ports by their name (:attr:`_ports`).
+
+		A port is added by creating it with the placement as parameter ``parent``.
+
+		:returns: The named ports, or ``None``, if the vertex has no named ports.
+		"""
+		return self._ports
+
+	def _AddPort(self, port: PortPlacement) -> None:
+		"""
+		Register a named port, which names this placement as its parent.
+
+		:param port:                The named port.
+		:raises DuplicatePortError: If the vertex has a named port with the same name already.
+		"""
+		ports = self._ports
+		if ports is None:
+			self._ports = ports = {}
+		elif port._name in ports:
+			ex = DuplicatePortError("Port is placed at this vertex already.")
+			ex.add_note(f"Got name {port._name!r}.")
+			raise ex
+
+		ports[port._name] = port
+
 	def __repr__(self) -> str:
 		"""
 		Return a detailed string representation of the placement.
@@ -511,14 +546,134 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 
 
 @export
+class PortPlacement(metaclass=ExtendedType, slots=True):
+	"""
+	A named port of a vertex in a layout: the side of the vertex' box and the port's position on it.
+
+	A route of an edge using the port starts or ends at :attr:`Position`; a named port, which no edge uses, has a
+	position, too.
+	"""
+
+	_parent:   Nullable[VertexPlacement]  #: The placement of the vertex having the port.
+	_name:     Hashable                   #: The name of the port, unique within its vertex.
+	_side:     PortSide                   #: The side of the box.
+	_position: Point2D[float]             #: The position of the port on the border of the box.
+
+	def __init__(
+		self,
+		name:     Hashable,
+		side:     PortSide,
+		position: Point2D[float],
+		*,
+		parent:   Nullable[VertexPlacement] = None
+	) -> None:
+		"""
+		Initializes the placement of a named port and registers it at its vertex' placement.
+
+		:param name:                The name of the port, unique within its vertex.
+		:param side:                The side of the box.
+		:param position:            The position of the port on the border of the box.
+		:param parent:              Optional, the placement of the vertex having the port. Default: ``None``, no vertex.
+		:raises ValueError:         If parameter 'name' is None.
+		:raises TypeError:          If parameter 'name' is not hashable.
+		:raises ValueError:         If parameter 'side' is None.
+		:raises TypeError:          If parameter 'side' is not of type :class:`PortSide`.
+		:raises ValueError:         If parameter 'position' is None.
+		:raises TypeError:          If parameter 'position' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`VertexPlacement`.
+		:raises DuplicatePortError: If the placement given by parameter 'parent' has a named port with the same name.
+		"""
+		if name is None:
+			raise ValueError("Parameter 'name' is None.")
+		elif not isinstance(name, Hashable):
+			ex = TypeError("Parameter 'name' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(name)}'.")
+			raise ex
+
+		if side is None:
+			raise ValueError("Parameter 'side' is None.")
+		elif not isinstance(side, PortSide):
+			ex = TypeError("Parameter 'side' is not of type 'PortSide'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
+			raise ex
+
+		if position is None:
+			raise ValueError("Parameter 'position' is None.")
+		elif not isinstance(position, Point2D):
+			ex = TypeError("Parameter 'position' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, VertexPlacement):
+			ex = TypeError("Parameter 'parent' is not of type 'VertexPlacement'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =   parent
+		self._name =     name
+		self._side =     side
+		self._position = position
+
+		if parent is not None:
+			parent._AddPort(self)
+
+	@readonly
+	def Parent(self) -> Nullable[VertexPlacement]:
+		"""
+		Read-only property to access the placement of the vertex having the port (:attr:`_parent`).
+
+		:returns: The vertex' placement, or ``None``, if the port belongs to no placement.
+		"""
+		return self._parent
+
+	@readonly
+	def Name(self) -> Hashable:
+		"""
+		Read-only property to access the name of the port (:attr:`_name`).
+
+		:returns: The name, unique within its vertex.
+		"""
+		return self._name
+
+	@readonly
+	def Side(self) -> PortSide:
+		"""
+		Read-only property to access the side of the box (:attr:`_side`).
+
+		A route using the port leaves or enters the box perpendicular to this side.
+
+		:returns: The side.
+		"""
+		return self._side
+
+	@readonly
+	def Position(self) -> Point2D[float]:
+		"""
+		Read-only property to access the position of the port on the border of the box (:attr:`_position`).
+
+		:returns: The position.
+		"""
+		return self._position
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the named port.
+
+		:returns: The name, the side and the position.
+		"""
+		return f"<PortPlacement {self._name!r} {self._side.name} {self._position!r}>"
+
+
+@export
 class EdgeRoute(metaclass=ExtendedType, slots=True):
 	"""
 	The route of an edge in a layout: the points of a polyline from the source's box to the destination's box.
 
 	The first point is on the border of the source's box, the last point on the border of the destination's box, so a
 	drawer puts the arrowhead at the last point. These points are the route's ports: the route leaves the source's box
-	at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`. An edge reversed to break
-	a cycle (:attr:`IsReversed`) is still routed from its source to its destination.
+	at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`; an end at a named port
+	names it (:attr:`SourcePort`, :attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`) is
+	still routed from its source to its destination.
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
@@ -530,6 +685,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 	_reversed:        bool                        #: If ``True``, the edge was reversed to break a cycle.
 	_sourceSide:      PortSide                    #: The side of the source's box, where the route leaves it.
 	_destinationSide: PortSide                    #: The side of the destination's box, where the route enters it.
+	_sourcePort:      Nullable[PortPlacement]     #: The named port of the source, where the route starts, or ``None``.
+	_destinationPort: Nullable[PortPlacement]     #: The named port of the destination, where the route ends, or ``None``.
 	_junctions:       tuple[Point2D[float], ...]  #: Points, where the route branches off another route of its bus.
 
 	def __init__(
@@ -540,6 +697,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		*,
 		sourceSide:      Nullable[PortSide] = None,
 		destinationSide: Nullable[PortSide] = None,
+		sourcePort:      Nullable[PortPlacement] = None,
+		destinationPort: Nullable[PortPlacement] = None,
 		junctions:       Nullable[Iterable[Point2D[float]]] = None,
 		parent:          Nullable[GraphLayout] = None
 	) -> None:
@@ -554,6 +713,10 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		                             ``None``, the side the first line of the route points to.
 		:param destinationSide:      Optional, the side of the destination's box, where the route enters it. Default:
 		                             ``None``, the side the last line of the route comes from.
+		:param sourcePort:           Optional, the named port of the source, where the route starts. Default: ``None``,
+		                             the route starts at no named port.
+		:param destinationPort:      Optional, the named port of the destination, where the route ends. Default:
+		                             ``None``, the route ends at no named port.
 		:param junctions:            Optional, points, where the route branches off another route of its bus. Default:
 		                             ``None``, no junction.
 		:param parent:               Optional, the layout holding the route. Default: ``None``, no layout.
@@ -569,6 +732,11 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:raises TypeError:           If parameter 'isReversed' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'sourceSide' is not of type :class:`PortSide`.
 		:raises TypeError:           If parameter 'destinationSide' is not of type :class:`PortSide`.
+		:raises TypeError:           If parameter 'sourcePort' is not of type :class:`PortPlacement`.
+		:raises LayoutError:         If parameter 'sourcePort' is not a named port of the edge's source's placement.
+		:raises TypeError:           If parameter 'destinationPort' is not of type :class:`PortPlacement`.
+		:raises LayoutError:         If parameter 'destinationPort' is not a named port of the edge's destination's
+		                             placement.
 		:raises TypeError:           If parameter 'junctions' is not iterable.
 		:raises TypeError:           If an element of parameter 'junctions' is not of type
 		                             :class:`~pyTooling.Cartesian2D.Point2D`.
@@ -622,6 +790,21 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
 				raise ex
 
+		for name, port, end, vertex in (
+			("sourcePort",      sourcePort,      "source",      edge._source),
+			("destinationPort", destinationPort, "destination", edge._destination)
+		):
+			if port is not None:
+				if not isinstance(port, PortPlacement):
+					ex = TypeError(f"Parameter '{name}' is not of type 'PortPlacement'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(port)}'.")
+					raise ex
+				elif port._parent is None or port._parent._vertex is not vertex:
+					ex = LayoutError(f"Port isn't a named port of the edge's {end}.")
+					ex.add_note(f"Got port {port._name!r} of placement {port._parent!r}.")
+					ex.add_note(f"Expected a port of vertex {vertex!r}.")
+					raise ex from ValueError(f"Parameter '{name}' is not a named port of the edge's {end}.")
+
 		junctionList = []
 		if junctions is not None:
 			if not isinstance(junctions, Iterable):
@@ -654,6 +837,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		self._reversed =        isReversed
 		self._sourceSide =      sourceSide
 		self._destinationSide = destinationSide
+		self._sourcePort =      sourcePort
+		self._destinationPort = destinationPort
 		self._junctions =       tuple(junctionList)
 
 		if parent is not None:
@@ -737,6 +922,24 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:returns: The side.
 		"""
 		return self._destinationSide
+
+	@readonly
+	def SourcePort(self) -> Nullable[PortPlacement]:
+		"""
+		Read-only property to access the named port of the source, where the route starts (:attr:`_sourcePort`).
+
+		:returns: The named port, or ``None``, if the route starts at no named port.
+		"""
+		return self._sourcePort
+
+	@readonly
+	def DestinationPort(self) -> Nullable[PortPlacement]:
+		"""
+		Read-only property to access the named port of the destination, where the route ends (:attr:`_destinationPort`).
+
+		:returns: The named port, or ``None``, if the route ends at no named port.
+		"""
+		return self._destinationPort
 
 	@readonly
 	def Junctions(self) -> tuple[Point2D[float], ...]:
