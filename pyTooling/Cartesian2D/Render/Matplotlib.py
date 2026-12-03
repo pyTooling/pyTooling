@@ -60,9 +60,10 @@ from pyTooling.Cartesian2D         import Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
-                                          CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
-                                          Ellipse, Path as DrawablePath, Polyline, Text
+                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
+                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -380,7 +381,12 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
 
-	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[Artist]:
+	def _RenderPolygon(
+		self,
+		polygon: Union[
+			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, Square
+		]
+	) -> Iterator[Artist]:
 		"""
 		Render a drawable polygon, trapezium, rectangle or square as a polygon patch.
 
