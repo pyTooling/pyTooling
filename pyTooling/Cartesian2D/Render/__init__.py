@@ -52,8 +52,9 @@ from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Ca
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, \
-                                          Rectangle, Square, Circle, Ellipse, Path as DrawablePath, Polyline, Text
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
+                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, \
+                                          Square, Circle, Ellipse, Path as DrawablePath, Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -93,6 +94,10 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		QuadraticBezierSegment2D: "_RenderQuadraticBezierSegment",
 		CubicBezierSegment2D:     "_RenderCubicBezierSegment",
 		Polygon:                  "_RenderPolygon",
+		Triangle:                 "_RenderPolygon",
+		RightTriangle:            "_RenderPolygon",
+		IsoscelesTriangle:        "_RenderPolygon",
+		EquilateralTriangle:      "_RenderPolygon",
 		Trapezium:                "_RenderPolygon",
 		Rectangle:                "_RenderPolygon",
 		Square:                   "_RenderPolygon",
@@ -411,7 +416,12 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		"""
 
 	@abstractmethod
-	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[_Item]:
+	def _RenderPolygon(
+		self,
+		polygon: Union[
+			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, Square
+		]
+	) -> Iterator[_Item]:
 		"""
 		Render a drawable polygon, trapezium, rectangle or square.
 

@@ -43,8 +43,8 @@ from pyTooling.Cartesian2D            import Point2D, Offset2D, Size2D, Vector2D
 from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                             QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
-                                             Circle, Ellipse, Path as DrawablePath, Polyline, Text
+                                             QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
+                                             Rectangle, Circle, Ellipse, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -191,6 +191,13 @@ class Elements(Testcase):
 
 	def test_Polygon(self) -> None:
 		polygon = _Child(Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(0, 3)), stroke=BLACK))
+
+		self.assertEqual(f"{NS}polygon", polygon.tag)
+		self.assertEqual("0,0 4,0 0,3", polygon.get("points"))
+
+	def test_RightTriangle(self) -> None:
+		triangle = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=BLACK)
+		polygon =  _Child(triangle)
 
 		self.assertEqual(f"{NS}polygon", polygon.tag)
 		self.assertEqual("0,0 4,0 0,3", polygon.get("points"))
