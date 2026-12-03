@@ -42,7 +42,7 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, isclose, pi, sqrt
+from math                  import atan2, copysign, isclose, pi, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -5196,9 +5196,8 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			constant =  controlValue1 - startValue
 			if quadratic != 0:
 				discriminant = linear ** 2 - 4 * quadratic * constant
-				if discriminant >= 0:
-					root = sqrt(discriminant)
-					for t in ((-linear + root) / (2 * quadratic), (-linear - root) / (2 * quadratic)):
+				if discriminant >= 0 and (half := -(linear + copysign(sqrt(discriminant), linear)) / 2) != 0:
+					for t in (half / quadratic, constant / half):
 						if 0 < t < 1:
 							parameters.append(t)
 			elif linear != 0 and 0 < (t := -constant / linear) < 1:

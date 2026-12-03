@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D`: points, offsets and sizes, their co
 arithmetic.
 """
 from copy                         import copy, deepcopy
-from math                         import isclose, pi, sqrt
+from math                         import isclose, nextafter, pi, sqrt
 
 from pyTooling.Cartesian2D        import Base2D, Element2D, Origin2D, Point2D, BaseVector2D, Vector2D, Offset2D, \
                                          Size2D, BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
@@ -5533,6 +5533,16 @@ class BezierBounds(Testcase):
 		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(1, 2), Point2D(2, 4), Point2D(3, 6))
 
 		self.assertEqual(BoundingBox2D(0, 0, 3, 6), curve.BoundingBox)
+
+	def test_Cubic_TinyQuadraticCoefficient(self) -> None:
+		"""
+		x'(t) / 3 = q t^2 - 4 t + 1 with q = 4.4e-16 (one ulp of 3): x(t) is largest at t = 0.25, with x = 0.375.
+
+		The textbook root formula computes 4 - sqrt(16 - 4 q) = 0 there and misses the extreme.
+		"""
+		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(1, 1), Point2D(0, 2), Point2D(nextafter(-3, 0), 3))
+
+		self.assertTrue(isclose(0.375, curve.BoundingBox.MaxX))
 
 	def test_ReadOnly(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0))
