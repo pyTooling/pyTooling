@@ -1121,7 +1121,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		Move the element into another group or canvas.
 
 		With ``keepPosition``, the element is rotated by the difference of both frames' rotations and moved by the
-		difference of their offsets, so its absolute position stays. A text keeps its glyphs upright, a group changes its
+		difference of their offsets, so its absolute position stays. A text keeps its glyphs upright in the new frame, so
+		they turn with a rotated frame on the page; a group changes its
 		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation`. Otherwise, the element keeps its local coordinates, like an
 		assignment to :attr:`Parent`.
 
