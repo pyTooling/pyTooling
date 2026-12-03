@@ -50,4 +50,4 @@ xmlschema ~= 4.3
 jsonschema ~= 4.26 ; implementation_name != "pypy" or sys_platform != "win32"
 
 # For pyTooling.Table.ReST testing - parses the rendered grid tables
-docutils >= 0.21
+docutils >= 0.23
