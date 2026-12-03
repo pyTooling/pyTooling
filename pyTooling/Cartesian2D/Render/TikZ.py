@@ -40,7 +40,7 @@ Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as a :term:`TikZ` pictu
    TikZRenderer(canvas).Write(Path("Example.tex"))
 
 The output is a ``tikzpicture`` environment and needs no third-party package; a LaTeX document needs only
-``\\usepackage{tikz}``. A group is a ``scope``, the same drawing gives the same text.
+``\\usepackage{tikz}``. A group is a ``scope``, moved and rotated by its options, the same drawing gives the same text.
 
 .. hint::
 
@@ -196,12 +196,20 @@ class TikZRenderer(Renderer[str, str]):
 			f"rectangle ({number(extent._maxX)},{number(self._yFactor * extent._maxY)});"
 		]
 		element = self._element
-		if isinstance(element, Canvas2D):
+		if isinstance(element, Canvas2D) and element._rotation == 0:
 			for child in element._children:
 				for line in self._RenderElement(child):
 					lines.append(f"\t{line}")
+		elif isinstance(element, Canvas2D):
+			lines.append(f"\t\\begin{{scope}}{self._Transform(Offset2D(0, 0), element._rotation)}")
+			for child in element._children:
+				for line in self._RenderElement(child):
+					lines.append(f"\t\t{line}")
+
+			lines.append("\t\\end{scope}")
 		else:
-			lines.append(f"\t\\begin{{scope}}{self._Shift(self._AbsoluteOffset(element))}")
+			transform = self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element))
+			lines.append(f"\t\\begin{{scope}}{transform}")
 			for line in self._RenderElement(element):
 				lines.append(f"\t\t{line}")
 
@@ -228,18 +236,29 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		return f"({self._FormatNumber(point._x)},{self._FormatNumber(self._yFactor * point._y)})"
 
-	def _Shift(self, offset: Offset2D) -> str:
+	def _Transform(self, offset: Offset2D, rotation: float) -> str:
 		"""
-		Write the option moving a scope by an offset.
+		Write the options rotating a scope by an angle, then moving it by an offset.
 
-		:param offset: The offset.
-		:returns:      The option ``shift`` in brackets, or an empty string for a zero offset.
+		With the y-coordinates negated, the angle of ``rotate`` is negated too, so a counterclockwise rotation on a canvas
+		with the y-axis pointing up stays counterclockwise in the picture. A rotated scope adds ``transform shape``, so the
+		nodes of a text are rotated too.
+
+		:param offset:   The offset.
+		:param rotation: The angle in degrees, counterclockwise with the y-axis up.
+		:returns:        The options ``shift``, ``rotate`` and ``transform shape`` in brackets, or an empty string for a
+		                 zero offset and angle.
 		"""
-		if offset._xOffset == 0 and offset._yOffset == 0:
-			return ""
+		number =  self._FormatNumber
+		options = []
+		if offset._xOffset != 0 or offset._yOffset != 0:
+			options.append(f"shift={{({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})}}")
 
-		number = self._FormatNumber
-		return f"[shift={{({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})}}]"
+		if (angle := number(self._yFactor * rotation)) != "0":
+			options.append(f"rotate={angle}")
+			options.append("transform shape")
+
+		return f"[{', '.join(options)}]" if len(options) > 0 else ""
 
 	def _Paint(self, name: str, color: Color) -> list[str]:
 		"""
@@ -476,13 +495,14 @@ class TikZRenderer(Renderer[str, str]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
 		"""
-		Render a group as a ``scope``, moved by its offset, holding its children and the markers of its ports.
+		Render a group as a ``scope``, rotated by its rotation and moved by its offset, holding its children and the
+		markers of its ports.
 
 		:param group:      The group.
 		:returns:          The group's lines, its children indented.
 		:raises TypeError: If the group holds an element, which isn't drawable.
 		"""
-		yield f"\\begin{{scope}}{self._Shift(group._offset)}"
+		yield f"\\begin{{scope}}{self._Transform(group._offset, group._rotation)}"
 		for child in group._children:
 			for line in self._RenderElement(child):
 				yield f"\t{line}"
@@ -501,7 +521,7 @@ class TikZRenderer(Renderer[str, str]):
 		:raises TypeError: If the marker isn't drawable.
 		"""
 		position = port.Position
-		yield f"\\begin{{scope}}{self._Shift(Offset2D(position._x, position._y))}"
+		yield f"\\begin{{scope}}{self._Transform(Offset2D(position._x, position._y), 0)}"
 		for line in self._RenderElement(port._marker):
 			yield f"\t{line}"
 
