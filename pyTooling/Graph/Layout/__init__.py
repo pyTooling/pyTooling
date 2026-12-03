@@ -52,7 +52,7 @@ from typing                        import Generator, Hashable, Iterable, Optiona
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
-from pyTooling.Exceptions          import DuplicateElementError
+from pyTooling.Exceptions          import DuplicateElementError, NotInSameHierarchyError
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.DataModel           import Predicate
 from pyTooling.Graph               import GraphError, BaseGraph, Vertex, Edge
@@ -97,6 +97,11 @@ class DuplicateRouteError(LayoutError, DuplicateElementError):
 @export
 class DuplicatePortError(LayoutError, DuplicateElementError):
 	"""The exception raised, if a named port is placed twice at a vertex."""
+
+
+@export
+class NotInSameLayoutError(LayoutError, NotInSameHierarchyError):
+	"""The exception raised, if a route names a port of a placement in another layout."""
 
 
 @export
@@ -705,44 +710,55 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		"""
 		Initializes the route of an edge and registers it at its layout.
 
-		:param edge:                 The routed edge.
-		:param points:               The points of the route, from source to destination.
-		:param isReversed:           Optional, if ``True``, the edge points against the ranks' direction, because it
-		                             was reversed to break a cycle. Default: ``False``.
-		:param sourceSide:           Optional, the side of the source's box, where the route leaves it. Default:
-		                             ``None``, the side the first line of the route points to.
-		:param destinationSide:      Optional, the side of the destination's box, where the route enters it. Default:
-		                             ``None``, the side the last line of the route comes from.
-		:param sourcePort:           Optional, the named port of the source, where the route starts. Default: ``None``,
-		                             the route starts at no named port.
-		:param destinationPort:      Optional, the named port of the destination, where the route ends. Default:
-		                             ``None``, the route ends at no named port.
-		:param junctions:            Optional, points, where the route branches off another route of its bus. Default:
-		                             ``None``, no junction.
-		:param parent:               Optional, the layout holding the route. Default: ``None``, no layout.
-		:raises ValueError:          If parameter 'edge' is None.
-		:raises TypeError:           If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge`.
-		:raises ValueError:          If parameter 'points' is None.
-		:raises TypeError:           If parameter 'points' is not iterable.
-		:raises ValueError:          If an element of parameter 'points' is None.
-		:raises TypeError:           If an element of parameter 'points' is not of type
-		                             :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:          If parameter 'points' has fewer than 2 points.
-		:raises ValueError:          If parameter 'isReversed' is None.
-		:raises TypeError:           If parameter 'isReversed' is not of type :class:`bool`.
-		:raises TypeError:           If parameter 'sourceSide' is not of type :class:`PortSide`.
-		:raises TypeError:           If parameter 'destinationSide' is not of type :class:`PortSide`.
-		:raises TypeError:           If parameter 'sourcePort' is not of type :class:`PortPlacement`.
-		:raises LayoutError:         If parameter 'sourcePort' is not a named port of the edge's source's placement.
-		:raises TypeError:           If parameter 'destinationPort' is not of type :class:`PortPlacement`.
-		:raises LayoutError:         If parameter 'destinationPort' is not a named port of the edge's destination's
-		                             placement.
-		:raises TypeError:           If parameter 'junctions' is not iterable.
-		:raises TypeError:           If an element of parameter 'junctions' is not of type
-		                             :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
-		:raises DuplicateRouteError: If the layout given by parameter 'parent' routes the edge already.
-		:raises LayoutError:         If the layout given by parameter 'parent' doesn't place both vertices of the edge.
+		:param edge:                  The routed edge.
+		:param points:                The points of the route, from source to destination.
+		:param isReversed:            Optional, if ``True``, the edge points against the ranks' direction, because it
+		                              was reversed to break a cycle. Default: ``False``.
+		:param sourceSide:            Optional, the side of the source's box, where the route leaves it. Default:
+		                              ``None``, the side of parameter 'sourcePort', else the side the first line of the
+		                              route points to.
+		:param destinationSide:       Optional, the side of the destination's box, where the route enters it. Default:
+		                              ``None``, the side of parameter 'destinationPort', else the side the last line of
+		                              the route comes from.
+		:param sourcePort:            Optional, the named port of the source, where the route starts, at its first point.
+		                              Default: ``None``, the route starts at no named port.
+		:param destinationPort:       Optional, the named port of the destination, where the route ends, at its last
+		                              point. Default: ``None``, the route ends at no named port.
+		:param junctions:             Optional, points, where the route branches off another route of its bus. Default:
+		                              ``None``, no junction.
+		:param parent:                Optional, the layout holding the route. Default: ``None``, no layout.
+		:raises ValueError:           If parameter 'edge' is None.
+		:raises TypeError:            If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge`.
+		:raises ValueError:           If parameter 'points' is None.
+		:raises TypeError:            If parameter 'points' is not iterable.
+		:raises ValueError:           If an element of parameter 'points' is None.
+		:raises TypeError:            If an element of parameter 'points' is not of type
+		                              :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:           If parameter 'points' has fewer than 2 points.
+		:raises ValueError:           If parameter 'isReversed' is None.
+		:raises TypeError:            If parameter 'isReversed' is not of type :class:`bool`.
+		:raises TypeError:            If parameter 'sourceSide' is not of type :class:`PortSide`.
+		:raises LayoutError:          If parameter 'sourceSide' differs from the side of parameter 'sourcePort'.
+		:raises TypeError:            If parameter 'destinationSide' is not of type :class:`PortSide`.
+		:raises LayoutError:          If parameter 'destinationSide' differs from the side of parameter
+		                              'destinationPort'.
+		:raises TypeError:            If parameter 'sourcePort' is not of type :class:`PortPlacement`.
+		:raises LayoutError:          If parameter 'sourcePort' is not a named port of the edge's source's placement.
+		:raises LayoutError:          If parameter 'sourcePort' is not at the first point of the route.
+		:raises NotInSameLayoutError: If parameter 'sourcePort' is a port of a placement not in the layout given by
+		                              parameter 'parent'.
+		:raises TypeError:            If parameter 'destinationPort' is not of type :class:`PortPlacement`.
+		:raises LayoutError:          If parameter 'destinationPort' is not a named port of the edge's destination's
+		                              placement.
+		:raises LayoutError:          If parameter 'destinationPort' is not at the last point of the route.
+		:raises NotInSameLayoutError: If parameter 'destinationPort' is a port of a placement not in the layout given by
+		                              parameter 'parent'.
+		:raises TypeError:            If parameter 'junctions' is not iterable.
+		:raises TypeError:            If an element of parameter 'junctions' is not of type
+		                              :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises DuplicateRouteError:  If the layout given by parameter 'parent' routes the edge already.
+		:raises LayoutError:          If the layout given by parameter 'parent' doesn't place both vertices of the edge.
 		"""
 		if edge is None:
 			raise ValueError("Parameter 'edge' is None.")
@@ -805,6 +821,22 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 					ex.add_note(f"Expected a port of vertex {vertex!r}.")
 					raise ex from ValueError(f"Parameter '{name}' is not a named port of the edge's {end}.")
 
+		for name, port, sideName, side, point, place in (
+			("sourcePort",      sourcePort,      "sourceSide",      sourceSide,      pointList[0],  "first"),
+			("destinationPort", destinationPort, "destinationSide", destinationSide, pointList[-1], "last")
+		):
+			if port is not None:
+				if side is not None and side is not port._side:
+					ex = LayoutError(f"Side at the {place} point of the route differs from the side of its port.")
+					ex.add_note(f"Got side '{side.name}'.")
+					ex.add_note(f"Expected side '{port._side.name}' of port {port._name!r}.")
+					raise ex from ValueError(f"Parameter '{sideName}' differs from the side of parameter '{name}'.")
+				elif point._x != port._position._x or point._y != port._position._y:
+					ex = LayoutError(f"Port isn't at the {place} point of the route.")
+					ex.add_note(f"Got port {port._name!r} at ({port._position._x}, {port._position._y}).")
+					ex.add_note(f"Expected the {place} point ({point._x}, {point._y}).")
+					raise ex from ValueError(f"Parameter '{name}' is not at the {place} point of the route.")
+
 		junctionList = []
 		if junctions is not None:
 			if not isinstance(junctions, Iterable):
@@ -825,11 +857,21 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
+		for name, port in (
+			("sourcePort",      sourcePort),
+			("destinationPort", destinationPort)
+		):
+			if port is not None and port._parent._parent is not parent:
+				ex = NotInSameLayoutError(f"Port of parameter '{name}' and the route are not in the same layout.")
+				ex.add_note(f"Got port {port._name!r} of a placement in layout {port._parent._parent!r}.")
+				ex.add_note(f"Expected a port of a placement in layout {parent!r}.")
+				raise ex
+
 		if sourceSide is None:
-			sourceSide = self._Heading(pointList)
+			sourceSide = self._Heading(pointList) if sourcePort is None else sourcePort._side
 
 		if destinationSide is None:
-			destinationSide = self._Heading(pointList[::-1])
+			destinationSide = self._Heading(pointList[::-1]) if destinationPort is None else destinationPort._side
 
 		self._parent =          parent
 		self._edge =            edge

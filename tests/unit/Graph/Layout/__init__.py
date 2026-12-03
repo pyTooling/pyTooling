@@ -35,8 +35,8 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
-                                          DuplicatePortError, PortSide, PortConstraint, Port, VertexPlacement, \
-                                          PortPlacement, EdgeRoute, GraphLayout, collectNeighbourhood
+                                          DuplicatePortError, NotInSameLayoutError, PortSide, PortConstraint, Port, \
+                                          VertexPlacement, PortPlacement, EdgeRoute, GraphLayout, collectNeighbourhood
 from pyTooling.Testing             import Testcase
 
 
@@ -403,6 +403,111 @@ class Route(Testcase):
 		)
 		self.assertListEqual(
 			["Got port 'q' of placement None.", f"Expected a port of vertex {source!r}."],
+			context.exception.__notes__
+		)
+
+	def test_Route_Ports_Sides(self) -> None:
+		"""Without a given side, a route end at a named port takes the port's side, not the side its line points to."""
+		layout, source, destination = self._Layout()
+		outputPort = PortPlacement("q", PortSide.East, Point2D(10, 5), parent=layout.GetPlacement(source))
+		inputPort =  PortPlacement("d", PortSide.West, Point2D(0, 35), parent=layout.GetPlacement(destination))
+		route =      EdgeRoute(
+			source.EdgeToVertex(destination),
+			(Point2D(10, 5), Point2D(10, 20), Point2D(-5, 20), Point2D(-5, 35), Point2D(0, 35)),
+			sourcePort=outputPort,
+			destinationPort=inputPort,
+			parent=layout
+		)
+
+		self.assertIs(PortSide.East, route.SourceSide)
+		self.assertIs(PortSide.West, route.DestinationSide)
+
+	def test_Route_Ports_SideDiffers(self) -> None:
+		layout, source, destination = self._Layout()
+		edge =       source.EdgeToVertex(destination)
+		points =     (Point2D(10, 5), Point2D(10, 20), Point2D(-5, 20), Point2D(-5, 35), Point2D(0, 35))
+		outputPort = PortPlacement("q", PortSide.East, Point2D(10, 5), parent=layout.GetPlacement(source))
+		inputPort =  PortPlacement("d", PortSide.West, Point2D(0, 35), parent=layout.GetPlacement(destination))
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, points, sourceSide=PortSide.South, sourcePort=outputPort, parent=layout)
+		self.assertEqual("Side at the first point of the route differs from the side of its port.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"Parameter 'sourceSide' differs from the side of parameter 'sourcePort'.",
+			str(context.exception.__cause__)
+		)
+		self.assertListEqual(["Got side 'South'.", "Expected side 'East' of port 'q'."], context.exception.__notes__)
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, points, destinationSide=PortSide.North, destinationPort=inputPort, parent=layout)
+		self.assertEqual("Side at the last point of the route differs from the side of its port.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"Parameter 'destinationSide' differs from the side of parameter 'destinationPort'.",
+			str(context.exception.__cause__)
+		)
+		self.assertListEqual(["Got side 'North'.", "Expected side 'West' of port 'd'."], context.exception.__notes__)
+
+	def test_Route_Ports_NotAtEnd(self) -> None:
+		layout, source, destination = self._Layout()
+		edge =       source.EdgeToVertex(destination)
+		points =     (Point2D(5, 10), Point2D(5, 30))
+		outputPort = PortPlacement("q", PortSide.East, Point2D(10, 5), parent=layout.GetPlacement(source))
+		inputPort =  PortPlacement("d", PortSide.West, Point2D(0, 35), parent=layout.GetPlacement(destination))
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, points, sourcePort=outputPort, parent=layout)
+		self.assertEqual("Port isn't at the first point of the route.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual("Parameter 'sourcePort' is not at the first point of the route.", str(context.exception.__cause__))
+		self.assertListEqual(
+			["Got port 'q' at (10, 5).", "Expected the first point (5, 10)."],
+			context.exception.__notes__
+		)
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(edge, points, destinationPort=inputPort, parent=layout)
+		self.assertEqual("Port isn't at the last point of the route.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+		self.assertEqual(
+			"Parameter 'destinationPort' is not at the last point of the route.",
+			str(context.exception.__cause__)
+		)
+		self.assertListEqual(
+			["Got port 'd' at (0, 35).", "Expected the last point (5, 30)."],
+			context.exception.__notes__
+		)
+
+	def test_Route_Ports_OtherLayout(self) -> None:
+		"""A route names only ports of placements in its own layout; a route without a layout, none in a layout."""
+		layout, source, destination = self._Layout()
+		edge =       source.EdgeToVertex(destination)
+		points =     (Point2D(5, 10), Point2D(5, 30))
+		other =      GraphLayout(layout.Graph, LayoutDirection.TopToBottom, FONT)
+		placement =  VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=other)
+		outputPort = PortPlacement("q", PortSide.South, Point2D(5, 10), parent=placement)
+		inputPort =  PortPlacement("d", PortSide.North, Point2D(5, 30), parent=layout.GetPlacement(destination))
+
+		with self.assertRaises(NotInSameLayoutError) as context:
+			EdgeRoute(edge, points, sourcePort=outputPort, parent=layout)
+		self.assertEqual(
+			"Port of parameter 'sourcePort' and the route are not in the same layout.",
+			str(context.exception)
+		)
+		self.assertListEqual(
+			[f"Got port 'q' of a placement in layout {other!r}.", f"Expected a port of a placement in layout {layout!r}."],
+			context.exception.__notes__
+		)
+
+		with self.assertRaises(NotInSameLayoutError) as context:
+			EdgeRoute(edge, points, destinationPort=inputPort)
+		self.assertEqual(
+			"Port of parameter 'destinationPort' and the route are not in the same layout.",
+			str(context.exception)
+		)
+		self.assertListEqual(
+			[f"Got port 'd' of a placement in layout {layout!r}.", "Expected a port of a placement in layout None."],
 			context.exception.__notes__
 		)
 

@@ -491,7 +491,8 @@ each :class:`~pyTooling.Graph.Layout.VertexPlacement` reports its named ports in
 :attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`, a :class:`~pyTooling.Graph.Layout.PortPlacement` per name with
 its side and its position, where the routes using it start or end. A route names the named ports it starts and ends at
 as :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort`
-(``None`` for an end at no named port, and for both ends of a self-loop).
+(``None`` for an end at no named port, and for both ends of a self-loop). A route built by hand, which names a port,
+starts or ends at the port's position, takes the port's side, and belongs to the layout of the port's placement.
 
 
 .. _STRUCT/Graph/Layout/Model:
