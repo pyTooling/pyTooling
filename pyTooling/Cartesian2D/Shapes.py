@@ -1100,13 +1100,13 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the inner angles at the corners.
 
-		:returns: Inner angles in radians at the corners in :attr:`Points` order; their sum is :data:`math.pi`.
+		:returns: Inner angles in degrees at the corners in :attr:`Points` order; their sum is 180 |degree|.
 		"""
 		segment0, segment1, segment2 = self._segments
 		return (
-			pi - segment2.AngleTo(segment0),
-			pi - segment0.AngleTo(segment1),
-			pi - segment1.AngleTo(segment2)
+			180.0 - degrees(segment2.AngleTo(segment0)),
+			180.0 - degrees(segment0.AngleTo(segment1)),
+			180.0 - degrees(segment1.AngleTo(segment2))
 		)
 
 	def Copy(self) -> Self:
@@ -1191,9 +1191,9 @@ class RightTriangle(Triangle[Coordinate]):
 		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
 		angles = self.InnerAngles
-		if not (isclose(angles[0], pi / 2) or isclose(angles[1], pi / 2) or isclose(angles[2], pi / 2)):
+		if not (isclose(angles[0], 90.0) or isclose(angles[1], 90.0) or isclose(angles[2], 90.0)):
 			ex = ValueError("No inner angle of a right triangle is 90°.")
-			ex.add_note(f"Got {degrees(angles[0]):.2f}°, {degrees(angles[1]):.2f}° and {degrees(angles[2]):.2f}°.")
+			ex.add_note(f"Got {angles[0]:.2f}°, {angles[1]:.2f}° and {angles[2]:.2f}°.")
 			raise ex
 
 		self.Parent = parent
