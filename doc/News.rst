@@ -133,6 +133,9 @@ Version 10.x (2026)
      :exc:`BrokenPipeError` with a traceback and exit code 241, or as an ignored exception at the end of the
      interpreter. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
      :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` exit quietly with exit code 141 now.
+   * :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` writing into a pipe or a file on
+     Windows failed with :exc:`UnicodeEncodeError` on characters outside the code page (e.g. cp1252), as Python writes
+     such streams in the locale's encoding. ``STDOUT`` and ``STDERR`` write UTF-8, if they aren't a terminal.
    * :mod:`pyTooling.TerminalUI`: the exception reports of
      :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
      :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` lacked the cause's traceback and
