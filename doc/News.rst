@@ -112,10 +112,11 @@ Version 10.x (2026)
      vertex (:class:`~pyTooling.Graph.Layout.PortPlacement`); edges sharing a port can be merged into a bus.
      :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a vertex.
    * :mod:`pyTooling.Cartesian2D.Groups`: a :class:`~pyTooling.Cartesian2D.Groups.Group2D` rotates its children by
-     :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` about its origin (``rotation`` in radians, counterclockwise
-     with the y-axis up). Absolute positions, bounding boxes (the exact box of the rotated geometry), mirroring (negates
-     the rotation), :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers
-     follow it; :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction.
+     :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` about its origin (``rotation`` in degrees, counterclockwise
+     with the y-axis up, stored from 0 to less than 360; multiples of 90 are exact). Absolute positions, bounding boxes
+     (the exact box of the rotated geometry), mirroring (negates the rotation),
+     :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers follow it;
+     :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction.
 
    .. rubric:: Changes
 

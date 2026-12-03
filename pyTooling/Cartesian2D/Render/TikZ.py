@@ -238,7 +238,7 @@ class TikZRenderer(Renderer[str, str]):
 		nodes of a text are rotated too.
 
 		:param offset:   The offset.
-		:param rotation: The angle in radians, counterclockwise with the y-axis up.
+		:param rotation: The angle in degrees, counterclockwise with the y-axis up.
 		:returns:        The options ``shift``, ``rotate`` and ``transform shape`` in brackets, or an empty string for a
 		                 zero offset and angle.
 		"""
@@ -247,7 +247,7 @@ class TikZRenderer(Renderer[str, str]):
 		if offset._xOffset != 0 or offset._yOffset != 0:
 			options.append(f"shift={{({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})}}")
 
-		if (angle := number(degrees(self._yFactor * rotation))) != "0":
+		if (angle := number(self._yFactor * rotation)) != "0":
 			options.append(f"rotate={angle}")
 			options.append("transform shape")
 

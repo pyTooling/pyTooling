@@ -44,7 +44,7 @@ from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vec
                                   Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
                                   CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
                                   DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, chordPoint, \
-                                  circumcenter
+                                  circumcenter, _cosineSine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -568,7 +568,7 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return offset + frame.AbsoluteOffset
 
-		return offset._Rotated(cos(rotation), sin(rotation)) + frame.AbsoluteOffset
+		return offset._Rotated(*_cosineSine(rotation)) + frame.AbsoluteOffset
 
 	@readonly
 	def AbsoluteRotation(self) -> float:
@@ -578,7 +578,7 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		The port is the frame of its marker, so the marker is rotated by this angle. It's the sum of the
 		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain.
 
-		:returns: The angle in radians, counterclockwise with the y-axis up.
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
 
@@ -596,7 +596,7 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		elif (rotation := self.AbsoluteRotation) == 0:
 			return direction
 
-		return direction._Rotated(cos(rotation), sin(rotation))
+		return direction._Rotated(*_cosineSine(rotation))
 
 	@readonly
 	def _ChildFrame(self) -> Port[Coordinate]:

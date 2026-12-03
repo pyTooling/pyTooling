@@ -318,7 +318,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Compute the angle of an element's frame relative to the origin's axes.
 
 		:param element: The element.
-		:returns:       The angle in radians, counterclockwise with the y-axis up, ``0.0`` for an element without a frame.
+		:returns:       The angle in degrees, counterclockwise with the y-axis up, ``0.0`` for an element without a frame.
 		"""
 		frame = element.Frame
 		return 0.0 if frame is None else frame.AbsoluteRotation

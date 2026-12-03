@@ -1632,28 +1632,29 @@ The frame of a point, segment or shape inside a group is that group. Subtracting
 Rotation
 --------
 
-A group's :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` is an angle in radians, counterclockwise with the
-y-axis pointing up, given by the keyword-only parameter ``rotation`` or assigned later. The children's axes are rotated
-by this angle about the group's origin, then moved by the offset: a child's point ``p`` is at
-``R(rotation) * p + offset`` in the group's frame. Rotating a group changes its rotation only - the coordinates of its
-children stay as they are, like when it is moved. A nested group adds its rotation to its parent's, so
-:attr:`~pyTooling.Cartesian2D.Groups.Group2D.AbsoluteRotation` is the sum up the parent chain. On a canvas with the
-y-axis pointing down, a counterclockwise rotation looks clockwise.
+A group's :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` is an angle in degrees, given by the keyword-only
+parameter ``rotation`` or assigned later. ``0`` keeps the axes of the parent; a positive angle turns the x-axis towards
+the y-axis: counterclockwise with the y-axis pointing up, clockwise on a canvas with the y-axis pointing down (like
+``rotate()`` in SVG). The angle is stored from 0 to less than 360 (``-90`` becomes ``270``); a multiple of 90 rotates
+exactly, so integer coordinates stay integers. The children's axes are rotated by this angle about the group's origin,
+then moved by the offset: a child's point ``p`` is at ``R(rotation) * p + offset`` in the group's frame. Rotating a
+group changes its rotation only - the coordinates of its children stay as they are, like when it is moved. A nested
+group adds its rotation to its parent's, so :attr:`~pyTooling.Cartesian2D.Groups.Group2D.AbsoluteRotation` is the sum
+up the parent chain.
 
 .. code-block:: Python
 
-   from math                         import pi
    from pyTooling.Cartesian2D        import Point2D, Offset2D
    from pyTooling.Cartesian2D.Shapes import Circle
    from pyTooling.Cartesian2D.Groups import Group2D
 
    wheel = Circle(Point2D(1, 0), 1)
-   axle =  Group2D(Offset2D(10, 0), (wheel, ), rotation=pi / 2)
+   axle =  Group2D(Offset2D(10, 0), (wheel, ), rotation=90)
 
    wheel.Center                       # (1, 0), relative to axle
-   wheel.Center.Absolute              # (10.0, 1.0), up to rounding
-   axle.BoundingBox                   # BoundingBox2D(9.0, 0.0, 11.0, 2.0), up to rounding
-   axle.Rotation = pi                 # wheel.Center.Absolute is (9.0, 0.0)
+   wheel.Center.Absolute              # (10, 1)
+   axle.BoundingBox                   # BoundingBox2D(9, 0, 11, 2)
+   axle.Rotation = -90                # stored as 270; wheel.Center.Absolute is (10, -1)
 
 Everything computed across groups takes the rotations into account:
 

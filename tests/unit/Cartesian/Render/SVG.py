@@ -31,7 +31,6 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.SVG`.
 """
-from math                             import pi
 from pathlib                          import Path
 from tempfile                         import TemporaryDirectory
 from xml.etree.ElementTree            import Element, fromstring
@@ -401,24 +400,24 @@ class Styles(Testcase):
 
 class Rotation(Testcase):
 	def test_Group(self) -> None:
-		frame = _Child(Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ), rotation=pi / 2))
+		frame = _Child(Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ), rotation=90))
 
 		self.assertEqual("translate(10,20) rotate(90)", frame.get("transform"))
 		self.assertEqual("0", list(frame)[0].get("cx"))
 
 	def test_Group_Up(self) -> None:
-		frame = _Child(Group2D(Offset2D(10, 20), rotation=pi / 2), direction=YAxisDirection.Up)
+		frame = _Child(Group2D(Offset2D(10, 20), rotation=90), direction=YAxisDirection.Up)
 
 		self.assertEqual("translate(10,-20) rotate(-90)", frame.get("transform"))
 
 	def test_Group_Origin(self) -> None:
-		frame = _Child(Group2D(rotation=pi / 6))
+		frame = _Child(Group2D(rotation=30))
 
 		self.assertEqual("rotate(30)", frame.get("transform"))
 
 	def test_Element(self) -> None:
 		canvas = Canvas2D(YAxisDirection.Down)
-		group =  Group2D(Offset2D(10, 20), rotation=pi / 2, parent=canvas)
+		group =  Group2D(Offset2D(10, 20), rotation=90, parent=canvas)
 		circle = Circle(Point2D(5, 0), 1, stroke=BLACK, parent=group)
 
 		root =  fromstring(SVGRenderer(circle).Render())

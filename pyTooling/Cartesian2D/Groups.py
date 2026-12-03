@@ -45,7 +45,6 @@ from __future__                   import annotations
 
 from copy                         import deepcopy
 from enum                         import Enum
-from math                         import cos, sin
 from typing                       import Any, Generic, Hashable, Iterable, Mapping, Optional as Nullable, Self, \
                                          Union
 
@@ -55,7 +54,8 @@ from pyTooling.MetaClasses        import ExtendedType
 from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, Size2D, \
                                          BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
-                                         AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError
+                                         AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError, \
+                                         _cosineSine
 from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin
 
 
@@ -349,7 +349,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 	"""
 
 	_offset:   Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
-	_rotation: float                 #: Angle of the children's axes in radians, counterclockwise with the y-axis up.
+	_rotation: float                 #: Angle of the children's axes in degrees, counterclockwise with the y-axis up.
 
 	def __init__(
 		self,
@@ -371,8 +371,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:param offset:              Optional, offset of the group's origin. Default: ``None``, which places it at ``(0,
 		                            0)``.
 		:param children:            Optional, shapes, segments and groups held by the group. Default: ``None``.
-		:param rotation:            Optional, angle of the children's axes in radians, counterclockwise with the y-axis
-		                            up. Default: ``0.0``.
+		:param rotation:            Optional, angle of the children's axes in degrees, counterclockwise with the y-axis
+		                            up, stored from 0 to less than 360. Default: ``0.0``.
 		:param ports:               Optional, ports of the group. Default: ``None``, no ports.
 		:param value:               Optional, value of the group. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
@@ -413,7 +413,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			raise ex
 
 		self._offset =   Offset2D(0, 0) if offset is None else offset.Copy()
-		self._rotation = rotation
+		self._rotation = rotation % 360
 
 		for child in self._children:
 			child._parent = self
@@ -456,9 +456,10 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		Property to access the angle of the children's axes (:attr:`_rotation`).
 
 		The children are rotated by this angle about the group's origin, then moved by :attr:`Offset`. Their coordinates
-		stay as they are, when the angle changes. Mirroring the group negates the angle.
+		stay as they are, when the angle changes. Mirroring the group negates the angle. An assigned angle is normalized
+		to the range from 0 to less than 360, e.g. ``-90`` to ``270``; a multiple of 90 rotates exactly.
 
-		:returns:           The angle in radians, counterclockwise with the y-axis up.
+		:returns:           The angle in degrees, counterclockwise with the y-axis up.
 		:raises ValueError: If ``None`` is assigned.
 		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
 		"""
@@ -473,7 +474,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
 			raise ex
 
-		self._rotation = rotation
+		self._rotation = rotation % 360
 
 	@readonly
 	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
@@ -489,19 +490,20 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return self._offset + frame.AbsoluteOffset
 
-		return self._offset._Rotated(cos(rotation), sin(rotation)) + frame.AbsoluteOffset
+		return self._offset._Rotated(*_cosineSine(rotation)) + frame.AbsoluteOffset
 
 	@readonly
 	def AbsoluteRotation(self) -> float:
 		"""
 		Read-only property to return the angle of the children's axes relative to the origin's axes.
 
-		It's the sum of :attr:`Rotation` and the rotations of all groups up the parent chain.
+		It's the sum of :attr:`Rotation` and the rotations of all groups up the parent chain, normalized to the range from
+		0 to less than 360.
 
-		:returns: The angle in radians, counterclockwise with the y-axis up.
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		frame = self.Frame
-		return self._rotation if frame is None else self._rotation + frame.AbsoluteRotation
+		return self._rotation if frame is None else (self._rotation + frame.AbsoluteRotation) % 360
 
 	@readonly
 	def _ChildFrame(self) -> Group2D[Coordinate]:
@@ -572,8 +574,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			ex.add_note(f"Got {self!r}.")
 			raise ex
 
-		groupCosine = cos(self._rotation)
-		groupSine =   sin(self._rotation)
+		groupCosine, groupSine = _cosineSine(self._rotation)
 		childCosine = cosine * groupCosine - sine * groupSine
 		childSine =   sine * groupCosine + cosine * groupSine
 		box =         self._children[0]._RotatedBoundingBox(childCosine, childSine)
@@ -597,8 +598,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			ex.add_note(f"Got {self!r}.")
 			raise ex
 
-		groupCosine = cos(self._rotation)
-		groupSine =   sin(self._rotation)
+		groupCosine, groupSine = _cosineSine(self._rotation)
 		childCosine = cosine * groupCosine - sine * groupSine
 		childSine =   sine * groupCosine + cosine * groupSine
 		box =         self._children[0]._RotatedDecoratedBoundingBox(childCosine, childSine)
@@ -633,10 +633,10 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		The children keep their coordinates.
 
-		:param angle: The angle in radians, counterclockwise with the y-axis up.
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		self._offset = self._offset._Rotated(cos(angle), sin(angle))
-		self._rotation += angle
+		self._offset =   self._offset._Rotated(*_cosineSine(angle))
+		self._rotation = (self._rotation + angle) % 360
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -648,7 +648,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		self._offset._yOffset = twiceAxis - self._offset._yOffset
-		self._rotation =        -self._rotation + 0
+		self._rotation =        -self._rotation % 360
 		for child in self._children:
 			child._MirrorY(0)
 
@@ -664,7 +664,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._offset._xOffset = twiceAxis - self._offset._xOffset
-		self._rotation =        -self._rotation + 0
+		self._rotation =        -self._rotation % 360
 		for child in self._children:
 			child._MirrorX(0)
 
@@ -680,7 +680,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
-		self._rotation = -self._rotation + 0
+		self._rotation = -self._rotation % 360
 		offset =         self._offset
 		factor =         2 * (normal.ScalarProduct(offset) - distance)
 		offset._xOffset -= factor * normal._xOffset

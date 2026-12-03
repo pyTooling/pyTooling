@@ -31,7 +31,6 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.TikZ`.
 """
-from math                              import pi
 from pathlib                           import Path
 from tempfile                          import TemporaryDirectory
 
@@ -375,24 +374,24 @@ class Styles(Testcase):
 
 class Rotation(Testcase):
 	def test_Group(self) -> None:
-		lines = _Lines(Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ), rotation=pi / 2))
+		lines = _Lines(Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ), rotation=90))
 
 		self.assertEqual("\t\\begin{scope}[shift={(10,20)}, rotate=90, transform shape]", lines[2])
 		self.assertEqual("\t\t\\path (0,0) circle[radius=1];", lines[3])
 
 	def test_Group_Down(self) -> None:
-		lines = _Lines(Group2D(Offset2D(10, 20), rotation=pi / 2), direction=YAxisDirection.Down)
+		lines = _Lines(Group2D(Offset2D(10, 20), rotation=90), direction=YAxisDirection.Down)
 
 		self.assertEqual("\t\\begin{scope}[shift={(10,-20)}, rotate=-90, transform shape]", lines[2])
 
 	def test_Group_Origin(self) -> None:
-		lines = _Lines(Group2D(rotation=pi / 6))
+		lines = _Lines(Group2D(rotation=30))
 
 		self.assertEqual("\t\\begin{scope}[rotate=30, transform shape]", lines[2])
 
 	def test_Element(self) -> None:
 		canvas = Canvas2D()
-		group =  Group2D(Offset2D(10, 20), rotation=pi / 2, parent=canvas)
+		group =  Group2D(Offset2D(10, 20), rotation=90, parent=canvas)
 		circle = Circle(Point2D(5, 0), 1, parent=group)
 
 		lines = TikZRenderer(circle).Render().splitlines()

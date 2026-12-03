@@ -42,7 +42,7 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, copysign, cos, isclose, pi, sin, sqrt
+from math                  import atan2, copysign, cos, isclose, pi, radians, sin, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -59,6 +59,23 @@ if TYPE_CHECKING:
 
 
 Coordinate = TypeVar("Coordinate", bound=Union[int, float])
+
+
+def _cosineSine(angle: float) -> tuple[float, float]:
+	"""
+	Compute the cosine and the sine of an angle in degrees.
+
+	A multiple of 90 degrees gives exact integers, so a quarter turn keeps integer coordinates integer.
+
+	:param angle: The angle in degrees.
+	:returns:     The cosine and the sine.
+	"""
+	quarters, remainder = divmod(angle, 90)
+	if remainder == 0:
+		return ((1, 0), (0, 1), (-1, 0), (0, -1))[int(quarters) % 4]
+
+	radian = radians(angle)
+	return cos(radian), sin(radian)
 
 
 @export
@@ -498,7 +515,7 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		if (rotation := frame.AbsoluteRotation) == 0:
 			return Point2D(self._x + offset._xOffset, self._y + offset._yOffset)
 
-		point =  self._Rotated(cos(rotation), sin(rotation))
+		point =  self._Rotated(*_cosineSine(rotation))
 		point += offset
 		return point
 
@@ -843,7 +860,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return self.BoundingBox + frame.AbsoluteOffset
 
-		return self._RotatedBoundingBox(cos(rotation), sin(rotation)) + frame.AbsoluteOffset
+		return self._RotatedBoundingBox(*_cosineSine(rotation)) + frame.AbsoluteOffset
 
 	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
 		"""
@@ -885,7 +902,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return self.DecoratedBoundingBox + frame.AbsoluteOffset
 
-		return self._RotatedDecoratedBoundingBox(cos(rotation), sin(rotation)) + frame.AbsoluteOffset
+		return self._RotatedDecoratedBoundingBox(*_cosineSine(rotation)) + frame.AbsoluteOffset
 
 	def _RotatedDecoratedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
 		"""
@@ -1056,11 +1073,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		The element is mirrored at the x-axis, then at the line through the frame's origin at half the angle. A text keeps
 		its glyphs upright, like when it is mirrored.
 
-		:param angle: The angle in radians, counterclockwise with the y-axis up.
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		half = angle / 2
+		cosine, sine = _cosineSine(angle / 2)
 		self._MirrorY(0)
-		self._MirrorAt(Vector2D(-sin(half), cos(half)), 0)
+		self._MirrorAt(Vector2D(-sine, cosine), 0)
 
 	def MirrorAt(self, line: Line2D[Coordinate]) -> None:
 		r"""
@@ -1140,7 +1157,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			self._Rotate(previousRotation - rotation)
 
 		if rotation != 0:
-			offset = offset._Rotated(cos(rotation), -sin(rotation))
+			offset = offset._Rotated(*_cosineSine(-rotation))
 
 		self.Move(offset)
 
@@ -1188,7 +1205,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			offset = Offset2D(0, referenceBox._maxY - box._maxY)
 
 		if (frame := self.Frame) is not None and (rotation := frame.AbsoluteRotation) != 0:
-			offset = offset._Rotated(cos(rotation), -sin(rotation))
+			offset = offset._Rotated(*_cosineSine(-rotation))
 
 		self.Move(offset)
 
@@ -2724,7 +2741,7 @@ class Line2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		frame =  element.Frame
 		if frame is not None and (rotation := frame.AbsoluteRotation) != 0:
 			distance = self._distance - normal.ScalarProduct(frame.AbsoluteOffset)
-			element._MirrorAt(normal._Rotated(cos(rotation), -sin(rotation)), distance)
+			element._MirrorAt(normal._Rotated(*_cosineSine(-rotation)), distance)
 		elif normal._yOffset == 0:
 			x = self._distance if frame is None else self._distance - frame.AbsoluteOffset._xOffset
 			element._MirrorX(2 * x)

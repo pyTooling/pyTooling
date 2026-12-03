@@ -280,7 +280,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		from matplotlib.transforms import Affine2D
 
 		offset = self._AbsoluteOffset(element)
-		return Affine2D().rotate(self._AbsoluteRotation(element)).translate(offset._xOffset, offset._yOffset)
+		return Affine2D().rotate_deg(self._AbsoluteRotation(element)).translate(offset._xOffset, offset._yOffset)
 
 	def _SegmentPath(self, segment: Segment2D) -> tuple[list[tuple[float, float]], list[int]]:
 		"""
@@ -440,7 +440,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			tuple(self._FrameTransform(ellipse).transform_point((center._x, center._y)).tolist()),
 			2 * ellipse._firstRadius,
 			2 * ellipse._secondRadius,
-			angle=degrees(atan2(direction._yOffset, direction._xOffset) + self._AbsoluteRotation(ellipse)),
+			angle=degrees(atan2(direction._yOffset, direction._xOffset)) + self._AbsoluteRotation(ellipse),
 			**self._Style(ellipse._stroke, ellipse._fill)
 		)
 
@@ -467,7 +467,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		from matplotlib.text        import Text as MatplotlibText
 
 		transform = self._FrameTransform(text)
-		angle =     degrees(self._AbsoluteRotation(text))
+		angle =     self._AbsoluteRotation(text)
 		font =      text._font
 		stroke =    text._stroke
 		x =         text._position._x

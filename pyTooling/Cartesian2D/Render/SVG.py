@@ -216,7 +216,7 @@ class SVGRenderer(Renderer[str, Element]):
 		with the y-axis pointing up stays counterclockwise in the image.
 
 		:param offset:   The offset.
-		:param rotation: The angle in radians, counterclockwise with the y-axis up.
+		:param rotation: The angle in degrees, counterclockwise with the y-axis up.
 		:returns:        The attribute ``transform`` with ``translate`` and ``rotate``, or no attribute for a zero offset
 		                 and angle.
 		"""
@@ -225,7 +225,7 @@ class SVGRenderer(Renderer[str, Element]):
 		if offset._xOffset != 0 or offset._yOffset != 0:
 			transforms.append(f"translate({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})")
 
-		if (angle := number(degrees(self._yFactor * rotation))) != "0":
+		if (angle := number(self._yFactor * rotation)) != "0":
 			transforms.append(f"rotate({angle})")
 
 		return {} if len(transforms) == 0 else {"transform": " ".join(transforms)}

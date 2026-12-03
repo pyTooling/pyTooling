@@ -33,7 +33,7 @@ Unit tests for rotated groups of :mod:`pyTooling.Cartesian2D.Groups` - absolute 
 moving and copies.
 """
 from copy                          import copy, deepcopy
-from math                          import cos, pi, sin, sqrt
+from math                          import sqrt
 
 from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Alignment2D, Line2D, VerticalLine2D, \
                                           HorizontalLine2D, LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
@@ -65,15 +65,21 @@ class Instantiation(Testcase):
 		self.assertEqual(0.0, group.Rotation)
 
 	def test_Rotation(self) -> None:
-		group = Group2D(Offset2D(1, 2), rotation=pi / 2)
+		group = Group2D(Offset2D(1, 2), rotation=90)
 
-		self.assertEqual(pi / 2, group.Rotation)
+		self.assertEqual(90, group.Rotation)
 		self.assertTupleEqual((1, 2), group.Offset.ToTuple())
 
 	def test_Int(self) -> None:
 		group = Group2D(rotation=1)
 
 		self.assertEqual(1, group.Rotation)
+
+	def test_Normalized(self) -> None:
+		"""An angle is stored from 0 to less than 360 degrees."""
+		self.assertEqual(270, Group2D(rotation=-90).Rotation)
+		self.assertEqual(90, Group2D(rotation=450).Rotation)
+		self.assertEqual(0, Group2D(rotation=360).Rotation)
 
 	def test_None(self) -> None:
 		circle = Circle(Point2D(0, 0), 1)
@@ -105,11 +111,18 @@ class Property(Testcase):
 		circle = Circle(Point2D(1, 0), 1)
 		group =  Group2D(children=(circle, ))
 
-		group.Rotation = pi
+		group.Rotation = 180
 
-		self.assertEqual(pi, group.Rotation)
+		self.assertEqual(180, group.Rotation)
 		self.assertTupleEqual((1, 0), circle.Center.ToTuple())
 		self.assertTupleEqual((-1, 0), _Rounded(circle.Center.Absolute.ToTuple()))
+
+	def test_Rotation_Normalized(self) -> None:
+		group = Group2D()
+
+		group.Rotation = -30
+
+		self.assertEqual(330, group.Rotation)
 
 	def test_Rotation_None(self) -> None:
 		group = Group2D(rotation=1.0)
@@ -134,66 +147,85 @@ class Property(Testcase):
 class Absolute(Testcase):
 	def test_Point_90(self) -> None:
 		circle = Circle(Point2D(1, 0), 1)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 
 		self.assertTupleEqual((10, 1), _Rounded(circle.Center.Absolute.ToTuple()))
 		self.assertTupleEqual((1, 0), circle.Center.ToTuple())
 
 	def test_Point_180(self) -> None:
 		circle = Circle(Point2D(1, 2), 1)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=180)
 
 		self.assertTupleEqual((9, -2), _Rounded(circle.Center.Absolute.ToTuple()))
 
+	def test_Point_QuarterTurns(self) -> None:
+		"""A multiple of 90 degrees rotates exactly: integer coordinates stay integers."""
+		circle = Circle(Point2D(1, 0), 1)
+		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=90)
+
+		self.assertTupleEqual((10, 1), circle.Center.Absolute.ToTuple())
+		self.assertIsInstance(circle.Center.Absolute.X, int)
+
+		group.Rotation = 270
+
+		self.assertTupleEqual((10, -1), circle.Center.Absolute.ToTuple())
+		self.assertIsInstance(circle.Center.Absolute.Y, int)
+
 	def test_Point_Arbitrary(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 6)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=30)
 
 		self.assertTupleEqual(_Rounded((10 + sqrt(3), 1)), _Rounded(circle.Center.Absolute.ToTuple()))
 
 	def test_Point_Nested(self) -> None:
 		circle = Circle(Point2D(1, 0), 1)
-		inner =  Group2D(Offset2D(1, 0), (circle, ), rotation=pi / 2)
-		_ =      Group2D(Offset2D(10, 0), (inner, ), rotation=pi / 2)
+		inner =  Group2D(Offset2D(1, 0), (circle, ), rotation=90)
+		_ =      Group2D(Offset2D(10, 0), (inner, ), rotation=90)
 
 		self.assertTupleEqual((9, 1), _Rounded(circle.Center.Absolute.ToTuple()))
 
 	def test_AbsoluteOffset(self) -> None:
-		inner = Group2D(Offset2D(1, 0), rotation=pi / 2)
-		outer = Group2D(Offset2D(10, 0), (inner, ), rotation=pi / 2)
+		inner = Group2D(Offset2D(1, 0), rotation=90)
+		outer = Group2D(Offset2D(10, 0), (inner, ), rotation=90)
 
 		self.assertTupleEqual((10, 1), _Rounded(inner.AbsoluteOffset.ToTuple()))
 		self.assertTupleEqual((10, 0), outer.AbsoluteOffset.ToTuple())
 
 	def test_AbsoluteRotation(self) -> None:
-		inner =  Group2D(rotation=pi / 2)
-		outer =  Group2D(children=(inner, ), rotation=pi / 4)
+		inner =  Group2D(rotation=90)
+		outer =  Group2D(children=(inner, ), rotation=45)
 		canvas = Canvas2D(children=(outer, ))
 
-		self.assertEqual(3 * pi / 4, inner.AbsoluteRotation)
-		self.assertEqual(pi / 4, outer.AbsoluteRotation)
+		self.assertEqual(135, inner.AbsoluteRotation)
+		self.assertEqual(45, outer.AbsoluteRotation)
 		self.assertEqual(0.0, canvas.AbsoluteRotation)
+
+	def test_AbsoluteRotation_Normalized(self) -> None:
+		inner = Group2D(rotation=270)
+		_ =     Group2D(children=(inner, ), rotation=180)
+
+		self.assertEqual(90, inner.AbsoluteRotation)
 
 	def test_Port(self) -> None:
 		circle = Circle(Point2D(1, 0), 1)
 		port =   Port("east", Offset2D(1, 0), direction=Vector2D(1, 0), parent=circle)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 
 		self.assertTupleEqual((10, 2), _Rounded(port.AbsolutePosition.ToTuple()))
 		self.assertTupleEqual((10, 2), _Rounded(port.AbsoluteOffset.ToTuple()))
-		self.assertEqual(pi / 2, port.AbsoluteRotation)
+		self.assertEqual(90, port.AbsoluteRotation)
 		self.assertTupleEqual((0, 1), _Rounded(port.AbsoluteDirection.ToTuple()))
 		self.assertTupleEqual((1, 0), port.Direction.ToTuple())
 
 	def test_Port_OfGroup(self) -> None:
-		group = Group2D(Offset2D(10, 0), rotation=pi)
+		group = Group2D(Offset2D(10, 0), rotation=180)
 		port =  Port("west", Offset2D(1, 0), direction=Vector2D(1, 0), parent=group)
 
 		self.assertTupleEqual((9, 0), _Rounded(port.AbsolutePosition.ToTuple()))
 		self.assertTupleEqual((-1, 0), _Rounded(port.AbsoluteDirection.ToTuple()))
 
 	def test_Port_NoDirection(self) -> None:
-		group = Group2D(rotation=pi)
+		group = Group2D(rotation=180)
 		port =  Port("west", Offset2D(1, 0), parent=group)
 
 		self.assertIsNone(port.AbsoluteDirection)
@@ -214,7 +246,7 @@ class Absolute(Testcase):
 class BoundingBoxes(Testcase):
 	def test_Rectangle_90(self) -> None:
 		rectangle = _Rectangle(0, 0, 4, 2)
-		group =     Group2D(Offset2D(10, 0), (rectangle, ), rotation=pi / 2)
+		group =     Group2D(Offset2D(10, 0), (rectangle, ), rotation=90)
 
 		self.assertTupleEqual((8, 0, 10, 4), _Rounded(group.BoundingBox.ToTuple()))
 		self.assertTupleEqual((8, 0, 10, 4), _Rounded(rectangle.AbsoluteBoundingBox.ToTuple()))
@@ -222,63 +254,63 @@ class BoundingBoxes(Testcase):
 
 	def test_Rectangle_45(self) -> None:
 		square = _Rectangle(-1, -1, 2, 2)
-		group =  Group2D(children=(square, ), rotation=pi / 4)
+		group =  Group2D(children=(square, ), rotation=45)
 
 		self.assertTupleEqual(_Rounded((-sqrt(2), -sqrt(2), sqrt(2), sqrt(2))), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(3, 0), 1)
-		group =  Group2D(children=(circle, ), rotation=pi / 2)
+		group =  Group2D(children=(circle, ), rotation=90)
 
 		self.assertTupleEqual((-1, 2, 1, 4), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_Ellipse(self) -> None:
 		ellipse = Ellipse(Point2D(0, 0), 3, 1)
-		group =   Group2D(children=(ellipse, ), rotation=pi / 2)
+		group =   Group2D(children=(ellipse, ), rotation=90)
 
 		self.assertTupleEqual((-1, -3, 1, 3), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_ArcSegment(self) -> None:
 		arc =   ArcSegment2D(Point2D(1, 0), Point2D(-1, 0), center=Point2D(0, 0), direction=SweepDirection.Counterclockwise)
-		group = Group2D(children=(arc, ), rotation=pi / 2)
+		group = Group2D(children=(arc, ), rotation=90)
 
 		self.assertTupleEqual((-1, -1, 0, 1), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_QuadraticBezierSegment(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(1, 2), Point2D(2, 0))
-		group = Group2D(children=(curve, ), rotation=pi / 2)
+		group = Group2D(children=(curve, ), rotation=90)
 
 		self.assertTupleEqual((-1, 0, 0, 2), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_CubicBezierSegment(self) -> None:
 		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 4), Point2D(4, 4), Point2D(4, 0))
-		group = Group2D(children=(curve, ), rotation=pi / 2)
+		group = Group2D(children=(curve, ), rotation=90)
 
 		self.assertTupleEqual((-3, 0, 0, 4), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_LineSegment(self) -> None:
 		line =  LineSegment2D(Point2D(1, 0), Point2D(2, 0))
-		group = Group2D(children=(line, ), rotation=pi)
+		group = Group2D(children=(line, ), rotation=180)
 
 		self.assertTupleEqual((-2, 0, -1, 0), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_Polyline(self) -> None:
 		polyline = Polyline((Point2D(0, 0), Point2D(2, 0), Point2D(2, 1)))
-		group =    Group2D(children=(polyline, ), rotation=-pi / 2)
+		group =    Group2D(children=(polyline, ), rotation=-90)
 
 		self.assertTupleEqual((0, -2, 1, 0), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_Text(self) -> None:
 		text =  Text(Point2D(0, 0), "ab", font=Font("monospace", 10))
-		group = Group2D(children=(text, ), rotation=pi / 2)
+		group = Group2D(children=(text, ), rotation=90)
 
 		self.assertTupleEqual((0, -2, 12, 8), _Rounded(text.BoundingBox.ToTuple()))
 		self.assertTupleEqual((-8, 0, 2, 12), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_Nested(self) -> None:
 		rectangle = _Rectangle(0, 0, 4, 2)
-		inner =     Group2D(Offset2D(1, 0), (rectangle, ), rotation=pi / 2)
-		outer =     Group2D(Offset2D(10, 0), (inner, ), rotation=pi / 2)
+		inner =     Group2D(Offset2D(1, 0), (rectangle, ), rotation=90)
+		outer =     Group2D(Offset2D(10, 0), (inner, ), rotation=90)
 
 		self.assertTupleEqual((6, -1, 10, 1), _Rounded(outer.BoundingBox.ToTuple()))
 		self.assertTupleEqual((6, -1, 10, 1), _Rounded(rectangle.AbsoluteBoundingBox.ToTuple()))
@@ -286,13 +318,13 @@ class BoundingBoxes(Testcase):
 	def test_Nested_Unrotated(self) -> None:
 		rectangle = _Rectangle(0, 0, 4, 2)
 		inner =     Group2D(Offset2D(1, 0), (rectangle, ))
-		outer =     Group2D(Offset2D(10, 0), (inner, ), rotation=pi)
+		outer =     Group2D(Offset2D(10, 0), (inner, ), rotation=180)
 
 		self.assertTupleEqual((5, -2, 9, 0), _Rounded(outer.BoundingBox.ToTuple()))
 		self.assertTupleEqual((-5, -2, -1, 0), _Rounded(inner._RotatedBoundingBox(-1, 0).ToTuple()))
 
 	def test_Empty(self) -> None:
-		group = Group2D(rotation=pi / 2)
+		group = Group2D(rotation=90)
 
 		with self.assertRaises(EmptyGroupError) as context:
 			_ = group.BoundingBox
@@ -300,7 +332,7 @@ class BoundingBoxes(Testcase):
 		self.assertEqual("Group2D has no children.", str(context.exception))
 
 	def test_Empty_Nested(self) -> None:
-		outer = Group2D(children=(Group2D(), ), rotation=pi / 2)
+		outer = Group2D(children=(Group2D(), ), rotation=90)
 
 		with self.assertRaises(EmptyGroupError):
 			_ = outer.DecoratedBoundingBox
@@ -308,14 +340,14 @@ class BoundingBoxes(Testcase):
 	def test_DecoratedBoundingBox(self) -> None:
 		circle = Circle(Point2D(0, 0), 1)
 		_ =      Port("east", Offset2D(1, 0), marker=Circle(Point2D(1, 0), 1), parent=circle)
-		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 
 		self.assertTupleEqual((9, -1, 11, 1), _Rounded(group.BoundingBox.ToTuple()))
 		self.assertTupleEqual((9, -1, 11, 3), _Rounded(group.DecoratedBoundingBox.ToTuple()))
 		self.assertTupleEqual((9, -1, 11, 3), _Rounded(circle.AbsoluteDecoratedBoundingBox.ToTuple()))
 
 	def test_DecoratedBoundingBox_GroupPort(self) -> None:
-		group = Group2D(Offset2D(10, 0), (Circle(Point2D(0, 0), 1), ), rotation=pi)
+		group = Group2D(Offset2D(10, 0), (Circle(Point2D(0, 0), 1), ), rotation=180)
 		_ =     Port("east", Offset2D(2, 0), marker=Circle(Point2D(0, 0), 1), parent=group)
 
 		self.assertTupleEqual((7, -1, 11, 1), _Rounded(group.DecoratedBoundingBox.ToTuple()))
@@ -323,7 +355,7 @@ class BoundingBoxes(Testcase):
 	def test_DecoratedBoundingBox_Nested(self) -> None:
 		inner = Group2D(Offset2D(1, 0), (Circle(Point2D(0, 0), 1), ))
 		_ =     Port("east", Offset2D(2, 0), marker=Circle(Point2D(0, 0), 1), parent=inner)
-		outer = Group2D(children=(inner, ), rotation=pi / 2)
+		outer = Group2D(children=(inner, ), rotation=90)
 
 		self.assertTupleEqual((-1, 0, 1, 4), _Rounded(outer.DecoratedBoundingBox.ToTuple()))
 
@@ -331,51 +363,51 @@ class BoundingBoxes(Testcase):
 class Mirroring(Testcase):
 	def test_MirrorX(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 6)
+		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=30)
 		before = circle.Center.Absolute
 		axis =   group.BoundingBox.MinX
 
 		group.MirrorX(Alignment2D.MinX)
 
 		after = circle.Center.Absolute
-		self.assertEqual(-pi / 6, group.Rotation)
+		self.assertEqual(330, group.Rotation)
 		self.assertAlmostEqual(2 * axis - before.X, after.X)
 		self.assertAlmostEqual(before.Y, after.Y)
 
 	def test_MirrorY(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 6)
+		group =  Group2D(Offset2D(10, 0), (circle, ), rotation=30)
 
 		group.MirrorY(Alignment2D.CenterY, 3)
 
-		self.assertEqual(-pi / 6, group.Rotation)
+		self.assertEqual(330, group.Rotation)
 		self.assertTupleEqual(_Rounded((10 + sqrt(3), 7)), _Rounded(circle.Center.Absolute.ToTuple()))
 
 	def test_MirrorAt_Group(self) -> None:
 		circle =   Circle(Point2D(2, 0), 1)
-		group =    Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 6)
+		group =    Group2D(Offset2D(10, 0), (circle, ), rotation=30)
 		diagonal = Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1))
 		before =   circle.Center.Absolute
 
 		group.MirrorAt(diagonal)
 
-		self.assertEqual(-pi / 6, group.Rotation)
+		self.assertEqual(330, group.Rotation)
 		self.assertTupleEqual(_Rounded((before.Y, before.X)), _Rounded(circle.Center.Absolute.ToTuple()))
 
 	def test_MirrorAt_Child(self) -> None:
 		polygon = _Rectangle(1, 0, 2, 1)
-		group =   Group2D(Offset2D(10, 0), (polygon, ), rotation=pi / 4)
+		group =   Group2D(Offset2D(10, 0), (polygon, ), rotation=45)
 		before =  [point.Absolute for point in polygon.Points]
 
 		polygon.MirrorAt(VerticalLine2D(5))
 
-		self.assertEqual(pi / 4, group.Rotation)
+		self.assertEqual(45, group.Rotation)
 		for previous, point in zip(before, polygon.Points):
 			self.assertTupleEqual(_Rounded((10 - previous.X, previous.Y)), _Rounded(point.Absolute.ToTuple()))
 
 	def test_MirrorAt_Child_Horizontal(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 
 		circle.MirrorAt(HorizontalLine2D(1))
 
@@ -383,13 +415,13 @@ class Mirroring(Testcase):
 
 	def test_Canvas(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		group =  Group2D(Offset2D(10, 5), (circle, ), rotation=pi / 6)
+		group =  Group2D(Offset2D(10, 5), (circle, ), rotation=30)
 		canvas = Canvas2D(YAxisDirection.Up, children=(group, ))
 		before = circle.Center.Absolute
 
 		canvas.Mirror()
 
-		self.assertEqual(-pi / 6, group.Rotation)
+		self.assertEqual(330, group.Rotation)
 		self.assertTupleEqual(_Rounded((before.X, -before.Y)), _Rounded(circle.Center.Absolute.ToTuple()))
 
 	def test_Unrotated(self) -> None:
@@ -404,7 +436,7 @@ class Mirroring(Testcase):
 class Moving(Testcase):
 	def test_MoveTo_Polygon(self) -> None:
 		polygon = _Rectangle(1, 0, 2, 1)
-		group =   Group2D(Offset2D(10, 0), (polygon, ), rotation=pi / 3)
+		group =   Group2D(Offset2D(10, 0), (polygon, ), rotation=60)
 		canvas =  Canvas2D()
 		before =  [point.Absolute.ToTuple() for point in polygon.Points]
 
@@ -417,8 +449,8 @@ class Moving(Testcase):
 
 	def test_MoveTo_Rotated(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 1)
-		source =  Group2D(Offset2D(10, 0), (ellipse, ), rotation=pi / 3)
-		target =  Group2D(Offset2D(0, 5), rotation=-pi / 4)
+		source =  Group2D(Offset2D(10, 0), (ellipse, ), rotation=60)
+		target =  Group2D(Offset2D(0, 5), rotation=-45)
 		before =  ellipse.AbsoluteBoundingBox
 
 		ellipse.MoveTo(target)
@@ -429,21 +461,21 @@ class Moving(Testcase):
 
 	def test_MoveTo_Group(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		inner =  Group2D(Offset2D(1, 0), (circle, ), rotation=pi / 6)
-		source = Group2D(Offset2D(10, 0), (inner, ), rotation=pi / 2)
-		target = Group2D(Offset2D(0, 5), rotation=pi / 4)
+		inner =  Group2D(Offset2D(1, 0), (circle, ), rotation=30)
+		source = Group2D(Offset2D(10, 0), (inner, ), rotation=90)
+		target = Group2D(Offset2D(0, 5), rotation=45)
 		before = circle.Center.Absolute
 
 		inner.MoveTo(target)
 
-		self.assertAlmostEqual(pi / 6 + pi / 2 - pi / 4, inner.Rotation)
+		self.assertAlmostEqual(75, inner.Rotation)
 		self.assertTupleEqual((2, 0), circle.Center.ToTuple())
 		self.assertTupleEqual(_Rounded(before.ToTuple()), _Rounded(circle.Center.Absolute.ToTuple()))
 		self.assertTupleEqual((), source.Children)
 
 	def test_MoveTo_None(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 
 		circle.MoveTo(None)
 
@@ -452,7 +484,7 @@ class Moving(Testcase):
 
 	def test_MoveTo_KeepCoordinates(self) -> None:
 		circle = Circle(Point2D(2, 0), 1)
-		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		_ =      Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 
 		circle.MoveTo(None, keepPosition=False)
 
@@ -460,7 +492,7 @@ class Moving(Testcase):
 
 	def test_MoveTo_Text(self) -> None:
 		text =   Text(Point2D(2, 0), "a")
-		_ =      Group2D(Offset2D(10, 0), (text, ), rotation=pi / 2)
+		_ =      Group2D(Offset2D(10, 0), (text, ), rotation=90)
 		canvas = Canvas2D()
 
 		text.MoveTo(canvas)
@@ -469,7 +501,7 @@ class Moving(Testcase):
 
 	def test_AlignTo(self) -> None:
 		circle =    Circle(Point2D(2, 0), 1)
-		_ =         Group2D(Offset2D(10, 0), (circle, ), rotation=pi / 2)
+		_ =         Group2D(Offset2D(10, 0), (circle, ), rotation=90)
 		reference = Circle(Point2D(0, 20), 3)
 
 		circle.AlignTo(reference, Alignment2D.MaxY)
@@ -478,43 +510,43 @@ class Moving(Testcase):
 		self.assertAlmostEqual(10, circle.Center.Absolute.X)
 
 	def test_Rotate(self) -> None:
-		group = Group2D(Offset2D(1, 0), rotation=pi / 4)
+		group = Group2D(Offset2D(1, 0), rotation=45)
 
-		group._Rotate(pi / 2)
+		group._Rotate(90)
 
-		self.assertEqual(3 * pi / 4, group.Rotation)
+		self.assertEqual(135, group.Rotation)
 		self.assertTupleEqual((0, 1), _Rounded(group.Offset.ToTuple()))
 
 
 class Copies(Testcase):
 	def test_Copy(self) -> None:
-		group = Group2D(Offset2D(1, 2), (Circle(Point2D(1, 0), 1), ), rotation=pi / 3)
+		group = Group2D(Offset2D(1, 2), (Circle(Point2D(1, 0), 1), ), rotation=60)
 
 		groupCopy = group.Copy()
 
-		self.assertEqual(pi / 3, groupCopy.Rotation)
+		self.assertEqual(60, groupCopy.Rotation)
 		self.assertTupleEqual(_Rounded(group.BoundingBox.ToTuple()), _Rounded(groupCopy.BoundingBox.ToTuple()))
 
 	def test_copy(self) -> None:
-		group = Group2D(rotation=pi / 3)
+		group = Group2D(rotation=60)
 
-		self.assertEqual(pi / 3, copy(group).Rotation)
+		self.assertEqual(60, copy(group).Rotation)
 
 	def test_deepcopy(self) -> None:
-		group = Group2D(Offset2D(1, 2), (Circle(Point2D(1, 0), 1), ), rotation=pi / 3)
+		group = Group2D(Offset2D(1, 2), (Circle(Point2D(1, 0), 1), ), rotation=60)
 
 		groupCopy = deepcopy(group)
 
-		self.assertEqual(pi / 3, groupCopy.Rotation)
+		self.assertEqual(60, groupCopy.Rotation)
 		self.assertTupleEqual(
 			_Rounded(group.Children[0].Center.Absolute.ToTuple()),
 			_Rounded(groupCopy.Children[0].Center.Absolute.ToTuple())
 		)
 
 	def test_Copy_Independent(self) -> None:
-		group =     Group2D(rotation=pi / 3)
+		group =     Group2D(rotation=60)
 		groupCopy = group.Copy()
 
 		groupCopy.Rotation = 0.0
 
-		self.assertEqual(pi / 3, group.Rotation)
+		self.assertEqual(60, group.Rotation)
