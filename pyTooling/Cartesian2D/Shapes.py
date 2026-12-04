@@ -1109,6 +1109,46 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			180.0 - degrees(segment1.AngleTo(segment2))
 		)
 
+	@readonly
+	def IsRightTriangle(self) -> bool:
+		"""
+		Read-only property to return, if one inner angle is 90 |degree|.
+
+		The angles are compared with :func:`math.isclose`.
+
+		:returns: ``True``, if one inner angle is 90 |degree|.
+		"""
+		angle0, angle1, angle2 = self.InnerAngles
+		return isclose(angle0, 90.0) or isclose(angle1, 90.0) or isclose(angle2, 90.0)
+
+	@readonly
+	def IsIsoscelesTriangle(self) -> bool:
+		"""
+		Read-only property to return, if two edges have the same length.
+
+		The lengths are compared with :func:`math.isclose`. An equilateral triangle is isosceles too.
+
+		:returns: ``True``, if two edges have the same length.
+		"""
+		length0 = self._segments[0].Length
+		length1 = self._segments[1].Length
+		length2 = self._segments[2].Length
+		return isclose(length0, length1) or isclose(length1, length2) or isclose(length2, length0)
+
+	@readonly
+	def IsEquilateralTriangle(self) -> bool:
+		"""
+		Read-only property to return, if all edges have the same length.
+
+		The lengths are compared with :func:`math.isclose`.
+
+		:returns: ``True``, if all edges have the same length.
+		"""
+		length0 = self._segments[0].Length
+		length1 = self._segments[1].Length
+		length2 = self._segments[2].Length
+		return isclose(length0, length1) and isclose(length1, length2)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new triangle as a copy of this triangle.
@@ -1145,6 +1185,7 @@ class RightTriangle(Triangle[Coordinate]):
 	"""
 	A right triangle is a triangle, where one inner angle is 90 |degree| .
 	"""
+	_rightAngleCorner: Point2D[Coordinate]  #: The corner with the right angle, one of the triangle's corners.
 
 	def __init__(
 		self,
@@ -1190,13 +1231,28 @@ class RightTriangle(Triangle[Coordinate]):
 		"""
 		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
-		angles = self.InnerAngles
-		if not (isclose(angles[0], 90.0) or isclose(angles[1], 90.0) or isclose(angles[2], 90.0)):
+		angle0, angle1, angle2 = self.InnerAngles
+		if isclose(angle0, 90.0):
+			self._rightAngleCorner = self._points[0]
+		elif isclose(angle1, 90.0):
+			self._rightAngleCorner = self._points[1]
+		elif isclose(angle2, 90.0):
+			self._rightAngleCorner = self._points[2]
+		else:
 			ex = ValueError("No inner angle of a right triangle is 90°.")
-			ex.add_note(f"Got {angles[0]:.2f}°, {angles[1]:.2f}° and {angles[2]:.2f}°.")
+			ex.add_note(f"Got {angle0:.2f}°, {angle1:.2f}° and {angle2:.2f}°.")
 			raise ex
 
 		self.Parent = parent
+
+	@readonly
+	def RightAngleCorner(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to access the corner with the right angle (:attr:`_rightAngleCorner`).
+
+		:returns: The corner, one of :attr:`Points`, where the inner angle is 90 |degree|.
+		"""
+		return self._rightAngleCorner
 
 
 @export
@@ -1249,12 +1305,9 @@ class IsoscelesTriangle(Triangle[Coordinate]):
 		"""
 		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
-		length0 = self._segments[0].Length
-		length1 = self._segments[1].Length
-		length2 = self._segments[2].Length
-		if not (isclose(length0, length1) or isclose(length1, length2) or isclose(length2, length0)):
+		if not self.IsIsoscelesTriangle:
 			ex = ValueError("No two line segments (edges) of an isosceles triangle have the same length.")
-			ex.add_note(f"Got lengths {length0}, {length1} and {length2}.")
+			ex.add_note(f"Got lengths {self._segments[0].Length}, {self._segments[1].Length} and {self._segments[2].Length}.")
 			raise ex
 
 		self.Parent = parent
@@ -1310,15 +1363,21 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
 		"""
 		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
-		length0 = self._segments[0].Length
-		length1 = self._segments[1].Length
-		length2 = self._segments[2].Length
-		if not (isclose(length0, length1) and isclose(length1, length2)):
+		if not self.IsEquilateralTriangle:
 			ex = ValueError("Line segments (edges) of an equilateral triangle have different lengths.")
-			ex.add_note(f"Got lengths {length0}, {length1} and {length2}.")
+			ex.add_note(f"Got lengths {self._segments[0].Length}, {self._segments[1].Length} and {self._segments[2].Length}.")
 			raise ex
 
 		self.Parent = parent
+
+	@readonly
+	def InnerAngles(self) -> tuple[float, float, float]:
+		"""
+		Read-only property to return the inner angles at the corners: 60 |degree| each.
+
+		:returns: ``(60.0, 60.0, 60.0)``
+		"""
+		return 60.0, 60.0, 60.0
 
 
 @export

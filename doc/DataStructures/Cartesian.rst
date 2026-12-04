@@ -986,6 +986,9 @@ A :class:`~pyTooling.Cartesian2D.Shapes.Triangle` is a :ref:`polygon <STRUCT/Car
 three corners, given as three parameters ``p0``, ``p1``, ``p2``. It copies them, and inherits everything else from the
 polygon: the corners, the three edges sharing them, its area, perimeter and bounding box, moving and mirroring.
 :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.InnerAngles` returns the inner angles at the corners, in degrees.
+:attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsRightTriangle`,
+:attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsIsoscelesTriangle` and
+:attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsEquilateralTriangle` tell, which special triangle the corners describe.
 
 Three corners on one line make edges running back along each other, which the polygon rejects with
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
@@ -1009,11 +1012,12 @@ parent:
    * - Class
      - Checked property
    * - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
-     - One inner angle is 90 |degree|, at any corner.
+     - One inner angle is 90 |degree|, at any corner;
+       :attr:`~pyTooling.Cartesian2D.Shapes.RightTriangle.RightAngleCorner` returns that corner.
    * - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
      - Two edges have the same length, any two of the three.
    * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
-     - All three edges have the same length. It is an isosceles triangle.
+     - All three edges have the same length. It is an isosceles triangle, and its inner angles are 60 |degree| each.
 
 A right triangle with two equally long legs is isosceles too, but it is created as either one of both classes.
 

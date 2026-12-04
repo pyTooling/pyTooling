@@ -809,6 +809,34 @@ class Triangles(Testcase):
 		self.assertTrue(isclose(degrees(asin(4 / 5)), angles[2]))
 		self.assertTrue(isclose(180.0, sum(angles)))
 
+	def test_Triangle_Classification(self) -> None:
+		"""A plain triangle reports which special triangle its corners describe."""
+		scalene =     Triangle(Point2D(0, 0), Point2D(6, 0), Point2D(1, 3))
+		right =       Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		isosceles =   Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
+		rightIso =    Triangle(Point2D(0, 0), Point2D(3, 0), Point2D(0, 3))
+		equilateral = Triangle(Point2D(0.0, 0.0), Point2D(2.0, 0.0), Point2D(1.0, sqrt(3)))
+
+		self.assertFalse(scalene.IsRightTriangle)
+		self.assertFalse(scalene.IsIsoscelesTriangle)
+		self.assertFalse(scalene.IsEquilateralTriangle)
+
+		self.assertTrue(right.IsRightTriangle)
+		self.assertFalse(right.IsIsoscelesTriangle)
+		self.assertFalse(right.IsEquilateralTriangle)
+
+		self.assertFalse(isosceles.IsRightTriangle)
+		self.assertTrue(isosceles.IsIsoscelesTriangle)
+		self.assertFalse(isosceles.IsEquilateralTriangle)
+
+		self.assertTrue(rightIso.IsRightTriangle)
+		self.assertTrue(rightIso.IsIsoscelesTriangle)
+		self.assertFalse(rightIso.IsEquilateralTriangle)
+
+		self.assertFalse(equilateral.IsRightTriangle)
+		self.assertTrue(equilateral.IsIsoscelesTriangle)
+		self.assertTrue(equilateral.IsEquilateralTriangle)
+
 	def test_Triangle_Collinear(self) -> None:
 		"""Three corners on one line make the edges run back along each other."""
 		with self.assertRaises(CrossingEdgesError) as context:
@@ -842,13 +870,16 @@ class Triangles(Testcase):
 
 	def test_RightTriangle_AnyCorner(self) -> None:
 		"""The right angle may be at any corner."""
-		for corners in (
+		for index, corners in enumerate((
 			(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3)),
 			(Point2D(0, 3), Point2D(0, 0), Point2D(4, 0)),
 			(Point2D(4, 0), Point2D(0, 3), Point2D(0, 0))
-		):
+		)):
 			with self.subTest(corners=corners):
-				_ = RightTriangle(*corners)
+				triangle = RightTriangle(*corners)
+
+				self.assertIs(triangle.Points[index], triangle.RightAngleCorner)
+				self.assertTupleEqual((0, 0), triangle.RightAngleCorner.ToTuple())
 
 	def test_RightTriangle_Rotated(self) -> None:
 		"""A right triangle rotated by 30 degrees, with floating-point corners."""
@@ -860,6 +891,15 @@ class Triangles(Testcase):
 		)
 
 		self.assertTrue(isclose(90.0, triangle.InnerAngles[0]))
+
+	def test_RightTriangle_Copy(self) -> None:
+		"""The copy's right angle corner is one of the copy's corners."""
+		triangle = RightTriangle(Point2D(0, 3), Point2D(0, 0), Point2D(4, 0))
+
+		newTriangle = triangle.Copy()
+
+		self.assertIs(newTriangle.Points[1], newTriangle.RightAngleCorner)
+		self.assertIsNot(triangle.RightAngleCorner, newTriangle.RightAngleCorner)
 
 	def test_RightTriangle_NoRightAngle(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -912,8 +952,10 @@ class Triangles(Testcase):
 		triangle = EquilateralTriangle(Point2D(0.0, 0.0), Point2D(2.0, 0.0), Point2D(1.0, sqrt(3)))
 
 		self.assertIsInstance(triangle, IsoscelesTriangle)
-		for angle in triangle.InnerAngles:
-			self.assertTrue(isclose(60.0, angle))
+		self.assertTupleEqual((60.0, 60.0, 60.0), triangle.InnerAngles)
+		self.assertTrue(triangle.IsEquilateralTriangle)
+		self.assertTrue(triangle.IsIsoscelesTriangle)
+		self.assertFalse(triangle.IsRightTriangle)
 
 	def test_EquilateralTriangle_Isosceles(self) -> None:
 		"""Two edges are equally long, the third one isn't."""
