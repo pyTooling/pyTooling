@@ -990,6 +990,19 @@ polygon: the corners, the three edges sharing them, its area, perimeter and boun
 :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsIsoscelesTriangle` and
 :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsEquilateralTriangle` tell, which special triangle the corners describe.
 
+Computed for any triangle, as new elements without parent:
+
+* :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.Altitude` - the altitude from a corner, a
+  :class:`~pyTooling.Cartesian2D.LineSegment2D` perpendicular to the line through the opposite edge, and
+  :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.AltitudeFoot`, its end point, the foot of the altitude. For an obtuse
+  triangle, the foot from an acute corner lies on the extension of the opposite edge.
+* :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Incircle` and :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Inradius` -
+  the largest circle inside the triangle.
+* :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Circumcircle` and
+  :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Circumradius` - the circle through all corners.
+
+A corner parameter must be one of :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Points` itself, not an equal point.
+
 Three corners on one line make edges running back along each other, which the polygon rejects with
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
 
@@ -1013,7 +1026,10 @@ parent:
      - Checked property
    * - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
      - One inner angle is 90 |degree|, at any corner;
-       :attr:`~pyTooling.Cartesian2D.Shapes.RightTriangle.RightAngleCorner` returns that corner.
+       :attr:`~pyTooling.Cartesian2D.Shapes.RightTriangle.RightAngleCorner` returns that corner,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RightTriangle.Hypotenuse` the edge opposite it, and
+       :meth:`~pyTooling.Cartesian2D.Shapes.RightTriangle.AdjacentLeg` and
+       :meth:`~pyTooling.Cartesian2D.Shapes.RightTriangle.OppositeLeg` the legs relative to an acute corner.
    * - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
      - Two edges have the same length, any two of the three.
    * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
