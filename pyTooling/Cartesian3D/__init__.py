@@ -654,14 +654,15 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		return self.BoundingBox if frame is None else self.BoundingBox + frame.AbsoluteOffset
 
 	@abstractmethod
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the element by an offset in its frame (inplace).
 
 		:param offset: The 3D-vector or 3D-offset to move by.
+		:returns:      The element itself.
 		"""
 
-	def MirrorX(self, plane: Alignment3D = Alignment3D.CenterX, offset: Coordinate = 0) -> None:
+	def MirrorX(self, plane: Alignment3D = Alignment3D.CenterX, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the yz-plane through its bounding box (inplace).
 
@@ -687,6 +688,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterX``.
 		:param offset:      Optional, the distance of the plane from that edge or center in x-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinX``, ``CenterX`` or ``MaxX``.
@@ -721,6 +723,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -729,7 +733,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the plane.
 		"""
 
-	def MirrorY(self, plane: Alignment3D = Alignment3D.CenterY, offset: Coordinate = 0) -> None:
+	def MirrorY(self, plane: Alignment3D = Alignment3D.CenterY, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the xz-plane through its bounding box (inplace).
 
@@ -754,6 +758,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterY``.
 		:param offset:      Optional, the distance of the plane from that edge or center in y-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinY``, ``CenterY`` or ``MaxY``.
@@ -788,6 +793,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorY(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -796,7 +803,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the y-coordinate of the plane.
 		"""
 
-	def MirrorZ(self, plane: Alignment3D = Alignment3D.CenterZ, offset: Coordinate = 0) -> None:
+	def MirrorZ(self, plane: Alignment3D = Alignment3D.CenterZ, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the xy-plane through its bounding box (inplace).
 
@@ -822,6 +829,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterZ``.
 		:param offset:      Optional, the distance of the plane from that edge or center in z-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinZ``, ``CenterZ`` or ``MaxZ``.
@@ -856,6 +864,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorZ(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorZ(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -873,7 +883,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the plane from the frame's origin.
 		"""
 
-	def MirrorAt(self, plane: Plane3D[Coordinate]) -> None:
+	def MirrorAt(self, plane: Plane3D[Coordinate]) -> Self:
 		r"""
 		Mirror the element at a plane (inplace).
 
@@ -899,6 +909,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		        before                   after
 
 		:param plane:       The plane to mirror at, like a :class:`YZPlane3D`, :class:`XZPlane3D` or :class:`XYPlane3D`.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Plane3D`.
 		"""
@@ -910,6 +921,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			raise ex
 
 		plane._MirrorElement(self)
+
+		return self
 
 	def MoveTo(self, parent: Nullable[Group3D], keepPosition: bool = True) -> None:
 		"""
@@ -3978,11 +3991,12 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 			max(start._z, end._z)
 		)
 
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the segment by moving its start and end point (inplace).
 
 		:param offset:      The 3D-vector or 3D-offset to move by.
+		:returns:           The segment itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector3D`.
 		"""
@@ -3995,6 +4009,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 
 		self._start += offset
 		self._end +=   offset
+
+		return self
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""

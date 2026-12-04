@@ -447,13 +447,14 @@ class Group3D(Element3D[Coordinate], Container3DMixin, Generic[Coordinate]):
 		"""
 		return Container3DMixin.BoundingBox.fget(self) + self._offset
 
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the group by changing its :attr:`Offset` (inplace).
 
 		The children keep their coordinates.
 
 		:param offset:      The 3D-vector or 3D-offset to move by.
+		:returns:           The group itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian3D.BaseVector3D`.
 		"""
@@ -465,6 +466,8 @@ class Group3D(Element3D[Coordinate], Container3DMixin, Generic[Coordinate]):
 			raise ex
 
 		self._offset += offset
+
+		return self
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""

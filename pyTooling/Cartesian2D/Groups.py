@@ -607,13 +607,14 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		return self._UniteRotatedMarkerBoxes(box, childSine, childCosine) + self._offset._Rotated(sine, cosine)
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the group by changing its :attr:`Offset` (inplace).
 
 		The children keep their coordinates.
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The group itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
 		"""
@@ -625,6 +626,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			raise ex
 
 		self._offset += offset
+
+		return self
 
 	def _Rotate(self, angle: float) -> None:
 		"""
@@ -1036,7 +1039,7 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		box = element.AbsoluteBoundingBox
 		return box._minY if self._direction is YAxisDirection.Up else box._maxY
 
-	def Mirror(self) -> None:
+	def Mirror(self) -> Self:
 		"""
 		Flip the canvas to the other y-axis direction, keeping the drawing's appearance (inplace).
 
@@ -1044,6 +1047,8 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		relative to its group. On a canvas with a :attr:`Size`, the top level uses ``height - y`` instead, so the
 		drawing stays within the canvas. A rotated canvas negates its :attr:`Rotation`, and moves its children, so the
 		height is added along the y-axis of the drawn area.
+
+		:returns: The canvas itself.
 		"""
 		height = 0 if self._size is None else self._size._height
 		if self._rotation == 0:
@@ -1059,6 +1064,8 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 			self._rotation = -self._rotation % 360
 
 		self._direction = YAxisDirection.Down if self._direction is YAxisDirection.Up else YAxisDirection.Up
+
+		return self
 
 	def Copy(self) -> Self:
 		"""
