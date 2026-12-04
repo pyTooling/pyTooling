@@ -969,13 +969,14 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return Polyline(self._points, closed=True)
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the polygon by moving all its corners (inplace).
 
 		Its edges share the corners, so they move along.
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The polygon itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
 		"""
@@ -988,6 +989,8 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 		for point in self._points:
 			point += offset
+
+		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -1456,11 +1459,12 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._center
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the shape by moving its center (inplace).
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The shape itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
 		"""
@@ -1472,6 +1476,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 			raise ex
 
 		self._center += offset
+
+		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -2814,13 +2820,14 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		return self._points[0]
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the path by moving all its points (inplace).
 
 		Each joint moves once, and each edge moves its other points, like a Bezier curve's control points.
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The path itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
 		"""
@@ -2836,6 +2843,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		for segment in self._segments:
 			segment._MoveInner(offset)
+
+		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
