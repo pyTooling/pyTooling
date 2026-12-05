@@ -22,6 +22,9 @@ Version 10.x (2026)
      instead of an ``assert`` statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an
      invariant the program maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
      :mod:`pyTooling.LinkedList` derive from it.
+   * :mod:`pyTooling.URI`: a :class:`~pyTooling.URI.DOI` (Digital Object Identifier) of prefix and suffix, read from
+     the DOI name and its ``doi:``, ``urn:doi:`` and ``https://doi.org/`` forms; equal regardless of the case of ``A``
+     to ``Z``, as the DOI Handbook specifies; :attr:`~pyTooling.URI.DOI.URL` is the percent-encoded URL resolving it.
    * :mod:`pyTooling.Locking`: a :class:`~pyTooling.Locking.FileLock` holds an exclusive lock on a lock file while its
      ``with`` block runs, waiting at most a timeout for another process before it raises
      :exc:`~pyTooling.Locking.FileLockError`. Locking a lock file held by the same process again raises
