@@ -1316,6 +1316,16 @@ class DerivedElements(Testcase):
 
 		self.assertEqual("Derived element isn't kept by the shape it's derived from.", str(context.exception))
 
+	def test_Disconnect_NoList(self) -> None:
+		"""Before the first access, a shape keeps no derived element at all."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		circle =   Circle(Point2D(0, 0), 1)
+
+		with self.assertRaises(DataInconsistencyError) as context:
+			triangle._DisconnectDerivedElement(circle)
+
+		self.assertEqual("Shape has no derived elements yet.", str(context.exception))
+
 	def test_Copy(self) -> None:
 		"""A copy of a triangle has its own derived elements, a copy of a derived element has no source."""
 		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))

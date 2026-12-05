@@ -267,9 +267,14 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 		Its entry becomes ``None``, so the next access creates a new derived element.
 
 		:param element:                 The derived element.
-		:raises DataInconsistencyError: If the element references this shape, but the shape doesn't keep it.
+		:raises DataInconsistencyError: If the shape has no derived elements yet.
+		:raises DataInconsistencyError: If the shape doesn't keep the element.
 		"""
-		derivedElements = self._derivedElements
+		if (derivedElements := self._derivedElements) is None:
+			ex = DataInconsistencyError("Shape has no derived elements yet.")
+			ex.add_note(f"Got {element!r} derived from {self!r}.")
+			raise ex
+
 		for index, derivedElement in enumerate(derivedElements):
 			if derivedElement is element:
 				derivedElements[index] = None
