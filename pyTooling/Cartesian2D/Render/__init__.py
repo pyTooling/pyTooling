@@ -38,7 +38,7 @@ format.
 
 .. hint::
 
-   See :ref:`high-level help <STRUCT/Cartesian2D/Render>` for explanations and usage examples.
+   See :ref:`high-level help <RENDER/Cartesian2D>` for explanations and usage examples.
 """
 from __future__                    import annotations
 

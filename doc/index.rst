@@ -1143,7 +1143,7 @@ License
    DataStructures/index
    DataStructures/LinkedList
    DataStructures/CallGraph
-   DataStructures/Cartesian
+   DataStructures/Cartesian/index
    DataStructures/ControlFlow
    DataStructures/DataModel
    DataStructures/Graph
@@ -1226,6 +1226,12 @@ License
    :hidden:
 
    Diagram
+
+.. toctree::
+   :caption: Rendering
+   :hidden:
+
+   Rendering/Cartesian2D
 
 .. raw:: latex
 

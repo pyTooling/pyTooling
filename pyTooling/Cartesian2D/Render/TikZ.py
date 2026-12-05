@@ -44,7 +44,7 @@ The output is a ``tikzpicture`` environment and needs no third-party package; a 
 
 .. hint::
 
-   See :ref:`high-level help <STRUCT/Cartesian2D/Render/TikZ>` for explanations and usage examples.
+   See :ref:`high-level help <RENDER/Cartesian2D/TikZ>` for explanations and usage examples.
 """
 from __future__                    import annotations
 

@@ -44,7 +44,7 @@ imported when a drawing is rendered, so this module imports without it.
 
 .. hint::
 
-   See :ref:`high-level help <STRUCT/Cartesian2D/Render/Matplotlib>` for explanations and usage examples.
+   See :ref:`high-level help <RENDER/Cartesian2D/Matplotlib>` for explanations and usage examples.
 """
 from __future__                    import annotations
 
