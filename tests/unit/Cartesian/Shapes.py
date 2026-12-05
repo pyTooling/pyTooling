@@ -44,7 +44,7 @@ from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, \
                                          Square, Circle, Ellipse, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Exceptions         import InvalidOperationError
+from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError
 from pyTooling.Testing            import Testcase
 
@@ -1302,6 +1302,19 @@ class DerivedElements(Testcase):
 		triangle.Move(Offset2D(10, 0))
 
 		self.assertTupleEqual((1.0, 1.0), incircle.Center.ToTuple())
+
+	def test_Disconnect_NotKept(self) -> None:
+		"""An element referencing a shape, which doesn't keep it, breaks an invariant of the model."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		_ =        triangle.Incircle
+		circle =   Circle(Point2D(0, 0), 1)
+
+		circle._derivedFrom = triangle
+
+		with self.assertRaises(DataInconsistencyError) as context:
+			circle.Move(Offset2D(1, 0))
+
+		self.assertEqual("Derived element isn't kept by the shape it's derived from.", str(context.exception))
 
 	def test_Copy(self) -> None:
 		"""A copy of a triangle has its own derived elements, a copy of a derived element has no source."""

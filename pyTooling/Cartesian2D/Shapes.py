@@ -37,7 +37,7 @@ from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashabl
                                   Optional as Nullable, Self, Union
 
 from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import InvalidOperationError
+from pyTooling.Exceptions  import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, BoundingBox2D, \
@@ -233,6 +233,18 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 		"""
 		self._derivedElements = None
 
+	def _GetDerivedElement(self, index: int) -> Nullable[Element2D]:
+		"""
+		Return the derived element at an index, if it was created and isn't disconnected.
+
+		:param index: Index of the derived element.
+		:returns:     The derived element, or ``None``, if the next access creates it.
+		"""
+		if (derivedElements := self._derivedElements) is None:
+			return None
+
+		return derivedElements[index]
+
 	def _AddDerivedElement(self, index: int, element: Element2D) -> None:
 		"""
 		Keep a new derived element at its index and link it to this shape.
@@ -254,13 +266,18 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 
 		Its entry becomes ``None``, so the next access creates a new derived element.
 
-		:param element: The derived element.
+		:param element:                 The derived element.
+		:raises DataInconsistencyError: If the element references this shape, but the shape doesn't keep it.
 		"""
 		derivedElements = self._derivedElements
 		for index, derivedElement in enumerate(derivedElements):
 			if derivedElement is element:
 				derivedElements[index] = None
 				break
+		else:
+			ex = DataInconsistencyError("Derived element isn't kept by the shape it's derived from.")
+			ex.add_note(f"Got {element!r} derived from {self!r}.")
+			raise ex
 
 		element._derivedFrom = None
 
@@ -1355,7 +1372,7 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
-		if (derivedElements := self._derivedElements) is not None and (altitude := derivedElements[index]) is not None:
+		if (altitude := self._GetDerivedElement(index)) is not None:
 			return altitude
 
 		altitude = LineSegment2D(corner.Copy(), self._AltitudeFoot(index), copyPoints=False)
@@ -1443,10 +1460,7 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 
 		:returns: A circle without parent.
 		"""
-		if (
-			(derivedElements := self._derivedElements) is not None
-			and (incircle := derivedElements[self._INCIRCLE]) is not None
-		):
+		if (incircle := self._GetDerivedElement(self._INCIRCLE)) is not None:
 			return incircle
 
 		point0, point1, point2 = self._points
@@ -1486,10 +1500,7 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 
 		:returns: A circle without parent.
 		"""
-		if (
-			(derivedElements := self._derivedElements) is not None
-			and (circumcircle := derivedElements[self._CIRCUMCIRCLE]) is not None
-		):
+		if (circumcircle := self._GetDerivedElement(self._CIRCUMCIRCLE)) is not None:
 			return circumcircle
 
 		point0, point1, point2 = self._points
