@@ -55,7 +55,7 @@ from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, Size2D, \
                                          BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
                                          AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError, \
-                                         _cosineSine
+                                         toSineAndCosine
 from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin
 
 
@@ -490,7 +490,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return self._offset + frame.AbsoluteOffset
 
-		return self._offset._Rotated(*_cosineSine(rotation)) + frame.AbsoluteOffset
+		return self._offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
 
 	@readonly
 	def AbsoluteRotation(self) -> float:
@@ -538,7 +538,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		if self._rotation == 0:
 			return Container2DMixin.BoundingBox.fget(self) + self._offset
 
-		return self._RotatedBoundingBox(1, 0)
+		return self._RotatedBoundingBox(0, 1)
 
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -555,17 +555,17 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		if self._rotation == 0:
 			return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
 
-		return self._RotatedDecoratedBoundingBox(1, 0)
+		return self._RotatedDecoratedBoundingBox(0, 1)
 
-	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the smallest axis-aligned bounding box enclosing the group's children rotated about the group's frame's
 		origin.
 
 		The children are rotated by :attr:`Rotation` plus the angle, the offset by the angle.
 
-		:param cosine:           Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:             Sine of the angle.
+		:param sine:             Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine:           Cosine of the angle.
 		:returns:                A new bounding box, in the group's frame.
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
@@ -574,22 +574,22 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			ex.add_note(f"Got {self!r}.")
 			raise ex
 
-		groupCosine, groupSine = _cosineSine(self._rotation)
+		groupSine, groupCosine = toSineAndCosine(self._rotation)
 		childCosine = cosine * groupCosine - sine * groupSine
 		childSine =   sine * groupCosine + cosine * groupSine
-		box =         self._children[0]._RotatedBoundingBox(childCosine, childSine)
+		box =         self._children[0]._RotatedBoundingBox(childSine, childCosine)
 		for child in self._children[1:]:
-			box |= child._RotatedBoundingBox(childCosine, childSine)
+			box |= child._RotatedBoundingBox(childSine, childCosine)
 
-		return box + self._offset._Rotated(cosine, sine)
+		return box + self._offset._Rotated(sine, cosine)
 
-	def _RotatedDecoratedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the smallest axis-aligned bounding box enclosing the group's children, their decorations and the group's
 		port markers rotated about the group's frame's origin.
 
-		:param cosine:           Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:             Sine of the angle.
+		:param sine:             Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine:           Cosine of the angle.
 		:returns:                A new bounding box, in the group's frame.
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
@@ -598,14 +598,14 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			ex.add_note(f"Got {self!r}.")
 			raise ex
 
-		groupCosine, groupSine = _cosineSine(self._rotation)
+		groupSine, groupCosine = toSineAndCosine(self._rotation)
 		childCosine = cosine * groupCosine - sine * groupSine
 		childSine =   sine * groupCosine + cosine * groupSine
-		box =         self._children[0]._RotatedDecoratedBoundingBox(childCosine, childSine)
+		box =         self._children[0]._RotatedDecoratedBoundingBox(childSine, childCosine)
 		for child in self._children[1:]:
-			box |= child._RotatedDecoratedBoundingBox(childCosine, childSine)
+			box |= child._RotatedDecoratedBoundingBox(childSine, childCosine)
 
-		return self._UniteRotatedMarkerBoxes(box, childCosine, childSine) + self._offset._Rotated(cosine, sine)
+		return self._UniteRotatedMarkerBoxes(box, childSine, childCosine) + self._offset._Rotated(sine, cosine)
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -635,7 +635,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		self._offset =   self._offset._Rotated(*_cosineSine(angle))
+		self._offset =   self._offset._Rotated(*toSineAndCosine(angle))
 		self._rotation = (self._rotation + angle) % 360
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
@@ -925,10 +925,10 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 			ex.add_note(f"Got {self!r}.")
 			raise ex
 
-		cosine, sine = _cosineSine(self._rotation)
-		box =          self._children[0]._RotatedBoundingBox(cosine, sine)
+		sine, cosine = toSineAndCosine(self._rotation)
+		box =          self._children[0]._RotatedBoundingBox(sine, cosine)
 		for child in self._children[1:]:
-			box |= child._RotatedBoundingBox(cosine, sine)
+			box |= child._RotatedBoundingBox(sine, cosine)
 
 		return box
 
@@ -949,10 +949,10 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 			ex.add_note(f"Got {self!r}.")
 			raise ex
 
-		cosine, sine = _cosineSine(self._rotation)
-		box =          self._children[0]._RotatedDecoratedBoundingBox(cosine, sine)
+		sine, cosine = toSineAndCosine(self._rotation)
+		box =          self._children[0]._RotatedDecoratedBoundingBox(sine, cosine)
 		for child in self._children[1:]:
-			box |= child._RotatedDecoratedBoundingBox(cosine, sine)
+			box |= child._RotatedDecoratedBoundingBox(sine, cosine)
 
 		return box
 
@@ -1050,7 +1050,7 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 			for child in self._children:
 				child._MirrorY(height)
 		else:
-			cosine, sine = _cosineSine(self._rotation)
+			sine, cosine = toSineAndCosine(self._rotation)
 			offset =       Offset2D(-height * sine, height * cosine)
 			for child in self._children:
 				child._MirrorY(0)

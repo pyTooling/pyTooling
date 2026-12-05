@@ -61,21 +61,28 @@ if TYPE_CHECKING:
 Coordinate = TypeVar("Coordinate", bound=Union[int, float])
 
 
-def _cosineSine(angle: float) -> tuple[float, float]:
+@export
+def toSineAndCosine(angle: float) -> tuple[float, float]:
 	"""
-	Compute the cosine and the sine of an angle in degrees.
+	Compute the sine and the cosine of an angle in degrees.
 
-	A multiple of 90 degrees gives exact integers, so a quarter turn keeps integer coordinates integer.
+	A multiple of 90 degrees gives exact integers - ``(1, 0)`` for 90 degrees instead of ``(1.0, 6.123233995736766e-17)``
+	-, so a quarter turn keeps integer coordinates integer. Other angles are computed with :func:`math.sin` and
+	:func:`math.cos`.
 
-	:param angle: The angle in degrees.
-	:returns:     The cosine and the sine.
+	.. code-block:: Python
+
+	   sine, cosine = toSineAndCosine(30)    # (0.49999999999999994, 0.8660254037844387)
+
+	:param angle: The angle in degrees, counterclockwise with the y-axis up.
+	:returns:     The sine and the cosine.
 	"""
 	quarters, remainder = divmod(angle, 90)
 	if remainder == 0:
-		return ((1, 0), (0, 1), (-1, 0), (0, -1))[int(quarters) % 4]
+		return ((0, 1), (1, 0), (0, -1), (-1, 0))[int(quarters) % 4]
 
 	radian = radians(angle)
-	return cos(radian), sin(radian)
+	return sin(radian), cos(radian)
 
 
 @export
@@ -515,16 +522,16 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		if (rotation := frame.AbsoluteRotation) == 0:
 			return Point2D(self._x + offset._xOffset, self._y + offset._yOffset)
 
-		point =  self._Rotated(*_cosineSine(rotation))
+		point =  self._Rotated(*toSineAndCosine(rotation))
 		point += offset
 		return point
 
-	def _Rotated(self, cosine: float, sine: float) -> Point2D[float]:
+	def _Rotated(self, sine: float, cosine: float) -> Point2D[float]:
 		"""
 		Create a new 2D-point rotated about the frame's origin.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new 2D-point without owner.
 		"""
 		return Point2D(cosine * self._x - sine * self._y, sine * self._x + cosine * self._y)
@@ -860,20 +867,20 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return self.BoundingBox + frame.AbsoluteOffset
 
-		return self._RotatedBoundingBox(*_cosineSine(rotation)) + frame.AbsoluteOffset
+		return self._RotatedBoundingBox(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
 
-	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the axis-aligned bounding box of the element rotated about its frame's origin.
 
 		This class encloses the rotated corners of :attr:`BoundingBox`, which is the smallest box for a box-shaped element
 		like a text. A derived class with another geometry returns the smallest box of its rotated geometry.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the element's frame.
 		"""
-		return self.BoundingBox._Rotated(cosine, sine)
+		return self.BoundingBox._Rotated(sine, cosine)
 
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -902,19 +909,19 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		elif (rotation := frame.AbsoluteRotation) == 0:
 			return self.DecoratedBoundingBox + frame.AbsoluteOffset
 
-		return self._RotatedDecoratedBoundingBox(*_cosineSine(rotation)) + frame.AbsoluteOffset
+		return self._RotatedDecoratedBoundingBox(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
 
-	def _RotatedDecoratedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the axis-aligned bounding box of the element and its decorations rotated about its frame's origin.
 
 		An element without decorations returns :meth:`_RotatedBoundingBox`; a derived class with decorations adds them.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the element's frame.
 		"""
-		return self._RotatedBoundingBox(cosine, sine)
+		return self._RotatedBoundingBox(sine, cosine)
 
 	@abstractmethod
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
@@ -1075,7 +1082,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		cosine, sine = _cosineSine(angle / 2)
+		sine, cosine = toSineAndCosine(angle / 2)
 		self._MirrorY(0)
 		self._MirrorAt(Vector2D(-sine, cosine), 0)
 
@@ -1158,7 +1165,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			self._Rotate(previousRotation - rotation)
 
 		if rotation != 0:
-			offset = offset._Rotated(*_cosineSine(-rotation))
+			offset = offset._Rotated(*toSineAndCosine(-rotation))
 
 		self.Move(offset)
 
@@ -1206,7 +1213,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			offset = Offset2D(0, referenceBox._maxY - box._maxY)
 
 		if (frame := self.Frame) is not None and (rotation := frame.AbsoluteRotation) != 0:
-			offset = offset._Rotated(*_cosineSine(-rotation))
+			offset = offset._Rotated(*toSineAndCosine(-rotation))
 
 		self.Move(offset)
 
@@ -1344,12 +1351,12 @@ class BaseVector2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 			self._yOffset / length
 		)
 
-	def _Rotated(self, cosine: float, sine: float) -> Self:
+	def _Rotated(self, sine: float, cosine: float) -> Self:
 		"""
 		Create a new 2D-vector rotated by an angle.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new 2D-vector of this vector's class.
 		"""
 		return self.__class__(
@@ -2217,15 +2224,15 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		ex.add_note("Supported types for first operand: Point2D")
 		raise ex
 
-	def _Rotated(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _Rotated(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Create the smallest axis-aligned bounding box enclosing this bounding box rotated about the frame's origin.
 
 		The new box is centered at the rotated center. Its half width is ``|cos| * w + |sin| * h``, its half height
 		``|sin| * w + |cos| * h``, with ``w`` and ``h`` half the width and height of this box.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box enclosing the rotated corners.
 		"""
 		centerX =    (self._minX + self._maxX) / 2
@@ -2742,7 +2749,7 @@ class Line2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		frame =  element.Frame
 		if frame is not None and (rotation := frame.AbsoluteRotation) != 0:
 			distance = self._distance - normal.ScalarProduct(frame.AbsoluteOffset)
-			element._MirrorAt(normal._Rotated(*_cosineSine(-rotation)), distance)
+			element._MirrorAt(normal._Rotated(*toSineAndCosine(-rotation)), distance)
 		elif normal._yOffset == 0:
 			x = self._distance if frame is None else self._distance - frame.AbsoluteOffset._xOffset
 			element._MirrorX(2 * x)
@@ -3713,17 +3720,17 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		end =   self._end
 		return BoundingBox2D(min(start._x, end._x), min(start._y, end._y), max(start._x, end._x), max(start._y, end._y))
 
-	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the axis-aligned bounding box of the segment's rotated start and end point.
 
 		A curved segment encloses its rotated curve.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the segment's frame.
 		"""
-		return BoundingBox2D.FromPoints((self._start._Rotated(cosine, sine), self._end._Rotated(cosine, sine)))
+		return BoundingBox2D.FromPoints((self._start._Rotated(sine, cosine), self._end._Rotated(sine, cosine)))
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -4415,20 +4422,20 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._BoundingBoxOf(self._start, self._end, self.Center)
 
-	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the smallest axis-aligned bounding box enclosing the arc rotated about its frame's origin.
 
 		The rotated arc has the rotated start point, end point and center, and the same direction.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the arc's frame.
 		"""
 		return self._BoundingBoxOf(
-			self._start._Rotated(cosine, sine),
-			self._end._Rotated(cosine, sine),
-			self.Center._Rotated(cosine, sine)
+			self._start._Rotated(sine, cosine),
+			self._end._Rotated(sine, cosine),
+			self.Center._Rotated(sine, cosine)
 		)
 
 	def _BoundingBoxOf(
@@ -5049,21 +5056,21 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 		parameters = self._ExtremeParameters(start, self._controlPoints[0], end)
 		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t) for t in parameters)))
 
-	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the smallest axis-aligned bounding box enclosing the curve rotated about its frame's origin.
 
 		The rotated curve is the curve of the rotated start point, control point and end point.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the curve's frame.
 		"""
-		start =        self._start._Rotated(cosine, sine)
-		controlPoint = self._controlPoints[0]._Rotated(cosine, sine)
-		end =          self._end._Rotated(cosine, sine)
+		start =        self._start._Rotated(sine, cosine)
+		controlPoint = self._controlPoints[0]._Rotated(sine, cosine)
+		end =          self._end._Rotated(sine, cosine)
 		parameters =   self._ExtremeParameters(start, controlPoint, end)
-		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t)._Rotated(cosine, sine) for t in parameters)))
+		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t)._Rotated(sine, cosine) for t in parameters)))
 
 	@staticmethod
 	def _ExtremeParameters(
@@ -5394,22 +5401,22 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 		parameters = self._ExtremeParameters(start, self._controlPoints[0], self._controlPoints[1], end)
 		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t) for t in parameters)))
 
-	def _RotatedBoundingBox(self, cosine: float, sine: float) -> BoundingBox2D[float]:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the smallest axis-aligned bounding box enclosing the curve rotated about its frame's origin.
 
 		The rotated curve is the curve of the rotated start point, control points and end point.
 
-		:param cosine: Cosine of the angle, counterclockwise with the y-axis up.
-		:param sine:   Sine of the angle.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the curve's frame.
 		"""
-		start =         self._start._Rotated(cosine, sine)
-		controlPoint1 = self._controlPoints[0]._Rotated(cosine, sine)
-		controlPoint2 = self._controlPoints[1]._Rotated(cosine, sine)
-		end =           self._end._Rotated(cosine, sine)
+		start =         self._start._Rotated(sine, cosine)
+		controlPoint1 = self._controlPoints[0]._Rotated(sine, cosine)
+		controlPoint2 = self._controlPoints[1]._Rotated(sine, cosine)
+		end =           self._end._Rotated(sine, cosine)
 		parameters =    self._ExtremeParameters(start, controlPoint1, controlPoint2, end)
-		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t)._Rotated(cosine, sine) for t in parameters)))
+		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t)._Rotated(sine, cosine) for t in parameters)))
 
 	@staticmethod
 	def _ExtremeParameters(

@@ -33,11 +33,12 @@ Unit tests for rotated groups of :mod:`pyTooling.Cartesian2D.Groups` - absolute 
 moving and copies.
 """
 from copy                          import copy, deepcopy
-from math                          import sqrt
+from math                          import cos, radians, sin, sqrt
 
 from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, Line2D, \
                                           VerticalLine2D, HorizontalLine2D, LineSegment2D, ArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
+                                          toSineAndCosine
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Font, Text
@@ -56,6 +57,24 @@ def _Rounded(values: tuple[float, ...]) -> tuple[float, ...]:
 
 def _Rectangle(x: float, y: float, width: float, height: float) -> Polygon:
 	return Polygon((Point2D(x, y), Point2D(x + width, y), Point2D(x + width, y + height), Point2D(x, y + height)))
+
+
+class SineAndCosine(Testcase):
+	def test_QuarterTurns(self) -> None:
+		"""Multiples of 90 degrees give exact integers, also negative and beyond 360 degrees."""
+		self.assertTupleEqual((0, 1), toSineAndCosine(0))
+		self.assertTupleEqual((1, 0), toSineAndCosine(90))
+		self.assertTupleEqual((0, -1), toSineAndCosine(180))
+		self.assertTupleEqual((-1, 0), toSineAndCosine(270))
+		self.assertTupleEqual((0, 1), toSineAndCosine(360))
+		self.assertTupleEqual((-1, 0), toSineAndCosine(-90))
+		self.assertTupleEqual((1, 0), toSineAndCosine(450))
+
+	def test_OtherAngles(self) -> None:
+		"""Other angles are computed with math.sin and math.cos, sine first."""
+		for angle in (30, 45, -60, 123.5):
+			with self.subTest(angle=angle):
+				self.assertTupleEqual((sin(radians(angle)), cos(radians(angle))), toSineAndCosine(angle))
 
 
 class Instantiation(Testcase):
@@ -321,7 +340,7 @@ class BoundingBoxes(Testcase):
 		outer =     Group2D(Offset2D(10, 0), (inner, ), rotation=180)
 
 		self.assertTupleEqual((5, -2, 9, 0), _Rounded(outer.BoundingBox.ToTuple()))
-		self.assertTupleEqual((-5, -2, -1, 0), _Rounded(inner._RotatedBoundingBox(-1, 0).ToTuple()))
+		self.assertTupleEqual((-5, -2, -1, 0), _Rounded(inner._RotatedBoundingBox(0, -1).ToTuple()))
 
 	def test_Empty(self) -> None:
 		group = Group2D(rotation=90)

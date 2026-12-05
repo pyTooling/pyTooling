@@ -1642,6 +1642,9 @@ group changes its rotation only - the coordinates of its children stay as they a
 group adds its rotation to its parent's, so :attr:`~pyTooling.Cartesian2D.Groups.Group2D.AbsoluteRotation` is the sum
 up the parent chain.
 
+:func:`~pyTooling.Cartesian2D.toSineAndCosine` returns the sine and the cosine of an angle in degrees, exact for
+multiples of 90: ``toSineAndCosine(90)`` is ``(1, 0)``, not ``(1.0, 6.123233995736766e-17)``. The rotations use it.
+
 .. code-block:: Python
 
    from pyTooling.Cartesian2D        import Point2D, Offset2D

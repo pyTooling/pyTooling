@@ -118,7 +118,8 @@ Version 10.x (2026)
      :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers follow it;
      :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction. A
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
-     :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`.
+     :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
+     sine and cosine of an angle in degrees, exact for multiples of 90.
 
    .. rubric:: Changes
 
