@@ -93,10 +93,12 @@ by the syntax of the `DOI Handbook <https://www.doi.org/doi_handbook/>`__:
 
    <directory-indicator>.<registrant-code>/<suffix>      10.1109/IEEESTD.2019.8938196
 
-The prefix (:attr:`~pyTooling.URI.DOI.Prefix`) is a directory indicator (``10``) and a registrant code, digits separated
-by ``.``; the suffix (:attr:`~pyTooling.URI.DOI.Suffix`) is any sequence of Unicode graphic characters the registrant
-chooses, ``/`` included. Two DOI names are equal, if they differ only in the case of the letters ``A`` to ``Z``; other
-letters, like an upper- and a lower-case A with acute accent, are compared as they are.
+The prefix is a directory indicator (:attr:`~pyTooling.URI.DOI.DirectoryIndicator`, ``10`` for every DOI name today)
+and a registrant code (:attr:`~pyTooling.URI.DOI.RegistrantCode`), digits separated by ``.``; the suffix
+(:attr:`~pyTooling.URI.DOI.Suffix`) is any sequence of Unicode graphic characters the registrant chooses, ``/``
+included. ``DOI(registrantCode, suffix)`` creates a DOI name with the directory indicator ``10``; another one is given
+as ``directoryIndicator=``. Two DOI names are equal, if they differ only in the case of the letters ``A`` to ``Z``;
+other letters, like an upper- and a lower-case A with acute accent, are compared as they are.
 
 :meth:`DOI.Parse <pyTooling.URI.DOI.Parse>` reads the DOI name itself and its URI (``doi:``), URN (``urn:doi:``) and
 HTTP proxy forms (``https://doi.org/``, also the deprecated ``dx.doi.org``), percent-decoding the latter three.
@@ -110,7 +112,7 @@ percent-encoded, appended to :data:`~pyTooling.URI.DOI_RESOLVER`.
    doi.RegistrantCode           # '1109'
    doi.Suffix                   # 'IEEESTD.2019.8938196'
 
-   str(DOI("10.1000", "456#789").URL)                   # 'https://doi.org/10.1000/456%23789'
+   str(DOI("1000", "456#789").URL)                      # 'https://doi.org/10.1000/456%23789'
    DOI.Parse("10.5594/SMPTE.ST2067-21.2020") == DOI.Parse("10.5594/smpte.st2067-21.2020")   # True
 
 

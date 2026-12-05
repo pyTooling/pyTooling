@@ -138,9 +138,15 @@ _PORT = re_compile(
 DOI_RESOLVER = "https://doi.org/"
 """URL of the DOI resolver; a percent-encoded DOI name appended to it is the DOI name's HTTP proxy form."""
 
-_DOI_PREFIX = re_compile(r"\d+(?:\.\d+)*")
-"""Precompiled regular expression for a DOI prefix: a directory indicator, optionally a registrant code, digits
-separated by ``.``. With the directory indicator ``10``, the registrant code is required."""
+_DOI_PREFIX = re_compile(r"(?P<directoryIndicator>[0-9]+)\.(?P<registrantCode>[0-9]+(?:\.[0-9]+)*)")
+"""Precompiled regular expression for a DOI prefix: a directory indicator and a registrant code, digits separated by
+``.``."""
+
+_DOI_DIRECTORY_INDICATOR = re_compile(r"[0-9]+")
+"""Precompiled regular expression for a DOI's directory indicator: digits."""
+
+_DOI_REGISTRANT_CODE = re_compile(r"[0-9]+(?:\.[0-9]+)*")
+"""Precompiled regular expression for a DOI's registrant code: digits, optionally further ``.``-separated digits."""
 
 _DOI_SAFE = "-._~!$&'()*+;=:@"
 """Characters, besides letters and digits, a DOI name keeps in its percent-encoded form (DOI Handbook)."""
@@ -1736,10 +1742,10 @@ class DOI(metaclass=ExtendedType, slots=True):
 	   <directory-indicator>.<registrant-code>/<suffix>      e.g. 10.1109/IEEESTD.2019.8938196
 
 	The syntax is the one of the `DOI Handbook <https://www.doi.org/doi_handbook/>`__ (chapter *Syntax of the DOI
-	Name*): the prefix is a directory indicator (``10``) and a registrant code, both of digits; the suffix is any
-	sequence of Unicode graphic characters. Two DOI names are equal, if they differ only in the case of the letters
-	``A`` to ``Z``; other letters are compared as they are. :attr:`URL` is the DOI name's HTTP proxy form, which
-	resolves it.
+	Name*): the prefix is a directory indicator (``10`` for every DOI name today) and a registrant code, both of digits;
+	the suffix is any sequence of Unicode graphic characters. Two DOI names are equal, if they differ only in the case of
+	the letters ``A`` to ``Z``; other letters are compared as they are. :attr:`URL` is the DOI name's HTTP proxy form,
+	which resolves it.
 
 	.. seealso::
 
@@ -1747,38 +1753,43 @@ class DOI(metaclass=ExtendedType, slots=True):
 	      |rarr| A URN, another name for a resource, which doesn't locate it.
 	"""
 
-	_prefix: str  #: The prefix, e.g. ``10.1109``.
-	_suffix: str  #: The suffix, e.g. ``IEEESTD.2019.8938196``.
+	_directoryIndicator: str  #: The directory indicator, ``10`` for every DOI name today.
+	_registrantCode:     str  #: The registrant code, e.g. ``1109``, or ``500.100`` with further parts.
+	_suffix:             str  #: The suffix, e.g. ``IEEESTD.2019.8938196``.
 
-	def __init__(self, prefix: str, suffix: str) -> None:
+	def __init__(self, registrantCode: str, suffix: str, *, directoryIndicator: str = "10") -> None:
 		"""
 		Initializes a Digital Object Identifier (DOI name).
 
-		:param prefix:      The prefix, e.g. ``10.1109``.
-		:param suffix:      The suffix, e.g. ``IEEESTD.2019.8938196``.
-		:raises ValueError: If parameter 'prefix' is ``None``.
-		:raises TypeError:  If parameter 'prefix' is not of type :class:`str`.
-		:raises ValueError: If parameter 'prefix' is no DOI prefix. |br|
-		                    A DOI prefix is a directory indicator and a registrant code of digits, separated by ``.``,
-		                    e.g. ``10.1109``; the registrant code may have further ``.``-separated parts. It is required
-		                    with the directory indicator ``10``.
-		:raises ValueError: If parameter 'suffix' is ``None``.
-		:raises TypeError:  If parameter 'suffix' is not of type :class:`str`.
-		:raises ValueError: If parameter 'suffix' is empty.
-		:raises ValueError: If parameter 'suffix' holds a character, which is no Unicode graphic character. |br|
-		                    Control and format characters and line or paragraph separators are no graphic characters.
+		:param registrantCode:     The registrant code, e.g. ``1109``; it may have further ``.``-separated parts, e.g.
+		                           ``500.100``.
+		:param suffix:             The suffix, e.g. ``IEEESTD.2019.8938196``.
+		:param directoryIndicator: Optional, the directory indicator. Default: ``10``.
+		:raises ValueError:        If parameter 'registrantCode' is ``None``.
+		:raises TypeError:         If parameter 'registrantCode' is not of type :class:`str`.
+		:raises ValueError:        If parameter 'registrantCode' is no registrant code. |br|
+		                           A registrant code is digits, optionally followed by ``.`` and further digits.
+		:raises ValueError:        If parameter 'suffix' is ``None``.
+		:raises TypeError:         If parameter 'suffix' is not of type :class:`str`.
+		:raises ValueError:        If parameter 'suffix' is empty.
+		:raises ValueError:        If parameter 'suffix' holds a character, which is no Unicode graphic character. |br|
+		                           Control and format characters and line or paragraph separators are no graphic
+		                           characters.
+		:raises ValueError:        If parameter 'directoryIndicator' is ``None``.
+		:raises TypeError:         If parameter 'directoryIndicator' is not of type :class:`str`.
+		:raises ValueError:        If parameter 'directoryIndicator' is no directory indicator. |br|
+		                           A directory indicator is digits.
 		"""
-		if prefix is None:
-			raise ValueError("Parameter 'prefix' is None.")
-		elif not isinstance(prefix, str):
-			ex = TypeError("Parameter 'prefix' is not of type 'str'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(prefix)}'.")
+		if registrantCode is None:
+			raise ValueError("Parameter 'registrantCode' is None.")
+		elif not isinstance(registrantCode, str):
+			ex = TypeError("Parameter 'registrantCode' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(registrantCode)}'.")
 			raise ex
-		elif _DOI_PREFIX.fullmatch(prefix) is None or prefix == "10":
-			ex = ValueError("Parameter 'prefix' is no DOI prefix.")
+		elif _DOI_REGISTRANT_CODE.fullmatch(registrantCode) is None:
+			ex = ValueError("Parameter 'registrantCode' is no registrant code.")
 			ex.add_note(
-				f"Got value '{prefix}'. A DOI prefix is a directory indicator and a registrant code of digits, separated by "
-				f"'.', e.g. '10.1109'."
+				f"Got value '{registrantCode}'. A registrant code is digits, optionally followed by '.' and further digits."
 			)
 			raise ex
 
@@ -1798,17 +1809,38 @@ class DOI(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got character {character!r} (U+{ord(character):04X}, category '{category}').")
 				raise ex
 
-		self._prefix = prefix
-		self._suffix = suffix
+		if directoryIndicator is None:
+			raise ValueError("Parameter 'directoryIndicator' is None.")
+		elif not isinstance(directoryIndicator, str):
+			ex = TypeError("Parameter 'directoryIndicator' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(directoryIndicator)}'.")
+			raise ex
+		elif _DOI_DIRECTORY_INDICATOR.fullmatch(directoryIndicator) is None:
+			ex = ValueError("Parameter 'directoryIndicator' is no directory indicator.")
+			ex.add_note(f"Got value '{directoryIndicator}'. A directory indicator is digits.")
+			raise ex
+
+		self._directoryIndicator = directoryIndicator
+		self._registrantCode =     registrantCode
+		self._suffix =             suffix
 
 	@readonly
-	def Prefix(self) -> str:
+	def DirectoryIndicator(self) -> str:
 		"""
-		Read-only property to access the prefix (:attr:`_prefix`).
+		Read-only property to access the directory indicator (:attr:`_directoryIndicator`).
 
-		:returns: The prefix, e.g. ``10.1109``.
+		:returns: The directory indicator, ``10`` for every DOI name today.
 		"""
-		return self._prefix
+		return self._directoryIndicator
+
+	@readonly
+	def RegistrantCode(self) -> str:
+		"""
+		Read-only property to access the registrant code (:attr:`_registrantCode`).
+
+		:returns: The registrant code, e.g. ``1109``; it may have further ``.``-separated parts, e.g. ``500.100``.
+		"""
+		return self._registrantCode
 
 	@readonly
 	def Suffix(self) -> str:
@@ -1820,23 +1852,13 @@ class DOI(metaclass=ExtendedType, slots=True):
 		return self._suffix
 
 	@readonly
-	def DirectoryIndicator(self) -> str:
+	def Prefix(self) -> str:
 		"""
-		Read-only property to return the directory indicator, the prefix's first part.
+		Read-only property to return the prefix, the directory indicator and the registrant code separated by ``.``.
 
-		:returns: The directory indicator, ``10`` for every DOI name today.
+		:returns: The prefix, e.g. ``10.1109``.
 		"""
-		return self._prefix.partition(".")[0]
-
-	@readonly
-	def RegistrantCode(self) -> str:
-		"""
-		Read-only property to return the registrant code, the prefix after the directory indicator.
-
-		:returns: The registrant code, e.g. ``1109``; it may have further ``.``-separated parts, e.g. ``500.100``. An
-		          empty string, if the prefix is a directory indicator other than ``10`` only.
-		"""
-		return self._prefix.partition(".")[2]
+		return f"{self._directoryIndicator}.{self._registrantCode}"
 
 	@readonly
 	def URL(self) -> _URL:
@@ -1848,7 +1870,7 @@ class DOI(metaclass=ExtendedType, slots=True):
 
 		:returns: A URL ``https://doi.org/<prefix>/<suffix>``.
 		"""
-		prefix = urlQuote(self._prefix, safe=_DOI_SAFE)
+		prefix = urlQuote(f"{self._directoryIndicator}.{self._registrantCode}", safe=_DOI_SAFE)
 		suffix = urlQuote(self._suffix, safe=_DOI_SAFE)
 		return URL.Parse(f"{DOI_RESOLVER}{prefix}/{suffix}")
 
@@ -1860,7 +1882,8 @@ class DOI(metaclass=ExtendedType, slots=True):
 		Accepted are the DOI name itself (``10.1109/IEEESTD.2019.8938196``), the URI form (``doi:10.1109/...``), the
 		URN form (``urn:doi:10.1109/...``) and the HTTP proxy form (``https://doi.org/10.1109/...``, also with
 		``http://`` or the deprecated host ``dx.doi.org``). The URI, URN and proxy forms are percent-decoded; the DOI name
-		itself is taken as it is, as ``%`` is a valid character of a DOI name.
+		itself is taken as it is, as ``%`` is a valid character of a DOI name. The prefix is split into the directory
+		indicator and the registrant code at its first ``.``.
 
 		:param doi:         The DOI name in one of its forms.
 		:returns:           The DOI object.
@@ -1888,13 +1911,13 @@ class DOI(metaclass=ExtendedType, slots=True):
 		prefix, separator, suffix = name.partition("/")
 		if separator == "":
 			raise URLError(f"Missing '/' between prefix and suffix when parsing DOI {doi!r}.")
-		elif _DOI_PREFIX.fullmatch(prefix) is None or prefix == "10":
+		elif (matches := _DOI_PREFIX.fullmatch(prefix)) is None:
 			ex = URLError(f"Invalid prefix {prefix!r} when parsing DOI {doi!r}.")
 			ex.add_note("A DOI prefix is a directory indicator and a registrant code of digits, separated by '.'.")
 			raise ex
 
 		try:
-			return cls(prefix, suffix)
+			return cls(matches.group("registrantCode"), suffix, directoryIndicator=matches.group("directoryIndicator"))
 		except ValueError as cause:
 			raise URLError(f"Invalid suffix {suffix!r} when parsing DOI {doi!r}.") from cause
 
@@ -1914,8 +1937,8 @@ class DOI(metaclass=ExtendedType, slots=True):
 			ex.add_note("Supported types for second operand: DOI")
 			raise ex
 
-		return self._prefix == other._prefix and \
-			self._suffix.translate(_ASCII_LOWER) == other._suffix.translate(_ASCII_LOWER)
+		return self._directoryIndicator == other._directoryIndicator and self._registrantCode == other._registrantCode \
+			and self._suffix.translate(_ASCII_LOWER) == other._suffix.translate(_ASCII_LOWER)
 
 	def __ne__(self, other: object) -> bool:
 		"""
@@ -1931,21 +1954,22 @@ class DOI(metaclass=ExtendedType, slots=True):
 			ex.add_note("Supported types for second operand: DOI")
 			raise ex
 
-		return self._prefix != other._prefix or \
-			self._suffix.translate(_ASCII_LOWER) != other._suffix.translate(_ASCII_LOWER)
+		return self._directoryIndicator != other._directoryIndicator or self._registrantCode != other._registrantCode \
+			or self._suffix.translate(_ASCII_LOWER) != other._suffix.translate(_ASCII_LOWER)
 
 	def __hash__(self) -> int:
 		"""
 		Compute the hash of the DOI name, consistent with :meth:`__eq__`.
 
-		:returns: The hash of prefix and suffix, with the letters ``A`` to ``Z`` in lower case.
+		:returns: The hash of directory indicator, registrant code and suffix, with the letters ``A`` to ``Z`` in lower
+		          case.
 		"""
-		return hash((self._prefix, self._suffix.translate(_ASCII_LOWER)))
+		return hash((self._directoryIndicator, self._registrantCode, self._suffix.translate(_ASCII_LOWER)))
 
 	def __str__(self) -> str:
 		"""
-		Formats the DOI name as it is written: ``<prefix>/<suffix>``.
+		Formats the DOI name as it is written: ``<directory-indicator>.<registrant-code>/<suffix>``.
 
 		:returns: The DOI name.
 		"""
-		return f"{self._prefix}/{self._suffix}"
+		return f"{self._directoryIndicator}.{self._registrantCode}/{self._suffix}"

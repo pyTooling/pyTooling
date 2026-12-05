@@ -43,68 +43,85 @@ if __name__ == "__main__":  # pragma: no cover
 
 class Instantiation(Testcase):
 	def test_DOI(self) -> None:
-		doi = DOI("10.1109", "IEEESTD.2019.8938196")
+		doi = DOI("1109", "IEEESTD.2019.8938196")
 
-		self.assertEqual("10.1109", doi.Prefix)
-		self.assertEqual("IEEESTD.2019.8938196", doi.Suffix)
 		self.assertEqual("10", doi.DirectoryIndicator)
 		self.assertEqual("1109", doi.RegistrantCode)
+		self.assertEqual("IEEESTD.2019.8938196", doi.Suffix)
+		self.assertEqual("10.1109", doi.Prefix)
 		self.assertEqual("10.1109/IEEESTD.2019.8938196", str(doi))
 
 	def test_RegistrantCode_Parts(self) -> None:
 		"""A registrant code may have further '.'-separated parts."""
-		doi = DOI("10.500.100", "x")
+		doi = DOI("500.100", "x")
 
 		self.assertEqual("10", doi.DirectoryIndicator)
 		self.assertEqual("500.100", doi.RegistrantCode)
 
 	def test_DirectoryIndicator_Other(self) -> None:
-		"""Directory indicators other than '10' may come without a registrant code."""
-		doi = DOI("11", "x")
+		"""Another directory indicator than '10', which the DOI Foundation may use in the future."""
+		doi = DOI("1", "x", directoryIndicator="11")
 
 		self.assertEqual("11", doi.DirectoryIndicator)
-		self.assertEqual("", doi.RegistrantCode)
+		self.assertEqual("11.1", doi.Prefix)
+		self.assertEqual("11.1/x", str(doi))
 
 	def test_Slots(self) -> None:
-		self.assertFalse(hasattr(DOI("10.1000", "1"), "__dict__"))
+		self.assertFalse(hasattr(DOI("1000", "1"), "__dict__"))
 
-	def test_Prefix_Errors(self) -> None:
+	def test_RegistrantCode_Errors(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = DOI(None, "x")
-		self.assertEqual("Parameter 'prefix' is None.", str(context.exception))
+		self.assertEqual("Parameter 'registrantCode' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			_ = DOI(10.1, "x")
-		self.assertEqual("Parameter 'prefix' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+			_ = DOI(1109, "x")
+		self.assertEqual("Parameter 'registrantCode' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
-		for prefix in ("10", "10.", "10.a", "x.1000", ""):
-			with self.subTest(prefix=prefix):
+		for registrantCode in ("", "a", "1.", ".1", "1..2", "\u0661"):
+			with self.subTest(registrantCode=registrantCode):
 				with self.assertRaises(ValueError) as context:
-					_ = DOI(prefix, "x")
-				self.assertEqual("Parameter 'prefix' is no DOI prefix.", str(context.exception))
+					_ = DOI(registrantCode, "x")
+				self.assertEqual("Parameter 'registrantCode' is no registrant code.", str(context.exception))
+
+	def test_DirectoryIndicator_Errors(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = DOI("1000", "x", directoryIndicator=None)
+		self.assertEqual("Parameter 'directoryIndicator' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = DOI("1000", "x", directoryIndicator=10)
+		self.assertEqual("Parameter 'directoryIndicator' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		for directoryIndicator in ("", "1.0", "x"):
+			with self.subTest(directoryIndicator=directoryIndicator):
+				with self.assertRaises(ValueError) as context:
+					_ = DOI("1000", "x", directoryIndicator=directoryIndicator)
+				self.assertEqual("Parameter 'directoryIndicator' is no directory indicator.", str(context.exception))
 
 	def test_Suffix_Errors(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = DOI("10.1000", None)
+			_ = DOI("1000", None)
 		self.assertEqual("Parameter 'suffix' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			_ = DOI("10.1000", 1)
+			_ = DOI("1000", 1)
 		self.assertEqual("Parameter 'suffix' is not of type 'str'.", str(context.exception))
 
 		with self.assertRaises(ValueError) as context:
-			_ = DOI("10.1000", "")
+			_ = DOI("1000", "")
 		self.assertEqual("Parameter 'suffix' is empty.", str(context.exception))
 
 		with self.assertRaises(ValueError) as context:
-			_ = DOI("10.1000", "a\tb")
+			_ = DOI("1000", "a\tb")
 		self.assertEqual("Parameter 'suffix' holds a character, which is no graphic character.", str(context.exception))
 		self.assertListEqual(["Got character '\\t' (U+0009, category 'Cc')."], context.exception.__notes__)
 
 	def test_Suffix_Graphic(self) -> None:
 		"""Spaces, punctuation and non-ASCII letters are graphic characters."""
-		doi = DOI("10.26321", "\u00e1.guti\u00e9rrez zarza/02#2018,%")
+		doi = DOI("26321", "\u00e1.guti\u00e9rrez zarza/02#2018,%")
 
 		self.assertEqual("\u00e1.guti\u00e9rrez zarza/02#2018,%", doi.Suffix)
 
@@ -133,6 +150,13 @@ class Parsing(Testcase):
 		self.assertEqual("456#789", DOI.Parse("https://doi.org/10.1000/456%23789").Suffix)
 		self.assertEqual("100%23", DOI.Parse("10.1000/100%23").Suffix)
 
+	def test_RegistrantCodeParts(self) -> None:
+		"""The prefix splits at its first '.': directory indicator and registrant code."""
+		doi = DOI.Parse("10.500.100/x")
+
+		self.assertEqual("10", doi.DirectoryIndicator)
+		self.assertEqual("500.100", doi.RegistrantCode)
+
 	def test_SuffixWithSlash(self) -> None:
 		"""Only the first '/' separates prefix and suffix."""
 		self.assertEqual("a/b/c", DOI.Parse("10.1000/a/b/c").Suffix)
@@ -150,9 +174,12 @@ class Parsing(Testcase):
 			_ = DOI.Parse("abc")
 		self.assertEqual("Missing '/' between prefix and suffix when parsing DOI 'abc'.", str(context.exception))
 
-		with self.assertRaises(URLError) as context:
-			_ = DOI.Parse("10/abc")
-		self.assertEqual("Invalid prefix '10' when parsing DOI '10/abc'.", str(context.exception))
+		for text in ("10/abc", "11/x", "10./x", "a.1/x"):
+			with self.subTest(text=text):
+				with self.assertRaises(URLError) as context:
+					_ = DOI.Parse(text)
+				prefix = text.partition("/")[0]
+				self.assertEqual(f"Invalid prefix '{prefix}' when parsing DOI '{text}'.", str(context.exception))
 
 		with self.assertRaises(URLError) as context:
 			_ = DOI.Parse("10.1000/")
@@ -172,46 +199,47 @@ class Equality(Testcase):
 
 	def test_CaseSensitiveNonASCII(self) -> None:
 		"""Other letters are compared as they are: A with acute isn't a with acute (DOI Handbook)."""
-		first =  DOI("10.26321", "\u00c1.GUTI\u00c9RREZ")
-		second = DOI("10.26321", "\u00e1.guti\u00e9rrez")
+		first =  DOI("26321", "\u00c1.GUTI\u00c9RREZ")
+		second = DOI("26321", "\u00e1.guti\u00e9rrez")
 
 		self.assertNotEqual(first, second)
 
 	def test_Prefix(self) -> None:
-		self.assertNotEqual(DOI("10.1000", "x"), DOI("10.1001", "x"))
+		self.assertNotEqual(DOI("1000", "x"), DOI("1001", "x"))
+		self.assertNotEqual(DOI("1000", "x"), DOI("1000", "x", directoryIndicator="11"))
 
 	def test_UnsupportedOperand(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = DOI("10.1000", "x") == "10.1000/x"
+			_ = DOI("1000", "x") == "10.1000/x"
 		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			_ = DOI("10.1000", "x") != "10.1000/x"
+			_ = DOI("1000", "x") != "10.1000/x"
 		self.assertEqual("Second operand is not supported by != operator.", str(context.exception))
 
 
 class ProxyURL(Testcase):
 	def test_URL(self) -> None:
-		url = DOI("10.1109", "IEEESTD.2019.8938196").URL
+		url = DOI("1109", "IEEESTD.2019.8938196").URL
 
 		self.assertIsInstance(url, URL)
 		self.assertEqual("https://doi.org/10.1109/IEEESTD.2019.8938196", str(url))
 
 	def test_PercentEncoding(self) -> None:
 		"""'#', '/', ',', '%' and non-ASCII characters of the suffix are percent-encoded (DOI Handbook)."""
-		self.assertEqual("https://doi.org/10.1000/456%23789", str(DOI("10.1000", "456#789").URL))
-		self.assertEqual("https://doi.org/10.1000/a%2Fb%2Cc%25", str(DOI("10.1000", "a/b,c%").URL))
+		self.assertEqual("https://doi.org/10.1000/456%23789", str(DOI("1000", "456#789").URL))
+		self.assertEqual("https://doi.org/10.1000/a%2Fb%2Cc%25", str(DOI("1000", "a/b,c%").URL))
 		suffix = "\u00e1.guti\u00e9rrez"
 
-		self.assertEqual("https://doi.org/10.26321/%C3%A1.guti%C3%A9rrez", str(DOI("10.26321", suffix).URL))
+		self.assertEqual("https://doi.org/10.26321/%C3%A1.guti%C3%A9rrez", str(DOI("26321", suffix).URL))
 
 	def test_Unreserved(self) -> None:
 		"""Letters, digits and -._~!$&'()*+;=:@ stay as they are."""
 		suffix = "Az09-._~!$&'()*+;=:@"
 
-		self.assertEqual(f"https://doi.org/10.1000/{suffix}", str(DOI("10.1000", suffix).URL))
+		self.assertEqual(f"https://doi.org/10.1000/{suffix}", str(DOI("1000", suffix).URL))
 
 	def test_RoundTrip(self) -> None:
-		doi = DOI("10.26321", "\u00e1.guti\u00e9rrez/02#2018")
+		doi = DOI("26321", "\u00e1.guti\u00e9rrez/02#2018")
 
 		self.assertEqual(doi, DOI.Parse(str(doi.URL)))
