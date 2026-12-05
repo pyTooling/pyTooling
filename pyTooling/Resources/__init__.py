@@ -56,6 +56,13 @@ dictionary with ``SCHEMA_VERSION_LATEST`` naming the newest.
   :attr:`~pyTooling.Tracing.TraceCollection.SCHEMA_FILES` and
   :attr:`~pyTooling.Tracing.TraceCollection.SCHEMA_VERSION_LATEST`.
 
+.. rubric:: Data Files
+
+* :file:`PackageOverrides.yaml` - the package overrides shared by every repository rendering a
+  :ref:`dependency-table <DEP>`. :meth:`~pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile` fetches the
+  released file from :data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`, and reads this copy if the
+  fetch fails.
+
 .. seealso::
 
    :ref:`SCHEMAS`

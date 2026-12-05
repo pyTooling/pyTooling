@@ -42,18 +42,21 @@ from unittest.mock                import patch
 
 from packaging.requirements       import Requirement
 from pytest                       import mark
-from requests                     import HTTPError, Response
+from requests                     import ConnectionError as RequestConnectionError, HTTPError, Response, Timeout
+from ruamel.yaml.error            import YAMLError
 
 from pyTooling.Dependency.Python  import LazyLoaderState, Project, PythonPackageDependencyGraph, PythonPackageIndex, \
                                          Release, LicenseOverrides, RequirementsFile, RequirementsFileReference, \
-                                         PyProjectFile, Distribution, RETRY_ATTEMPTS, RETRY_BACKOFF, RETRY_STATUS_CODES
+                                         PyProjectFile, Distribution, RETRY_ATTEMPTS, RETRY_BACKOFF, \
+                                         RETRY_STATUS_CODES, SHARED_PACKAGE_OVERRIDES_URL
 from pyTooling.Dependency         import BrokenRequirementWarning, CircularRequirementsFileError, \
                                          UndeclaredExtraMarkerWarning, UndeclaredExtraWarning, \
                                          UnparsableRequirementWarning, DependencyError, RequirementsFileNotFoundError, \
                                          UnknownLicenseWarning, PackageIndexError, ProjectNotFoundError, \
                                          ReleaseNotFoundError, NoSessionAvailableError, ReleaseDetailsWarning, \
                                          UnsupportedVersionWarning, AlreadyInRequirementsTreeError, \
-                                         UnparsableURLWarning, PyProjectFileError, PyProjectFileNotFoundError
+                                         UnparsableURLWarning, PyProjectFileError, PyProjectFileNotFoundError, \
+                                         PackageOverridesFetchWarning
 from pyTooling.Configuration      import Dictionary
 from pyTooling.Exceptions         import ConfigurationError
 from pyTooling.Configuration.YAML import Configuration as YAMLConfiguration
@@ -63,6 +66,8 @@ from pyTooling.Licensing          import LicenseAbsence, LicenseReference, Propr
 from pyTooling.Stopwatch          import Duration
 from pyTooling.Versioning         import PythonVersion, SemanticVersion
 from pyTooling.Warning            import CriticalWarning, UnhandledCriticalWarningError, WarningCollector
+from pyTooling                    import Resources
+from pyTooling.Common             import getResourceFile
 from pyTooling.Testing            import Testcase
 
 from tests.unit.Dependency.FakeIndex import DocumentSession, ProjectDocument
@@ -1204,6 +1209,50 @@ class Licenses(Testcase):
 			warnings[0].__notes__
 		)
 
+	def test_Override_Rejected_Combined(self) -> None:
+		"""Combined, the warning names the file the statement was read from, not the last file combined."""
+		with TemporaryDirectory() as directory:
+			sharedPath = Path(directory) / "shared.yml"
+			ownPath =    Path(directory) / "own.yml"
+			sharedPath.write_text(
+				'version: "0.1"\nanalysedAt: 2026-09-04\npackages:\n  project:\n    license: BSD-2-Clause-Views\n',
+				encoding="utf-8"
+			)
+			ownPath.write_text(
+				'version: "0.1"\nanalysedAt: 2026-10-04\npackages:\n  other:\n    license: MIT\n',
+				encoding="utf-8"
+			)
+			shared = LicenseOverrides.FromFile(sharedPath)
+			own =    LicenseOverrides.FromFile(ownPath)
+
+		release =  self._release(LicenseOverrides.Combine((shared, own)))
+		warnings = self._resolve(release, self._json())
+
+		self.assertEqual(1, len(warnings))
+		self.assertEqual(
+			[
+				f"'BSD-2-Clause-Views', stated by the license override file '{sharedPath}', "
+				"isn't a license expression 'pyTooling.Licensing' knows."
+			],
+			warnings[0].__notes__
+		)
+
+	def test_Override_Rejected_URL(self) -> None:
+		"""Fetched, the warning names the URL to correct."""
+		url =       URL.Parse("https://example.org/overrides.yaml")
+		overrides = LicenseOverrides.FromDictionary({"project": {"license": "BSD-2-Clause-Views"}}, url=url)
+		release =   self._release(overrides)
+		warnings =  self._resolve(release, self._json())
+
+		self.assertEqual(1, len(warnings))
+		self.assertEqual(
+			[
+				"'BSD-2-Clause-Views', stated by the license override file 'https://example.org/overrides.yaml', "
+				"isn't a license expression 'pyTooling.Licensing' knows."
+			],
+			warnings[0].__notes__
+		)
+
 	def test_Override_NameIsNormalized(self) -> None:
 		"""``ruamel.yaml`` and ``ruamel-yaml`` are the same package."""
 		overrides = LicenseOverrides.FromDictionary({"Ruamel_YAML": {"license": "MIT"}})
@@ -1387,6 +1436,360 @@ class ReadingLicenseOverrides(Testcase):
 			LicenseOverrides.FromFile(self._DIRECTORY / "licenses-bad-specifier.yml")
 
 		self.assertIn("not a specifier", str(context.exception))
+
+
+class LicenseOverridesParameters(Testcase):
+	"""The parameters of :class:`~pyTooling.Dependency.Python.LicenseOverrides` are checked."""
+
+	def test_AnalysedAt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides(analysedAt="2026-09-04")
+
+		self.assertEqual("Parameter 'analysedAt' is not of type 'datetime'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Path(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides(path="overrides.yaml")
+
+		self.assertEqual("Parameter 'path' is not of type 'Path'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_URL(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides(url="https://example.org/overrides.yaml")
+
+		self.assertEqual("Parameter 'url' is not of type 'URL'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_URL_Property(self) -> None:
+		url = URL.Parse("https://example.org/overrides.yaml")
+
+		self.assertIs(url, LicenseOverrides(url=url).URL)
+		self.assertIsNone(LicenseOverrides().URL)
+
+
+class CombiningLicenseOverrides(Testcase):
+	"""Combining overrides from several sources, a later source winning per package key."""
+
+	def test_Combine(self) -> None:
+		"""A package only one source states is answered by that source."""
+		shared = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+		own =    LicenseOverrides.FromDictionary({"lxml": {"licenseURL": "https://example.org/lxml/LICENSE.txt"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual(2, len(combination))
+		self.assertEqual("BSD-3-Clause", combination.LicenseOf("colorama"))
+		self.assertEqual("https://example.org/lxml/LICENSE.txt", combination.LicenseURLOf("lxml"))
+
+	def test_Combine_Empty(self) -> None:
+		combination = LicenseOverrides.Combine(())
+
+		self.assertEqual(0, len(combination))
+		self.assertIsNone(combination.LicenseOf("colorama"))
+
+	def test_Combine_SameKey(self) -> None:
+		"""The later entry replaces the whole earlier entry: a field it leaves out isn't taken from the earlier one."""
+		shared = LicenseOverrides.FromDictionary({
+			"autoapi": {
+				"repository": "https://GitHub.com/carlos-jenkins/autoapi",
+				"licenseURL": "https://GitHub.com/carlos-jenkins/autoapi/blob/master/LICENSE"
+			}
+		})
+		own = LicenseOverrides.FromDictionary({"autoapi": {"license": "MIT"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("MIT", combination.LicenseOf("autoapi"))
+		self.assertIsNone(combination.LicenseURLOf("autoapi"))
+		self.assertIsNone(combination.RepositoryOf("autoapi"))
+
+	def test_Combine_SameKey_Spelling(self) -> None:
+		"""A key is compared parsed: the canonical package name, and the version expression as it is spelled parsed."""
+		shared = LicenseOverrides.FromDictionary({"Ruamel_YAML 0.18.0": {"license": "BSD-2-Clause"}})
+		own =    LicenseOverrides.FromDictionary({"ruamel.yaml ==0.18.0": {"licenseURL": "https://example.org/LICENSE"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		version = SemanticVersion.Parse("0.18.0")
+
+		self.assertIsNone(combination.LicenseOf("ruamel-yaml", version))
+		self.assertEqual("https://example.org/LICENSE", combination.LicenseURLOf("ruamel-yaml", version))
+
+	def test_Combine_OtherKeys(self) -> None:
+		"""The later source's other keys for a package are matched before the earlier source's keys."""
+		shared = LicenseOverrides.FromDictionary({"igraph <0.10": {"license": "GPL-2.0-only"}})
+		own =    LicenseOverrides.FromDictionary({"igraph": {"license": "GPL-2.0-or-later"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("GPL-2.0-or-later", combination.LicenseOf("igraph", SemanticVersion.Parse("0.9.0")))
+		self.assertEqual("GPL-2.0-or-later", combination.LicenseOf("igraph", SemanticVersion.Parse("0.11.0")))
+		self.assertEqual("GPL-2.0-or-later", combination.LicenseOf("igraph"))
+
+	def test_Combine_OtherKeys_Narrower(self) -> None:
+		"""A narrower key of the later source answers for its versions; the earlier key answers for the rest."""
+		shared = LicenseOverrides.FromDictionary({"igraph": {"license": "GPL-2.0-or-later"}})
+		own =    LicenseOverrides.FromDictionary({"igraph <0.10": {"license": "GPL-2.0-only"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("GPL-2.0-only", combination.LicenseOf("igraph", SemanticVersion.Parse("0.9.0")))
+		self.assertEqual("GPL-2.0-or-later", combination.LicenseOf("igraph", SemanticVersion.Parse("0.11.0")))
+		self.assertEqual("GPL-2.0-or-later", combination.LicenseOf("igraph"))
+
+	def test_Combine_Order(self) -> None:
+		"""Reversing the sources reverses which one wins."""
+		first =  LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-2-Clause"}})
+		second = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+
+		self.assertEqual("BSD-3-Clause", LicenseOverrides.Combine((first, second)).LicenseOf("colorama"))
+		self.assertEqual("BSD-2-Clause", LicenseOverrides.Combine((second, first)).LicenseOf("colorama"))
+
+	def test_Combine_SourcesUnchanged(self) -> None:
+		"""Combining builds new overrides; the sources still answer as before."""
+		shared = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-2-Clause", "licenseURL": "https://a.org/"}})
+		own =    LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+
+		LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("BSD-2-Clause", shared.LicenseOf("colorama"))
+		self.assertEqual("https://a.org/", shared.LicenseURLOf("colorama"))
+		self.assertEqual("BSD-3-Clause", own.LicenseOf("colorama"))
+
+	def test_Combine_NoOwnSource(self) -> None:
+		"""The combination was read from no single file, so it has no date, path or URL of its own."""
+		shared = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}}, datetime(2026, 9, 6))
+
+		combination = LicenseOverrides.Combine((shared, ))
+
+		self.assertIsNone(combination.AnalysedAt)
+		self.assertIsNone(combination.Path)
+		self.assertIsNone(combination.URL)
+
+	def test_LicenseSourceOf(self) -> None:
+		"""Overrides read from one source answer with themselves."""
+		overrides = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+
+		self.assertIs(overrides, overrides.LicenseSourceOf("colorama"))
+		self.assertIsNone(overrides.LicenseSourceOf("lxml"))
+
+	def test_LicenseSourceOf_Combined(self) -> None:
+		"""Each statement keeps the source it was read from, with that source's analysis date and path."""
+		with TemporaryDirectory() as directory:
+			sharedPath = Path(directory) / "shared.yml"
+			ownPath =    Path(directory) / "own.yml"
+			sharedPath.write_text(
+				'version: "0.1"\nanalysedAt: 2026-09-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n',
+				encoding="utf-8"
+			)
+			ownPath.write_text(
+				'version: "0.1"\nanalysedAt: 2026-10-04\npackages:\n  lxml:\n    license: BSD-3-Clause\n',
+				encoding="utf-8"
+			)
+			shared = LicenseOverrides.FromFile(sharedPath)
+			own =    LicenseOverrides.FromFile(ownPath)
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertIs(shared, combination.LicenseSourceOf("colorama"))
+		self.assertIs(own, combination.LicenseSourceOf("lxml"))
+		self.assertEqual(datetime(2026, 9, 6), combination.LicenseSourceOf("colorama").AnalysedAt)
+		self.assertEqual(ownPath, combination.LicenseSourceOf("lxml").Path)
+
+	def test_LicenseSourceOf_Nested(self) -> None:
+		"""A combination combined again keeps the original sources."""
+		first =  LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+		second = LicenseOverrides.FromDictionary({"lxml": {"license": "BSD-3-Clause"}})
+		third =  LicenseOverrides.FromDictionary({"pytest": {"license": "MIT"}})
+
+		combination = LicenseOverrides.Combine((LicenseOverrides.Combine((first, second)), third))
+
+		self.assertIs(first, combination.LicenseSourceOf("colorama"))
+		self.assertIs(second, combination.LicenseSourceOf("lxml"))
+		self.assertIs(third, combination.LicenseSourceOf("pytest"))
+
+	def test_Combine_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			LicenseOverrides.Combine(None)
+
+		self.assertEqual("Parameter 'overrides' is None.", str(context.exception))
+
+	def test_Combine_NotIterable(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides.Combine(42)
+
+		self.assertEqual("Parameter 'overrides' is not iterable.", str(context.exception))
+		self.assertEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_Combine_Item(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides.Combine((LicenseOverrides(), {"colorama": {"license": "BSD-3-Clause"}}))
+
+		self.assertEqual(
+			"Parameter 'overrides' contains an item that is not of type 'LicenseOverrides'.",
+			str(context.exception)
+		)
+		self.assertEqual(["Got type 'dict'."], context.exception.__notes__)
+
+
+class SharedLicenseOverrides(Testcase):
+	"""The overrides shared by every repository: fetched by URL, or read from the copy shipped with pyTooling."""
+
+	_DOCUMENT = 'version: "0.1"\nanalysedAt: 2026-09-06T21:30:00+00:00\npackages:\n  colorama:\n    license: MIT\n'
+
+	@staticmethod
+	def _Response(statusCode: int, text: str) -> Response:
+		response =             Response()
+		response.status_code = statusCode
+		response.reason =      "OK" if statusCode == 200 else "Not Found"
+		response.url =         str(SHARED_PACKAGE_OVERRIDES_URL)
+		response.encoding =    "utf-8"
+		response._content =    text.encode("utf-8")
+
+		return response
+
+	@staticmethod
+	def _Fetch(answer: Response | Exception, **kwargs: Any) -> tuple[LicenseOverrides, list, Any]:
+		"""Fetch the shared file from a replaced HTTP session, which answers with a response or raises."""
+		with patch("pyTooling.Dependency.Python.Session") as session:
+			get = session.return_value.__enter__.return_value.get
+			if isinstance(answer, Exception):
+				get.side_effect = answer
+			else:
+				get.return_value = answer
+
+			with WarningCollector() as collector:
+				overrides = LicenseOverrides.FromSharedFile(**kwargs)
+
+		return overrides, collector.Warnings, get
+
+	def _AssertFallback(self, overrides: LicenseOverrides, warnings: list, causeType: type) -> None:
+		copy = getResourceFile(Resources, "PackageOverrides.yaml")
+
+		self.assertEqual(copy, overrides.Path)
+		self.assertIsNone(overrides.URL)
+		self.assertEqual(1, len(warnings))
+		self.assertIsInstance(warnings[0], PackageOverridesFetchWarning)
+		self.assertIs(SHARED_PACKAGE_OVERRIDES_URL, warnings[0].URL)
+		self.assertEqual(
+			f"Shared package overrides couldn't be read from '{SHARED_PACKAGE_OVERRIDES_URL}'.",
+			str(warnings[0])
+		)
+		self.assertEqual([f"Read the copy shipped with pyTooling instead: '{copy}'."], warnings[0].__notes__)
+		self.assertIsInstance(warnings[0].__cause__, causeType)
+
+	def test_FromSharedFile(self) -> None:
+		overrides, warnings, get = self._Fetch(self._Response(200, self._DOCUMENT))
+
+		self.assertEqual([], warnings)
+		self.assertEqual("MIT", overrides.LicenseOf("colorama"))
+		self.assertIs(SHARED_PACKAGE_OVERRIDES_URL, overrides.URL)
+		self.assertIsNone(overrides.Path)
+		self.assertEqual(datetime(2026, 9, 6, 21, 30, tzinfo=timezone.utc), overrides.AnalysedAt)
+		get.assert_called_once_with(str(SHARED_PACKAGE_OVERRIDES_URL), timeout=5.0)
+
+	def test_FromSharedFile_Parameters(self) -> None:
+		"""Another URL and timeout are handed to the request."""
+		url = URL.Parse("https://example.org/overrides.yaml")
+
+		overrides, warnings, get = self._Fetch(self._Response(200, self._DOCUMENT), url=url, timeout=0.5)
+
+		self.assertEqual([], warnings)
+		self.assertIs(url, overrides.URL)
+		get.assert_called_once_with("https://example.org/overrides.yaml", timeout=0.5)
+
+	def test_FromSharedFile_NoNetwork(self) -> None:
+		overrides, warnings, _ = self._Fetch(RequestConnectionError("Name or service not known."))
+
+		self._AssertFallback(overrides, warnings, RequestConnectionError)
+
+	def test_FromSharedFile_Timeout(self) -> None:
+		overrides, warnings, _ = self._Fetch(Timeout("Read timed out."))
+
+		self._AssertFallback(overrides, warnings, Timeout)
+
+	def test_FromSharedFile_HTTPError(self) -> None:
+		"""Branch 'main' responds 404 until a release contains the file."""
+		overrides, warnings, _ = self._Fetch(self._Response(404, "404: Not Found"))
+
+		self._AssertFallback(overrides, warnings, HTTPError)
+
+	def test_FromSharedFile_NotYAML(self) -> None:
+		overrides, warnings, _ = self._Fetch(self._Response(200, "packages: [unclosed\n"))
+
+		self._AssertFallback(overrides, warnings, YAMLError)
+
+	def test_FromSharedFile_NotAMapping(self) -> None:
+		overrides, warnings, _ = self._Fetch(self._Response(200, "<html><body>Moved</body></html>\n"))
+
+		self._AssertFallback(overrides, warnings, ConfigurationError)
+
+	def test_FromSharedFile_NotAnOverrideFile(self) -> None:
+		overrides, warnings, _ = self._Fetch(self._Response(200, 'version: "9.9"\n'))
+
+		self._AssertFallback(overrides, warnings, DependencyError)
+		self.assertEqual(
+			f"License override file '{SHARED_PACKAGE_OVERRIDES_URL}' is written for structure '9.9'.",
+			str(warnings[0].__cause__)
+		)
+
+	def test_FromSharedFile_NoCollector(self) -> None:
+		"""The shipped copy is a complete set of overrides, so the warning is non-critical and dropped."""
+		with patch("pyTooling.Dependency.Python.Session") as session:
+			session.return_value.__enter__.return_value.get.side_effect = Timeout("Read timed out.")
+
+			overrides = LicenseOverrides.FromSharedFile()
+
+		self.assertEqual(getResourceFile(Resources, "PackageOverrides.yaml"), overrides.Path)
+
+	def test_FromSharedFile_URL_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			LicenseOverrides.FromSharedFile(url=None)
+
+		self.assertEqual("Parameter 'url' is None.", str(context.exception))
+
+	def test_FromSharedFile_URL_Type(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides.FromSharedFile(url="https://example.org/overrides.yaml")
+
+		self.assertEqual("Parameter 'url' is not of type 'URL'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_FromSharedFile_Timeout_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			LicenseOverrides.FromSharedFile(timeout=None)
+
+		self.assertEqual("Parameter 'timeout' is None.", str(context.exception))
+
+	def test_FromSharedFile_Timeout_Type(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides.FromSharedFile(timeout="5")
+
+		self.assertEqual("Parameter 'timeout' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_FromSharedFile_Timeout_Value(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			LicenseOverrides.FromSharedFile(timeout=0)
+
+		self.assertEqual("Parameter 'timeout' isn't positive.", str(context.exception))
+		self.assertEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_SharedFile(self) -> None:
+		"""The shipped copy is read with the parser it is written for, in the key form pyTooling's own file uses."""
+		overrides = LicenseOverrides.FromFile(getResourceFile(Resources, "PackageOverrides.yaml"))
+
+		self.assertIsNotNone(overrides.AnalysedAt)
+		self.assertEqual("BSD-2-Clause", overrides.LicenseOf("alabaster", SemanticVersion.Parse("1.0.0")))
+		self.assertIsNone(overrides.LicenseOf("alabaster", SemanticVersion.Parse("2.0.0")))
+		self.assertEqual(
+			"https://GitHub.com/sphinx-doc/alabaster/blob/master/LICENSE.rst",
+			overrides.LicenseURLOf("alabaster")
+		)
+		self.assertEqual("https://GitHub.com/carlos-jenkins/autoapi", overrides.RepositoryOf("autoapi"))
+
 
 class RequirementsFiles(Testcase):
 	"""Reading a requirements file and the files it includes."""
@@ -2354,6 +2757,15 @@ class PackageOverridesSchema(Testcase):
 		if "analysedAt" in document:
 			# YAML parses a date-time into a 'datetime'; JSON Schema's 'date-time' is a string
 			document["analysedAt"] = document["analysedAt"].isoformat()
+
+		self.assertEqual([], self._Violations(document))
+
+	def test_SharedOverrideFile(self) -> None:
+		"""The shared file pyTooling ships is fetched by every repository, so it has to fit the schema too."""
+		from ruamel.yaml import YAML
+
+		document =               YAML(typ="safe").load(getResourceFile(Resources, "PackageOverrides.yaml"))
+		document["analysedAt"] = document["analysedAt"].isoformat()
 
 		self.assertEqual([], self._Violations(document))
 
