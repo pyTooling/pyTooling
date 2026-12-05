@@ -1120,6 +1120,611 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class Triangle(Polygon[Coordinate], Generic[Coordinate]):
+	"""
+	A triangle is a polygon, having three edges (sides) and three corners (vertices).
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a triangle with 3 corners.
+
+		The triangle copies the given corners, as a :class:`Polygon` does by default.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__((p0, p1, p2), ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+
+	@readonly
+	def InnerAngles(self) -> tuple[float, float, float]:
+		"""
+		Read-only property to return the inner angles at the corners.
+
+		:returns: Inner angles in degrees at the corners in :attr:`Points` order; their sum is 180 |degree|.
+		"""
+		segment0, segment1, segment2 = self._segments
+		return (
+			180.0 - degrees(segment2.AngleTo(segment0)),
+			180.0 - degrees(segment0.AngleTo(segment1)),
+			180.0 - degrees(segment1.AngleTo(segment2))
+		)
+
+	@readonly
+	def IsRightTriangle(self) -> bool:
+		"""
+		Read-only property to return, if one inner angle is 90 |degree|.
+
+		The angles are compared with :func:`math.isclose`.
+
+		:returns: ``True``, if one inner angle is 90 |degree|.
+		"""
+		angle0, angle1, angle2 = self.InnerAngles
+		return isclose(angle0, 90.0) or isclose(angle1, 90.0) or isclose(angle2, 90.0)
+
+	@readonly
+	def IsIsoscelesTriangle(self) -> bool:
+		"""
+		Read-only property to return, if two edges have the same length.
+
+		The lengths are compared with :func:`math.isclose`. An equilateral triangle is isosceles too.
+
+		:returns: ``True``, if two edges have the same length.
+		"""
+		length0 = self._segments[0].Length
+		length1 = self._segments[1].Length
+		length2 = self._segments[2].Length
+		return isclose(length0, length1) or isclose(length1, length2) or isclose(length2, length0)
+
+	@readonly
+	def IsEquilateralTriangle(self) -> bool:
+		"""
+		Read-only property to return, if all edges have the same length.
+
+		The lengths are compared with :func:`math.isclose`.
+
+		:returns: ``True``, if all edges have the same length.
+		"""
+		length0 = self._segments[0].Length
+		length1 = self._segments[1].Length
+		length2 = self._segments[2].Length
+		return isclose(length0, length1) and isclose(length1, length2)
+
+	def AltitudeFoot(self, corner: Point2D[Coordinate]) -> Point2D[float]:
+		"""
+		Compute the foot of the altitude from a corner.
+
+		The foot is the point, where the line through the opposite edge meets the perpendicular from the corner. For an
+		obtuse triangle, the foot of an altitude from an acute corner lies on the extension of the opposite edge.
+
+		:param corner:      One of the triangle's corners (:attr:`Points`).
+		:returns:           A new point without parent.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		return self._AltitudeFoot(index)
+
+	def _AltitudeFoot(self, index: int) -> Point2D[float]:
+		"""
+		Compute the foot of the altitude from the corner at an index, without checks.
+
+		:param index: Index of the corner in :attr:`Points` (0, 1 or 2).
+		:returns:     A new point without parent.
+		"""
+		corner =   self._points[index]
+		opposite = self._segments[(index + 1) % 3]
+		startX =   opposite._start._x
+		startY =   opposite._start._y
+		deltaX =   opposite._end._x - startX
+		deltaY =   opposite._end._y - startY
+		factor =   ((corner._x - startX) * deltaX + (corner._y - startY) * deltaY) / (deltaX * deltaX + deltaY * deltaY)
+		return Point2D(startX + factor * deltaX, startY + factor * deltaY)
+
+	def Altitude(self, corner: Point2D[Coordinate]) -> LineSegment2D[float]:
+		"""
+		Compute the altitude from a corner, the perpendicular from the corner to the line through the opposite edge.
+
+		The altitude is computed on each call; one returned earlier doesn't follow a later move of the triangle.
+
+		:param corner:      One of the triangle's corners (:attr:`Points`).
+		:returns:           A new line segment without parent, from a copy of the corner to the foot of the altitude
+		                    (:meth:`AltitudeFoot`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		return LineSegment2D(corner.Copy(), self._AltitudeFoot(index), copyPoints=False)
+
+	def AltitudeVector(self, corner: Point2D[Coordinate]) -> Vector2D[float]:
+		"""
+		Compute the altitude from a corner as a vector, from the corner to the foot of the altitude.
+
+		Its length is the altitude's length.
+
+		:param corner:      One of the triangle's corners (:attr:`Points`).
+		:returns:           A new 2D-vector, from the corner to the foot of the altitude (:meth:`AltitudeFoot`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		foot = self._AltitudeFoot(index)
+		return Vector2D(foot._x - corner._x, foot._y - corner._y)
+
+	def AltitudeOffset(self, corner: Point2D[Coordinate]) -> Offset2D[float]:
+		"""
+		Compute the altitude from a corner as an offset, from the corner to the foot of the altitude.
+
+		Added to the corner, it gives the foot of the altitude.
+
+		:param corner:      One of the triangle's corners (:attr:`Points`).
+		:returns:           A new 2D-offset, from the corner to the foot of the altitude (:meth:`AltitudeFoot`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		foot = self._AltitudeFoot(index)
+		return Offset2D(foot._x - corner._x, foot._y - corner._y)
+
+	@readonly
+	def Inradius(self) -> float:
+		"""
+		Read-only property to return the radius of the incircle.
+
+		:returns: The inradius: twice the area divided by the perimeter.
+		"""
+		return 2 * self.Area / self.Perimeter
+
+	@readonly
+	def Incircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the incircle, the largest circle inside the triangle, touching all edges.
+
+		:returns: A new circle without parent.
+		"""
+		point0, point1, point2 = self._points
+		length0 =   self._segments[1].Length
+		length1 =   self._segments[2].Length
+		length2 =   self._segments[0].Length
+		perimeter = length0 + length1 + length2
+		center =    Point2D(
+			(length0 * point0._x + length1 * point1._x + length2 * point2._x) / perimeter,
+			(length0 * point0._y + length1 * point1._y + length2 * point2._y) / perimeter
+		)
+		return Circle(center, 2 * self.Area / perimeter, copyPoints=False)
+
+	@readonly
+	def Circumradius(self) -> float:
+		"""
+		Read-only property to return the radius of the circumcircle.
+
+		:returns: The circumradius: the product of the edges' lengths divided by four times the area.
+		"""
+		length0 = self._segments[0].Length
+		length1 = self._segments[1].Length
+		length2 = self._segments[2].Length
+		return length0 * length1 * length2 / (4 * self.Area)
+
+	@readonly
+	def Circumcircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the circumcircle, the circle through all corners.
+
+		:returns: A new circle without parent.
+		"""
+		point0, point1, point2 = self._points
+		square0 =     point0._x * point0._x + point0._y * point0._y
+		square1 =     point1._x * point1._x + point1._y * point1._y
+		square2 =     point2._x * point2._x + point2._y * point2._y
+		deltaX12 =    point1._x - point2._x
+		deltaX20 =    point2._x - point0._x
+		deltaX01 =    point0._x - point1._x
+		deltaY12 =    point1._y - point2._y
+		deltaY20 =    point2._y - point0._y
+		deltaY01 =    point0._y - point1._y
+		denominator = 2 * (point0._x * deltaY12 + point1._x * deltaY20 + point2._x * deltaY01)
+		center =      Point2D(
+			(square0 * deltaY12 + square1 * deltaY20 + square2 * deltaY01) / denominator,
+			-(square0 * deltaX12 + square1 * deltaX20 + square2 * deltaX01) / denominator
+		)
+		return Circle(center, self.Circumradius, copyPoints=False)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new triangle as a copy of this triangle.
+
+		The copy holds copies of the corners, shared by its edges. A copy of a derived shape, like a
+		:class:`RightTriangle`, is of the same class, and its corners are checked again. It references the same
+		:attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this triangle.
+		"""
+		return self.__class__(*self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this triangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and deep copies of the :attr:`Value` and the
+		key-value-pairs. A copy of a derived shape, like a :class:`RightTriangle`, is of the same class, and its corners
+		are checked again.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class RightTriangle(Triangle[Coordinate]):
+	"""
+	A right triangle is a triangle, where one inner angle is 90 |degree| .
+	"""
+	_rightAngleIndex: int  #: Index of the corner with the right angle in :attr:`Points`.
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a right triangle with 3 corners.
+
+		The right angle may be at any of the corners.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no inner angle is 90 |degree|.
+		"""
+		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		angle0, angle1, angle2 = self.InnerAngles
+		if isclose(angle0, 90.0):
+			self._rightAngleIndex = 0
+		elif isclose(angle1, 90.0):
+			self._rightAngleIndex = 1
+		elif isclose(angle2, 90.0):
+			self._rightAngleIndex = 2
+		else:
+			ex = ValueError("No inner angle of a right triangle is 90°.")
+			ex.add_note(f"Got {angle0:.2f}°, {angle1:.2f}° and {angle2:.2f}°.")
+			raise ex
+
+		self.Parent = parent
+
+	@readonly
+	def RightAngleCorner(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the corner with the right angle (:attr:`_rightAngleIndex`).
+
+		:returns: The corner, one of :attr:`Points`, where the inner angle is 90 |degree|.
+		"""
+		return self._points[self._rightAngleIndex]
+
+	@readonly
+	def Hypotenuse(self) -> LineSegment2D[Coordinate]:
+		"""
+		Read-only property to return the hypotenuse, the edge opposite the right angle.
+
+		:returns: One of the triangle's edges (:attr:`Segments`).
+		"""
+		return self._segments[(self._rightAngleIndex + 1) % 3]
+
+	def AdjacentLeg(self, corner: Point2D[Coordinate]) -> LineSegment2D[Coordinate]:
+		"""
+		Return the leg adjacent to an acute corner, the edge between that corner and the corner with the right angle.
+
+		:param corner:      One of the two corners with an acute angle.
+		:returns:           One of the triangle's edges (:attr:`Segments`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		:raises ValueError: If parameter 'corner' is the corner with the right angle.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+		elif corner is self._points[self._rightAngleIndex]:
+			ex = ValueError("Parameter 'corner' is the corner with the right angle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		thirdIndex = 3 - index - self._rightAngleIndex
+		return self._segments[(thirdIndex + 1) % 3]
+
+	def OppositeLeg(self, corner: Point2D[Coordinate]) -> LineSegment2D[Coordinate]:
+		"""
+		Return the leg opposite an acute corner, the edge between the other two corners.
+
+		:param corner:      One of the two corners with an acute angle.
+		:returns:           One of the triangle's edges (:attr:`Segments`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		:raises ValueError: If parameter 'corner' is the corner with the right angle.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+		elif corner is self._points[self._rightAngleIndex]:
+			ex = ValueError("Parameter 'corner' is the corner with the right angle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				return self._segments[(index + 1) % 3]
+
+		ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+		ex.add_note(f"Got point {corner}.")
+		raise ex
+
+
+@export
+class IsoscelesTriangle(Triangle[Coordinate]):
+	"""
+	An isosceles triangle is a triangle, where two edges have the same length.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an isosceles triangle with 3 corners.
+
+		The two equally long edges may be any two of the three edges.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two edges have the same length.
+		"""
+		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		if not self.IsIsoscelesTriangle:
+			ex = ValueError("No two line segments (edges) of an isosceles triangle have the same length.")
+			ex.add_note(f"Got lengths {self._segments[0].Length}, {self._segments[1].Length} and {self._segments[2].Length}.")
+			raise ex
+
+		self.Parent = parent
+
+
+@export
+class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
+	"""
+	An equilateral triangle is an isosceles triangle, where all edges have the same length and all inner angles are
+	60 |degree| .
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an equilateral triangle with 3 corners.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two edges have the same length.
+		:raises ValueError:         If the edges have different lengths.
+		"""
+		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		if not self.IsEquilateralTriangle:
+			ex = ValueError("Line segments (edges) of an equilateral triangle have different lengths.")
+			ex.add_note(f"Got lengths {self._segments[0].Length}, {self._segments[1].Length} and {self._segments[2].Length}.")
+			raise ex
+
+		self.Parent = parent
+
+	@readonly
+	def InnerAngles(self) -> tuple[float, float, float]:
+		"""
+		Read-only property to return the inner angles at the corners: 60 |degree| each.
+
+		:returns: ``(60.0, 60.0, 60.0)``
+		"""
+		return 60.0, 60.0, 60.0
+
+
+@export
 class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 	"""
 	A Trapezium is a four-sided polygon, having four edges (sides) and four corners (vertices).

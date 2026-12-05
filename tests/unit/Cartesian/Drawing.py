@@ -44,7 +44,8 @@ from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineStyle, Color, RGBAColor, CurrentColor, \
                                           Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
+                                          Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                          Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
 
@@ -688,6 +689,39 @@ class Drawables(Testcase):
 
 		self.assertIsNone(polygon.Stroke)
 		self.assertIsNone(polygon.Fill)
+
+	def test_Triangle(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(triangle, Shapes.Triangle)
+		self.assertIsInstance(triangle, StyleMixin)
+		self.assertIs(STROKE, triangle.Stroke)
+		self.assertIs(FILL, triangle.Fill)
+
+	def test_RightTriangle(self) -> None:
+		triangle = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=STROKE)
+
+		self.assertIsInstance(triangle, Shapes.RightTriangle)
+		self.assertIs(STROKE, triangle.Stroke)
+		self.assertIsNone(triangle.Fill)
+
+	def test_IsoscelesTriangle(self) -> None:
+		triangle = IsoscelesTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), fill=FILL)
+
+		self.assertIsInstance(triangle, Shapes.IsoscelesTriangle)
+		self.assertIs(FILL, triangle.Fill)
+
+	def test_IsoscelesTriangle_Scalene(self) -> None:
+		"""The geometry is checked as for a geometric isosceles triangle."""
+		with self.assertRaises(ValueError):
+			_ = IsoscelesTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=STROKE)
+
+	def test_EquilateralTriangle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0.0, 0.0), Point2D(2.0, 0.0), Point2D(1.0, 3 ** 0.5), stroke=STROKE)
+
+		self.assertIsInstance(triangle, Shapes.EquilateralTriangle)
+		self.assertNotIsInstance(triangle, IsoscelesTriangle)
+		self.assertIs(STROKE, triangle.Stroke)
 
 	def test_Trapezium(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3), stroke=STROKE, fill=FILL)
@@ -1677,6 +1711,28 @@ class Copies(Testcase):
 		self.assertIsNot(line.Value, newLine.Value)
 		self.assertListEqual([1, 2], newLine.Value)
 		self.assertTupleEqual((line, ), group.Children)
+
+	def test_RightTriangle_Copy(self) -> None:
+		group =    Group2D()
+		triangle = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=STROKE, fill=FILL, parent=group)
+
+		newTriangle = triangle.Copy()
+
+		self.assertIs(RightTriangle, type(newTriangle))
+		self.assertIsNone(newTriangle.Parent)
+		self.assertIs(STROKE, newTriangle.Stroke)
+		self.assertIs(FILL, newTriangle.Fill)
+		self.assertTupleEqual((triangle, ), group.Children)
+
+	def test_Triangle_deepcopy(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), stroke=STROKE, value=[1, 2])
+
+		newTriangle = deepcopy(triangle)
+
+		self.assertIs(Triangle, type(newTriangle))
+		self.assertIs(STROKE, newTriangle.Stroke)
+		self.assertIsNot(triangle.Value, newTriangle.Value)
+		self.assertListEqual([1, 2], newTriangle.Value)
 
 	def test_Polygon_deepcopy(self) -> None:
 		group =   Group2D()

@@ -69,6 +69,12 @@ Version 10.x (2026)
      <pyTooling.Cartesian2D.BoundingBox2D.FromBoxes>` encloses any number of bounding boxes with one new box; ``|``
      unites two bounding boxes like ``Union()``, ``|=`` in place. The bounding box of a group, canvas or path unites its
      parts in place: 32 children 38 -> 22 us (Python 3.15), one child as before.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: :class:`~pyTooling.Cartesian2D.Shapes.Triangle` with its inner angles, its
+     classification (``IsRightTriangle``, ``IsIsoscelesTriangle``, ``IsEquilateralTriangle``), altitudes (also as
+     vector and offset) and their feet, incircle and circumcircle, and the checked
+     :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle` (right angle corner, hypotenuse, adjacent and opposite leg),
+     :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle` and
+     :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
    * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
      of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
    * :mod:`pyTooling.Cartesian2D.Render`: renderers draw a canvas, a group or a single drawable element, with the
