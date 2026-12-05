@@ -75,6 +75,10 @@ Version 10.x (2026)
      :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle` (right angle corner, hypotenuse, adjacent and opposite leg),
      :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle` and
      :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
+   * :mod:`pyTooling.Cartesian2D`: derived elements - a triangle's altitudes, incircle and circumcircle are created on
+     the first access and kept (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with
+     the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or
+     mirrored on their own or added to a group.
    * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
      of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
    * :mod:`pyTooling.Cartesian2D.Render`: renderers draw a canvas, a group or a single drawable element, with the
@@ -132,6 +136,9 @@ Version 10.x (2026)
 
    .. rubric:: Changes
 
+   * :mod:`pyTooling.Cartesian2D`: :meth:`Element2D.Move() <pyTooling.Cartesian2D.Element2D.Move>` checks the offset
+     and calls the abstract ``_Move()``, like the ``Mirror`` methods call ``_MirrorX()`` and the like. A class derived
+     from :class:`~pyTooling.Cartesian2D.Element2D` implements ``_Move()`` instead of ``Move()``.
    * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`: ``Move`` and the ``Mirror`` methods
      (``MirrorX``, ``MirrorY``, ``MirrorZ``, ``MirrorAt``, :meth:`Canvas2D.Mirror()
      <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>`) return the element instead of ``None``, so calls can be chained.

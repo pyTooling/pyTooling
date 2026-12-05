@@ -54,7 +54,7 @@ from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin
 
 if TYPE_CHECKING:
-	from pyTooling.Cartesian2D.Shapes import Rectangle, Shape
+	from pyTooling.Cartesian2D.Shapes import DerivedElementsMixin, Rectangle, Shape
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
 
 
@@ -751,7 +751,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	(:class:`~pyTooling.DataModel.KeyValuePairsMixin`). Use the dictionary syntax to get and set key-value-pairs:
 	``in``, :pycode:`len(element)` and iterating an element address the key-value-pairs, not its points or children.
 
-	A derived class implements :attr:`BoundingBox`, :meth:`Move`, :meth:`_MirrorX`, :meth:`_MirrorY` and
+	A derived class implements :attr:`BoundingBox`, :meth:`_Move`, :meth:`_MirrorX`, :meth:`_MirrorY` and
 	:meth:`_MirrorAt`, and :meth:`_RotatedBoundingBox`, if its geometry isn't box-shaped. Its initializer takes the
 	keyword-only parameters ``value``, ``keyValuePairs`` and ``parent``, and assigns ``parent`` to :attr:`Parent` as its
 	last statement, when the element is fully initialized.
@@ -762,7 +762,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	# dropped:
 	# ValueType = TypeVar("ValueType", default=Any)
 	# class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate, ValueType]): ... _value: ValueType
-	_value: Any  #: Value of the element.
+	_value:       Any                             #: Value of the element.
+	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
 
 	def __init__(
 		self,
@@ -789,8 +790,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		KeyValuePairsMixin.__init__(self, keyValuePairs)
 
 		# The derived class registers the element by assigning 'Parent' as its last statement.
-		self._parent = None
-		self._value =  value
+		self._parent =      None
+		self._value =       value
+		self._derivedFrom = None
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: Nullable[Union[Group2D, Canvas2D]]) -> None:
@@ -816,6 +818,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 			frame = frame.Frame
 
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
 		if self._parent is not None:
 			self._parent._children.remove(self)
 
@@ -839,6 +844,20 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	@Value.setter
 	def Value(self, value: Any) -> None:
 		self._value = value
+
+	@readonly
+	def DerivedFrom(self) -> Nullable[DerivedElementsMixin]:
+		"""
+		Read-only property to access the shape this element is derived from (:attr:`_derivedFrom`).
+
+		A derived element, like a triangle's :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.Altitude`, is created by its
+		source shape on the first access and kept by it: later accesses return the same element, and it moves and mirrors
+		with the shape. Moved or mirrored on its own, or added to a group, it disconnects from the shape: its source
+		becomes ``None``, and the shape creates a new derived element on the next access.
+
+		:returns: The source shape, or ``None``, if the element isn't derived or was disconnected.
+		"""
+		return self._derivedFrom
 
 	@readonly
 	@abstractmethod
@@ -923,13 +942,38 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		return self._RotatedBoundingBox(sine, cosine)
 
-	@abstractmethod
 	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the element by an offset in its frame (inplace).
 
+		A group changes its offset, its children keep their coordinates. A derived element (:attr:`DerivedFrom`) disconnects
+		from its source shape.
+
+		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The element itself.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector2D`.
+		"""
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, BaseVector2D):
+			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		self._Move(offset)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	@abstractmethod
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the element by an offset in its frame (inplace).
+
 		:param offset: The 2D-vector or 2D-offset to move by.
-		:returns:      The element itself.
 		"""
 
 	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
@@ -940,6 +984,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		(``MaxX``) of the element's :attr:`BoundingBox`, shifted by ``offset`` in x-direction. For an axis at ``x = a``,
 		every x-coordinate ``x`` becomes ``2a - x``; the y-coordinates stay. A group mirrors its offset, and its children
 		at the group's origin.
+
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at ``Alignment2D.MaxX``: the element on the left of the axis is mirrored to the right of it.
 
@@ -992,6 +1038,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
 		return self
 
 	@abstractmethod
@@ -1010,6 +1059,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		(``MaxY``) of the element's :attr:`BoundingBox`, shifted by ``offset`` in y-direction. For an axis at ``y = a``,
 		every y-coordinate ``y`` becomes ``2a - y``; the x-coordinates stay. A group mirrors its offset, and its children
 		at the group's origin.
+
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at ``Alignment2D.MinY``, with the y-axis pointing up: the element above the axis is mirrored below it.
 
@@ -1061,6 +1112,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorY(twiceAxis + 2 * offset)
 
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
 		return self
 
 	@abstractmethod
@@ -1104,6 +1158,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		``(x, y)`` moves by ``-2 * (nx * x + ny * y - d)`` times the normal. A group mirrors its offset, and its children at
 		the line through the group's origin with the same normal.
 
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
+
 		Mirrored at a vertical line: the element on the left of the line is mirrored to the right of it.
 
 		.. code-block:: text
@@ -1130,6 +1186,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			raise ex
 
 		line._MirrorElement(self)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		return self
 
@@ -3742,29 +3801,17 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		"""
 		return BoundingBox2D.FromPoints((self._start._Rotated(sine, cosine), self._end._Rotated(sine, cosine)))
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the segment by moving its start and end point and its other points (inplace).
 
 		An edge of a shape moves the shape's corners it references.
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:returns:           The segment itself.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		self._start += offset
 		self._end +=   offset
 		self._MoveInner(offset)
-
-		return self
 
 	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
