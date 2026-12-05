@@ -40,8 +40,8 @@ Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as an SVG image.
    SVGRenderer(canvas, title="Example").Write(Path("Example.svg"))
 
 The image is :term:`SVG` 1.1 without external resources, built as an :mod:`xml.etree.ElementTree` element tree; it needs
-no third-party package. A group is an SVG group ``<g>``, texts stay text (selectable and searchable), and the same
-drawing gives the same text.
+no third-party package. A group is an SVG group ``<g>``, moved and rotated by its ``transform``, texts stay text
+(selectable and searchable), and the same drawing gives the same text.
 
 .. hint::
 
@@ -173,11 +173,15 @@ class SVGRenderer(Renderer[str, Element]):
 			SubElement(root, "title").text = self._title
 
 		element = self._element
-		if isinstance(element, Canvas2D):
+		if isinstance(element, Canvas2D) and element._rotation == 0:
 			for child in element._children:
 				root.extend(self._RenderElement(child))
+		elif isinstance(element, Canvas2D):
+			frame = SubElement(root, "g", self._Transform(Offset2D(0, 0), element._rotation))
+			for child in element._children:
+				frame.extend(self._RenderElement(child))
 		else:
-			frame = SubElement(root, "g", self._Translate(self._AbsoluteOffset(element)))
+			frame = SubElement(root, "g", self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element)))
 			frame.extend(self._RenderElement(element))
 
 		indent(root, space="\t")
@@ -208,18 +212,27 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		return f"{self._FormatNumber(point._x)},{self._FormatNumber(self._yFactor * point._y)}"
 
-	def _Translate(self, offset: Offset2D) -> dict[str, str]:
+	def _Transform(self, offset: Offset2D, rotation: float) -> dict[str, str]:
 		"""
-		Create the attribute moving a group by an offset.
+		Create the attribute rotating a group by an angle, then moving it by an offset.
 
-		:param offset: The offset.
-		:returns:      The attribute ``transform``, or no attribute for a zero offset.
+		With the y-coordinates negated, the angle of ``rotate`` is negated too, so a counterclockwise rotation on a canvas
+		with the y-axis pointing up stays counterclockwise in the image.
+
+		:param offset:   The offset.
+		:param rotation: The angle in degrees, counterclockwise with the y-axis up.
+		:returns:        The attribute ``transform`` with ``translate`` and ``rotate``, or no attribute for a zero offset
+		                 and angle.
 		"""
-		if offset._xOffset == 0 and offset._yOffset == 0:
-			return {}
+		number =     self._FormatNumber
+		transforms = []
+		if offset._xOffset != 0 or offset._yOffset != 0:
+			transforms.append(f"translate({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})")
 
-		number = self._FormatNumber
-		return {"transform": f"translate({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})"}
+		if (angle := number(self._yFactor * rotation)) != "0":
+			transforms.append(f"rotate({angle})")
+
+		return {} if len(transforms) == 0 else {"transform": " ".join(transforms)}
 
 	def _Paint(self, name: str, color: Color) -> dict[str, str]:
 		"""
@@ -445,13 +458,14 @@ class SVGRenderer(Renderer[str, Element]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Element]:
 		"""
-		Render a group as ``<g>``, moved by its offset, holding its children and the markers of its ports.
+		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children and the markers of
+		its ports.
 
 		:param group:      The group.
 		:returns:          The element.
 		:raises TypeError: If the group holds an element, which isn't drawable.
 		"""
-		element = Element("g", self._Translate(group._offset))
+		element = Element("g", self._Transform(group._offset, group._rotation))
 		for child in group._children:
 			element.extend(self._RenderElement(child))
 
@@ -467,7 +481,7 @@ class SVGRenderer(Renderer[str, Element]):
 		:raises TypeError: If the marker isn't drawable.
 		"""
 		position = port.Position
-		element =  Element("g", self._Translate(Offset2D(position._x, position._y)))
+		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
 		element.extend(self._RenderElement(port._marker))
 
 		yield element

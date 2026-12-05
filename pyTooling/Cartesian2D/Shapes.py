@@ -44,7 +44,7 @@ from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vec
                                   Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
                                   CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
                                   DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, chordPoint, \
-                                  circumcenter
+                                  circumcenter, toSineAndCosine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -189,6 +189,25 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 
 		return box
 
+	def _UniteRotatedMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
+		"""
+		Unite a new bounding box with the boxes of the ports' markers rotated about the frame's origin (inplace).
+
+		A marker is rotated with its port's position.
+
+		:param box:    A new bounding box, in the frame of the ports, of the rotated element.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      The bounding box, enlarged by the rotated markers' boxes.
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				if port._marker is not None:
+					position = port.Position._Rotated(sine, cosine)
+					box |= port._marker._RotatedDecoratedBoundingBox(sine, cosine) + Offset2D(position._x, position._y)
+
+		return box
+
 
 @export
 @abstractclass
@@ -258,6 +277,16 @@ class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 		:returns: A new bounding box.
 		"""
 		return self._UniteMarkerBoxes(self.BoundingBox)
+
+	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the axis-aligned bounding box of the shape and its port markers rotated about the shape's frame's origin.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the shape's frame.
+		"""
+		return self._UniteRotatedMarkerBoxes(self._RotatedBoundingBox(sine, cosine), sine, cosine)
 
 
 Segment2D._PARENT_TYPE = (Shape, )
@@ -514,7 +543,8 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the port's position relative to the origin.
 
-		A line in another group starting or ending at the port takes this position, converted into its own frame.
+		A line in another group starting or ending at the port takes this position, converted into its own frame. The
+		position is rotated and moved like a point's :attr:`~pyTooling.Cartesian2D.Point2D.Absolute` position.
 
 		:returns: A new 2D-point without parent.
 		"""
@@ -526,14 +556,47 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the offset of the port's position relative to the origin.
 
-		The port is the frame of its marker, so this is the offset the marker's coordinates are moved by.
+		The port is the frame of its marker, so this is the offset the marker's coordinates are moved by, after they are
+		rotated by :attr:`AbsoluteRotation`.
 
 		:returns: A new 2D-offset.
 		"""
 		position = self.Position
 		offset =   Offset2D(position._x, position._y)
-		frame =    self.Frame
-		return offset if frame is None else offset + frame.AbsoluteOffset
+		if (frame := self.Frame) is None:
+			return offset
+		elif (rotation := frame.AbsoluteRotation) == 0:
+			return offset + frame.AbsoluteOffset
+
+		return offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
+
+	@readonly
+	def AbsoluteRotation(self) -> float:
+		"""
+		Read-only property to return the rotation of the port's frame relative to the origin.
+
+		The port is the frame of its marker, so the marker is rotated by this angle. It's the sum of the
+		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain.
+
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
+
+	@readonly
+	def AbsoluteDirection(self) -> Nullable[Vector2D[float]]:
+		"""
+		Read-only property to return the direction of a line leaving the shape at the port, relative to the origin.
+
+		:attr:`Direction` is rotated by :attr:`AbsoluteRotation`.
+
+		:returns: A new 2D-vector, or ``None``, if the port has no direction.
+		"""
+		if (direction := self._direction) is None:
+			return None
+		elif (rotation := self.AbsoluteRotation) == 0:
+			return direction
+
+		return direction._Rotated(*toSineAndCosine(rotation))
 
 	@readonly
 	def _ChildFrame(self) -> Port[Coordinate]:
@@ -947,6 +1010,16 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		:returns: A new bounding box.
 		"""
 		return BoundingBox2D.FromPoints(self._points)
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the polygon's corners rotated about its frame's origin.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the polygon's frame.
+		"""
+		return BoundingBox2D.FromPoints(point._Rotated(sine, cosine) for point in self._points)
 
 	@readonly
 	def ReferencePoint(self) -> Point2D[Coordinate]:
@@ -1877,6 +1950,20 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		radius = self._radius
 		return BoundingBox2D(center._x - radius, center._y - radius, center._x + radius, center._y + radius)
 
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the circle rotated about its frame's origin.
+
+		The box reaches :attr:`Radius` from the rotated :attr:`Center` in each direction.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the circle's frame.
+		"""
+		center = self._center._Rotated(sine, cosine)
+		radius = self._radius
+		return BoundingBox2D(center._x - radius, center._y - radius, center._x + radius, center._y + radius)
+
 	@readonly
 	def Outline(self) -> Path[Coordinate]:
 		"""
@@ -2170,9 +2257,30 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 
 		:returns: A new bounding box.
 		"""
-		center =       self._center
-		directionX =   self._direction._xOffset
-		directionY =   self._direction._yOffset
+		return self._BoundingBoxOf(self._center, self._direction)
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the ellipse rotated about its frame's origin.
+
+		The rotated ellipse has the rotated :attr:`Center` and :attr:`Direction`, and the same radii.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the ellipse's frame.
+		"""
+		return self._BoundingBoxOf(self._center._Rotated(sine, cosine), self._direction._Rotated(sine, cosine))
+
+	def _BoundingBoxOf(self, center: Point2D[Coordinate], direction: Vector2D[float]) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing an ellipse of this ellipse's radii.
+
+		:param center:    Center of the ellipse.
+		:param direction: Unit direction of the ellipse's first axis.
+		:returns:         A new bounding box.
+		"""
+		directionX =   direction._xOffset
+		directionY =   direction._yOffset
 		firstRadius =  self._firstRadius
 		secondRadius = self._secondRadius
 		halfWidth =    sqrt((directionX * firstRadius) ** 2 + (directionY * secondRadius) ** 2)
@@ -2493,6 +2601,22 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		box = self._segments[0].BoundingBox
 		for segment in self._segments[1:]:
 			box |= segment.BoundingBox
+
+		return box
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the path rotated about its frame's origin.
+
+		The box is the union of the rotated segments' bounding boxes.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the path's frame.
+		"""
+		box = self._segments[0]._RotatedBoundingBox(sine, cosine)
+		for segment in self._segments[1:]:
+			box |= segment._RotatedBoundingBox(sine, cosine)
 
 		return box
 
