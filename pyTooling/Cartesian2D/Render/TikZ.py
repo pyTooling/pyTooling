@@ -58,9 +58,10 @@ from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
-                                          CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
-                                          Ellipse, Path as DrawablePath, Polyline, Text
+                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
+                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -366,7 +367,12 @@ class TikZRenderer(Renderer[str, str]):
 			f"{self._SegmentOperation(segment)};"
 		)
 
-	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[str]:
+	def _RenderPolygon(
+		self,
+		polygon: Union[
+			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, Square
+		]
+	) -> Iterator[str]:
 		"""
 		Render a drawable polygon, trapezium, rectangle or square as a closed path of lines.
 
