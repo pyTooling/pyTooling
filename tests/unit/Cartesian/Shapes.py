@@ -1174,7 +1174,7 @@ class DerivedElements(Testcase):
 		altitude = triangle.Altitude(corner)
 
 		self.assertIs(altitude, triangle.Altitude(corner))
-		self.assertIs(triangle, altitude.Source)
+		self.assertIs(triangle, altitude.DerivedFrom)
 		self.assertIsNot(altitude, triangle.Altitude(triangle.Points[1]))
 
 	def test_Incircle(self) -> None:
@@ -1183,7 +1183,7 @@ class DerivedElements(Testcase):
 		incircle = triangle.Incircle
 
 		self.assertIs(incircle, triangle.Incircle)
-		self.assertIs(triangle, incircle.Source)
+		self.assertIs(triangle, incircle.DerivedFrom)
 
 	def test_Circumcircle(self) -> None:
 		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
@@ -1191,12 +1191,12 @@ class DerivedElements(Testcase):
 		circumcircle = triangle.Circumcircle
 
 		self.assertIs(circumcircle, triangle.Circumcircle)
-		self.assertIs(triangle, circumcircle.Source)
+		self.assertIs(triangle, circumcircle.DerivedFrom)
 
 	def test_NotDerived(self) -> None:
 		segment = LineSegment2D(Point2D(0, 0), Point2D(4, 0))
 
-		self.assertIsNone(segment.Source)
+		self.assertIsNone(segment.DerivedFrom)
 
 	def test_Move(self) -> None:
 		"""Derived elements move with the triangle and stay its derived elements."""
@@ -1252,7 +1252,7 @@ class DerivedElements(Testcase):
 
 		altitude.Move(Offset2D(1, 1))
 
-		self.assertIsNone(altitude.Source)
+		self.assertIsNone(altitude.DerivedFrom)
 		self.assertIsNot(altitude, triangle.Altitude(triangle.Points[0]))
 		self.assertIs(incircle, triangle.Incircle)
 
@@ -1266,7 +1266,7 @@ class DerivedElements(Testcase):
 
 		incircle.MirrorX()
 
-		self.assertIsNone(incircle.Source)
+		self.assertIsNone(incircle.DerivedFrom)
 		self.assertIsNot(incircle, triangle.Incircle)
 
 	def test_Disconnect_MirrorY(self) -> None:
@@ -1275,7 +1275,7 @@ class DerivedElements(Testcase):
 
 		circumcircle.MirrorY()
 
-		self.assertIsNone(circumcircle.Source)
+		self.assertIsNone(circumcircle.DerivedFrom)
 		self.assertIsNot(circumcircle, triangle.Circumcircle)
 
 	def test_Disconnect_MirrorAt(self) -> None:
@@ -1284,7 +1284,7 @@ class DerivedElements(Testcase):
 
 		altitude.MirrorAt(VerticalLine2D(5))
 
-		self.assertIsNone(altitude.Source)
+		self.assertIsNone(altitude.DerivedFrom)
 		self.assertIsNot(altitude, triangle.Altitude(triangle.Points[1]))
 
 	def test_Disconnect_Parent(self) -> None:
@@ -1295,7 +1295,7 @@ class DerivedElements(Testcase):
 
 		incircle.Parent = group
 
-		self.assertIsNone(incircle.Source)
+		self.assertIsNone(incircle.DerivedFrom)
 		self.assertIs(group, incircle.Parent)
 		self.assertIsNot(incircle, triangle.Incircle)
 
@@ -1312,9 +1312,9 @@ class DerivedElements(Testcase):
 		incircleCopy = incircle.Copy()
 
 		self.assertIsNone(triangleCopy._derivedElements)
-		self.assertIs(triangleCopy, triangleCopy.Incircle.Source)
-		self.assertIsNone(incircleCopy.Source)
-		self.assertIs(triangle, incircle.Source)
+		self.assertIs(triangleCopy, triangleCopy.Incircle.DerivedFrom)
+		self.assertIsNone(incircleCopy.DerivedFrom)
+		self.assertIs(triangle, incircle.DerivedFrom)
 
 
 class CrossingEdges(Testcase):

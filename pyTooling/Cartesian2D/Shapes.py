@@ -215,8 +215,8 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 	Mixin-class for shapes with derived elements: elements computed from the shape, like a triangle's altitudes.
 
 	A derived element is created on its first access and kept at its index in :attr:`_derivedElements`, so later accesses
-	return the same element. It references the shape as its :attr:`~pyTooling.Cartesian2D.Element2D.Source`, and it moves
-	and mirrors with the shape. Moved or mirrored on its own, or added to a group, it disconnects: its entry becomes
+	return the same element. It references the shape as its :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and it
+	moves and mirrors with the shape. Moved or mirrored on its own, or added to a group, it disconnects: its entry becomes
 	``None``, and the next access creates a new derived element.
 
 	The class using this mixin sets :attr:`_DERIVED_ELEMENT_COUNT`, and moves and mirrors its derived elements in its
@@ -246,7 +246,7 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 			self._derivedElements = derivedElements = [None] * self._DERIVED_ELEMENT_COUNT
 
 		derivedElements[index] = element
-		element._source =        self
+		element._derivedFrom =   self
 
 	def _DisconnectDerivedElement(self, element: Element2D) -> None:
 		"""
@@ -262,7 +262,7 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 				derivedElements[index] = None
 				break
 
-		element._source = None
+		element._derivedFrom = None
 
 
 @export
@@ -1329,9 +1329,9 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		"""
 		Compute the altitude from a corner, the perpendicular from the corner to the line through the opposite edge.
 
-		The altitude is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.Source`): created on the first call and
-		kept, later calls return the same line segment, which moves and mirrors with the triangle. Moved or mirrored on its
-		own, or added to a group, it disconnects, and the next call creates a new one.
+		The altitude is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first call
+		and kept, later calls return the same line segment, which moves and mirrors with the triangle. Moved or mirrored on
+		its own, or added to a group, it disconnects, and the next call creates a new one.
 
 		:param corner:      One of the triangle's corners (:attr:`Points`).
 		:returns:           A line segment without parent, from a copy of the corner to the foot of the altitude
@@ -1437,9 +1437,9 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		"""
 		Read-only property to return the incircle, the largest circle inside the triangle, touching all edges.
 
-		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.Source`): created on the first access and
-		kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored on its
-		own, or added to a group, it disconnects, and the next access creates a new one.
+		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored
+		on its own, or added to a group, it disconnects, and the next access creates a new one.
 
 		:returns: A circle without parent.
 		"""
@@ -1480,9 +1480,9 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		"""
 		Read-only property to return the circumcircle, the circle through all corners.
 
-		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.Source`): created on the first access
-		and kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored on
-		its own, or added to a group, it disconnects, and the next access creates a new one.
+		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored
+		on its own, or added to a group, it disconnects, and the next access creates a new one.
 
 		:returns: A circle without parent.
 		"""

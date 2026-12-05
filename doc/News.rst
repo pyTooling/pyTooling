@@ -77,7 +77,7 @@ Version 10.x (2026)
      :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
    * :mod:`pyTooling.Cartesian2D`: derived elements - a triangle's altitudes, incircle and circumcircle are created on
      the first access and kept (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with
-     the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.Source`, and disconnect, when moved or
+     the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or
      mirrored on their own or added to a group.
    * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
      of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.

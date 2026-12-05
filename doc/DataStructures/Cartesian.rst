@@ -1012,10 +1012,10 @@ A corner parameter must be one of :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.P
 The altitudes, the incircle and the circumcircle are *derived elements*
 (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`): the triangle creates each on its first access and keeps
 it, so later accesses return the same element. It references the triangle as its
-:attr:`~pyTooling.Cartesian2D.Element2D.Source`, and it moves and mirrors with the triangle - also when a group mirrors
-the triangle. Moved or mirrored on its own, or added to a group, a derived element disconnects: its source becomes
-``None``, it stays where it is, and the next access creates a new one. A copy of the triangle has its own derived
-elements. The foot of an altitude, its vector and its offset, and the radii are computed on each access.
+:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and it moves and mirrors with the triangle - also when a group
+mirrors the triangle. Moved or mirrored on its own, or added to a group, a derived element disconnects: its source
+becomes ``None``, it stays where it is, and the next access creates a new one. A copy of the triangle has its own
+derived elements. The foot of an altitude, its vector and its offset, and the radii are computed on each access.
 
 .. code-block:: Python
 
@@ -1023,7 +1023,7 @@ elements. The foot of an altitude, its vector and its offset, and the radii are 
    incircle = triangle.Incircle
 
    triangle.Move(Offset2D(10, 0))   # incircle.Center is (11.0, 1.0), triangle.Incircle is incircle
-   incircle.MirrorX()               # incircle.Source is None, triangle.Incircle is a new circle
+   incircle.MirrorX()               # incircle.DerivedFrom is None, triangle.Incircle is a new circle
 
 Three corners on one line make edges running back along each other, which the polygon rejects with
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
@@ -1646,8 +1646,8 @@ coordinates. A group can't become its own descendant: that raises :exc:`~pyTooli
 edge of a shape belongs to its shape and can't be moved into a group.
 
 A *derived element*, like a triangle's altitude, is created and kept by its source shape,
-:attr:`~pyTooling.Cartesian2D.Element2D.Source`. ``Move``, the ``Mirror`` methods and assigning a parent disconnect it
-from its source - see :ref:`STRUCT/Cartesian2D/Triangle`.
+:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`. ``Move``, the ``Mirror`` methods and assigning a parent disconnect
+it from its source - see :ref:`STRUCT/Cartesian2D/Triangle`.
 
 Every shape, segment and group takes a keyword-only parameter ``parent``: a group or canvas given there registers the
 new element, as :meth:`~pyTooling.Cartesian2D.Groups.Group2D.AddChild` does. The element registers when it is fully

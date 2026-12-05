@@ -762,8 +762,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	# dropped:
 	# ValueType = TypeVar("ValueType", default=Any)
 	# class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate, ValueType]): ... _value: ValueType
-	_value:  Any                             #: Value of the element.
-	_source: Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
+	_value:       Any                             #: Value of the element.
+	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
 
 	def __init__(
 		self,
@@ -790,9 +790,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		KeyValuePairsMixin.__init__(self, keyValuePairs)
 
 		# The derived class registers the element by assigning 'Parent' as its last statement.
-		self._parent = None
-		self._value =  value
-		self._source = None
+		self._parent =      None
+		self._value =       value
+		self._derivedFrom = None
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: Nullable[Union[Group2D, Canvas2D]]) -> None:
@@ -818,8 +818,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 			frame = frame.Frame
 
-		if self._source is not None:
-			self._source._DisconnectDerivedElement(self)
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		if self._parent is not None:
 			self._parent._children.remove(self)
@@ -846,9 +846,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		self._value = value
 
 	@readonly
-	def Source(self) -> Nullable[DerivedElementsMixin]:
+	def DerivedFrom(self) -> Nullable[DerivedElementsMixin]:
 		"""
-		Read-only property to access the shape this element is derived from (:attr:`_source`).
+		Read-only property to access the shape this element is derived from (:attr:`_derivedFrom`).
 
 		A derived element, like a triangle's :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.Altitude`, is created by its
 		source shape on the first access and kept by it: later accesses return the same element, and it moves and mirrors
@@ -857,7 +857,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		:returns: The source shape, or ``None``, if the element isn't derived or was disconnected.
 		"""
-		return self._source
+		return self._derivedFrom
 
 	@readonly
 	@abstractmethod
@@ -946,7 +946,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Move the element by an offset in its frame (inplace).
 
-		A group changes its offset, its children keep their coordinates. A derived element (:attr:`Source`) disconnects
+		A group changes its offset, its children keep their coordinates. A derived element (:attr:`DerivedFrom`) disconnects
 		from its source shape.
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
@@ -963,8 +963,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._Move(offset)
 
-		if self._source is not None:
-			self._source._DisconnectDerivedElement(self)
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		return self
 
@@ -985,7 +985,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		every x-coordinate ``x`` becomes ``2a - x``; the y-coordinates stay. A group mirrors its offset, and its children
 		at the group's origin.
 
-		A derived element (:attr:`Source`) disconnects from its source shape.
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at ``Alignment2D.MaxX``: the element on the left of the axis is mirrored to the right of it.
 
@@ -1038,8 +1038,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
-		if self._source is not None:
-			self._source._DisconnectDerivedElement(self)
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		return self
 
@@ -1060,7 +1060,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		every y-coordinate ``y`` becomes ``2a - y``; the x-coordinates stay. A group mirrors its offset, and its children
 		at the group's origin.
 
-		A derived element (:attr:`Source`) disconnects from its source shape.
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at ``Alignment2D.MinY``, with the y-axis pointing up: the element above the axis is mirrored below it.
 
@@ -1112,8 +1112,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorY(twiceAxis + 2 * offset)
 
-		if self._source is not None:
-			self._source._DisconnectDerivedElement(self)
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		return self
 
@@ -1158,7 +1158,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		``(x, y)`` moves by ``-2 * (nx * x + ny * y - d)`` times the normal. A group mirrors its offset, and its children at
 		the line through the group's origin with the same normal.
 
-		A derived element (:attr:`Source`) disconnects from its source shape.
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at a vertical line: the element on the left of the line is mirrored to the right of it.
 
@@ -1187,8 +1187,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		line._MirrorElement(self)
 
-		if self._source is not None:
-			self._source._DisconnectDerivedElement(self)
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		return self
 

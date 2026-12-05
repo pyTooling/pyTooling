@@ -2243,7 +2243,7 @@ class Hierarchy(Testcase):
 	def test_Slots(self) -> None:
 		"""The parent is a slot of the base-class only, value, source and key-value-pairs are slots of elements only."""
 		self.assertTupleEqual(("_parent", ), Base2D.__slots__)
-		self.assertTupleEqual(("_value", "_source", "_dict"), Element2D.__slots__)
+		self.assertTupleEqual(("_value", "_derivedFrom", "_dict"), Element2D.__slots__)
 		self.assertTupleEqual(("_x", "_y"), Point2D.__slots__)
 		self.assertNotIn("_parent", Segment2D.__slots__)
 		self.assertNotIn("_value", Segment2D.__slots__)
