@@ -654,14 +654,15 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		return self.BoundingBox if frame is None else self.BoundingBox + frame.AbsoluteOffset
 
 	@abstractmethod
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the element by an offset in its frame (inplace).
 
 		:param offset: The 3D-vector or 3D-offset to move by.
+		:returns:      The element itself.
 		"""
 
-	def MirrorX(self, plane: Alignment3D = Alignment3D.CenterX, offset: Coordinate = 0) -> None:
+	def MirrorX(self, plane: Alignment3D = Alignment3D.CenterX, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the yz-plane through its bounding box (inplace).
 
@@ -687,6 +688,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterX``.
 		:param offset:      Optional, the distance of the plane from that edge or center in x-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinX``, ``CenterX`` or ``MaxX``.
@@ -721,6 +723,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -729,7 +733,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the plane.
 		"""
 
-	def MirrorY(self, plane: Alignment3D = Alignment3D.CenterY, offset: Coordinate = 0) -> None:
+	def MirrorY(self, plane: Alignment3D = Alignment3D.CenterY, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the xz-plane through its bounding box (inplace).
 
@@ -754,6 +758,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterY``.
 		:param offset:      Optional, the distance of the plane from that edge or center in y-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinY``, ``CenterY`` or ``MaxY``.
@@ -788,6 +793,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorY(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -796,7 +803,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the y-coordinate of the plane.
 		"""
 
-	def MirrorZ(self, plane: Alignment3D = Alignment3D.CenterZ, offset: Coordinate = 0) -> None:
+	def MirrorZ(self, plane: Alignment3D = Alignment3D.CenterZ, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the xy-plane through its bounding box (inplace).
 
@@ -822,6 +829,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterZ``.
 		:param offset:      Optional, the distance of the plane from that edge or center in z-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinZ``, ``CenterZ`` or ``MaxZ``.
@@ -856,6 +864,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorZ(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorZ(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -873,7 +883,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the plane from the frame's origin.
 		"""
 
-	def MirrorAt(self, plane: Plane3D[Coordinate]) -> None:
+	def MirrorAt(self, plane: Plane3D[Coordinate]) -> Self:
 		r"""
 		Mirror the element at a plane (inplace).
 
@@ -899,6 +909,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		        before                   after
 
 		:param plane:       The plane to mirror at, like a :class:`YZPlane3D`, :class:`XZPlane3D` or :class:`XYPlane3D`.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Plane3D`.
 		"""
@@ -910,6 +921,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			raise ex
 
 		plane._MirrorElement(self)
+
+		return self
 
 	def MoveTo(self, parent: Nullable[Group3D], keepPosition: bool = True) -> None:
 		"""
@@ -1889,6 +1902,76 @@ class BoundingBox3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		return cls(minX, minY, minZ, maxX, maxY, maxZ)
 
+	@classmethod
+	def FromBoxes(cls, boxes: Iterable[BoundingBox3D[Coordinate]]) -> Self:
+		"""
+		Create the smallest bounding box enclosing all given bounding boxes.
+
+		Unlike a chain of :meth:`Union` calls, it creates a single bounding box.
+
+		:param boxes:       Bounding boxes to enclose.
+		:returns:           Bounding box enclosing all bounding boxes.
+		:raises ValueError: If parameter 'boxes' is None.
+		:raises TypeError:  If parameter 'boxes' is not iterable.
+		:raises ValueError: If an element of parameter 'boxes' is None.
+		:raises TypeError:  If an element of parameter 'boxes' is not of type :class:`BoundingBox3D`.
+		:raises ValueError: If parameter 'boxes' is empty.
+		"""
+		if boxes is None:
+			raise ValueError("Parameter 'boxes' is None.")
+		elif not isinstance(boxes, Iterable):
+			ex = TypeError("Parameter 'boxes' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boxes)}'.")
+			raise ex
+
+		iterator = iter(boxes)
+		try:
+			box = next(iterator)
+		except StopIteration as ex:
+			raise ValueError("Parameter 'boxes' is empty.") from ex
+
+		if box is None:
+			raise ValueError("An element of parameter 'boxes' is None.")
+		elif not isinstance(box, BoundingBox3D):
+			ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox3D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+			raise ex
+
+		minX = box._minX
+		maxX = box._maxX
+		minY = box._minY
+		maxY = box._maxY
+		minZ = box._minZ
+		maxZ = box._maxZ
+
+		for box in iterator:
+			if box is None:
+				raise ValueError("An element of parameter 'boxes' is None.")
+			elif not isinstance(box, BoundingBox3D):
+				ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox3D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+				raise ex
+
+			if box._minX < minX:
+				minX = box._minX
+
+			if box._maxX > maxX:
+				maxX = box._maxX
+
+			if box._minY < minY:
+				minY = box._minY
+
+			if box._maxY > maxY:
+				maxY = box._maxY
+
+			if box._minZ < minZ:
+				minZ = box._minZ
+
+			if box._maxZ > maxZ:
+				maxZ = box._maxZ
+
+		return cls(minX, minY, minZ, maxX, maxY, maxZ)
+
 	@readonly
 	def MinX(self) -> Coordinate:
 		"""
@@ -2100,6 +2183,63 @@ class BoundingBox3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 			self._maxY + other._yOffset,
 			self._maxZ + other._zOffset
 		)
+
+	def __or__(self, other: Any) -> BoundingBox3D[Coordinate]:
+		"""
+		Unites this bounding box with another bounding box and creates a new bounding box, like :meth:`Union`.
+
+		:param other:      The second bounding box.
+		:returns:          A new bounding box enclosing both bounding boxes.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox3D`.
+		"""
+		if not isinstance(other, BoundingBox3D):
+			ex = TypeError("Second operand is not supported by | operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox3D")
+			raise ex
+
+		return self.__class__(
+			min(self._minX, other._minX),
+			min(self._minY, other._minY),
+			min(self._minZ, other._minZ),
+			max(self._maxX, other._maxX),
+			max(self._maxY, other._maxY),
+			max(self._maxZ, other._maxZ)
+		)
+
+	def __ior__(self, other: Any) -> Self:
+		"""
+		Unites this bounding box with another bounding box (inplace).
+
+		:param other:      The second bounding box.
+		:returns:          This bounding box, enlarged to enclose the second one.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox3D`.
+		"""
+		if not isinstance(other, BoundingBox3D):
+			ex = TypeError("Second operand is not supported by |= operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox3D")
+			raise ex
+
+		if other._minX < self._minX:
+			self._minX = other._minX
+
+		if other._maxX > self._maxX:
+			self._maxX = other._maxX
+
+		if other._minY < self._minY:
+			self._minY = other._minY
+
+		if other._maxY > self._maxY:
+			self._maxY = other._maxY
+
+		if other._minZ < self._minZ:
+			self._minZ = other._minZ
+
+		if other._maxZ > self._maxZ:
+			self._maxZ = other._maxZ
+
+		return self
 
 	def Copy(self) -> Self:
 		"""
@@ -3851,11 +3991,12 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 			max(start._z, end._z)
 		)
 
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the segment by moving its start and end point (inplace).
 
 		:param offset:      The 3D-vector or 3D-offset to move by.
+		:returns:           The segment itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector3D`.
 		"""
@@ -3868,6 +4009,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 
 		self._start += offset
 		self._end +=   offset
+
+		return self
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""

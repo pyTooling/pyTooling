@@ -305,6 +305,8 @@ and only what nobody expected reaches the printers:
        program.PrintNotImplementedError(ex)      # exit code 240
      except MissingDependencyError as ex:
        program.PrintMissingDependencyError(ex)   # exit code 242 - an installation problem, not a bug
+     except BrokenPipeError:
+       program.ExitOnBrokenPipe()                # exit code 141 - the reader closed STDOUT, e.g. '| head'
      except Exception as ex:
        program.PrintException(ex)                # exit code 241, the unexpected
 

@@ -503,7 +503,8 @@ primary inheritance line, which is what makes them visible to the check.
 
 The expectation belongs to the method, so an override doesn't inherit it: a subclass overriding the method without
 :deco:`~pyTooling.MetaClasses.expects` expects nothing, and one marking its override expects what its own marker
-names.
+names. An override may call the overridden method with ``super()``: it runs, if the instance's class provides the
+members the overridden method expects, and raises :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError` otherwise.
 
 .. seealso::
 

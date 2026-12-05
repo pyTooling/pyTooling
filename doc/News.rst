@@ -10,6 +10,182 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.4.0 - unreleased <pyTooling/pyTooling/releases/v10.4.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses a
+     given argument list (new first parameter ``argv``) or :data:`sys.argv`; ``enableAutoComplete`` is passed by name, a
+     positional :class:`bool` is still accepted. ``allowUnknownArguments=False`` makes arguments no parser knows an
+     error (:exc:`~argparse.ArgumentError`); by default they are passed to the handler method as ``args.unknown``.
+   * :mod:`pyTooling.Exceptions`: :exc:`~pyTooling.Exceptions.InternalError` for a state a program's design rules out,
+     instead of an ``assert`` statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an
+     invariant the program maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and
+     :mod:`pyTooling.LinkedList` derive from it.
+   * :mod:`pyTooling.URI`: a :class:`~pyTooling.URI.DOI` (Digital Object Identifier) of prefix and suffix, read from
+     the DOI name and its ``doi:``, ``urn:doi:`` and ``https://doi.org/`` forms; equal regardless of the case of ``A``
+     to ``Z``, as the DOI Handbook specifies; :attr:`~pyTooling.URI.DOI.URL` is the percent-encoded URL resolving it.
+   * :mod:`pyTooling.Locking`: a :class:`~pyTooling.Locking.FileLock` holds an exclusive lock on a lock file while its
+     ``with`` block runs, waiting at most a timeout for another process before it raises
+     :exc:`~pyTooling.Locking.FileLockError`. Locking a lock file held by the same process again raises
+     :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is counted as nested, if the outermost file lock is
+     ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS and :func:`msvcrt.locking` on Windows.
+   * :mod:`pyTooling.Attributes.ArgParse.ValuedFlagList`: a valued option, which may be given several times, like
+     ``--label=bug --label=uart``. :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ValuedFlagList`,
+     :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ShortValuedFlagList` and
+     :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.LongValuedFlagList` pass the values as a list in command
+     line order to the handler method, an empty list if the option isn't given.
+   * :mod:`pyTooling.Table`: a table data structure: a :class:`~pyTooling.Table.Row` and a
+     :class:`~pyTooling.Table.Column` share their cells (:class:`~pyTooling.Table.Cell`), which hold values of any type.
+     Rows and columns are grouped into headers, bodies and footers (:class:`~pyTooling.Table.RowGroup`,
+     :class:`~pyTooling.Table.ColumnGroup`). A :class:`~pyTooling.Table.Table` holds its groups in order and looks rows
+     and columns up by their ID. Rows and columns are added at the end, at an index, or before or after another one,
+     each with its cells. Rows, columns and groups are removed - keeping their cells - or deleted. A cell spans several
+     columns and rows; the covered positions hold a :class:`~pyTooling.Table.SpannedCell`. A
+     :class:`~pyTooling.Table.Visitor` walks a table; :mod:`pyTooling.Table.Markdown` renders it as a GitHub pipe table,
+     :mod:`pyTooling.Table.ReST` as a reStructuredText grid table. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader`
+     makes the first row the header row a pipe table needs, :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` the last
+     row a footer row.
+   * :mod:`pyTooling.Table`: cells, rows, columns and tables have a horizontal and a vertical alignment
+     (:class:`~pyTooling.Table.HorizontalAlignment`, :class:`~pyTooling.Table.VerticalAlignment`). A cell without one
+     takes its row's, else its column's, else its table's. The Markdown renderer writes the column alignments into the
+     delimiter row and pads the cells by their alignment; the reStructuredText renderer pads the cells and places the
+     text of a cell spanning several rows by its vertical alignment.
+   * :mod:`pyTooling.Table.ReST`: the renderer writes a grid table, a simple table or a ``list-table`` directive, chosen
+     by a :class:`~pyTooling.Table.ReST.ReSTTableStyle`, or ``Auto``: a simple table, if the table fits, else a grid
+     table. A table the style can't express, e.g. a cell spanning several rows as a simple table, raises a
+     :exc:`~pyTooling.Table.ReST.ReSTTableError`.
+   * :mod:`pyTooling.Table.Markdown`: the renderer writes a pipe table of GitHub Flavored Markdown or a grid table of
+     Pandoc's Markdown - with header and footer rows, spans and a caption -, chosen by a
+     :class:`~pyTooling.Table.Markdown.MarkdownTableStyle`.
+   * :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` declares a set of command line arguments once, to
+     decorate several handler methods with it. It takes factories creating the argument attributes, so each method
+     gets its own instances, and it may contain other compositions.
+   * :mod:`pyTooling.Table.Text`: a :class:`~pyTooling.Table.Text.TextRenderer` writes a table as plain text for
+     command line output: aligned columns joined by a separator, no escape sequences, no trailing blanks, a rule
+     below the header rows. :meth:`TerminalApplication.WriteTable()
+     <pyTooling.TerminalUI.TerminalApplication.WriteTable>` writes a table with it.
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`: :meth:`BoundingBox2D.FromBoxes()
+     <pyTooling.Cartesian2D.BoundingBox2D.FromBoxes>` encloses any number of bounding boxes with one new box; ``|``
+     unites two bounding boxes like ``Union()``, ``|=`` in place. The bounding box of a group, canvas or path unites its
+     parts in place: 32 children 38 -> 22 us (Python 3.15), one child as before.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: :class:`~pyTooling.Cartesian2D.Shapes.Triangle` with its inner angles, its
+     classification (``IsRightTriangle``, ``IsIsoscelesTriangle``, ``IsEquilateralTriangle``), altitudes (also as
+     vector and offset) and their feet, incircle and circumcircle, and the checked
+     :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle` (right angle corner, hypotenuse, adjacent and opposite leg),
+     :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle` and
+     :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
+   * :mod:`pyTooling.Cartesian2D`: derived elements - a triangle's altitudes, incircle and circumcircle are created on
+     the first access and kept (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with
+     the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or
+     mirrored on their own or added to a group.
+   * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
+     of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
+   * :mod:`pyTooling.Cartesian2D.Render`: renderers draw a canvas, a group or a single drawable element, with the
+     canvas' top on top, at one point per unit, in the area of the canvas' size or the drawing's bounding box plus a
+     margin. :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image without a third-party
+     package, a group as ``<g>`` and texts as text.
+   * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` ends an
+     application quietly with :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141), when
+     the reader of ``STDOUT`` closed the pipe, e.g. ``| head``.
+   * :mod:`pyTooling.Cartesian2D.Render`: :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture
+     for LaTeX without a third-party package, a group as ``scope``, with the font families mapped to LaTeX font
+     commands.
+   * :mod:`pyTooling.Cartesian2D.Render`: :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` writes a
+     PNG, PDF or SVG image (:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`) with matplotlib (extra
+     ``pyTooling[diagram]``, imported when a drawing is rendered), with a resolution and a background color or a
+     transparent background. The file formats of every renderer are a :class:`~pyTooling.Common.StringEnum`.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or
+     group, where a line starts or ends, at an offset from the
+     :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, with an optional direction and a marker - a shape
+     or a group of shapes - the renderers draw. :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a dictionary
+     by ID, filled by a port's ``parent`` or the ``ports`` parameter of every shape and group; ports move, mirror and
+     copy with their shape or group.
+   * :mod:`pyTooling.Cartesian2D`: :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses an element and
+     its decorations, like port markers (SVG 2's decorated bounding box); the renderers draw its area.
+   * :mod:`pyTooling.Graph.Layout`: a layered layout of a directed graph, or of a part of it, without an external tool:
+     :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` breaks cycles and assigns ranks (network simplex or
+     longest path), in four directions, and returns a :class:`~pyTooling.Graph.Layout.GraphLayout` of vertex
+     placements, sized for their labels. :class:`~pyTooling.Graph.Layout.Port` requests a connection point on a side of
+     a vertex' box.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` traces a shape's outline
+     as a new path: a closed polyline through a polygon's corners, two arcs for a circle, four cubic Bezier curves
+     approximating an ellipse, a copy of a path. :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAtFraction`,
+     :meth:`~pyTooling.Cartesian2D.Shapes.Path.DirectionAtFraction` and
+     :meth:`~pyTooling.Cartesian2D.Shapes.Path.NormalAtFraction` return the point, the unit tangent and the unit normal
+     (outwards on a closed path) at a fraction of a path's length, numerically along Bezier curves.
+     :attr:`BezierSegment2D.Length <pyTooling.Cartesian2D.BezierSegment2D.Length>` is computed numerically, so
+     :attr:`Path.Length <pyTooling.Cartesian2D.Shapes.Path.Length>` works for Bezier curves too;
+     :attr:`Path.SignedArea <pyTooling.Cartesian2D.Shapes.Path.SignedArea>` returns a closed path's oriented area.
+     :meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a port at a fraction of a shape's
+     outline, directed along the outward normal, like six ports evenly on a circle.
+   * :mod:`pyTooling.Graph.Layout`: the layered layout routes the edges (:class:`~pyTooling.Graph.Layout.EdgeRoute`)
+     orthogonally on tracks between the ranks, or as polylines, reversed edges, self-loops and parallel edges included,
+     reduces their crossings, and connects them to ports on the boxes' sides, which a caller may fix or name per
+     vertex (:class:`~pyTooling.Graph.Layout.PortPlacement`); edges sharing a port can be merged into a bus.
+     :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a vertex.
+   * :mod:`pyTooling.Cartesian2D.Groups`: a :class:`~pyTooling.Cartesian2D.Groups.Group2D` rotates its children by
+     :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` about its origin (``rotation`` in degrees, counterclockwise
+     with the y-axis up, stored from 0 to less than 360; multiples of 90 are exact). Absolute positions, bounding boxes
+     (the exact box of the rotated geometry), mirroring (negates the rotation),
+     :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers follow it;
+     :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction. A
+     :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
+     :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
+     sine and cosine of an angle in degrees, exact for multiples of 90.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Cartesian2D`: :meth:`Element2D.Move() <pyTooling.Cartesian2D.Element2D.Move>` checks the offset
+     and calls the abstract ``_Move()``, like the ``Mirror`` methods call ``_MirrorX()`` and the like. A class derived
+     from :class:`~pyTooling.Cartesian2D.Element2D` implements ``_Move()`` instead of ``Move()``.
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`: ``Move`` and the ``Mirror`` methods
+     (``MirrorX``, ``MirrorY``, ``MirrorZ``, ``MirrorAt``, :meth:`Canvas2D.Mirror()
+     <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>`) return the element instead of ``None``, so calls can be chained.
+   * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast:
+     the colors of a stream are filled into the message formats once, when the routing is set up, instead of into
+     every line.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Attributes.ArgParse`: the parsers of the commands ended the program on an error in a command's own
+     arguments - a missing required option, an option without its value -, although the main parser is created with
+     ``exit_on_error=False`` and raises :exc:`~argparse.ArgumentError`. They get the main parser's ``exit_on_error``
+     now, unless a command sets its own.
+   * :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` wrote ANSI escape sequences
+     into pipes and files. Messages and exception reports are colored per stream, only if the stream is a terminal;
+     ``NO_COLOR`` switches colors off, ``FORCE_COLOR`` on. The palettes are
+     :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdOutColors` and
+     :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.StdErrColors`.
+   * :mod:`pyTooling.TerminalUI`: a pipe closed by its reader, e.g. ``program | head``, was reported as an unhandled
+     :exc:`BrokenPipeError` with a traceback and exit code 241, or as an ignored exception at the end of the
+     interpreter. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit` exit quietly with exit code 141 now.
+   * :mod:`pyTooling.TerminalUI`: a :class:`~pyTooling.TerminalUI.TerminalApplication` writing into a pipe or a file on
+     Windows failed with :exc:`UnicodeEncodeError` on characters outside the code page (e.g. cp1252), as Python writes
+     such streams in the locale's encoding. ``STDOUT`` and ``STDERR`` write UTF-8, if they aren't a terminal.
+   * :mod:`pyTooling.TerminalUI`: the exception reports of
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` and
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` lacked the cause's traceback and
+     location: for a :exc:`~pyTooling.Warning.SupervisedThreadError`, the traceback ended in
+     ``ThreadSupervisor.ReRaise()`` instead of showing where the supervised thread failed.
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` didn't report notes and ended lines with
+     tabs. Both share one report now.
+   * :mod:`pyTooling.MetaClasses`: an override of a method marked with :deco:`~pyTooling.MetaClasses.expects` couldn't
+     call the overridden method with ``super()``: the call raised
+     :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class provides the expected members. The
+     replacement checks the instance's class now and calls the original method (#806).
+   * :mod:`pyTooling.Cartesian2D`: :attr:`CubicBezierSegment2D.BoundingBox
+     <pyTooling.Cartesian2D.CubicBezierSegment2D.BoundingBox>` could miss an extreme of the curve: the textbook root
+     formula loses a root by cancellation, when the derivative's quadratic coefficient is tiny relative to the others,
+     e.g. rounding noise of a computed control point. A numerically stable root formula is used now.
+   * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin._PrintHelp`
+     printed with argparse's ``print_help()``, which writes to :data:`sys.stdout` and ignores every :exc:`OSError`: a
+     pipe closed by its reader ended an unbuffered program with exit code 0, and the help page bypassed the
+     application's ``STDOUT`` stream. argparse formats the help page now, and
+     :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.WriteToStdOut` writes it (#805).
+
+
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 
    .. rubric:: New Features

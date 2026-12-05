@@ -1,0 +1,200 @@
+.. _STRUCT/Cartesian2D/Drawing:
+
+Drawing
+#######
+
+The styles live in :mod:`pyTooling.Cartesian2D.Drawing`. They are **values**: their properties are read-only, they
+compare with ``==`` and ``!=`` by value and are hashable, so any number of elements can share one style object. A
+style of another type in a comparison raises :exc:`TypeError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D.Drawing import Fill, Font, LineStyle, RGBAColor, Stroke
+
+   black =   RGBAColor(0, 0, 0)
+   outline = Stroke(1.5, black, LineStyle.Dashed)
+   shade =   Fill(RGBAColor.Parse("#ff800080"))
+   label =   Font("monospace", 10, bold=True)
+
+   shade.Color.Alpha                  # 0.50196...
+   shade.Color.ToHex()                # '#ff800080'
+   outline == Stroke(1.5, black, LineStyle.Dashed)   # True
+
+
+.. _STRUCT/Cartesian2D/Color:
+
+Color
+*****
+
+:class:`~pyTooling.Cartesian2D.Drawing.Color` is the abstract base-class of all colors. A color is given in a color
+system, and every color converts to red, green and blue components and an opacity with
+:meth:`~pyTooling.Cartesian2D.Drawing.Color.ToRGBA`, so a renderer handles any color. A stroke or fill takes a color of
+any color system. A further color system, like HSL or CMYK, is a class derived from
+:class:`~pyTooling.Cartesian2D.Drawing.Color` implementing :meth:`~pyTooling.Cartesian2D.Drawing.Color.ToRGBA`.
+
+An :class:`~pyTooling.Cartesian2D.Drawing.RGBAColor` has a :attr:`~pyTooling.Cartesian2D.Drawing.RGBAColor.Red`,
+:attr:`~pyTooling.Cartesian2D.Drawing.RGBAColor.Green` and :attr:`~pyTooling.Cartesian2D.Drawing.RGBAColor.Blue`
+component, integers from 0 to 255, and an opacity :attr:`~pyTooling.Cartesian2D.Drawing.RGBAColor.Alpha` from ``0.0``
+(transparent) to ``1.0`` (opaque, the default). A component out of range raises :exc:`ValueError`. Its
+:meth:`~pyTooling.Cartesian2D.Drawing.RGBAColor.ToRGBA` returns the color itself.
+
+:meth:`~pyTooling.Cartesian2D.Drawing.RGBAColor.Parse` reads the hexadecimal form of CSS and SVG, ``#rrggbb`` or
+``#rrggbbaa``, and :meth:`~pyTooling.Cartesian2D.Drawing.RGBAColor.ToHex` and :func:`str` return it. The opacity is
+stored as given, but written with two hexadecimal digits, so ``ToHex()`` rounds it to a multiple of 1/255.
+
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color of the medium a drawing is rendered to,
+like ``currentColor`` in CSS and SVG: an SVG image drawn in it takes the text color of the page it is embedded in, a
+TikZ picture the current color of the document. There is only one current color: every instantiation returns the same
+object. A medium without a foreground color, like a PNG image, gets its
+:meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA`, opaque black.
+
+
+.. _STRUCT/Cartesian2D/Stroke:
+
+Stroke and Fill
+***************
+
+A :class:`~pyTooling.Cartesian2D.Drawing.Stroke` is the style of a line or an outline: a positive
+:attr:`~pyTooling.Cartesian2D.Drawing.Stroke.Width` in the unit of the coordinates, a
+:attr:`~pyTooling.Cartesian2D.Drawing.Stroke.Color` and a :class:`~pyTooling.Cartesian2D.Drawing.LineStyle`: ``Solid``
+(the default), ``Dashed`` or ``Dotted``. A :class:`~pyTooling.Cartesian2D.Drawing.Fill` is the style of an area, its
+:attr:`~pyTooling.Cartesian2D.Drawing.Fill.Color`.
+
+
+.. _STRUCT/Cartesian2D/Font:
+
+Font
+****
+
+A :class:`~pyTooling.Cartesian2D.Drawing.Font` has a :attr:`~pyTooling.Cartesian2D.Drawing.Font.Family` and a
+:attr:`~pyTooling.Cartesian2D.Drawing.Font.Size` in points. The family is a font name or a generic family, as in CSS -
+``"DejaVu Sans Mono"`` or ``"monospace"``; a renderer maps it to its format.
+
+Its style has three independent parts, as in CSS: the font is :attr:`~pyTooling.Cartesian2D.Drawing.Font.Bold` or not,
+has :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` or not, and its letters have a posture, the
+:attr:`~pyTooling.Cartesian2D.Drawing.Font.FontStyle`: a :class:`~pyTooling.Cartesian2D.Drawing.FontStyle` of
+``Upright`` (the default), ``Italic`` or ``Slanted``.
+
+
+.. _STRUCT/Cartesian2D/Drawables:
+
+Drawable Shapes
+***************
+
+A drawable shape is a geometry class with a style, and has **the same name**:
+:class:`pyTooling.Cartesian2D.Drawing.Rectangle` is a :class:`pyTooling.Cartesian2D.Shapes.Rectangle`, so it is
+checked, measured, moved, mirrored and grouped like one. :mod:`~pyTooling.Cartesian2D.Drawing` has a drawable
+:class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Triangle`,
+:class:`~pyTooling.Cartesian2D.Drawing.RightTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.IsoscelesTriangle`,
+:class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+:class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`,
+:class:`~pyTooling.Cartesian2D.Drawing.Circle`, :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`,
+:class:`~pyTooling.Cartesian2D.Drawing.Path` and :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, and the drawable
+segments :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`, :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
+:class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D` and
+:class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`.
+
+The constructors take the geometry's parameters, the keyword-only parameters ``value`` and ``keyValuePairs`` of every
+:ref:`element <STRUCT/Cartesian2D/Element2D>`, and the keyword-only parameters ``stroke`` and ``fill``:
+
+* :attr:`~pyTooling.Cartesian2D.Drawing.StrokeMixin.Stroke` - the outline, or ``None`` for no outline;
+* :attr:`~pyTooling.Cartesian2D.Drawing.StyleMixin.Fill` - the area, or ``None`` for a transparent area.
+
+Both are properties with a setter; a value of another type raises :exc:`TypeError`. A segment has no area, so it has a
+stroke only (:class:`~pyTooling.Cartesian2D.Drawing.StrokeMixin`); the shapes have both
+(:class:`~pyTooling.Cartesian2D.Drawing.StyleMixin`). A path or polyline encloses an area only when it is closed: a
+fill for an open one raises :exc:`ValueError`, given to the constructor or assigned. ``Copy()`` and :func:`copy.copy`
+return a drawable shape of the same class with copied points, the same style objects and value, and a shallow copy of
+the key-value-pairs. :func:`copy.deepcopy` keeps the same style objects too, and copies the value and the
+key-value-pairs deeply.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Drawing import Circle, Fill, Polyline, Rectangle, RGBAColor, Stroke
+   from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+
+   outline = Stroke(1, RGBAColor(0, 0, 0))
+   canvas =  Canvas2D(YAxisDirection.Down)
+   box =     Rectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), stroke=outline, parent=canvas)
+   dot =     Circle(Point2D(40, 10), 3, stroke=outline, fill=Fill(RGBAColor(255, 255, 255)), parent=canvas)
+   wire =    Polyline((Point2D(40, 10), Point2D(60, 10), Point2D(60, 30)), stroke=outline, parent=canvas)
+
+   box.Fill = Fill(RGBAColor.Parse("#ffffe0"))
+   dot.BoundingBox                    # BoundingBox2D(37, 7, 43, 13)
+   len(canvas.Children)               # 3
+   wire.IsClosed                      # False
+
+A drawable shape checks its ``parent`` first and registers in it when its geometry and styles are checked, so a failing
+check leaves nothing in the group or canvas, and points given with ``copyPoints=False`` stay free. A drawable segment
+is no edge of a shape: its ``parent`` is a group or canvas. So a path can't be built from drawable segments, a
+:class:`~pyTooling.Cartesian2D.Shapes.Path` raises :exc:`TypeError` for one: build the path from geometric segments
+and draw it as a :class:`~pyTooling.Cartesian2D.Drawing.Path`.
+
+
+.. _STRUCT/Cartesian2D/Text:
+
+Text
+****
+
+A :class:`~pyTooling.Cartesian2D.Drawing.Text` is an element of one or more lines at a
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Position`, so it groups, moves and aligns like a shape. Newlines in its
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Content` separate the lines, which
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Lines` returns; a text without a newline has one line. The glyphs are drawn
+with the text's fill, black (``Fill(RGBAColor(0, 0, 0))``) by default; ``fill=None`` makes them transparent. An outline
+around them is drawn with its stroke, none by default. The text owns its position point, like a circle owns its center.
+Like every element, it takes a ``value`` and ``keyValuePairs``.
+
+* :attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment` - a :class:`~pyTooling.Cartesian2D.Drawing.TextAlignment`:
+  every line starts (``Left``, the default), is centered (``Center``) or ends (``Right``) at the position's
+  x-coordinate.
+* :attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor` - a :class:`~pyTooling.Cartesian2D.Drawing.VerticalAnchor`: the
+  point of the text at the position's y-coordinate - the ``Top`` of the text, its ``Middle``, the ``Baseline`` of its
+  first line (the default, as in SVG) or its ``Bottom``.
+* :attr:`~pyTooling.Cartesian2D.Drawing.Text.LineHeight` - the distance of two baselines as a factor of the font size,
+  ``1.2`` by default.
+
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Content`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Font`,
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor` and
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.LineHeight` are properties with a setter, like ``Stroke`` and ``Fill``. An
+assigned value is checked like the constructor's parameter: ``None`` raises :exc:`ValueError`, a value of another type
+:exc:`TypeError`, a line height that isn't positive :exc:`ValueError`. The lines, the line count and the bounding box
+follow every assignment.
+
+Top and bottom are those of the :ref:`canvas <STRUCT/Cartesian2D/Canvas2D>` holding the text: with the y-axis pointing
+down, the top of a text has its smallest y-coordinate. Without a canvas, the y-axis points up.
+:meth:`~pyTooling.Cartesian2D.Groups.Canvas2D.Mirror` therefore keeps a text where it is drawn. Mirroring a text with
+``MirrorX``, ``MirrorY`` or ``MirrorAt`` moves its position only: the glyphs aren't mirrored, and its alignment and
+anchor stay.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Drawing import Font, Text, TextAlignment, VerticalAnchor
+   from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   label =  Text(
+       Point2D(20, 10), "clock\nreset",
+       font=Font("monospace", 10),
+       alignment=TextAlignment.Center,
+       anchor=VerticalAnchor.Top,
+       parent=canvas
+   )
+
+   label.Lines                        # ('clock', 'reset')
+   label.BoundingBox                  # BoundingBox2D(5.0, 10, 35.0, 32.0)
+   label.Fill                         # Fill(RGBAColor(0, 0, 0, 1.0))
+
+   label.Content = "clock\nreset\nenable"
+   label.Anchor =  VerticalAnchor.Bottom
+   label.LineCount                    # 3
+   label.BoundingBox                  # BoundingBox2D(2.0, -24.0, 38.0, 10.0)
+
+.. attention::
+
+   The :attr:`~pyTooling.Cartesian2D.Drawing.Text.BoundingBox` of a text is an **estimate**: the longest line times the
+   font's :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` (``0.6`` of the size by default, the advance width
+   of common monospace fonts) is its width; a line is one font size high, ``0.8`` of it above the baseline, and each
+   further line adds the line height. A renderer measuring the glyphs gets other values, for a proportional font
+   especially.

@@ -36,6 +36,8 @@ Covered are the verbosity properties, the counters and the exit-on-counter metho
 reach ``STDOUT`` and ``STDERR`` in each mode.
 """
 from io                   import StringIO
+from os                   import environ
+from unittest.mock        import patch
 
 from pyTooling.TerminalUI import TerminalApplication, Severity, Mode
 from pyTooling.Testing    import Testcase
@@ -152,7 +154,17 @@ class ExitOnCounters(Testcase):
 			app.ExitOnPreviousErrors()
 
 
-class ToStdOut(Testcase):
+class ForcedColors(Testcase):
+	"""Base-class of testcases expecting colored messages: ``FORCE_COLOR`` is set, ``NO_COLOR`` isn't."""
+
+	def setUp(self) -> None:
+		"""Set ``FORCE_COLOR`` and clear ``NO_COLOR`` while the testcase runs."""
+		patcher = patch.dict(environ, {"NO_COLOR": "", "FORCE_COLOR": "1"})
+		patcher.start()
+		self.addCleanup(patcher.stop)
+
+
+class ToStdOut(ForcedColors):
 	WHITE =       "\x1b[97m"
 	YELLOW =      "\x1b[93m"
 	DARK_YELLOW = "\x1b[33m"
@@ -340,7 +352,7 @@ class ToStdOut(Testcase):
 		self.assertEqual(0, err.tell())
 
 
-class ToStdOut_ToStdErr(Testcase):
+class ToStdOut_ToStdErr(ForcedColors):
 	WHITE =       "\x1b[97m"
 	YELLOW =      "\x1b[93m"
 	DARK_YELLOW = "\x1b[33m"
@@ -528,7 +540,7 @@ class ToStdOut_ToStdErr(Testcase):
 		self.assertEqual(0, err.tell())
 
 
-class DataToStdOut(Testcase):
+class DataToStdOut(ForcedColors):
 	WHITE =       "\x1b[97m"
 	YELLOW =      "\x1b[93m"
 	DARK_YELLOW = "\x1b[33m"

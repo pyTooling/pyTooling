@@ -38,16 +38,18 @@ from pyTooling.CallGraph   import DuplicateFunctionError
 from pyTooling.CI          import NeedDependencyCycleError
 from pyTooling.ControlFlow import DuplicateBlockError, DuplicateEdgeError as ControlFlowDuplicateEdgeError
 from pyTooling.Dependency  import CircularRequirementsFileError
-from pyTooling.Exceptions  import AlreadyInHierarchyError, AmbiguousError, CycleError, DuplicateElementError, \
-                                  EmptyError, EnvironmentVariableError, ExceptionBase, InUseError, \
-                                  MissingDependencyError, NotAChildError, NotConfiguredError, NotInSameHierarchyError, \
-                                  PlatformNotSupportedError, ToolingException, UnknownKindError
+from pyTooling.Exceptions  import AlreadyInHierarchyError, AmbiguousError, CycleError, DataInconsistencyError, \
+                                  DuplicateElementError, EmptyError, EnvironmentVariableError, ExceptionBase, \
+                                  InUseError, InternalError, MissingDependencyError, NotAChildError, \
+                                  NotConfiguredError, NotInSameHierarchyError, PlatformNotSupportedError, \
+                                  ToolingException, UnknownKindError
 from pyTooling.Graph       import CycleError as GraphCycleError, DuplicateEdgeError, DuplicateVertexError, \
-                                  NotInSameGraph
-from pyTooling.LinkedList  import NotInSameListError
+                                  GraphError, InternalError as GraphInternalError, NotInSameGraph
+from pyTooling.LinkedList  import InternalError as LinkedListInternalError, LinkedListError, NotInSameListError
 from pyTooling.Testing     import Testcase
 from pyTooling.Tracing     import SpanCycleError
-from pyTooling.Tree        import AlreadyInTreeError, NotAChildError as TreeNotAChildError, NotInSameTreeError
+from pyTooling.Tree        import AlreadyInTreeError, InternalError as TreeInternalError, \
+                                  NotAChildError as TreeNotAChildError, NotInSameTreeError, TreeError
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -190,6 +192,49 @@ class CommonBases(Testcase):
 
 		self.assertEqual("Item 'A' already exists.", str(context.exception))
 		self.assertEqual("Item 'A' already exists.", context.exception.Message)
+
+
+class InternalErrors(Testcase):
+	def test_InternalError(self) -> None:
+		with self.assertRaises(InternalError) as context:
+			raise InternalError("Item 'Q1' isn't a question.")
+
+		self.assertEqual("Item 'Q1' isn't a question.", str(context.exception))
+
+	def test_CommonBase(self) -> None:
+		"""'InternalError' derives from 'Exception' directly, so a package mixes it into its own internal error."""
+		self.assertTupleEqual((Exception, ), InternalError.__bases__)
+		self.assertFalse(issubclass(InternalError, ToolingException))
+
+		class ModelError(ToolingException):
+			pass
+
+		class ModelInternalError(ModelError, InternalError):
+			pass
+
+		with self.assertRaises(InternalError) as context:
+			raise ModelInternalError("Index out of sync.")
+
+		self.assertIsInstance(context.exception, ModelError)
+		self.assertEqual("Index out of sync.", str(context.exception))
+
+	def test_DataInconsistencyError(self) -> None:
+		with self.assertRaises(InternalError) as context:
+			raise DataInconsistencyError("Item 'Q1' references the unknown item 'Q2'.")
+
+		self.assertIsInstance(context.exception, DataInconsistencyError)
+		self.assertEqual("Item 'Q1' references the unknown item 'Q2'.", str(context.exception))
+
+	def test_PackageInternalErrors(self) -> None:
+		"""Each package's internal error is its package's error and an 'InternalError'."""
+		for exception in (TreeInternalError, GraphInternalError, LinkedListInternalError):
+			with self.subTest(exception=exception.__module__):
+				with self.assertRaises(InternalError):
+					raise exception("Data structure corruption.")
+
+		self.assertTrue(issubclass(TreeInternalError, TreeError))
+		self.assertTrue(issubclass(GraphInternalError, GraphError))
+		self.assertTrue(issubclass(LinkedListInternalError, LinkedListError))
 
 
 class MissingDependency(Testcase):

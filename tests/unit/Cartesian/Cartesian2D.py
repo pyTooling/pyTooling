@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D`: points, offsets and sizes, their co
 arithmetic.
 """
 from copy                         import copy, deepcopy
-from math                         import isclose, pi, sqrt
+from math                         import isclose, nextafter, pi, sqrt
 
 from pyTooling.Cartesian2D        import Base2D, Element2D, Origin2D, Point2D, BaseVector2D, Vector2D, Offset2D, \
                                          Size2D, BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
@@ -1846,6 +1846,115 @@ class Bounds(Testcase):
 
 		self.assertEqual("Parameter 'points' is empty.", str(context.exception))
 
+	def test_FromBoxes(self) -> None:
+		box = BoundingBox2D.FromBoxes((BoundingBox2D(0, 0, 2, 2), BoundingBox2D(1, -1, 4, 1), BoundingBox2D(-3, 0, -1, 5)))
+
+		self.assertTupleEqual((-3, -1, 4, 5), box.ToTuple())
+
+	def test_FromBoxes_Single(self) -> None:
+		first = BoundingBox2D(0, 0, 2, 2)
+		box =   BoundingBox2D.FromBoxes((first, ))
+
+		self.assertTupleEqual((0, 0, 2, 2), box.ToTuple())
+		self.assertIsNot(first, box)
+
+	def test_FromBoxes_Generator(self) -> None:
+		box = BoundingBox2D.FromBoxes(box for box in (
+			BoundingBox2D(0, 0, 2, 2),
+			BoundingBox2D(1, -1, 4, 1),
+			BoundingBox2D(-3, 0, -1, 5)
+		))
+
+		self.assertTupleEqual((-3, -1, 4, 5), box.ToTuple())
+
+	def test_FromBoxes_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox2D.FromBoxes(None)
+
+		self.assertEqual("Parameter 'boxes' is None.", str(context.exception))
+
+	def test_FromBoxes_int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox2D.FromBoxes(1)
+
+		self.assertEqual("Parameter 'boxes' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_FromBoxes_NoneFirst(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox2D.FromBoxes((None, BoundingBox2D(0, 0, 2, 2)))
+
+		self.assertEqual("An element of parameter 'boxes' is None.", str(context.exception))
+
+	def test_FromBoxes_NoneElement(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox2D.FromBoxes((BoundingBox2D(0, 0, 2, 2), None))
+
+		self.assertEqual("An element of parameter 'boxes' is None.", str(context.exception))
+
+	def test_FromBoxes_tupleFirst(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox2D.FromBoxes(((0, 0, 2, 2), BoundingBox2D(0, 0, 2, 2)))
+
+		self.assertEqual("An element of parameter 'boxes' is not of type 'BoundingBox2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_FromBoxes_tupleElement(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox2D.FromBoxes((BoundingBox2D(0, 0, 2, 2), (0, 0, 2, 2)))
+
+		self.assertEqual("An element of parameter 'boxes' is not of type 'BoundingBox2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_FromBoxes_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox2D.FromBoxes(())
+
+		self.assertEqual("Parameter 'boxes' is empty.", str(context.exception))
+
+	def test_Or(self) -> None:
+		box1 = BoundingBox2D(0, 0, 2, 2)
+		box2 = BoundingBox2D(1, -1, 4, 1)
+
+		box = box1 | box2
+
+		self.assertTupleEqual((0, -1, 4, 2), box.ToTuple())
+		self.assertTupleEqual((0, 0, 2, 2), box1.ToTuple())
+		self.assertTupleEqual((1, -1, 4, 1), box2.ToTuple())
+
+	def test_Or_tuple(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox2D(0, 0, 2, 2) | (1, -1, 4, 1)
+
+		self.assertEqual("Second operand is not supported by | operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'tuple'.", "Supported types for second operand: BoundingBox2D"],
+			context.exception.__notes__
+		)
+
+	def test_InplaceOr(self) -> None:
+		box1 = BoundingBox2D(0, 0, 2, 2)
+		box2 = BoundingBox2D(1, -1, 4, 1)
+		box =  box1
+
+		box |= box2
+
+		self.assertIs(box1, box)
+		self.assertTupleEqual((0, -1, 4, 2), box1.ToTuple())
+		self.assertTupleEqual((1, -1, 4, 1), box2.ToTuple())
+
+	def test_InplaceOr_tuple(self) -> None:
+		box = BoundingBox2D(0, 0, 2, 2)
+
+		with self.assertRaises(TypeError) as context:
+			box |= (1, -1, 4, 1)
+
+		self.assertEqual("Second operand is not supported by |= operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'tuple'.", "Supported types for second operand: BoundingBox2D"],
+			context.exception.__notes__
+		)
+
 	def test_Union(self) -> None:
 		box1 = BoundingBox2D(0, 0, 2, 2)
 		box2 = BoundingBox2D(1, -1, 4, 1)
@@ -2132,9 +2241,9 @@ class Hierarchy(Testcase):
 		self.assertTrue(issubclass(Shape, Element2D))
 
 	def test_Slots(self) -> None:
-		"""The parent is a slot of the base-class only, value and key-value-pairs are slots of elements only."""
+		"""The parent is a slot of the base-class only, value, source and key-value-pairs are slots of elements only."""
 		self.assertTupleEqual(("_parent", ), Base2D.__slots__)
-		self.assertTupleEqual(("_value", "_dict"), Element2D.__slots__)
+		self.assertTupleEqual(("_value", "_derivedFrom", "_dict"), Element2D.__slots__)
 		self.assertTupleEqual(("_x", "_y"), Point2D.__slots__)
 		self.assertNotIn("_parent", Segment2D.__slots__)
 		self.assertNotIn("_value", Segment2D.__slots__)
@@ -5424,6 +5533,16 @@ class BezierBounds(Testcase):
 		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(1, 2), Point2D(2, 4), Point2D(3, 6))
 
 		self.assertEqual(BoundingBox2D(0, 0, 3, 6), curve.BoundingBox)
+
+	def test_Cubic_TinyQuadraticCoefficient(self) -> None:
+		"""
+		x'(t) / 3 = q t^2 - 4 t + 1 with q = 4.4e-16 (one ulp of 3): x(t) is largest at t = 0.25, with x = 0.375.
+
+		The textbook root formula computes 4 - sqrt(16 - 4 q) = 0 there and misses the extreme.
+		"""
+		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(1, 1), Point2D(0, 2), Point2D(nextafter(-3, 0), 3))
+
+		self.assertTrue(isclose(0.375, curve.BoundingBox.MaxX))
 
 	def test_ReadOnly(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0))
