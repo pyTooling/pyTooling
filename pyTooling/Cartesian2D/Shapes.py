@@ -1250,6 +1250,16 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
+		return self._AltitudeFoot(index)
+
+	def _AltitudeFoot(self, index: int) -> Point2D[float]:
+		"""
+		Compute the foot of the altitude from the corner at an index, without checks.
+
+		:param index: Index of the corner in :attr:`Points` (0, 1 or 2).
+		:returns:     A new point without parent.
+		"""
+		corner =   self._points[index]
 		opposite = self._segments[(index + 1) % 3]
 		startX =   opposite._start._x
 		startY =   opposite._start._y
@@ -1277,12 +1287,16 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 			raise ex
-		elif corner is not self._points[0] and corner is not self._points[1] and corner is not self._points[2]:
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
 			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
-		return LineSegment2D(corner.Copy(), self.AltitudeFoot(corner), copyPoints=False)
+		return LineSegment2D(corner.Copy(), self._AltitudeFoot(index), copyPoints=False)
 
 	def AltitudeVector(self, corner: Point2D[Coordinate]) -> Vector2D[float]:
 		"""
@@ -1302,12 +1316,16 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 			raise ex
-		elif corner is not self._points[0] and corner is not self._points[1] and corner is not self._points[2]:
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
 			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
-		foot = self.AltitudeFoot(corner)
+		foot = self._AltitudeFoot(index)
 		return Vector2D(foot._x - corner._x, foot._y - corner._y)
 
 	def AltitudeOffset(self, corner: Point2D[Coordinate]) -> Offset2D[float]:
@@ -1328,12 +1346,16 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 			raise ex
-		elif corner is not self._points[0] and corner is not self._points[1] and corner is not self._points[2]:
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
 			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
-		foot = self.AltitudeFoot(corner)
+		foot = self._AltitudeFoot(index)
 		return Offset2D(foot._x - corner._x, foot._y - corner._y)
 
 	@readonly
