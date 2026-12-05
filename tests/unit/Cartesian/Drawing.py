@@ -2781,6 +2781,12 @@ class TextTransformations(Testcase):
 
 		self.assertTupleEqual((11, 22), text.Position.ToTuple())
 
+	def test_Move_Chaining(self) -> None:
+		"""Move and the Mirror methods return the text, so calls can be chained."""
+		text = Text(Point2D(10, 20), "Hello")
+
+		self.assertIs(text, text.Move(Offset2D(1, 2)).MirrorX())
+
 	def test_Move_None(self) -> None:
 		text = Text(Point2D(10, 20), "Hello")
 

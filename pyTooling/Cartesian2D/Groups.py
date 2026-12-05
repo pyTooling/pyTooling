@@ -490,13 +490,14 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the group by changing its :attr:`Offset` (inplace).
 
 		The children keep their coordinates.
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The group itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
 		"""
@@ -508,6 +509,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			raise ex
 
 		self._offset += offset
+
+		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -792,19 +795,23 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		box = element.AbsoluteBoundingBox
 		return box._minY if self._direction is YAxisDirection.Up else box._maxY
 
-	def Mirror(self) -> None:
+	def Mirror(self) -> Self:
 		"""
 		Flip the canvas to the other y-axis direction, keeping the drawing's appearance (inplace).
 
 		Every level of the drawing negates its y-coordinates: a group's offset relative to its parent, and every point
 		relative to its group. On a canvas with a :attr:`Size`, the top level uses ``height - y`` instead, so the
 		drawing stays within the canvas.
+
+		:returns: The canvas itself.
 		"""
 		height = 0 if self._size is None else self._size._height
 		for child in self._children:
 			child._MirrorY(height)
 
 		self._direction = YAxisDirection.Down if self._direction is YAxisDirection.Up else YAxisDirection.Up
+
+		return self
 
 	def Copy(self) -> Self:
 		"""

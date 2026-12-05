@@ -848,14 +848,15 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		return self.DecoratedBoundingBox if frame is None else self.DecoratedBoundingBox + frame.AbsoluteOffset
 
 	@abstractmethod
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the element by an offset in its frame (inplace).
 
 		:param offset: The 2D-vector or 2D-offset to move by.
+		:returns:      The element itself.
 		"""
 
-	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> None:
+	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element vertically, at a vertical axis through its bounding box (inplace).
 
@@ -880,6 +881,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
 		                    ``Alignment2D.CenterX``.
 		:param offset:      Optional, the distance of the axis from that edge or center in x-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'axis' is None.
 		:raises TypeError:  If parameter 'axis' is not of type :class:`Alignment2D`.
 		:raises ValueError: If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
@@ -914,6 +916,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -922,7 +926,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 
-	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> None:
+	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element horizontally, at a horizontal axis through its bounding box (inplace).
 
@@ -946,6 +950,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
 		                    ``Alignment2D.CenterY``.
 		:param offset:      Optional, the distance of the axis from that edge or center in y-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'axis' is None.
 		:raises TypeError:  If parameter 'axis' is not of type :class:`Alignment2D`.
 		:raises ValueError: If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
@@ -980,6 +985,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorY(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -997,7 +1004,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 
-	def MirrorAt(self, line: Line2D[Coordinate]) -> None:
+	def MirrorAt(self, line: Line2D[Coordinate]) -> Self:
 		r"""
 		Mirror the element at a line (inplace).
 
@@ -1022,6 +1029,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		        before                   after
 
 		:param line:        The line to mirror at, like a :class:`VerticalLine2D` or a :class:`HorizontalLine2D`.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'line' is None.
 		:raises TypeError:  If parameter 'line' is not of type :class:`Line2D`.
 		"""
@@ -1033,6 +1041,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			raise ex
 
 		line._MirrorElement(self)
+
+		return self
 
 	def MoveTo(self, parent: Nullable[Union[Group2D, Canvas2D]], keepPosition: bool = True) -> None:
 		"""
@@ -3579,13 +3589,14 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		end =   self._end
 		return BoundingBox2D(min(start._x, end._x), min(start._y, end._y), max(start._x, end._x), max(start._y, end._y))
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
 		Move the segment by moving its start and end point and its other points (inplace).
 
 		An edge of a shape moves the shape's corners it references.
 
 		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The segment itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector2D`.
 		"""
@@ -3599,6 +3610,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start += offset
 		self._end +=   offset
 		self._MoveInner(offset)
+
+		return self
 
 	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
