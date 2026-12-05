@@ -43,8 +43,9 @@ from __future__            import annotations
 
 from enum                  import Flag
 from re                    import compile as re_compile
-from string                import punctuation
-from urllib.parse          import quote as urlQuote
+from string                import ascii_lowercase, ascii_uppercase, punctuation
+from unicodedata           import category as unicodeCategory
+from urllib.parse          import quote as urlQuote, unquote as urlUnquote
 from typing                import ClassVar, Iterable, Optional as Nullable, Union
 
 from pyTooling.Decorators  import export, readonly
@@ -56,7 +57,7 @@ from pyTooling.GenericPath import RootMixin, ElementMixin, PathMixin
 
 __all__ = [
 	"URI_PATTERN", "URI_REGEXP", "URN_PATTERN", "URN_REGEXP", "URL_PATTERN", "URL_REGEXP", "SCP_ADDRESS_PATTERN",
-	"SCP_ADDRESS_REGEXP"
+	"SCP_ADDRESS_REGEXP", "DOI_RESOLVER"
 ]
 
 URL_PATTERN = (
@@ -132,6 +133,23 @@ _PORT = re_compile(
 	r""":(?P<port>[^/?#]*)"""
 )
 """Precompiled regular expression for the text after the host's ``:``, where a URL has its port."""
+
+
+DOI_RESOLVER = "https://doi.org/"
+"""URL of the DOI resolver; a percent-encoded DOI name appended to it is the DOI name's HTTP proxy form."""
+
+_DOI_PREFIX = re_compile(r"\d+(?:\.\d+)*")
+"""Precompiled regular expression for a DOI prefix: a directory indicator, optionally a registrant code, digits
+separated by ``.``. With the directory indicator ``10``, the registrant code is required."""
+
+_DOI_SAFE = "-._~!$&'()*+;=:@"
+"""Characters, besides letters and digits, a DOI name keeps in its percent-encoded form (DOI Handbook)."""
+
+_DOI_FORMS = ("doi:", "urn:doi:", "https://doi.org/", "http://doi.org/", "https://dx.doi.org/", "http://dx.doi.org/")
+"""Leading strings of a DOI name's URI, URN and HTTP proxy forms, in lower case."""
+
+_ASCII_LOWER = str.maketrans(ascii_uppercase, ascii_lowercase)
+"""Translation of the letters ``A`` to ``Z`` to lower case, leaving every other character as it is."""
 
 
 FORBIDDEN_CHARACTERS = " <>\"{}|\\^`"
@@ -1702,3 +1720,232 @@ class SCPAddress(metaclass=ExtendedType, slots=True):
 			return f"{self._host}:{self._path}"
 
 		return f"{self._user}@{self._host}:{self._path}"
+
+
+_URL = URL
+"""Alias of :class:`URL` for annotations in a class with a property named ``URL``, which the class body binds."""
+
+
+@export
+class DOI(metaclass=ExtendedType, slots=True):
+	"""
+	Represents a Digital Object Identifier (DOI name): a prefix naming the registrant and a suffix chosen by it.
+
+	.. code-block::
+
+	   <directory-indicator>.<registrant-code>/<suffix>      e.g. 10.1109/IEEESTD.2019.8938196
+
+	The syntax is the one of the `DOI Handbook <https://www.doi.org/doi_handbook/>`__ (chapter *Syntax of the DOI
+	Name*): the prefix is a directory indicator (``10``) and a registrant code, both of digits; the suffix is any
+	sequence of Unicode graphic characters. Two DOI names are equal, if they differ only in the case of the letters
+	``A`` to ``Z``; other letters are compared as they are. :attr:`URL` is the DOI name's HTTP proxy form, which
+	resolves it.
+
+	.. seealso::
+
+	   :class:`URN`
+	      |rarr| A URN, another name for a resource, which doesn't locate it.
+	"""
+
+	_prefix: str  #: The prefix, e.g. ``10.1109``.
+	_suffix: str  #: The suffix, e.g. ``IEEESTD.2019.8938196``.
+
+	def __init__(self, prefix: str, suffix: str) -> None:
+		"""
+		Initializes a Digital Object Identifier (DOI name).
+
+		:param prefix:      The prefix, e.g. ``10.1109``.
+		:param suffix:      The suffix, e.g. ``IEEESTD.2019.8938196``.
+		:raises ValueError: If parameter 'prefix' is ``None``.
+		:raises TypeError:  If parameter 'prefix' is not of type :class:`str`.
+		:raises ValueError: If parameter 'prefix' is no DOI prefix. |br|
+		                    A DOI prefix is a directory indicator and a registrant code of digits, separated by ``.``,
+		                    e.g. ``10.1109``; the registrant code may have further ``.``-separated parts. It is required
+		                    with the directory indicator ``10``.
+		:raises ValueError: If parameter 'suffix' is ``None``.
+		:raises TypeError:  If parameter 'suffix' is not of type :class:`str`.
+		:raises ValueError: If parameter 'suffix' is empty.
+		:raises ValueError: If parameter 'suffix' holds a character, which is no Unicode graphic character. |br|
+		                    Control and format characters and line or paragraph separators are no graphic characters.
+		"""
+		if prefix is None:
+			raise ValueError("Parameter 'prefix' is None.")
+		elif not isinstance(prefix, str):
+			ex = TypeError("Parameter 'prefix' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(prefix)}'.")
+			raise ex
+		elif _DOI_PREFIX.fullmatch(prefix) is None or prefix == "10":
+			ex = ValueError("Parameter 'prefix' is no DOI prefix.")
+			ex.add_note(
+				f"Got value '{prefix}'. A DOI prefix is a directory indicator and a registrant code of digits, separated by "
+				f"'.', e.g. '10.1109'."
+			)
+			raise ex
+
+		if suffix is None:
+			raise ValueError("Parameter 'suffix' is None.")
+		elif not isinstance(suffix, str):
+			ex = TypeError("Parameter 'suffix' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(suffix)}'.")
+			raise ex
+		elif suffix == "":
+			raise ValueError("Parameter 'suffix' is empty.")
+
+		for character in suffix:
+			category = unicodeCategory(character)
+			if category[0] == "C" or category == "Zl" or category == "Zp":
+				ex = ValueError("Parameter 'suffix' holds a character, which is no graphic character.")
+				ex.add_note(f"Got character {character!r} (U+{ord(character):04X}, category '{category}').")
+				raise ex
+
+		self._prefix = prefix
+		self._suffix = suffix
+
+	@readonly
+	def Prefix(self) -> str:
+		"""
+		Read-only property to access the prefix (:attr:`_prefix`).
+
+		:returns: The prefix, e.g. ``10.1109``.
+		"""
+		return self._prefix
+
+	@readonly
+	def Suffix(self) -> str:
+		"""
+		Read-only property to access the suffix (:attr:`_suffix`).
+
+		:returns: The suffix, e.g. ``IEEESTD.2019.8938196``.
+		"""
+		return self._suffix
+
+	@readonly
+	def DirectoryIndicator(self) -> str:
+		"""
+		Read-only property to return the directory indicator, the prefix's first part.
+
+		:returns: The directory indicator, ``10`` for every DOI name today.
+		"""
+		return self._prefix.partition(".")[0]
+
+	@readonly
+	def RegistrantCode(self) -> str:
+		"""
+		Read-only property to return the registrant code, the prefix after the directory indicator.
+
+		:returns: The registrant code, e.g. ``1109``; it may have further ``.``-separated parts, e.g. ``500.100``. An
+		          empty string, if the prefix is a directory indicator other than ``10`` only.
+		"""
+		return self._prefix.partition(".")[2]
+
+	@readonly
+	def URL(self) -> _URL:
+		"""
+		Read-only property to return the DOI name's HTTP proxy form, the URL resolving it.
+
+		Prefix and suffix are percent-encoded separately (UTF-8): letters, digits and ``-._~!$&'()*+;=:@`` stay, every
+		other character is encoded - also ``/``, ``#``, ``%`` and ``,`` in the suffix.
+
+		:returns: A URL ``https://doi.org/<prefix>/<suffix>``.
+		"""
+		prefix = urlQuote(self._prefix, safe=_DOI_SAFE)
+		suffix = urlQuote(self._suffix, safe=_DOI_SAFE)
+		return URL.Parse(f"{DOI_RESOLVER}{prefix}/{suffix}")
+
+	@classmethod
+	def Parse(cls, doi: str) -> DOI:
+		"""
+		Parse a DOI name in one of its forms and return the DOI object.
+
+		Accepted are the DOI name itself (``10.1109/IEEESTD.2019.8938196``), the URI form (``doi:10.1109/...``), the
+		URN form (``urn:doi:10.1109/...``) and the HTTP proxy form (``https://doi.org/10.1109/...``, also with
+		``http://`` or the deprecated host ``dx.doi.org``). The URI, URN and proxy forms are percent-decoded; the DOI name
+		itself is taken as it is, as ``%`` is a valid character of a DOI name.
+
+		:param doi:         The DOI name in one of its forms.
+		:returns:           The DOI object.
+		:raises ValueError: If parameter 'doi' is ``None``.
+		:raises TypeError:  If parameter 'doi' is not of type :class:`str`.
+		:raises URLError:   When the DOI name has no ``/`` between prefix and suffix.
+		:raises URLError:   When the prefix is no DOI prefix. |br|
+		                    A DOI prefix is a directory indicator and a registrant code of digits, separated by ``.``.
+		:raises URLError:   When the suffix is empty or holds a character, which is no graphic character.
+		"""
+		if doi is None:
+			raise ValueError("Parameter 'doi' is None.")
+		elif not isinstance(doi, str):
+			ex = TypeError("Parameter 'doi' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(doi)}'.")
+			raise ex
+
+		name =      doi
+		lowerName = doi.lower()
+		for form in _DOI_FORMS:
+			if lowerName.startswith(form):
+				name = urlUnquote(doi[len(form):])
+				break
+
+		prefix, separator, suffix = name.partition("/")
+		if separator == "":
+			raise URLError(f"Missing '/' between prefix and suffix when parsing DOI {doi!r}.")
+		elif _DOI_PREFIX.fullmatch(prefix) is None or prefix == "10":
+			ex = URLError(f"Invalid prefix {prefix!r} when parsing DOI {doi!r}.")
+			ex.add_note("A DOI prefix is a directory indicator and a registrant code of digits, separated by '.'.")
+			raise ex
+
+		try:
+			return cls(prefix, suffix)
+		except ValueError as cause:
+			raise URLError(f"Invalid suffix {suffix!r} when parsing DOI {doi!r}.") from cause
+
+	def __eq__(self, other: object) -> bool:
+		"""
+		Compare two DOI names for equality.
+
+		The letters ``A`` to ``Z`` equal their lower-case letters; every other character is compared as it is.
+
+		:param other:      The DOI name to compare with.
+		:returns:          ``True``, if both DOI names are equal.
+		:raises TypeError: If parameter 'other' is not of type :class:`DOI`.
+		"""
+		if not isinstance(other, DOI):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: DOI")
+			raise ex
+
+		return self._prefix == other._prefix and \
+			self._suffix.translate(_ASCII_LOWER) == other._suffix.translate(_ASCII_LOWER)
+
+	def __ne__(self, other: object) -> bool:
+		"""
+		Compare two DOI names for inequality.
+
+		:param other:      The DOI name to compare with.
+		:returns:          ``True``, if both DOI names differ.
+		:raises TypeError: If parameter 'other' is not of type :class:`DOI`.
+		"""
+		if not isinstance(other, DOI):
+			ex = TypeError("Second operand is not supported by != operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: DOI")
+			raise ex
+
+		return self._prefix != other._prefix or \
+			self._suffix.translate(_ASCII_LOWER) != other._suffix.translate(_ASCII_LOWER)
+
+	def __hash__(self) -> int:
+		"""
+		Compute the hash of the DOI name, consistent with :meth:`__eq__`.
+
+		:returns: The hash of prefix and suffix, with the letters ``A`` to ``Z`` in lower case.
+		"""
+		return hash((self._prefix, self._suffix.translate(_ASCII_LOWER)))
+
+	def __str__(self) -> str:
+		"""
+		Formats the DOI name as it is written: ``<prefix>/<suffix>``.
+
+		:returns: The DOI name.
+		"""
+		return f"{self._prefix}/{self._suffix}"

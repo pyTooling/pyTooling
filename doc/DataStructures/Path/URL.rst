@@ -5,7 +5,8 @@ Uniform Resource Identifier (URI) and Locator (URL)
 
 :mod:`pyTooling.URI` implements a *Uniform Resource Identifier* (URI, :rfc:`3986`) and, derived from it, a *Uniform
 Resource Locator* (URL) - a URI with an authority (``//host``) and a hierarchical path - and a *Uniform Resource Name*
-(URN, :rfc:`8141`).
+(URN, :rfc:`8141`). A *Digital Object Identifier* (:ref:`DOI <STRUCT/Path/URL/DOI>`) names a publication or dataset and
+converts to the URL resolving it.
 
 .. code-block:: Python
 
@@ -78,6 +79,39 @@ a fragment. :meth:`URN.Parse <pyTooling.URI.URN.Parse>` reads a URN, and so does
    urn.Resolution               # 'lang=de'
    urn.Query["time"].Value      # 'now'
    urn.Fragment                 # 'temperature'
+
+
+.. _STRUCT/Path/URL/DOI:
+
+DOIs
+****
+
+A :class:`~pyTooling.URI.DOI` (*Digital Object Identifier*) names a publication, a standard or a dataset persistently,
+by the syntax of the `DOI Handbook <https://www.doi.org/doi_handbook/>`__:
+
+.. code-block::
+
+   <directory-indicator>.<registrant-code>/<suffix>      10.1109/IEEESTD.2019.8938196
+
+The prefix (:attr:`~pyTooling.URI.DOI.Prefix`) is a directory indicator (``10``) and a registrant code, digits separated
+by ``.``; the suffix (:attr:`~pyTooling.URI.DOI.Suffix`) is any sequence of Unicode graphic characters the registrant
+chooses, ``/`` included. Two DOI names are equal, if they differ only in the case of the letters ``A`` to ``Z``; other
+letters, like an upper- and a lower-case A with acute accent, are compared as they are.
+
+:meth:`DOI.Parse <pyTooling.URI.DOI.Parse>` reads the DOI name itself and its URI (``doi:``), URN (``urn:doi:``) and
+HTTP proxy forms (``https://doi.org/``, also the deprecated ``dx.doi.org``), percent-decoding the latter three.
+:attr:`~pyTooling.URI.DOI.URL` is the HTTP proxy form, the URL resolving the DOI name: prefix and suffix
+percent-encoded, appended to :data:`~pyTooling.URI.DOI_RESOLVER`.
+
+.. code-block:: python
+
+   doi = DOI.Parse("https://doi.org/10.1109/IEEESTD.2019.8938196")
+   doi.Prefix                   # '10.1109'
+   doi.RegistrantCode           # '1109'
+   doi.Suffix                   # 'IEEESTD.2019.8938196'
+
+   str(DOI("10.1000", "456#789").URL)                   # 'https://doi.org/10.1000/456%23789'
+   DOI.Parse("10.5594/SMPTE.ST2067-21.2020") == DOI.Parse("10.5594/smpte.st2067-21.2020")   # True
 
 
 .. _STRUCT/Path/URL/Parse:
