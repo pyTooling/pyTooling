@@ -1029,12 +1029,12 @@ Polygon
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                    | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`               | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`          | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle` | + DerivedElementsMixin
                - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
                  - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
@@ -1085,12 +1085,12 @@ Triangle
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                    | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`               | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`          | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle` | + DerivedElementsMixin
                - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
                  - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
