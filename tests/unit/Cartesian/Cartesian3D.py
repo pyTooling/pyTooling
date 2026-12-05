@@ -1883,6 +1883,119 @@ class Bounds(Testcase):
 
 		self.assertEqual("Parameter 'points' is empty.", str(context.exception))
 
+	def test_FromBoxes(self) -> None:
+		box = BoundingBox3D.FromBoxes((
+			BoundingBox3D(0, 0, 0, 2, 2, 2),
+			BoundingBox3D(1, -1, 1, 4, 1, 5),
+			BoundingBox3D(-3, 0, 0, -1, 5, 1)
+		))
+
+		self.assertTupleEqual((-3, -1, 0, 4, 5, 5), box.ToTuple())
+
+	def test_FromBoxes_Single(self) -> None:
+		first = BoundingBox3D(0, 0, 0, 2, 2, 2)
+		box =   BoundingBox3D.FromBoxes((first, ))
+
+		self.assertTupleEqual((0, 0, 0, 2, 2, 2), box.ToTuple())
+		self.assertIsNot(first, box)
+
+	def test_FromBoxes_Generator(self) -> None:
+		box = BoundingBox3D.FromBoxes(box for box in (
+			BoundingBox3D(0, 0, 0, 2, 2, 2),
+			BoundingBox3D(1, -1, 1, 4, 1, 5),
+			BoundingBox3D(-3, 0, 0, -1, 5, 1)
+		))
+
+		self.assertTupleEqual((-3, -1, 0, 4, 5, 5), box.ToTuple())
+
+	def test_FromBoxes_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox3D.FromBoxes(None)
+
+		self.assertEqual("Parameter 'boxes' is None.", str(context.exception))
+
+	def test_FromBoxes_int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox3D.FromBoxes(1)
+
+		self.assertEqual("Parameter 'boxes' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_FromBoxes_NoneFirst(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox3D.FromBoxes((None, BoundingBox3D(0, 0, 0, 2, 2, 2)))
+
+		self.assertEqual("An element of parameter 'boxes' is None.", str(context.exception))
+
+	def test_FromBoxes_NoneElement(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox3D.FromBoxes((BoundingBox3D(0, 0, 0, 2, 2, 2), None))
+
+		self.assertEqual("An element of parameter 'boxes' is None.", str(context.exception))
+
+	def test_FromBoxes_tupleFirst(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox3D.FromBoxes(((0, 0, 0, 2, 2, 2), BoundingBox3D(0, 0, 0, 2, 2, 2)))
+
+		self.assertEqual("An element of parameter 'boxes' is not of type 'BoundingBox3D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_FromBoxes_tupleElement(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox3D.FromBoxes((BoundingBox3D(0, 0, 0, 2, 2, 2), (0, 0, 0, 2, 2, 2)))
+
+		self.assertEqual("An element of parameter 'boxes' is not of type 'BoundingBox3D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_FromBoxes_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BoundingBox3D.FromBoxes(())
+
+		self.assertEqual("Parameter 'boxes' is empty.", str(context.exception))
+
+	def test_Or(self) -> None:
+		box1 = BoundingBox3D(0, 0, 0, 2, 2, 2)
+		box2 = BoundingBox3D(1, -1, 1, 4, 1, 5)
+
+		box = box1 | box2
+
+		self.assertTupleEqual((0, -1, 0, 4, 2, 5), box.ToTuple())
+		self.assertTupleEqual((0, 0, 0, 2, 2, 2), box1.ToTuple())
+		self.assertTupleEqual((1, -1, 1, 4, 1, 5), box2.ToTuple())
+
+	def test_Or_tuple(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox3D(0, 0, 0, 2, 2, 2) | (1, -1, 1, 4, 1, 5)
+
+		self.assertEqual("Second operand is not supported by | operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'tuple'.", "Supported types for second operand: BoundingBox3D"],
+			context.exception.__notes__
+		)
+
+	def test_InplaceOr(self) -> None:
+		box1 = BoundingBox3D(0, 0, 0, 2, 2, 2)
+		box2 = BoundingBox3D(1, -1, 1, 4, 1, 5)
+		box =  box1
+
+		box |= box2
+
+		self.assertIs(box1, box)
+		self.assertTupleEqual((0, -1, 0, 4, 2, 5), box1.ToTuple())
+		self.assertTupleEqual((1, -1, 1, 4, 1, 5), box2.ToTuple())
+
+	def test_InplaceOr_tuple(self) -> None:
+		box = BoundingBox3D(0, 0, 0, 2, 2, 2)
+
+		with self.assertRaises(TypeError) as context:
+			box |= (1, -1, 1, 4, 1, 5)
+
+		self.assertEqual("Second operand is not supported by |= operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'tuple'.", "Supported types for second operand: BoundingBox3D"],
+			context.exception.__notes__
+		)
+
 	def test_Union(self) -> None:
 		box1 = BoundingBox3D(0, 0, 0, 2, 2, 2)
 		box2 = BoundingBox3D(1, -1, 1, 4, 1, 5)

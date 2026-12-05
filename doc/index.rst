@@ -577,6 +577,9 @@ Data Structures
         :class:`~pyTooling.Graph.Edge` class.
       * :ref:`Tree data structure <STRUCT/Tree>` |br|
         |rarr| A fast and simple implementation using a single :class:`~pyTooling.Tree.Node` class.
+      * :ref:`Table data structure <STRUCT/Table>` |br|
+        |rarr| Rows and columns sharing their :class:`~pyTooling.Table.Cell` objects, grouped into headers, bodies and
+        footers.
       * :ref:`Doubly Linked List <STRUCT/LinkedList>` |br|
         |rarr| An object-oriented implementation using a :class:`~pyTooling.List.Node` and a
         :class:`~pyTooling.List.LinkedList` class.
@@ -1046,6 +1049,8 @@ Terminal
 
            try:
              program.Run()
+           except BrokenPipeError:
+             program.ExitOnBrokenPipe()
            except Exception as ex:
              program.PrintException(ex)
 
@@ -1117,6 +1122,7 @@ License
    Common/CallByRef
    Common/Enumerations
    Common/Licensing
+   Common/Locking
    Common/Filesystem
    Common/Platform
    Common/Stopwatch
@@ -1143,6 +1149,7 @@ License
    DataStructures/Graph
    DataStructures/Path/index
    DataStructures/StateMachine
+   DataStructures/Table
    DataStructures/Tree
 
 .. toctree::

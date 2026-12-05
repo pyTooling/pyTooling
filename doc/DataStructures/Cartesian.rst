@@ -50,6 +50,9 @@ Features
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
 * **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place.
+* **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or group, where a line starts
+  or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
+  so shapes composed in a group expose their connection points at the group.
 * **Lines in Hesse normal form** - a :class:`~pyTooling.Cartesian2D.Line2D` from two points, a point and a direction,
   or a point and a normal; it measures the signed distance of a point, projects a point onto it and intersects a ray.
 * **Mirroring at a shared line** - a :class:`~pyTooling.Cartesian2D.Line2D`, like a
@@ -66,6 +69,8 @@ Features
   the y-axis pointing up (mathematics) or down (screen, SVG), and flips a whole drawing to the other direction.
 * **Drawing styles** - colors, strokes, fills and fonts as values, which elements can share, and drawable shapes
   carrying an outline and a fill.
+* **Rendering** - a canvas, a group or a single drawable element is rendered as an SVG image or a TikZ picture,
+  without a third-party package, and with :term:`matplotlib` as a PNG image.
 * **Independent copies** - ``Copy()``, :func:`copy.copy` and :func:`copy.deepcopy` return an object sharing no point
   with the original. A shape's copy is of the same class, and its edges share the copied corners. A copy owns its
   points and isn't in a group.
@@ -102,8 +107,6 @@ Out of Scope
   type** in the packages using them. |br|
   For doing real geometry have a look at `NumPy <https://numpy.org/>`__ or
   `Shapely <https://shapely.readthedocs.io/>`__.
-* Rendering. Styles describe how an element looks, but nothing here draws anything - ``ToTuple`` hands the numbers
-  to whatever does.
 * Coordinate systems other than cartesian - no polar, spherical or geographic coordinates.
 
 
@@ -372,7 +375,8 @@ read-only properties :attr:`~pyTooling.Cartesian2D.BoundingBox2D.MinX`,
 
 It is a computed value, not a shape: the ``BoundingBox`` property of a shape, segment or group returns a new one on
 every access, so it always follows moved points. :meth:`~pyTooling.Cartesian2D.BoundingBox2D.FromPoints` encloses any
-number of points, and ``box + offset`` returns a shifted bounding box.
+number of points, :meth:`~pyTooling.Cartesian2D.BoundingBox2D.FromBoxes` any number of bounding boxes, and
+``box + offset`` returns a shifted bounding box.
 
 .. list-table::
    :header-rows: 1
@@ -380,8 +384,12 @@ number of points, and ``box + offset`` returns a shifted bounding box.
 
    * - Expression
      - Result
-   * - ``box.Union(other)``
+   * - ``box.Union(other)``, ``box | other``
      - A new :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing both.
+   * - ``box |= other``
+     - Enlarges ``box`` in place to enclose ``other``.
+   * - ``BoundingBox2D.FromBoxes(boxes)``
+     - One new :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing all boxes, without a new box per step.
    * - ``box.HasOverlap(other)``
      - ``True``, if the inner areas overlap - touching borders don't count.
    * - ``box.ContainsPoint(point)``, ``point in box``
@@ -800,11 +808,13 @@ tuples, in curve order.
    hill = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0))
    hill.PointAt(0.5)                  # (2.0, 2.0)
    hill.BoundingBox                   # BoundingBox2D(0, 0, 4, 2.0)
+   hill.Length                        # 5.91577143017839
 
    bow = CubicBezierSegment2D(Point2D(0, 0), Point2D(6, 0), Point2D(6, 6), Point2D(0, 6))
    bow.BoundingBox                    # BoundingBox2D(0, 0, 4.5, 6)
 
-A Bezier curve has no ``Length``: a cubic curve's length has no closed form, it needs a numeric approximation.
+A Bezier curve's :attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length` has no closed form: it is integrated by adaptive
+Gauss-Legendre quadrature, with a relative error below 1e-9.
 
 .. seealso::
 
@@ -868,16 +878,21 @@ shapes, but no geometries.
 Shape
 =====
 
-:class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries no fields; it
-exists so a function can accept *a shape*. Instantiating it raises :exc:`~pyTooling.MetaClasses.AbstractClassError`.
+:class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries the shape's
+:ref:`ports <STRUCT/Cartesian2D/Port>`; it exists so a function can accept *a shape*. Instantiating it raises
+:exc:`~pyTooling.MetaClasses.AbstractClassError`.
 
 A shape is an :ref:`element <STRUCT/Cartesian2D/Element2D>`, so a group can hold it. Every shape implements the
-element's two abstract members:
+element's two abstract members and two of its own:
 
 * :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the smallest axis-aligned
   :ref:`bounding box <STRUCT/Cartesian2D/BoundingBox2D>` enclosing the shape, computed on every access;
 * :meth:`~pyTooling.Cartesian2D.Element2D.Move` - shifts all points of the shape by an
-  :class:`~pyTooling.Cartesian2D.Offset2D`, in place. Edges share the corners, so they move along.
+  :class:`~pyTooling.Cartesian2D.Offset2D`, in place. Edges share the corners, so they move along;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Shape.ReferencePoint` - the point the shape's coordinates start with, which the
+  positions of its ports are relative to;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` - a new :ref:`path <STRUCT/Cartesian2D/Path>` tracing the
+  shape's :ref:`outline <STRUCT/Cartesian2D/Outline>`, computed on every access.
 
 Every shape is created by :class:`~pyTooling.MetaClasses.ExtendedType` and stores its fields in slots, so a class
 derived from a shape can declare ``slots=True`` too and gets no instance dictionary.
@@ -1231,10 +1246,12 @@ tells whether the path is closed. The given segments stay as they are; an edge r
    drop.BoundingBox                   # BoundingBox2D(0, 0, 6.0, 5.0)
 
 The :attr:`~pyTooling.Cartesian2D.Shapes.Path.BoundingBox` is the union of the edges' exact bounding boxes.
-:attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths; a Bezier curve has none, so a path with one
-raises :exc:`~pyTooling.Exceptions.InvalidOperationError`. Moving or mirroring a path moves or mirrors each joint once
+:attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths, a Bezier curve's computed numerically. A
+closed path's :attr:`~pyTooling.Cartesian2D.Shapes.Path.SignedArea` is the enclosed area, positive if the path runs
+counterclockwise (y-axis up), negative if clockwise. Moving or mirroring a path moves or mirrors each joint once
 and the edges' other points; a mirrored arc reverses its direction. A copy shares its copied joints between its edges,
-like the original.
+like the original. The point, the direction and the normal at a fraction of the path's length are described with the
+:ref:`outlines <STRUCT/Cartesian2D/Outline>`.
 
 An open path grows at both ends: :meth:`~pyTooling.Cartesian2D.Shapes.Path.AppendSegment` takes a segment starting at
 the path's end point, :meth:`~pyTooling.Cartesian2D.Shapes.Path.PrependSegment` one ending at its start point. The path
@@ -1312,6 +1329,191 @@ curve, as a curve can't be converted without an approximation.
       |rarr| Its base-class, the chain of segments of any kind.
    :ref:`STRUCT/Cartesian2D/Polygon`
       |rarr| The closed shape of straight edges, which encloses an area.
+
+
+.. _STRUCT/Cartesian2D/Outline:
+
+Outline
+=======
+
+Every shape traces its outline as a :ref:`path <STRUCT/Cartesian2D/Path>`:
+:attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` returns a new geometric path in the shape's frame, without parent,
+ports and values. It is computed on every access, so it follows a shape, which was moved or mirrored. Its start point
+and orientation depend on the shape; *counterclockwise* means with the y-axis pointing up:
+
+* polygon, trapezium, rectangle, square - a closed :ref:`polyline <STRUCT/Cartesian2D/Polyline>` through the corners.
+  It starts at the first corner and runs in the order the corners are given, counterclockwise or clockwise;
+* circle - a closed path of two semicircular :class:`~pyTooling.Cartesian2D.ArcSegment2D`. It starts at the point
+  right of the center, in the positive x-direction, and runs counterclockwise;
+* ellipse - a closed path of four :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`, one per quarter. It starts at
+  the end of the :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.FirstAxis` and runs counterclockwise. The curves are an
+  approximation: their control points are at ``kappa = 4 * (sqrt(2) - 1) / 3`` (about 0.5523) of the semi-axes from
+  the curves' end points. They pass the ends of the axes and deviate from the ellipse by at most 0.03 % of the larger
+  radius;
+* path, polyline - a geometric copy, open or closed like the shape, starting at its start point. Its edges have no
+  values and key-value-pairs.
+
+A position along a path is a fraction of its length, from 0 at the start point to 1 at the end point:
+
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAtFraction` - the point at that position;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.DirectionAtFraction` - the unit tangent, pointing along the path;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Path.NormalAtFraction` - the unit normal. On a closed path, it points outwards,
+  whichever way the path runs (the sign of :attr:`~pyTooling.Cartesian2D.Shapes.Path.SignedArea` decides). On an open
+  path, it points to the right, seen in the path's direction: the tangent turned by -90 degrees (clockwise, y-axis up).
+
+Unlike :meth:`BezierSegment2D.PointAt() <pyTooling.Cartesian2D.BezierSegment2D.PointAt>`, which takes the curve
+parameter, the fraction is measured along the path's length. At a joint, the direction is the one of the segment
+starting there; at fraction 1, the one of the last segment. Segments without length are skipped. The lengths of line
+segments and arcs are exact; a Bezier curve's length is integrated by adaptive Gauss-Legendre quadrature, and the
+position on the curve is found by Newton's method: a point's distance along the curve differs from the exact one by
+less than 1e-9 of the curve's length. A fraction out of range 0..1 raises :exc:`ValueError`, a path without length
+:exc:`~pyTooling.Exceptions.InvalidOperationError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Circle, Polyline
+
+   wire = Polyline((Point2D(0, 0), Point2D(4, 0), Point2D(4, 3)))
+   wire.PointAtFraction(2 / 7)        # Point2D(2.0, 0.0)
+   wire.DirectionAtFraction(4 / 7)    # Vector2D(0.0, 1.0), the joint's next segment
+   wire.NormalAtFraction(2 / 7)       # Vector2D(0.0, -1.0), right of the open path
+
+   outline = Circle(Point2D(0, 0), 2).Outline
+   len(outline.Segments)              # 2 arcs
+   outline.Length                     # 12.566370614359172
+   outline.PointAtFraction(0.25)      # Point2D(1.2246467991473532e-16, 2.0)
+   outline.NormalAtFraction(0.25)     # Vector2D(6.123233995736766e-17, 1.0), outwards
+
+:meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a
+:ref:`port <STRUCT/Cartesian2D/Port>` at a position along a shape's outline.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Path`
+      |rarr| The chain of segments an outline is.
+   :ref:`STRUCT/Cartesian2D/Port`
+      |rarr| The named points of a shape, placed on its outline by a fraction of its length.
+
+
+.. _STRUCT/Cartesian2D/Port:
+
+Port
+====
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a :ref:`shape <STRUCT/Cartesian2D/Shape>` or a
+:ref:`group <STRUCT/Cartesian2D/Group2D>`, where a line starts or ends, like a pin of a symbol or a connection point of
+a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups share the ports through
+:class:`~pyTooling.Cartesian2D.Shapes.PortsMixin`: :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a
+dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
+ID is any hashable value, like ``"east"`` or the name of a model object's port.
+
+A port is added in two ways:
+
+* created with the shape or group as parameter ``parent``, or
+* given to the initializer of the shape or group in parameter ``ports``, which every shape class and
+  :class:`~pyTooling.Cartesian2D.Groups.Group2D` take.
+
+A port belongs to one shape or group: a port of another one raises :exc:`~pyTooling.Cartesian2D.AlreadyOwnedError`, a
+second port with the same ID :exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port's
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Parent` is read-only.
+
+A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the
+:attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, the point the coordinates of the shape or group start
+with:
+
++---------------------------------------------+------------------------------------------+
+| Shape                                       | Reference point                          |
++=============================================+==========================================+
+| Polygon, trapezium, rectangle, square       | the first corner                         |
++---------------------------------------------+------------------------------------------+
+| Circle, ellipse                             | the center                               |
++---------------------------------------------+------------------------------------------+
+| Path, polyline                              | the start point                          |
++---------------------------------------------+------------------------------------------+
+| Group                                       | its origin (children's coordinates)      |
++---------------------------------------------+------------------------------------------+
+
+So a port moves and mirrors with its shape or group: moving a shape moves its reference point, moving a group its
+offset, and mirroring mirrors the reference point and the port's offset.
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Position` is the port's position in its frame - the frame of a shape, the
+group itself for a group - :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` its position relative to the
+origin.
+
+A group's ports compose a complex shape: a symbol built from a box, a name and pin markers exposes its pins at the
+group, and a layout connects lines to the group's ports without looking into it. A
+line starting or ending at a port takes a copy of that position; it doesn't follow the port, when the shape is moved
+afterwards.
+
+The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction` is a :class:`~pyTooling.Cartesian2D.Vector2D`, the
+direction a line leaves the shape at the port, like the outward normal of the edge the port is on. A line entering the
+shape at the port runs against it.
+
+The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
+square or triangle, or a :class:`~pyTooling.Cartesian2D.Groups.Group2D` combining several shapes, like a circle with a
+cross. The port owns it, and the marker's coordinates are relative to the port's position. A
+:ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape, and those of a group's
+ports inside the group, after its children.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D, Offset2D, Vector2D
+   from pyTooling.Cartesian2D.Shapes  import Port
+   from pyTooling.Cartesian2D.Groups  import Group2D
+   from pyTooling.Cartesian2D.Drawing import Rectangle, Square
+
+   group = Group2D(Offset2D(100, 50))
+   box =   Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), parent=group)
+   pin =   Square(Point2D(-2, -2), Point2D(-2, 2), Point2D(2, 2), Point2D(2, -2))
+   east =  Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=pin, parent=box)
+
+   box.Ports                          # {'east': Port('east', Offset2D(40, 10))}
+   east.Position                      # Point2D(40, 10)
+   east.AbsolutePosition              # Point2D(140, 60)
+
+   box.MirrorX()
+   east.Position                      # Point2D(0, 10)
+   east.Direction                     # Vector2D(-1, 0)
+
+A port on a shape's :ref:`outline <STRUCT/Cartesian2D/Outline>` is created by
+:meth:`~pyTooling.Cartesian2D.Shapes.Port.FromOutline` from a fraction of the outline's length, like ports evenly
+spread on a circle at ``k / 6``. The port is added to the shape; its offset is the point on the outline relative to the
+reference point, its direction the outline's outward normal there - also for a polygon with clockwise corners. On an
+open path, the direction is the normal on the right of the path. The port keeps its offset and direction, when the
+shape is changed afterwards. A group has no outline, so its ports are placed by their offset.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Port, Circle, Rectangle
+
+   circle = Circle(Point2D(0, 0), 10)
+   for index in range(6):
+     Port.FromOutline(index, circle, index / 6)
+
+   circle.Ports[1]                    # Port(1, Offset2D(5.000000000000001, 8.660254037844386))
+   circle.Ports[1].Direction          # Vector2D(0.5000000000000001, 0.8660254037844386)
+
+   box =  Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0))
+   east = Port.FromOutline("east", box, 70 / 120)
+   east                               # Port('east', Offset2D(40.0, 10.0))
+   east.Direction                     # Vector2D(1.0, 0.0)
+
+A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
+of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
+:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
+group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
+
+A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its ports, and so does
+a shape converted into another one, like a polygon into a polyline. :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy`
+copies a single port, without a parent and with a copy of its marker.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Shape`
+      |rarr| The base-class of the shapes, which have ports.
+   :ref:`STRUCT/Cartesian2D/Group2D`
+      |rarr| The group of elements, which has ports too.
 
 
 .. _STRUCT/Cartesian2D/Groups:
@@ -1520,6 +1722,12 @@ component, integers from 0 to 255, and an opacity :attr:`~pyTooling.Cartesian2D.
 ``#rrggbbaa``, and :meth:`~pyTooling.Cartesian2D.Drawing.RGBAColor.ToHex` and :func:`str` return it. The opacity is
 stored as given, but written with two hexadecimal digits, so ``ToHex()`` rounds it to a multiple of 1/255.
 
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color of the medium a drawing is rendered to,
+like ``currentColor`` in CSS and SVG: an SVG image drawn in it takes the text color of the page it is embedded in, a
+TikZ picture the current color of the document. There is only one current color: every instantiation returns the same
+object. A medium without a foreground color, like a PNG image, gets its
+:meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA`, opaque black.
+
 
 .. _STRUCT/Cartesian2D/Stroke:
 
@@ -1670,6 +1878,239 @@ anchor stay.
    especially.
 
 
+.. _STRUCT/Cartesian2D/Render:
+
+Rendering
+*********
+
+A renderer draws a :ref:`canvas <STRUCT/Cartesian2D/Canvas2D>`, a :ref:`group <STRUCT/Cartesian2D/Group2D>` or a
+single drawable element in a file format. The renderers live in :mod:`pyTooling.Cartesian2D.Render`:
+
+* :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG image - see
+  :ref:`STRUCT/Cartesian2D/Render/SVG`.
+* :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture for LaTeX - see
+  :ref:`STRUCT/Cartesian2D/Render/TikZ`.
+* :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` writes a PNG, PDF or SVG image with
+  :term:`matplotlib` - see :ref:`STRUCT/Cartesian2D/Render/Matplotlib`.
+
+A renderer is created for the element it draws. :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render` returns the
+drawing, :meth:`~pyTooling.Cartesian2D.Render.Renderer.Write` writes it to a file in the format the file's suffix names,
+one of :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, a :class:`~pyTooling.Common.StringEnum` of the file
+suffixes a renderer writes (e.g. :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`). Missing parent
+directories are created, and the drawing is rendered before the file is opened, so a failing rendering leaves an
+existing file intact. A directory or file which can't be written raises :exc:`~pyTooling.Cartesian2D.Cartesian2DError`.
+
+.. code-block:: Python
+
+   from pathlib                          import Path
+   from pyTooling.Cartesian2D            import Point2D, Size2D
+   from pyTooling.Cartesian2D.Drawing    import CurrentColor, Fill, Rectangle, Stroke, Text, TextAlignment
+   from pyTooling.Cartesian2D.Groups     import Canvas2D, YAxisDirection
+   from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
+
+   canvas = Canvas2D(YAxisDirection.Down, Size2D(60, 30))
+   Rectangle(
+       Point2D(5, 5), Point2D(55, 5), Point2D(55, 25), Point2D(5, 25),
+       stroke=Stroke(1, CurrentColor()),
+       parent=canvas
+   )
+   Text(Point2D(30, 19), "Box", alignment=TextAlignment.Center, fill=Fill(CurrentColor()), parent=canvas)
+
+   renderer = SVGRenderer(canvas, title="A box")
+   svg =      renderer.Render()          # '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" ...'
+   renderer.Write(Path("Box.svg"))
+
+Every renderer draws a drawing alike:
+
+* **Units** - one unit of the coordinates is one point (1/72 inch) of the drawing, like the size of a font and the
+  width of a stroke.
+* **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
+  :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the decorated bounding box of what is drawn,
+  which includes the markers of ports. The ``margin`` is added on each side. A canvas without a size and without
+  children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+* **Up is up** - what is on top of the canvas is on top of the drawing, for both
+  :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
+* **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without
+  a canvas is drawn with the y-axis pointing up.
+* **Every drawable class** of :mod:`pyTooling.Cartesian2D.Drawing` is rendered, and a class derived from one like its
+  base-class. An element of a geometry class, like a :class:`pyTooling.Cartesian2D.Shapes.Circle`, has no style and
+  raises :exc:`TypeError`.
+* **Texts** are placed line by line with the metrics of the text's
+  :attr:`~pyTooling.Cartesian2D.Drawing.Text.BoundingBox`: the first baseline is ``0.8`` font sizes below the text's
+  top, and each further line is :attr:`~pyTooling.Cartesian2D.Drawing.Text.LineHeight` font sizes lower. So a layout
+  computed from the bounding boxes fits the drawing, as far as the font's real glyphs match the estimate.
+* **Dashes and dots** of a :class:`~pyTooling.Cartesian2D.Drawing.Stroke` are
+  :attr:`~pyTooling.Cartesian2D.Render.Renderer.DASH_PATTERN` and
+  :attr:`~pyTooling.Cartesian2D.Render.Renderer.DOT_PATTERN` long: a dash and a gap, or a dot and a gap, as multiples of
+  the stroke's width.
+* **An invisible element** - without a stroke and without a fill - is written anyway, so the drawing's structure
+  stays.
+* **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
+  The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
+
+A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
+writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
+:attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
+:meth:`~pyTooling.Cartesian2D.Render.Renderer.Render`, ``_Encode`` and one method per kind of element, like
+``_RenderCircle``, and ``_RenderMarker`` for the marker of a port. ``_RenderElement`` chooses the method by the
+element's class.
+
+
+.. _STRUCT/Cartesian2D/Render/SVG:
+
+SVG
+===
+
+:class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image as text, without XML declaration and
+external resources; it needs no third-party package. The size is given in points (``width="60pt"``), and a
+``viewBox`` in the drawing's units lets the image scale. A ``title`` becomes the image's ``<title>``. The same drawing
+gives the same text.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Element
+     - SVG element
+   * - :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`
+     - ``<line>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
+     - ``<path>`` with one command ``A``, ``Q`` or ``C``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+       :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`
+     - ``<polygon>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
+     - ``<circle>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`
+     - ``<ellipse>``, rotated in the direction of its first axis
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
+     - ``<path>``, a command per segment, ``Z`` for a closed path
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
+     - ``<text>``, a ``<tspan>`` per line for a text of several lines
+   * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+     - ``<g>``, moved by ``transform="translate(x,y)"``
+
+The y-axis of SVG points down. On a canvas with the y-axis pointing up, every y-coordinate is negated, so the
+``viewBox`` starts at the negated top of the drawn area. A single element inside a group is wrapped in a ``<g>``
+moved to its frame's absolute offset.
+
+A color is written as ``#rrggbb``, a translucent one with ``stroke-opacity`` or ``fill-opacity``.
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is written as ``currentColor``: the image takes the text color of
+the page it is embedded in, so it suits light and dark pages. An element without a fill gets ``fill="none"``, as SVG
+fills by default. A font's family is written as is, so a generic family like ``monospace`` or a font name both work.
+Texts stay text: they can be selected and searched in the image.
+
+
+.. _STRUCT/Cartesian2D/Render/TikZ:
+
+TikZ
+====
+
+:class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a ``tikzpicture`` environment as text; it needs no
+third-party package, and a LaTeX document needs only ``\usepackage{tikz}``. The picture's unit is one point
+(``x=1pt, y=1pt``), and ``\useasboundingbox`` sets its size to the drawn area. :meth:`Write()
+<pyTooling.Cartesian2D.Render.Renderer.Write>` writes a file with the suffix ``.tex`` or ``.tikz``, to be included
+with ``\input``.
+
+.. code-block:: LaTeX
+
+   \begin{figure}
+     \centering
+     \input{Box.tex}
+     \caption{A box.}
+   \end{figure}
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Element
+     - TikZ
+   * - :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`
+     - ``\path (x,y) -- (x,y);``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`
+     - ``\path (x,y) arc[start angle=..., delta angle=..., radius=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
+     - ``\path (x,y) .. controls (x,y) and (x,y) .. (x,y);``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
+       :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`
+     - ``\path (x,y) -- ... -- cycle;``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
+     - ``\path (x,y) circle[radius=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`
+     - ``\path (x,y) ellipse[x radius=..., y radius=..., rotate=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
+     - ``\path`` with an operation per segment, ``-- cycle`` for a closed path
+   * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
+     - ``\node`` per line, anchored on the line's baseline
+   * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+     - ``scope``, moved by ``shift={(x,y)}``
+
+The y-axis of TikZ points up. On a canvas with the y-axis pointing down, every y-coordinate and every angle is negated.
+A quadratic Bezier segment is written as the cubic one with the same curve: TikZ's ``.. controls (c) ..`` uses its
+one control point twice, which is another curve.
+
+A stroke is written as the options ``draw``, ``line width`` and ``dash pattern``, a fill as ``fill``. A color is an RGB
+color of the LaTeX package ``xcolor``, ``{rgb,255:red,...;green,...;blue,...}``, a translucent one with
+``draw opacity``, ``fill opacity`` or ``text opacity``. :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is TikZ's
+current color: a bare ``draw`` or ``fill``, and no color for a text, so the picture takes the color of the surrounding
+text.
+
+A text's font family is mapped to a LaTeX font command by the parameter ``fontFamilies``; by default, the generic
+families ``monospace``, ``sans-serif`` and ``serif`` of
+:attr:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer.FONT_FAMILIES` are mapped to ``\ttfamily``, ``\sffamily`` and
+``\rmfamily``. Another family raises :exc:`ValueError`: add it to the mapping. Bold, small caps and the posture add
+``\bfseries``, ``\scshape`` and ``\itshape`` or ``\slshape``; the font size and the line height are set with
+``\fontsize``. The special characters of LaTeX are escaped. TikZ can't outline the glyphs of a text, so a text with a
+stroke raises :exc:`ValueError`.
+
+
+.. _STRUCT/Cartesian2D/Render/Matplotlib:
+
+Matplotlib
+==========
+
+:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` draws with :term:`matplotlib` and writes a PNG,
+PDF or SVG image: :meth:`Render() <pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer.Render>` takes the format,
+PNG by default, and returns the image file's content as :class:`bytes`. matplotlib is an optional dependency, installed
+by the extra ``pyTooling[diagram]``. It is imported when a drawing is rendered, so the module imports without it;
+rendering without it raises :exc:`~pyTooling.Exceptions.MissingDependencyError`. matplotlib's object API is used, so
+no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
+
+.. code-block:: Python
+
+   from pathlib                                 import Path
+   from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
+
+   png = MatplotlibRenderer(canvas).Render()
+   pdf = MatplotlibRenderer(canvas).Render(MatplotlibFormat.PDF)
+   MatplotlibRenderer(canvas, dpi=288, background=None).Write(Path("Box.png"))
+
+The figure is as large as the drawn area, one point per unit, so a PNG image has ``dpi / 72`` pixels per unit:
+``dpi=144``, the default, gives two. The ``background`` is white by default; ``None`` makes it transparent. The axes
+fill the figure and are hidden; their y-axis is inverted for a canvas with the y-axis pointing down.
+
+A line segment, an arc, a Bezier segment, a path and a polyline become a :class:`~matplotlib.patches.PathPatch`; an
+arc is approximated by cubic Bezier curves, as matplotlib does for every arc. A polygon, a circle and an ellipse become
+a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and :class:`~matplotlib.patches.Ellipse`.
+Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
+with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit.
+
+:class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is drawn in its
+:meth:`~pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA` color, black. A font's family is handed to matplotlib, which
+resolves a generic family and an installed font name.
+
+.. attention::
+
+   matplotlib doesn't draw small caps: a text with a font with
+   :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` is drawn in the font's normal letters. In an SVG image of
+   matplotlib, texts stay text, but the image is matplotlib's: use the
+   :ref:`SVG renderer <STRUCT/Cartesian2D/Render/SVG>` for an SVG image with groups and ``currentColor``.
+
+
 .. _STRUCT/Cartesian3D:
 
 3D Cartesian
@@ -1815,9 +2256,10 @@ read-only properties :attr:`~pyTooling.Cartesian3D.BoundingBox3D.MinX` to
 :attr:`~pyTooling.Cartesian3D.BoundingBox3D.Center`. Its constructor takes the smallest coordinates first, then the
 largest: ``BoundingBox3D(minX, minY, minZ, maxX, maxY, maxZ)``.
 
-It unites, overlaps, contains points, shifts by an :class:`~pyTooling.Cartesian3D.Offset3D`, compares and copies as
-its 2D counterpart does. :meth:`~pyTooling.Cartesian3D.BoundingBox3D.HasOverlap` compares the inner volumes, so boxes
-touching at a face, an edge or a corner don't overlap. There is no conversion to a volume yet.
+It unites (also with ``|``, ``|=`` and :meth:`~pyTooling.Cartesian3D.BoundingBox3D.FromBoxes`), overlaps, contains
+points, shifts by an :class:`~pyTooling.Cartesian3D.Offset3D`, compares and copies as its 2D counterpart does.
+:meth:`~pyTooling.Cartesian3D.BoundingBox3D.HasOverlap` compares the inner volumes, so boxes touching at a face, an edge
+or a corner don't overlap. There is no conversion to a volume yet.
 
 .. code-block:: Python
 

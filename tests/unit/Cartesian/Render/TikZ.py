@@ -1,0 +1,372 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :mod:`pyTooling.Cartesian2D.Render.TikZ`.
+"""
+from pathlib                           import Path
+from tempfile                          import TemporaryDirectory
+
+from pyTooling.Cartesian2D             import Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
+                                              LineSegment2D as GeometricLineSegment2D, \
+                                              ArcSegment2D as GeometricArcSegment2D, \
+                                              QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
+                                              CubicBezierSegment2D as GeometricCubicBezierSegment2D
+from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
+                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
+                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
+                                              Circle, Ellipse, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+from pyTooling.Testing                 import Testcase
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+BLACK = Stroke(1, RGBAColor(0, 0, 0))
+
+
+def _Lines(*children: object, direction: YAxisDirection = YAxisDirection.Up) -> list[str]:
+	canvas = Canvas2D(direction, Size2D(100, 50), children)
+	return TikZRenderer(canvas).Render().splitlines()
+
+
+def _Child(*children: object, direction: YAxisDirection = YAxisDirection.Up) -> str:
+	return _Lines(*children, direction=direction)[2].strip()
+
+
+class Construction(Testcase):
+	def test_FontFamilies_Default(self) -> None:
+		renderer = TikZRenderer(Canvas2D())
+
+		self.assertDictEqual(TikZRenderer.FONT_FAMILIES, renderer.FontFamilies)
+
+	def test_FontFamilies(self) -> None:
+		renderer = TikZRenderer(Canvas2D(), fontFamilies={"DejaVu Sans": r"\sffamily"})
+
+		self.assertDictEqual({"DejaVu Sans": r"\sffamily"}, renderer.FontFamilies)
+
+	def test_FontFamiliesList(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = TikZRenderer(Canvas2D(), fontFamilies=[])
+
+		self.assertEqual("Parameter 'fontFamilies' is not a mapping.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+	def test_FontFamiliesKeyInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = TikZRenderer(Canvas2D(), fontFamilies={1: r"\sffamily"})
+
+		self.assertEqual("A key of parameter 'fontFamilies' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_FontFamiliesValueNone(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = TikZRenderer(Canvas2D(), fontFamilies={"serif": None})
+
+		self.assertEqual("A value of parameter 'fontFamilies' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'NoneType' for font family 'serif'."], context.exception.__notes__)
+
+
+class Picture(Testcase):
+	def test_Picture(self) -> None:
+		lines = _Lines()
+
+		self.assertListEqual(
+			["\\begin{tikzpicture}[x=1pt, y=1pt]", "\t\\useasboundingbox (0,0) rectangle (100,50);", "\\end{tikzpicture}"],
+			lines
+		)
+
+	def test_Down(self) -> None:
+		lines = _Lines(direction=YAxisDirection.Down)
+
+		self.assertEqual("\t\\useasboundingbox (0,0) rectangle (100,-50);", lines[1])
+
+	def test_Margin(self) -> None:
+		lines = TikZRenderer(Canvas2D(size=Size2D(100, 50)), margin=5).Render().splitlines()
+
+		self.assertEqual("\t\\useasboundingbox (-5,-5) rectangle (105,55);", lines[1])
+
+	def test_Element(self) -> None:
+		canvas = Canvas2D()
+		group =  Group2D(Offset2D(100, 200), parent=canvas)
+		circle = Circle(Point2D(10, 20), 5, parent=group)
+		lines =  TikZRenderer(circle).Render().splitlines()
+
+		self.assertEqual("\t\\useasboundingbox (105,215) rectangle (115,225);", lines[1])
+		self.assertEqual("\t\\begin{scope}[shift={(100,200)}]", lines[2])
+		self.assertEqual("\t\t\\path (10,20) circle[radius=5];", lines[3])
+		self.assertEqual("\t\\end{scope}", lines[4])
+
+	def test_Unsupported(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Lines(Shapes.Circle(Point2D(0, 0), 1))
+
+		self.assertEqual("Element is not supported by 'TikZRenderer'.", str(context.exception))
+
+	def test_Write(self) -> None:
+		canvas = Canvas2D(size=Size2D(10, 10))
+		Circle(Point2D(5, 5), 2, stroke=BLACK, parent=canvas)
+
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Drawing.tex"
+			TikZRenderer(canvas).Write(path)
+
+			self.assertEqual(TikZRenderer(canvas).Render(), path.read_text(encoding="utf-8"))
+
+
+class Elements(Testcase):
+	def test_LineSegment(self) -> None:
+		line = _Child(LineSegment2D(Point2D(1, 2), Point2D(3, 4)))
+
+		self.assertEqual("\\path (1,2) -- (3,4);", line)
+
+	def test_LineSegment_Down(self) -> None:
+		line = _Child(LineSegment2D(Point2D(1, 2), Point2D(3, 4)), direction=YAxisDirection.Down)
+
+		self.assertEqual("\\path (1,-2) -- (3,-4);", line)
+
+	def test_ArcSegment(self) -> None:
+		arc = ArcSegment2D(Point2D(0, 0), Point2D(20, 0), center=Point2D(10, 0), direction=SweepDirection.Counterclockwise)
+
+		self.assertEqual("\\path (0,0) arc[start angle=180, delta angle=180, radius=10];", _Child(arc))
+
+	def test_ArcSegment_Down(self) -> None:
+		arc = ArcSegment2D(Point2D(0, 0), Point2D(20, 0), center=Point2D(10, 0), direction=SweepDirection.Counterclockwise)
+
+		self.assertEqual(
+			"\\path (0,0) arc[start angle=-180, delta angle=-180, radius=10];",
+			_Child(arc, direction=YAxisDirection.Down)
+		)
+
+	def test_QuadraticBezierSegment(self) -> None:
+		line = _Child(QuadraticBezierSegment2D(Point2D(0, 0), Point2D(6, 9), Point2D(12, 0)))
+
+		self.assertEqual("\\path (0,0) .. controls (4,6) and (8,6) .. (12,0);", line)
+
+	def test_CubicBezierSegment(self) -> None:
+		line = _Child(CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 10), Point2D(10, 10), Point2D(10, 0)))
+
+		self.assertEqual("\\path (0,0) .. controls (0,10) and (10,10) .. (10,0);", line)
+
+	def test_Polygon(self) -> None:
+		line = _Child(Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))))
+
+		self.assertEqual("\\path (0,0) -- (4,0) -- (0,3) -- cycle;", line)
+
+	def test_Rectangle(self) -> None:
+		line = _Child(Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+
+		self.assertEqual("\\path (0,0) -- (4,0) -- (4,2) -- (0,2) -- cycle;", line)
+
+	def test_Circle(self) -> None:
+		line = _Child(Circle(Point2D(5, 6), 2.5))
+
+		self.assertEqual("\\path (5,6) circle[radius=2.5];", line)
+
+	def test_Ellipse(self) -> None:
+		line = _Child(Ellipse(Point2D(5, 6), 4, 2))
+
+		self.assertEqual("\\path (5,6) ellipse[x radius=4, y radius=2];", line)
+
+	def test_Ellipse_Rotated(self) -> None:
+		line = _Child(Ellipse(Point2D(5, 6), 4, 2, direction=Vector2D(1, 1)))
+
+		self.assertEqual("\\path (5,6) ellipse[x radius=4, y radius=2, rotate=45];", line)
+
+	def test_Ellipse_RotatedDown(self) -> None:
+		line = _Child(Ellipse(Point2D(5, 6), 4, 2, direction=Vector2D(1, 1)), direction=YAxisDirection.Down)
+
+		self.assertEqual("\\path (5,-6) ellipse[x radius=4, y radius=2, rotate=-45];", line)
+
+	def test_Path(self) -> None:
+		segments = (
+			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
+			GeometricArcSegment2D(Point2D(10, 0), Point2D(10, 10), center=Point2D(10, 5), direction=SweepDirection.Clockwise),
+			GeometricQuadraticBezierSegment2D(Point2D(10, 10), Point2D(4, 10), Point2D(1, 10)),
+			GeometricCubicBezierSegment2D(Point2D(1, 10), Point2D(-5, 8), Point2D(-5, 2), Point2D(0, 0))
+		)
+		line = _Child(DrawablePath(segments, closed=True))
+
+		self.assertEqual(
+			"\\path (0,0) -- (10,0) arc[start angle=-90, delta angle=-180, radius=5] .. controls (6,10) and (3,10) .. (1,10) "
+			".. controls (-5,8) and (-5,2) .. (0,0) -- cycle;",
+			line
+		)
+
+	def test_Polyline(self) -> None:
+		line = _Child(Polyline((Point2D(0, 0), Point2D(10, 0), Point2D(10, 5))))
+
+		self.assertEqual("\\path (0,0) -- (10,0) -- (10,5);", line)
+
+	def test_Text(self) -> None:
+		line = _Child(Text(Point2D(5, 20), "50% of $x_1$", alignment=TextAlignment.Center, font=Font("monospace", 8)))
+
+		self.assertEqual(
+			"\\node[anchor=base, inner sep=0pt, outer sep=0pt, font=\\fontsize{8}{9.6}\\selectfont\\ttfamily, "
+			"text={rgb,255:red,0;green,0;blue,0}] at (5,20) {50\\% of \\$x\\_1\\$};",
+			line
+		)
+
+	def test_Text_Lines(self) -> None:
+		lines = _Lines(Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5, anchor=VerticalAnchor.Top))
+
+		self.assertIn("] at (5,12) {a};", lines[2])
+		self.assertIn("] at (5,-3) {b};", lines[3])
+
+	def test_Text_Right(self) -> None:
+		line = _Child(Text(Point2D(0, 0), "a", alignment=TextAlignment.Right))
+
+		self.assertIn("anchor=base east", line)
+
+	def test_Text_Font(self) -> None:
+		font = Font("sans-serif", 10, bold=True, smallCaps=True, fontStyle=FontStyle.Slanted)
+		line = _Child(Text(Point2D(0, 0), "a", font=font))
+
+		self.assertIn("font=\\fontsize{10}{12}\\selectfont\\sffamily\\bfseries\\slshape\\scshape,", line)
+
+	def test_Text_Italic(self) -> None:
+		line = _Child(Text(Point2D(0, 0), "a", font=Font("serif", 10, fontStyle=FontStyle.Italic)))
+
+		self.assertIn("\\rmfamily\\itshape,", line)
+
+	def test_Text_CurrentColor(self) -> None:
+		line = _Child(Text(Point2D(0, 0), "a", fill=Fill(CurrentColor())))
+
+		self.assertNotIn("text", line.split("]")[0])
+
+	def test_Text_Transparent(self) -> None:
+		line = _Child(Text(Point2D(0, 0), "a", fill=None))
+
+		self.assertIn("text opacity=0", line)
+
+	def test_Text_Stroke(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Lines(Text(Point2D(0, 0), "a", stroke=BLACK))
+
+		self.assertEqual("Text with a stroke is not supported by 'TikZRenderer'.", str(context.exception))
+
+	def test_Text_UnknownFamily(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Lines(Text(Point2D(0, 0), "a", font=Font("DejaVu Sans", 10)))
+
+		self.assertEqual("Font family is not supported by 'TikZRenderer'.", str(context.exception))
+		self.assertListEqual(
+			["Got font family 'DejaVu Sans'.", "Add the family to parameter 'fontFamilies'."],
+			context.exception.__notes__
+		)
+
+	def test_Text_MappedFamily(self) -> None:
+		canvas = Canvas2D(size=Size2D(10, 10))
+		Text(Point2D(0, 0), "a", font=Font("DejaVu Sans", 10), parent=canvas)
+		line = TikZRenderer(canvas, fontFamilies={"DejaVu Sans": r"\sffamily"}).Render().splitlines()[2]
+
+		self.assertIn("\\selectfont\\sffamily,", line)
+
+	def test_Group(self) -> None:
+		lines = _Lines(Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), )))
+
+		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[2])
+		self.assertEqual("\t\t\\path (0,0) circle[radius=1];", lines[3])
+		self.assertEqual("\t\\end{scope}", lines[4])
+
+	def test_Group_Down(self) -> None:
+		lines = _Lines(Group2D(Offset2D(10, 20)), direction=YAxisDirection.Down)
+
+		self.assertEqual("\t\\begin{scope}[shift={(10,-20)}]", lines[2])
+
+	def test_Group_Origin(self) -> None:
+		lines = _Lines(Group2D())
+
+		self.assertEqual("\t\\begin{scope}", lines[2])
+
+	def test_Marker(self) -> None:
+		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
+		_ =      Shapes.Port("north", Offset2D(0, 3), marker=Circle(Point2D(0, 0), 1), parent=circle)
+		lines =  _Lines(circle)
+
+		self.assertEqual("\t\\begin{scope}[shift={(5,8)}]", lines[3])
+		self.assertEqual("\t\t\\path (0,0) circle[radius=1];", lines[4])
+		self.assertEqual("\t\\end{scope}", lines[5])
+
+	def test_Marker_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ))
+		_ =     Shapes.Port("out", Offset2D(1, 0), marker=Circle(Point2D(0, 0), 1), parent=group)
+
+		lines = _Lines(group)
+		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[2])
+		self.assertEqual("\t\t\\begin{scope}[shift={(1,0)}]", lines[4])
+		self.assertEqual("\t\t\t\\path (0,0) circle[radius=1];", lines[5])
+		self.assertEqual("\t\t\\end{scope}", lines[6])
+		self.assertEqual("\t\\end{scope}", lines[7])
+
+
+class Styles(Testcase):
+	def test_NoStyle(self) -> None:
+		self.assertEqual("\\path (0,0) circle[radius=1];", _Child(Circle(Point2D(0, 0), 1)))
+
+	def test_Stroke(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(1.5, RGBAColor(255, 128, 0))))
+
+		self.assertEqual("\\path[draw={rgb,255:red,255;green,128;blue,0}, line width=1.5pt] (0,0) circle[radius=1];", line)
+
+	def test_Stroke_Translucent(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(1, RGBAColor(0, 0, 0, 0.25))))
+
+		self.assertIn("draw opacity=0.25", line)
+
+	def test_Stroke_Dashed(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(2, RGBAColor(0, 0, 0), LineStyle.Dashed)))
+
+		self.assertIn("dash pattern=on 8pt off 4pt", line)
+
+	def test_Stroke_Dotted(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(2, RGBAColor(0, 0, 0), LineStyle.Dotted)))
+
+		self.assertIn("dash pattern=on 2pt off 4pt", line)
+
+	def test_Stroke_CurrentColor(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, stroke=Stroke(1, CurrentColor())))
+
+		self.assertEqual("\\path[draw, line width=1pt] (0,0) circle[radius=1];", line)
+
+	def test_Fill(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, fill=Fill(RGBAColor(0, 0, 255, 0.5))))
+
+		self.assertEqual("\\path[fill={rgb,255:red,0;green,0;blue,255}, fill opacity=0.5] (0,0) circle[radius=1];", line)
+
+	def test_Fill_CurrentColor(self) -> None:
+		line = _Child(Circle(Point2D(0, 0), 1, fill=Fill(CurrentColor())))
+
+		self.assertEqual("\\path[fill] (0,0) circle[radius=1];", line)

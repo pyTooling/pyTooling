@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Shapes` - polygon, polyline, trapeziu
 and path.
 """
 from copy                         import copy, deepcopy
-from math                         import cos, isclose, pi, radians, sin, sqrt
+from math                         import asinh, cos, isclose, pi, radians, sin, sqrt
 
 from pyTooling.Cartesian2D        import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, LineSegment2D, \
                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, \
@@ -61,7 +61,7 @@ class Instantiation(Testcase):
 
 		self.assertEqual(
 			"Class 'Shape' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', "
-			"'_MirrorY', '_MirrorAt' need to be overridden in a derived class.",
+			"'_MirrorY', '_MirrorAt', 'ReferencePoint', 'Outline' need to be overridden in a derived class.",
 			str(context.exception)
 		)
 
@@ -70,8 +70,8 @@ class Instantiation(Testcase):
 			_ = Geometry2D()
 
 		self.assertEqual(
-			"Class 'Geometry2D' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', "
-			"'_MirrorY', '_MirrorAt', 'Area', 'Perimeter' need to be overridden in a derived class.",
+			"Class 'Geometry2D' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', '_MirrorY', "
+			"'_MirrorAt', 'ReferencePoint', 'Outline', 'Area', 'Perimeter' need to be overridden in a derived class.",
 			str(context.exception)
 		)
 
@@ -80,8 +80,8 @@ class Instantiation(Testcase):
 			_ = EllipticalGeometry2D(Point2D(1, 2))
 
 		self.assertEqual(
-			"Class 'EllipticalGeometry2D' is abstract. The following methods: 'BoundingBox', 'Area', 'Perimeter' need to "
-			"be overridden in a derived class.",
+			"Class 'EllipticalGeometry2D' is abstract. The following methods: 'BoundingBox', 'Outline', 'Area', "
+			"'Perimeter' need to be overridden in a derived class.",
 			str(context.exception)
 		)
 
@@ -4216,13 +4216,8 @@ class PathGeometry(Testcase):
 		self.assertEqual(4 + 2 * pi, closedPath().Length)
 
 	def test_Length_Bezier(self) -> None:
-		path = openPath()
-
-		with self.assertRaises(InvalidOperationError) as context:
-			_ = path.Length
-
-		self.assertEqual("Path has a segment without a length.", str(context.exception))
-		self.assertListEqual(["Got QuadraticBezierSegment2D((4, 4), (2, 6), (0, 4))."], context.exception.__notes__)
+		"""A line of length 4, a semicircle of length 2 pi and a parabola of length 2 sqrt(2) + 2 asinh(1)."""
+		self.assertAlmostEqual(4 + 2 * pi + 2 * sqrt(2) + 2 * asinh(1), openPath().Length, places=9)
 
 	def test_BoundingBox_Open(self) -> None:
 		"""The arc bulges to x = 6, the curve to y = 5."""

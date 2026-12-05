@@ -42,7 +42,7 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, isclose, pi, sqrt
+from math                  import atan2, copysign, isclose, pi, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -243,6 +243,15 @@ class DuplicatePointError(Cartesian2DError, DuplicateElementError):
 
 
 @export
+class DuplicatePortError(Cartesian2DError, DuplicateElementError):
+	"""
+	The exception is raised when a shape or group is given a port with an ID, which another of its ports has already.
+
+	For example, two ports named ``"east"`` given to a rectangle.
+	"""
+
+
+@export
 class NotEnoughCornersError(Cartesian2DError):
 	"""
 	The exception is raised when a shape is given fewer corners than it needs.
@@ -317,7 +326,8 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		Property to access the parent of this object (:attr:`_parent`).
 
 		A point's parent is the segment or shape owning it. A segment's parent is the shape it's an edge of, or the group
-		or canvas holding it. A shape's or group's parent is the group or canvas holding it.
+		or canvas holding it. A shape's or group's parent is the group or canvas holding it. A port's parent is its shape,
+		a marker's parent is its port.
 
 		Only an :class:`Element2D` can be assigned a parent. Assigning a group or canvas moves the element into it,
 		assigning ``None`` removes it from its parent. The element keeps its local coordinates, so its absolute position
@@ -326,6 +336,7 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		:returns:                  The parent, or ``None``, if this object has no parent.
 		:raises TypeError:         If an assigned value is not of a type in :attr:`_PARENT_TYPE`.
 		:raises TypeError:         If a parent is assigned to a :class:`Point2D`.
+		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises TypeError:         If an assigned value is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, while this object is an
@@ -810,6 +821,31 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		frame = self.Frame
 		return self.BoundingBox if frame is None else self.BoundingBox + frame.AbsoluteOffset
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
+
+		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports. It's
+		the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*. An element
+		without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
+
+		:returns: A new bounding box.
+		"""
+		return self.BoundingBox
+
+	@readonly
+	def AbsoluteDecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the element's decorated bounding box relative to the origin.
+
+		The offsets of all groups up the parent chain are added to :attr:`DecoratedBoundingBox`.
+
+		:returns: A new bounding box.
+		"""
+		frame = self.Frame
+		return self.DecoratedBoundingBox if frame is None else self.DecoratedBoundingBox + frame.AbsoluteOffset
 
 	@abstractmethod
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
@@ -1834,6 +1870,68 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		return cls(minX, minY, maxX, maxY)
 
+	@classmethod
+	def FromBoxes(cls, boxes: Iterable[BoundingBox2D[Coordinate]]) -> Self:
+		"""
+		Create the smallest bounding box enclosing all given bounding boxes.
+
+		Unlike a chain of :meth:`Union` calls, it creates a single bounding box.
+
+		:param boxes:       Bounding boxes to enclose.
+		:returns:           Bounding box enclosing all bounding boxes.
+		:raises ValueError: If parameter 'boxes' is None.
+		:raises TypeError:  If parameter 'boxes' is not iterable.
+		:raises ValueError: If an element of parameter 'boxes' is None.
+		:raises TypeError:  If an element of parameter 'boxes' is not of type :class:`BoundingBox2D`.
+		:raises ValueError: If parameter 'boxes' is empty.
+		"""
+		if boxes is None:
+			raise ValueError("Parameter 'boxes' is None.")
+		elif not isinstance(boxes, Iterable):
+			ex = TypeError("Parameter 'boxes' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boxes)}'.")
+			raise ex
+
+		iterator = iter(boxes)
+		try:
+			box = next(iterator)
+		except StopIteration as ex:
+			raise ValueError("Parameter 'boxes' is empty.") from ex
+
+		if box is None:
+			raise ValueError("An element of parameter 'boxes' is None.")
+		elif not isinstance(box, BoundingBox2D):
+			ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+			raise ex
+
+		minX = box._minX
+		maxX = box._maxX
+		minY = box._minY
+		maxY = box._maxY
+
+		for box in iterator:
+			if box is None:
+				raise ValueError("An element of parameter 'boxes' is None.")
+			elif not isinstance(box, BoundingBox2D):
+				ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+				raise ex
+
+			if box._minX < minX:
+				minX = box._minX
+
+			if box._maxX > maxX:
+				maxX = box._maxX
+
+			if box._minY < minY:
+				minY = box._minY
+
+			if box._maxY > maxY:
+				maxY = box._maxY
+
+		return cls(minX, minY, maxX, maxY)
+
 	@readonly
 	def MinX(self) -> Coordinate:
 		"""
@@ -2030,6 +2128,55 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 			self._maxX + other._xOffset,
 			self._maxY + other._yOffset
 		)
+
+	def __or__(self, other: Any) -> BoundingBox2D[Coordinate]:
+		"""
+		Unites this bounding box with another bounding box and creates a new bounding box, like :meth:`Union`.
+
+		:param other:      The second bounding box.
+		:returns:          A new bounding box enclosing both bounding boxes.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox2D`.
+		"""
+		if not isinstance(other, BoundingBox2D):
+			ex = TypeError("Second operand is not supported by | operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox2D")
+			raise ex
+
+		return self.__class__(
+			min(self._minX, other._minX),
+			min(self._minY, other._minY),
+			max(self._maxX, other._maxX),
+			max(self._maxY, other._maxY)
+		)
+
+	def __ior__(self, other: Any) -> Self:
+		"""
+		Unites this bounding box with another bounding box (inplace).
+
+		:param other:      The second bounding box.
+		:returns:          This bounding box, enlarged to enclose the second one.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox2D`.
+		"""
+		if not isinstance(other, BoundingBox2D):
+			ex = TypeError("Second operand is not supported by |= operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox2D")
+			raise ex
+
+		if other._minX < self._minX:
+			self._minX = other._minX
+
+		if other._maxX > self._maxX:
+			self._maxX = other._maxX
+
+		if other._minY < self._minY:
+			self._minY = other._minY
+
+		if other._maxY > self._maxY:
+			self._maxY = other._maxY
+
+		return self
 
 	def Copy(self) -> Self:
 		"""
@@ -4271,6 +4418,14 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	only in special cases. The control points are owned like the start and end point.
 	"""
 
+	_GAUSS_LEGENDRE: ClassVar[tuple[tuple[float, float], ...]] = (
+		(-0.9061798459386640, 0.2369268850561891),
+		(-0.5384693101056831, 0.4786286704993665),
+		( 0.0,                0.5688888888888889),
+		( 0.5384693101056831, 0.4786286704993665),
+		( 0.9061798459386640, 0.2369268850561891)
+	)  #: Nodes in -1..1 and weights of the 5-point Gauss-Legendre quadrature.
+
 	_controlPoints: tuple[Point2D[Coordinate], ...]  #: Control points of the curve, in curve order.
 
 	@property
@@ -4356,6 +4511,18 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._controlPoints
 
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to return the length of the curve, computed numerically.
+
+		A Bezier curve's length has no closed form; it is integrated by adaptive Gauss-Legendre quadrature, with a relative
+		error below ``1e-9``.
+
+		:returns: Length of the curve.
+		"""
+		return self._LengthBetween(0, 1)
+
 	def PointAt(self, t: Union[int, float]) -> Point2D[float]:
 		"""
 		Compute the point of the curve at a curve parameter.
@@ -4389,6 +4556,100 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param t: The curve parameter, from 0 to 1.
 		:returns: A new 2D-point on the curve.
 		"""
+
+	@abstractmethod
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+
+	def _LengthBetween(self, start: Union[int, float], end: Union[int, float]) -> float:
+		"""
+		Compute the length of the curve between two curve parameters by adaptive Gauss-Legendre quadrature.
+
+		An interval is halved, until the 5-point quadratures of its halves differ from the quadrature of the interval by at
+		most ``1e-12`` of the control polygon's length, scaled to the interval's width. The relative error stays below
+		``1e-9``, also near a cusp.
+
+		:param start: The curve parameter the length is measured from, from 0 to 1.
+		:param end:   The curve parameter the length is measured to, from 0 to 1.
+		:returns:     The length of the curve between both curve parameters, negative if ``end`` is less than ``start``.
+		"""
+		def quadrature(lower: float, upper: float) -> float:
+			"""
+			Nested function integrating the curve's speed from a lower to an upper curve parameter by 5 nodes.
+
+			:param lower: The curve parameter the integral starts at.
+			:param upper: The curve parameter the integral ends at.
+			:returns:     The 5-point Gauss-Legendre quadrature of the curve's speed.
+			"""
+			halfWidth = (upper - lower) / 2
+			middle =    lower + halfWidth
+			total =     0.0
+			for node, weight in self._GAUSS_LEGENDRE:
+				x, y = self._DerivativeAt(middle + halfWidth * node)
+				total += weight * sqrt(x ** 2 + y ** 2)
+
+			return total * halfWidth
+
+		polygonLength = 0.0
+		previous =      self._start
+		for point in (*self._controlPoints, self._end):
+			polygonLength += sqrt((point._x - previous._x) ** 2 + (point._y - previous._y) ** 2)
+			previous = point
+
+		tolerance = 1e-12 * polygonLength
+		length =    0.0
+		intervals = [(start, end, quadrature(start, end))]
+		while len(intervals) > 0:
+			lower, upper, whole = intervals.pop()
+			middle = (lower + upper) / 2
+			left =   quadrature(lower, middle)
+			right =  quadrature(middle, upper)
+			if abs(left + right - whole) <= tolerance * abs(upper - lower) or abs(upper - lower) < 1e-9:
+				length += left + right
+			else:
+				intervals.append((lower, middle, left))
+				intervals.append((middle, upper, right))
+
+		return length
+
+	def _ParameterAt(self, distance: float, length: float) -> float:
+		"""
+		Compute the curve parameter, where the curve's length from its start point reaches a distance.
+
+		Newton's method finds the parameter, falling back to bisection, when a step leaves the interval known to hold it.
+		The length to the parameter differs from the distance by at most ``1e-12`` of the curve's length, besides the
+		error of :meth:`_LengthBetween`.
+
+		:param distance: The distance along the curve from its start point, from 0 to the curve's length.
+		:param length:   The curve's length, as computed by :meth:`_LengthBetween` from 0 to 1.
+		:returns:        The curve parameter, from 0 to 1.
+		"""
+		t =        distance / length
+		lower =    0.0
+		upper =    1.0
+		measured = self._LengthBetween(0, t)
+		for _ in range(100):
+			error = measured - distance
+			if abs(error) <= 1e-12 * length or upper - lower <= 1e-15:
+				break
+			elif error < 0:
+				lower = t
+			else:
+				upper = t
+
+			x, y = self._DerivativeAt(t)
+			if (speed := sqrt(x ** 2 + y ** 2)) == 0 or not lower < (nextT := t - error / speed) < upper:
+				nextT = (lower + upper) / 2
+
+			measured += self._LengthBetween(t, nextT)
+			t = nextT
+
+		return t
 
 	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -4580,6 +4841,22 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 		return Point2D(
 			inverse ** 2 * start._x + 2 * inverse * t * controlPoint._x + t ** 2 * end._x,
 			inverse ** 2 * start._y + 2 * inverse * t * controlPoint._y + t ** 2 * end._y
+		)
+
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+		start =        self._start
+		controlPoint = self._controlPoints[0]
+		end =          self._end
+		inverse =      1 - t
+		return (
+			2 * (inverse * (controlPoint._x - start._x) + t * (end._x - controlPoint._x)),
+			2 * (inverse * (controlPoint._y - start._y) + t * (end._y - controlPoint._y))
 		)
 
 	@readonly
@@ -4872,6 +5149,29 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			t ** 3 * end._y
 		)
 
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+		start =         self._start
+		controlPoint1 = self._controlPoints[0]
+		controlPoint2 = self._controlPoints[1]
+		end =           self._end
+		inverse =       1 - t
+		return (
+			3 * (
+				inverse ** 2 * (controlPoint1._x - start._x) + 2 * inverse * t * (controlPoint2._x - controlPoint1._x) +
+				t ** 2 * (end._x - controlPoint2._x)
+			),
+			3 * (
+				inverse ** 2 * (controlPoint1._y - start._y) + 2 * inverse * t * (controlPoint2._y - controlPoint1._y) +
+				t ** 2 * (end._y - controlPoint2._y)
+			)
+		)
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
@@ -4896,9 +5196,8 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			constant =  controlValue1 - startValue
 			if quadratic != 0:
 				discriminant = linear ** 2 - 4 * quadratic * constant
-				if discriminant >= 0:
-					root = sqrt(discriminant)
-					for t in ((-linear + root) / (2 * quadratic), (-linear - root) / (2 * quadratic)):
+				if discriminant >= 0 and (half := -(linear + copysign(sqrt(discriminant), linear)) / 2) != 0:
+					for t in (half / quadratic, constant / half):
 						if 0 < t < 1:
 							parameters.append(t)
 			elif linear != 0 and 0 < (t := -constant / linear) < 1:

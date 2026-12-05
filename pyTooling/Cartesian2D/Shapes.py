@@ -32,37 +32,618 @@
 from __future__            import annotations
 
 from copy                  import deepcopy
-from math                  import degrees, isclose, pi, sqrt
-from typing                import TYPE_CHECKING, Any, Generic, Hashable, Iterable, Mapping, Optional as Nullable, \
-                                  Self, Union
+from math                  import atan2, cos, degrees, isclose, pi, sin, sqrt
+from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
+                                  Optional as Nullable, Self, Union
 
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import InvalidOperationError
-from pyTooling.MetaClasses import abstractclass, abstractmethod
+from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
-from pyTooling.Cartesian2D import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                  Segment2D, LineSegment2D, ArcSegment2D, AlreadyOwnedError, DuplicatePointError, \
-                                  NotEnoughCornersError, CrossingEdgesError, chordPoint, circumcenter
+from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, BoundingBox2D, \
+                                  Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
+                                  CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
+                                  DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, chordPoint, \
+                                  circumcenter
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
 
 
 @export
+class PortsMixin(metaclass=ExtendedType, mixin=True):
+	"""
+	Mixin-class for elements having ports: shapes and groups.
+
+	A port's position is relative to the element's :attr:`ReferencePoint`, so it moves and mirrors with the element. The
+	class using this mixin implements :attr:`ReferencePoint` and mirrors its ports, when it is mirrored.
+	"""
+
+	_ports: Nullable[dict[Hashable, Port]]  #: Ports of the element by ID, or ``None``, if it has no ports.
+
+	def __init__(self, ports: Nullable[Iterable[Port]] = None) -> None:
+		"""
+		Initializes the element's ports.
+
+		The element takes the ports, which must not belong to another shape or group. All ports are checked before the
+		element takes any, so a failing check leaves them free.
+
+		:param ports:               Optional, ports of the element. Default: ``None``, no ports.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type :class:`Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		"""
+		self._ports = None
+		if ports is None:
+			return
+		elif not isinstance(ports, Iterable):
+			ex = TypeError("Parameter 'ports' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ports)}'.")
+			raise ex
+
+		portDict = {}
+		for port in ports:
+			if port is None:
+				raise ValueError("An element of parameter 'ports' is None.")
+			elif not isinstance(port, Port):
+				ex = TypeError("An element of parameter 'ports' is not of type 'Port'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(port)}'.")
+				raise ex
+			elif port._parent is not None:
+				ex = AlreadyOwnedError("Port is owned by another element already.")
+				ex.add_note(f"Got {port!r} owned by {port._parent!r}.")
+				raise ex from ValueError("An element of parameter 'ports' belongs to another shape or group.")
+			elif port._id in portDict:
+				ex = DuplicatePortError("Element has a port with this ID already.")
+				ex.add_note(f"Got ID '{port._id}'.")
+				raise ex from ValueError("Two elements of parameter 'ports' have the same ID.")
+
+			portDict[port._id] = port
+
+		for port in portDict.values():
+			port._parent = self
+
+		if len(portDict) > 0:
+			self._ports = portDict
+
+	@readonly
+	def Ports(self) -> Nullable[dict[Hashable, Port]]:
+		"""
+		Read-only property to access the element's ports by their ID (:attr:`_ports`).
+
+		A port is added by creating it with the element as parameter ``parent``, or by giving it to the element's
+		initializer in parameter ``ports``.
+
+		:returns: Dictionary of ports by their ID, or ``None``, if the element has no ports.
+		"""
+		return self._ports
+
+	@readonly
+	@abstractmethod
+	def ReferencePoint(self) -> Point2D:
+		"""
+		Read-only property to access the point, the positions of the element's ports are relative to.
+
+		It's in the frame of the ports, like a polygon's first corner, a circle's center or a group's origin.
+
+		:returns: The element's reference point.
+		"""
+
+	def _CopyPorts(self) -> Nullable[list[Port]]:
+		"""
+		Copy the element's ports for a copy of the element.
+
+		:returns: List of port copies, or ``None``, if the element has no ports.
+		"""
+		return None if self._ports is None else [port.Copy() for port in self._ports.values()]
+
+	def _DeepCopyPorts(self, memo: dict[int, Any]) -> Nullable[list[Port]]:
+		"""
+		Copy the element's ports for a deep copy of the element.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    List of port copies, or ``None``, if the element has no ports.
+		"""
+		return None if self._ports is None else [deepcopy(port, memo) for port in self._ports.values()]
+
+	def _MirrorPortsX(self) -> None:
+		"""
+		Mirror the element's ports at a vertical axis through the reference point (inplace).
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorX()
+
+	def _MirrorPortsY(self) -> None:
+		"""
+		Mirror the element's ports at a horizontal axis through the reference point (inplace).
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorY()
+
+	def _MirrorPortsAt(self, normal: Vector2D[float]) -> None:
+		"""
+		Mirror the element's ports at a line through the reference point (inplace).
+
+		:param normal: The normal of the line, of length 1.
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._MirrorAt(normal)
+
+	def _UniteMarkerBoxes(self, box: BoundingBox2D) -> BoundingBox2D:
+		"""
+		Unite a new bounding box with the decorated bounding boxes of the ports' markers (inplace).
+
+		:param box: A new bounding box, in the frame of the ports.
+		:returns:   The bounding box, enlarged by the markers' boxes.
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				if port._marker is not None:
+					position = port.Position
+					box |= port._marker.DecoratedBoundingBox + Offset2D(position._x, position._y)
+
+		return box
+
+
+@export
 @abstractclass
-class Shape(Element2D[Coordinate], Generic[Coordinate]):
+class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 	"""
 	Abstract base-class for all 2D cartesian shapes.
 
 	A derived class declares its fields as slots, so a class derived from a shape can use slots too. It implements
-	:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` and :meth:`~pyTooling.Cartesian2D.Element2D.Move`.
+	:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox`, :meth:`~pyTooling.Cartesian2D.Element2D.Move`,
+	:attr:`~PortsMixin.ReferencePoint` and :attr:`Outline`.
 
 	A shape owns its points. A group or canvas can hold it: given as parameter ``parent``, it registers the shape, when
 	the shape is fully initialized.
+
+	A shape can have :attr:`~PortsMixin.Ports`: named points, where a line can start or end. A port's position is relative
+	to the shape's :attr:`~PortsMixin.ReferencePoint`, so it moves and mirrors with the shape.
 	"""
+
+	def __init__(
+		self,
+		*,
+		ports:         Nullable[Iterable[Port]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a shape with its ports.
+
+		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param value:               Optional, value of the shape. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
+		                            ``None``, no parent.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type :class:`Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+		PortsMixin.__init__(self, ports)
+
+	@readonly
+	@abstractmethod
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a path tracing the shape's outline.
+
+		The path is computed on each access, so it follows changes of the shape. It is in the shape's frame. A position
+		along the outline is given as a fraction of its length to :meth:`Path.PointAtFraction`, like for
+		:meth:`Port.FromOutline`.
+
+		:returns: A new geometric path without parent, ports and values.
+		"""
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the shape and its port markers.
+
+		The bounding box is in the shape's frame.
+
+		:returns: A new bounding box.
+		"""
+		return self._UniteMarkerBoxes(self.BoundingBox)
 
 
 Segment2D._PARENT_TYPE = (Shape, )
+
+
+@export
+class Port(Base2D[Coordinate], Generic[Coordinate]):
+	"""
+	A port is a named point of a shape or group, where a line can start or end.
+
+	A port has no size and isn't drawn. Its position is an :attr:`Offset` from the
+	:attr:`~PortsMixin.ReferencePoint` of its shape or group, so it moves and mirrors with it. An optional
+	:attr:`Direction` points the way a line leaves or enters the shape at the port.
+
+	An optional :attr:`Marker` is a shape or group drawn at the port's position, like a small square or triangle - a group
+	combines several shapes, like a circle with a cross. Its coordinates are relative to the port's position.
+	"""
+
+	_MARKER_TYPE: ClassVar[tuple[type, ...]]  #: Types a marker can have: a shape, or a group of shapes.
+
+	_id:        Hashable                     #: ID of the port, unique within its shape or group.
+	_offset:    Offset2D[Coordinate]         #: Position of the port, relative to the reference point.
+	_direction: Nullable[Vector2D[float]]    #: Direction of a line leaving the shape at the port, or ``None``.
+	_marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]  #: Drawn at the port's position, or ``None``.
+
+	def __init__(
+		self,
+		portID:    Hashable,
+		offset:    Offset2D[Coordinate],
+		*,
+		direction: Nullable[Vector2D[float]] = None,
+		marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]] = None,
+		parent:    Nullable[PortsMixin] = None
+	) -> None:
+		"""
+		Initializes a port at an offset from the reference point of a shape or group.
+
+		The port takes the marker, which must not belong to another element.
+
+		:param portID:              ID of the port, unique within its shape or group.
+		:param offset:              Position of the port, relative to the reference point of its shape or group.
+		:param direction:           Optional, direction of a line leaving the shape at the port, like the outward normal
+		                            of the edge the port is on. Default: ``None``, no direction.
+		:param marker:              Optional, shape or group drawn at the port's position. Default: ``None``, no marker.
+		:param parent:              Optional, the shape or group the port is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'portID' is None.
+		:raises TypeError:          If parameter 'portID' is not hashable.
+		:raises ValueError:         If parameter 'offset' is None.
+		:raises TypeError:          If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.Vector2D`.
+		:raises ValueError:         If parameter 'direction' has no length.
+		:raises TypeError:          If parameter 'marker' is not of type :class:`Shape` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises AlreadyOwnedError:  If parameter 'marker' belongs to another element.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`Shape` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises DuplicatePortError: If parameter 'parent' has a port with the same ID.
+		"""
+		super().__init__(parent=parent)
+
+		if portID is None:
+			raise ValueError("Parameter 'portID' is None.")
+		elif not isinstance(portID, Hashable):
+			ex = TypeError("Parameter 'portID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(portID)}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, Offset2D):
+			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		if direction is not None:
+			if not isinstance(direction, Vector2D):
+				ex = TypeError("Parameter 'direction' is not of type 'Vector2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+				raise ex
+			elif direction._xOffset == 0 and direction._yOffset == 0:
+				ex = ValueError("Parameter 'direction' has no length.")
+				ex.add_note(f"Got {direction!r}.")
+				raise ex
+
+		if marker is not None:
+			if not isinstance(marker, self._MARKER_TYPE):
+				typeNames = " or ".join(f"'{markerType.__name__}'" for markerType in self._MARKER_TYPE)
+				ex =        TypeError(f"Parameter 'marker' is not of type {typeNames}.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
+				raise ex
+			elif marker._parent is not None:
+				ex = AlreadyOwnedError("Element is owned by another element already.")
+				ex.add_note(f"Got {marker!r} owned by {marker._parent!r}.")
+				raise ex from ValueError("Parameter 'marker' belongs to another element.")
+
+		if parent is not None:
+			ports = parent._ports
+			if ports is None:
+				parent._ports = ports = {}
+			elif portID in ports:
+				ex = DuplicatePortError("Element has a port with this ID already.")
+				ex.add_note(f"Got ID '{portID}'.")
+				raise ex from ValueError("Parameter 'parent' has a port with the same ID.")
+
+			ports[portID] = self
+
+		self._id =        portID
+		self._offset =    offset.Copy()
+		self._direction = direction
+		self._marker =    marker
+
+		if marker is not None:
+			marker._parent = self
+
+	@classmethod
+	def FromOutline(
+		cls,
+		portID:   Hashable,
+		shape:    Shape[Coordinate],
+		fraction: Union[int, float],
+		*,
+		marker:   Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a port on the outline of a shape, at a fraction of the outline's length.
+
+		The port is added to the shape. Its offset is the point at the fraction of the shape's :attr:`~Shape.Outline`,
+		relative to the shape's :attr:`~PortsMixin.ReferencePoint`. Its direction is :meth:`Path.NormalAtFraction` there:
+		the outward normal of a closed outline, the normal on the right of an open one. The port keeps its offset and
+		direction, when the shape is changed afterwards.
+
+		Six ports evenly on a circle are at the fractions ``k / 6`` for ``k`` from 0 to 5.
+
+		:param portID:                 ID of the port, unique within the shape.
+		:param shape:                  The shape the port is added to.
+		:param fraction:               Position on the outline, as a fraction of its length from 0 (start point) to 1 (end
+		                               point).
+		:param marker:                 Optional, shape or group drawn at the port's position. Default: ``None``, no marker.
+		:returns:                      The new port of the shape.
+		:raises ValueError:            If parameter 'portID' is None.
+		:raises TypeError:             If parameter 'portID' is not hashable.
+		:raises ValueError:            If parameter 'shape' is None.
+		:raises TypeError:             If parameter 'shape' is not of type :class:`Shape`.
+		:raises DuplicatePortError:    If parameter 'shape' has a port with the same ID.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises TypeError:             If parameter 'marker' is not of type :class:`Shape` or
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises AlreadyOwnedError:     If parameter 'marker' belongs to another element.
+		:raises InvalidOperationError: If the shape's outline has no length.
+		"""
+		if shape is None:
+			raise ValueError("Parameter 'shape' is None.")
+		elif not isinstance(shape, Shape):
+			ex = TypeError("Parameter 'shape' is not of type 'Shape'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(shape)}'.")
+			raise ex
+
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		outline = shape.Outline
+		lengths = outline._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError("Outline of the shape has no length.")
+			ex.add_note(f"Got {shape!r}.")
+			raise ex
+
+		point, direction = outline._PointAndDirectionAt(fraction * length, lengths)
+		reference =        shape.ReferencePoint
+		return cls(
+			portID,
+			Offset2D(point._x - reference._x, point._y - reference._y),
+			direction=outline._NormalOf(direction),
+			marker=marker,
+			parent=shape
+		)
+
+	@Base2D.Parent.setter
+	def Parent(self, parent: Nullable[PortsMixin]) -> None:
+		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+		ex.add_note("A port is added to a shape or group, when it's created with it as parent.")
+		raise ex
+
+	@readonly
+	def ID(self) -> Hashable:
+		"""
+		Read-only property to access the port's ID (:attr:`_id`).
+
+		:returns: ID of the port, unique within its shape or group.
+		"""
+		return self._id
+
+	@readonly
+	def Offset(self) -> Offset2D[Coordinate]:
+		"""
+		Read-only property to access the port's position relative to the reference point (:attr:`_offset`).
+
+		:returns: Offset of the port from the reference point of its shape or group.
+		"""
+		return self._offset
+
+	@readonly
+	def Direction(self) -> Nullable[Vector2D[float]]:
+		"""
+		Read-only property to access the direction of a line leaving the shape at the port (:attr:`_direction`).
+
+		A line entering the shape at the port runs against this direction.
+
+		:returns: The direction, or ``None``, if the port has no direction.
+		"""
+		return self._direction
+
+	@readonly
+	def Marker(self) -> Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]:
+		"""
+		Read-only property to access the shape or group drawn at the port's position (:attr:`_marker`).
+
+		The marker's coordinates are relative to the port's position.
+
+		:returns: The marker, or ``None``, if the port has no marker.
+		"""
+		return self._marker
+
+	@readonly
+	def Position(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the port's position in its frame.
+
+		It's the :attr:`~PortsMixin.ReferencePoint` of its shape or group moved by :attr:`Offset`. A port's frame is the
+		frame of its shape, or its group itself. A port without a parent is at its offset from the origin.
+
+		:returns: A new 2D-point without parent.
+		"""
+		offset = self._offset
+		if (parent := self._parent) is None:
+			return Point2D(offset._xOffset, offset._yOffset)
+
+		reference = parent.ReferencePoint
+		return Point2D(reference._x + offset._xOffset, reference._y + offset._yOffset)
+
+	@readonly
+	def AbsolutePosition(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the port's position relative to the origin.
+
+		A line in another group starting or ending at the port takes this position, converted into its own frame.
+
+		:returns: A new 2D-point without parent.
+		"""
+		offset = self.AbsoluteOffset
+		return Point2D(offset._xOffset, offset._yOffset)
+
+	@readonly
+	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
+		"""
+		Read-only property to return the offset of the port's position relative to the origin.
+
+		The port is the frame of its marker, so this is the offset the marker's coordinates are moved by.
+
+		:returns: A new 2D-offset.
+		"""
+		position = self.Position
+		offset =   Offset2D(position._x, position._y)
+		frame =    self.Frame
+		return offset if frame is None else offset + frame.AbsoluteOffset
+
+	@readonly
+	def _ChildFrame(self) -> Port[Coordinate]:
+		"""
+		Read-only property to access the frame the coordinates of the port's marker are relative to: the port itself.
+
+		:returns: This port.
+		"""
+		return self
+
+	def _MirrorX(self) -> None:
+		"""
+		Mirror the port at a vertical axis through the reference point (inplace).
+
+		The offset, the direction and the marker flip their x-coordinates.
+		"""
+		self._offset._xOffset = -self._offset._xOffset
+		if (direction := self._direction) is not None:
+			self._direction = Vector2D(-direction._xOffset, direction._yOffset)
+
+		if self._marker is not None:
+			self._marker._MirrorX(0)
+
+	def _MirrorY(self) -> None:
+		"""
+		Mirror the port at a horizontal axis through the reference point (inplace).
+
+		The offset, the direction and the marker flip their y-coordinates.
+		"""
+		self._offset._yOffset = -self._offset._yOffset
+		if (direction := self._direction) is not None:
+			self._direction = Vector2D(direction._xOffset, -direction._yOffset)
+
+		if self._marker is not None:
+			self._marker._MirrorY(0)
+
+	def _MirrorAt(self, normal: Vector2D[float]) -> None:
+		"""
+		Mirror the port at a line through the reference point (inplace).
+
+		:param normal: The normal of the line, of length 1.
+		"""
+		offset = self._offset
+		factor = 2 * (normal._xOffset * offset._xOffset + normal._yOffset * offset._yOffset)
+		offset._xOffset -= factor * normal._xOffset
+		offset._yOffset -= factor * normal._yOffset
+
+		if (direction := self._direction) is not None:
+			factor = 2 * (normal._xOffset * direction._xOffset + normal._yOffset * direction._yOffset)
+			self._direction = Vector2D(
+				direction._xOffset - factor * normal._xOffset,
+				direction._yOffset - factor * normal._yOffset
+			)
+
+		if self._marker is not None:
+			self._marker._MirrorAt(normal, 0)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new port as a copy of this port.
+
+		The copy has no parent. It holds a copy of the offset and of the marker, and the same direction.
+
+		:returns: Copy of this port.
+		"""
+		return self.__class__(
+			self._id,
+			self._offset,
+			direction=self._direction,
+			marker=None if self._marker is None else self._marker.Copy()
+		)
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this port for :func:`copy.copy`.
+
+		:returns: Copy of this port.
+		"""
+		return self.Copy()
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this port for :func:`copy.deepcopy`.
+
+		The copy has no parent. It holds a copy of the offset, the same direction and a deep copy of the marker.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this port.
+		"""
+		return self.__class__(self._id, self._offset, direction=self._direction, marker=deepcopy(self._marker, memo))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the port's ID and offset.
+
+		:returns: Raw representation of the port.
+		"""
+		return f"Port({self._id!r}, {self._offset!r})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the port's ID and offset.
+
+		:returns: String representation of the port.
+		"""
+		return f"Port {self._id} at {self._offset}"
+
+
+Port._PARENT_TYPE =  (Shape, )
+Port._MARKER_TYPE = (Shape, )
 
 
 @export
@@ -106,6 +687,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		points:        Iterable[Point2D[Coordinate]],
 		*,
 		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -120,6 +702,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param points:                 Corners of the polygon.
 		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
 		                               ``True``.
+		:param ports:                  Optional, ports of the polygon. Default: ``None``, no ports.
 		:param value:                  Optional, value of the polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the polygon is added to. Default: ``None``, no parent.
@@ -138,11 +721,17 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
 		:raises ValueError:            If parameter 'copyPoints' is None.
 		:raises TypeError:             If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
@@ -253,12 +842,18 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		Create a new closed polyline with the corners of this polygon as its points.
 
-		The polyline holds copies of the corners. It references the same :attr:`Value` and holds a shallow copy of the
-		key-value-pairs.
+		The polyline holds copies of the corners and of the ports; its first point is the polygon's first corner, so the
+		ports keep their positions. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
 
 		:returns: A new closed polyline.
 		"""
-		return Polyline(self._points, closed=True, value=self._value, keyValuePairs=self._dict)
+		return Polyline(
+			self._points,
+			closed=True,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def Copy(self) -> Self:
 		"""
@@ -269,7 +864,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this polygon.
 		"""
-		return self.__class__(self._points, value=self._value, keyValuePairs=self._dict)
+		return self.__class__(self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
 
 	def __copy__(self) -> Self:
 		"""
@@ -291,6 +886,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self.__class__(
 			self._points,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -352,6 +948,27 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return BoundingBox2D.FromPoints(self._points)
 
+	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the polygon's first corner, the positions of its ports are relative to.
+
+		:returns: The polygon's first corner.
+		"""
+		return self._points[0]
+
+	@readonly
+	def Outline(self) -> Polyline[Coordinate]:
+		"""
+		Read-only property to return a closed polyline through the polygon's corners, tracing its outline.
+
+		The polyline starts at the first corner and runs through the corners in their order, so it runs counterclockwise
+		(y-axis up) or clockwise, as the corners are given. It holds copies of the corners.
+
+		:returns: A new closed geometric polyline without parent, ports and values.
+		"""
+		return Polyline(self._points, closed=True)
+
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the polygon by moving all its corners (inplace).
@@ -383,6 +1000,8 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		for point in self._points:
 			point._y = twiceAxis - point._y
 
+		self._MirrorPortsY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the polygon at a vertical axis by mirroring all its corners (inplace).
@@ -393,6 +1012,8 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		for point in self._points:
 			point._x = twiceAxis - point._x
+
+		self._MirrorPortsX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -405,6 +1026,8 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		for point in self._points:
 			point._MirrorAt(normal, distance)
+
+		self._MirrorPortsAt(normal)
 
 	def __repr__(self) -> str:
 		"""
@@ -436,6 +1059,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		p11:           Point2D[Coordinate],
 		p10:           Point2D[Coordinate],
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -449,6 +1073,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		:param p01:                 Second corner.
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
+		:param ports:               Optional, ports of the trapezium. Default: ``None``, no ports.
 		:param value:               Optional, value of the trapezium. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the trapezium is added to. Default: ``None``, no parent.
@@ -461,11 +1086,17 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		:raises ValueError:         If parameter 'p10' is None.
 		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__((p00, p01, p11, p10), value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__((p00, p01, p11, p10), ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 	@property
 	def points(self) -> tuple[Point2D[Coordinate], ...]:
@@ -575,7 +1206,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this trapezium.
 		"""
-		return self.__class__(*self._points, value=self._value, keyValuePairs=self._dict)
+		return self.__class__(*self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
 
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
@@ -590,6 +1221,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		"""
 		return self.__class__(
 			*self._points,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -608,6 +1240,7 @@ class Rectangle(Trapezium[Coordinate]):
 		p11:           Point2D[Coordinate],
 		p10:           Point2D[Coordinate],
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -619,6 +1252,7 @@ class Rectangle(Trapezium[Coordinate]):
 		:param p01:                 Second corner.
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
+		:param ports:               Optional, ports of the rectangle. Default: ``None``, no ports.
 		:param value:               Optional, value of the rectangle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the rectangle is added to. Default: ``None``, no parent.
@@ -631,13 +1265,19 @@ class Rectangle(Trapezium[Coordinate]):
 		:raises ValueError:         If parameter 'p10' is None.
 		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If opposite edges have different lengths.
 		:raises ValueError:         If an inner angle isn't 90 |degree|.
 		"""
-		super().__init__(p00, p01, p11, p10, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
 		for index in range(2):
 			edge =         self._segments[index]
@@ -672,6 +1312,7 @@ class Square(Rectangle[Coordinate]):
 		p11:           Point2D[Coordinate],
 		p10:           Point2D[Coordinate],
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -683,6 +1324,7 @@ class Square(Rectangle[Coordinate]):
 		:param p01:                 Second corner.
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
+		:param ports:               Optional, ports of the square. Default: ``None``, no ports.
 		:param value:               Optional, value of the square. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the square is added to. Default: ``None``, no parent.
@@ -695,6 +1337,12 @@ class Square(Rectangle[Coordinate]):
 		:raises ValueError:         If parameter 'p10' is None.
 		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -702,7 +1350,7 @@ class Square(Rectangle[Coordinate]):
 		:raises ValueError:         If an inner angle isn't 90 |degree|.
 		:raises ValueError:         If adjacent edges have different lengths.
 		"""
-		super().__init__(p00, p01, p11, p10, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
 		edge =     self._segments[0]
 		nextEdge = self._segments[1]
@@ -732,6 +1380,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		center:        Point2D[Coordinate],
 		*,
 		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -741,24 +1390,31 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 
 		A referenced center (``copyPoints=False``) must not be owned by another element.
 
-		:param center:             Center point of the shape.
-		:param copyPoints:         Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                           ``True``.
-		:param value:              Optional, value of the shape. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas the derived class registers the shape in. Default:
-		                           ``None``, no parent.
-		:raises ValueError:        If parameter 'center' is None.
-		:raises TypeError:         If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError: If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                           Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:        If parameter 'copyPoints' is None.
-		:raises TypeError:         If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:              Center point of the shape.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param value:               Optional, value of the shape. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
+		                            ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if center is None:
 			raise ValueError("Parameter 'center' is None.")
@@ -791,6 +1447,15 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._center
 
+	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to access the shape's center, the positions of its ports are relative to.
+
+		:returns: The shape's center point.
+		"""
+		return self._center
+
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the shape by moving its center (inplace).
@@ -816,6 +1481,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center._y = twiceAxis - self._center._y
 
+		self._MirrorPortsY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the shape at a vertical axis by mirroring its center (inplace).
@@ -823,6 +1490,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._center._x = twiceAxis - self._center._x
+
+		self._MirrorPortsX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -832,6 +1501,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		self._center._MirrorAt(normal, distance)
+
+		self._MirrorPortsAt(normal)
 
 
 @export
@@ -847,6 +1518,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		radius:        Coordinate,
 		*,
 		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -856,27 +1528,41 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 
 		The circle owns its center. A referenced center (``copyPoints=False``) must not be owned by another element.
 
-		:param center:             Center point of the circle.
-		:param radius:             Radius of the circle.
-		:param copyPoints:         Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                           ``True``.
-		:param value:              Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:raises ValueError:        If parameter 'center' is None.
-		:raises TypeError:         If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError: If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                           Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:        If parameter 'radius' is None.
-		:raises TypeError:         If parameter 'radius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'radius' isn't positive.
-		:raises ValueError:        If parameter 'copyPoints' is None.
-		:raises TypeError:         If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:              Center point of the circle.
+		:param radius:              Radius of the circle.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(center, copyPoints=copyPoints, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(
+			center,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 		if radius is None:
 			raise ValueError("Parameter 'radius' is None.")
@@ -899,6 +1585,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		cls,
 		points:        Iterable[Point2D[Coordinate]],
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -910,22 +1597,31 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		with the radius by :func:`math.isclose`. Only the points' coordinates are used: the circle owns a new center point,
 		as for an :class:`~pyTooling.Cartesian2D.ArcSegment2D` given by an arc point.
 
-		:param points:        Points of the circle.
-		:param value:         Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:returns:             A new circle through the points.
-		:raises ValueError:   If parameter 'points' is None.
-		:raises TypeError:    If parameter 'points' is not iterable.
-		:raises ValueError:   If an element of parameter 'points' is None.
-		:raises TypeError:    If an element of parameter 'points' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'points' has fewer than 3 points.
-		:raises ValueError:   If two of the first three points of parameter 'points' are at the same position.
-		:raises ValueError:   If the first three points of parameter 'points' are on one line.
-		:raises ValueError:   If further points of parameter 'points' aren't on the circle through the first three points.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param points:              Points of the circle.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                   A new circle through the points.
+		:raises ValueError:         If parameter 'points' is None.
+		:raises TypeError:          If parameter 'points' is not iterable.
+		:raises ValueError:         If an element of parameter 'points' is None.
+		:raises TypeError:          If an element of parameter 'points' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'points' has fewer than 3 points.
+		:raises ValueError:         If two of the first three points of parameter 'points' are at the same position.
+		:raises ValueError:         If the first three points of parameter 'points' are on one line.
+		:raises ValueError:         If further points of parameter 'points' aren't on the circle through the first three
+		                            points.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
@@ -986,7 +1682,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 				ex.add_note(note)
 			raise ex
 
-		return cls(center, radius, copyPoints=False, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		return cls(center, radius, copyPoints=False, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 	@classmethod
 	def FromChord(
@@ -996,6 +1692,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		height:        Coordinate,
 		chordPosition: float = 0.5,
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1009,29 +1706,36 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		:class:`~pyTooling.Cartesian2D.ArcSegment2D`. At the chord's midpoint, the height is the sagitta of the circle's
 		arc on that side. Only the points' coordinates are used: the circle owns a new center point.
 
-		:param start:         Start point of the chord.
-		:param end:           End point of the chord.
-		:param height:        Signed distance of a point of the circle from the chord at the root point.
-		:param chordPosition: Optional, the root point's position on the chord, as a fraction from 0 (start point) to 1
-		                      (end point). Default: ``0.5``, the chord's midpoint.
-		:param value:         Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:returns:             A new circle through both end points of the chord.
-		:raises ValueError:   If parameter 'start' is None.
-		:raises TypeError:    If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'end' is None.
-		:raises TypeError:    If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'end' is at the position of parameter 'start'.
-		:raises ValueError:   If parameter 'height' is None.
-		:raises TypeError:    If parameter 'height' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:   If parameter 'height' is 0.
-		:raises ValueError:   If parameter 'chordPosition' is None.
-		:raises TypeError:    If parameter 'chordPosition' is not of type :class:`float`.
-		:raises ValueError:   If parameter 'chordPosition' is out of range 0..1.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param start:               Start point of the chord.
+		:param end:                 End point of the chord.
+		:param height:              Signed distance of a point of the circle from the chord at the root point.
+		:param chordPosition:       Optional, the root point's position on the chord, as a fraction from 0 (start point) to
+		                            1 (end point). Default: ``0.5``, the chord's midpoint.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                   A new circle through both end points of the chord.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'height' is None.
+		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'height' is 0.
+		:raises ValueError:         If parameter 'chordPosition' is None.
+		:raises TypeError:          If parameter 'chordPosition' is not of type :class:`float`.
+		:raises ValueError:         If parameter 'chordPosition' is out of range 0..1.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		for name, point in (
 			("start", start),
@@ -1076,6 +1780,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			center,
 			sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2),
 			copyPoints=False,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -1090,7 +1795,13 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this circle.
 		"""
-		return self.__class__(self._center, self._radius, value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			self._center,
+			self._radius,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __copy__(self) -> Self:
 		"""
@@ -1112,6 +1823,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		return self.__class__(
 			self._center,
 			self._radius,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1165,6 +1877,29 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		radius = self._radius
 		return BoundingBox2D(center._x - radius, center._y - radius, center._x + radius, center._y + radius)
 
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of two semicircular arcs, tracing the circle's outline.
+
+		The path starts at the point :attr:`Radius` right of the :attr:`Center` (the positive x-direction) and runs
+		counterclockwise (y-axis up), the first arc through the topmost point, the second one through the bottommost
+		point.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		center = self._center
+		radius = self._radius
+		right =  Point2D(center._x + radius, center._y)
+		left =   Point2D(center._x - radius, center._y)
+		return Path(
+			(
+				ArcSegment2D(right, left, center=center, direction=SweepDirection.Counterclockwise),
+				ArcSegment2D(left, right, center=center, direction=SweepDirection.Counterclockwise)
+			),
+			closed=True
+		)
+
 	def __repr__(self) -> str:
 		"""
 		Returns the circle's string representation.
@@ -1202,6 +1937,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		*,
 		direction:     Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1213,35 +1949,49 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		component is negative, the direction is reversed: ``d`` and ``-d`` describe the same ellipse. The ellipse owns its
 		center. A referenced center (``copyPoints=False``) must not be owned by another element.
 
-		:param center:             Center point of the ellipse.
-		:param firstRadius:        Radius of the ellipse along its first axis.
-		:param secondRadius:       Radius of the ellipse along its second axis.
-		:param direction:          Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param copyPoints:         Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                           ``True``.
-		:param value:              Optional, value of the ellipse. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
-		:raises ValueError:        If parameter 'center' is None.
-		:raises TypeError:         If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError: If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                           Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:        If parameter 'firstRadius' is None.
-		:raises TypeError:         If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'firstRadius' isn't positive.
-		:raises ValueError:        If parameter 'secondRadius' is None.
-		:raises TypeError:         If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'secondRadius' isn't positive.
-		:raises TypeError:         If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:        If parameter 'direction' is a zero vector. |br|
-		                           An ellipse needs a direction of its first axis.
-		:raises ValueError:        If parameter 'copyPoints' is None.
-		:raises TypeError:         If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:              Center point of the ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param direction:           Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the ellipse. Default: ``None``, no ports.
+		:param value:               Optional, value of the ellipse. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'direction' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(center, copyPoints=copyPoints, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(
+			center,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 		for name, radius in (
 			("firstRadius",  firstRadius),
@@ -1304,6 +2054,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			self._firstRadius,
 			self._secondRadius,
 			direction=self._direction,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1331,6 +2082,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			self._firstRadius,
 			self._secondRadius,
 			direction=self._direction,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1427,6 +2179,43 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		halfHeight =   sqrt((directionY * firstRadius) ** 2 + (directionX * secondRadius) ** 2)
 		return BoundingBox2D(center._x - halfWidth, center._y - halfHeight, center._x + halfWidth, center._y + halfHeight)
 
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of four cubic Bezier curves, approximating the ellipse's outline.
+
+		The path starts at the end of the :attr:`FirstAxis` and runs counterclockwise (y-axis up) through the ends of the
+		:attr:`SecondAxis` and of both reversed semi-axes. Each curve approximates a quarter of the ellipse, with its
+		control points at ``kappa = 4 * (sqrt(2) - 1) / 3`` (about 0.5523) of the semi-axes from the curve's end points.
+		The curves pass the ends of the axes and deviate from the ellipse by at most 0.03 % of the larger radius; the
+		path's length differs from the :attr:`Perimeter`, which is an approximation too.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		kappa =      4 * (sqrt(2) - 1) / 3
+		center =     self._center
+		firstAxis =  self.FirstAxis
+		secondAxis = self.SecondAxis
+		axes =       (
+			(firstAxis._xOffset,   firstAxis._yOffset),
+			(secondAxis._xOffset,  secondAxis._yOffset),
+			(-firstAxis._xOffset,  -firstAxis._yOffset),
+			(-secondAxis._xOffset, -secondAxis._yOffset)
+		)
+		ends =       tuple(Point2D(center._x + x, center._y + y) for x, y in axes)
+		return Path(
+			(
+				CubicBezierSegment2D(
+					start,
+					Point2D(start._x + kappa * nextX, start._y + kappa * nextY),
+					Point2D(end._x + kappa * x, end._y + kappa * y),
+					end
+				)
+				for (x, y), (nextX, nextY), start, end in zip(axes, (*axes[1:], axes[0]), ends, (*ends[1:], ends[0]))
+			),
+			closed=True
+		)
+
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the ellipse at a horizontal axis by mirroring its center and its direction (inplace).
@@ -1521,6 +2310,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		segments:      Iterable[Segment2D[Coordinate]],
 		*,
 		closed:        bool = False,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1532,33 +2322,41 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		An edge references the segment's value and holds a shallow copy of its key-value-pairs. The given segments stay
 		as they are.
 
-		:param segments:      Segments of the path, in drawing order.
-		:param closed:        Optional, if ``True``, the last segment ends at the start point of the first segment.
-		                      Default: ``False``.
-		:param value:         Optional, value of the path. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the path is added to. Default: ``None``, no parent.
-		:raises ValueError:   If parameter 'segments' is None.
-		:raises TypeError:    If parameter 'segments' is not iterable.
-		:raises ValueError:   If an element of parameter 'segments' is None.
-		:raises TypeError:    If an element of parameter 'segments' is not of type
-		                      :class:`~pyTooling.Cartesian2D.Segment2D`.
-		:raises TypeError:    If an element of parameter 'segments' can't be an edge of a path, like a drawable segment.
-		                      |br|
-		                      Build the path from geometric segments and draw it as a
-		                      :class:`~pyTooling.Cartesian2D.Drawing.Path`.
-		:raises ValueError:   If an element of parameter 'segments' doesn't start at the end point of the previous
-		                      element.
-		:raises ValueError:   If parameter 'segments' is empty.
-		:raises ValueError:   If parameter 'closed' is None.
-		:raises TypeError:    If parameter 'closed' is not of type :class:`bool`.
-		:raises ValueError:   If parameter 'closed' is ``True``, while the last segment doesn't end at the start point of
-		                      the first segment.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param segments:            Segments of the path, in drawing order.
+		:param closed:              Optional, if ``True``, the last segment ends at the start point of the first segment.
+		                            Default: ``False``.
+		:param ports:               Optional, ports of the path. Default: ``None``, no ports.
+		:param value:               Optional, value of the path. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the path is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'segments' is None.
+		:raises TypeError:          If parameter 'segments' is not iterable.
+		:raises ValueError:         If an element of parameter 'segments' is None.
+		:raises TypeError:          If an element of parameter 'segments' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Segment2D`.
+		:raises TypeError:          If an element of parameter 'segments' can't be an edge of a path, like a drawable
+		                            segment.
+		                            |br|
+		                            Build the path from geometric segments and draw it as a
+		                            :class:`~pyTooling.Cartesian2D.Drawing.Path`.
+		:raises ValueError:         If an element of parameter 'segments' doesn't start at the end point of the previous
+		                            element.
+		:raises ValueError:         If parameter 'segments' is empty.
+		:raises ValueError:         If parameter 'closed' is None.
+		:raises TypeError:          If parameter 'closed' is not of type :class:`bool`.
+		:raises ValueError:         If parameter 'closed' is ``True``, while the last segment doesn't end at the start point
+		                            of the first segment.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if segments is None:
 			raise ValueError("Parameter 'segments' is None.")
@@ -1657,19 +2455,31 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the length of the path, the sum of its segments' lengths.
 
-		:returns:                      Length of the path.
-		:raises InvalidOperationError: If a segment has no length, like a Bezier curve.
+		The length of a Bezier curve is computed numerically (:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`).
+
+		:returns: Length of the path.
 		"""
-		length = 0.0
-		for segment in self._segments:
-			if not isinstance(segment, (LineSegment2D, ArcSegment2D)):
-				ex = InvalidOperationError("Path has a segment without a length.")
-				ex.add_note(f"Got {segment!r}.")
-				raise ex
+		return sum(self._SegmentLengths())
 
-			length += segment.Length
+	@readonly
+	def SignedArea(self) -> float:
+		"""
+		Read-only property to return the area enclosed by the closed path, signed by the path's orientation.
 
-		return length
+		The area is positive, if the path runs counterclockwise with the y-axis pointing up, and negative, if it runs
+		clockwise. With the y-axis pointing down, like in :term:`SVG`, the orientation appears mirrored: a positive area
+		runs clockwise there. A self-crossing path adds the areas of its loops, each signed by the loop's orientation.
+
+		:returns:                      The signed area.
+		:raises InvalidOperationError: If the path is open. |br|
+		                               An open path encloses no area.
+		"""
+		if not self._closed:
+			ex = InvalidOperationError(f"{self.__class__.__name__} is open.")
+			ex.add_note("An open path encloses no area.")
+			raise ex
+
+		return self._SignedArea()
 
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -1682,9 +2492,228 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		box = self._segments[0].BoundingBox
 		for segment in self._segments[1:]:
-			box = box.Union(segment.BoundingBox)
+			box |= segment.BoundingBox
 
 		return box
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a geometric copy of the path, which traces its outline.
+
+		The copy is open or closed like the path, and starts at its start point. Its edges are geometric copies of the
+		path's edges, without their values and key-value-pairs.
+
+		:returns: A new geometric path without parent, ports and values.
+		"""
+		outline = Path(self._segments, closed=self._closed)
+		for edge in outline._segments:
+			edge._value = None
+			edge._dict.clear()
+
+		return outline
+
+	def PointAtFraction(self, fraction: Union[int, float]) -> Point2D[float]:
+		"""
+		Compute the point of the path at a fraction of its length.
+
+		The path starts at fraction ``0`` and ends at fraction ``1``. The length of a line segment or an arc is exact, the
+		length of a Bezier curve is computed numerically (:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`). The curve
+		parameter at a distance along a Bezier curve is found by Newton's method: the distance to the point differs from the
+		exact one by less than ``1e-9`` of the curve's length.
+
+		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
+		:returns:                      A new 2D-point without owner.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises InvalidOperationError: If the path has no length.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		lengths = self._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError(f"{self.__class__.__name__} has no length.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		point, _ = self._PointAndDirectionAt(fraction * length, lengths)
+		return point
+
+	def DirectionAtFraction(self, fraction: Union[int, float]) -> Vector2D[float]:
+		"""
+		Compute the direction of the path at a fraction of its length, the unit tangent pointing along the path.
+
+		At a joint, it is the direction of the segment starting there; at fraction ``1``, the direction of the last segment.
+		The position on a Bezier curve is found as described for :meth:`PointAtFraction`.
+
+		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
+		:returns:                      A new 2D-vector of length 1.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises InvalidOperationError: If the path has no length.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		lengths = self._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError(f"{self.__class__.__name__} has no length.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		_, direction = self._PointAndDirectionAt(fraction * length, lengths)
+		return direction
+
+	def NormalAtFraction(self, fraction: Union[int, float]) -> Vector2D[float]:
+		"""
+		Compute the normal of the path at a fraction of its length, the unit vector perpendicular to the path's direction.
+
+		On a closed path, the normal points outwards, away from the enclosed area, whichever way the path runs: the sign of
+		the :attr:`SignedArea` decides. On a self-crossing path, it points away from the loops with the larger area; on a
+		closed path enclosing no area, it is the normal of an open path. On an open path, the normal points to the right
+		side, seen in the path's direction: the :meth:`DirectionAtFraction` turned by -90 degrees (clockwise, y-axis up).
+
+		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
+		:returns:                      A new 2D-vector of length 1.
+		:raises ValueError:            If parameter 'fraction' is None.
+		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
+		:raises InvalidOperationError: If the path has no length.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		lengths = self._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError(f"{self.__class__.__name__} has no length.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		_, direction = self._PointAndDirectionAt(fraction * length, lengths)
+		return self._NormalOf(direction)
+
+	def _SegmentLengths(self) -> tuple[float, ...]:
+		"""
+		Compute the lengths of the path's segments, numerically for a Bezier curve.
+
+		:returns: Tuple of the segments' lengths, in drawing order.
+		"""
+		return tuple(segment.Length for segment in self._segments)
+
+	def _NormalOf(self, direction: Vector2D[float]) -> Vector2D[float]:
+		"""
+		Compute the normal to a direction of the path: outwards on a closed path, on the right side on an open one.
+
+		:param direction: A unit tangent of the path.
+		:returns:         A new 2D-vector of length 1.
+		"""
+		if self._closed and self._SignedArea() < 0:
+			return Vector2D(-direction._yOffset + 0, direction._xOffset + 0)
+		else:
+			return Vector2D(direction._yOffset + 0, -direction._xOffset + 0)
+
+	def _PointAndDirectionAt(
+		self,
+		distance: float,
+		lengths:  tuple[float, ...]
+	) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the path at a distance from its start point.
+
+		The segment holding the point is the one the distance ends in; at a joint, the segment starting there. A distance
+		at the path's end selects the last segment having a length.
+
+		:param distance: The distance along the path from its start point, from 0 to the path's length.
+		:param lengths:  The lengths of the path's segments, as computed by :meth:`_SegmentLengths`.
+		:returns:        The new point and the new 2D-vector of length 1.
+		"""
+		for index, length in enumerate(lengths):
+			if distance < length:
+				break
+
+			distance -= length
+		else:
+			index =    max(position for position, segmentLength in enumerate(lengths) if segmentLength > 0)
+			length =   lengths[index]
+			distance = length
+
+		segment = self._segments[index]
+		start =   segment._start
+		if isinstance(segment, LineSegment2D):
+			end = segment._end
+			x =   (end._x - start._x) / length
+			y =   (end._y - start._y) / length
+			return Point2D(start._x + distance * x, start._y + distance * y), Vector2D(x, y)
+		elif isinstance(segment, ArcSegment2D):
+			center = segment.Center
+			radius = sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)
+			sign =   -1 if segment._height > 0 else 1
+			angle =  atan2(start._y - center._y, start._x - center._x) + sign * distance / radius
+			return (
+				Point2D(center._x + radius * cos(angle), center._y + radius * sin(angle)),
+				Vector2D(-sign * sin(angle) + 0, sign * cos(angle) + 0)
+			)
+
+		t =    segment._ParameterAt(distance, length)
+		x, y = segment._DerivativeAt(t)
+		if x == 0 and y == 0:
+			x, y = segment._DerivativeAt(t + 1e-9 if t < 1 else t - 1e-9)
+
+		speed = sqrt(x ** 2 + y ** 2)
+		return segment._PointAt(t), Vector2D(x / speed, y / speed)
+
+	def _SignedArea(self) -> float:
+		"""
+		Compute the area enclosed by the closed path, positive if it runs counterclockwise (y-axis up).
+
+		Each segment adds the integral of ``(x * dy - y * dx) / 2`` along it: exact for line segments and arcs, and exact by
+		Gauss-Legendre quadrature for the polynomials of a Bezier curve.
+
+		:returns: The signed area.
+		"""
+		twiceArea = 0.0
+		for segment in self._segments:
+			start = segment._start
+			end =   segment._end
+			if isinstance(segment, BezierSegment2D):
+				for node, weight in segment._GAUSS_LEGENDRE:
+					point = segment._PointAt((node + 1) / 2)
+					x, y =  segment._DerivativeAt((node + 1) / 2)
+					twiceArea += weight / 2 * (point._x * y - point._y * x)
+			else:
+				twiceArea += start._x * end._y - end._x * start._y
+				if isinstance(segment, ArcSegment2D):
+					sweepAngle = segment.SweepAngle
+					twiceArea += segment.Radius ** 2 * (sweepAngle - sin(sweepAngle))
+
+		return twiceArea / 2
 
 	def AppendSegment(self, segment: Segment2D[Coordinate]) -> None:
 		"""
@@ -1776,6 +2805,15 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		self._points =   (start, ) + self._points
 		self._segments = (edge, ) + self._segments
 
+	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the path's start point, the positions of its ports are relative to.
+
+		:returns: The start point of the path's first segment.
+		"""
+		return self._points[0]
+
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the path by moving all its points (inplace).
@@ -1813,6 +2851,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MirrorInnerY(twiceAxis)
 
+		self._MirrorPortsY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the path at a vertical axis by mirroring all its points (inplace).
@@ -1826,6 +2866,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		for segment in self._segments:
 			segment._MirrorInnerX(twiceAxis)
+
+		self._MirrorPortsX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -1842,12 +2884,14 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MirrorInnerAt(normal, distance)
 
+		self._MirrorPortsAt(normal)
+
 	def ToPolyline(self) -> Polyline[Coordinate]:
 		"""
 		Create a new polyline with the joints of this path as its points.
 
-		An open path becomes an open polyline, a closed path a closed one. The polyline holds copies of the joints. It
-		references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+		An open path becomes an open polyline, a closed path a closed one. The polyline holds copies of the joints and of
+		the ports. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
 
 		:returns:                      A new polyline.
 		:raises InvalidOperationError: If a segment isn't a line segment. |br|
@@ -1860,14 +2904,20 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 				ex.add_note("A curved segment can't be converted without an approximation.")
 				raise ex
 
-		return Polyline(self._points, closed=self._closed, value=self._value, keyValuePairs=self._dict)
+		return Polyline(
+			self._points,
+			closed=self._closed,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def ToPolygon(self) -> Polygon[Coordinate]:
 		"""
 		Create a new polygon with the joints of this closed path as its corners.
 
-		The polygon holds copies of the joints. It references the same :attr:`Value` and holds a shallow copy of the
-		key-value-pairs.
+		The polygon holds copies of the joints and of the ports. It references the same :attr:`Value` and holds a shallow
+		copy of the key-value-pairs.
 
 		:returns:                      A new polygon.
 		:raises InvalidOperationError: If the path is open. |br|
@@ -1888,7 +2938,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 				ex.add_note("A curved segment can't be converted without an approximation.")
 				raise ex
 
-		return Polygon(self._points, value=self._value, keyValuePairs=self._dict)
+		return Polygon(self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
 
 	def Copy(self) -> Self:
 		"""
@@ -1899,7 +2949,13 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this path.
 		"""
-		return self.__class__(self._segments, closed=self._closed, value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			self._segments,
+			closed=self._closed,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __copy__(self) -> Self:
 		"""
@@ -1922,6 +2978,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		return self.__class__(
 			self._segments,
 			closed=self._closed,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1959,6 +3016,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		*,
 		closed:        bool = False,
 		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1976,6 +3034,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		                               ``False``.
 		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
 		                               ``True``.
+		:param ports:                  Optional, ports of the polyline. Default: ``None``, no ports.
 		:param value:                  Optional, value of the polyline. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the polyline is added to. Default: ``None``, no
@@ -1998,12 +3057,18 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		                               points.
 		:raises ValueError:            If parameter 'copyPoints' is None.
 		:raises TypeError:             If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		# Path's initializer takes segments; a polyline is built from its points.
-		super(Path, self).__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super(Path, self).__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
@@ -2072,6 +3137,17 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 
 		self.Parent = parent
 
+	@readonly
+	def Outline(self) -> Polyline[Coordinate]:
+		"""
+		Read-only property to return a geometric copy of the polyline, which traces its outline.
+
+		The copy is open or closed like the polyline, and starts at its first point. It holds copies of the points.
+
+		:returns: A new geometric polyline without parent, ports and values.
+		"""
+		return Polyline(self._points, closed=self._closed)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new polyline as a copy of this polyline.
@@ -2081,7 +3157,13 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this polyline.
 		"""
-		return self.__class__(self._points, closed=self._closed, value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			self._points,
+			closed=self._closed,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
@@ -2095,6 +3177,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		return self.__class__(
 			self._points,
 			closed=self._closed,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)

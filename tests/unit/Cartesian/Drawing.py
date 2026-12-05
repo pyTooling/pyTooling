@@ -41,10 +41,10 @@ from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, B
                                           QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                           CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineStyle, Color, RGBAColor, Stroke, Fill, \
-                                          FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, ArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, \
-                                          Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
+from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineStyle, Color, RGBAColor, CurrentColor, \
+                                          Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
+                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
+                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
 
@@ -155,6 +155,29 @@ class Colors(Testcase):
 
 		self.assertEqual("Parameter 'alpha' is out of range 0.0..1.0.", str(context.exception))
 		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
+
+	def test_CurrentColor(self) -> None:
+		color = CurrentColor()
+
+		self.assertIsInstance(color, Color)
+		self.assertIs(color, CurrentColor())
+
+	def test_CurrentColor_ToRGBA(self) -> None:
+		color = CurrentColor().ToRGBA()
+
+		self.assertEqual(RGBAColor(0, 0, 0), color)
+
+	def test_CurrentColor_Str(self) -> None:
+		color = CurrentColor()
+
+		self.assertEqual("currentColor", str(color))
+		self.assertEqual("CurrentColor()", repr(color))
+
+	def test_CurrentColor_Stroke(self) -> None:
+		stroke = Stroke(1, CurrentColor())
+
+		self.assertIs(CurrentColor(), stroke.Color)
+		self.assertEqual(Stroke(1, CurrentColor()), stroke)
 
 
 class ColorParsing(Testcase):

@@ -1,0 +1,508 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as a :term:`TikZ` picture.
+
+.. code-block:: python
+
+   from pathlib import Path
+   from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+
+   tikz = TikZRenderer(canvas).Render()
+   TikZRenderer(canvas).Write(Path("Example.tex"))
+
+The output is a ``tikzpicture`` environment and needs no third-party package; a LaTeX document needs only
+``\\usepackage{tikz}``. A group is a ``scope``, the same drawing gives the same text.
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Render/TikZ>` for explanations and usage examples.
+"""
+from __future__                    import annotations
+
+from math                          import atan2, degrees
+from typing                        import ClassVar, Iterator, Mapping, Optional as Nullable, Union
+
+from pyTooling.Decorators          import export, readonly
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
+from pyTooling                     import Cartesian2D
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Shapes  import Port
+from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
+                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
+                                          Ellipse, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render  import Renderer
+
+
+@export
+class TikZFormat(StringEnum):
+	"""File format of a :class:`TikZRenderer`, by file suffix; both hold the same ``tikzpicture`` environment."""
+
+	TeX =  "tex"   #: A LaTeX file.
+	TikZ = "tikz"  #: A TikZ picture, e.g. for ``\input`` or ``\includestandalone``.
+
+
+@export
+class TikZRenderer(Renderer[str, str]):
+	"""
+	Renders a canvas, a group or a drawable element as a TikZ picture.
+
+	One unit of the coordinates is one point (``x=1pt, y=1pt``). On a canvas with the y-axis pointing down, the
+	y-coordinates are negated, so the drawing isn't upside down. A ``\\useasboundingbox`` sets the picture's size to the
+	drawn area.
+
+	A color is written as an RGB color of the LaTeX package ``xcolor`` with an opacity option, if it is translucent;
+	:class:`CurrentColor <pyTooling.Cartesian2D.Drawing.CurrentColor>` is TikZ's current color, so the picture takes the
+	color of the surrounding text. A font's family is mapped to a LaTeX font command by :attr:`FontFamilies`.
+
+	A text's lines are nodes anchored on their baselines. TikZ can't outline the glyphs of a text, so a text with a
+	stroke raises :exc:`ValueError`.
+	"""
+
+	FORMATS: ClassVar[type[TikZFormat]] = TikZFormat  #: The file formats this renderer writes, by file suffix.
+
+	FONT_FAMILIES: ClassVar[dict[str, str]] = {
+		"monospace":  r"\ttfamily",
+		"sans-serif": r"\sffamily",
+		"serif":      r"\rmfamily"
+	}  #: The default LaTeX font command per font family: the generic families of CSS.
+
+	_ANCHORS: ClassVar[dict[TextAlignment, str]] = {
+		TextAlignment.Left:   "base west",
+		TextAlignment.Center: "base",
+		TextAlignment.Right:  "base east"
+	}  #: Anchor of a line's node per alignment.
+	_FONT_STYLES: ClassVar[dict[FontStyle, str]] = {
+		FontStyle.Upright: "",
+		FontStyle.Italic:  r"\itshape",
+		FontStyle.Slanted: r"\slshape"
+	}  #: LaTeX font command per posture of the letters.
+	_SPECIAL_CHARACTERS: ClassVar[dict[int, str]] = str.maketrans({
+		"\\": r"\textbackslash{}",
+		"{":  r"\{",
+		"}":  r"\}",
+		"_":  r"\_",
+		"#":  r"\#",
+		"%":  r"\%",
+		"&":  r"\&",
+		"$":  r"\$",
+		"~":  r"\textasciitilde{}",
+		"^":  r"\textasciicircum{}"
+	})  #: Translation table escaping the special characters of LaTeX.
+
+	_fontFamilies: dict[str, str]  #: LaTeX font command per font family.
+	_yFactor:      int             #: Factor turning a y-coordinate of the drawing into the picture's: ``-1`` or ``1``.
+
+	def __init__(
+		self,
+		element:      Union[Canvas2D, Element2D],
+		*,
+		margin:       float = 0.0,
+		fontFamilies: Nullable[Mapping[str, str]] = None
+	) -> None:
+		"""
+		Initializes a TikZ renderer for a canvas, a group or a drawable element.
+
+		:param element:      The canvas, group or drawable element to draw.
+		:param margin:       Optional, space added on each side of the drawn area. Default: ``0.0``.
+		:param fontFamilies: Optional, LaTeX font command per font family, like ``{"monospace": r"\\ttfamily"}``. Default:
+		                     ``None``, the generic families of :attr:`FONT_FAMILIES`.
+		:raises ValueError:  If parameter 'element' is None.
+		:raises TypeError:   If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
+		                     :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises ValueError:  If parameter 'margin' is None.
+		:raises TypeError:   If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'margin' is negative.
+		:raises TypeError:   If parameter 'fontFamilies' is not a mapping.
+		:raises TypeError:   If a key of parameter 'fontFamilies' is not of type :class:`str`.
+		:raises TypeError:   If a value of parameter 'fontFamilies' is not of type :class:`str`.
+		"""
+		super().__init__(element, margin=margin)
+
+		if fontFamilies is None:
+			fontFamilies = self.FONT_FAMILIES
+		elif not isinstance(fontFamilies, Mapping):
+			ex = TypeError("Parameter 'fontFamilies' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fontFamilies)}'.")
+			raise ex
+		else:
+			for family, command in fontFamilies.items():
+				if not isinstance(family, str):
+					ex = TypeError("A key of parameter 'fontFamilies' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(family)}'.")
+					raise ex
+				elif not isinstance(command, str):
+					ex = TypeError("A value of parameter 'fontFamilies' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(command)}' for font family '{family}'.")
+					raise ex
+
+		self._fontFamilies = dict(fontFamilies)
+		self._yFactor =      1 if self._direction is YAxisDirection.Up else -1
+
+	@readonly
+	def FontFamilies(self) -> dict[str, str]:
+		"""
+		Read-only property to access the LaTeX font command per font family (:attr:`_fontFamilies`).
+
+		:returns: The font command per font family.
+		"""
+		return self._fontFamilies
+
+	def Render(self) -> str:
+		"""
+		Render the drawing as a TikZ picture.
+
+		:returns:                The ``tikzpicture`` environment as text.
+		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
+		:raises TypeError:       If the drawing holds an element, which isn't drawable.
+		:raises ValueError:      If the drawing holds a text with a stroke.
+		:raises ValueError:      If the drawing holds a text with a font family, which :attr:`FontFamilies` doesn't map.
+		"""
+		extent = self.Extent
+		number = self._FormatNumber
+		lines = [
+			"\\begin{tikzpicture}[x=1pt, y=1pt]",
+			f"\t\\useasboundingbox ({number(extent._minX)},{number(self._yFactor * extent._minY)}) "
+			f"rectangle ({number(extent._maxX)},{number(self._yFactor * extent._maxY)});"
+		]
+		element = self._element
+		if isinstance(element, Canvas2D):
+			for child in element._children:
+				for line in self._RenderElement(child):
+					lines.append(f"\t{line}")
+		else:
+			lines.append(f"\t\\begin{{scope}}{self._Shift(self._AbsoluteOffset(element))}")
+			for line in self._RenderElement(element):
+				lines.append(f"\t\t{line}")
+
+			lines.append("\t\\end{scope}")
+
+		lines.append("\\end{tikzpicture}")
+		return "\n".join(lines) + "\n"
+
+	def _Encode(self, fileFormat: TikZFormat) -> bytes:
+		"""
+		Render the drawing as the content of a LaTeX file.
+
+		:param fileFormat: The file format, a member of :class:`TikZFormat`.
+		:returns:          The ``tikzpicture`` environment, encoded in UTF-8.
+		"""
+		return self.Render().encode("utf-8")
+
+	def _Point(self, point: Point2D) -> str:
+		"""
+		Write a point's coordinates in the picture.
+
+		:param point: The point.
+		:returns:     The coordinates as ``(x,y)``.
+		"""
+		return f"({self._FormatNumber(point._x)},{self._FormatNumber(self._yFactor * point._y)})"
+
+	def _Shift(self, offset: Offset2D) -> str:
+		"""
+		Write the option moving a scope by an offset.
+
+		:param offset: The offset.
+		:returns:      The option ``shift`` in brackets, or an empty string for a zero offset.
+		"""
+		if offset._xOffset == 0 and offset._yOffset == 0:
+			return ""
+
+		number = self._FormatNumber
+		return f"[shift={{({number(offset._xOffset)},{number(self._yFactor * offset._yOffset)})}}]"
+
+	def _Paint(self, name: str, color: Color) -> list[str]:
+		"""
+		Write the options painting with a color: the color and, if it's translucent, its opacity.
+
+		:param name:  Name of the option, ``draw``, ``fill`` or ``text``.
+		:param color: The color.
+		:returns:     The options, ``draw`` and ``fill`` alone for the current color, no option for a text in the current
+		              color.
+		"""
+		if isinstance(color, CurrentColor):
+			return [] if name == "text" else [name]
+
+		rgba =    color.ToRGBA()
+		options = [f"{name}={{rgb,255:red,{rgba._red};green,{rgba._green};blue,{rgba._blue}}}"]
+		if rgba._alpha != 1.0:
+			options.append(f"{name} opacity={self._FormatNumber(rgba._alpha)}")
+
+		return options
+
+	def _Options(self, stroke: Nullable[Stroke], fill: Nullable[Fill]) -> str:
+		"""
+		Write the options of a path drawing an element's stroke and fill.
+
+		:param stroke: The element's stroke, or ``None`` for no outline.
+		:param fill:   The element's fill, or ``None`` for a transparent area.
+		:returns:      The options in brackets, or an empty string if there are none.
+		"""
+		options = []
+		if stroke is not None:
+			options.extend(self._Paint("draw", stroke._color))
+			options.append(f"line width={self._FormatNumber(stroke._width)}pt")
+			if stroke._lineStyle is not LineStyle.Solid:
+				dash, gap = self._DashPattern(stroke)
+				options.append(f"dash pattern=on {self._FormatNumber(dash)}pt off {self._FormatNumber(gap)}pt")
+
+		if fill is not None:
+			options.extend(self._Paint("fill", fill._color))
+
+		return f"[{', '.join(options)}]" if len(options) > 0 else ""
+
+	def _SegmentOperation(self, segment: Segment2D) -> str:
+		"""
+		Write the path operation drawing a segment from its start point.
+
+		A quadratic Bezier segment is written as the cubic one with the same curve, as TikZ's ``.. controls (c) ..`` uses
+		one control point twice.
+
+		:param segment:    The line segment, arc segment or Bezier segment.
+		:returns:          The operation and its target.
+		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
+		"""
+		if isinstance(segment, Cartesian2D.LineSegment2D):
+			return f"-- {self._Point(segment._end)}"
+		elif isinstance(segment, Cartesian2D.ArcSegment2D):
+			number = self._FormatNumber
+			return (
+				f"arc[start angle={number(self._yFactor * degrees(segment.StartAngle))}, "
+				f"delta angle={number(self._yFactor * degrees(segment.SweepAngle))}, radius={number(segment.Radius)}]"
+			)
+		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
+			start =   segment._start
+			control = segment._controlPoints[0]
+			end =     segment._end
+			first =   Point2D(start._x + 2 * (control._x - start._x) / 3, start._y + 2 * (control._y - start._y) / 3)
+			second =  Point2D(end._x + 2 * (control._x - end._x) / 3, end._y + 2 * (control._y - end._y) / 3)
+			return f".. controls {self._Point(first)} and {self._Point(second)} .. {self._Point(end)}"
+		elif isinstance(segment, Cartesian2D.CubicBezierSegment2D):
+			controlPoints = segment._controlPoints
+			return (
+				f".. controls {self._Point(controlPoints[0])} and {self._Point(controlPoints[1])} .. "
+				f"{self._Point(segment._end)}"
+			)
+
+		ex = TypeError(f"Segment is not supported by '{self.__class__.__name__}'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(segment)}'.")
+		raise ex
+
+	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable line segment as a path of one line.
+
+		:param segment: The line segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"\\path{self._Options(segment._stroke, None)} {self._Point(segment._start)} "
+			f"{self._SegmentOperation(segment)};"
+		)
+
+	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable arc segment as a path of one arc.
+
+		:param segment: The arc segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"\\path{self._Options(segment._stroke, None)} {self._Point(segment._start)} "
+			f"{self._SegmentOperation(segment)};"
+		)
+
+	def _RenderQuadraticBezierSegment(self, segment: QuadraticBezierSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable quadratic Bezier segment as a path of one curve.
+
+		:param segment: The quadratic Bezier segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"\\path{self._Options(segment._stroke, None)} {self._Point(segment._start)} "
+			f"{self._SegmentOperation(segment)};"
+		)
+
+	def _RenderCubicBezierSegment(self, segment: CubicBezierSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable cubic Bezier segment as a path of one curve.
+
+		:param segment: The cubic Bezier segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"\\path{self._Options(segment._stroke, None)} {self._Point(segment._start)} "
+			f"{self._SegmentOperation(segment)};"
+		)
+
+	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[str]:
+		"""
+		Render a drawable polygon, trapezium, rectangle or square as a closed path of lines.
+
+		:param polygon: The polygon.
+		:returns:       The element's line.
+		"""
+		corners = " -- ".join(self._Point(point) for point in polygon._points)
+		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {corners} -- cycle;"
+
+	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
+		"""
+		Render a drawable circle as a path with a ``circle`` operation.
+
+		:param circle: The circle.
+		:returns:      The element's line.
+		"""
+		yield (
+			f"\\path{self._Options(circle._stroke, circle._fill)} {self._Point(circle._center)} "
+			f"circle[radius={self._FormatNumber(circle._radius)}];"
+		)
+
+	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[str]:
+		"""
+		Render a drawable ellipse as a path with an ``ellipse`` operation, rotated in the direction of its first axis.
+
+		:param ellipse: The ellipse.
+		:returns:       The element's line.
+		"""
+		number =    self._FormatNumber
+		direction = ellipse._direction
+		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		rotation =  "" if angle == "0" else f", rotate={angle}"
+		yield (
+			f"\\path{self._Options(ellipse._stroke, ellipse._fill)} {self._Point(ellipse._center)} "
+			f"ellipse[x radius={number(ellipse._firstRadius)}, y radius={number(ellipse._secondRadius)}{rotation}];"
+		)
+
+	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:
+		"""
+		Render a drawable path or polyline as a path with an operation per segment.
+
+		:param path: The path.
+		:returns:    The element's line.
+		"""
+		operations = [self._Point(path._segments[0]._start)]
+		for segment in path._segments:
+			operations.append(self._SegmentOperation(segment))
+
+		if path._closed:
+			operations.append("-- cycle")
+
+		yield f"\\path{self._Options(path._stroke, path._fill)} {' '.join(operations)};"
+
+	def _RenderText(self, text: Text) -> Iterator[str]:
+		"""
+		Render a text as a node per line, anchored on the line's baseline.
+
+		:param text:        The text.
+		:returns:           A line per line of the text.
+		:raises ValueError: If the text has a stroke.
+		:raises ValueError: If the text's font family isn't mapped by :attr:`FontFamilies`. |br|
+		                    Add the family to parameter 'fontFamilies'.
+		"""
+		if text._stroke is not None:
+			ex = ValueError(f"Text with a stroke is not supported by '{self.__class__.__name__}'.")
+			ex.add_note(f"Got {text!r}.")
+			raise ex
+
+		font = text._font
+		try:
+			family = self._fontFamilies[font._family]
+		except KeyError as cause:
+			ex = ValueError(f"Font family is not supported by '{self.__class__.__name__}'.")
+			ex.add_note(f"Got font family '{font._family}'.")
+			ex.add_note("Add the family to parameter 'fontFamilies'.")
+			raise ex from cause
+
+		number =   self._FormatNumber
+		size =     number(font._size)
+		commands = [f"\\fontsize{{{size}}}{{{number(font._size * text._lineHeight)}}}\\selectfont", family]
+		if font._bold:
+			commands.append(r"\bfseries")
+
+		if font._fontStyle is not FontStyle.Upright:
+			commands.append(self._FONT_STYLES[font._fontStyle])
+
+		if font._smallCaps:
+			commands.append(r"\scshape")
+
+		options = [
+			f"anchor={self._ANCHORS[text._alignment]}",
+			"inner sep=0pt",
+			"outer sep=0pt",
+			f"font={''.join(commands)}"
+		]
+		if text._fill is None:
+			options.append("text opacity=0")
+		else:
+			options.extend(self._Paint("text", text._fill._color))
+
+		x = number(text._position._x)
+		for line, baseline in zip(text.Lines, self._Baselines(text)):
+			yield (
+				f"\\node[{', '.join(options)}] at ({x},{number(self._yFactor * baseline)}) "
+				f"{{{line.translate(self._SPECIAL_CHARACTERS)}}};"
+			)
+
+	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
+		"""
+		Render a group as a ``scope``, moved by its offset, holding its children and the markers of its ports.
+
+		:param group:      The group.
+		:returns:          The group's lines, its children indented.
+		:raises TypeError: If the group holds an element, which isn't drawable.
+		"""
+		yield f"\\begin{{scope}}{self._Shift(group._offset)}"
+		for child in group._children:
+			for line in self._RenderElement(child):
+				yield f"\t{line}"
+
+		for line in self._RenderMarkers(group):
+			yield f"\t{line}"
+
+		yield "\\end{scope}"
+
+	def _RenderMarker(self, port: Port) -> Iterator[str]:
+		"""
+		Render the marker of a port in a ``scope``, moved to the port's position.
+
+		:param port:       The port.
+		:returns:          The lines of the scope.
+		:raises TypeError: If the marker isn't drawable.
+		"""
+		position = port.Position
+		yield f"\\begin{{scope}}{self._Shift(Offset2D(position._x, position._y))}"
+		for line in self._RenderElement(port._marker):
+			yield f"\t{line}"
+
+		yield "\\end{scope}"

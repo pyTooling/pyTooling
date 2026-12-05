@@ -134,7 +134,7 @@ class Container3DMixin(metaclass=ExtendedType, mixin=True):
 
 		box = self._children[0].BoundingBox
 		for child in self._children[1:]:
-			box = box.Union(child.BoundingBox)
+			box |= child.BoundingBox
 
 		return box
 

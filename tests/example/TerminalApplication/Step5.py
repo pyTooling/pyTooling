@@ -59,7 +59,7 @@ def main() -> NoReturn:
 	try:
 		program.Run()
 	except MyPackageException as ex:                      # the program's own exceptions, reported as messages
-		program.WriteLineToStdErr(f"{{RED}}[ERROR] {ex}{{NOCOLOR}}".format(**Application.FOREGROUND))
+		program.WriteLineToStdErr(f"{{RED}}[ERROR] {ex}{{NOCOLOR}}".format(**program.StdErrColors))
 	except ExceptionBase as ex:
 		program.PrintExceptionBase(ex)                      # exit code 241, a known exception
 	except NotImplementedError as ex:

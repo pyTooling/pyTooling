@@ -1,0 +1,503 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Render a drawing of :mod:`pyTooling.Cartesian2D.Drawing` as an image with :term:`matplotlib`.
+
+.. code-block:: python
+
+   from pathlib import Path
+   from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
+
+   png = MatplotlibRenderer(canvas).Render()
+   MatplotlibRenderer(canvas, dpi=288).Write(Path("Example.png"))
+
+:term:`matplotlib` is an :ref:`optional dependency <DEP/diagram>`, installed by the extra ``pyTooling[diagram]``. It is
+imported when a drawing is rendered, so this module imports without it.
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Render/Matplotlib>` for explanations and usage examples.
+"""
+from __future__                    import annotations
+
+from io                            import BytesIO
+from math                          import atan2, degrees
+from typing                        import TYPE_CHECKING, Any, ClassVar, Iterator, Optional as Nullable, Union
+
+from pyTooling.Decorators          import export, readonly
+from pyTooling.Exceptions          import MissingDependencyError
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
+from pyTooling                     import Cartesian2D
+from pyTooling.Cartesian2D         import Offset2D, Element2D, Segment2D
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Shapes  import Port
+from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
+                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Trapezium, Rectangle, Square, Circle, \
+                                          Ellipse, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render  import Renderer
+
+if TYPE_CHECKING:
+	from matplotlib.artist           import Artist
+
+
+@export
+class MatplotlibFormat(StringEnum):
+	"""Image format of a :class:`MatplotlibRenderer`, by file suffix."""
+
+	PNG = "png"    #: A PNG image (raster graphics).
+	PDF = "pdf"    #: A PDF document (vector graphics).
+	SVG = "svg"    #: An SVG image (vector graphics).
+
+	DEFAULT = PNG  #: The format used if none is given.
+
+
+@export
+class MatplotlibRenderer(Renderer[bytes, "Artist"]):
+	"""
+	Renders a canvas, a group or a drawable element with :term:`matplotlib` as PNG, PDF or SVG image.
+
+	The figure is as large as the drawn area: one unit of the coordinates is one point (1/72 inch) of the figure, and the
+	resolution of a PNG image is :attr:`DPI`. The background is :attr:`Background`, white by default.
+	:class:`CurrentColor <pyTooling.Cartesian2D.Drawing.CurrentColor>` is drawn in its :meth:`ToRGBA
+	<pyTooling.Cartesian2D.Drawing.CurrentColor.ToRGBA>` color, black. A font's family is handed to matplotlib, which
+	resolves a generic family like ``monospace`` and a font name.
+
+	matplotlib's object API is used, so no global :mod:`~matplotlib.pyplot` state is touched and no display is needed.
+	"""
+
+	FORMATS: ClassVar[type[MatplotlibFormat]] = MatplotlibFormat  #: The file formats this renderer writes, by file suffix.
+
+	_ALIGNMENTS: ClassVar[dict[TextAlignment, str]] = {
+		TextAlignment.Left:   "left",
+		TextAlignment.Center: "center",
+		TextAlignment.Right:  "right"
+	}  #: Horizontal alignment of matplotlib per alignment.
+	_FONT_STYLES: ClassVar[dict[FontStyle, str]] = {
+		FontStyle.Upright: "normal",
+		FontStyle.Italic:  "italic",
+		FontStyle.Slanted: "oblique"
+	}  #: Font style of matplotlib per posture of the letters.
+
+	_dpi:        int              #: Resolution of a PNG image in dots per inch.
+	_background: Nullable[Color]  #: Color of the background, or ``None`` for a transparent background.
+
+	def __init__(
+		self,
+		element:    Union[Canvas2D, Element2D],
+		*,
+		margin:     float = 0.0,
+		dpi:        int = 144,
+		background: Nullable[Color] = RGBAColor(255, 255, 255)
+	) -> None:
+		"""
+		Initializes a matplotlib renderer for a canvas, a group or a drawable element.
+
+		:param element:     The canvas, group or drawable element to draw.
+		:param margin:      Optional, space added on each side of the drawn area. Default: ``0.0``.
+		:param dpi:         Optional, resolution of a PNG image in dots per inch. Default: ``144``, two pixels per point.
+		:param background:  Optional, color of the background, or ``None`` for a transparent background. Default:
+		                    ``RGBAColor(255, 255, 255)``, white.
+		:raises ValueError: If parameter 'element' is None.
+		:raises TypeError:  If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
+		                    :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises ValueError: If parameter 'margin' is None.
+		:raises TypeError:  If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'margin' is negative.
+		:raises ValueError: If parameter 'dpi' is None.
+		:raises TypeError:  If parameter 'dpi' is not of type :class:`int`.
+		:raises ValueError: If parameter 'dpi' isn't positive.
+		:raises TypeError:  If parameter 'background' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Color`.
+		"""
+		super().__init__(element, margin=margin)
+
+		if dpi is None:
+			raise ValueError("Parameter 'dpi' is None.")
+		elif not isinstance(dpi, int):
+			ex = TypeError("Parameter 'dpi' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dpi)}'.")
+			raise ex
+		elif dpi <= 0:
+			ex = ValueError("Parameter 'dpi' isn't positive.")
+			ex.add_note(f"Got value '{dpi}'.")
+			raise ex
+
+		if background is not None and not isinstance(background, Color):
+			ex = TypeError("Parameter 'background' is not of type 'Color'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(background)}'.")
+			raise ex
+
+		self._dpi =        dpi
+		self._background = background
+
+	@readonly
+	def DPI(self) -> int:
+		"""
+		Read-only property to access the resolution of a PNG image (:attr:`_dpi`).
+
+		:returns: Resolution in dots per inch.
+		"""
+		return self._dpi
+
+	@readonly
+	def Background(self) -> Nullable[Color]:
+		"""
+		Read-only property to access the color of the background (:attr:`_background`).
+
+		:returns: The background's color, or ``None`` for a transparent background.
+		"""
+		return self._background
+
+	def Render(self, fileFormat: MatplotlibFormat = MatplotlibFormat.DEFAULT) -> bytes:
+		"""
+		Render the drawing as an image.
+
+		:param fileFormat:              Optional, the image format. Default: :attr:`MatplotlibFormat.DEFAULT`, a PNG image.
+		:returns:                       The image file's content.
+		:raises ValueError:             If parameter 'fileFormat' is None.
+		:raises TypeError:              If parameter 'fileFormat' is not of type :class:`MatplotlibFormat`.
+		:raises MissingDependencyError: If matplotlib isn't installed. |br|
+		                                Install the extra ``pyTooling[diagram]``.
+		:raises EmptyGroupError:        If the drawn area is the bounding box of a canvas or group without children.
+		:raises TypeError:              If the drawing holds an element, which isn't drawable.
+		"""
+		if fileFormat is None:
+			raise ValueError("Parameter 'fileFormat' is None.")
+		elif not isinstance(fileFormat, MatplotlibFormat):
+			ex = TypeError("Parameter 'fileFormat' is not of type 'MatplotlibFormat'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fileFormat)}'.")
+			raise ex
+
+		try:
+			from matplotlib        import rc_context
+			from matplotlib.figure import Figure
+		except ImportError as ex:
+			raise MissingDependencyError(dependency="matplotlib", extra="diagram") from ex
+
+		extent =     self.Extent
+		width =      extent._maxX - extent._minX
+		height =     extent._maxY - extent._minY
+		background = "none" if self._background is None else self._Color(self._background)
+		with rc_context({"lines.scale_dashes": False, "svg.fonttype": "none", "text.hinting": "none"}):
+			figure = Figure(figsize=(width / 72, height / 72), facecolor=background)
+			axes =   figure.add_axes((0.0, 0.0, 1.0, 1.0))
+			axes.set_xlim(extent._minX, extent._maxX)
+			if self._direction is YAxisDirection.Up:
+				axes.set_ylim(extent._minY, extent._maxY)
+			else:
+				axes.set_ylim(extent._maxY, extent._minY)
+
+			axes.set_axis_off()
+
+			element = self._element
+			for child in element._children if isinstance(element, Canvas2D) else (element, ):
+				for artist in self._RenderElement(child):
+					axes.add_artist(artist)
+
+			buffer = BytesIO()
+			figure.savefig(buffer, format=fileFormat.value, dpi=self._dpi, facecolor=background)
+
+		return buffer.getvalue()
+
+	def _Encode(self, fileFormat: MatplotlibFormat) -> bytes:
+		"""
+		Render the drawing as the content of an image file.
+
+		:param fileFormat: The file format, a member of :class:`MatplotlibFormat`.
+		:returns:          The image file's content.
+		"""
+		return self.Render(fileFormat)
+
+	@staticmethod
+	def _Color(color: Color) -> tuple[float, float, float, float]:
+		"""
+		Convert a color to matplotlib's RGBA tuple.
+
+		:param color: The color.
+		:returns:     Red, green, blue and opacity, from 0.0 to 1.0.
+		"""
+		rgba = color.ToRGBA()
+		return (rgba._red / 255, rgba._green / 255, rgba._blue / 255, rgba._alpha)
+
+	def _Style(self, stroke: Nullable[Stroke], fill: Nullable[Fill]) -> dict[str, Any]:
+		"""
+		Compute the keyword arguments of a patch drawing an element's stroke and fill.
+
+		:param stroke: The element's stroke, or ``None`` for no outline.
+		:param fill:   The element's fill, or ``None`` for a transparent area.
+		:returns:      The keyword arguments ``edgecolor``, ``linewidth``, ``linestyle`` and ``facecolor``.
+		"""
+		if stroke is None:
+			style = {"edgecolor": "none", "linewidth": 0.0, "linestyle": "solid"}
+		else:
+			style = {
+				"edgecolor": self._Color(stroke._color),
+				"linewidth": stroke._width,
+				"linestyle": "solid" if stroke._lineStyle is LineStyle.Solid else (0.0, self._DashPattern(stroke))
+			}
+
+		style["facecolor"] = "none" if fill is None else self._Color(fill._color)
+		return style
+
+	def _SegmentPath(self, segment: Segment2D, offset: Offset2D) -> tuple[list[tuple[float, float]], list[int]]:
+		"""
+		Compute the vertices and codes of a matplotlib path drawing a segment from its start point.
+
+		An arc segment is approximated by cubic Bezier curves, as matplotlib does for every arc.
+
+		:param segment:    The line segment, arc segment or Bezier segment.
+		:param offset:     Offset of the segment's frame relative to the origin.
+		:returns:          The vertices and codes, without the start point.
+		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
+		"""
+		from matplotlib.path import Path as MatplotlibPath
+
+		dx = offset._xOffset
+		dy = offset._yOffset
+		if isinstance(segment, Cartesian2D.LineSegment2D):
+			end = segment._end
+			return [(end._x + dx, end._y + dy)], [MatplotlibPath.LINETO]
+		elif isinstance(segment, Cartesian2D.ArcSegment2D):
+			center = segment.Center
+			radius = segment.Radius
+			start =  degrees(segment.StartAngle)
+			sweep =  degrees(segment.SweepAngle)
+			if sweep > 0:
+				arc = MatplotlibPath.arc(start, start + sweep).vertices
+			else:
+				arc = MatplotlibPath.arc(start + sweep, start).vertices[::-1]
+
+			vertices = [(center._x + dx + radius * x, center._y + dy + radius * y) for x, y in arc[1:]]
+			return vertices, [MatplotlibPath.CURVE4] * len(vertices)
+		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
+			control = segment._controlPoints[0]
+			end =     segment._end
+			return [(control._x + dx, control._y + dy), (end._x + dx, end._y + dy)], [MatplotlibPath.CURVE3] * 2
+		elif isinstance(segment, Cartesian2D.CubicBezierSegment2D):
+			vertices = [(point._x + dx, point._y + dy) for point in (*segment._controlPoints, segment._end)]
+			return vertices, [MatplotlibPath.CURVE4] * 3
+
+		ex = TypeError(f"Segment is not supported by '{self.__class__.__name__}'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(segment)}'.")
+		raise ex
+
+	def _PathPatch(
+		self,
+		segments: tuple[Segment2D, ...],
+		closed:   bool,
+		offset:   Offset2D,
+		stroke:   Nullable[Stroke],
+		fill:     Nullable[Fill]
+	) -> Artist:
+		"""
+		Create a patch drawing a chain of segments.
+
+		:param segments: The segments, each starting at the end point of the previous one.
+		:param closed:   If ``True``, the path is closed.
+		:param offset:   Offset of the segments' frame relative to the origin.
+		:param stroke:   The stroke, or ``None`` for no outline.
+		:param fill:     The fill, or ``None`` for a transparent area.
+		:returns:        A matplotlib path patch.
+		"""
+		from matplotlib.patches import PathPatch
+		from matplotlib.path    import Path as MatplotlibPath
+
+		start =    segments[0]._start
+		vertices = [(start._x + offset._xOffset, start._y + offset._yOffset)]
+		codes =    [MatplotlibPath.MOVETO]
+		for segment in segments:
+			segmentVertices, segmentCodes = self._SegmentPath(segment, offset)
+			vertices.extend(segmentVertices)
+			codes.extend(segmentCodes)
+
+		if closed:
+			vertices.append(vertices[0])
+			codes.append(MatplotlibPath.CLOSEPOLY)
+
+		return PathPatch(MatplotlibPath(vertices, codes), capstyle="butt", **self._Style(stroke, fill))
+
+	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[Artist]:
+		"""
+		Render a drawable line segment as a path patch.
+
+		:param segment: The line segment.
+		:returns:       The element's patch.
+		"""
+		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+
+	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[Artist]:
+		"""
+		Render a drawable arc segment as a path patch.
+
+		:param segment: The arc segment.
+		:returns:       The element's patch.
+		"""
+		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+
+	def _RenderQuadraticBezierSegment(self, segment: QuadraticBezierSegment2D) -> Iterator[Artist]:
+		"""
+		Render a drawable quadratic Bezier segment as a path patch.
+
+		:param segment: The quadratic Bezier segment.
+		:returns:       The element's patch.
+		"""
+		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+
+	def _RenderCubicBezierSegment(self, segment: CubicBezierSegment2D) -> Iterator[Artist]:
+		"""
+		Render a drawable cubic Bezier segment as a path patch.
+
+		:param segment: The cubic Bezier segment.
+		:returns:       The element's patch.
+		"""
+		yield self._PathPatch((segment, ), False, self._AbsoluteOffset(segment), segment._stroke, None)
+
+	def _RenderPolygon(self, polygon: Union[Polygon, Trapezium, Rectangle, Square]) -> Iterator[Artist]:
+		"""
+		Render a drawable polygon, trapezium, rectangle or square as a polygon patch.
+
+		:param polygon: The polygon.
+		:returns:       The element's patch.
+		"""
+		from matplotlib.patches import Polygon as PolygonPatch
+
+		offset = self._AbsoluteOffset(polygon)
+		dx =     offset._xOffset
+		dy =     offset._yOffset
+		yield PolygonPatch(
+			[(point._x + dx, point._y + dy) for point in polygon._points],
+			closed=True,
+			**self._Style(polygon._stroke, polygon._fill)
+		)
+
+	def _RenderCircle(self, circle: Circle) -> Iterator[Artist]:
+		"""
+		Render a drawable circle as a circle patch.
+
+		:param circle: The circle.
+		:returns:      The element's patch.
+		"""
+		from matplotlib.patches import Circle as CirclePatch
+
+		offset = self._AbsoluteOffset(circle)
+		center = circle._center
+		yield CirclePatch(
+			(center._x + offset._xOffset, center._y + offset._yOffset),
+			circle._radius,
+			**self._Style(circle._stroke, circle._fill)
+		)
+
+	def _RenderEllipse(self, ellipse: Ellipse) -> Iterator[Artist]:
+		"""
+		Render a drawable ellipse as an ellipse patch, rotated in the direction of its first axis.
+
+		:param ellipse: The ellipse.
+		:returns:       The element's patch.
+		"""
+		from matplotlib.patches import Ellipse as EllipsePatch
+
+		offset =    self._AbsoluteOffset(ellipse)
+		center =    ellipse._center
+		direction = ellipse._direction
+		yield EllipsePatch(
+			(center._x + offset._xOffset, center._y + offset._yOffset),
+			2 * ellipse._firstRadius,
+			2 * ellipse._secondRadius,
+			angle=degrees(atan2(direction._yOffset, direction._xOffset)),
+			**self._Style(ellipse._stroke, ellipse._fill)
+		)
+
+	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Artist]:
+		"""
+		Render a drawable path or polyline as a path patch.
+
+		:param path: The path.
+		:returns:    The element's patch.
+		"""
+		yield self._PathPatch(path._segments, path._closed, self._AbsoluteOffset(path), path._stroke, path._fill)
+
+	def _RenderText(self, text: Text) -> Iterator[Artist]:
+		"""
+		Render a text as a matplotlib text per line, aligned on the line's baseline.
+
+		A stroke outlines the glyphs with a path effect.
+
+		:param text: The text.
+		:returns:    A text per line of the text.
+		"""
+		from matplotlib.patheffects import withStroke
+		from matplotlib.text        import Text as MatplotlibText
+
+		offset =  self._AbsoluteOffset(text)
+		font =    text._font
+		stroke =  text._stroke
+		x =       text._position._x + offset._xOffset
+		color =   (0.0, 0.0, 0.0, 0.0) if text._fill is None else self._Color(text._fill._color)
+		effects = [] if stroke is None else [withStroke(linewidth=stroke._width, foreground=self._Color(stroke._color))]
+		for line, baseline in zip(text.Lines, self._Baselines(text)):
+			yield MatplotlibText(
+				x,
+				baseline + offset._yOffset,
+				line,
+				color=color,
+				horizontalalignment=self._ALIGNMENTS[text._alignment],
+				verticalalignment="baseline",
+				fontfamily=font._family,
+				fontsize=font._size,
+				fontweight="bold" if font._bold else "normal",
+				fontstyle=self._FONT_STYLES[font._fontStyle],
+				fontvariant="small-caps" if font._smallCaps else "normal",
+				path_effects=effects,
+				parse_math=False
+			)
+
+	def _RenderGroup(self, group: Group2D) -> Iterator[Artist]:
+		"""
+		Render a group's children and the markers of its ports; matplotlib draws them at their absolute positions.
+
+		:param group:      The group.
+		:returns:          The artists of the group's children.
+		:raises TypeError: If the group holds an element, which isn't drawable.
+		"""
+		for child in group._children:
+			yield from self._RenderElement(child)
+
+		yield from self._RenderMarkers(group)
+
+	def _RenderMarker(self, port: Port) -> Iterator[Artist]:
+		"""
+		Render the marker of a port; matplotlib draws it at its absolute position.
+
+		:param port:       The port.
+		:returns:          The artists of the marker.
+		:raises TypeError: If the marker isn't drawable.
+		"""
+		yield from self._RenderElement(port._marker)

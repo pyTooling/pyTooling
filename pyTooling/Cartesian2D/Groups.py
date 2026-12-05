@@ -52,10 +52,10 @@ from pyTooling.Decorators         import export, readonly
 from pyTooling.Exceptions         import EmptyError
 from pyTooling.MetaClasses        import ExtendedType
 from pyTooling.Common             import getFullyQualifiedName
-from pyTooling.Cartesian2D        import Coordinate, Base2D, BaseVector2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         Alignment2D, Element2D, Segment2D, Cartesian2DError, AlreadyOwnedError, \
-                                         GroupCycleError, NotOwnedError, NotInSameFrameError
-from pyTooling.Cartesian2D.Shapes import Shape
+from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, Size2D, \
+                                         BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
+                                         AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError
+from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin
 
 
 @export
@@ -156,7 +156,28 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 		box = self._children[0].BoundingBox
 		for child in self._children[1:]:
-			box = box.Union(child.BoundingBox)
+			box |= child.BoundingBox
+
+		return box
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing all children and their decorations.
+
+		The bounding box is the union of the children's decorated bounding boxes, in the coordinates of the children.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the container or a group inside it has no children.
+		"""
+		if len(self._children) == 0:
+			ex = EmptyGroupError(f"{self.__class__.__name__} has no children.")
+			ex.add_note(f"Got {self!r}.")
+			raise ex
+
+		box = self._children[0].DecoratedBoundingBox
+		for child in self._children[1:]:
+			box |= child.DecoratedBoundingBox
 
 		return box
 
@@ -313,12 +334,16 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
-class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
+class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coordinate]):
 	"""
 	A group holds shapes, segments and other groups at an offset.
 
 	The coordinates of the group's children are relative to the group's origin, which is placed at :attr:`Offset` in the
 	group's own frame. A group without a parent is relative to the origin.
+
+	A group can have :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports`, like a shape, so shapes composed in a group
+	expose their connection points at the group. A port's position is relative to the group's origin, in the coordinates
+	of its children.
 	"""
 
 	_offset: Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
@@ -328,34 +353,44 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		offset:        Nullable[Offset2D[Coordinate]] = None,
 		children:      Nullable[Iterable[Element2D[Coordinate]]] = None,
 		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a group at an offset, holding the given children.
+		Initializes a group at an offset, holding the given children and ports.
 
 		The group takes the children, which must not belong to another element. When parameter 'parent' can't take the
 		group, the children stay free.
 
-		:param offset:             Optional, offset of the group's origin. Default: ``None``, which places it at ``(0, 0)``.
-		:param children:           Optional, shapes, segments and groups held by the group. Default: ``None``.
-		:param value:              Optional, value of the group. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas this group is added to. Default: ``None``, no parent.
-		:raises TypeError:         If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
-		:raises TypeError:         If parameter 'children' is not iterable.
-		:raises ValueError:        If an element of parameter 'children' is None.
-		:raises TypeError:         If an element of parameter 'children' is not of type
-		                           :class:`~pyTooling.Cartesian2D.Element2D`.
-		:raises AlreadyOwnedError: If an element of parameter 'children' belongs to another element.
-		:raises ValueError:        If an element of parameter 'children' is given twice.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
-		:raises GroupCycleError:   If parameter 'parent' is inside an element of parameter 'children'.
+		:param offset:              Optional, offset of the group's origin. Default: ``None``, which places it at ``(0,
+		                            0)``.
+		:param children:            Optional, shapes, segments and groups held by the group. Default: ``None``.
+		:param ports:               Optional, ports of the group. Default: ``None``, no ports.
+		:param value:               Optional, value of the group. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas this group is added to. Default: ``None``, no parent.
+		:raises TypeError:          If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		:raises TypeError:          If parameter 'children' is not iterable.
+		:raises ValueError:         If an element of parameter 'children' is None.
+		:raises TypeError:          If an element of parameter 'children' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises AlreadyOwnedError:  If an element of parameter 'children' belongs to another element.
+		:raises ValueError:         If an element of parameter 'children' is given twice.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
+		:raises GroupCycleError:    If parameter 'parent' is inside an element of parameter 'children'.
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		Container2DMixin.__init__(self, children)
+		PortsMixin.__init__(self, ports)
 
 		if offset is not None and not isinstance(offset, Offset2D):
 			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
@@ -421,6 +456,15 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		return self
 
 	@readonly
+	def ReferencePoint(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the group's origin, the positions of its ports are relative to.
+
+		:returns: A new 2D-point ``(0, 0)``, in the coordinates of the group's children.
+		"""
+		return Point2D(0, 0)
+
+	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing all children.
@@ -432,6 +476,19 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
 		return Container2DMixin.BoundingBox.fget(self) + self._offset
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing all children and their decorations.
+
+		The union of the children's decorated bounding boxes and of the group's port markers is shifted by :attr:`Offset`,
+		so the bounding box is in the group's frame.
+
+		:returns:                A new bounding box.
+		:raises EmptyGroupError: If the group or a group inside it has no children.
+		"""
+		return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -464,6 +521,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		for child in self._children:
 			child._MirrorY(0)
 
+		self._MirrorPortsY()
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the group at a vertical axis by mirroring the x-component of its :attr:`Offset` (inplace).
@@ -475,6 +534,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		self._offset._xOffset = twiceAxis - self._offset._xOffset
 		for child in self._children:
 			child._MirrorX(0)
+
+		self._MirrorPortsX()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -492,18 +553,21 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		for child in self._children:
 			child._MirrorAt(normal, 0)
 
+		self._MirrorPortsAt(normal)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new group as a copy of this group.
 
-		The copy holds a copy of the offset and a copy of each child, made by the child's ``Copy()``. It references the
-		same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no parent.
+		The copy holds a copy of the offset, a copy of each child, made by the child's ``Copy()``, and copies of the ports.
+		It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no parent.
 
 		:returns: Copy of this group.
 		"""
 		return self.__class__(
 			self._offset,
 			(child.Copy() for child in self._children),
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -520,8 +584,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		"""
 		Returns a copy of this group for :func:`copy.deepcopy`.
 
-		The copy holds a copy of the offset, deep copies of the children, and deep copies of the :attr:`Value` and the
-		key-value-pairs.
+		The copy holds a copy of the offset, deep copies of the children and ports, and deep copies of the :attr:`Value` and
+		the key-value-pairs.
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this group.
@@ -529,6 +593,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 		return self.__class__(
 			self._offset,
 			(deepcopy(child, memo) for child in self._children),
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -782,3 +847,5 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 
 Element2D._PARENT_TYPE = (Group2D, Canvas2D)
 Segment2D._PARENT_TYPE = (Shape, Group2D, Canvas2D)
+Port._PARENT_TYPE =      (Shape, Group2D)
+Port._MARKER_TYPE =      (Shape, Group2D)
