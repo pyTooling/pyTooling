@@ -45,7 +45,7 @@ no third-party package. A group is an SVG group ``<g>``, moved and rotated by it
 
 .. hint::
 
-   See :ref:`high-level help <STRUCT/Cartesian2D/Render/SVG>` for explanations and usage examples.
+   See :ref:`high-level help <RENDER/Cartesian2D/SVG>` for explanations and usage examples.
 """
 from __future__                    import annotations
 
