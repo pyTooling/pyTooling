@@ -3154,25 +3154,13 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		return BoundingBox2D(minX, y - above, minX + width, y - above + height)
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the text by moving its position (inplace).
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:returns:           The text itself.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		self._position += offset
-
-		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""

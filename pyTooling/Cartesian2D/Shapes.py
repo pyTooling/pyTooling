@@ -210,13 +210,69 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
+class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
+	"""
+	Mixin-class for shapes with derived elements: elements computed from the shape, like a triangle's altitudes.
+
+	A derived element is created on its first access and kept at its index in :attr:`_derivedElements`, so later accesses
+	return the same element. It references the shape as its :attr:`~pyTooling.Cartesian2D.Element2D.Source`, and it moves
+	and mirrors with the shape. Moved or mirrored on its own, or added to a group, it disconnects: its entry becomes
+	``None``, and the next access creates a new derived element.
+
+	The class using this mixin sets :attr:`_DERIVED_ELEMENT_COUNT`, and moves and mirrors its derived elements in its
+	``_Move`` and ``_Mirror*`` methods.
+	"""
+
+	_DERIVED_ELEMENT_COUNT: ClassVar[int]                        #: Number of derived elements of the class.
+
+	_derivedElements:       Nullable[list[Nullable[Element2D]]]  #: Derived elements by index, ``None`` before the first.
+
+	def __init__(self) -> None:
+		"""
+		Initializes the shape without derived elements.
+		"""
+		self._derivedElements = None
+
+	def _AddDerivedElement(self, index: int, element: Element2D) -> None:
+		"""
+		Keep a new derived element at its index and link it to this shape.
+
+		The list of derived elements is created on the first call, with an entry per derived element.
+
+		:param index:   Index of the derived element.
+		:param element: The new derived element.
+		"""
+		if (derivedElements := self._derivedElements) is None:
+			self._derivedElements = derivedElements = [None] * self._DERIVED_ELEMENT_COUNT
+
+		derivedElements[index] = element
+		element._source =        self
+
+	def _DisconnectDerivedElement(self, element: Element2D) -> None:
+		"""
+		Disconnect a derived element, which was moved or mirrored on its own or added to a group.
+
+		Its entry becomes ``None``, so the next access creates a new derived element.
+
+		:param element: The derived element.
+		"""
+		derivedElements = self._derivedElements
+		for index, derivedElement in enumerate(derivedElements):
+			if derivedElement is element:
+				derivedElements[index] = None
+				break
+
+		element._source = None
+
+
+@export
 @abstractclass
 class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 	"""
 	Abstract base-class for all 2D cartesian shapes.
 
 	A derived class declares its fields as slots, so a class derived from a shape can use slots too. It implements
-	:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox`, :meth:`~pyTooling.Cartesian2D.Element2D.Move`,
+	:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox`, :meth:`~pyTooling.Cartesian2D.Element2D._Move`,
 	:attr:`~PortsMixin.ReferencePoint` and :attr:`Outline`.
 
 	A shape owns its points. A group or canvas can hold it: given as parameter ``parent``, it registers the shape, when
@@ -1042,28 +1098,16 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return Polyline(self._points, closed=True)
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the polygon by moving all its corners (inplace).
 
 		Its edges share the corners, so they move along.
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:returns:           The polygon itself.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		for point in self._points:
 			point += offset
-
-		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -1123,10 +1167,17 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 
 @export
-class Triangle(Polygon[Coordinate], Generic[Coordinate]):
+class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 	"""
 	A triangle is a polygon, having three edges (sides) and three corners (vertices).
+
+	Its altitudes, its incircle and its circumcircle are derived elements (:class:`DerivedElementsMixin`): created on the
+	first access and kept, they move and mirror with the triangle.
 	"""
+
+	_DERIVED_ELEMENT_COUNT: ClassVar[int] = 5  #: Number of derived elements: three altitudes, incircle and circumcircle.
+	_INCIRCLE:              ClassVar[int] = 3  #: Index of the incircle; an altitude is at the index of its corner.
+	_CIRCUMCIRCLE:          ClassVar[int] = 4  #: Index of the circumcircle.
 
 	def __init__(
 		self,
@@ -1169,7 +1220,10 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__((p0, p1, p2), ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__((p0, p1, p2), ports=ports, value=value, keyValuePairs=keyValuePairs)
+		DerivedElementsMixin.__init__(self)
+
+		self.Parent = parent
 
 	@readonly
 	def InnerAngles(self) -> tuple[float, float, float]:
@@ -1275,10 +1329,12 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the altitude from a corner, the perpendicular from the corner to the line through the opposite edge.
 
-		The altitude is computed on each call; one returned earlier doesn't follow a later move of the triangle.
+		The altitude is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.Source`): created on the first call and
+		kept, later calls return the same line segment, which moves and mirrors with the triangle. Moved or mirrored on its
+		own, or added to a group, it disconnects, and the next call creates a new one.
 
 		:param corner:      One of the triangle's corners (:attr:`Points`).
-		:returns:           A new line segment without parent, from a copy of the corner to the foot of the altitude
+		:returns:           A line segment without parent, from a copy of the corner to the foot of the altitude
 		                    (:meth:`AltitudeFoot`).
 		:raises ValueError: If parameter 'corner' is None.
 		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
@@ -1299,7 +1355,13 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
-		return LineSegment2D(corner.Copy(), self._AltitudeFoot(index), copyPoints=False)
+		if (derivedElements := self._derivedElements) is not None and (altitude := derivedElements[index]) is not None:
+			return altitude
+
+		altitude = LineSegment2D(corner.Copy(), self._AltitudeFoot(index), copyPoints=False)
+		self._AddDerivedElement(index, altitude)
+
+		return altitude
 
 	def AltitudeVector(self, corner: Point2D[Coordinate]) -> Vector2D[float]:
 		"""
@@ -1375,8 +1437,18 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the incircle, the largest circle inside the triangle, touching all edges.
 
-		:returns: A new circle without parent.
+		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.Source`): created on the first access and
+		kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored on its
+		own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
 		"""
+		if (
+			(derivedElements := self._derivedElements) is not None
+			and (incircle := derivedElements[self._INCIRCLE]) is not None
+		):
+			return incircle
+
 		point0, point1, point2 = self._points
 		length0 =   self._segments[1].Length
 		length1 =   self._segments[2].Length
@@ -1386,7 +1458,10 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			(length0 * point0._x + length1 * point1._x + length2 * point2._x) / perimeter,
 			(length0 * point0._y + length1 * point1._y + length2 * point2._y) / perimeter
 		)
-		return Circle(center, 2 * self.Area / perimeter, copyPoints=False)
+		incircle = Circle(center, 2 * self.Area / perimeter, copyPoints=False)
+		self._AddDerivedElement(self._INCIRCLE, incircle)
+
+		return incircle
 
 	@readonly
 	def Circumradius(self) -> float:
@@ -1405,8 +1480,18 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the circumcircle, the circle through all corners.
 
-		:returns: A new circle without parent.
+		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.Source`): created on the first access
+		and kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored on
+		its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
 		"""
+		if (
+			(derivedElements := self._derivedElements) is not None
+			and (circumcircle := derivedElements[self._CIRCUMCIRCLE]) is not None
+		):
+			return circumcircle
+
 		point0, point1, point2 = self._points
 		square0 =     point0._x * point0._x + point0._y * point0._y
 		square1 =     point1._x * point1._x + point1._y * point1._y
@@ -1422,7 +1507,63 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 			(square0 * deltaY12 + square1 * deltaY20 + square2 * deltaY01) / denominator,
 			-(square0 * deltaX12 + square1 * deltaX20 + square2 * deltaX01) / denominator
 		)
-		return Circle(center, self.Circumradius, copyPoints=False)
+		circumcircle = Circle(center, self.Circumradius, copyPoints=False)
+		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
+
+		return circumcircle
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the triangle and its derived elements by moving their points (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		super()._Move(offset)
+
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._Move(offset)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the triangle and its derived elements at a horizontal axis (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._MirrorY(twiceAxis)
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the triangle and its derived elements at a vertical axis (inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		super()._MirrorX(twiceAxis)
+
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._MirrorX(twiceAxis)
+
+	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the triangle and its derived elements at the line ``nx * x + ny * y = distance`` in its frame (inplace).
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		super()._MirrorAt(normal, distance)
+
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._MirrorAt(normal, distance)
 
 	def Copy(self) -> Self:
 		"""
@@ -2137,25 +2278,13 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._center
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the shape by moving its center (inplace).
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:returns:           The shape itself.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		self._center += offset
-
-		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -3549,31 +3678,19 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		return self._points[0]
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the path by moving all its points (inplace).
 
 		Each joint moves once, and each edge moves its other points, like a Bezier curve's control points.
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:returns:           The path itself.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		for point in self._points:
 			point += offset
 
 		for segment in self._segments:
 			segment._MoveInner(offset)
-
-		return self
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""

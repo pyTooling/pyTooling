@@ -48,6 +48,8 @@ Features
   :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
+* **Derived elements** - a triangle's altitudes, incircle and circumcircle are created on the first access and kept;
+  they move and mirror with the triangle, until they are moved on their own.
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
 * **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place. ``Move`` and the
@@ -628,7 +630,7 @@ a :class:`~pyTooling.Cartesian2D.Shapes.Polygon`: it references two of the shape
 shape. An edge can't replace its points.
 
 :attr:`~pyTooling.Cartesian2D.Segment2D.BoundingBox` encloses both points, and
-:meth:`~pyTooling.Cartesian2D.Segment2D.Move` shifts both by an :class:`~pyTooling.Cartesian2D.Offset2D`, in place.
+:meth:`~pyTooling.Cartesian2D.Element2D.Move` shifts both by an :class:`~pyTooling.Cartesian2D.Offset2D`, in place.
 
 .. seealso::
 
@@ -991,7 +993,7 @@ polygon: the corners, the three edges sharing them, its area, perimeter and boun
 :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsIsoscelesTriangle` and
 :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.IsEquilateralTriangle` tell, which special triangle the corners describe.
 
-Computed for any triangle, as new elements without parent:
+Computed for any triangle, as elements without parent:
 
 * :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.Altitude` - the altitude from a corner, a
   :class:`~pyTooling.Cartesian2D.LineSegment2D` perpendicular to the line through the opposite edge, and
@@ -1006,6 +1008,22 @@ Computed for any triangle, as new elements without parent:
   :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Circumradius` - the circle through all corners.
 
 A corner parameter must be one of :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Points` itself, not an equal point.
+
+The altitudes, the incircle and the circumcircle are *derived elements*
+(:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`): the triangle creates each on its first access and keeps
+it, so later accesses return the same element. It references the triangle as its
+:attr:`~pyTooling.Cartesian2D.Element2D.Source`, and it moves and mirrors with the triangle - also when a group mirrors
+the triangle. Moved or mirrored on its own, or added to a group, a derived element disconnects: its source becomes
+``None``, it stays where it is, and the next access creates a new one. A copy of the triangle has its own derived
+elements. The foot of an altitude, its vector and its offset, and the radii are computed on each access.
+
+.. code-block:: Python
+
+   triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+   incircle = triangle.Incircle
+
+   triangle.Move(Offset2D(10, 0))   # incircle.Center is (11.0, 1.0), triangle.Incircle is incircle
+   incircle.MirrorX()               # incircle.Source is None, triangle.Incircle is a new circle
 
 Three corners on one line make edges running back along each other, which the polygon rejects with
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
@@ -1626,6 +1644,10 @@ segments and groups. An element belongs to at most one group or canvas, its
 Assigning :attr:`~pyTooling.Cartesian2D.Element2D.Parent` moves an element into a group too, but keeps its local
 coordinates. A group can't become its own descendant: that raises :exc:`~pyTooling.Cartesian2D.GroupCycleError`. An
 edge of a shape belongs to its shape and can't be moved into a group.
+
+A *derived element*, like a triangle's altitude, is created and kept by its source shape,
+:attr:`~pyTooling.Cartesian2D.Element2D.Source`. ``Move``, the ``Mirror`` methods and assigning a parent disconnect it
+from its source - see :ref:`STRUCT/Cartesian2D/Triangle`.
 
 Every shape, segment and group takes a keyword-only parameter ``parent``: a group or canvas given there registers the
 new element, as :meth:`~pyTooling.Cartesian2D.Groups.Group2D.AddChild` does. The element registers when it is fully

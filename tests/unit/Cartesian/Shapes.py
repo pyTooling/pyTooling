@@ -61,7 +61,7 @@ class Instantiation(Testcase):
 			_ = Shape()
 
 		self.assertEqual(
-			"Class 'Shape' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', "
+			"Class 'Shape' is abstract. The following methods: 'BoundingBox', '_Move', '_MirrorX', "
 			"'_MirrorY', '_MirrorAt', 'ReferencePoint', 'Outline' need to be overridden in a derived class.",
 			str(context.exception)
 		)
@@ -71,7 +71,7 @@ class Instantiation(Testcase):
 			_ = Geometry2D()
 
 		self.assertEqual(
-			"Class 'Geometry2D' is abstract. The following methods: 'BoundingBox', 'Move', '_MirrorX', '_MirrorY', "
+			"Class 'Geometry2D' is abstract. The following methods: 'BoundingBox', '_Move', '_MirrorX', '_MirrorY', "
 			"'_MirrorAt', 'ReferencePoint', 'Outline', 'Area', 'Perimeter' need to be overridden in a derived class.",
 			str(context.exception)
 		)
@@ -1154,6 +1154,167 @@ class Triangles(Testcase):
 		self.assertIs(EquilateralTriangle, type(newTriangle))
 		self.assertIsNot(triangle.Value, newTriangle.Value)
 		self.assertListEqual([1], newTriangle.Value)
+
+
+class DerivedElements(Testcase):
+	def test_Lazy(self) -> None:
+		"""A triangle has no list of derived elements before the first access, then one entry per derived element."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		self.assertIsNone(triangle._derivedElements)
+
+		incircle = triangle.Incircle
+
+		self.assertListEqual([None, None, None, incircle, None], triangle._derivedElements)
+
+	def test_Altitude(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		corner =   triangle.Points[0]
+
+		altitude = triangle.Altitude(corner)
+
+		self.assertIs(altitude, triangle.Altitude(corner))
+		self.assertIs(triangle, altitude.Source)
+		self.assertIsNot(altitude, triangle.Altitude(triangle.Points[1]))
+
+	def test_Incircle(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		incircle = triangle.Incircle
+
+		self.assertIs(incircle, triangle.Incircle)
+		self.assertIs(triangle, incircle.Source)
+
+	def test_Circumcircle(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		circumcircle = triangle.Circumcircle
+
+		self.assertIs(circumcircle, triangle.Circumcircle)
+		self.assertIs(triangle, circumcircle.Source)
+
+	def test_NotDerived(self) -> None:
+		segment = LineSegment2D(Point2D(0, 0), Point2D(4, 0))
+
+		self.assertIsNone(segment.Source)
+
+	def test_Move(self) -> None:
+		"""Derived elements move with the triangle and stay its derived elements."""
+		triangle =     Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		altitude =     triangle.Altitude(triangle.Points[0])
+		circumcircle = triangle.Circumcircle
+
+		triangle.Move(Offset2D(10, 20))
+
+		self.assertIs(altitude, triangle.Altitude(triangle.Points[0]))
+		self.assertIs(circumcircle, triangle.Circumcircle)
+		self.assertTupleEqual((10, 20), altitude.Start.ToTuple())
+		self.assertTrue(isclose(11.44, altitude.End.X))
+		self.assertTrue(isclose(21.92, altitude.End.Y))
+		self.assertTupleEqual((12.0, 21.5), circumcircle.Center.ToTuple())
+
+	def test_MirrorX(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		altitude = triangle.Altitude(triangle.Points[0])
+		incircle = triangle.Incircle
+
+		triangle.MirrorX(Alignment2D.MinX)
+
+		self.assertIs(altitude, triangle.Altitude(triangle.Points[0]))
+		self.assertTrue(isclose(-1.44, altitude.End.X))
+		self.assertTupleEqual((-1.0, 1.0), incircle.Center.ToTuple())
+
+	def test_MirrorAt(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+
+		triangle.MirrorAt(HorizontalLine2D(-1))
+
+		self.assertIs(incircle, triangle.Incircle)
+		self.assertTupleEqual((1.0, -3.0), incircle.Center.ToTuple())
+
+	def test_Group(self) -> None:
+		"""A group mirroring the triangle mirrors its derived elements too."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+		group =    Group2D(children=(triangle, ))
+
+		group.MirrorY(Alignment2D.MinY)
+
+		self.assertIs(incircle, triangle.Incircle)
+		self.assertTupleEqual((1.0, -1.0), incircle.Center.ToTuple())
+
+	def test_Disconnect_Move(self) -> None:
+		"""A derived element moved on its own disconnects, the next access creates a new one."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		altitude = triangle.Altitude(triangle.Points[0])
+		incircle = triangle.Incircle
+
+		altitude.Move(Offset2D(1, 1))
+
+		self.assertIsNone(altitude.Source)
+		self.assertIsNot(altitude, triangle.Altitude(triangle.Points[0]))
+		self.assertIs(incircle, triangle.Incircle)
+
+		triangle.Move(Offset2D(10, 0))
+
+		self.assertTupleEqual((1, 1), altitude.Start.ToTuple())
+
+	def test_Disconnect_MirrorX(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+
+		incircle.MirrorX()
+
+		self.assertIsNone(incircle.Source)
+		self.assertIsNot(incircle, triangle.Incircle)
+
+	def test_Disconnect_MirrorY(self) -> None:
+		triangle =     Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		circumcircle = triangle.Circumcircle
+
+		circumcircle.MirrorY()
+
+		self.assertIsNone(circumcircle.Source)
+		self.assertIsNot(circumcircle, triangle.Circumcircle)
+
+	def test_Disconnect_MirrorAt(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		altitude = triangle.Altitude(triangle.Points[1])
+
+		altitude.MirrorAt(VerticalLine2D(5))
+
+		self.assertIsNone(altitude.Source)
+		self.assertIsNot(altitude, triangle.Altitude(triangle.Points[1]))
+
+	def test_Disconnect_Parent(self) -> None:
+		"""A derived element added to a group disconnects and stays where it is, when the triangle moves."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+		group =    Group2D()
+
+		incircle.Parent = group
+
+		self.assertIsNone(incircle.Source)
+		self.assertIs(group, incircle.Parent)
+		self.assertIsNot(incircle, triangle.Incircle)
+
+		triangle.Move(Offset2D(10, 0))
+
+		self.assertTupleEqual((1.0, 1.0), incircle.Center.ToTuple())
+
+	def test_Copy(self) -> None:
+		"""A copy of a triangle has its own derived elements, a copy of a derived element has no source."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+
+		triangleCopy = triangle.Copy()
+		incircleCopy = incircle.Copy()
+
+		self.assertIsNone(triangleCopy._derivedElements)
+		self.assertIs(triangleCopy, triangleCopy.Incircle.Source)
+		self.assertIsNone(incircleCopy.Source)
+		self.assertIs(triangle, incircle.Source)
 
 
 class CrossingEdges(Testcase):
