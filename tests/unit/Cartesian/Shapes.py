@@ -893,6 +893,47 @@ class Triangles(Testcase):
 		self.assertEqual("Parameter 'corner' is not of type 'Point2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
+	def test_Triangle_AltitudeVector(self) -> None:
+		"""The altitude from the corner (1, 3) to the edge on the x-axis points straight down."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(1, 3))
+
+		vector = triangle.AltitudeVector(triangle.Points[2])
+
+		self.assertIs(Vector2D, type(vector))
+		self.assertTrue(isclose(0, vector.XOffset, abs_tol=1e-12))
+		self.assertTrue(isclose(-3, vector.YOffset))
+		self.assertTrue(isclose(3, vector.Length))
+
+	def test_Triangle_AltitudeVector_NotACorner(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(1, 3))
+
+		with self.assertRaises(ValueError) as context:
+			_ = triangle.AltitudeVector(Point2D(1, 3))
+
+		self.assertEqual("Parameter 'corner' is not a corner of the triangle.", str(context.exception))
+		self.assertListEqual(["Got point (1, 3)."], context.exception.__notes__)
+
+	def test_Triangle_AltitudeOffset(self) -> None:
+		"""The corner plus the offset is the foot of the altitude."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		corner =   triangle.Points[0]
+
+		offset = triangle.AltitudeOffset(corner)
+		foot =   triangle.AltitudeFoot(corner)
+
+		self.assertIs(Offset2D, type(offset))
+		self.assertTrue(isclose(foot.X, (corner + offset).X))
+		self.assertTrue(isclose(foot.Y, (corner + offset).Y))
+		self.assertTrue(isclose(2.4, offset.Length))
+
+	def test_Triangle_AltitudeOffset_None(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+
+		with self.assertRaises(ValueError) as context:
+			_ = triangle.AltitudeOffset(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
 	def test_Triangle_Incircle(self) -> None:
 		"""The 3-4-5 triangle has the inradius 1, its incircle touches both legs."""
 		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))

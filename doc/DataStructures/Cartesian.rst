@@ -996,6 +996,9 @@ Computed for any triangle, as new elements without parent:
   :class:`~pyTooling.Cartesian2D.LineSegment2D` perpendicular to the line through the opposite edge, and
   :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.AltitudeFoot`, its end point, the foot of the altitude. For an obtuse
   triangle, the foot from an acute corner lies on the extension of the opposite edge.
+* :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.AltitudeVector` and
+  :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.AltitudeOffset` - the altitude from a corner as
+  :class:`~pyTooling.Cartesian2D.Vector2D` or :class:`~pyTooling.Cartesian2D.Offset2D`, from the corner to the foot.
 * :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Incircle` and :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Inradius` -
   the largest circle inside the triangle.
 * :attr:`~pyTooling.Cartesian2D.Shapes.Triangle.Circumcircle` and

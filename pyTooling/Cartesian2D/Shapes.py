@@ -1284,6 +1284,58 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 
 		return LineSegment2D(corner.Copy(), self.AltitudeFoot(corner), copyPoints=False)
 
+	def AltitudeVector(self, corner: Point2D[Coordinate]) -> Vector2D[float]:
+		"""
+		Compute the altitude from a corner as a vector, from the corner to the foot of the altitude.
+
+		Its length is the altitude's length.
+
+		:param corner:      One of the triangle's corners (:attr:`Points`).
+		:returns:           A new 2D-vector, from the corner to the foot of the altitude (:meth:`AltitudeFoot`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+		elif corner is not self._points[0] and corner is not self._points[1] and corner is not self._points[2]:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		foot = self.AltitudeFoot(corner)
+		return Vector2D(foot._x - corner._x, foot._y - corner._y)
+
+	def AltitudeOffset(self, corner: Point2D[Coordinate]) -> Offset2D[float]:
+		"""
+		Compute the altitude from a corner as an offset, from the corner to the foot of the altitude.
+
+		Added to the corner, it gives the foot of the altitude.
+
+		:param corner:      One of the triangle's corners (:attr:`Points`).
+		:returns:           A new 2D-offset, from the corner to the foot of the altitude (:meth:`AltitudeFoot`).
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the triangle's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+		elif corner is not self._points[0] and corner is not self._points[1] and corner is not self._points[2]:
+			ex = ValueError("Parameter 'corner' is not a corner of the triangle.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		foot = self.AltitudeFoot(corner)
+		return Offset2D(foot._x - corner._x, foot._y - corner._y)
+
 	@readonly
 	def Inradius(self) -> float:
 		"""
