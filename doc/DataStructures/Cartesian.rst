@@ -126,6 +126,56 @@ By Feature
    higher performance, but you got warned 😉.
 
 
+.. _STRUCT/Cartesian2D/Hierarchy:
+
+Class Hierarchy
+***************
+
+The classes of :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian2D.Shapes` and
+:mod:`pyTooling.Cartesian2D.Groups` by inheritance. The second column names the mixin-classes a class adds. The
+drawable classes of :ref:`STRUCT/Cartesian2D/Drawing` derive from these.
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Point2D`
+       - :class:`~pyTooling.Cartesian2D.Origin2D`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Port`
+     - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Segment2D`
+         - :class:`~pyTooling.Cartesian2D.LineSegment2D`
+         - :class:`~pyTooling.Cartesian2D.ArcSegment2D`
+         - :class:`~pyTooling.Cartesian2D.BezierSegment2D`
+           - :class:`~pyTooling.Cartesian2D.QuadraticBezierSegment2D`
+           - :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
+               - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
+               - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
+               - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Square`
+           - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`
+         - :class:`~pyTooling.Cartesian2D.Shapes.Path`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polyline`
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin
+     - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`  | + Container2DMixin
+   - :class:`~pyTooling.Cartesian2D.BaseVector2D`
+     - :class:`~pyTooling.Cartesian2D.Offset2D`
+     - :class:`~pyTooling.Cartesian2D.Vector2D`
+   - :class:`~pyTooling.Cartesian2D.Size2D`
+   - :class:`~pyTooling.Cartesian2D.BoundingBox2D`
+   - :class:`~pyTooling.Cartesian2D.Line2D`
+     - :class:`~pyTooling.Cartesian2D.VerticalLine2D`
+     - :class:`~pyTooling.Cartesian2D.HorizontalLine2D`
+   - :class:`~pyTooling.Cartesian2D.Ray2D`
+
+
 .. _STRUCT/Cartesian2D/Classes:
 
 Basic Classes
@@ -137,6 +187,30 @@ type is chosen once and then checked throughout.
 Their coordinates, offsets, sizes and end points are properties. A constructor parameter and an assignment are
 checked alike: ``None`` raises :exc:`ValueError`, a value of another type raises :exc:`TypeError`. The lower-case names
 (``x``, ``xOffset``, ``width``, ``start``, ...) are deprecated aliases of these properties; they are removed in v11.0.0.
+
+
+.. _STRUCT/Cartesian2D/Base2D:
+
+Base2D
+======
+
+:class:`~pyTooling.Cartesian2D.Base2D` is the abstract base-class of everything having a parent and coordinates relative
+to a frame: points, ports, segments, shapes, groups and the canvas - see :ref:`STRUCT/Cartesian2D/Hierarchy`. It holds
+:attr:`~pyTooling.Cartesian2D.Base2D.Parent`, the shape, group or canvas the object belongs to, and returns
+:attr:`~pyTooling.Cartesian2D.Base2D.Frame`, the group or canvas its coordinates are relative to. An object without a
+frame is relative to the origin. Every frame is a :class:`~pyTooling.Cartesian2D.Base2D` too.
+
+A class names the types its parent may have; a parent of another type raises :exc:`TypeError`.
+:class:`~pyTooling.Cartesian2D.Element2D` adds what everything a group or canvas holds has in common - see
+:ref:`STRUCT/Cartesian2D/Element2D`.
+
+The value classes - vectors and offsets, sizes, bounding boxes, lines and rays - have neither parent nor frame, so they
+don't derive from :class:`~pyTooling.Cartesian2D.Base2D`.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Ownership`
+      |rarr| Who owns a point, and how frames nest.
 
 
 .. _STRUCT/Cartesian2D/Point2D:
@@ -1489,126 +1563,6 @@ less than 1e-9 of the curve's length. A fraction out of range 0..1 raises :exc:`
       |rarr| The named points of a shape, placed on its outline by a fraction of its length.
 
 
-.. _STRUCT/Cartesian2D/Port:
-
-Port
-====
-
-A :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a :ref:`shape <STRUCT/Cartesian2D/Shape>` or a
-:ref:`group <STRUCT/Cartesian2D/Group2D>`, where a line starts or ends, like a pin of a symbol or a connection point of
-a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups share the ports through
-:class:`~pyTooling.Cartesian2D.Shapes.PortsMixin`: :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a
-dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
-ID is any hashable value, like ``"east"`` or the name of a model object's port.
-
-A port is added in two ways:
-
-* created with the shape or group as parameter ``parent``, or
-* given to the initializer of the shape or group in parameter ``ports``, which every shape class and
-  :class:`~pyTooling.Cartesian2D.Groups.Group2D` take.
-
-A port belongs to one shape or group: a port of another one raises :exc:`~pyTooling.Cartesian2D.AlreadyOwnedError`, a
-second port with the same ID :exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port's
-:attr:`~pyTooling.Cartesian2D.Shapes.Port.Parent` is read-only.
-
-A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the
-:attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, the point the coordinates of the shape or group start
-with:
-
-+---------------------------------------------+------------------------------------------+
-| Shape                                       | Reference point                          |
-+=============================================+==========================================+
-| Polygon, trapezium, rectangle, square       | the first corner                         |
-+---------------------------------------------+------------------------------------------+
-| Circle, ellipse                             | the center                               |
-+---------------------------------------------+------------------------------------------+
-| Path, polyline                              | the start point                          |
-+---------------------------------------------+------------------------------------------+
-| Group                                       | its origin (children's coordinates)      |
-+---------------------------------------------+------------------------------------------+
-
-So a port moves and mirrors with its shape or group: moving a shape moves its reference point, moving a group its
-offset, and mirroring mirrors the reference point and the port's offset.
-:attr:`~pyTooling.Cartesian2D.Shapes.Port.Position` is the port's position in its frame - the frame of a shape, the
-group itself for a group - :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` its position relative to the
-origin.
-
-A group's ports compose a complex shape: a symbol built from a box, a name and pin markers exposes its pins at the
-group, and a layout connects lines to the group's ports without looking into it. A
-line starting or ending at a port takes a copy of that position; it doesn't follow the port, when the shape is moved
-afterwards.
-
-The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction` is a :class:`~pyTooling.Cartesian2D.Vector2D`, the
-direction a line leaves the shape at the port, like the outward normal of the edge the port is on. A line entering the
-shape at the port runs against it.
-
-The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
-square or triangle, or a :class:`~pyTooling.Cartesian2D.Groups.Group2D` combining several shapes, like a circle with a
-cross. The port owns it, and the marker's coordinates are relative to the port's position. A
-:ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape, and those of a group's
-ports inside the group, after its children.
-
-.. code-block:: Python
-
-   from pyTooling.Cartesian2D         import Point2D, Offset2D, Vector2D
-   from pyTooling.Cartesian2D.Shapes  import Port
-   from pyTooling.Cartesian2D.Groups  import Group2D
-   from pyTooling.Cartesian2D.Drawing import Rectangle, Square
-
-   group = Group2D(Offset2D(100, 50))
-   box =   Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), parent=group)
-   pin =   Square(Point2D(-2, -2), Point2D(-2, 2), Point2D(2, 2), Point2D(2, -2))
-   east =  Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=pin, parent=box)
-
-   box.Ports                          # {'east': Port('east', Offset2D(40, 10))}
-   east.Position                      # Point2D(40, 10)
-   east.AbsolutePosition              # Point2D(140, 60)
-
-   box.MirrorX()
-   east.Position                      # Point2D(0, 10)
-   east.Direction                     # Vector2D(-1, 0)
-
-A port on a shape's :ref:`outline <STRUCT/Cartesian2D/Outline>` is created by
-:meth:`~pyTooling.Cartesian2D.Shapes.Port.FromOutline` from a fraction of the outline's length, like ports evenly
-spread on a circle at ``k / 6``. The port is added to the shape; its offset is the point on the outline relative to the
-reference point, its direction the outline's outward normal there - also for a polygon with clockwise corners. On an
-open path, the direction is the normal on the right of the path. The port keeps its offset and direction, when the
-shape is changed afterwards. A group has no outline, so its ports are placed by their offset.
-
-.. code-block:: Python
-
-   from pyTooling.Cartesian2D        import Point2D
-   from pyTooling.Cartesian2D.Shapes import Port, Circle, Rectangle
-
-   circle = Circle(Point2D(0, 0), 10)
-   for index in range(6):
-     Port.FromOutline(index, circle, index / 6)
-
-   circle.Ports[1]                    # Port(1, Offset2D(5.000000000000001, 8.660254037844386))
-   circle.Ports[1].Direction          # Vector2D(0.5000000000000001, 0.8660254037844386)
-
-   box =  Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0))
-   east = Port.FromOutline("east", box, 70 / 120)
-   east                               # Port('east', Offset2D(40.0, 10.0))
-   east.Direction                     # Vector2D(1.0, 0.0)
-
-A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
-of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
-:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
-group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
-
-A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its ports, and so does
-a shape converted into another one, like a polygon into a polyline. :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy`
-copies a single port, without a parent and with a copy of its marker.
-
-.. seealso::
-
-   :ref:`STRUCT/Cartesian2D/Shape`
-      |rarr| The base-class of the shapes, which have ports.
-   :ref:`STRUCT/Cartesian2D/Group2D`
-      |rarr| The group of elements, which has ports too.
-
-
 .. _STRUCT/Cartesian2D/Groups:
 
 Groups
@@ -1838,6 +1792,126 @@ to :meth:`~pyTooling.Cartesian2D.Element2D.AlignTo`. An element of another canva
 
    :ref:`STRUCT/Cartesian2D/Group2D`
       |rarr| The nested container, placed at an offset.
+
+
+.. _STRUCT/Cartesian2D/Port:
+
+Ports
+*****
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a :ref:`shape <STRUCT/Cartesian2D/Shape>` or a
+:ref:`group <STRUCT/Cartesian2D/Group2D>`, where a line starts or ends, like a pin of a symbol or a connection point of
+a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups share the ports through
+:class:`~pyTooling.Cartesian2D.Shapes.PortsMixin`: :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a
+dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
+ID is any hashable value, like ``"east"`` or the name of a model object's port.
+
+A port is added in two ways:
+
+* created with the shape or group as parameter ``parent``, or
+* given to the initializer of the shape or group in parameter ``ports``, which every shape class and
+  :class:`~pyTooling.Cartesian2D.Groups.Group2D` take.
+
+A port belongs to one shape or group: a port of another one raises :exc:`~pyTooling.Cartesian2D.AlreadyOwnedError`, a
+second port with the same ID :exc:`~pyTooling.Cartesian2D.DuplicatePortError`. A port's
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Parent` is read-only.
+
+A port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Offset` is its position relative to the
+:attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`, the point the coordinates of the shape or group start
+with:
+
++---------------------------------------------+------------------------------------------+
+| Shape                                       | Reference point                          |
++=============================================+==========================================+
+| Polygon, trapezium, rectangle, square       | the first corner                         |
++---------------------------------------------+------------------------------------------+
+| Circle, ellipse                             | the center                               |
++---------------------------------------------+------------------------------------------+
+| Path, polyline                              | the start point                          |
++---------------------------------------------+------------------------------------------+
+| Group                                       | its origin (children's coordinates)      |
++---------------------------------------------+------------------------------------------+
+
+So a port moves and mirrors with its shape or group: moving a shape moves its reference point, moving a group its
+offset, and mirroring mirrors the reference point and the port's offset.
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.Position` is the port's position in its frame - the frame of a shape, the
+group itself for a group - :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition` its position relative to the
+origin.
+
+A group's ports compose a complex shape: a symbol built from a box, a name and pin markers exposes its pins at the
+group, and a layout connects lines to the group's ports without looking into it. A
+line starting or ending at a port takes a copy of that position; it doesn't follow the port, when the shape is moved
+afterwards.
+
+The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction` is a :class:`~pyTooling.Cartesian2D.Vector2D`, the
+direction a line leaves the shape at the port, like the outward normal of the edge the port is on. A line entering the
+shape at the port runs against it.
+
+The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
+square or triangle, or a :class:`~pyTooling.Cartesian2D.Groups.Group2D` combining several shapes, like a circle with a
+cross. The port owns it, and the marker's coordinates are relative to the port's position. A
+:ref:`renderer <STRUCT/Cartesian2D/Render>` draws the markers of a shape's ports after the shape, and those of a group's
+ports inside the group, after its children.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D, Offset2D, Vector2D
+   from pyTooling.Cartesian2D.Shapes  import Port
+   from pyTooling.Cartesian2D.Groups  import Group2D
+   from pyTooling.Cartesian2D.Drawing import Rectangle, Square
+
+   group = Group2D(Offset2D(100, 50))
+   box =   Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), parent=group)
+   pin =   Square(Point2D(-2, -2), Point2D(-2, 2), Point2D(2, 2), Point2D(2, -2))
+   east =  Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=pin, parent=box)
+
+   box.Ports                          # {'east': Port('east', Offset2D(40, 10))}
+   east.Position                      # Point2D(40, 10)
+   east.AbsolutePosition              # Point2D(140, 60)
+
+   box.MirrorX()
+   east.Position                      # Point2D(0, 10)
+   east.Direction                     # Vector2D(-1, 0)
+
+A port on a shape's :ref:`outline <STRUCT/Cartesian2D/Outline>` is created by
+:meth:`~pyTooling.Cartesian2D.Shapes.Port.FromOutline` from a fraction of the outline's length, like ports evenly
+spread on a circle at ``k / 6``. The port is added to the shape; its offset is the point on the outline relative to the
+reference point, its direction the outline's outward normal there - also for a polygon with clockwise corners. On an
+open path, the direction is the normal on the right of the path. The port keeps its offset and direction, when the
+shape is changed afterwards. A group has no outline, so its ports are placed by their offset.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Port, Circle, Rectangle
+
+   circle = Circle(Point2D(0, 0), 10)
+   for index in range(6):
+     Port.FromOutline(index, circle, index / 6)
+
+   circle.Ports[1]                    # Port(1, Offset2D(5.000000000000001, 8.660254037844386))
+   circle.Ports[1].Direction          # Vector2D(0.5000000000000001, 0.8660254037844386)
+
+   box =  Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0))
+   east = Port.FromOutline("east", box, 70 / 120)
+   east                               # Port('east', Offset2D(40.0, 10.0))
+   east.Direction                     # Vector2D(1.0, 0.0)
+
+A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
+of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
+:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
+group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
+
+A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its ports, and so does
+a shape converted into another one, like a polygon into a polyline. :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy`
+copies a single port, without a parent and with a copy of its marker.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Shape`
+      |rarr| The base-class of the shapes, which have ports.
+   :ref:`STRUCT/Cartesian2D/Group2D`
+      |rarr| The group of elements, which has ports too.
 
 
 .. _STRUCT/Cartesian2D/Drawing:
@@ -2298,10 +2372,58 @@ differs.
       |rarr| The 2-dimensional classes this package extends, where the arithmetic is written out.
 
 
+.. _STRUCT/Cartesian3D/Hierarchy:
+
+Class Hierarchy
+***************
+
+The classes of :mod:`pyTooling.Cartesian3D`, :mod:`pyTooling.Cartesian3D.Volumes` and
+:mod:`pyTooling.Cartesian3D.Groups` by inheritance. The second column names the mixin-classes a class adds.
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian3D.Base3D`             | parent and frame
+     - :class:`~pyTooling.Cartesian3D.Point3D`
+       - :class:`~pyTooling.Cartesian3D.Origin3D`
+     - :class:`~pyTooling.Cartesian3D.Element3D`        | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian3D.Segment3D`
+         - :class:`~pyTooling.Cartesian3D.LineSegment3D`
+       - :class:`~pyTooling.Cartesian3D.Groups.Group3D` | + Container3DMixin
+   - :class:`~pyTooling.Cartesian3D.BaseVector3D`
+     - :class:`~pyTooling.Cartesian3D.Offset3D`
+     - :class:`~pyTooling.Cartesian3D.Vector3D`
+   - :class:`~pyTooling.Cartesian3D.Size3D`
+   - :class:`~pyTooling.Cartesian3D.BoundingBox3D`
+   - :class:`~pyTooling.Cartesian3D.Plane3D`
+     - :class:`~pyTooling.Cartesian3D.XYPlane3D`
+     - :class:`~pyTooling.Cartesian3D.XZPlane3D`
+     - :class:`~pyTooling.Cartesian3D.YZPlane3D`
+   - :class:`~pyTooling.Cartesian3D.Ray3D`
+   - :class:`~pyTooling.Cartesian3D.Volumes.Volume`
+     - :class:`~pyTooling.Cartesian3D.Volumes.Cuboid`
+       - :class:`~pyTooling.Cartesian3D.Volumes.Cube`
+
+
 .. _STRUCT/Cartesian3D/Classes:
 
 Basic Classes
 *************
+
+
+.. _STRUCT/Cartesian3D/Base3D:
+
+Base3D
+======
+
+:class:`~pyTooling.Cartesian3D.Base3D` is the abstract base-class of everything having a parent and coordinates relative
+to a frame: points, segments and groups - see :ref:`STRUCT/Cartesian3D/Hierarchy`. It holds
+:attr:`~pyTooling.Cartesian3D.Base3D.Parent` and returns :attr:`~pyTooling.Cartesian3D.Base3D.Frame`, like
+:class:`~pyTooling.Cartesian2D.Base2D`.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Base2D`
+      |rarr| Its counterpart, the 2-dimensional base-class.
 
 
 .. _STRUCT/Cartesian3D/Point3D:
