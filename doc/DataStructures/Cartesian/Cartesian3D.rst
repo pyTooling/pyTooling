@@ -13,38 +13,6 @@ differs.
       |rarr| The 2-dimensional classes this package extends, where the arithmetic is written out.
 
 
-.. _STRUCT/Cartesian3D/Hierarchy:
-
-Class Hierarchy
-***************
-
-The classes of :mod:`pyTooling.Cartesian3D`, :mod:`pyTooling.Cartesian3D.Volumes` and
-:mod:`pyTooling.Cartesian3D.Groups` by inheritance. The second column names the mixin-classes a class adds.
-
-.. tree::
-
-   - :class:`~pyTooling.Cartesian3D.Base3D`             | parent and frame
-     - :class:`~pyTooling.Cartesian3D.Point3D`
-       - :class:`~pyTooling.Cartesian3D.Origin3D`
-     - :class:`~pyTooling.Cartesian3D.Element3D`        | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian3D.Segment3D`
-         - :class:`~pyTooling.Cartesian3D.LineSegment3D`
-       - :class:`~pyTooling.Cartesian3D.Groups.Group3D` | + Container3DMixin
-   - :class:`~pyTooling.Cartesian3D.BaseVector3D`
-     - :class:`~pyTooling.Cartesian3D.Offset3D`
-     - :class:`~pyTooling.Cartesian3D.Vector3D`
-   - :class:`~pyTooling.Cartesian3D.Size3D`
-   - :class:`~pyTooling.Cartesian3D.BoundingBox3D`
-   - :class:`~pyTooling.Cartesian3D.Plane3D`
-     - :class:`~pyTooling.Cartesian3D.XYPlane3D`
-     - :class:`~pyTooling.Cartesian3D.XZPlane3D`
-     - :class:`~pyTooling.Cartesian3D.YZPlane3D`
-   - :class:`~pyTooling.Cartesian3D.Ray3D`
-   - :class:`~pyTooling.Cartesian3D.Volumes.Volume`
-     - :class:`~pyTooling.Cartesian3D.Volumes.Cuboid`
-       - :class:`~pyTooling.Cartesian3D.Volumes.Cube`
-
-
 .. _STRUCT/Cartesian3D/Classes:
 
 Basic Classes
@@ -56,8 +24,25 @@ Basic Classes
 Base3D
 ======
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian3D.Base3D`             | parent and frame
+     - :class:`~pyTooling.Cartesian3D.Point3D`
+       - :class:`~pyTooling.Cartesian3D.Origin3D`
+     - :class:`~pyTooling.Cartesian3D.Element3D`        | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian3D.Segment3D`
+       - :class:`~pyTooling.Cartesian3D.Groups.Group3D` | + Container3DMixin
+   - :class:`~pyTooling.Cartesian3D.BaseVector3D`
+     - :class:`~pyTooling.Cartesian3D.Offset3D`
+     - :class:`~pyTooling.Cartesian3D.Vector3D`
+   - :class:`~pyTooling.Cartesian3D.Size3D`
+   - :class:`~pyTooling.Cartesian3D.BoundingBox3D`
+   - :class:`~pyTooling.Cartesian3D.Plane3D`
+   - :class:`~pyTooling.Cartesian3D.Ray3D`
+   - :class:`~pyTooling.Cartesian3D.Volumes.Volume`
+
 :class:`~pyTooling.Cartesian3D.Base3D` is the abstract base-class of everything having a parent and coordinates relative
-to a frame: points, segments and groups - see :ref:`STRUCT/Cartesian3D/Hierarchy`. It holds
+to a frame: points, segments and groups. It holds
 :attr:`~pyTooling.Cartesian3D.Base3D.Parent` and returns :attr:`~pyTooling.Cartesian3D.Base3D.Frame`, like
 :class:`~pyTooling.Cartesian2D.Base2D`.
 
@@ -216,6 +201,13 @@ or a corner don't overlap. There is no conversion to a volume yet.
 Plane3D
 =======
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian3D.Plane3D`
+     - :class:`~pyTooling.Cartesian3D.XYPlane3D`
+     - :class:`~pyTooling.Cartesian3D.XZPlane3D`
+     - :class:`~pyTooling.Cartesian3D.YZPlane3D`
+
 A :class:`~pyTooling.Cartesian3D.Plane3D` is a plane, infinite in all directions within it. Like a
 :ref:`2D line <STRUCT/Cartesian2D/Line2D>`, it is stored in **Hesse normal form**: a
 :attr:`~pyTooling.Cartesian3D.Plane3D.Normal` ``(nx, ny, nz)`` of length 1, whose first non-zero component is
@@ -325,6 +317,13 @@ cross product are zero and the dot product is positive.
 Segment3D
 =========
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian3D.Base3D`      | parent and frame
+     - :class:`~pyTooling.Cartesian3D.Element3D` | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian3D.Segment3D`
+         - :class:`~pyTooling.Cartesian3D.LineSegment3D`
+
 :class:`~pyTooling.Cartesian3D.Segment3D` is a :attr:`~pyTooling.Cartesian3D.Segment3D.Start` and an
 :attr:`~pyTooling.Cartesian3D.Segment3D.End` point, copied on construction unless ``copyPoints=False``. Either way,
 the segment owns its points; an assigned start or end point is referenced and owned too.
@@ -394,6 +393,12 @@ Volumes
 Volume
 ======
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian3D.Volumes.Volume`
+     - :class:`~pyTooling.Cartesian3D.Volumes.Cuboid`
+       - :class:`~pyTooling.Cartesian3D.Volumes.Cube`
+
 :class:`~pyTooling.Cartesian3D.Volumes.Volume` is the empty base-class of every 3D volume, matching
 :class:`~pyTooling.Cartesian2D.Shapes.Shape`.
 
@@ -454,6 +459,13 @@ without a parent is the root of a drawing, relative to the origin.
 
 Element3D
 =========
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian3D.Base3D`             | parent and frame
+     - :class:`~pyTooling.Cartesian3D.Element3D`        | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian3D.Segment3D`
+       - :class:`~pyTooling.Cartesian3D.Groups.Group3D` | + Container3DMixin
 
 :class:`~pyTooling.Cartesian3D.Element3D` is the abstract base-class of everything a group can hold: segments and
 groups. An element belongs to at most one group, its :attr:`~pyTooling.Cartesian3D.Element3D.Parent`, and offers:

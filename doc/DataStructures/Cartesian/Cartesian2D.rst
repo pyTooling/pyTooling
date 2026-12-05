@@ -126,56 +126,6 @@ By Feature
    higher performance, but you got warned 😉.
 
 
-.. _STRUCT/Cartesian2D/Hierarchy:
-
-Class Hierarchy
-***************
-
-The classes of :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian2D.Shapes` and
-:mod:`pyTooling.Cartesian2D.Groups` by inheritance. The second column names the mixin-classes a class adds. The
-drawable classes of :ref:`STRUCT/Cartesian2D/Drawing` derive from these.
-
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Point2D`
-       - :class:`~pyTooling.Cartesian2D.Origin2D`
-     - :class:`~pyTooling.Cartesian2D.Shapes.Port`
-     - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Segment2D`
-         - :class:`~pyTooling.Cartesian2D.LineSegment2D`
-         - :class:`~pyTooling.Cartesian2D.ArcSegment2D`
-         - :class:`~pyTooling.Cartesian2D.BezierSegment2D`
-           - :class:`~pyTooling.Cartesian2D.QuadraticBezierSegment2D`
-           - :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
-               - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
-               - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
-               - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Square`
-           - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`
-         - :class:`~pyTooling.Cartesian2D.Shapes.Path`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polyline`
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin
-     - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`  | + Container2DMixin
-   - :class:`~pyTooling.Cartesian2D.BaseVector2D`
-     - :class:`~pyTooling.Cartesian2D.Offset2D`
-     - :class:`~pyTooling.Cartesian2D.Vector2D`
-   - :class:`~pyTooling.Cartesian2D.Size2D`
-   - :class:`~pyTooling.Cartesian2D.BoundingBox2D`
-   - :class:`~pyTooling.Cartesian2D.Line2D`
-     - :class:`~pyTooling.Cartesian2D.VerticalLine2D`
-     - :class:`~pyTooling.Cartesian2D.HorizontalLine2D`
-   - :class:`~pyTooling.Cartesian2D.Ray2D`
-
-
 .. _STRUCT/Cartesian2D/Classes:
 
 Basic Classes
@@ -194,8 +144,27 @@ checked alike: ``None`` raises :exc:`ValueError`, a value of another type raises
 Base2D
 ======
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Point2D`
+       - :class:`~pyTooling.Cartesian2D.Origin2D`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Port`
+     - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Segment2D`
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin
+     - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`  | + Container2DMixin
+   - :class:`~pyTooling.Cartesian2D.BaseVector2D`
+     - :class:`~pyTooling.Cartesian2D.Offset2D`
+     - :class:`~pyTooling.Cartesian2D.Vector2D`
+   - :class:`~pyTooling.Cartesian2D.Size2D`
+   - :class:`~pyTooling.Cartesian2D.BoundingBox2D`
+   - :class:`~pyTooling.Cartesian2D.Line2D`
+   - :class:`~pyTooling.Cartesian2D.Ray2D`
+
 :class:`~pyTooling.Cartesian2D.Base2D` is the abstract base-class of everything having a parent and coordinates relative
-to a frame: points, ports, segments, shapes, groups and the canvas - see :ref:`STRUCT/Cartesian2D/Hierarchy`. It holds
+to a frame: points, ports, segments, shapes, groups and the canvas. It holds
 :attr:`~pyTooling.Cartesian2D.Base2D.Parent`, the shape, group or canvas the object belongs to, and returns
 :attr:`~pyTooling.Cartesian2D.Base2D.Frame`, the group or canvas its coordinates are relative to. An object without a
 frame is relative to the origin. Every frame is a :class:`~pyTooling.Cartesian2D.Base2D` too.
@@ -217,6 +186,12 @@ don't derive from :class:`~pyTooling.Cartesian2D.Base2D`.
 
 Point2D
 =======
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D` | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Point2D`
+       - :class:`~pyTooling.Cartesian2D.Origin2D`
 
 A :class:`~pyTooling.Cartesian2D.Point2D` is a **position**: properties :attr:`~pyTooling.Cartesian2D.Point2D.X` and
 :attr:`~pyTooling.Cartesian2D.Point2D.Y`, and the arithmetic that keeps a position distinct from a displacement.
@@ -495,6 +470,12 @@ Like an offset, a bounding box compares with ``==`` and ``!=``, and ``Copy()``, 
 Line2D
 ======
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Line2D`
+     - :class:`~pyTooling.Cartesian2D.VerticalLine2D`
+     - :class:`~pyTooling.Cartesian2D.HorizontalLine2D`
+
 A :class:`~pyTooling.Cartesian2D.Line2D` is a line in the geometric sense: infinite in both directions, unlike a
 :class:`~pyTooling.Cartesian2D.LineSegment2D`, which ends at its start and end point.
 
@@ -687,6 +668,17 @@ positive. The lengths of the directions don't matter, and integer coordinates co
 
 Segment2D
 =========
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`      | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D` | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Segment2D`
+         - :class:`~pyTooling.Cartesian2D.LineSegment2D`
+         - :class:`~pyTooling.Cartesian2D.ArcSegment2D`
+         - :class:`~pyTooling.Cartesian2D.BezierSegment2D`
+           - :class:`~pyTooling.Cartesian2D.QuadraticBezierSegment2D`
+           - :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`
 
 A :class:`~pyTooling.Cartesian2D.Segment2D` is a :attr:`~pyTooling.Cartesian2D.Segment2D.Start` and an
 :attr:`~pyTooling.Cartesian2D.Segment2D.End` point.
@@ -956,6 +948,14 @@ shapes, but no geometries.
 Shape
 =====
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+         - :class:`~pyTooling.Cartesian2D.Shapes.Path`
+
 :class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries the shape's
 :ref:`ports <STRUCT/Cartesian2D/Port>`; it exists so a function can accept *a shape*. Instantiating it raises
 :exc:`~pyTooling.MetaClasses.AbstractClassError`.
@@ -985,6 +985,15 @@ derived from a shape can declare ``slots=True`` too and gets no instance diction
 
 Geometry2D
 ==========
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
+           - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
 
 :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D` is the abstract base-class of the closed shapes, the ones enclosing
 an area. Besides the members of a :ref:`shape <STRUCT/Cartesian2D/Shape>`, it declares two abstract read-only
@@ -1017,6 +1026,21 @@ is a shape, but no geometry, even when it is closed.
 
 Polygon
 =======
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
+               - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
+               - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
+               - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Square`
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Polygon` is a closed shape with three or more corners, given as one iterable
 of :class:`~pyTooling.Cartesian2D.Point2D` in drawing order. The edges connect the corners in that order, the last
@@ -1058,6 +1082,18 @@ place later aren't checked again.
 
 Triangle
 ========
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
+               - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
+               - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Triangle` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 three corners, given as three parameters ``p0``, ``p1``, ``p2``. It copies them, and inherits everything else from the
@@ -1146,6 +1182,17 @@ A right triangle with two equally long legs is isosceles too, but it is created 
 Trapezium
 =========
 
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
+               - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Square`
+
 A :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 four corners, given as four parameters in the order ``p00``, ``p01``, ``p11``, ``p10`` - around the outline, not
 across it. It copies them, and inherits everything else from the polygon: the corners in
@@ -1206,6 +1253,16 @@ comparison, one more :exc:`ValueError`. A rhombus has four equally long edges, b
 
 EllipticalGeometry2D
 ====================
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D` is the abstract base-class of the round
 :ref:`geometries <STRUCT/Cartesian2D/Geometry2D>`, the closed shapes around a center they own: a
@@ -1379,6 +1436,14 @@ circle, but not a :class:`~pyTooling.Cartesian2D.Shapes.Circle` object.
 
 Path
 ====
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Path`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polyline`
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Path` is a chain of connected segments, like SVG's ``<path>``: line segments,
 :ref:`arcs and Bezier curves <STRUCT/Cartesian2D/CurvedSegments>`, in any mix. It is built from a sequence of
@@ -1576,6 +1641,14 @@ offset, so a drawing is built from parts that are positioned as a whole.
 
 Element2D
 =========
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Segment2D`
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin
 
 :class:`~pyTooling.Cartesian2D.Element2D` is the abstract base-class of everything a group or canvas can hold: shapes,
 segments and groups. An element belongs to at most one group or canvas, its
