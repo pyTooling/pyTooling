@@ -2260,6 +2260,56 @@ class Bounds(Testcase):
 			circle.BoundingBox = BoundingBox2D(0, 0, 1, 1)
 
 
+class Chaining(Testcase):
+	"""Move and the Mirror methods change the element in place and return it, so calls can be chained."""
+
+	def test_Polygon(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(2, 3)))
+
+		self.assertIs(polygon, polygon.Move(Offset2D(1, 1)))
+		self.assertIs(polygon, polygon.MirrorX())
+		self.assertIs(polygon, polygon.MirrorY())
+		self.assertIs(polygon, polygon.MirrorAt(VerticalLine2D(0)))
+
+	def test_Circle(self) -> None:
+		circle = Circle(Point2D(1, 2), 3)
+
+		self.assertIs(circle, circle.Move(Offset2D(1, 1)))
+		self.assertIs(circle, circle.MirrorX())
+
+	def test_Path(self) -> None:
+		path = openPath()
+
+		self.assertIs(path, path.Move(Offset2D(1, 1)))
+		self.assertIs(path, path.MirrorY())
+
+	def test_LineSegment(self) -> None:
+		line = LineSegment2D(Point2D(0, 0), Point2D(4, 2))
+
+		self.assertIs(line, line.Move(Offset2D(1, 1)))
+		self.assertIs(line, line.MirrorAt(VerticalLine2D(0)))
+
+	def test_Group(self) -> None:
+		group = Group2D()
+
+		self.assertIs(group, group.Move(Offset2D(1, 1)))
+
+	def test_Canvas(self) -> None:
+		canvas = Canvas2D()
+
+		self.assertIs(canvas, canvas.Mirror())
+
+	def test_Chain(self) -> None:
+		"""A mirrored and moved copy, in one expression."""
+		square = Square(Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2))
+
+		moved = square.Copy().MirrorX(Alignment2D.MaxX).Move(Offset2D(0, 1))
+
+		self.assertIsInstance(moved, Square)
+		self.assertIsNot(square, moved)
+		self.assertTupleEqual(((4, 1), (2, 1), (2, 3), (4, 3)), tuple(point.ToTuple() for point in moved.Points))
+
+
 class Moving(Testcase):
 	def test_Polygon(self) -> None:
 		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(2, 3)))

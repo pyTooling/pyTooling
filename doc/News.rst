@@ -132,6 +132,9 @@ Version 10.x (2026)
 
    .. rubric:: Changes
 
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`: ``Move`` and the ``Mirror`` methods
+     (``MirrorX``, ``MirrorY``, ``MirrorZ``, ``MirrorAt``, :meth:`Canvas2D.Mirror()
+     <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>`) return the element instead of ``None``, so calls can be chained.
    * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast:
      the colors of a stream are filled into the message formats once, when the routing is set up, instead of into
      every line.

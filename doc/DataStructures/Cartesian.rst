@@ -50,7 +50,8 @@ Features
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
-* **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place.
+* **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place. ``Move`` and the
+  ``Mirror`` methods return the element, so calls chain: ``square.Copy().MirrorX().Move(offset)``.
 * **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or group, where a line starts
   or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
   so shapes composed in a group expose their connection points at the group.
