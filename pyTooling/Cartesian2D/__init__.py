@@ -591,6 +591,17 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		self._x -= factor * normal._xOffset
 		self._y -= factor * normal._yOffset
 
+	def _Rotate(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the point about its frame's origin (inplace).
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+		x =       self._x
+		self._x = cosine * x - sine * self._y
+		self._y = sine * x + cosine * self._y
+
 	def __add__(self, other: Any) -> Point2D[Coordinate]:
 		"""
 		Adds a 2D-vector to this 2D-point and creates a new 2D-point.
@@ -1134,12 +1145,57 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 
+	def Rotate(self, angle: float, center: Nullable[Point2D[Coordinate]] = None) -> Self:
+		"""
+		Rotate the element about a point in its frame (inplace).
+
+		A positive angle turns the x-axis towards the y-axis: counterclockwise with the y-axis up, clockwise on a screen
+		with the y-axis down. A multiple of 90 degrees is exact, so integer coordinates stay integers about an integer
+		center. A group changes its offset and its :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation`, its children
+		keep their coordinates; a text keeps its glyphs upright. A derived element (:attr:`DerivedFrom`) disconnects from
+		its source shape.
+
+		:param angle:       The angle in degrees.
+		:param center:      Optional, the point to rotate about, in the element's frame. Default: ``None``, the center of
+		                    the element's :attr:`BoundingBox`.
+		:returns:           The element itself.
+		:raises ValueError: If parameter 'angle' is None.
+		:raises TypeError:  If parameter 'angle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:  If parameter 'center' is not of type :class:`Point2D`.
+		"""
+		if angle is None:
+			raise ValueError("Parameter 'angle' is None.")
+		elif not isinstance(angle, (int, float)):
+			ex = TypeError("Parameter 'angle' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(angle)}'.")
+			raise ex
+
+		if center is None:
+			center = self.BoundingBox.Center
+		elif not isinstance(center, Point2D):
+			ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+			raise ex
+
+		if center._x == 0 and center._y == 0:
+			self._Rotate(angle)
+		else:
+			self._Move(Offset2D(-center._x, -center._y))
+			self._Rotate(angle)
+			self._Move(Offset2D(center._x, center._y))
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
 	def _Rotate(self, angle: float) -> None:
 		"""
 		Rotate the element about its frame's origin (inplace).
 
-		The element is mirrored at the x-axis, then at the line through the frame's origin at half the angle. A text keeps
-		its glyphs upright, like when it is mirrored.
+		This default mirrors the element at the x-axis, then at the line through the frame's origin at half the angle, so
+		a class implementing the mirror methods rotates too; the result isn't exact for multiples of 90 degrees.
+		pyTooling's elements override it and rotate their points with :func:`toSineAndCosine` instead.
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
@@ -3887,6 +3943,29 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the segment about its frame's origin by rotating its start and end point and its other points (inplace).
+
+		An edge of a shape rotates the shape's corners it references.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		self._start._Rotate(sine, cosine)
+		self._end._Rotate(sine, cosine)
+		self._RotateInner(sine, cosine)
+
+	def _RotateInner(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the segment's points other than its start and end point about its frame's origin (inplace).
+
+		A segment has no other points. A curved segment rotates the points defining its curve; an arc keeps its height.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+
 	def Copy(self) -> Self:
 		"""
 		Create a new 2D-segment as a copy of this 2D-segment.
@@ -4929,6 +5008,16 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		for controlPoint in self._controlPoints:
 			controlPoint._MirrorAt(normal, distance)
+
+	def _RotateInner(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the curve's control points about its frame's origin (inplace).
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+		for controlPoint in self._controlPoints:
+			controlPoint._Rotate(sine, cosine)
 
 	def ToTuple(self) -> tuple[tuple[Coordinate, Coordinate], ...]:
 		"""

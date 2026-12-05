@@ -52,8 +52,9 @@ Features
   they move and mirror with the triangle, until they are moved on their own.
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
-* **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place. ``Move`` and the
-  ``Mirror`` methods return the element, so calls chain: ``square.Copy().MirrorX().Move(offset)``.
+* **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place, ``Rotate(angle)`` turns
+  them about a point, exactly for multiples of 90 degrees. ``Move``, ``Rotate`` and the ``Mirror`` methods return the
+  element, so calls chain: ``square.Copy().MirrorX().Move(offset)``.
 * **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or group, where a line starts
   or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
   so shapes composed in a group expose their connection points at the group.
@@ -1657,6 +1658,7 @@ segments and groups. An element belongs to at most one group or canvas, its
 * :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` in its frame and
   :attr:`~pyTooling.Cartesian2D.Element2D.AbsoluteBoundingBox` relative to the origin;
 * :meth:`~pyTooling.Cartesian2D.Element2D.Move`, shifting it in its frame;
+* :meth:`~pyTooling.Cartesian2D.Element2D.Rotate`, turning it about a point in its frame;
 * :meth:`~pyTooling.Cartesian2D.Element2D.MirrorX` and :meth:`~pyTooling.Cartesian2D.Element2D.MirrorY`, mirroring
   it vertically at a vertical axis (the x-coordinates flip) or horizontally at a horizontal axis (the y-coordinates
   flip), through an edge or the center of its bounding box, named by an :class:`~pyTooling.Cartesian2D.Alignment2D` and
@@ -1783,6 +1785,20 @@ multiples of 90: ``toSineAndCosine(90)`` is ``(1, 0)``, not ``(1.0, 6.1232339957
    axle.BoundingBox                   # BoundingBox2D(9, 0, 11, 2)
    axle.Rotation = -90                # stored as 270; wheel.Center.Absolute is (10, -1)
 
+:meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns a single element in place, about a ``center`` in the element's
+frame - by default the center of its bounding box - and returns the element. A shape or segment rewrites its
+coordinates: its points, a curve's control points, an ellipse's direction, and its ports' offsets, directions and
+markers turn; a triangle's derived elements turn along. A group turns its offset and adds the angle to its rotation, its
+children keep their coordinates. A text turns its position, its glyphs stay upright. A multiple of 90 is exact here too.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D import Point2D, LineSegment2D
+
+   segment = LineSegment2D(Point2D(1, 2), Point2D(3, 2))
+   segment.Rotate(90, Point2D(0, 0))  # (-2, 1) -> (-2, 3)
+   segment.Rotate(90)                 # about its center (-2, 2): (-1.0, 2.0) -> (-3.0, 2.0)
+
 Everything computed across groups takes the rotations into account:
 
 * :attr:`~pyTooling.Cartesian2D.Point2D.Absolute`, :attr:`~pyTooling.Cartesian2D.Groups.Group2D.AbsoluteOffset` and a
@@ -1799,8 +1815,8 @@ Everything computed across groups takes the rotations into account:
 * :meth:`~pyTooling.Cartesian2D.Element2D.MirrorAt` converts its absolute line into a rotated frame, so an element in a
   rotated group is mirrored at the same absolute line.
 * :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo` keeps the absolute position across frames of different rotations: a
-  shape or segment is rotated by the difference of both rotations, a group changes its rotation. A text moves to its
-  new position, but keeps its glyphs upright.
+  shape or segment is rotated by the difference of both rotations - exactly for multiples of 90 -, a group changes its
+  rotation. A text moves to its new position, but keeps its glyphs upright.
 * :meth:`~pyTooling.Cartesian2D.Element2D.AlignTo` moves an element in a rotated group along the absolute axes.
 * :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeX` and
   :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeY` distribute along the axes of the group or canvas

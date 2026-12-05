@@ -174,6 +174,16 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 			for port in self._ports.values():
 				port._MirrorAt(normal)
 
+	def _RotatePorts(self, angle: float) -> None:
+		"""
+		Rotate the ports about the element's frame's origin, as the element is rotated (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		if self._ports is not None:
+			for port in self._ports.values():
+				port._Rotate(angle)
+
 	def _UniteMarkerBoxes(self, box: BoundingBox2D) -> BoundingBox2D:
 		"""
 		Unite a new bounding box with the decorated bounding boxes of the ports' markers (inplace).
@@ -732,6 +742,24 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		if self._marker is not None:
 			self._marker._MirrorAt(normal, 0)
 
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the port's offset, its direction and its marker, as its shape or group is rotated (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+
+		offset =          self._offset
+		x =               offset._xOffset
+		offset._xOffset = cosine * x - sine * offset._yOffset
+		offset._yOffset = sine * x + cosine * offset._yOffset
+		if (direction := self._direction) is not None:
+			self._direction = direction._Rotated(sine, cosine)
+
+		if self._marker is not None:
+			self._marker._Rotate(angle)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new port as a copy of this port.
@@ -1171,6 +1199,20 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 		self._MirrorPortsAt(normal)
 
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the polygon about its frame's origin by rotating its corners and its ports (inplace).
+
+		Its edges share the corners, so they rotate along.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		for point in self._points:
+			point._Rotate(sine, cosine)
+
+		self._RotatePorts(angle)
+
 	def __repr__(self) -> str:
 		"""
 		Returns the polygon's string representation.
@@ -1580,6 +1622,19 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 			for element in self._derivedElements:
 				if element is not None:
 					element._MirrorAt(normal, distance)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the triangle and its derived elements about its frame's origin (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		super()._Rotate(angle)
+
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._Rotate(angle)
 
 	def Copy(self) -> Self:
 		"""
@@ -2332,6 +2387,15 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		self._center._MirrorAt(normal, distance)
 
 		self._MirrorPortsAt(normal)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the shape about its frame's origin by rotating its center and its ports (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		self._center._Rotate(*toSineAndCosine(angle))
+		self._RotatePorts(angle)
 
 
 @export
@@ -3127,6 +3191,24 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 
 		self._direction = Vector2D(directionX + 0, directionY + 0)
 
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the ellipse about its frame's origin by rotating its center, its direction and its ports (inplace).
+
+		The direction is reversed, if its first non-zero component becomes negative, as for mirroring.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		super()._Rotate(angle)
+		direction =  self._direction._Rotated(*toSineAndCosine(angle))
+		directionX = direction._xOffset
+		directionY = direction._yOffset
+		if directionX < 0 or (directionX == 0 and directionY < 0):
+			directionX = -directionX
+			directionY = -directionY
+
+		self._direction = Vector2D(directionX + 0, directionY + 0)
+
 	def __repr__(self) -> str:
 		"""
 		Returns the ellipse's string representation.
@@ -3756,6 +3838,23 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			segment._MirrorInnerAt(normal, distance)
 
 		self._MirrorPortsAt(normal)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the path about its frame's origin by rotating its points and its ports (inplace).
+
+		Each joint rotates once, and each edge rotates its other points, like a Bezier curve's control points.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		for point in self._points:
+			point._Rotate(sine, cosine)
+
+		for segment in self._segments:
+			segment._RotateInner(sine, cosine)
+
+		self._RotatePorts(angle)
 
 	def ToPolyline(self) -> Polyline[Coordinate]:
 		"""
