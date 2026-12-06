@@ -3201,7 +3201,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		self._position._Rotate(*toSineAndCosine(angle))
+		self._position._RotateBy(*toSineAndCosine(angle))
 
 	def Copy(self) -> Self:
 		"""

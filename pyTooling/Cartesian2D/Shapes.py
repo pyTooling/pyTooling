@@ -1209,7 +1209,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		sine, cosine = toSineAndCosine(angle)
 		for point in self._points:
-			point._Rotate(sine, cosine)
+			point._RotateBy(sine, cosine)
 
 		self._RotatePorts(angle)
 
@@ -2394,7 +2394,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
-		self._center._Rotate(*toSineAndCosine(angle))
+		self._center._RotateBy(*toSineAndCosine(angle))
 		self._RotatePorts(angle)
 
 
@@ -3849,7 +3849,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		sine, cosine = toSineAndCosine(angle)
 		for point in self._points:
-			point._Rotate(sine, cosine)
+			point._RotateBy(sine, cosine)
 
 		for segment in self._segments:
 			segment._RotateInner(sine, cosine)

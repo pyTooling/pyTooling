@@ -591,7 +591,7 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		self._x -= factor * normal._xOffset
 		self._y -= factor * normal._yOffset
 
-	def _Rotate(self, sine: float, cosine: float) -> None:
+	def _RotateBy(self, sine: float, cosine: float) -> None:
 		"""
 		Rotate the point about its frame's origin (inplace).
 
@@ -3952,8 +3952,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		sine, cosine = toSineAndCosine(angle)
-		self._start._Rotate(sine, cosine)
-		self._end._Rotate(sine, cosine)
+		self._start._RotateBy(sine, cosine)
+		self._end._RotateBy(sine, cosine)
 		self._RotateInner(sine, cosine)
 
 	def _RotateInner(self, sine: float, cosine: float) -> None:
@@ -5017,7 +5017,7 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param cosine: Cosine of the angle.
 		"""
 		for controlPoint in self._controlPoints:
-			controlPoint._Rotate(sine, cosine)
+			controlPoint._RotateBy(sine, cosine)
 
 	def ToTuple(self) -> tuple[tuple[Coordinate, Coordinate], ...]:
 		"""
