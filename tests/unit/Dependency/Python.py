@@ -1344,6 +1344,31 @@ class ReadingLicenseOverrides(Testcase):
 		self.assertEqual("The bare name's statement.", overrides.JustificationOf("igraph", SemanticVersion.Parse("0.9.0")))
 		self.assertEqual("The bare name's statement.", overrides.JustificationOf("igraph"))
 
+	def test_Finding(self) -> None:
+		"""A finding is a caveat on the license beside it."""
+		overrides = LicenseOverrides.FromDictionary({
+			"colorama": {"license": "BSD-3-Clause", "finding": "LICENSE.txt rewords the third clause."}
+		})
+
+		self.assertEqual("LICENSE.txt rewords the third clause.", overrides.FindingOf("colorama"))
+		self.assertIsNone(overrides.JustificationOf("colorama"))
+
+	def test_Finding_None(self) -> None:
+		overrides = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+
+		self.assertIsNone(overrides.FindingOf("colorama"))
+		self.assertIsNone(overrides.FindingOf("igraph"))
+
+	def test_Finding_BelongsToItsKey(self) -> None:
+		"""Another key's finding never answers for the key the license is read from."""
+		overrides = LicenseOverrides.FromDictionary({
+			"colorama >=0.4.4, <=0.4.6": {"license": "BSD-3-Clause", "finding": "Reworded third clause."},
+			"colorama":                  {"licenseURL": "https://GitHub.com/tartley/colorama/blob/master/LICENSE.txt"}
+		})
+
+		self.assertEqual("Reworded third clause.", overrides.FindingOf("colorama", SemanticVersion.Parse("0.4.6")))
+		self.assertIsNone(overrides.FindingOf("colorama", SemanticVersion.Parse("0.5.0")))
+
 	def test_RepositoryJustification(self) -> None:
 		"""A justification explains its whole entry, a repository too."""
 		overrides = LicenseOverrides.FromDictionary({
@@ -1668,6 +1693,18 @@ class CombiningLicenseOverrides(Testcase):
 
 		self.assertEqual("BSD-2-Clause", combination.LicenseOf("colorama"))
 		self.assertIsNone(combination.JustificationOf("colorama"))
+
+	def test_Combine_Finding(self) -> None:
+		"""A combination answers with the finding of the source the license statement was read from."""
+		shared = LicenseOverrides.FromDictionary({
+			"colorama": {"license": "BSD-3-Clause", "finding": "Reworded third clause."}
+		})
+		own = LicenseOverrides.FromDictionary({"autoapi": {"license": "MIT"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("Reworded third clause.", combination.FindingOf("colorama"))
+		self.assertIsNone(combination.FindingOf("autoapi"))
 
 	def test_Combine_OtherKeys(self) -> None:
 		"""The later source's other keys for a package are matched before the earlier source's keys."""
@@ -2930,6 +2967,17 @@ class PackageOverridesSchema(Testcase):
 	def test_AJustificationAloneIsRejected(self) -> None:
 		"""A justification explains a statement of its entry, so it can't stand alone."""
 		document = self._Document(packages={"colorama": {"justification": "Only 'BSD License'."}})
+
+		self.assertNotEqual([], self._Violations(document))
+
+	def test_AFindingIsAccepted(self) -> None:
+		document = self._Document(packages={"colorama": {"license": "BSD-3-Clause", "finding": "Reworded third clause."}})
+
+		self.assertEqual([], self._Violations(document))
+
+	def test_AFindingAloneIsRejected(self) -> None:
+		"""A finding is a caveat on a statement of its entry, so it can't stand alone."""
+		document = self._Document(packages={"colorama": {"finding": "Reworded third clause."}})
 
 		self.assertNotEqual([], self._Violations(document))
 

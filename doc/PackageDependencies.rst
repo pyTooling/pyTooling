@@ -141,7 +141,9 @@ described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`. A ``justificati
 hand - what the index publishes, and what the project's LICENSE says
 (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
 :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`); a warning about a rejected license
-adds it as a note.
+adds it as a note. A ``finding`` is a caveat a reader of the license should see - the statement is right as far as it
+goes, but the project's license text deviates from what it names
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.FindingOf`); a documentation build shows it beside the license.
 
 .. code-block:: YAML
 

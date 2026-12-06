@@ -934,7 +934,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	``version``); ``release`` is the release of the statements, a calendar version - see :attr:`Release`;
 	``analysedAt`` is the day a human last checked the statements - see :attr:`AnalysedAt`.
 	A ``justification`` says why its entry is stated by hand - what the index publishes, and what the project's LICENSE
-	says - see :meth:`JustificationOf` and :meth:`RepositoryJustificationOf`.
+	says - see :meth:`JustificationOf` and :meth:`RepositoryJustificationOf`. A ``finding`` is a caveat a reader of the
+	license should see - see :meth:`FindingOf`.
 
 	**A key is a package name, optionally followed by a version expression** - the shape a requirement line has.
 	The expression is read by :class:`~pyTooling.Versioning.PythonVersionExpression`, so it is the same language a
@@ -997,6 +998,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	#: the overrides the key was read from.
 	_repositories:   dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
 	_justifications: dict[tuple[str, str], str]                 #: Why a license is stated by hand, per package and key.
+	_findings:       dict[tuple[str, str], str]                 #: Caveats on a statement, per package and key.
 
 	def __init__(
 		self,
@@ -1045,6 +1047,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		self._licenseURLs =    {}
 		self._repositories =   {}
 		self._justifications = {}
+		self._findings =       {}
 
 	@readonly
 	def AnalysedAt(self) -> Nullable[datetime]:
@@ -1418,6 +1421,9 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			if (justification := statement.get("justification", None)) is not None:
 				overrides._justifications[(name, str(versionExpression))] = str(justification)
 
+			if (finding := statement.get("finding", None)) is not None:
+				overrides._findings[(name, str(versionExpression))] = str(finding)
+
 		return overrides
 
 	@classmethod
@@ -1558,6 +1564,25 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			return None
 
 		return statement[2]._justifications.get((canonicalize_name(packageName), str(statement[0])), None)
+
+	def FindingOf(self, packageName: str, version: Nullable[SemanticVersion] = None) -> Nullable[str]:
+		"""
+		Return a caveat on the license of a package, or of one of its versions.
+
+		A finding is stated when the statement is right as far as it goes, but the project's license text deviates from
+		what it names - colorama's LICENSE.txt rewords BSD-3-Clause's third clause, for instance. A documentation build
+		shows it beside the license, as a warning. Like a justification (:meth:`JustificationOf`), it belongs to the key
+		:meth:`LicenseOf` answers from, also in a combination (:meth:`Combine`).
+
+		:param packageName: Name of the package.
+		:param version:     Optional, the version to answer for. Without one, only a key naming no version answers.
+		:returns:           The finding stated beside the license, or ``None`` if the package isn't overridden or its key
+		                    states none.
+		"""
+		if (statement := self._Lookup(self._licenses, packageName, version)) is None:
+			return None
+
+		return statement[2]._findings.get((canonicalize_name(packageName), str(statement[0])), None)
 
 	def RepositoryJustificationOf(self, packageName: str, version: Nullable[SemanticVersion] = None) -> Nullable[str]:
 		"""
