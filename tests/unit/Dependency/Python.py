@@ -1688,7 +1688,7 @@ class SharedLicenseOverrides(Testcase):
 		self.assertIs(SHARED_PACKAGE_OVERRIDES_URL, overrides.URL)
 		self.assertIsNone(overrides.Path)
 		self.assertEqual(datetime(2026, 9, 6, 21, 30, tzinfo=timezone.utc), overrides.AnalysedAt)
-		get.assert_called_once_with(str(SHARED_PACKAGE_OVERRIDES_URL), timeout=5.0)
+		get.assert_called_once_with(str(SHARED_PACKAGE_OVERRIDES_URL), timeout=2.0)
 
 	def test_FromSharedFile_Parameters(self) -> None:
 		"""Another URL and timeout are handed to the request."""

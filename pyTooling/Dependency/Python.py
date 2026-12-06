@@ -1143,7 +1143,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		return cls.FromDictionary(packages, analysedAt, path)
 
 	@classmethod
-	def FromSharedFile(cls, url: URL = SHARED_PACKAGE_OVERRIDES_URL, timeout: float = 5.0) -> Self:
+	def FromSharedFile(cls, url: URL = SHARED_PACKAGE_OVERRIDES_URL, timeout: float = 2.0) -> Self:
 		"""
 		Fetch the overrides shared by every repository, or read the copy shipped with pyTooling.
 
@@ -1158,7 +1158,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		dropped.
 
 		:param url:                     Optional, URL of the shared file. Default: :data:`SHARED_PACKAGE_OVERRIDES_URL`.
-		:param timeout:                 Optional, timeout in seconds for the request. Default: ``5.0``.
+		:param timeout:                 Optional, timeout in seconds for the request. Default: ``2.0``.
 		:returns:                       The shared overrides, fetched or read from the shipped copy.
 		:raises ValueError:             If parameter 'url' is None.
 		:raises TypeError:              If parameter 'url' is not of type :class:`~pyTooling.URI.URL`.
