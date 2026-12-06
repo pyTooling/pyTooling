@@ -2957,13 +2957,13 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			ex.add_note("Use 'copyPoints=True' to copy the point.")
 			raise ex from ValueError("Parameter 'position' is owned by another element.")
 
-		self._position =         position.Copy() if copyPoints else position
-		self._content =          content
-		self._font =             font
-		self._alignment =        alignment
-		self._anchor =           anchor
-		self._lineHeight =       lineHeight
-		self._position._parent = self
+		self._position =   position.Copy() if copyPoints else position
+		self._content =    content
+		self._font =       font
+		self._alignment =  alignment
+		self._anchor =     anchor
+		self._lineHeight = lineHeight
+		self._position._SetOwner(self)
 
 		self.Parent = parent
 

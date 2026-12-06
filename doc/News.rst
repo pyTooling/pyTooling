@@ -87,6 +87,12 @@ Version 10.x (2026)
      the first access and kept (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with
      the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or
      mirrored on their own or added to a group.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: more derived elements - a polygon's centroid and edge midpoints, a trapezium's
+     diagonals (also per corner) and their intersection, a rectangle's center and circumcircle, a square's incircle and
+     an ellipse's foci (also per index); they move, mirror and rotate with their shape. Points that coincide in a
+     specialized shape are one object: a rectangle's centroid, diagonal intersection and center. A derived point is a
+     :class:`~pyTooling.Cartesian2D.DerivedPoint2D`, which disconnects, when a coordinate is assigned, by ``+=`` and
+     ``-=``, or when it becomes owned by another element.
    * :mod:`pyTooling.Cartesian2D.Drawing`: :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color
      of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
    * :mod:`pyTooling.Cartesian2D.Render`: renderers draw a canvas, a group or a single drawable element, with the

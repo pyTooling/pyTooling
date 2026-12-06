@@ -35,8 +35,8 @@ arithmetic.
 from copy                         import copy, deepcopy
 from math                         import isclose, nextafter, pi, sqrt
 
-from pyTooling.Cartesian2D        import Base2D, Element2D, Origin2D, Point2D, BaseVector2D, Vector2D, Offset2D, \
-                                         Size2D, BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
+from pyTooling.Cartesian2D        import Base2D, Element2D, Origin2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, \
+                                         Offset2D, Size2D, BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
                                          BezierSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, \
                                          Line2D, VerticalLine2D, HorizontalLine2D, Ray2D, SweepDirection, \
                                          AlreadyOwnedError, DuplicatePointError, NoAreaError, NotOwnedError, \
@@ -4176,6 +4176,206 @@ class Ownership(Testcase):
 		self.assertListEqual(["Got point (9, 9) owned by LineSegment2D((7, 8), (9, 9))."], context.exception.__notes__)
 		self.assertEqual("Parameter 'end' is owned by another element.", str(context.exception.__cause__))
 		self.assertIs(end, line1.End)
+
+
+class DerivedPoints(Testcase):
+	@staticmethod
+	def _Polygon() -> Polygon:
+		return Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+
+	def test_Instantiation(self) -> None:
+		point = DerivedPoint2D(1, 2)
+
+		self.assertIsInstance(point, Point2D)
+		self.assertIsNone(point.DerivedFrom)
+		self.assertIsNone(point.Parent)
+		self.assertTupleEqual((1, 2), point.ToTuple())
+		self.assertEqual("DerivedPoint2D(1, 2)", repr(point))
+		self.assertEqual("(1, 2)", str(point))
+
+	def test_Instantiation_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = DerivedPoint2D(None, 2)
+
+		self.assertEqual("Parameter 'x' is None.", str(context.exception))
+
+	def test_Slots(self) -> None:
+		"""Only a derived point has a slot for its source."""
+		self.assertTupleEqual(("_derivedFrom", ), DerivedPoint2D.__slots__)
+		self.assertFalse(hasattr(DerivedPoint2D(1, 2), "__dict__"))
+
+	def test_Point_Move(self) -> None:
+		"""A source moves its derived points with the private transformations of a point."""
+		point = Point2D(1, 2)
+
+		point._Move(Offset2D(3, 4))
+
+		self.assertTupleEqual((4, 6), point.ToTuple())
+
+	def test_Point_MirrorX(self) -> None:
+		point = Point2D(1, 2)
+
+		point._MirrorX(6)
+
+		self.assertTupleEqual((5, 2), point.ToTuple())
+
+	def test_Point_MirrorY(self) -> None:
+		point = Point2D(1, 2)
+
+		point._MirrorY(6)
+
+		self.assertTupleEqual((1, 4), point.ToTuple())
+
+	def test_Point_Rotate(self) -> None:
+		point = Point2D(1, 2)
+
+		point._Rotate(90)
+
+		self.assertTupleEqual((-2, 1), point.ToTuple())
+
+	def test_Disconnect_X(self) -> None:
+		"""A derived point assigned a coordinate disconnects and stays where it is, when the source moves."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		centroid.X = 5
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIsNot(centroid, polygon.Centroid)
+
+		polygon.Move(Offset2D(10, 0))
+
+		self.assertTupleEqual((5, 1.0), centroid.ToTuple())
+
+	def test_Disconnect_Y(self) -> None:
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		centroid.Y = 5
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIsNot(centroid, polygon.Centroid)
+
+	def test_Disconnect_Aliases(self) -> None:
+		"""The deprecated aliases ``x`` and ``y`` disconnect too."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+		midpoint = polygon.EdgeMidpoint(polygon.Segments[0])
+
+		centroid.x = 5
+		midpoint.y = 5
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIsNone(midpoint.DerivedFrom)
+
+	def test_Disconnect_X_Type(self) -> None:
+		"""A rejected coordinate keeps the point connected."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		with self.assertRaises(TypeError) as context:
+			centroid.X = "5"
+
+		self.assertEqual("Parameter 'x' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertIs(polygon, centroid.DerivedFrom)
+		self.assertIs(centroid, polygon.Centroid)
+
+	def test_Disconnect_IAdd(self) -> None:
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		centroid += Offset2D(1, 1)
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIsNot(centroid, polygon.Centroid)
+		self.assertTupleEqual((3.0, 2.0), centroid.ToTuple())
+
+	def test_Disconnect_IAdd_Tuple(self) -> None:
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		centroid += (1, 1)
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertTupleEqual((3.0, 2.0), centroid.ToTuple())
+
+	def test_Disconnect_ISub(self) -> None:
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		centroid -= Offset2D(1, 1)
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIsNot(centroid, polygon.Centroid)
+		self.assertTupleEqual((1.0, 0.0), centroid.ToTuple())
+
+	def test_Disconnect_Corner(self) -> None:
+		"""A derived point becoming a corner of another polygon disconnects and moves with its new owner only."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		triangle = Polygon((centroid, Point2D(8, 0), Point2D(8, 4)), copyPoints=False)
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIs(triangle, centroid.Parent)
+		self.assertIsNot(centroid, polygon.Centroid)
+
+		polygon.Move(Offset2D(10, 0))
+
+		self.assertTupleEqual((2.0, 1.0), centroid.ToTuple())
+
+	def test_Disconnect_Center(self) -> None:
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		circle = Circle(centroid, 1, copyPoints=False)
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIs(circle, centroid.Parent)
+		self.assertIs(centroid, circle.Center)
+
+	def test_Disconnect_SegmentEnd(self) -> None:
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+		segment =  LineSegment2D(Point2D(0, 0), Point2D(1, 1))
+
+		segment.End = centroid
+
+		self.assertIsNone(centroid.DerivedFrom)
+		self.assertIs(segment, centroid.Parent)
+
+	def test_CopyPoints(self) -> None:
+		"""A shape copying a derived point leaves it connected; the copy is a plain point."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		circle = Circle(centroid, 1)
+
+		self.assertIs(polygon, centroid.DerivedFrom)
+		self.assertIs(Point2D, type(circle.Center))
+
+	def test_Arithmetic(self) -> None:
+		"""Arithmetic returns plain points and leaves the derived point connected."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		moved = centroid + Offset2D(1, 1)
+
+		self.assertIs(Point2D, type(moved))
+		self.assertIs(Point2D, type(centroid - Offset2D(1, 1)))
+		self.assertIs(polygon, centroid.DerivedFrom)
+
+	def test_Copy(self) -> None:
+		"""A copy of a derived point is a plain point without source."""
+		polygon =  self._Polygon()
+		centroid = polygon.Centroid
+
+		for pointCopy in (centroid.Copy(), copy(centroid), deepcopy(centroid)):
+			with self.subTest(pointCopy=pointCopy):
+				self.assertIs(Point2D, type(pointCopy))
+				self.assertTupleEqual((2.0, 1.0), pointCopy.ToTuple())
+
+		self.assertIs(polygon, centroid.DerivedFrom)
 
 
 class Node(Base2D):

@@ -35,9 +35,9 @@ ellipse and path.
 from copy                         import copy, deepcopy
 from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt
 
-from pyTooling.Cartesian2D        import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, LineSegment2D, \
-                                         ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, \
-                                         SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
+from pyTooling.Cartesian2D        import Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
+                                         LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                         Alignment2D, SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
                                          AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
@@ -1158,14 +1158,25 @@ class Triangles(Testcase):
 
 class DerivedElements(Testcase):
 	def test_Lazy(self) -> None:
-		"""A triangle has no list of derived elements before the first access, then one entry per derived element."""
+		"""A triangle has no list of derived elements before the first access, then entries up to the accessed index."""
 		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
 
 		self.assertIsNone(triangle._derivedElements)
 
 		incircle = triangle.Incircle
 
-		self.assertListEqual([None, None, None, incircle, None], triangle._derivedElements)
+		self.assertListEqual([None, None, None, None, None, None, None, incircle], triangle._derivedElements)
+
+	def test_Layout(self) -> None:
+		"""A triangle's altitudes, incircle and circumcircle follow the polygon's centroid and edge midpoints."""
+		triangle =     Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		circumcircle = triangle.Circumcircle
+		incircle =     triangle.Incircle
+		altitudes =    [triangle.Altitude(corner) for corner in triangle.Points]
+		midpoints =    [triangle.EdgeMidpoint(edge) for edge in triangle.Segments]
+		centroid =     triangle.Centroid
+
+		self.assertListEqual([centroid, *midpoints, *altitudes, incircle, circumcircle], triangle._derivedElements)
 
 	def test_Altitude(self) -> None:
 		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
@@ -1338,6 +1349,486 @@ class DerivedElements(Testcase):
 		self.assertIs(triangleCopy, triangleCopy.Incircle.DerivedFrom)
 		self.assertIsNone(incircleCopy.DerivedFrom)
 		self.assertIs(triangle, incircle.DerivedFrom)
+
+	def test_Polygon_Centroid(self) -> None:
+		"""The centroid of an L-shaped polygon is the center of mass of its area, not the average of its corners."""
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 1), Point2D(1, 1), Point2D(1, 3), Point2D(0, 3)))
+
+		centroid = polygon.Centroid
+
+		self.assertIsInstance(centroid, DerivedPoint2D)
+		self.assertIs(centroid, polygon.Centroid)
+		self.assertIs(polygon, centroid.DerivedFrom)
+		self.assertIsNone(centroid.Parent)
+		self.assertTupleEqual((1.5, 1.0), centroid.ToTuple())
+
+	def test_Polygon_Centroid_Clockwise(self) -> None:
+		polygon = Polygon((Point2D(0, 3), Point2D(1, 3), Point2D(1, 1), Point2D(4, 1), Point2D(4, 0), Point2D(0, 0)))
+
+		self.assertTupleEqual((1.5, 1.0), polygon.Centroid.ToTuple())
+
+	def test_Triangle_Centroid(self) -> None:
+		"""A triangle's centroid is the average of its corners."""
+		triangle = Triangle(Point2D(0, 0), Point2D(6, 0), Point2D(0, 3))
+
+		centroid = triangle.Centroid
+
+		self.assertIsInstance(centroid, DerivedPoint2D)
+		self.assertIs(centroid, triangle.Centroid)
+		self.assertIs(triangle, centroid.DerivedFrom)
+		self.assertTupleEqual((2.0, 1.0), centroid.ToTuple())
+
+	def test_Triangle_Centroid_Polygon(self) -> None:
+		"""The corners' average is the center of mass a polygon computes from its edges."""
+		corners =  ((0.5, -1.25), (6.75, 2.0), (1.5, 4.5))
+		centroid = Triangle(*(Point2D(x, y) for x, y in corners)).Centroid
+		general =  Polygon.Centroid.fget(Triangle(*(Point2D(x, y) for x, y in corners)))
+
+		self.assertTrue(isclose(general.X, centroid.X))
+		self.assertTrue(isclose(general.Y, centroid.Y))
+
+	def test_RightTriangle_Circumcircle(self) -> None:
+		"""The circumcircle of a right triangle is centered on the hypotenuse's midpoint (Thales' theorem)."""
+		triangle = RightTriangle(Point2D(4, 0), Point2D(0, 0), Point2D(0, 3))
+
+		circumcircle = triangle.Circumcircle
+
+		self.assertIs(circumcircle, triangle.Circumcircle)
+		self.assertIs(triangle, circumcircle.DerivedFrom)
+		self.assertTupleEqual((2.0, 1.5), circumcircle.Center.ToTuple())
+		self.assertEqual(2.5, circumcircle.Radius)
+
+	def test_EquilateralTriangle_Incircle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		incircle = triangle.Incircle
+
+		self.assertIs(incircle, triangle.Incircle)
+		self.assertIs(triangle, incircle.DerivedFrom)
+		self.assertTrue(isclose(1.0, incircle.Center.X))
+		self.assertTrue(isclose(sqrt(3) / 3, incircle.Center.Y))
+		self.assertTrue(isclose(sqrt(3) / 3, incircle.Radius))
+
+	def test_EquilateralTriangle_Circumcircle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		circumcircle = triangle.Circumcircle
+
+		self.assertIs(circumcircle, triangle.Circumcircle)
+		self.assertIs(triangle, circumcircle.DerivedFrom)
+		self.assertTrue(isclose(1.0, circumcircle.Center.X))
+		self.assertTrue(isclose(sqrt(3) / 3, circumcircle.Center.Y))
+		self.assertTrue(isclose(2 * sqrt(3) / 3, circumcircle.Radius))
+
+	def test_Polygon_EdgeMidpoint(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		edge =    polygon.Segments[1]
+
+		midpoint = polygon.EdgeMidpoint(edge)
+
+		self.assertIsInstance(midpoint, DerivedPoint2D)
+		self.assertIs(midpoint, polygon.EdgeMidpoint(edge))
+		self.assertIs(polygon, midpoint.DerivedFrom)
+		self.assertTupleEqual((4.0, 1.0), midpoint.ToTuple())
+		self.assertIsNot(midpoint, polygon.EdgeMidpoint(polygon.Segments[0]))
+
+	def test_Polygon_EdgeMidpoint_None(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2)))
+
+		with self.assertRaises(ValueError) as context:
+			_ = polygon.EdgeMidpoint(None)
+
+		self.assertEqual("Parameter 'edge' is None.", str(context.exception))
+
+	def test_Polygon_EdgeMidpoint_Type(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2)))
+
+		with self.assertRaises(TypeError) as context:
+			_ = polygon.EdgeMidpoint(polygon.Points[0])
+
+		self.assertEqual("Parameter 'edge' is not of type 'LineSegment2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Point2D'."], context.exception.__notes__)
+
+	def test_Polygon_EdgeMidpoint_NotAnEdge(self) -> None:
+		"""An equal line segment isn't an edge of the polygon."""
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2)))
+
+		with self.assertRaises(ValueError) as context:
+			_ = polygon.EdgeMidpoint(LineSegment2D(Point2D(0, 0), Point2D(4, 0)))
+
+		self.assertEqual("Parameter 'edge' is not an edge of the polygon.", str(context.exception))
+		self.assertListEqual(["Got line segment ((0, 0) → (4, 0))."], context.exception.__notes__)
+
+	def test_Polygon_Move(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		centroid = polygon.Centroid
+		midpoint = polygon.EdgeMidpoint(polygon.Segments[0])
+
+		polygon.Move(Offset2D(10, 20))
+
+		self.assertIs(centroid, polygon.Centroid)
+		self.assertTupleEqual((12.0, 21.0), centroid.ToTuple())
+		self.assertTupleEqual((12.0, 20.0), midpoint.ToTuple())
+
+	def test_Polygon_MirrorX(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		midpoint = polygon.EdgeMidpoint(polygon.Segments[1])
+
+		polygon.MirrorX(Alignment2D.MinX)
+
+		self.assertIs(midpoint, polygon.EdgeMidpoint(polygon.Segments[1]))
+		self.assertTupleEqual((-4.0, 1.0), midpoint.ToTuple())
+
+	def test_Polygon_MirrorY(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		centroid = polygon.Centroid
+
+		polygon.MirrorY(Alignment2D.MaxY)
+
+		self.assertTupleEqual((2.0, 3.0), centroid.ToTuple())
+
+	def test_Polygon_MirrorAt(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		centroid = polygon.Centroid
+
+		polygon.MirrorAt(VerticalLine2D(5))
+
+		self.assertIs(centroid, polygon.Centroid)
+		self.assertTupleEqual((8.0, 1.0), centroid.ToTuple())
+
+	def test_Polygon_Rotate(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		centroid = polygon.Centroid
+		midpoint = polygon.EdgeMidpoint(polygon.Segments[1])
+
+		polygon.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(centroid, polygon.Centroid)
+		self.assertTupleEqual((-1.0, 2.0), centroid.ToTuple())
+		self.assertTupleEqual((-1.0, 4.0), midpoint.ToTuple())
+
+	def test_Polygon_Group(self) -> None:
+		"""A group mirroring the polygon mirrors its derived points too."""
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		centroid = polygon.Centroid
+		group =    Group2D(children=(polygon, ))
+
+		group.MirrorY(Alignment2D.MinY)
+
+		self.assertIs(centroid, polygon.Centroid)
+		self.assertTupleEqual((2.0, -1.0), centroid.ToTuple())
+
+	def test_Polygon_Copy(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+		centroid = polygon.Centroid
+
+		polygonCopy = polygon.Copy()
+
+		self.assertIsNone(polygonCopy._derivedElements)
+		self.assertIsNot(centroid, polygonCopy.Centroid)
+		self.assertIs(polygon, centroid.DerivedFrom)
+
+	def test_Trapezium_Diagonals(self) -> None:
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		first, second = trapezium.Diagonals
+
+		self.assertTupleEqual((first, second), trapezium.Diagonals)
+		self.assertIs(trapezium, first.DerivedFrom)
+		self.assertIs(trapezium, second.DerivedFrom)
+		self.assertIsNone(first.Parent)
+		self.assertTupleEqual(((0, 0), (4, 2)), first.ToTuple())
+		self.assertTupleEqual(((6, 0), (2, 2)), second.ToTuple())
+		self.assertIsNot(trapezium.Points[0], first.Start)
+
+	def test_Trapezium_Diagonals_Disconnect(self) -> None:
+		"""A diagonal moved on its own disconnects, the other one stays."""
+		trapezium =     Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+		first, second = trapezium.Diagonals
+
+		first.Move(Offset2D(1, 0))
+		newFirst, newSecond = trapezium.Diagonals
+
+		self.assertIsNone(first.DerivedFrom)
+		self.assertIsNot(first, newFirst)
+		self.assertIs(second, newSecond)
+		self.assertTupleEqual(((0, 0), (4, 2)), newFirst.ToTuple())
+
+	def test_Trapezium_Diagonal(self) -> None:
+		"""The first and third corner share the first diagonal, the second and fourth corner the second one."""
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+		first, second = trapezium.Diagonals
+		corners =       trapezium.Points
+
+		self.assertIs(first, trapezium.Diagonal(corners[0]))
+		self.assertIs(second, trapezium.Diagonal(corners[1]))
+		self.assertIs(first, trapezium.Diagonal(corners[2]))
+		self.assertIs(second, trapezium.Diagonal(corners[3]))
+
+	def test_Trapezium_Diagonal_None(self) -> None:
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		with self.assertRaises(ValueError) as context:
+			_ = trapezium.Diagonal(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+	def test_Trapezium_Diagonal_WrongType(self) -> None:
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		with self.assertRaises(TypeError) as context:
+			_ = trapezium.Diagonal(0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Point2D'.", str(context.exception))
+
+	def test_Trapezium_Diagonal_NotACorner(self) -> None:
+		"""An equal point isn't the corner: corners are compared by identity."""
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		with self.assertRaises(ValueError) as context:
+			_ = trapezium.Diagonal(Point2D(0, 0))
+
+		self.assertEqual("Parameter 'corner' is not a corner of the trapezium.", str(context.exception))
+
+	def test_Trapezium_DiagonalIntersection(self) -> None:
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		intersection = trapezium.DiagonalIntersectionPoint
+
+		self.assertIsInstance(intersection, DerivedPoint2D)
+		self.assertIs(intersection, trapezium.DiagonalIntersectionPoint)
+		self.assertIs(trapezium, intersection.DerivedFrom)
+		self.assertTupleEqual((3.0, 1.5), intersection.ToTuple())
+
+	def test_Trapezium_DiagonalIntersection_Concave(self) -> None:
+		"""For a concave trapezium, the intersection lies on the extension of the diagonal outside the shape."""
+		trapezium = Trapezium(Point2D(0, 0), Point2D(4, 0), Point2D(1, 1), Point2D(0, 4))
+
+		self.assertTupleEqual((2.0, 2.0), trapezium.DiagonalIntersectionPoint.ToTuple())
+
+	def test_Trapezium_MirrorAt(self) -> None:
+		trapezium =    Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+		first, _ =     trapezium.Diagonals
+		intersection = trapezium.DiagonalIntersectionPoint
+
+		trapezium.MirrorAt(HorizontalLine2D(-1))
+
+		self.assertIs(intersection, trapezium.DiagonalIntersectionPoint)
+		self.assertTupleEqual((3.0, -3.5), intersection.ToTuple())
+		self.assertTupleEqual(((0, -2), (4, -4)), first.ToTuple())
+
+	def test_Rectangle_DiagonalIntersection(self) -> None:
+		"""A rotated rectangle's diagonals intersect at a diagonal's midpoint, as the trapezium computes it."""
+		corners =      ((0, 0), (4, 3), (-2, 11), (-6, 8))
+		intersection = Rectangle(*(Point2D(x, y) for x, y in corners)).DiagonalIntersectionPoint
+		general =      Trapezium.DiagonalIntersectionPoint.fget(Rectangle(*(Point2D(x, y) for x, y in corners)))
+
+		self.assertTupleEqual((-1.0, 5.5), intersection.ToTuple())
+		self.assertTrue(isclose(general.X, intersection.X))
+		self.assertTrue(isclose(general.Y, intersection.Y))
+
+	def test_Rectangle_Center(self) -> None:
+		"""The center of a rectangle is the intersection point of its diagonals, the same derived point."""
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		center = rectangle.Center
+
+		self.assertIs(center, rectangle.DiagonalIntersectionPoint)
+		self.assertIs(rectangle, center.DerivedFrom)
+		self.assertTupleEqual((2.0, 1.5), center.ToTuple())
+
+	def test_Rectangle_Centroid(self) -> None:
+		"""Centroid, diagonal intersection and center coincide in a rectangle: one derived point, no duplicate."""
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		self.assertIs(rectangle.Center, rectangle.Centroid)
+		self.assertIs(rectangle.DiagonalIntersectionPoint, rectangle.Centroid)
+		self.assertTupleEqual((2.0, 1.5), rectangle.Centroid.ToTuple())
+
+	def test_Square_Centroid(self) -> None:
+		square = Square(Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2))
+
+		self.assertIs(square.Center, square.Centroid)
+
+	def test_Rectangle_Diagonals(self) -> None:
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		first, second = rectangle.Diagonals
+
+		self.assertEqual(5.0, first.Length)
+		self.assertEqual(5.0, second.Length)
+
+	def test_Rectangle_Circumcircle(self) -> None:
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		circumcircle = rectangle.Circumcircle
+
+		self.assertIs(circumcircle, rectangle.Circumcircle)
+		self.assertIs(rectangle, circumcircle.DerivedFrom)
+		self.assertTupleEqual((2.0, 1.5), circumcircle.Center.ToTuple())
+		self.assertEqual(2.5, circumcircle.Radius)
+
+	def test_Rectangle_Rotate(self) -> None:
+		rectangle =    Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+		center =       rectangle.Center
+		circumcircle = rectangle.Circumcircle
+
+		rectangle.Rotate(180, Point2D(0, 0))
+
+		self.assertIs(circumcircle, rectangle.Circumcircle)
+		self.assertTupleEqual((-2.0, -1.5), center.ToTuple())
+		self.assertTupleEqual((-2.0, -1.5), circumcircle.Center.ToTuple())
+
+	def test_Square_Incircle(self) -> None:
+		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+
+		incircle = square.Incircle
+
+		self.assertIs(incircle, square.Incircle)
+		self.assertIs(square, incircle.DerivedFrom)
+		self.assertTupleEqual((2.0, 2.0), incircle.Center.ToTuple())
+		self.assertEqual(2.0, incircle.Radius)
+		self.assertIsNot(incircle, square.Circumcircle)
+
+	def test_Square_Move(self) -> None:
+		square =   Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+		incircle = square.Incircle
+
+		square.Move(Offset2D(1, 1))
+
+		self.assertIs(incircle, square.Incircle)
+		self.assertTupleEqual((3.0, 3.0), incircle.Center.ToTuple())
+
+	def test_Square_Layout(self) -> None:
+		"""A square's incircle follows the polygon's, the trapezium's and the rectangle's derived elements."""
+		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+
+		incircle = square.Incircle
+
+		self.assertEqual(9, len(square._derivedElements))
+		self.assertIs(incircle, square._derivedElements[8])
+
+	def test_Rectangle_Layout(self) -> None:
+		"""Centroid, center and diagonal intersection coincide in a rectangle and share the polygon's centroid index."""
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		center = rectangle.Center
+
+		self.assertEqual(1, len(rectangle._derivedElements))
+		self.assertIs(center, rectangle._derivedElements[0])
+
+		circumcircle = rectangle.Circumcircle
+
+		self.assertEqual(8, len(rectangle._derivedElements))
+		self.assertIs(circumcircle, rectangle._derivedElements[7])
+
+	def test_Ellipse_Foci(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 5, 3)
+
+		first, second = ellipse.Foci
+
+		self.assertIsInstance(first, DerivedPoint2D)
+		self.assertTupleEqual((first, second), ellipse.Foci)
+		self.assertIs(ellipse, first.DerivedFrom)
+		self.assertIs(ellipse, second.DerivedFrom)
+		self.assertTupleEqual((5.0, 2.0), first.ToTuple())
+		self.assertTupleEqual((-3.0, 2.0), second.ToTuple())
+
+	def test_Ellipse_Focus(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 5, 3)
+
+		self.assertIs(ellipse.Foci[0], ellipse.Focus(0))
+		self.assertIs(ellipse.Foci[1], ellipse.Focus(1))
+
+	def test_Ellipse_Focus_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Ellipse(Point2D(1, 2), 5, 3).Focus(None)
+
+		self.assertEqual("Parameter 'index' is None.", str(context.exception))
+
+	def test_Ellipse_Focus_WrongType(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Ellipse(Point2D(1, 2), 5, 3).Focus(1.0)
+
+		self.assertEqual("Parameter 'index' is not of type 'int'.", str(context.exception))
+
+	def test_Ellipse_Focus_OutOfRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Ellipse(Point2D(1, 2), 5, 3).Focus(2)
+
+		self.assertEqual("Parameter 'index' is out of range 0..1.", str(context.exception))
+
+	def test_Ellipse_Foci_SecondAxis(self) -> None:
+		"""With the larger second radius, the foci lie on the second axis, turned by +90 degrees."""
+		ellipse = Ellipse(Point2D(0, 0), 3, 5)
+
+		first, second = ellipse.Foci
+
+		self.assertTupleEqual((0.0, 4.0), first.ToTuple())
+		self.assertTupleEqual((0.0, -4.0), second.ToTuple())
+
+	def test_Ellipse_Foci_Direction(self) -> None:
+		ellipse = Ellipse(Point2D(0, 0), 5, 3, direction=Vector2D(0, 1))
+
+		first, second = ellipse.Foci
+
+		self.assertTupleEqual((0, 4.0), first.ToTuple())
+		self.assertTupleEqual((0, -4.0), second.ToTuple())
+
+	def test_Ellipse_Foci_EqualRadii(self) -> None:
+		"""An ellipse with equal radii has both foci at its center, as two points."""
+		ellipse = Ellipse(Point2D(1, 2), 3, 3)
+
+		first, second = ellipse.Foci
+
+		self.assertIsNot(first, second)
+		self.assertTupleEqual((1.0, 2.0), first.ToTuple())
+		self.assertTupleEqual((1.0, 2.0), second.ToTuple())
+
+	def test_Ellipse_Move(self) -> None:
+		ellipse =       Ellipse(Point2D(1, 2), 5, 3)
+		first, second = ellipse.Foci
+
+		ellipse.Move(Offset2D(10, 0))
+
+		self.assertTupleEqual((first, second), ellipse.Foci)
+		self.assertTupleEqual((15.0, 2.0), first.ToTuple())
+		self.assertTupleEqual((7.0, 2.0), second.ToTuple())
+
+	def test_Ellipse_MirrorX(self) -> None:
+		ellipse =  Ellipse(Point2D(1, 2), 5, 3)
+		first, _ = ellipse.Foci
+
+		ellipse.MirrorX(Alignment2D.MinX)
+
+		self.assertTupleEqual((-13.0, 2.0), first.ToTuple())
+
+	def test_Ellipse_MirrorY(self) -> None:
+		ellipse =  Ellipse(Point2D(1, 2), 5, 3)
+		first, _ = ellipse.Foci
+
+		ellipse.MirrorY(Alignment2D.MinY, -1)
+
+		self.assertTupleEqual((5.0, -6.0), first.ToTuple())
+
+	def test_Ellipse_Rotate(self) -> None:
+		ellipse =       Ellipse(Point2D(1, 2), 5, 3)
+		first, second = ellipse.Foci
+
+		ellipse.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((first, second), ellipse.Foci)
+		self.assertTupleEqual((-2.0, 5.0), first.ToTuple())
+		self.assertTupleEqual((-2.0, -3.0), second.ToTuple())
+
+	def test_Ellipse_Copy(self) -> None:
+		ellipse =  Ellipse(Point2D(1, 2), 5, 3)
+		first, _ = ellipse.Foci
+
+		ellipseCopy = ellipse.Copy()
+
+		self.assertIsNone(ellipseCopy._derivedElements)
+		self.assertIsNot(first, ellipseCopy.Foci[0])
 
 
 class CrossingEdges(Testcase):
@@ -1673,7 +2164,7 @@ class Slots(Testcase):
 		"""The center is a slot of the base-class, the radii and the direction are slots of the derived classes."""
 		self.assertTupleEqual(("_center", ), EllipticalGeometry2D.__slots__)
 		self.assertTupleEqual(("_radius", ), Circle.__slots__)
-		self.assertTupleEqual(("_direction", "_firstRadius", "_secondRadius"), Ellipse.__slots__)
+		self.assertTupleEqual(("_direction", "_firstRadius", "_secondRadius", "_derivedElements"), Ellipse.__slots__)
 
 	def test_Polygon(self) -> None:
 		class LabeledPolygon(Polygon, metaclass=ExtendedType, slots=True):

@@ -48,8 +48,9 @@ Features
   :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
-* **Derived elements** - a triangle's altitudes, incircle and circumcircle are created on the first access and kept;
-  they move and mirror with the triangle, until they are moved on their own.
+* **Derived elements** - segments, circles and points computed from a shape, like a triangle's altitudes or a polygon's
+  centroid, are created on the first access and kept; they move, mirror and rotate with the shape, until they are
+  changed on their own.
 * **Bounding boxes** - every shape and segment reports the smallest axis-aligned
   :class:`~pyTooling.Cartesian2D.BoundingBox2D` enclosing it, and bounding boxes unite, intersect and contain points.
 * **Shapes and segments moved as a whole** - ``Move(offset)`` shifts all their points in place, ``Rotate(angle)`` turns
@@ -193,6 +194,7 @@ Point2D
    - :class:`~pyTooling.Cartesian2D.Base2D` | parent and frame
      - :class:`~pyTooling.Cartesian2D.Point2D`
        - :class:`~pyTooling.Cartesian2D.Origin2D`
+       - :class:`~pyTooling.Cartesian2D.DerivedPoint2D`
 
 A :class:`~pyTooling.Cartesian2D.Point2D` is a **position**: properties :attr:`~pyTooling.Cartesian2D.Point2D.X` and
 :attr:`~pyTooling.Cartesian2D.Point2D.Y`, and the arithmetic that keeps a position distinct from a displacement.
@@ -257,6 +259,42 @@ An origin can't be copied: ``Copy()``, :func:`copy.copy` and :func:`copy.deepcop
       |rarr| Its base-class, the 2-dimensional point.
    :ref:`STRUCT/Cartesian3D/Origin3D`
       |rarr| Its counterpart, the origin with a ``z`` coordinate.
+
+
+.. _STRUCT/Cartesian2D/DerivedPoint2D:
+
+DerivedPoint2D
+==============
+
+A :class:`~pyTooling.Cartesian2D.DerivedPoint2D` is a :class:`~pyTooling.Cartesian2D.Point2D` computed and kept by a
+shape, like a polygon's :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid` - a
+:ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`. It references the shape as its
+:attr:`~pyTooling.Cartesian2D.DerivedPoint2D.DerivedFrom`, and it moves, mirrors and rotates with the shape. Only a
+derived point carries this reference, every other point stays as small as before.
+
+Changed on its own, it disconnects from the shape: assigning :attr:`~pyTooling.Cartesian2D.DerivedPoint2D.X` or
+:attr:`~pyTooling.Cartesian2D.DerivedPoint2D.Y`, ``+=`` and ``-=``, and becoming owned - a corner of a shape, the
+center of a circle or the end point of a segment, given with ``copyPoints=False``. Its source becomes ``None``, it stays
+where it is, and the shape creates a new point on the next access. Arithmetic like ``point + offset`` and
+:meth:`~pyTooling.Cartesian2D.DerivedPoint2D.Copy` return a plain :class:`~pyTooling.Cartesian2D.Point2D`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D, Offset2D
+   from pyTooling.Cartesian2D.Shapes import Polygon
+
+   plate =    Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+   centroid = plate.Centroid          # DerivedPoint2D(2.0, 1.0)
+
+   plate.Move(Offset2D(1, 0))         # centroid is (3.0, 1.0), plate.Centroid is centroid
+   centroid += Offset2D(0, 1)         # centroid.DerivedFrom is None, plate.Centroid is a new point
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Point2D`
+      |rarr| Its base-class, the 2-dimensional point.
+   :ref:`STRUCT/Cartesian2D/DerivedElements`
+      |rarr| The segments, circles and points a shape derives.
 
 
 .. _STRUCT/Cartesian2D/Offset2D:
@@ -1030,12 +1068,12 @@ Polygon
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`                    | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`               | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`          | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle` | + DerivedElementsMixin
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
                  - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
@@ -1067,6 +1105,19 @@ corner in common, else :exc:`~pyTooling.Cartesian2D.CrossingEdgesError` is raise
 another edge, or an edge running back along the previous one. The coordinates are compared exactly. Corners moved in
 place later aren't checked again.
 
+Two kinds of :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` are kept for any polygon:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid` - the center of mass of the enclosed area, which isn't the
+  average of the corners, unless the polygon is a triangle;
+* :meth:`~pyTooling.Cartesian2D.Shapes.Polygon.EdgeMidpoint` - the midpoint of an edge, given as one of
+  :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Segments` itself.
+
+.. code-block:: Python
+
+   ell = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 1), Point2D(1, 1), Point2D(1, 3), Point2D(0, 3)))
+   ell.Centroid                       # DerivedPoint2D(1.5, 1.0), the corners' average is (1.67, 1.33)
+   ell.EdgeMidpoint(ell.Segments[0])  # DerivedPoint2D(2.0, 0.0)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Geometry2D`
@@ -1086,12 +1137,12 @@ Triangle
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`                    | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`               | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`          | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle` | + DerivedElementsMixin
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
                  - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
@@ -1120,13 +1171,9 @@ Computed for any triangle, as elements without parent:
 
 A corner parameter must be one of :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Points` itself, not an equal point.
 
-The altitudes, the incircle and the circumcircle are *derived elements*
-(:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`): the triangle creates each on its first access and keeps
-it, so later accesses return the same element. It references the triangle as its
-:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and it moves and mirrors with the triangle - also when a group
-mirrors the triangle. Moved or mirrored on its own, or added to a group, a derived element disconnects: its source
-becomes ``None``, it stays where it is, and the next access creates a new one. A copy of the triangle has its own
-derived elements. The foot of an altitude, its vector and its offset, and the radii are computed on each access.
+The altitudes, the incircle and the circumcircle are :ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`,
+like the polygon's centroid and edge midpoints: kept by the triangle, they move, mirror and rotate with it. The foot of
+an altitude, its vector and its offset, and the radii are computed on each access.
 
 .. code-block:: Python
 
@@ -1185,11 +1232,11 @@ Trapezium
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
                - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
                  - :class:`~pyTooling.Cartesian2D.Shapes.Square`
@@ -1207,6 +1254,24 @@ an assignment replaces only its own tuple: the other one isn't updated, and the 
 
 A corner that isn't a :class:`~pyTooling.Cartesian2D.Point2D` raises :exc:`TypeError`, crossing edges raise
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
+
+Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.Diagonals` - two :class:`~pyTooling.Cartesian2D.LineSegment2D`, from
+  the first to the third corner and from the second to the fourth corner;
+  :meth:`~pyTooling.Cartesian2D.Shapes.Trapezium.Diagonal` returns the one through a given corner;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersectionPoint` - the intersection point of the lines
+  through the diagonals. The parallel edges aren't checked, so a trapezium can be concave: then the point lies on the
+  extension of the diagonal outside the shape.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Trapezium
+
+   table = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+   table.Diagonals                    # (LineSegment2D((0, 0), (4, 2)), LineSegment2D((6, 0), (2, 2)))
+   table.DiagonalIntersectionPoint    # DerivedPoint2D(3.0, 1.5)
 
 .. seealso::
 
@@ -1226,6 +1291,25 @@ consecutive corners at the same point make edges touching each other, which the 
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`. Lengths and angles are compared with :func:`math.isclose`, so a
 rectangle rotated by an arbitrary angle, with floating-point corners, is accepted.
 
+A rectangle keeps the trapezium's diagonals and their intersection, and one more
+:ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Center` - the intersection point of the diagonals, the same point as
+  :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersectionPoint` and the polygon's
+  :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid`: they coincide in a rectangle, so all three return one derived
+  point, never a duplicate;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Circumcircle` - the circle through all corners, around the center,
+  with half a diagonal's length as radius.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Rectangle
+
+   door = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+   door.Center                        # DerivedPoint2D(2.0, 1.5)
+   door.Circumcircle.Radius           # 2.5
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Trapezium`
@@ -1242,6 +1326,10 @@ Square
 A :class:`~pyTooling.Cartesian2D.Shapes.Square` is a rectangle whose edges are all the same length - one more
 comparison, one more :exc:`ValueError`. A rhombus has four equally long edges, but fails the rectangle's angle check.
 
+A square keeps an :attr:`~pyTooling.Cartesian2D.Shapes.Square.Incircle` too, a
+:ref:`derived element <STRUCT/Cartesian2D/DerivedElements>` touching all four edges, around the center, with half an
+edge's length as radius. A rectangle has none: its largest inner circle touches only the two longer edges.
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Rectangle`
@@ -1257,13 +1345,13 @@ EllipticalGeometry2D
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                   | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`              | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`         | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
              - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` | + DerivedElementsMixin
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D` is the abstract base-class of the round
 :ref:`geometries <STRUCT/Cartesian2D/Geometry2D>`, the closed shapes around a center they own: a
@@ -1424,6 +1512,17 @@ A center that isn't a :class:`~pyTooling.Cartesian2D.Point2D`, a radius that isn
 a vector raises :exc:`TypeError`; a radius of 0 or below or a direction ``(0, 0)``
 raises :exc:`ValueError`. Equal radii are accepted: such an ellipse is a
 circle, but not a :class:`~pyTooling.Cartesian2D.Shapes.Circle` object.
+
+:attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.Foci` returns the two foci, the points whose distances to any point of
+the outline add up to twice the larger radius. They are :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` on
+the longer axis, ``sqrt(a ** 2 - b ** 2)`` from the center for the radii ``a`` and ``b``, the first one in the axis'
+direction. For equal radii, both are at the center. :meth:`~pyTooling.Cartesian2D.Shapes.Ellipse.Focus` returns one
+of them by its index, ``0`` or ``1``.
+
+.. code-block:: Python
+
+   egg.Foci                           # (DerivedPoint2D(12.236..., 5.0), DerivedPoint2D(7.763..., 5.0))
+   egg.Focus(1)                       # DerivedPoint2D(7.763..., 5.0)
 
 .. seealso::
 
@@ -1629,6 +1728,47 @@ less than 1e-9 of the curve's length. A fraction out of range 0..1 raises :exc:`
       |rarr| The named points of a shape, placed on its outline by a fraction of its length.
 
 
+.. _STRUCT/Cartesian2D/DerivedElements:
+
+Derived Elements
+================
+
+A *derived element* is a segment, a circle or a point computed from a shape, like a triangle's
+:meth:`~pyTooling.Cartesian2D.Shapes.Triangle.Altitude`, a square's
+:attr:`~pyTooling.Cartesian2D.Shapes.Square.Incircle` or a polygon's
+:attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid`. A point is a
+:ref:`DerivedPoint2D <STRUCT/Cartesian2D/DerivedPoint2D>`. The shape creates each on its first access and keeps it,
+so later accesses return the same element (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`). It has no
+parent and references the shape as its :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`.
+
+It moves, mirrors and rotates with the shape - also when a group mirrors the shape. Changed on its own, a derived
+element disconnects: its source becomes ``None``, it stays where it is, and the next access creates a new one. A
+segment or circle disconnects, when it is moved, mirrored or rotated, or added to a group; a point, when a coordinate is
+assigned, by ``+=`` and ``-=``, or when it becomes owned by another element. A copy of the shape has its own derived
+elements, a copy of a derived element has no source.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D, Offset2D
+   from pyTooling.Cartesian2D.Shapes import Triangle
+
+   triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+   incircle = triangle.Incircle
+
+   triangle.Move(Offset2D(10, 0))   # incircle.Center is (11.0, 1.0), triangle.Incircle is incircle
+   incircle.MirrorX()               # incircle.DerivedFrom is None, triangle.Incircle is a new circle
+
+A derived class keeps its base-class' derived elements: a rectangle has the polygon's centroid and edge midpoints, the
+trapezium's diagonals and their intersection, and its own circumcircle.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/DerivedPoint2D`
+      |rarr| The point a shape derives.
+   :ref:`STRUCT/Cartesian2D/Triangle`
+      |rarr| The altitudes, the incircle and the circumcircle.
+
+
 .. _STRUCT/Cartesian2D/Groups:
 
 Groups
@@ -1675,8 +1815,8 @@ coordinates. A group can't become its own descendant: that raises :exc:`~pyTooli
 edge of a shape belongs to its shape and can't be moved into a group.
 
 A *derived element*, like a triangle's altitude, is created and kept by its source shape,
-:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`. ``Move``, the ``Mirror`` methods and assigning a parent disconnect
-it from its source - see :ref:`STRUCT/Cartesian2D/Triangle`.
+:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`. ``Move``, ``Rotate``, the ``Mirror`` methods and assigning a
+parent disconnect it from its source - see :ref:`STRUCT/Cartesian2D/DerivedElements`.
 
 Every shape, segment and group takes a keyword-only parameter ``parent``: a group or canvas given there registers the
 new element, as :meth:`~pyTooling.Cartesian2D.Groups.Group2D.AddChild` does. The element registers when it is fully
@@ -1788,7 +1928,7 @@ multiples of 90: ``toSineAndCosine(90)`` is ``(1, 0)``, not ``(1.0, 6.1232339957
 :meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns a single element in place, about a ``center`` in the element's
 frame - by default the center of its bounding box - and returns the element. A shape or segment rewrites its
 coordinates: its points, a curve's control points, an ellipse's direction, and its ports' offsets, directions and
-markers turn; a triangle's derived elements turn along. A group turns its offset and adds the angle to its rotation, its
+markers turn; a shape's derived elements turn along. A group turns its offset and adds the angle to its rotation, its
 children keep their coordinates. A text turns its position, its glyphs stay upright. A multiple of 90 is exact here too.
 
 .. code-block:: Python
