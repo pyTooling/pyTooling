@@ -1139,3 +1139,81 @@ class PostfixSeparator(Testcase):
 		with self.assertRaises(ValueError):
 			_ = YearMonthVersion(2025, 6, postfix="dev", postfixSeparator="-")
 
+
+
+class StrictParsing(Testcase):
+	def test_YearMonthDay(self) -> None:
+		version = YearMonthDayVersion.Parse("2026.12.06", strict=True)
+
+		self.assertEqual(YearMonthDayVersion(2026, 12, 6), version)
+
+	def test_YearMonthDay_ReleaseLevel(self) -> None:
+		"""Strict is about the numeric parts: a release level or a postfix may follow them."""
+		version = YearMonthDayVersion.Parse("v2026.12.06rc1", strict=True)
+
+		self.assertEqual(ReleaseLevel.ReleaseCandidate, version.ReleaseLevel)
+
+	def test_YearMonthDay_NotStrict(self) -> None:
+		"""Without strict, a missing day is 0."""
+		version = YearMonthDayVersion.Parse("2026.12")
+
+		self.assertEqual(0, version.Day)
+
+	def test_YearMonthDay_TooFewParts(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearMonthDayVersion.Parse("2026.12", strict=True)
+
+		self.assertEqual(
+			"Parameter 'versionString' has 2 numeric parts, but 'YearMonthDayVersion' describes 3.",
+			str(context.exception)
+		)
+
+	def test_YearMonthDay_BuildNumber(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearMonthDayVersion.Parse("2026.12.06.1", strict=True)
+
+		self.assertEqual(
+			"Parameter 'versionString' has 4 numeric parts, but 'YearMonthDayVersion' describes 3.",
+			str(context.exception)
+		)
+
+	def test_YearMonthDay_Month(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearMonthDayVersion.Parse("2026.13.01", strict=True)
+
+		self.assertEqual("Parameter 'versionString' has a month out of range 1..12.", str(context.exception))
+
+	def test_YearMonthDay_Day(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearMonthDayVersion.Parse("2026.12.00", strict=True)
+
+		self.assertEqual("Parameter 'versionString' has a day out of range 1..31.", str(context.exception))
+
+	def test_YearMonth(self) -> None:
+		self.assertEqual(YearMonthVersion(2024, 10), YearMonthVersion.Parse("2024.10", strict=True))
+
+	def test_YearMonth_BuildNumber(self) -> None:
+		"""Not strict, the third part of a two-part class is its build number."""
+		with self.assertRaises(ValueError) as context:
+			_ = YearMonthVersion.Parse("2024.10.3", strict=True)
+
+		self.assertEqual(
+			"Parameter 'versionString' has 3 numeric parts, but 'YearMonthVersion' describes 2.",
+			str(context.exception)
+		)
+
+	def test_YearWeek_Week(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearWeekVersion.Parse("2024.54", strict=True)
+
+		self.assertEqual("Parameter 'versionString' has a week out of range 1..53.", str(context.exception))
+
+	def test_YearRelease_Release(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearReleaseVersion.Parse("2024.0", strict=True)
+
+		self.assertEqual("Parameter 'versionString' has a release below 1.", str(context.exception))
+
+	def test_CalendarVersion_ThreeParts(self) -> None:
+		"""The base class has three parts and no ranges."""
+		self.assertEqual(CalendarVersion(2024, 4, 0), CalendarVersion.Parse("2024.04.0", strict=True))

@@ -601,14 +601,20 @@ Variants
 
             .. rubric:: Construction from String
 
-            A semantic version can also be created from a string containing a year-month-day version number by using the
-            class-method :meth:`~pyTooling.Versioning.YearMonthDayVersion.Parse`. The string is parsed and a
+            A year-month-day version can also be created from a string containing a year-month-day version number by
+            using the class-method :meth:`~pyTooling.Versioning.YearMonthDayVersion.Parse`. The string is parsed and a
             year-month-day version gets returned.
+
+            With ``strict=True``, the string must be a complete date: exactly three numeric parts, the month from 1 to
+            12 and the day from 1 to 31. Otherwise ``2024.10`` is accepted with day 0.
 
             .. code-block:: python
 
                # Construct from string
                version = YearMonthDayVersion.Parse("2024.10.05")
+
+               # A complete date only
+               version = YearMonthDayVersion.Parse("2024.10.05", strict=True)
 
             .. rubric:: Examples
 
@@ -624,7 +630,13 @@ Variants
                @export
                class YearMonthDayVersion(CalendarVersion):
                  @classmethod
-                 def Parse(cls, versionString: Nullable[str], validator: Nullable[Callable[[YearMonthDayVersion], bool]] = None) -> YearMonthDayVersion:
+                 def Parse(
+                   cls,
+                   versionString: Nullable[str],
+                   validator:     Nullable[Callable[[YearMonthDayVersion], bool]] = None,
+                   *,
+                   strict:        bool = False
+                 ) -> YearMonthDayVersion:
                    pass
 
                  @readonly
