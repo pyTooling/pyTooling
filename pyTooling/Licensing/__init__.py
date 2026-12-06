@@ -170,8 +170,9 @@ class LicenseAbsence(Enum):
 class PythonLicenseName:
 	"""A *data class* to represent the license's short name and the package classifier for a license."""
 
-	ShortName: str    #: License's short name
-	Classifier: str   #: Package classifier for a license.
+	ShortName: str             #: License's short name
+	Classifier: str            #: Package classifier for a license.
+	OSIApproved: bool = True   #: PyPI files the classifier under ``License :: OSI Approved ::``.
 
 	def __str__(self) -> str:
 		"""
@@ -196,7 +197,9 @@ PYTHON_LICENSE_NAMES: dict[str, PythonLicenseName] = {
 	"Zlib":              PythonLicenseName("Zlib",              "zlib/libpng License"),
 	"PSF-2.0":           PythonLicenseName("PSF-2.0",           "Python Software Foundation License"),
 	"Unlicense":         PythonLicenseName("Unlicense",         "The Unlicense (Unlicense)"),
-	"CC0-1.0":           PythonLicenseName("CC0-1.0",           "CC0 1.0 Universal (CC0 1.0) Public Domain Dedication"),
+	"CC0-1.0":           PythonLicenseName(
+		"CC0-1.0", "CC0 1.0 Universal (CC0 1.0) Public Domain Dedication", OSIApproved=False
+	),
 	"EPL-1.0":           PythonLicenseName("EPL-1.0",           "Eclipse Public License 1.0 (EPL-1.0)"),
 	"EPL-2.0":           PythonLicenseName("EPL-2.0",           "Eclipse Public License 2.0 (EPL-2.0)"),
 	"LGPL-2.1-only":     PythonLicenseName("LGPL-2.1-only",     "GNU Lesser General Public License v2 (LGPLv2)"),
@@ -340,7 +343,6 @@ OSI_LICENSE_URLS: dict[str, str] = {
 	"MPL-2.0":           "https://opensource.org/license/mpl-2.0",
 	"BSL-1.0":           "https://opensource.org/license/bsl-1.0",
 	"Zlib":              "https://opensource.org/license/zlib",
-	"PSF-2.0":           "https://opensource.org/license/Python-2.0",
 	"Python-2.0.1":      "https://opensource.org/license/Python-2.0.1",
 	"ZPL-2.1":           "https://opensource.org/license/zpl-2-1",
 	"Unlicense":         "https://opensource.org/license/unlicense",
@@ -361,11 +363,12 @@ OSI_LICENSE_URLS: dict[str, str] = {
 Mapping of SPDX identifiers to the license's page at the
 `Open Source Initiative <https://opensource.org/licenses>`__.
 
-OSI's slugs don't follow the SPDX identifier and can't be derived from it: ``PSF-2.0`` is published as
-``Python-2.0``, and OSI has **one** page per license where SPDX has two identifiers - ``GPL-2.0-only`` and
-``GPL-2.0-or-later`` both point at it, because *only* versus *or later* is SPDX's distinction, not OSI's.
+The addresses are a table, not derived from the SPDX identifier: OSI has **one** page per license where SPDX has two
+identifiers - ``GPL-2.0-only`` and ``GPL-2.0-or-later`` both point at it, because *only* versus *or later* is SPDX's
+distinction, not OSI's.
 
-A license OSI hasn't approved has no entry, which is why ``CC0-1.0`` and the Creative Commons licenses are absent.
+A license OSI hasn't approved has no entry, which is why ``CC0-1.0``, ``PSF-2.0`` and the Creative Commons licenses are
+absent.
 """
 
 
@@ -534,7 +537,7 @@ class License(metaclass=ExtendedType, slots=True):
 		except KeyError as ex:
 			raise ValueError("License has no Python specify information.") from ex
 
-		osi = "OSI Approved :: " if self._osiApproved else ""
+		osi = "OSI Approved :: " if item.OSIApproved else ""
 		return f"License :: {osi}{item.Classifier}"
 
 	def __eq__(self, other: Any) -> bool:
@@ -632,7 +635,7 @@ ISC_License =            License("ISC",                "ISC License",           
 MPL_2_0_License =        License("MPL-2.0",            "Mozilla Public License 2.0",                      True, True)
 BSL_1_0_License =        License("BSL-1.0",            "Boost Software License 1.0",                      True, True)
 Zlib_License =           License("Zlib",               "zlib License",                                    True, True)
-PSF_2_0_License =        License("PSF-2.0",            "Python Software Foundation License 2.0",          True, True)
+PSF_2_0_License =        License("PSF-2.0",            "Python Software Foundation License 2.0",          False, False)
 Python_2_0_1_License =   License("Python-2.0.1",       "Python License 2.0.1",                            True, False)
 ZPL_2_1_License =        License("ZPL-2.1",            "Zope Public License 2.1",                         True, True)
 Unlicense =              License("Unlicense",          "The Unlicense",                                   True, True)

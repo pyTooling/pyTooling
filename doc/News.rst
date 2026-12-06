@@ -167,6 +167,12 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.Licensing`: :data:`~pyTooling.Licensing.PSF_2_0_License` was marked OSI- and FSF-approved, with
+     OSI's ``Python-2.0`` page as its OSI URL. SPDX marks ``PSF-2.0`` neither, and OSI has no page for it; OSI approved
+     the stack of Python licenses. Its classifier stays
+     ``License :: OSI Approved :: Python Software Foundation License``, where PyPI files it:
+     :attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>` holds PyPI's category;
+     the classifier was built from the OSI flag before.
    * :mod:`pyTooling.Attributes.ArgParse`: the parsers of the commands ended the program on an error in a command's own
      arguments - a missing required option, an option without its value -, although the main parser is created with
      ``exit_on_error=False`` and raises :exc:`~argparse.ArgumentError`. They get the main parser's ``exit_on_error``

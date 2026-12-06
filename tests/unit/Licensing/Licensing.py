@@ -171,16 +171,25 @@ class SPDXIndex(Testcase):
 			with self.subTest(license=spdxIdentifier):
 				self.assertIn(SPDX_INDEX[spdxIdentifier].PythonClassifier, classifiers)
 
-	def test_OSIApprovalMatchesTheClassifier(self) -> None:
-		"""PyPI puts an OSI-approved license under 'OSI Approved ::', so the flag and the string must agree."""
+	def test_PyPICategoryBuildsTheClassifier(self) -> None:
+		"""The classifier is under 'OSI Approved ::', where PyPI files it - checked against PyPI's list above."""
 
-		for spdxIdentifier in PYTHON_LICENSE_NAMES:
-			spdxLicense = SPDX_INDEX[spdxIdentifier]
+		for spdxIdentifier, pythonName in PYTHON_LICENSE_NAMES.items():
 			with self.subTest(license=spdxIdentifier):
 				self.assertEqual(
-					spdxLicense.OSIApproved,
-					spdxLicense.PythonClassifier.startswith("License :: OSI Approved :: ")
+					pythonName.OSIApproved,
+					SPDX_INDEX[spdxIdentifier].PythonClassifier.startswith("License :: OSI Approved :: ")
 				)
+
+	def test_PyPICategoryDiffersFromOSIApprovalForPSFOnly(self) -> None:
+		"""PyPI files the PSF license under 'OSI Approved ::'; SPDX marks PSF-2.0 not OSI-approved."""
+		differing = {
+			spdxIdentifier for spdxIdentifier, pythonName in PYTHON_LICENSE_NAMES.items()
+			if pythonName.OSIApproved != SPDX_INDEX[spdxIdentifier].OSIApproved
+		}
+
+		self.assertEqual({"PSF-2.0"}, differing)
+		self.assertEqual("License :: OSI Approved :: Python Software Foundation License", PSF_2_0_License.PythonClassifier)
 
 	def test_CC0IsNotOSIApproved(self) -> None:
 		"""One license where the two differ, so the check above cannot pass vacuously."""
@@ -931,7 +940,7 @@ class LicenseURLs(Testcase):
 	def test_TheOSIURLIsLookedUp(self) -> None:
 		"""OSI's addresses don't follow the SPDX identifier, which is why they are a table."""
 		self.assertEqual("https://opensource.org/license/mit", MIT_License.OSIURL)
-		self.assertEqual("https://opensource.org/license/Python-2.0", PSF_2_0_License.OSIURL)
+		self.assertEqual("https://opensource.org/license/isc", ISC_License.OSIURL)
 
 	def test_TwoIdentifiersCanShareOneOSIPage(self) -> None:
 		"""*only* versus *or later* is SPDX's distinction, not OSI's."""
@@ -941,6 +950,12 @@ class LicenseURLs(Testcase):
 	def test_ALicenseOSIDidNotApproveHasNone(self) -> None:
 		self.assertFalse(CC0_1_0.OSIApproved)
 		self.assertIsNone(CC0_1_0.OSIURL)
+
+	def test_PSFLicenseIsNotApproved(self) -> None:
+		"""SPDX marks PSF-2.0 neither OSI- nor FSF-approved; OSI's 'Python-2.0' page is the stack of Python licenses."""
+		self.assertFalse(PSF_2_0_License.OSIApproved)
+		self.assertFalse(PSF_2_0_License.FSFApproved)
+		self.assertIsNone(PSF_2_0_License.OSIURL)
 
 	def test_AnOSIURLExistsExactlyWhenOSIApproved(self) -> None:
 		for spdxLicense in LICENSES:

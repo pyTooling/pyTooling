@@ -83,9 +83,13 @@ Public domain dedications and waivers: :data:`~pyTooling.Licensing.Unlicense` an
 
 .. note::
 
-   :data:`~pyTooling.Licensing.CC0_1_0` is **not** OSI-approved, so its classifier is
-   ``License :: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication`` without the ``OSI Approved ::`` prefix.
-   :attr:`~pyTooling.Licensing.License.OSIApproved` says so.
+   :attr:`~pyTooling.Licensing.License.OSIApproved` follows SPDX; the ``OSI Approved ::`` part of a classifier is where
+   PyPI files the license (:attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>`).
+   :data:`~pyTooling.Licensing.CC0_1_0` is **not** OSI-approved, and its classifier is
+   ``License :: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication`` without the prefix. They differ for
+   :data:`~pyTooling.Licensing.PSF_2_0_License` only: PyPI files ``Python Software Foundation License`` under
+   ``OSI Approved ::``, while SPDX marks ``PSF-2.0`` not OSI-approved - OSI approved the stack of Python licenses
+   (``Python-2.0``, ``Python-2.0.1``), not the PSF agreement alone.
 
 Licenses for documentation and media, the six Creative Commons 4.0 licenses:
 
@@ -227,8 +231,8 @@ per identifier at a fixed address. :attr:`~pyTooling.Licensing.License.OSIURL` i
 .. note::
 
    Two identifiers can share one OSI page. ``GPL-2.0-only`` and ``GPL-2.0-or-later`` both point at
-   ``gpl-2.0``, because *only* versus *or later* is SPDX's distinction and not OSI's. ``PSF-2.0`` is published by OSI
-   as ``Python-2.0``, which is why the addresses are a table and not a rule.
+   ``gpl-2.0``, because *only* versus *or later* is SPDX's distinction and not OSI's, which is why the addresses are a
+   table and not a rule.
 
    :attr:`~pyTooling.Licensing.License.OSIURL` is ``None`` exactly when
    :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False``.
