@@ -14,10 +14,12 @@
 # published - apache.org, opensource.org, spdx.org - which says what the license is but not that this project          #
 # adopted it. The project's own LICENSE file says both, so it wins where it is known.                                  #
 #                                                                                                                      #
-# A 'license:' was checked against the version current at 'analysedAt', so its key states that version up to the next  #
-# major one (for 0.x, the next minor one): a project relicenses with a new major version, if at all. A newer release   #
-# isn't covered until someone checks it, so the build warns again. 'licenseURL:' and 'repository:' don't depend on     #
-# the version and stay under the bare name.                                                                            #
+# A 'license:' key states exactly the releases 'tools/VerifyPackageOverrides.py' verified: the releases in use during  #
+# the five years before 'analysedAt' (uploaded in them, or the last one before), each with the same LICENSE text       #
+# (copyright lines aside) and the same license declarations in its source files as the newest one, and the statement   #
+# names every license declared. A release that can't be verified - no license file - splits the range. A newer         #
+# release isn't covered until the file is verified again, so a build warns for it. 'licenseURL:' and 'repository:'     #
+# don't depend on the version and stay under the bare name.                                                            #
 #                                                                                                                      #
 # SPDX-License-Identifier: Apache-2.0                                                                                  #
 # ==================================================================================================================== #
@@ -27,15 +29,21 @@ version: "0.1"
 
 # When these statements were last checked against the projects themselves. A package index answers for itself
 # every time it is asked; this file is as old as whoever last looked.
-analysedAt: 2026-12-06T10:30:00+00:00
+analysedAt: 2026-12-06T10:24:00+00:00
 
 packages:
-  "alabaster >=1.0.0, <2":
+  "alabaster >=0.7.12, <=0.7.13":
     license:       BSD-3-Clause
     justification: >-
       Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.rst carries
       three conditions; the third, "The names of the contributors may not be used to endorse or promote products ...",
-      makes it BSD-3-Clause. The LICENSE.rst of the 1.0.0 sdist is the same text.
+      makes it BSD-3-Clause. 0.7.14 ships no license file.
+  "alabaster >=0.7.15, <=1.0.0":
+    license:       BSD-3-Clause
+    justification: >-
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.rst carries
+      three conditions; the third, "The names of the contributors may not be used to endorse or promote products ...",
+      makes it BSD-3-Clause. 0.7.14 ships no license file.
   alabaster:
     licenseURL: https://GitHub.com/sphinx-doc/alabaster/blob/master/LICENSE.rst
 
@@ -44,7 +52,7 @@ packages:
     repository: https://GitHub.com/carlos-jenkins/autoapi
     licenseURL: https://GitHub.com/carlos-jenkins/autoapi/blob/master/LICENSE
 
-  "colorama >=0.4.6, <0.5":
+  "colorama >=0.4.4, <=0.4.6":
     license:       BSD-3-Clause
     justification: >-
       Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.txt carries
@@ -53,61 +61,74 @@ packages:
   colorama:
     licenseURL: https://GitHub.com/tartley/colorama/blob/master/LICENSE.txt
 
-  "cycler >=0.12.1, <0.13":
+  "cycler >=0.11.0, <=0.12.1":
     license:       BSD-3-Clause
     justification: >-
-      Only the classifier 'BSD License', and a 'license' field quoting the start of LICENSE, which isn't an identifier.
-      LICENSE carries the third condition, "Neither the name of the matplotlib project nor the names of its contributors
-      may be used to endorse ...".
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. 0.12 adds a
+      'license' field quoting the start of LICENSE, which isn't an identifier. LICENSE carries the third condition,
+      "Neither the name of the matplotlib project nor the names of its contributors may be used to endorse ...".
   cycler:
     licenseURL: https://GitHub.com/matplotlib/cycler/blob/main/LICENSE
 
-  "docutils >=0.21, <0.24":
-    license:       BSD-2-Clause AND BSD-3-Clause
+  # 0.18.1 to 0.20.1 state no license here: COPYING.txt puts 'docutils/utils/roman.py' (in the wheel) under the
+  # 'Python 2.1.1 license', which pyTooling doesn't map to an SPDX identifier with certainty. Those releases warn.
+  "docutils >=0.22, <=0.23.1":
+    license:       0BSD AND BSD-2-Clause AND BSD-3-Clause
     justification: >-
-      Three License classifiers at once (BSD, GPL, Public Domain) and no 'license' field. COPYING.txt of 0.21.2, 0.22.4
-      and 0.23 says the majority of files are public domain and several are BSD-2-Clause; the eLyXer-derived
-      'math2html.py' and 'math.css' were GPL-3.0-or-later, but their author relicensed them as BSD-2-Clause.
-      'smartquotes.py' carries SmartyPants' BSD-3-Clause license. The one GPL file left, 'tools/editors/emacs/rst.el',
-      isn't in the wheel. The public-domain majority imposes nothing and needs no identifier.
+      Three License classifiers at once (BSD, GPL, Public Domain) and no 'license' field. COPYING: the majority of files
+      are public domain and need no identifier; 'smartquotes.py' is BSD-2-Clause, based on SmartyPants' BSD-3-Clause;
+      'math2html.py' and 'math.css' were GPL-3.0-or-later (eLyXer), relicensed by their author as BSD-2-Clause; the one
+      GPL file left, 'tools/editors/emacs/rst.el', isn't in the wheel. 'docutils/utils/_roman_numerals.py' declares 0BSD
+      in its header, which COPYING.rst doesn't list.
+  "docutils >=0.21, <=0.21.2":
+    license:       BSD-2-Clause AND BSD-3-Clause AND ZPL-2.1
+    justification: >-
+      Three License classifiers at once (BSD, GPL, Public Domain) and no 'license' field. COPYING: the majority of files
+      are public domain and need no identifier; 'smartquotes.py' is BSD-2-Clause, based on SmartyPants' BSD-3-Clause;
+      'math2html.py' and 'math.css' were GPL-3.0-or-later (eLyXer), relicensed by their author as BSD-2-Clause; the one
+      GPL file left, 'tools/editors/emacs/rst.el', isn't in the wheel. 'docutils/utils/roman.py' (in the wheel) is under
+      the Zope Public License 2.1, as COPYING.txt lists.
   docutils:
     licenseURL: https://docutils.sourceforge.io/COPYING.html
 
-  "jinja2 >=3.1.6, <4":
+  "jinja2 >=3.0.3, <=3.1.6":
     license:       BSD-3-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.txt carries
-      the third condition, "Neither the name of the copyright holder nor the names of its contributors may be used to
-      endorse ...".
+      3.1.4 and later publish only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at
+      once; up to 3.1.3 they publish 'BSD-3-Clause' themselves. LICENSE.rst (LICENSE.txt from 3.1.4) carries the third
+      condition, "Neither the name of the copyright holder nor the names of its contributors may be used to endorse
+      ...".
   jinja2:
     licenseURL: https://GitHub.com/pallets/jinja/blob/main/LICENSE.txt
 
-  "kiwisolver >=1.5.1, <2":
+  "kiwisolver >=1.3.2, <=1.5.1":
     license:       BSD-3-Clause
     justification: >-
-      Only the classifier 'BSD License', and a 'license' field quoting LICENSE's title, which isn't an identifier.
-      LICENSE names the Modified BSD License and carries its third condition, "Neither the name of the Nucleic
-      Development Team nor the names of its contributors may be used to endorse ...".
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. Some releases add a
+      'license' field quoting LICENSE's title, which isn't an identifier. LICENSE names the Modified BSD License and
+      carries its third condition, "Neither the name of the Nucleic Development Team nor the names of its contributors
+      may be used to endorse ...".
   kiwisolver:
     licenseURL: https://GitHub.com/nucleic/kiwi/blob/main/LICENSE
 
-  "mypy-extensions >=1.1.0, <1.2":
+  "mypy-extensions >=0.4.3, <=1.1.0":
     license:       MIT
     justification: >-
-      No license information on the index up to 1.1.0; 1.2.0 publishes 'license_expression: MIT' itself. LICENSE is the
+      1.1.0 publishes no license information; 0.4.3 to 1.0.0 publish 'MIT' themselves, and so does 1.2.0. LICENSE is the
       MIT License.
   mypy-extensions:
     licenseURL: https://GitHub.com/python/mypy_extensions/blob/master/LICENSE
 
-  "sphinxcontrib-applehelp >=2.0.0, <3":
+  "sphinxcontrib-applehelp >=1.0.2, <=2.0.0":
     license:       BSD-2-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst carries
-      the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst (LICENSE
+      before 2.0.0) carries the same two-condition text as Sphinx itself, which declares BSD-2-Clause. 1.0.4 publishes
+      'BSD-2-Clause' itself.
   sphinxcontrib-applehelp:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-applehelp/blob/master/LICENCE.rst
 
-  "sphinxcontrib-autoprogram >=0.1.9, <0.2":
+  "sphinxcontrib-autoprogram >=0.1.7, <=0.1.9":
     license:       BSD-2-Clause
     justification: >-
       'license: 2-Clause BSD' is a name, not an identifier, and the classifier 'BSD License' names several licenses.
@@ -116,52 +137,58 @@ packages:
   sphinxcontrib-autoprogram:
     licenseURL: https://GitHub.com/sphinx-contrib/autoprogram/blob/master/LICENSE
 
-  "sphinxcontrib-devhelp >=2.0.0, <3":
+  "sphinxcontrib-devhelp >=1.0.2, <=2.0.0":
     license:       BSD-2-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst carries
-      the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst (LICENSE
+      before 2.0.0) carries the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
   sphinxcontrib-devhelp:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-devhelp/blob/master/LICENCE.rst
 
-  "sphinxcontrib-htmlhelp >=2.1.0, <3":
+  "sphinxcontrib-htmlhelp >=2.0.0, <=2.1.0":
     license:       BSD-2-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst carries
-      the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst (LICENSE
+      before 2.0.0) carries the same two-condition text as Sphinx itself, which declares BSD-2-Clause. 2.0.1 publishes
+      'BSD-2-Clause' itself.
   sphinxcontrib-htmlhelp:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-htmlhelp/blob/master/LICENCE.rst
 
-  "sphinxcontrib-jquery >=4.1, <5":
+  "sphinxcontrib-jquery >=1.0.0, <=2.0.0":
     license:       0BSD
     justification: >-
       Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE is the BSD
-      Zero Clause Licence: permission "with or without fee", no conditions.
+      Zero Clause Licence: permission "with or without fee", no conditions. 3.0.0 and 4.0 ship no license file.
+  "sphinxcontrib-jquery ==4.1":
+    license:       0BSD
+    justification: >-
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE is the BSD
+      Zero Clause Licence: permission "with or without fee", no conditions. 3.0.0 and 4.0 ship no license file.
   sphinxcontrib-jquery:
     licenseURL: https://GitHub.com/sphinx-contrib/jquery/blob/master/LICENCE
 
-  "sphinxcontrib-jsmath >=1.0.1, <2":
+  "sphinxcontrib-jsmath >=1.0.1, <=2.0.0":
     license:       BSD-2-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once, and a free-text
-      'license: BSD', which is no less ambiguous. LICENCE.rst carries the same two-condition text as Sphinx itself,
-      which declares BSD-2-Clause.
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. 1.0.1 adds a
+      free-text 'license: BSD', which is no less ambiguous. LICENCE.rst (LICENSE before 2.0.0) carries the same
+      two-condition text as Sphinx itself, which declares BSD-2-Clause.
   sphinxcontrib-jsmath:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-jsmath/blob/master/LICENCE.rst
 
-  "sphinxcontrib-qthelp >=2.0.0, <3":
+  "sphinxcontrib-qthelp >=1.0.3, <=2.0.0":
     license:       BSD-2-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst carries
-      the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst (LICENSE
+      before 2.0.0) carries the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
   sphinxcontrib-qthelp:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-qthelp/blob/master/LICENCE.rst
 
-  "sphinxcontrib-serializinghtml >=2.0.0, <3":
+  "sphinxcontrib-serializinghtml >=1.1.5, <=2.0.0":
     license:       BSD-2-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst carries
-      the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENCE.rst (LICENSE
+      before 2.0.0) carries the same two-condition text as Sphinx itself, which declares BSD-2-Clause.
   sphinxcontrib-serializinghtml:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-serializinghtml/blob/master/LICENCE.rst
 

@@ -1867,6 +1867,15 @@ class SharedLicenseOverrides(Testcase):
 				with self.subTest(package=name, key=str(statement[0])):
 					self.assertIn((name, str(statement[0])), overrides._justifications)
 
+	def test_SharedFile_EveryLicenseKeyIsBounded(self) -> None:
+		"""A statement covers the releases that were verified, never a release published after the check."""
+		overrides = LicenseOverrides.FromFile(getResourceFile(Resources, "PackageOverrides.yaml"))
+
+		for name, statements in overrides._licenses.items():
+			for statement in statements:
+				with self.subTest(package=name, key=str(statement[0])):
+					self.assertRegex(str(statement[0]), r"<=|==")
+
 class RequirementsFiles(Testcase):
 	"""Reading a requirements file and the files it includes."""
 

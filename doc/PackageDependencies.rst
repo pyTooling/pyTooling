@@ -157,6 +157,20 @@ from :data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`, i.e. as 
 fetch fails, the copy shipped with pyTooling is read instead, and a
 :class:`~pyTooling.Dependency.PackageOverridesFetchWarning` is reported.
 
+Each ``license`` of the shared file covers exactly the releases :file:`tools/VerifyPackageOverrides.py` verified: the
+releases in use during the five years before ``analysedAt``, each with the same LICENSE text (copyright lines aside) and
+the same license declarations in its source files, and the statement names every license declared. A newer release
+isn't covered until the file is verified again, so a build warns for it.
+
+.. code-block:: shell
+
+   python tools/VerifyPackageOverrides.py pyTooling/Resources/PackageOverrides.yaml
+
+.. important::
+
+   License overrides are information compiled with care from the packages' metadata, LICENSE files and source files.
+   They are no legal advice: check the licenses of what you distribute yourself.
+
 :meth:`LicenseOverrides.Combine() <pyTooling.Dependency.Python.LicenseOverrides.Combine>` combines several overrides,
 in order. A later source wins per package key: its entry replaces an earlier one with the same key as a whole, and
 its other keys for a package are matched before the earlier ones. Each statement keeps the overrides it was read from
