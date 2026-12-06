@@ -1253,6 +1253,24 @@ class Licenses(Testcase):
 			warnings[0].__notes__
 		)
 
+	def test_Override_Rejected_Justification(self) -> None:
+		"""The justification of a rejected override is added as a note: it says what the statement was meant to answer."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"license": "BSD-2-Clause-Views", "justification": "Only the classifier 'BSD License'."}
+		})
+		release =  self._release(overrides)
+		warnings = self._resolve(release, self._json())
+
+		self.assertEqual(1, len(warnings))
+		self.assertEqual(
+			[
+				"'BSD-2-Clause-Views', stated by the license overrides, "
+				"isn't a license expression 'pyTooling.Licensing' knows.",
+				"Justification: Only the classifier 'BSD License'."
+			],
+			warnings[0].__notes__
+		)
+
 	def test_Override_NameIsNormalized(self) -> None:
 		"""``ruamel.yaml`` and ``ruamel-yaml`` are the same package."""
 		overrides = LicenseOverrides.FromDictionary({"Ruamel_YAML": {"license": "MIT"}})
@@ -1299,6 +1317,32 @@ class ReadingLicenseOverrides(Testcase):
 		overrides = LicenseOverrides.FromDictionary({"igraph>=0.10": {"license": "GPL-2.0-or-later"}})
 
 		self.assertEqual("GPL-2.0-or-later", overrides.LicenseOf("igraph", SemanticVersion.Parse("0.10.5")))
+
+	def test_Justification(self) -> None:
+		"""A justification says why the license beside it is stated by hand."""
+		overrides = LicenseOverrides.FromDictionary({
+			"colorama": {"license": "BSD-3-Clause", "justification": "Only the classifier 'BSD License'."}
+		})
+
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
+		self.assertEqual("Only the classifier 'BSD License'.", overrides.JustificationOf("colorama"))
+
+	def test_Justification_None(self) -> None:
+		overrides = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-3-Clause"}})
+
+		self.assertIsNone(overrides.JustificationOf("colorama"))
+		self.assertIsNone(overrides.JustificationOf("igraph"))
+
+	def test_Justification_BelongsToItsKey(self) -> None:
+		"""Another key's justification never answers for the key the license is read from."""
+		overrides = LicenseOverrides.FromDictionary({
+			"igraph >=0.10": {"license": "GPL-2.0-or-later"},
+			"igraph":        {"license": "GPL-2.0-only", "justification": "The bare name's statement."}
+		})
+
+		self.assertIsNone(overrides.JustificationOf("igraph", SemanticVersion.Parse("0.10.5")))
+		self.assertEqual("The bare name's statement.", overrides.JustificationOf("igraph", SemanticVersion.Parse("0.9.0")))
+		self.assertEqual("The bare name's statement.", overrides.JustificationOf("igraph"))
 
 	def test_EveryFieldCanBeStatedPerVersion(self) -> None:
 		"""A project that moved forge between releases has two ``repository`` statements and no special case."""
@@ -1516,6 +1560,30 @@ class CombiningLicenseOverrides(Testcase):
 
 		self.assertIsNone(combination.LicenseOf("ruamel-yaml", version))
 		self.assertEqual("https://example.org/LICENSE", combination.LicenseURLOf("ruamel-yaml", version))
+
+	def test_Combine_Justification(self) -> None:
+		"""A combination answers with the justification of the source the license statement was read from."""
+		shared = LicenseOverrides.FromDictionary({
+			"colorama": {"license": "BSD-3-Clause", "justification": "Only the classifier 'BSD License'."}
+		})
+		own = LicenseOverrides.FromDictionary({"autoapi": {"license": "MIT"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("Only the classifier 'BSD License'.", combination.JustificationOf("colorama"))
+		self.assertIsNone(combination.JustificationOf("autoapi"))
+
+	def test_Combine_Justification_SameKey(self) -> None:
+		"""The later entry replaces the whole earlier entry, its justification included."""
+		shared = LicenseOverrides.FromDictionary({
+			"colorama": {"license": "BSD-3-Clause", "justification": "Only the classifier 'BSD License'."}
+		})
+		own = LicenseOverrides.FromDictionary({"colorama": {"license": "BSD-2-Clause"}})
+
+		combination = LicenseOverrides.Combine((shared, own))
+
+		self.assertEqual("BSD-2-Clause", combination.LicenseOf("colorama"))
+		self.assertIsNone(combination.JustificationOf("colorama"))
 
 	def test_Combine_OtherKeys(self) -> None:
 		"""The later source's other keys for a package are matched before the earlier source's keys."""
@@ -1790,6 +1858,14 @@ class SharedLicenseOverrides(Testcase):
 		)
 		self.assertEqual("https://GitHub.com/carlos-jenkins/autoapi", overrides.RepositoryOf("autoapi"))
 
+	def test_SharedFile_EveryLicenseIsJustified(self) -> None:
+		"""Every license the shared file states says why it is stated by hand."""
+		overrides = LicenseOverrides.FromFile(getResourceFile(Resources, "PackageOverrides.yaml"))
+
+		for name, statements in overrides._licenses.items():
+			for statement in statements:
+				with self.subTest(package=name, key=str(statement[0])):
+					self.assertIn((name, str(statement[0])), overrides._justifications)
 
 class RequirementsFiles(Testcase):
 	"""Reading a requirements file and the files it includes."""
@@ -2739,6 +2815,17 @@ class PackageOverridesSchema(Testcase):
 
 	def test_AnEmptyEntryIsRejected(self) -> None:
 		self.assertNotEqual([], self._Violations(self._Document(packages={"colorama": {}})))
+
+	def test_AJustificationIsAccepted(self) -> None:
+		document = self._Document(packages={"colorama": {"license": "BSD-3-Clause", "justification": "Only a classifier."}})
+
+		self.assertEqual([], self._Violations(document))
+
+	def test_AJustificationWithoutALicenseIsRejected(self) -> None:
+		"""A justification says why the license beside it is stated, so it can't stand alone."""
+		document = self._Document(packages={"colorama": {"justification": "Only 'BSD License'."}})
+
+		self.assertNotEqual([], self._Violations(document))
 
 	def test_ARelativeLicenseURLIsRejected(self) -> None:
 		"""A licenseURL is linked from a rendered table, so it has to be absolute."""

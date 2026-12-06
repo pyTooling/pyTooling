@@ -5,7 +5,8 @@ PackageOverrides v0.1
 
 The schema of the **package-override file** the :ref:`dependency-table <DEP>` directive reads, which
 :class:`~pyTooling.Dependency.Python.LicenseOverrides` parses. It states the meta-information a package index
-can't answer for: a license, the URL of a project's own :file:`LICENSE` file, and a repository.
+can't answer for: a license, the URL of a project's own :file:`LICENSE` file, and a repository. A ``justification``
+beside a ``license`` says why that license is stated by hand.
 
 A key is a package name **optionally followed by a version expression** - the shape a requirement line has - so one
 form covers both "for every version" and "for these versions". Keys are matched in the order they are written and

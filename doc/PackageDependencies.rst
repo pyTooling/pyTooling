@@ -137,7 +137,18 @@ License Overrides
 A package index isn't a reliable source of license information, so licenses, links to a project's own LICENSE file and
 repositories can be stated by hand in a YAML file, which
 :meth:`LicenseOverrides.FromFile() <pyTooling.Dependency.Python.LicenseOverrides.FromFile>` reads. Its structure is
-described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`.
+described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`. A ``justification`` beside a ``license`` says why it
+is stated by hand - what the index publishes, and what the project's LICENSE says
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`); a warning about a rejected license adds it as
+a note.
+
+.. code-block:: YAML
+
+   "alabaster >=1.0.0, <2":
+     license:       BSD-3-Clause
+     justification: >-
+       Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.rst carries
+       a third condition, "The names of the contributors may not be used to endorse ...".
 
 The packages nearly every documentation build pulls in - Sphinx, its themes and extensions - are stated once, in a
 shared file maintained in pyTooling (:file:`pyTooling/Resources/PackageOverrides.yaml`).

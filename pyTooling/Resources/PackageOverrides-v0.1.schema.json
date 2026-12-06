@@ -32,10 +32,19 @@
 				"type": "object",
 				"minProperties": 1,
 				"additionalProperties": false,
+				"dependentRequired": {
+					"justification": ["license"]
+				},
 				"properties": {
 					"license": {
 						"description": "An SPDX license expression, such as 'BSD-3-Clause' or 'BSD-2-Clause AND GPL-3.0-or-later'.",
 						"$comment": "Parsed by pyTooling.Licensing, so every identifier it names has to be in SPDX_INDEX - an identifier the index doesn't know is rejected here as well as in the metadata this file exists to correct.",
+						"type": "string",
+						"minLength": 1
+					},
+					"justification": {
+						"description": "Why the 'license' beside it is stated by hand: what the package index publishes, and what the project's LICENSE says.",
+						"$comment": "Read by LicenseOverrides.JustificationOf and added to the warning about a rejected license. Optional here; the shared file states one for every license.",
 						"type": "string",
 						"minLength": 1
 					},

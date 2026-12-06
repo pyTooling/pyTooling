@@ -141,7 +141,8 @@ Version 10.x (2026)
      :meth:`LicenseOverrides.Combine() <pyTooling.Dependency.Python.LicenseOverrides.Combine>` combines overrides in
      order, a later source winning per package key; each statement keeps its source
      (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.LicenseSourceOf`), so an unknown-license warning names the
-     file the statement was read from.
+     file the statement was read from. A ``justification`` beside a ``license`` says why it is stated by hand
+     (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`).
 
    .. rubric:: Changes
 

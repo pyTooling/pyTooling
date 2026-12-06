@@ -915,9 +915,10 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 
 	   packages:
 	     colorama:
-	       license:    BSD-3-Clause
-	       licenseURL: https://GitHub.com/tartley/colorama/blob/master/LICENSE.txt
-	       repository: https://GitHub.com/tartley/colorama
+	       license:       BSD-3-Clause
+	       justification: Only the classifier 'BSD License', which names BSD-2-Clause too. LICENSE.txt is BSD-3-Clause.
+	       licenseURL:    https://GitHub.com/tartley/colorama/blob/master/LICENSE.txt
+	       repository:    https://GitHub.com/tartley/colorama
 	     "igraph >=0.10":
 	       license: GPL-2.0-or-later
 	     "igraph <0.10":
@@ -927,6 +928,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 
 	``version`` states the structure this file is written for and is checked against
 	:attr:`SCHEMA_VERSION_LATEST`; ``analysedAt`` is the day a human last checked the statements - see :attr:`AnalysedAt`.
+	A ``justification`` beside a ``license`` says why that license is stated by hand - what the index publishes, and
+	what the project's LICENSE says - see :meth:`JustificationOf`.
 
 	**A key is a package name, optionally followed by a version expression** - the shape a requirement line has.
 	The expression is read by :class:`~pyTooling.Versioning.PythonVersionExpression`, so it is the same language a
@@ -961,18 +964,19 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	#: can start with, so ``igraph>=0.10`` splits the same way ``igraph >=0.10`` does.
 	_PACKAGE_KEY:  ClassVar[Pattern[str]] = re_compile(r"^\s*(?P<name>[^\s<>=!~]+)\s*(?P<expression>.*?)\s*$")
 
-	_analysedAt:   Nullable[datetime]                         #: When the statements were last checked by a human.
-	_path:         Nullable[_Path]                            #: Path of the file the statements were read from.
-	_url:          Nullable[_URL]                             #: URL the statements were fetched from.
+	_analysedAt:     Nullable[datetime]                         #: When the statements were last checked by a human.
+	_path:           Nullable[_Path]                            #: Path of the file the statements were read from.
+	_url:            Nullable[_URL]                             #: URL the statements were fetched from.
 	#: License expression per package, by the version expression its key states, in the file's order, with the
 	#: overrides the key was read from.
-	_licenses:     dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
+	_licenses:       dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
 	#: URL of the license's text per package, by the version expression its key states, in the file's order, with the
 	#: overrides the key was read from.
-	_licenseURLs:  dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
+	_licenseURLs:    dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
 	#: URL of the source repository per package, by the version expression its key states, in the file's order, with
 	#: the overrides the key was read from.
-	_repositories: dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
+	_repositories:   dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
+	_justifications: dict[tuple[str, str], str]                 #: Why a license is stated by hand, per package and key.
 
 	def __init__(
 		self,
@@ -1005,12 +1009,13 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(url)}'.")
 			raise ex
 
-		self._analysedAt =   analysedAt
-		self._path =         path
-		self._url =          url
-		self._licenses =     {}
-		self._licenseURLs =  {}
-		self._repositories = {}
+		self._analysedAt =     analysedAt
+		self._path =           path
+		self._url =            url
+		self._licenses =       {}
+		self._licenseURLs =    {}
+		self._repositories =   {}
+		self._justifications = {}
 
 	@readonly
 	def AnalysedAt(self) -> Nullable[datetime]:
@@ -1306,6 +1311,9 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 				if (value := statement.get(field, None)) is not None:
 					table.setdefault(name, []).append((versionExpression, str(value), overrides))
 
+			if (justification := statement.get("justification", None)) is not None:
+				overrides._justifications[(name, str(versionExpression))] = str(justification)
+
 		return overrides
 
 	@classmethod
@@ -1428,6 +1436,24 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			return None
 
 		return statement[2]
+
+	def JustificationOf(self, packageName: str, version: Nullable[SemanticVersion] = None) -> Nullable[str]:
+		"""
+		Return why the license of a package, or of one of its versions, is stated by hand.
+
+		The justification belongs to the key :meth:`LicenseOf` answers from - a ``justification`` beside its
+		``license`` - and is read from the overrides that key was read from, also in a combination (:meth:`Combine`).
+		Another key's justification never answers for it.
+
+		:param packageName: Name of the package.
+		:param version:     Optional, the version to answer for. Without one, only a key naming no version answers.
+		:returns:           The justification stated beside the license, or ``None`` if the package isn't overridden or
+		                    its key states none.
+		"""
+		if (statement := self._Lookup(self._licenses, packageName, version)) is None:
+			return None
+
+		return statement[2]._justifications.get((canonicalize_name(packageName), str(statement[0])), None)
 
 	def LicenseURLOf(self, packageName: str, version: Nullable[SemanticVersion] = None) -> Nullable[str]:
 		"""
@@ -2052,6 +2078,8 @@ class Release(PackageVersion, LazyLoadableMixin):
 					source = "license overrides"
 
 				notes = [f"'{override}', stated by the {source}, isn't a license expression 'pyTooling.Licensing' knows."]
+				if (justification := overrides.JustificationOf(self._package._name, self._version)) is not None:
+					notes.append(f"Justification: {justification}")
 			elif len(published) > 0:
 				notes = published
 			else:
