@@ -1367,6 +1367,59 @@ class DerivedElements(Testcase):
 
 		self.assertTupleEqual((1.5, 1.0), polygon.Centroid.ToTuple())
 
+	def test_Triangle_Centroid(self) -> None:
+		"""A triangle's centroid is the average of its corners."""
+		triangle = Triangle(Point2D(0, 0), Point2D(6, 0), Point2D(0, 3))
+
+		centroid = triangle.Centroid
+
+		self.assertIsInstance(centroid, DerivedPoint2D)
+		self.assertIs(centroid, triangle.Centroid)
+		self.assertIs(triangle, centroid.DerivedFrom)
+		self.assertTupleEqual((2.0, 1.0), centroid.ToTuple())
+
+	def test_Triangle_Centroid_Polygon(self) -> None:
+		"""The corners' average is the center of mass a polygon computes from its edges."""
+		corners =  ((0.5, -1.25), (6.75, 2.0), (1.5, 4.5))
+		centroid = Triangle(*(Point2D(x, y) for x, y in corners)).Centroid
+		general =  Polygon.Centroid.fget(Triangle(*(Point2D(x, y) for x, y in corners)))
+
+		self.assertTrue(isclose(general.X, centroid.X))
+		self.assertTrue(isclose(general.Y, centroid.Y))
+
+	def test_RightTriangle_Circumcircle(self) -> None:
+		"""The circumcircle of a right triangle is centered on the hypotenuse's midpoint (Thales' theorem)."""
+		triangle = RightTriangle(Point2D(4, 0), Point2D(0, 0), Point2D(0, 3))
+
+		circumcircle = triangle.Circumcircle
+
+		self.assertIs(circumcircle, triangle.Circumcircle)
+		self.assertIs(triangle, circumcircle.DerivedFrom)
+		self.assertTupleEqual((2.0, 1.5), circumcircle.Center.ToTuple())
+		self.assertEqual(2.5, circumcircle.Radius)
+
+	def test_EquilateralTriangle_Incircle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		incircle = triangle.Incircle
+
+		self.assertIs(incircle, triangle.Incircle)
+		self.assertIs(triangle, incircle.DerivedFrom)
+		self.assertTrue(isclose(1.0, incircle.Center.X))
+		self.assertTrue(isclose(sqrt(3) / 3, incircle.Center.Y))
+		self.assertTrue(isclose(sqrt(3) / 3, incircle.Radius))
+
+	def test_EquilateralTriangle_Circumcircle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		circumcircle = triangle.Circumcircle
+
+		self.assertIs(circumcircle, triangle.Circumcircle)
+		self.assertIs(triangle, circumcircle.DerivedFrom)
+		self.assertTrue(isclose(1.0, circumcircle.Center.X))
+		self.assertTrue(isclose(sqrt(3) / 3, circumcircle.Center.Y))
+		self.assertTrue(isclose(2 * sqrt(3) / 3, circumcircle.Radius))
+
 	def test_Polygon_EdgeMidpoint(self) -> None:
 		polygon = Polygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
 		edge =    polygon.Segments[1]
@@ -1563,6 +1616,16 @@ class DerivedElements(Testcase):
 		self.assertIs(intersection, trapezium.DiagonalIntersection)
 		self.assertTupleEqual((3.0, -3.5), intersection.ToTuple())
 		self.assertTupleEqual(((0, -2), (4, -4)), first.ToTuple())
+
+	def test_Rectangle_DiagonalIntersection(self) -> None:
+		"""A rotated rectangle's diagonals intersect at a diagonal's midpoint, as the trapezium computes it."""
+		corners =      ((0, 0), (4, 3), (-2, 11), (-6, 8))
+		intersection = Rectangle(*(Point2D(x, y) for x, y in corners)).DiagonalIntersection
+		general =      Trapezium.DiagonalIntersection.fget(Rectangle(*(Point2D(x, y) for x, y in corners)))
+
+		self.assertTupleEqual((-1.0, 5.5), intersection.ToTuple())
+		self.assertTrue(isclose(general.X, intersection.X))
+		self.assertTrue(isclose(general.Y, intersection.Y))
 
 	def test_Rectangle_Center(self) -> None:
 		"""The center of a rectangle is the intersection point of its diagonals, the same derived point."""

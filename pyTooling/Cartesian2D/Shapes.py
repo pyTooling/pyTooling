@@ -1633,6 +1633,28 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		return Offset2D(foot._x - corner._x, foot._y - corner._y)
 
 	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the triangle.
+
+		In a triangle, it is the average of the corners, the intersection of the medians.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the triangle. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		point0, point1, point2 = self._points
+		centroid = DerivedPoint2D((point0._x + point1._x + point2._x) / 3, (point0._y + point1._y + point2._y) / 3)
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	@readonly
 	def Inradius(self) -> float:
 		"""
 		Read-only property to return the radius of the incircle.
@@ -1829,6 +1851,32 @@ class RightTriangle(Triangle[Coordinate]):
 		"""
 		return self._segments[(self._rightAngleIndex + 1) % 3]
 
+	@readonly
+	def Circumcircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the circumcircle, the circle through all corners.
+
+		By Thales' theorem, its center is the midpoint of the :attr:`Hypotenuse` and its radius half the hypotenuse's
+		length.
+
+		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (circumcircle := self._GetDerivedElement(self._CIRCUMCIRCLE)) is not None:
+			return circumcircle
+
+		index =        self._rightAngleIndex
+		start =        self._points[(index + 1) % 3]
+		end =          self._points[(index + 2) % 3]
+		center =       Point2D((start._x + end._x) / 2, (start._y + end._y) / 2)
+		circumcircle = Circle(center, self._segments[(index + 1) % 3].Length / 2, copyPoints=False)
+		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
+
+		return circumcircle
+
 	def AdjacentLeg(self, corner: Point2D[Coordinate]) -> LineSegment2D[Coordinate]:
 		"""
 		Return the leg adjacent to an acute corner, the edge between that corner and the corner with the right angle.
@@ -2016,6 +2064,54 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
 		:returns: ``(60.0, 60.0, 60.0)``
 		"""
 		return 60.0, 60.0, 60.0
+
+	@readonly
+	def Incircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the incircle, the largest circle inside the triangle, touching all edges.
+
+		Its center is the average of the corners, the triangle's centroid, and its radius is ``a * sqrt(3) / 6`` for the
+		edge length ``a``.
+
+		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (incircle := self._GetDerivedElement(self._INCIRCLE)) is not None:
+			return incircle
+
+		point0, point1, point2 = self._points
+		center =   Point2D((point0._x + point1._x + point2._x) / 3, (point0._y + point1._y + point2._y) / 3)
+		incircle = Circle(center, self._segments[0].Length * sqrt(3) / 6, copyPoints=False)
+		self._AddDerivedElement(self._INCIRCLE, incircle)
+
+		return incircle
+
+	@readonly
+	def Circumcircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the circumcircle, the circle through all corners.
+
+		Its center is the average of the corners, the triangle's centroid, and its radius is ``a * sqrt(3) / 3`` for the
+		edge length ``a``.
+
+		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (circumcircle := self._GetDerivedElement(self._CIRCUMCIRCLE)) is not None:
+			return circumcircle
+
+		point0, point1, point2 = self._points
+		center =       Point2D((point0._x + point1._x + point2._x) / 3, (point0._y + point1._y + point2._y) / 3)
+		circumcircle = Circle(center, self._segments[0].Length * sqrt(3) / 3, copyPoints=False)
+		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
+
+		return circumcircle
 
 
 @export
@@ -2366,6 +2462,30 @@ class Rectangle(Trapezium[Coordinate]):
 				raise ex
 
 		self.Parent = parent
+
+	@readonly
+	def DiagonalIntersection(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the intersection point of the diagonals, the rectangle's center.
+
+		The diagonals of a rectangle bisect each other: the intersection is the midpoint of a diagonal. It is the same
+		derived point as :attr:`Center` and :attr:`Centroid`.
+
+		The intersection is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access
+		and kept, later accesses return the same point, which moves, mirrors and rotates with the rectangle. Changed on its
+		own, it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (center := self._GetDerivedElement(self._DIAGONAL_INTERSECTION)) is not None:
+			return center
+
+		corner0 = self._points[0]
+		corner2 = self._points[2]
+		center =  DerivedPoint2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
+		self._AddDerivedElement(self._DIAGONAL_INTERSECTION, center)
+
+		return center
 
 	@readonly
 	def Center(self) -> DerivedPoint2D[float]:
