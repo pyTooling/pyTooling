@@ -1432,7 +1432,8 @@ class ReadingLicenseOverrides(Testcase):
 	def test_Structure02(self) -> None:
 		"""Structure 0.2 states itself as 'format', and the release of the statements as 'release'."""
 		overrides = self._Read(
-			'format: "0.2"\nrelease: "2026.12.06"\nanalysedAt: 2026-12-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n'
+			'format: "0.2"\nrelease: "2026.12.06"\nanalysedAt: 2026-12-06\n'
+			'packages:\n  colorama:\n    license: BSD-3-Clause\n'
 		)
 
 		self.assertEqual(YearMonthDayVersion(2026, 12, 6), overrides.Release)
