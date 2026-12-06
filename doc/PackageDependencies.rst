@@ -137,10 +137,11 @@ License Overrides
 A package index isn't a reliable source of license information, so licenses, links to a project's own LICENSE file and
 repositories can be stated by hand in a YAML file, which
 :meth:`LicenseOverrides.FromFile() <pyTooling.Dependency.Python.LicenseOverrides.FromFile>` reads. Its structure is
-described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`. A ``justification`` beside a ``license`` says why it
-is stated by hand - what the index publishes, and what the project's LICENSE says
-(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`); a warning about a rejected license adds it as
-a note.
+described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`. A ``justification`` says why its entry is stated by
+hand - what the index publishes, and what the project's LICENSE says
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
+:meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`); a warning about a rejected license
+adds it as a note.
 
 .. code-block:: YAML
 
@@ -151,20 +152,18 @@ a note.
        a third condition, "The names of the contributors may not be used to endorse ...".
 
 The packages nearly every documentation build pulls in - Sphinx, its themes and extensions - are stated once, in a
-shared file maintained in pyTooling (:file:`pyTooling/Resources/PackageOverrides.yaml`).
-:meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches it
-from :data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`, i.e. as released on branch ``main``. If the
-fetch fails, the copy shipped with pyTooling is read instead, and a
+shared file maintained in :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`, one issue and one
+pull-request per package.
+:meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches the file
+attached to that repository's latest release (:data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`). If the
+fetch fails, the copy shipped with pyTooling (:file:`pyTooling/Resources/PackageOverrides.yaml`) is read instead, and a
 :class:`~pyTooling.Dependency.PackageOverridesFetchWarning` is reported.
 
-Each ``license`` of the shared file covers exactly the releases :file:`tools/VerifyPackageOverrides.py` verified: the
-releases in use during the five years before ``analysedAt``, each with the same LICENSE text (copyright lines aside) and
-the same license declarations in its source files, and the statement names every license declared. A newer release
-isn't covered until the file is verified again, so a build warns for it.
-
-.. code-block:: shell
-
-   python tools/VerifyPackageOverrides.py pyTooling/Resources/PackageOverrides.yaml
+Each ``license`` of the shared file covers exactly the releases that repository's verification tool
+(:file:`tools/VerifyPackageOverrides.py`) verified: the releases in use during the five years before ``analysedAt``,
+each with the same LICENSE text (copyright lines aside) and the same license declarations in its source files, and the
+statement names every license declared; a statement naming one license matches that license's SPDX matching template.
+A newer release isn't covered until the file is verified again, so a build warns for it.
 
 .. important::
 

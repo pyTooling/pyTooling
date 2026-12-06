@@ -145,12 +145,14 @@ RETRY_STATUS_CODES = (429, 500, 502, 503, 504)
 """Status codes worth retrying: a rate-limit and the transient server-side failures."""
 
 SHARED_PACKAGE_OVERRIDES_URL = URL.Parse(
-	"https://raw.githubusercontent.com/pyTooling/pyTooling/main/pyTooling/Resources/PackageOverrides.yaml"
+	"https://github.com/pyTooling/PackageOverrides/releases/latest/download/PackageOverrides.yaml"
 )
 """
 URL of the package overrides shared by every repository, which :meth:`LicenseOverrides.FromSharedFile` fetches.
 
-Branch ``main`` holds the released state of pyTooling, so a statement is shared once it is released.
+It is the file attached to the latest release of
+`pyTooling/PackageOverrides <https://github.com/pyTooling/PackageOverrides>`__, so a statement is shared once that
+repository releases it, without a pyTooling release.
 """
 
 RequirementsFileEntryT = Union[Requirement, "RequirementsFile", "RequirementsFileReference"]
@@ -928,8 +930,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 
 	``version`` states the structure this file is written for and is checked against
 	:attr:`SCHEMA_VERSION_LATEST`; ``analysedAt`` is the day a human last checked the statements - see :attr:`AnalysedAt`.
-	A ``justification`` beside a ``license`` says why that license is stated by hand - what the index publishes, and
-	what the project's LICENSE says - see :meth:`JustificationOf`.
+	A ``justification`` says why its entry is stated by hand - what the index publishes, and what the project's LICENSE
+	says - see :meth:`JustificationOf` and :meth:`RepositoryJustificationOf`.
 
 	**A key is a package name, optionally followed by a version expression** - the shape a requirement line has.
 	The expression is read by :class:`~pyTooling.Versioning.PythonVersionExpression`, so it is the same language a
@@ -1451,6 +1453,23 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		                    its key states none.
 		"""
 		if (statement := self._Lookup(self._licenses, packageName, version)) is None:
+			return None
+
+		return statement[2]._justifications.get((canonicalize_name(packageName), str(statement[0])), None)
+
+	def RepositoryJustificationOf(self, packageName: str, version: Nullable[SemanticVersion] = None) -> Nullable[str]:
+		"""
+		Return why the repository of a package, or of one of its versions, is stated by hand.
+
+		The justification belongs to the key :meth:`RepositoryOf` answers from, and is read from the overrides that key
+		was read from, also in a combination (:meth:`Combine`). Another key's justification never answers for it.
+
+		:param packageName: Name of the package.
+		:param version:     Optional, the version to answer for. Without one, only a key naming no version answers.
+		:returns:           The justification stated beside the repository, or ``None`` if no repository is stated or
+		                    its key states no justification.
+		"""
+		if (statement := self._Lookup(self._repositories, packageName, version)) is None:
 			return None
 
 		return statement[2]._justifications.get((canonicalize_name(packageName), str(statement[0])), None)

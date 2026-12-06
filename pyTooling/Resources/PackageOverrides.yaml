@@ -2,24 +2,28 @@
 # ==================================================================================================================== #
 # Licenses a package index can't answer for, shared by every repository rendering a 'dependency-table'.                #
 #                                                                                                                      #
-# Read by 'LicenseOverrides.FromSharedFile': fetched from pyTooling's 'main' branch at build time, or read from        #
-# the copy shipped with pyTooling, if the fetch fails. A repository's own override file is combined after it and       #
-# states only the packages specific to that repository; its entry for a package key replaces the one stated here.      #
+# A copy of the file maintained in https://GitHub.com/pyTooling/PackageOverrides, read by                              #
+# 'LicenseOverrides.FromSharedFile' if the file attached to that repository's latest release can't be fetched. A       #
+# repository's own override file is combined after it and states only the packages specific to that repository; its    #
+# entry for a package key replaces the one stated here.                                                                #
 #                                                                                                                      #
 # 'license:' entries answer the warning a build emits for every package whose license it couldn't resolve. Each was    #
-# read from the project's own LICENSE file or source headers, not guessed at. Its 'justification:' says what the       #
-# package index publishes and what the project's LICENSE says; every 'license:' here has one.                          #
+# read from the project's own LICENSE file and source files, not guessed at. Its 'justification:' says what the        #
+# package index publishes and what the project's LICENSE says; every 'license:' and 'repository:' here has one.        #
 #                                                                                                                      #
-# 'licenseURL:' answers a different question. Without one, a license links to where the license itself is              #
-# published - apache.org, opensource.org, spdx.org - which says what the license is but not that this project          #
-# adopted it. The project's own LICENSE file says both, so it wins where it is known.                                  #
+# 'licenseURL:' answers a different question. Without one, a license links to where the license itself is published -  #
+# apache.org, opensource.org, spdx.org - which says what the license is but not that this project adopted it. The      #
+# project's own LICENSE file says both, so it wins where it is known.                                                  #
 #                                                                                                                      #
-# A 'license:' key states exactly the releases 'tools/VerifyPackageOverrides.py' verified: the releases in use during  #
-# the five years before 'analysedAt' (uploaded in them, or the last one before), each with the same LICENSE text       #
-# (copyright lines aside) and the same license declarations in its source files as the newest one, and the statement   #
-# names every license declared. A release that can't be verified - no license file - splits the range. A newer         #
-# release isn't covered until the file is verified again, so a build warns for it. 'licenseURL:' and 'repository:'     #
-# don't depend on the version and stay under the bare name.                                                            #
+# A 'license:' key states exactly the releases 'tools/VerifyPackageOverrides.py' of pyTooling/PackageOverrides         #
+# verified: the releases in use during the five years before 'analysedAt' (uploaded in them, or the last one before),  #
+# each with the same LICENSE text (copyright lines aside) and the same license declarations in its source files as the #
+# newest one, and the statement names every license declared; a statement naming one license matches that license's    #
+# SPDX template. A release that can't be verified - no license file - splits the range. A newer release isn't covered  #
+# until the file is verified again, so a build warns for it. 'licenseURL:' and 'repository:' don't depend on the       #
+# version and stay under the bare name.                                                                                #
+#                                                                                                                      #
+# These statements are information compiled with care, not legal advice.                                               #
 #                                                                                                                      #
 # SPDX-License-Identifier: Apache-2.0                                                                                  #
 # ==================================================================================================================== #
@@ -29,7 +33,7 @@ version: "0.1"
 
 # When these statements were last checked against the projects themselves. A package index answers for itself
 # every time it is asked; this file is as old as whoever last looked.
-analysedAt: 2026-12-06T10:24:00+00:00
+analysedAt: 2026-12-06T11:49:00+00:00
 
 packages:
   "alabaster >=0.7.12, <=0.7.13":
@@ -47,10 +51,11 @@ packages:
   alabaster:
     licenseURL: https://GitHub.com/sphinx-doc/alabaster/blob/master/LICENSE.rst
 
-  # 'project_urls' points at the documentation, so the repository has to be stated.
   autoapi:
-    repository: https://GitHub.com/carlos-jenkins/autoapi
-    licenseURL: https://GitHub.com/carlos-jenkins/autoapi/blob/master/LICENSE
+    repository:    https://GitHub.com/carlos-jenkins/autoapi
+    justification: >-
+      'project_urls' points at the documentation only, so the repository has to be stated.
+    licenseURL:    https://GitHub.com/carlos-jenkins/autoapi/blob/master/LICENSE
 
   "colorama >=0.4.4, <=0.4.6":
     license:       BSD-3-Clause
@@ -129,11 +134,11 @@ packages:
     licenseURL: https://GitHub.com/sphinx-doc/sphinxcontrib-applehelp/blob/master/LICENCE.rst
 
   "sphinxcontrib-autoprogram >=0.1.7, <=0.1.9":
-    license:       BSD-2-Clause
+    license:       BSD-2-Clause-Views
     justification: >-
       'license: 2-Clause BSD' is a name, not an identifier, and the classifier 'BSD License' names several licenses.
-      LICENSE carries the two-condition text, followed by the FreeBSD project's paragraph on views and conclusions,
-      which adds no condition.
+      LICENSE carries the two-condition text followed by the FreeBSD project's sentence on views and conclusions, which
+      is SPDX's BSD-2-Clause-Views (it matches that template, not BSD-2-Clause's).
   sphinxcontrib-autoprogram:
     licenseURL: https://GitHub.com/sphinx-contrib/autoprogram/blob/master/LICENSE
 

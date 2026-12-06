@@ -134,17 +134,20 @@ Version 10.x (2026)
      :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
      sine and cosine of an angle in degrees, exact for multiples of 90.
    * :mod:`pyTooling.Licensing`: the Zope Public License 2.1 (:data:`~pyTooling.Licensing.ZPL_2_1_License`), under
-     which docutils 0.21 publishes a module. It has no Python classifier: ``Zope Public License`` names no version.
+     which docutils 0.21 publishes a module, and the FreeBSD license (:data:`~pyTooling.Licensing.BSD_2_Clause_Views`,
+     ``BSD-2-Clause-Views``). Neither has a Python classifier naming it.
    * :mod:`pyTooling.Dependency.Python`: shared license overrides for the packages nearly every documentation build
-     pulls in, shipped as :file:`PackageOverrides.yaml` in :mod:`pyTooling.Resources`.
+     pulls in, maintained in :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`.
      :meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches
-     the released file from :data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`, or reads the shipped copy
-     and reports a :class:`~pyTooling.Dependency.PackageOverridesFetchWarning`, if the fetch fails.
+     the file of its latest release (:data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`), or reads the
+     copy shipped as :file:`PackageOverrides.yaml` in :mod:`pyTooling.Resources` and reports a
+     :class:`~pyTooling.Dependency.PackageOverridesFetchWarning`, if the fetch fails.
      :meth:`LicenseOverrides.Combine() <pyTooling.Dependency.Python.LicenseOverrides.Combine>` combines overrides in
      order, a later source winning per package key; each statement keeps its source
      (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.LicenseSourceOf`), so an unknown-license warning names the
-     file the statement was read from. A ``justification`` beside a ``license`` says why it is stated by hand
-     (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`).
+     file the statement was read from. A ``justification`` says why its entry is stated by hand
+     (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
+     :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`).
 
    .. rubric:: Changes
 

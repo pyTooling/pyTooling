@@ -1171,16 +1171,16 @@ class Licenses(Testcase):
 
 	def test_Override_Rejected(self) -> None:
 		"""An override that doesn't parse is reported with its statement, not as unpublished metadata."""
-		overrides = LicenseOverrides.FromDictionary({"project": {"license": "BSD-2-Clause-Views"}})
-		release = self._release(overrides)
-		warnings = self._resolve(release, self._json(license_expression="BSD-2-Clause"))
+		overrides = LicenseOverrides.FromDictionary({"project": {"license": "BSD-2-Clause-Patent"}})
+		release =   self._release(overrides)
+		warnings =  self._resolve(release, self._json(license_expression="BSD-2-Clause"))
 
 		self.assertEqual(1, len(warnings))
 		self.assertIsInstance(release.LicenseExpression, UnknownLicense)
-		self.assertEqual("BSD-2-Clause-Views", release.PublishedLicense)
+		self.assertEqual("BSD-2-Clause-Patent", release.PublishedLicense)
 		self.assertEqual(
 			[
-				"'BSD-2-Clause-Views', stated by the license overrides, "
+				"'BSD-2-Clause-Patent', stated by the license overrides, "
 				"isn't a license expression 'pyTooling.Licensing' knows."
 			],
 			warnings[0].__notes__
@@ -1191,7 +1191,7 @@ class Licenses(Testcase):
 		with TemporaryDirectory() as directory:
 			path = Path(directory) / "overrides.yml"
 			path.write_text(
-				'version: "0.1"\nanalysedAt: 2026-09-04\npackages:\n  project:\n    license: BSD-2-Clause-Views\n',
+				'version: "0.1"\nanalysedAt: 2026-09-04\npackages:\n  project:\n    license: BSD-2-Clause-Patent\n',
 				encoding="utf-8"
 			)
 			overrides = LicenseOverrides.FromFile(path)
@@ -1203,7 +1203,7 @@ class Licenses(Testcase):
 		self.assertEqual(1, len(warnings))
 		self.assertEqual(
 			[
-				f"'BSD-2-Clause-Views', stated by the license override file '{path}', "
+				f"'BSD-2-Clause-Patent', stated by the license override file '{path}', "
 				"isn't a license expression 'pyTooling.Licensing' knows."
 			],
 			warnings[0].__notes__
@@ -1215,7 +1215,7 @@ class Licenses(Testcase):
 			sharedPath = Path(directory) / "shared.yml"
 			ownPath =    Path(directory) / "own.yml"
 			sharedPath.write_text(
-				'version: "0.1"\nanalysedAt: 2026-09-04\npackages:\n  project:\n    license: BSD-2-Clause-Views\n',
+				'version: "0.1"\nanalysedAt: 2026-09-04\npackages:\n  project:\n    license: BSD-2-Clause-Patent\n',
 				encoding="utf-8"
 			)
 			ownPath.write_text(
@@ -1231,7 +1231,7 @@ class Licenses(Testcase):
 		self.assertEqual(1, len(warnings))
 		self.assertEqual(
 			[
-				f"'BSD-2-Clause-Views', stated by the license override file '{sharedPath}', "
+				f"'BSD-2-Clause-Patent', stated by the license override file '{sharedPath}', "
 				"isn't a license expression 'pyTooling.Licensing' knows."
 			],
 			warnings[0].__notes__
@@ -1240,14 +1240,14 @@ class Licenses(Testcase):
 	def test_Override_Rejected_URL(self) -> None:
 		"""Fetched, the warning names the URL to correct."""
 		url =       URL.Parse("https://example.org/overrides.yaml")
-		overrides = LicenseOverrides.FromDictionary({"project": {"license": "BSD-2-Clause-Views"}}, url=url)
+		overrides = LicenseOverrides.FromDictionary({"project": {"license": "BSD-2-Clause-Patent"}}, url=url)
 		release =   self._release(overrides)
 		warnings =  self._resolve(release, self._json())
 
 		self.assertEqual(1, len(warnings))
 		self.assertEqual(
 			[
-				"'BSD-2-Clause-Views', stated by the license override file 'https://example.org/overrides.yaml', "
+				"'BSD-2-Clause-Patent', stated by the license override file 'https://example.org/overrides.yaml', "
 				"isn't a license expression 'pyTooling.Licensing' knows."
 			],
 			warnings[0].__notes__
@@ -1256,7 +1256,7 @@ class Licenses(Testcase):
 	def test_Override_Rejected_Justification(self) -> None:
 		"""The justification of a rejected override is added as a note: it says what the statement was meant to answer."""
 		overrides = LicenseOverrides.FromDictionary({
-			"project": {"license": "BSD-2-Clause-Views", "justification": "Only the classifier 'BSD License'."}
+			"project": {"license": "BSD-2-Clause-Patent", "justification": "Only the classifier 'BSD License'."}
 		})
 		release =  self._release(overrides)
 		warnings = self._resolve(release, self._json())
@@ -1264,7 +1264,7 @@ class Licenses(Testcase):
 		self.assertEqual(1, len(warnings))
 		self.assertEqual(
 			[
-				"'BSD-2-Clause-Views', stated by the license overrides, "
+				"'BSD-2-Clause-Patent', stated by the license overrides, "
 				"isn't a license expression 'pyTooling.Licensing' knows.",
 				"Justification: Only the classifier 'BSD License'."
 			],
@@ -1343,6 +1343,26 @@ class ReadingLicenseOverrides(Testcase):
 		self.assertIsNone(overrides.JustificationOf("igraph", SemanticVersion.Parse("0.10.5")))
 		self.assertEqual("The bare name's statement.", overrides.JustificationOf("igraph", SemanticVersion.Parse("0.9.0")))
 		self.assertEqual("The bare name's statement.", overrides.JustificationOf("igraph"))
+
+	def test_RepositoryJustification(self) -> None:
+		"""A justification explains its whole entry, a repository too."""
+		overrides = LicenseOverrides.FromDictionary({
+			"autoapi": {"repository": "https://GitHub.com/carlos-jenkins/autoapi", "justification": "Docs only."}
+		})
+
+		self.assertEqual("Docs only.", overrides.RepositoryJustificationOf("autoapi"))
+		self.assertIsNone(overrides.JustificationOf("autoapi"))
+		self.assertIsNone(overrides.RepositoryJustificationOf("igraph"))
+
+	def test_RepositoryJustification_BelongsToItsKey(self) -> None:
+		"""The justification of the key the repository is read from answers, not another key's."""
+		overrides = LicenseOverrides.FromDictionary({
+			"igraph >=0.10": {"repository": "https://GitHub.com/igraph/python-igraph"},
+			"igraph":        {"repository": "https://GitHub.com/igraph/igraph", "justification": "The bare name's."}
+		})
+
+		self.assertIsNone(overrides.RepositoryJustificationOf("igraph", SemanticVersion.Parse("0.10.5")))
+		self.assertEqual("The bare name's.", overrides.RepositoryJustificationOf("igraph", SemanticVersion.Parse("0.9.0")))
 
 	def test_EveryFieldCanBeStatedPerVersion(self) -> None:
 		"""A project that moved forge between releases has two ``repository`` statements and no special case."""
@@ -1858,13 +1878,18 @@ class SharedLicenseOverrides(Testcase):
 		)
 		self.assertEqual("https://GitHub.com/carlos-jenkins/autoapi", overrides.RepositoryOf("autoapi"))
 
-	def test_SharedFile_EveryLicenseIsJustified(self) -> None:
-		"""Every license the shared file states says why it is stated by hand."""
+	def test_SharedFile_EveryStatementIsJustified(self) -> None:
+		"""Every license and every repository the shared file states says why it is stated by hand."""
 		overrides = LicenseOverrides.FromFile(getResourceFile(Resources, "PackageOverrides.yaml"))
 
 		for name, statements in overrides._licenses.items():
 			for statement in statements:
-				with self.subTest(package=name, key=str(statement[0])):
+				with self.subTest(package=name, key=str(statement[0]), field="license"):
+					self.assertIn((name, str(statement[0])), overrides._justifications)
+
+		for name, statements in overrides._repositories.items():
+			for statement in statements:
+				with self.subTest(package=name, key=str(statement[0]), field="repository"):
 					self.assertIn((name, str(statement[0])), overrides._justifications)
 
 	def test_SharedFile_EveryLicenseKeyIsBounded(self) -> None:
@@ -2830,11 +2855,16 @@ class PackageOverridesSchema(Testcase):
 
 		self.assertEqual([], self._Violations(document))
 
-	def test_AJustificationWithoutALicenseIsRejected(self) -> None:
-		"""A justification says why the license beside it is stated, so it can't stand alone."""
+	def test_AJustificationAloneIsRejected(self) -> None:
+		"""A justification explains a statement of its entry, so it can't stand alone."""
 		document = self._Document(packages={"colorama": {"justification": "Only 'BSD License'."}})
 
 		self.assertNotEqual([], self._Violations(document))
+
+	def test_AJustificationBesideARepositoryIsAccepted(self) -> None:
+		document = self._Document(packages={"autoapi": {"repository": "https://example.org/r", "justification": "Docs."}})
+
+		self.assertEqual([], self._Violations(document))
 
 	def test_ARelativeLicenseURLIsRejected(self) -> None:
 		"""A licenseURL is linked from a rendered table, so it has to be absolute."""
