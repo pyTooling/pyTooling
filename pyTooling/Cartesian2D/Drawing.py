@@ -2821,8 +2821,9 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	by default, an outline around them with :attr:`Stroke`.
 
 	Top and bottom are those of the canvas holding the text: with the y-axis pointing down, the top of a text has its
-	smallest y-coordinate. Without a canvas, the y-axis points up. Mirroring moves the position only: the glyphs aren't
-	mirrored, and the alignment and the anchor stay.
+	smallest y-coordinate. Without a canvas, the y-axis points up. :attr:`Rotation` turns the glyphs about the position;
+	:meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns them too. Mirroring moves the position only: the glyphs aren't
+	mirrored, the alignment and the anchor stay, and the rotation is negated, as a group's is.
 
 	The text owns its position point, like a circle owns its center.
 	"""
@@ -2835,6 +2836,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	_alignment:  TextAlignment        #: Horizontal alignment of the lines at the position.
 	_anchor:     VerticalAnchor       #: Vertical point of the text at the position.
 	_lineHeight: float                #: Distance of two baselines, as a factor of the font size.
+	_rotation:   float                #: Angle of the glyphs in degrees, counterclockwise with the y-axis up.
 
 	def __init__(
 		self,
@@ -2846,6 +2848,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		alignment:     TextAlignment = TextAlignment.Left,
 		anchor:        VerticalAnchor = VerticalAnchor.Baseline,
 		lineHeight:    float = 1.2,
+		rotation:      float = 0,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = Fill(RGBAColor(0, 0, 0)),
 		value:         Any = None,
@@ -2865,6 +2868,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param anchor:             Optional, vertical point of the text at the position. Default:
 		                           ``VerticalAnchor.Baseline``.
 		:param lineHeight:         Optional, distance of two baselines, as a factor of the font size. Default: ``1.2``.
+		:param rotation:           Optional, angle of the glyphs in degrees, counterclockwise with the y-axis up, about the
+		                           position. Default: ``0``.
 		:param stroke:             Optional, style of the glyphs' outline. Default: ``None``, no outline.
 		:param fill:               Optional, style of the glyphs, or ``None`` for transparent glyphs. Default:
 		                           ``Fill(RGBAColor(0, 0, 0))``, black.
@@ -2889,6 +2894,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises ValueError:        If parameter 'lineHeight' is None.
 		:raises TypeError:         If parameter 'lineHeight' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:        If parameter 'lineHeight' isn't positive.
+		:raises ValueError:        If parameter 'rotation' is None.
+		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:         If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:         If parameter 'fill' is not of type :class:`Fill`.
 		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
@@ -2951,6 +2958,13 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			ex.add_note(f"Got value '{lineHeight}'.")
 			raise ex
 
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
 		if not copyPoints and position._parent is not None:
 			ex = AlreadyOwnedError("Point is owned by another element already.")
 			ex.add_note(f"Got point {position} owned by {position._parent!r}.")
@@ -2963,6 +2977,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		self._alignment =  alignment
 		self._anchor =     anchor
 		self._lineHeight = lineHeight
+		self._rotation =   rotation % 360
 		self._position._SetOwner(self)
 
 		self.Parent = parent
@@ -3111,6 +3126,31 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		self._lineHeight = lineHeight
 
+	@property
+	def Rotation(self) -> float:
+		"""
+		Property to access the angle of the glyphs (:attr:`_rotation`).
+
+		The glyphs are turned about the position, counterclockwise with the y-axis up; an assigned angle is stored from 0
+		to less than 360.
+
+		:returns:           The angle in degrees.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._rotation
+
+	@Rotation.setter
+	def Rotation(self, rotation: float) -> None:
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._rotation = rotation % 360
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
@@ -3119,7 +3159,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		The width is the number of characters of the longest line times the font's
 		:attr:`~Font.CharacterWidth` and size. A line is one font size high, 0.8 of it above the baseline; the height of
 		the text adds :attr:`LineHeight` times the font size for each further line. A renderer measuring the glyphs gets
-		other values, for a proportional font especially.
+		other values, for a proportional font especially. A rotated text is enclosed by the box of the rotated estimate.
 
 		:returns: A new bounding box.
 		"""
@@ -3150,9 +3190,23 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		y = self._position._y
 		if frame is None or frame._direction is YAxisDirection.Up:
-			return BoundingBox2D(minX, y + above - height, minX + width, y + above)
+			minY = y + above - height
+		else:
+			minY = y - above
 
-		return BoundingBox2D(minX, y - above, minX + width, y - above + height)
+		if self._rotation == 0:
+			return BoundingBox2D(minX, minY, minX + width, minY + height)
+
+		sine, cosine = toSineAndCosine(self._rotation)
+		xs = []
+		ys = []
+		for cornerX, cornerY in ((minX, minY), (minX + width, minY), (minX, minY + height), (minX + width, minY + height)):
+			dx = cornerX - x
+			dy = cornerY - y
+			xs.append(x + dx * cosine - dy * sine)
+			ys.append(y + dx * sine + dy * cosine)
+
+		return BoundingBox2D(min(xs), min(ys), max(xs), max(ys))
 
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -3164,27 +3218,29 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the text at a horizontal axis by mirroring its position (inplace).
+		Mirror the text at a horizontal axis by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored.
 
 		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		self._position._y = twiceAxis - self._position._y
+		self._rotation =    -self._rotation % 360
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the text at a vertical axis by mirroring its position (inplace).
+		Mirror the text at a vertical axis by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored.
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._position._x = twiceAxis - self._position._x
+		self._rotation =    -self._rotation % 360
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
-		Mirror the text at a line by mirroring its position (inplace).
+		Mirror the text at a line by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored, and the alignment and anchor stay.
 
@@ -3192,16 +3248,16 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		self._position._MirrorAt(normal, distance)
+		self._rotation = -self._rotation % 360
 
 	def _Rotate(self, angle: float) -> None:
 		"""
-		Rotate the text about its frame's origin by rotating its position (inplace).
-
-		The glyphs stay upright, as when the text is mirrored.
+		Rotate the text about its frame's origin by rotating its position and turning its glyphs (inplace).
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		self._position._RotateBy(*toSineAndCosine(angle))
+		self._rotation = (self._rotation + angle) % 360
 
 	def Copy(self) -> Self:
 		"""
@@ -3219,6 +3275,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			alignment=self._alignment,
 			anchor=self._anchor,
 			lineHeight=self._lineHeight,
+			rotation=self._rotation,
 			stroke=self._stroke,
 			fill=self._fill,
 			value=self._value,
@@ -3250,6 +3307,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			alignment=self._alignment,
 			anchor=self._anchor,
 			lineHeight=self._lineHeight,
+			rotation=self._rotation,
 			stroke=self._stroke,
 			fill=self._fill,
 			value=deepcopy(self._value, memo),

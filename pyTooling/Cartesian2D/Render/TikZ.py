@@ -492,10 +492,12 @@ class TikZRenderer(Renderer[str, str]):
 		else:
 			options.extend(self._Paint("text", text._fill._color))
 
-		x = number(text._position._x)
-		for line, baseline in zip(text.Lines, self._Baselines(text)):
+		if (angle := number(self._yFactor * text._rotation)) != "0":
+			options.append(f"rotate={angle}")
+
+		for line, (x, y) in zip(text.Lines, self._LineAnchors(text)):
 			yield (
-				f"\\node[{', '.join(options)}] at ({x},{number(self._yFactor * baseline)}) "
+				f"\\node[{', '.join(options)}] at ({number(x)},{number(self._yFactor * y)}) "
 				f"{{{line.translate(self._SPECIAL_CHARACTERS)}}};"
 			)
 

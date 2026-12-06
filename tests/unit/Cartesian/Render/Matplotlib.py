@@ -329,6 +329,15 @@ class Artists(Testcase):
 		self.assertEqual((5, 12), texts[0].get_position())
 		self.assertEqual((5, -3), texts[1].get_position())
 
+	def test_Text_Rotation(self) -> None:
+		"""Each line at its anchor turned about the position; the angle negated, as the y-axis points down."""
+		text =  Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5, anchor=VerticalAnchor.Top, rotation=90)
+		texts = self._Artists(text)
+
+		self.assertEqual((-3, 20), tuple(round(value, 6) for value in texts[0].get_position()))
+		self.assertEqual((-18, 20), tuple(round(value, 6) for value in texts[1].get_position()))
+		self.assertEqual(270, texts[0].get_rotation())
+
 	def test_Text_Font(self) -> None:
 		font = Font("serif", 10, bold=True, fontStyle=FontStyle.Italic)
 		text = self._Artists(Text(Point2D(0, 0), "a", font=font))[0]

@@ -48,7 +48,7 @@ from typing                        import ClassVar, Generic, Iterator, TypeVar, 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
-from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError
+from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
@@ -356,6 +356,25 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		down = -1 if self._direction is YAxisDirection.Up else 1
 		y =    text._position._y
 		return tuple(y + down * (first + line * step) for line in range(count))
+
+	def _LineAnchors(self, text: Text) -> tuple[tuple[float, float], ...]:
+		"""
+		Compute the points the lines of a text are anchored at - aligned on the baseline -, in the text's frame.
+
+		Each point is the line's anchor (the position's x-coordinate on the line's :meth:`baseline <_Baselines>`), turned
+		about the position by :attr:`Text.Rotation <pyTooling.Cartesian2D.Drawing.Text.Rotation>`. A renderer drawing
+		each line on its own rotates it by the same angle about its anchor.
+
+		:param text: The text.
+		:returns:    The anchors' x- and y-coordinates, from the first to the last line.
+		"""
+		x = text._position._x
+		y = text._position._y
+		if text._rotation == 0:
+			return tuple((x, baseline) for baseline in self._Baselines(text))
+
+		sine, cosine = toSineAndCosine(text._rotation)
+		return tuple((x - (baseline - y) * sine, y + (baseline - y) * cosine) for baseline in self._Baselines(text))
 
 	def _DashPattern(self, stroke: Stroke) -> tuple[float, float]:
 		"""

@@ -165,7 +165,13 @@ Top and bottom are those of the :ref:`canvas <STRUCT/Cartesian2D/Canvas2D>` hold
 down, the top of a text has its smallest y-coordinate. Without a canvas, the y-axis points up.
 :meth:`~pyTooling.Cartesian2D.Groups.Canvas2D.Mirror` therefore keeps a text where it is drawn. Mirroring a text with
 ``MirrorX``, ``MirrorY`` or ``MirrorAt`` moves its position only: the glyphs aren't mirrored, and its alignment and
-anchor stay.
+anchor stay; its rotation is negated, as a group's is.
+
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Rotation` turns the glyphs about the position, in degrees counterclockwise
+with the y-axis up (parameter ``rotation``, stored from 0 to less than 360). The bounding box encloses the turned
+estimate. :meth:`~pyTooling.Cartesian2D.Element2D.Rotate` adds its angle, and
+:meth:`~pyTooling.Cartesian2D.Element2D.MoveTo` into a frame of another rotation changes it, so the glyphs keep their
+absolute direction. The SVG, TikZ and matplotlib renderers draw the turned text.
 
 .. code-block:: Python
 

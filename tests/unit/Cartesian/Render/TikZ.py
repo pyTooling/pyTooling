@@ -245,6 +245,15 @@ class Elements(Testcase):
 		self.assertIn("] at (5,12) {a};", lines[2])
 		self.assertIn("] at (5,-3) {b};", lines[3])
 
+	def test_Text_Rotation(self) -> None:
+		"""Each line's node is rotated, at its anchor turned about the position (y-axis up)."""
+		text =  Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5, anchor=VerticalAnchor.Top, rotation=90)
+		lines = _Lines(text)
+
+		self.assertIn("rotate=90", lines[2])
+		self.assertIn("] at (13,20) {a};", lines[2])
+		self.assertIn("] at (28,20) {b};", lines[3])
+
 	def test_Text_Right(self) -> None:
 		line = _Child(Text(Point2D(0, 0), "a", alignment=TextAlignment.Right))
 

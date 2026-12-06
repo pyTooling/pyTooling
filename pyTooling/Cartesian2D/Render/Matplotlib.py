@@ -463,8 +463,9 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		Render a text as a matplotlib text per line, aligned on the line's baseline.
 
-		A stroke outlines the glyphs with a path effect. In a rotated frame, each line is rotated about its anchor; the
-		angle is negated on a canvas with the y-axis pointing down, as matplotlib measures it on the screen.
+		A stroke outlines the glyphs with a path effect. Each line is rotated about its anchor by the text's
+		:attr:`~pyTooling.Cartesian2D.Drawing.Text.Rotation` and its frame's rotation; the angle is negated on a canvas with
+		the y-axis pointing down, as matplotlib measures it on the screen.
 
 		:param text: The text.
 		:returns:    A text per line of the text.
@@ -473,14 +474,13 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		from matplotlib.text        import Text as MatplotlibText
 
 		transform = self._FrameTransform(text)
-		angle =     self._AbsoluteRotation(text)
+		angle =     self._AbsoluteRotation(text) + text._rotation
 		font =      text._font
 		stroke =    text._stroke
-		x =         text._position._x
 		color =     (0.0, 0.0, 0.0, 0.0) if text._fill is None else self._Color(text._fill._color)
 		effects =   [] if stroke is None else [withStroke(linewidth=stroke._width, foreground=self._Color(stroke._color))]
-		for line, baseline in zip(text.Lines, self._Baselines(text)):
-			position = transform.transform_point((x, baseline)).tolist()
+		for line, anchor in zip(text.Lines, self._LineAnchors(text)):
+			position = transform.transform_point(anchor).tolist()
 			yield MatplotlibText(
 				position[0],
 				position[1],

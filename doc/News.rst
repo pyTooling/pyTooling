@@ -83,6 +83,10 @@ Version 10.x (2026)
      turns an element in place about a point - by default the center of its bounding box - and returns it; a group
      turns its offset and its rotation. Multiples of 90 degrees are exact, also when ``MoveTo()`` converts between
      rotated frames.
+   * :mod:`pyTooling.Cartesian2D.Drawing`: :attr:`Text.Rotation <pyTooling.Cartesian2D.Drawing.Text.Rotation>` turns
+     the glyphs about the position (parameter ``rotation``); ``Rotate()`` adds to it, ``MoveTo()`` keeps the glyphs'
+     absolute direction, mirroring negates it. The bounding box encloses the turned estimate, and the SVG, TikZ and
+     matplotlib renderers draw the turned text.
    * :mod:`pyTooling.Cartesian2D`: derived elements - a triangle's altitudes, incircle and circumcircle are created on
      the first access and kept (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with
      the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or

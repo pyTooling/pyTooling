@@ -426,7 +426,8 @@ class SVGRenderer(Renderer[str, Element]):
 
 	def _RenderText(self, text: Text) -> Iterator[Element]:
 		"""
-		Render a text as ``<text>``, a text of several lines with a ``<tspan>`` per line.
+		Render a text as ``<text>``, a text of several lines with a ``<tspan>`` per line; a rotated text turned about its
+		position by ``transform="rotate(...)"``.
 
 		:param text: The text.
 		:returns:    The element.
@@ -450,6 +451,9 @@ class SVGRenderer(Renderer[str, Element]):
 			attributes["font-variant"] = "small-caps"
 
 		attributes.update(self._Style(text._stroke, text._fill))
+		if (angle := number(self._yFactor * text._rotation)) != "0":
+			attributes["transform"] = f"rotate({angle},{x},{number(self._yFactor * text._position._y)})"
+
 		attributes["{http://www.w3.org/XML/1998/namespace}space"] = "preserve"
 		element =                                                   Element("text", attributes)
 
