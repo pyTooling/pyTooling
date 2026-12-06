@@ -201,8 +201,8 @@ class SPDXIndex(Testcase):
 
 	def test_LicensesWithoutAPythonName(self) -> None:
 		"""
-		PyPI has no classifier for the Creative Commons licenses and the FreeBSD license, and the Zope one names no
-		version.
+		PyPI has no classifier for the Creative Commons licenses, the FreeBSD license and the Python License 2.0.1, and the
+		Zope one names no version.
 
 		Any other license without a Python name is an entry that was forgotten.
 		"""
@@ -210,7 +210,7 @@ class SPDXIndex(Testcase):
 		self.assertEqual(
 			{
 				"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1",
-				"BSD-2-Clause-Views"
+				"BSD-2-Clause-Views", "Python-2.0.1"
 			},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
@@ -366,6 +366,35 @@ class ZopePublicLicense(Testcase):
 			ZPL_2_1_License,
 			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
 		)
+
+class PythonLicense(Testcase):
+	"""The Python License 2.0.1: CPython's LICENSE, the stack of the PSF, BeOpen, CNRI (Python 1.6.1) and CWI licenses."""
+
+	def test_OSIApproved(self) -> None:
+		from pyTooling.Licensing import Python_2_0_1_License
+
+		self.assertIs(Python_2_0_1_License, SPDX_INDEX["Python-2.0.1"])
+		self.assertTrue(Python_2_0_1_License.OSIApproved)
+		self.assertFalse(Python_2_0_1_License.FSFApproved)
+		self.assertEqual("https://opensource.org/license/Python-2.0.1", Python_2_0_1_License.OSIURL)
+
+	def test_NoClassifier(self) -> None:
+		"""PyPI's 'Python License (CNRI Python License)' is the CNRI license alone, not this stack."""
+		from pyTooling.Licensing import Python_2_0_1_License
+
+		with self.assertRaises(ValueError):
+			_ = Python_2_0_1_License.PythonClassifier
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import Python_2_0_1_License
+
+		expression = LicenseExpression.Parse("Python-2.0.1 AND 0BSD")
+
+		self.assertIn(
+			Python_2_0_1_License,
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
+
 
 class ParsingExpressions(Testcase):
 	"""Parsing SPDX license expressions into a tree."""

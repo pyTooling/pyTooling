@@ -135,7 +135,8 @@ Version 10.x (2026)
      sine and cosine of an angle in degrees, exact for multiples of 90.
    * :mod:`pyTooling.Licensing`: the Zope Public License 2.1 (:data:`~pyTooling.Licensing.ZPL_2_1_License`), under
      which docutils 0.21 publishes a module, and the FreeBSD license (:data:`~pyTooling.Licensing.BSD_2_Clause_Views`,
-     ``BSD-2-Clause-Views``). Neither has a Python classifier naming it.
+     ``BSD-2-Clause-Views``), and the Python License 2.0.1 (:data:`~pyTooling.Licensing.Python_2_0_1_License`) -
+     CPython's LICENSE, under which typing-extensions is published. None has a Python classifier naming it.
    * :mod:`pyTooling.Dependency.Python`: shared license overrides for the packages nearly every documentation build
      pulls in, maintained in :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`.
      :meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches

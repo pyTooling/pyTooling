@@ -67,6 +67,7 @@ __all__ = [
 	"BSL_1_0_License",
 	"Zlib_License",
 	"PSF_2_0_License",
+	"Python_2_0_1_License",
 	"ZPL_2_1_License",
 	"Unlicense",
 	"CC0_1_0",
@@ -340,6 +341,7 @@ OSI_LICENSE_URLS: dict[str, str] = {
 	"BSL-1.0":           "https://opensource.org/license/bsl-1.0",
 	"Zlib":              "https://opensource.org/license/zlib",
 	"PSF-2.0":           "https://opensource.org/license/Python-2.0",
+	"Python-2.0.1":      "https://opensource.org/license/Python-2.0.1",
 	"ZPL-2.1":           "https://opensource.org/license/zpl-2-1",
 	"Unlicense":         "https://opensource.org/license/unlicense",
 	"EPL-1.0":           "https://opensource.org/license/epl-1.0",
@@ -631,6 +633,7 @@ MPL_2_0_License =        License("MPL-2.0",            "Mozilla Public License 2
 BSL_1_0_License =        License("BSL-1.0",            "Boost Software License 1.0",                      True, True)
 Zlib_License =           License("Zlib",               "zlib License",                                    True, True)
 PSF_2_0_License =        License("PSF-2.0",            "Python Software Foundation License 2.0",          True, True)
+Python_2_0_1_License =   License("Python-2.0.1",       "Python License 2.0.1",                            True, False)
 ZPL_2_1_License =        License("ZPL-2.1",            "Zope Public License 2.1",                         True, True)
 Unlicense =              License("Unlicense",          "The Unlicense",                                   True, True)
 CC0_1_0 =                License("CC0-1.0",            "Creative Commons Zero v1.0 Universal",            False, True)
@@ -663,7 +666,7 @@ LICENSES: tuple[License, ...] = (
 	Zero_Clause_BSD, Apache_2_0_License, BSD_2_Clause_License, BSD_3_Clause_License, BSD_2_Clause_Views,
 	MIT_License, MIT_0_License,
 	MIT_CMU_License, ISC_License, MPL_2_0_License,
-	BSL_1_0_License, Zlib_License, PSF_2_0_License, ZPL_2_1_License,
+	BSL_1_0_License, Zlib_License, PSF_2_0_License, Python_2_0_1_License, ZPL_2_1_License,
 	Unlicense, CC0_1_0, EPL_1_0_License, EPL_2_0_License,
 	LGPL_2_1_only, LGPL_2_1_or_later, LGPL_3_0_only, LGPL_3_0_or_later,
 	GPL_2_0_only, GPL_2_0_or_later, GPL_3_0_only, GPL_3_0_or_later,
