@@ -56,7 +56,7 @@ from pyTooling.Decorators         import export, readonly
 from pyTooling.MetaClasses        import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection
+                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -3192,6 +3192,16 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		self._position._MirrorAt(normal, distance)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the text about its frame's origin by rotating its position (inplace).
+
+		The glyphs stay upright, as when the text is mirrored.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		self._position._RotateBy(*toSineAndCosine(angle))
 
 	def Copy(self) -> Self:
 		"""

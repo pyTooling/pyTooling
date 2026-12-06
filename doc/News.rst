@@ -79,6 +79,10 @@ Version 10.x (2026)
      :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle` (right angle corner, hypotenuse, adjacent and opposite leg),
      :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle` and
      :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
+   * :mod:`pyTooling.Cartesian2D`: :meth:`Element2D.Rotate(angle, center) <pyTooling.Cartesian2D.Element2D.Rotate>`
+     turns an element in place about a point - by default the center of its bounding box - and returns it; a group
+     turns its offset and its rotation. Multiples of 90 degrees are exact, also when ``MoveTo()`` converts between
+     rotated frames.
    * :mod:`pyTooling.Cartesian2D`: derived elements - a triangle's altitudes, incircle and circumcircle are created on
      the first access and kept (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with
      the triangle, reference it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or

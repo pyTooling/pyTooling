@@ -39,7 +39,7 @@ from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, B
                                           VerticalLine2D, HorizontalLine2D, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           toSineAndCosine
-from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse
+from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse, Path, Triangle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Font, Text
 from pyTooling.Testing             import Testcase
@@ -535,6 +535,170 @@ class Moving(Testcase):
 
 		self.assertEqual(135, group.Rotation)
 		self.assertTupleEqual((0, 1), _Rounded(group.Offset.ToTuple()))
+
+
+class Rotating(Testcase):
+	"""Rotate(angle, center): coordinates rewritten in place, exact for multiples of 90 degrees."""
+
+	def test_LineSegment(self) -> None:
+		segment = LineSegment2D(Point2D(1, 2), Point2D(3, 2))
+
+		result = segment.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(segment, result)
+		self.assertTupleEqual(((-2, 1), (-2, 3)), segment.ToTuple())
+		self.assertIs(int, type(segment.Start.X))
+
+	def test_Center(self) -> None:
+		segment = LineSegment2D(Point2D(1, 2), Point2D(3, 2))
+
+		segment.Rotate(180, Point2D(1, 1))
+
+		self.assertTupleEqual(((1, 0), (-1, 0)), segment.ToTuple())
+
+	def test_BoundingBoxCenter(self) -> None:
+		"""Without a center, the element rotates about the center of its bounding box."""
+		polygon = _Rectangle(0, 0, 4, 2)
+
+		polygon.Rotate(90)
+
+		self.assertTupleEqual(((3, -1), (3, 3), (1, 3), (1, -1)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_Angle(self) -> None:
+		segment = LineSegment2D(Point2D(1, 0), Point2D(2, 0))
+
+		segment.Rotate(30, Point2D(0, 0))
+
+		self.assertTupleEqual(_Rounded((cos(radians(30)), sin(radians(30)))), _Rounded(segment.Start.ToTuple()))
+
+	def test_QuarterTurns(self) -> None:
+		"""Four quarter turns are the identity, without rounding."""
+		polygon = _Rectangle(1, 2, 3, 4)
+		before =  tuple(point.ToTuple() for point in polygon.Points)
+
+		for _ in range(4):
+			polygon.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual(before, tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_Ports(self) -> None:
+		polygon = _Rectangle(0, 0, 2, 2)
+		port =    Port("east", Offset2D(2, 1), direction=Vector2D(1, 0), parent=polygon)
+
+		polygon.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((-1, 2), port.Offset.ToTuple())
+		self.assertTupleEqual((0, 1), port.Direction.ToTuple())
+
+	def test_Circle(self) -> None:
+		circle = Circle(Point2D(2, 0), 1)
+
+		circle.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((0, 2), circle.Center.ToTuple())
+
+	def test_Ellipse(self) -> None:
+		"""The direction turns too; it stays in the half-plane of a non-negative first component."""
+		ellipse = Ellipse(Point2D(2, 0), 3, 1)
+
+		ellipse.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((0, 2), ellipse.Center.ToTuple())
+		self.assertTupleEqual((0, 1), ellipse.Direction.ToTuple())
+
+	def test_Bezier(self) -> None:
+		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(1, 1), Point2D(2, 0))
+
+		curve.Rotate(180, Point2D(0, 0))
+
+		self.assertTupleEqual(((0, 0), (-1, -1), (-2, 0)), curve.ToTuple())
+
+	def test_Path(self) -> None:
+		"""A path rotates its joints once and its edges' other points."""
+		path = Path((
+			LineSegment2D(Point2D(0, 0), Point2D(2, 0)),
+			QuadraticBezierSegment2D(Point2D(2, 0), Point2D(3, 1), Point2D(2, 2))
+		))
+
+		path.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual(((0, 0), (0, 2), (-2, 2)), tuple(point.ToTuple() for point in path.Points))
+		self.assertTupleEqual(((0, 2), (-1, 3), (-2, 2)), path.Segments[1].ToTuple())
+
+	def test_Group(self) -> None:
+		"""A group turns its offset and its rotation; its children keep their coordinates."""
+		circle = Circle(Point2D(1, 0), 1)
+		group =  Group2D(Offset2D(2, 0), (circle, ), rotation=30)
+
+		group.Rotate(90, Point2D(0, 0))
+
+		self.assertEqual(120, group.Rotation)
+		self.assertTupleEqual((0, 2), group.Offset.ToTuple())
+		self.assertTupleEqual((1, 0), circle.Center.ToTuple())
+
+	def test_Text(self) -> None:
+		"""A text rotates its position; its glyphs stay upright."""
+		text = Text(Point2D(2, 0), "a")
+
+		text.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((0, 2), text.Position.ToTuple())
+
+	def test_Triangle_DerivedElements(self) -> None:
+		"""A triangle's derived elements rotate with it and stay its derived elements."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+
+		triangle.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(incircle, triangle.Incircle)
+		self.assertTupleEqual((-1, 1), _Rounded(incircle.Center.ToTuple()))
+
+	def test_DerivedElement(self) -> None:
+		"""A derived element rotated on its own disconnects."""
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3))
+		incircle = triangle.Incircle
+
+		incircle.Rotate(45)
+
+		self.assertIsNone(incircle.DerivedFrom)
+		self.assertIsNot(incircle, triangle.Incircle)
+
+	def test_MoveTo_QuarterTurn(self) -> None:
+		"""Moving an element between frames of rotations 90 degrees apart keeps integer coordinates exact."""
+		polygon = _Rectangle(1, 0, 2, 1)
+		_ =       Group2D(Offset2D(10, 0), (polygon, ), rotation=90)
+		canvas =  Canvas2D()
+
+		polygon.MoveTo(canvas)
+
+		self.assertTupleEqual(((10, 1), (10, 3), (9, 3), (9, 1)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_Angle_None(self) -> None:
+		segment = LineSegment2D(Point2D(1, 0), Point2D(2, 0))
+
+		with self.assertRaises(ValueError) as context:
+			segment.Rotate(None)
+
+		self.assertEqual("Parameter 'angle' is None.", str(context.exception))
+
+	def test_Angle_str(self) -> None:
+		segment = LineSegment2D(Point2D(1, 0), Point2D(2, 0))
+
+		with self.assertRaises(TypeError) as context:
+			segment.Rotate("90")
+
+		self.assertEqual("Parameter 'angle' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Center_tuple(self) -> None:
+		segment = LineSegment2D(Point2D(1, 0), Point2D(2, 0))
+
+		with self.assertRaises(TypeError) as context:
+			segment.Rotate(90, (0, 0))
+
+		self.assertEqual("Parameter 'center' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
 
 class Copies(Testcase):
