@@ -347,6 +347,11 @@ call.
    that command.** ``UserManager.py --verbose create alice`` is therefore right and ``UserManager.py create alice
    --verbose`` is not - the same rule :program:`git` follows.
 
+By default, :mod:`argparse` adds ``-h`` and ``--help`` to the main parser and to each sub-command parser.
+In the user manager example, ``UserManager.py --help`` lists the commands and global options.
+Put the switch after the command instead (``UserManager.py create --help``) to see its ``username`` argument
+and ``--quota`` option. Both forms print help and exit without running a handler.
+
 The class itself mixes in :class:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin`, whose constructor builds all
 the parsers from the attributes it finds.
 :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` then parses and dispatches, and
