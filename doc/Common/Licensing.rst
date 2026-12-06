@@ -289,8 +289,9 @@ names used by Python (setuptools). Each dictionary item contains a :class:`~pyTo
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of
-:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses and ``ZPL-2.1``, whose classifier
-``License :: OSI Approved :: Zope Public License`` names no version and would be a guess.
+:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses and ``BSD-2-Clause-Views``, which have no
+classifier, and ``ZPL-2.1``, whose classifier ``License :: OSI Approved :: Zope Public License`` names no version and
+would be a guess.
 :data:`~pyTooling.Licensing.LICENSES_BY_CLASSIFIER` is the inverse, from a Python classifier back to the licenses it
 can mean; it is one-to-one except for ``License :: OSI Approved :: BSD License``, which names either
 :data:`~pyTooling.Licensing.BSD_2_Clause_License` or :data:`~pyTooling.Licensing.BSD_3_Clause_License`.
@@ -335,7 +336,7 @@ The following examples demonstrates the usage with setuptools in a ``setup.py``.
 Competing Solutions
 *******************
 
-:mod:`pyTooling.Licensing` knows a selection of licenses - :data:`~pyTooling.Licensing.SPDX_INDEX` holds 33 - with
+:mod:`pyTooling.Licensing` knows a selection of licenses - :data:`~pyTooling.Licensing.SPDX_INDEX` holds 34 - with
 their names, URLs, approvals and Python classifiers, and parses SPDX license expressions into a tree. It doesn't
 simplify or compare expressions, and checking whether licenses are compatible is not implemented: the comparison
 operators of :class:`~pyTooling.Licensing.License` raise :exc:`NotImplementedError`.

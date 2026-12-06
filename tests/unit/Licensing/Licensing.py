@@ -201,13 +201,17 @@ class SPDXIndex(Testcase):
 
 	def test_LicensesWithoutAPythonName(self) -> None:
 		"""
-		PyPI has no classifier for the Creative Commons licenses, and the Zope one names no version.
+		PyPI has no classifier for the Creative Commons licenses and the FreeBSD license, and the Zope one names no
+		version.
 
 		Any other license without a Python name is an entry that was forgotten.
 		"""
 		self.assertEqual(set(), set(PYTHON_LICENSE_NAMES) - set(SPDX_INDEX))
 		self.assertEqual(
-			{"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1"},
+			{
+				"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1",
+				"BSD-2-Clause-Views"
+			},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
 
@@ -304,6 +308,31 @@ class CMULicense(Testcase):
 
 		self.assertIs(MIT_CMU_License, expression.License)
 
+
+
+class FreeBSDLicense(Testcase):
+	"""The FreeBSD license (BSD-2-Clause-Views), under which sphinxcontrib-autoprogram is published."""
+
+	def test_NotOSIApproved(self) -> None:
+		"""SPDX marks it neither OSI approved nor FSF libre, so it has no OSI page."""
+		from pyTooling.Licensing import BSD_2_Clause_Views
+
+		self.assertIs(BSD_2_Clause_Views, SPDX_INDEX["BSD-2-Clause-Views"])
+		self.assertFalse(BSD_2_Clause_Views.OSIApproved)
+		self.assertFalse(BSD_2_Clause_Views.FSFApproved)
+		self.assertIsNone(BSD_2_Clause_Views.OSIURL)
+		self.assertEqual("https://www.freebsd.org/copyright/freebsd-license/", BSD_2_Clause_Views.URL)
+
+	def test_NoClassifier(self) -> None:
+		from pyTooling.Licensing import BSD_2_Clause_Views
+
+		with self.assertRaises(ValueError):
+			_ = BSD_2_Clause_Views.PythonClassifier
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import BSD_2_Clause_Views
+
+		self.assertIs(BSD_2_Clause_Views, LicenseExpression.Parse("BSD-2-Clause-Views").License)
 
 
 class ZopePublicLicense(Testcase):
