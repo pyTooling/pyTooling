@@ -64,7 +64,7 @@ from pyTooling.URI                import URL
 from pyTooling.Licensing          import LicenseAbsence, LicenseReference, ProprietaryLicense, SPDXLicense, \
                                          UnknownLicense, WithOperator
 from pyTooling.Stopwatch          import Duration
-from pyTooling.Versioning         import CalendarVersion, PythonVersion, SemanticVersion
+from pyTooling.Versioning         import PythonVersion, SemanticVersion, YearMonthDayVersion
 from pyTooling.Warning            import CriticalWarning, UnhandledCriticalWarningError, WarningCollector
 from pyTooling                    import Resources
 from pyTooling.Common             import getResourceFile
@@ -1432,10 +1432,10 @@ class ReadingLicenseOverrides(Testcase):
 	def test_Structure02(self) -> None:
 		"""Structure 0.2 states itself as 'format', and the release of the statements as 'release'."""
 		overrides = self._Read(
-			'format: "0.2"\nrelease: "2026.12.6"\nanalysedAt: 2026-12-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n'
+			'format: "0.2"\nrelease: "2026.12.06"\nanalysedAt: 2026-12-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n'
 		)
 
-		self.assertEqual(CalendarVersion(2026, 12, 6), overrides.Release)
+		self.assertEqual(YearMonthDayVersion(2026, 12, 6), overrides.Release)
 		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
 
 	def test_Structure01HasNoRelease(self) -> None:
@@ -1579,7 +1579,7 @@ class LicenseOverridesParameters(Testcase):
 		with self.assertRaises(TypeError) as context:
 			LicenseOverrides(release="2026.12.6")
 
-		self.assertEqual("Parameter 'release' is not of type 'CalendarVersion'.", str(context.exception))
+		self.assertEqual("Parameter 'release' is not of type 'YearMonthDayVersion'.", str(context.exception))
 		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_URL_Property(self) -> None:

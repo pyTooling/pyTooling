@@ -99,7 +99,7 @@ from pyTooling.Licensing      import LicenseExpression, LicenseExpressionError, 
 from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
 from pyTooling.URI            import URL, URLError
-from pyTooling.Versioning     import CalendarVersion, Parts, PythonVersion, PythonVersionExpression, SemanticVersion
+from pyTooling.Versioning     import Parts, PythonVersion, PythonVersionExpression, SemanticVersion, YearMonthDayVersion
 
 
 __all__ = ["SHARED_PACKAGE_OVERRIDES_URL"]
@@ -980,7 +980,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	_analysedAt:     Nullable[datetime]                         #: When the statements were last checked by a human.
 	_path:           Nullable[_Path]                            #: Path of the file the statements were read from.
 	_url:            Nullable[_URL]                             #: URL the statements were fetched from.
-	_release:        Nullable[CalendarVersion]                  #: Release of the statements, as the file states it.
+	_release:        Nullable[YearMonthDayVersion]              #: Release of the statements, as the file states it.
 	#: License expression per package, by the version expression its key states, in the file's order, with the
 	#: overrides the key was read from.
 	_licenses:       dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
@@ -997,7 +997,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		analysedAt: Nullable[datetime] = None,
 		path:       Nullable[Path] = None,
 		url:        Nullable[URL] = None,
-		release:    Nullable[CalendarVersion] = None
+		release:    Nullable[YearMonthDayVersion] = None
 	) -> None:
 		"""
 		Initialize an empty set of overrides.
@@ -1009,7 +1009,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		:raises TypeError: If parameter 'analysedAt' is not of type :class:`~datetime.datetime`.
 		:raises TypeError: If parameter 'path' is not of type :class:`~pathlib.Path`.
 		:raises TypeError: If parameter 'url' is not of type :class:`~pyTooling.URI.URL`.
-		:raises TypeError: If parameter 'release' is not of type :class:`~pyTooling.Versioning.CalendarVersion`.
+		:raises TypeError: If parameter 'release' is not of type :class:`~pyTooling.Versioning.YearMonthDayVersion`.
 		"""
 		if analysedAt is not None and not isinstance(analysedAt, datetime):
 			ex = TypeError("Parameter 'analysedAt' is not of type 'datetime'.")
@@ -1026,8 +1026,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(url)}'.")
 			raise ex
 
-		if release is not None and not isinstance(release, CalendarVersion):
-			ex = TypeError("Parameter 'release' is not of type 'CalendarVersion'.")
+		if release is not None and not isinstance(release, YearMonthDayVersion):
+			ex = TypeError("Parameter 'release' is not of type 'YearMonthDayVersion'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(release)}'.")
 			raise ex
 
@@ -1069,7 +1069,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		return self._path
 
 	@readonly
-	def Release(self) -> Nullable[CalendarVersion]:
+	def Release(self) -> Nullable[YearMonthDayVersion]:
 		"""
 		Read-only property to access the release of these statements (:attr:`_release`).
 
@@ -1106,7 +1106,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		unquoted, YAML reads ``0.2`` as a float, and a float loses a trailing zero, so ``1.10`` would arrive as ``1.1``.
 
 		``release`` is optional: the release of the statements, named by its date as a calendar version ``"YYYY.MM.DD"``,
-		such as ``"2026.12.6"`` (:attr:`Release`).
+		such as ``"2026.12.06"`` (:attr:`Release`).
 
 		``analysedAt`` is **required** too, and is the day a human last checked these statements. It is an ISO-8601
 		date, written either way round - ``analysedAt: 2026-09-02`` reads as YAML's own date type, and
@@ -1178,11 +1178,11 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		release = None
 		if (releaseValue := configuration.get("release", None)) is not None:
 			try:
-				release = CalendarVersion.Parse(str(releaseValue))
+				release = YearMonthDayVersion.Parse(str(releaseValue))
 			except ValueError as cause:
 				ex = DependencyError(f"License override file '{path}' states a 'release' that isn't a calendar version.")
 				ex.add_note(f"Got '{releaseValue}'.")
-				ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.6"')
+				ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.06"')
 				raise ex from cause
 
 		if (analysedMoment := configuration.get("analysedAt", None)) is None:
@@ -1312,11 +1312,11 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			release = None
 			if (releaseValue := configuration.get("release", None)) is not None:
 				try:
-					release = CalendarVersion.Parse(str(releaseValue))
+					release = YearMonthDayVersion.Parse(str(releaseValue))
 				except ValueError as cause:
 					ex = DependencyError(f"License override file '{url}' states a 'release' that isn't a calendar version.")
 					ex.add_note(f"Got '{releaseValue}'.")
-					ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.6"')
+					ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.06"')
 					raise ex from cause
 
 			if (analysedMoment := configuration.get("analysedAt", None)) is None:
@@ -1367,7 +1367,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		analysedAt: Nullable[datetime] = None,
 		path:       Nullable[Path] = None,
 		url:        Nullable[URL] = None,
-		release:    Nullable[CalendarVersion] = None
+		release:    Nullable[YearMonthDayVersion] = None
 	) -> Self:
 		"""
 		Build overrides from an already parsed mapping.
@@ -1390,7 +1390,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		:raises TypeError:       If parameter 'analysedAt' is not of type :class:`~datetime.datetime`.
 		:raises TypeError:       If parameter 'path' is not of type :class:`~pathlib.Path`.
 		:raises TypeError:       If parameter 'url' is not of type :class:`~pyTooling.URI.URL`.
-		:raises TypeError:       If parameter 'release' is not of type :class:`~pyTooling.Versioning.CalendarVersion`.
+		:raises TypeError:       If parameter 'release' is not of type :class:`~pyTooling.Versioning.YearMonthDayVersion`.
 		:raises DependencyError: If a version specifier can't be parsed.
 		"""
 		overrides = cls(analysedAt, path, url, release)

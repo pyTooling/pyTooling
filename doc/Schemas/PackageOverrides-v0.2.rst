@@ -13,7 +13,7 @@ form covers both "for every version" and "for these versions". Keys are matched 
 the first one a version satisfies wins, which is why a narrower statement goes above the bare name it refines. The
 file states the structure it was written for in ``format``, and when a human last checked its statements in
 ``analysedAt``; both are required. ``release`` is the release of the statements - they are released as a collection -
-as its date, a calendar version ``YYYY.MM.DD`` such as ``"2026.12.6"``.
+as its date, a calendar version ``YYYY.MM.DD`` such as ``"2026.12.06"``.
 
 Changes against :ref:`v0.1 <SCHEMAS/PackageOverrides-v0.1>`:
 
