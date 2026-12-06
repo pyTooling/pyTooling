@@ -578,6 +578,39 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._x, self._y
 
+	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
+		"""
+		Set the segment, shape or text owning the point, when it takes the point instead of a copy.
+
+		:param owner: The element owning the point.
+		"""
+		self._parent = owner
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the point by an offset in its frame (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		self._x += offset._xOffset
+		self._y += offset._yOffset
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the point at a vertical axis, so its x-coordinate ``x`` becomes ``twiceAxis - x`` (inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		self._x = twiceAxis - self._x
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the point at a horizontal axis, so its y-coordinate ``y`` becomes ``twiceAxis - y`` (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._y = twiceAxis - self._y
+
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
 		Mirror the point at the line ``nx * x + ny * y = distance`` in the point's frame (inplace).
@@ -590,6 +623,16 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		factor = 2 * (normal._xOffset * self._x + normal._yOffset * self._y - distance)
 		self._x -= factor * normal._xOffset
 		self._y -= factor * normal._yOffset
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the point about its frame's origin (inplace).
+
+		A shape rotating many points computes the sine and the cosine once and calls :meth:`_RotateBy`.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		self._RotateBy(*toSineAndCosine(angle))
 
 	def _RotateBy(self, sine: float, cosine: float) -> None:
 		"""
@@ -746,6 +789,151 @@ class Origin2D(Point2D[Coordinate], Generic[Coordinate]):
 		:returns: The string representation of the 2D origin.
 		"""
 		return f"Origin2D({self._x}, {self._y})"
+
+
+@export
+class DerivedPoint2D(Point2D[Coordinate], Generic[Coordinate]):
+	"""
+	A 2D cartesian point derived from a shape, like a polygon's centroid or an ellipse's foci.
+
+	The shape creates the point on the first access and keeps it, so later accesses return the same point. It references
+	the shape as its :attr:`DerivedFrom`, and it moves, mirrors and rotates with the shape. Changed on its own - by
+	assigning :attr:`X` or :attr:`Y`, by ``+=`` or ``-=``, or by becoming owned by a segment, shape or text - it
+	disconnects: its source becomes ``None``, it stays where it is, and the shape creates a new point on the next access.
+	"""
+
+	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this point is derived from, or ``None``.
+
+	def __init__(self, x: Coordinate, y: Coordinate) -> None:
+		"""
+		Initializes a 2-dimensional point without source and owner.
+
+		The shape deriving the point becomes its source, when it keeps the point.
+
+		:param x:           X-coordinate.
+		:param y:           Y-coordinate.
+		:raises ValueError: If parameter 'x' is None.
+		:raises TypeError:  If parameter 'x' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'y' is None.
+		:raises TypeError:  If parameter 'y' is not of type :class:`float` or :class:`int`.
+		"""
+		super().__init__(x, y)
+
+		self._derivedFrom = None
+
+	@readonly
+	def DerivedFrom(self) -> Nullable[DerivedElementsMixin]:
+		"""
+		Read-only property to access the shape this point is derived from (:attr:`_derivedFrom`).
+
+		:returns: The source shape, or ``None``, if the point was disconnected.
+		"""
+		return self._derivedFrom
+
+	@property
+	def X(self) -> Coordinate:
+		"""
+		Property to access the x-direction coordinate (:attr:`_x`).
+
+		Assigning a coordinate disconnects the point from its source shape (:attr:`DerivedFrom`). ``x`` is a deprecated
+		alias of this property; it is removed in v11.0.0.
+
+		:returns:           The x-direction coordinate.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._x
+
+	@X.setter
+	def X(self, x: Coordinate) -> None:
+		Point2D.X.fset(self, x)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+	x = X
+
+	@property
+	def Y(self) -> Coordinate:
+		"""
+		Property to access the y-direction coordinate (:attr:`_y`).
+
+		Assigning a coordinate disconnects the point from its source shape (:attr:`DerivedFrom`). ``y`` is a deprecated
+		alias of this property; it is removed in v11.0.0.
+
+		:returns:           The y-direction coordinate.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._y
+
+	@Y.setter
+	def Y(self, y: Coordinate) -> None:
+		Point2D.Y.fset(self, y)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+	y = Y
+
+	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
+		"""
+		Set the segment, shape or text owning the point, and disconnect it from its source shape.
+
+		:param owner: The element owning the point.
+		"""
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		self._parent = owner
+
+	def Copy(self) -> Point2D[Coordinate]:
+		"""
+		Create a new 2D-point as a copy of this derived point.
+
+		The copy is a :class:`Point2D` without source and owner.
+
+		:returns: Copy of this point.
+		"""
+		return Point2D(self._x, self._y)
+
+	def __iadd__(self, other: Any) -> Self:
+		"""
+		Adds a 2D-vector to this 2D-point (inplace) and disconnects it from its source shape.
+
+		:param other:      A 2D-vector as :class:`Vector2D`, :class:`Offset2D` or tuple.
+		:returns:          This 2D-point.
+		:raises TypeError: If the second operand is not of type :class:`BaseVector2D` or :class:`tuple`.
+		"""
+		super().__iadd__(other)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def __isub__(self, other: Any) -> Self:
+		"""
+		Subtracts a 2D-vector from this 2D-point (inplace) and disconnects it from its source shape.
+
+		:param other:      A 2D-vector as :class:`Vector2D`, :class:`Offset2D` or tuple.
+		:returns:          This 2D-point.
+		:raises TypeError: If the second operand is not of type :class:`BaseVector2D` or :class:`tuple`.
+		"""
+		super().__isub__(other)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def __repr__(self) -> str:
+		"""
+		Returns the derived 2D point's string representation.
+
+		:returns: The string representation of the derived 2D point.
+		"""
+		return f"DerivedPoint2D({self._x}, {self._y})"
 
 
 @export
@@ -3714,8 +3902,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 						ex.add_note("Use 'copyPoints=True' to copy the point.")
 						raise ex from ValueError(f"Parameter '{name}' is owned by another element.")
 
-			start._parent = self
-			end._parent =   self
+			start._SetOwner(self)
+			end._SetOwner(self)
 		elif copyPoints:
 			ex = ValueError("Parameter 'parent' is a shape, while 'copyPoints' is True.")
 			ex.add_note("An edge references the points of its parent shape: use 'copyPoints=False'.")
@@ -3780,8 +3968,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got point {start} owned by {start._parent!r}.")
 			raise ex from ValueError("Parameter 'start' is owned by another element.")
 
+		start._SetOwner(self)
 		self._start._parent = None
-		start._parent =       self
 		self._start =         start
 
 	start = Start
@@ -3828,8 +4016,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got point {end} owned by {end._parent!r}.")
 			raise ex from ValueError("Parameter 'end' is owned by another element.")
 
+		end._SetOwner(self)
 		self._end._parent = None
-		end._parent =       self
 		self._end =         end
 
 	end = End
@@ -5132,7 +5320,7 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 						ex.add_note("Use 'copyPoints=True' to copy the point.")
 						raise ex from ValueError("Parameter 'controlPoint' is owned by another element.")
 
-				controlPoint._parent = self
+				controlPoint._SetOwner(self)
 			elif controlPoint._parent is not self._parent:
 				ex = NotOwnedError("Point isn't owned by the parent shape.")
 				ex.add_note(f"Got point {controlPoint} owned by {controlPoint._parent!r}.")
@@ -5452,8 +5640,8 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 						ex.add_note("Use 'copyPoints=True' to copy the points.")
 						raise ex from ValueError("Parameter 'controlPoint2' is the same point as parameter 'controlPoint1'.")
 
-				controlPoint1._parent = self
-				controlPoint2._parent = self
+				controlPoint1._SetOwner(self)
+				controlPoint2._SetOwner(self)
 			else:
 				for name, controlPoint in (
 					("controlPoint1", controlPoint1),

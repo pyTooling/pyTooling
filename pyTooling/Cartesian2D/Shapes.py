@@ -40,8 +40,8 @@ from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
-from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, BaseVector2D, Vector2D, Offset2D, BoundingBox2D, \
-                                  Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
+from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, Offset2D, \
+                                  BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
                                   CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
                                   DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, chordPoint, \
                                   circumcenter, toSineAndCosine
@@ -222,20 +222,20 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 @export
 class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 	"""
-	Mixin-class for shapes with derived elements: elements computed from the shape, like a triangle's altitudes.
+	Mixin-class for shapes with derived elements: segments, circles and points computed from the shape, like a
+	triangle's altitudes or a polygon's centroid.
 
 	A derived element is created on its first access and kept at its index in :attr:`_derivedElements`, so later accesses
 	return the same element. It references the shape as its :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and it
-	moves and mirrors with the shape. Moved or mirrored on its own, or added to a group, it disconnects: its entry becomes
-	``None``, and the next access creates a new derived element.
+	moves, mirrors and rotates with the shape. Changed on its own, it disconnects: its entry becomes ``None``, and the
+	next access creates a new derived element.
 
-	The class using this mixin sets :attr:`_DERIVED_ELEMENT_COUNT`, and moves and mirrors its derived elements in its
-	``_Move`` and ``_Mirror*`` methods.
+	A class numbers its derived elements after those of its base-class, so the indices of a base-class and a derived
+	class don't overlap. The class using this mixin moves, mirrors and rotates the derived elements in its ``_Move``,
+	``_Mirror*`` and ``_Rotate`` methods.
 	"""
 
-	_DERIVED_ELEMENT_COUNT: ClassVar[int]                        #: Number of derived elements of the class.
-
-	_derivedElements:       Nullable[list[Nullable[Element2D]]]  #: Derived elements by index, ``None`` before the first.
+	_derivedElements: Nullable[list[Nullable[Union[Element2D, DerivedPoint2D]]]]  #: Derived elements, or ``None``.
 
 	def __init__(self) -> None:
 		"""
@@ -243,36 +243,38 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 		"""
 		self._derivedElements = None
 
-	def _GetDerivedElement(self, index: int) -> Nullable[Element2D]:
+	def _GetDerivedElement(self, index: int) -> Nullable[Union[Element2D, DerivedPoint2D]]:
 		"""
 		Return the derived element at an index, if it was created and isn't disconnected.
 
 		:param index: Index of the derived element.
 		:returns:     The derived element, or ``None``, if the next access creates it.
 		"""
-		if (derivedElements := self._derivedElements) is None:
+		if (derivedElements := self._derivedElements) is None or index >= len(derivedElements):
 			return None
 
 		return derivedElements[index]
 
-	def _AddDerivedElement(self, index: int, element: Element2D) -> None:
+	def _AddDerivedElement(self, index: int, element: Union[Element2D, DerivedPoint2D]) -> None:
 		"""
 		Keep a new derived element at its index and link it to this shape.
 
-		The list of derived elements is created on the first call, with an entry per derived element.
+		The list of derived elements is created on the first call and extended up to the index, where needed.
 
 		:param index:   Index of the derived element.
 		:param element: The new derived element.
 		"""
 		if (derivedElements := self._derivedElements) is None:
-			self._derivedElements = derivedElements = [None] * self._DERIVED_ELEMENT_COUNT
+			self._derivedElements = derivedElements = [None] * (index + 1)
+		elif index >= (count := len(derivedElements)):
+			derivedElements.extend([None] * (index + 1 - count))
 
 		derivedElements[index] = element
 		element._derivedFrom =   self
 
-	def _DisconnectDerivedElement(self, element: Element2D) -> None:
+	def _DisconnectDerivedElement(self, element: Union[Element2D, DerivedPoint2D]) -> None:
 		"""
-		Disconnect a derived element, which was moved or mirrored on its own or added to a group.
+		Disconnect a derived element, which was changed on its own.
 
 		Its entry becomes ``None``, so the next access creates a new derived element.
 
@@ -295,6 +297,62 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 			raise ex
 
 		element._derivedFrom = None
+
+	def _MoveDerivedElements(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the derived elements by an offset, as the shape is moved (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._Move(offset)
+
+	def _MirrorDerivedElementsX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the derived elements at a vertical axis, as the shape is mirrored (inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._MirrorX(twiceAxis)
+
+	def _MirrorDerivedElementsY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the derived elements at a horizontal axis, as the shape is mirrored (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._MirrorY(twiceAxis)
+
+	def _MirrorDerivedElementsAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the derived elements at the line ``nx * x + ny * y = distance``, as the shape is mirrored (inplace).
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._MirrorAt(normal, distance)
+
+	def _RotateDerivedElements(self, angle: float) -> None:
+		"""
+		Rotate the derived elements about the shape's frame's origin, as the shape is rotated (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		if self._derivedElements is not None:
+			for element in self._derivedElements:
+				if element is not None:
+					element._Rotate(angle)
 
 
 @export
@@ -844,10 +902,17 @@ class Geometry2D(Shape[Coordinate], Generic[Coordinate]):
 
 
 @export
-class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
+class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 	"""
 	A polygon is a closed shape, having three or more corners (vertices) connected by straight edges (sides).
+
+	Its centroid and the midpoints of its edges are derived points (:class:`DerivedElementsMixin`): created on the first
+	access and kept, they move, mirror and rotate with the polygon. A derived class numbers its derived elements after
+	the polygon's.
 	"""
+	_CENTROID:      ClassVar[int] = 0  #: Index of the centroid.
+	_EDGE_MIDPOINT: ClassVar[int] = 1  #: Index of the first edge's midpoint; the others follow in edge order.
+
 	_points:   tuple[Point2D[Coordinate], ...]        #: A tuple of 2D-points describing the polygon's corners.
 	_segments: tuple[LineSegment2D[Coordinate], ...]  #: A tuple of 2D line segments describing the polygon's edges.
 
@@ -901,6 +966,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		DerivedElementsMixin.__init__(self)
 
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
@@ -998,7 +1064,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 		self._points = corners = tuple(pointList)
 		for corner in corners:
-			corner._parent = self
+			corner._SetOwner(self)
 
 		self._segments = tuple(
 			LineSegment2D(start, end, copyPoints=False, parent=self)
@@ -1109,6 +1175,79 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		return perimeter
 
 	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the polygon.
+
+		The centroid of the area isn't the average of the corners, unless the polygon is a triangle. Summed over the edges
+		from corner ``i`` to the next corner ``i+1``, with the signed area ``A = sum(x_i * y_(i+1) - x_(i+1) * y_i) / 2``,
+		it is ``Cx = sum((x_i + x_(i+1)) * (x_i * y_(i+1) - x_(i+1) * y_i)) / (6 * A)``, and ``Cy`` alike with the
+		y-coordinates in the first factor. The corners may be given clockwise or counterclockwise.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the polygon. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		corners =   self._points
+		twiceArea = 0
+		momentX =   0
+		momentY =   0
+		for corner, nextCorner in zip(corners, (*corners[1:], corners[0])):
+			cross =     corner._x * nextCorner._y - nextCorner._x * corner._y
+			twiceArea += cross
+			momentX +=   (corner._x + nextCorner._x) * cross
+			momentY +=   (corner._y + nextCorner._y) * cross
+
+		centroid = DerivedPoint2D(momentX / (3 * twiceArea), momentY / (3 * twiceArea))
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	def EdgeMidpoint(self, edge: LineSegment2D[Coordinate]) -> DerivedPoint2D[float]:
+		"""
+		Return the midpoint of an edge.
+
+		The midpoint is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first call and
+		kept, later calls return the same point, which moves, mirrors and rotates with the polygon. Changed on its own, it
+		disconnects, and the next call creates a new one.
+
+		:param edge:        One of the polygon's edges (:attr:`Segments`).
+		:returns:           A point without owner, halfway between the edge's start and end point.
+		:raises ValueError: If parameter 'edge' is None.
+		:raises TypeError:  If parameter 'edge' is not of type :class:`~pyTooling.Cartesian2D.LineSegment2D`.
+		:raises ValueError: If parameter 'edge' is not one of the polygon's edges.
+		"""
+		if edge is None:
+			raise ValueError("Parameter 'edge' is None.")
+		elif not isinstance(edge, LineSegment2D):
+			ex = TypeError("Parameter 'edge' is not of type 'LineSegment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edge)}'.")
+			raise ex
+
+		for index, segment in enumerate(self._segments):
+			if segment is edge:
+				break
+		else:
+			ex = ValueError("Parameter 'edge' is not an edge of the polygon.")
+			ex.add_note(f"Got line segment {edge}.")
+			raise ex
+
+		if (midpoint := self._GetDerivedElement(self._EDGE_MIDPOINT + index)) is not None:
+			return midpoint
+
+		start =    edge._start
+		end =      edge._end
+		midpoint = DerivedPoint2D((start._x + end._x) / 2, (start._y + end._y) / 2)
+		self._AddDerivedElement(self._EDGE_MIDPOINT + index, midpoint)
+
+		return midpoint
+
+	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing the polygon's corners.
@@ -1150,7 +1289,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
-		Move the polygon by moving all its corners (inplace).
+		Move the polygon by moving all its corners and its derived elements (inplace).
 
 		Its edges share the corners, so they move along.
 
@@ -1159,9 +1298,11 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 		for point in self._points:
 			point += offset
 
+		self._MoveDerivedElements(offset)
+
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the polygon at a horizontal axis by mirroring all its corners (inplace).
+		Mirror the polygon at a horizontal axis by mirroring all its corners, its ports and its derived elements (inplace).
 
 		Its edges share the corners, so they mirror along.
 
@@ -1171,10 +1312,11 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 			point._y = twiceAxis - point._y
 
 		self._MirrorPortsY()
+		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the polygon at a vertical axis by mirroring all its corners (inplace).
+		Mirror the polygon at a vertical axis by mirroring all its corners, its ports and its derived elements (inplace).
 
 		Its edges share the corners, so they mirror along.
 
@@ -1184,10 +1326,11 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 			point._x = twiceAxis - point._x
 
 		self._MirrorPortsX()
+		self._MirrorDerivedElementsX(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
-		Mirror the polygon at a line by mirroring all its corners (inplace).
+		Mirror the polygon at a line by mirroring all its corners, its ports and its derived elements (inplace).
 
 		Its edges share the corners, so they mirror along. A trapezium, rectangle or square stays one.
 
@@ -1198,10 +1341,11 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 			point._MirrorAt(normal, distance)
 
 		self._MirrorPortsAt(normal)
+		self._MirrorDerivedElementsAt(normal, distance)
 
 	def _Rotate(self, angle: float) -> None:
 		"""
-		Rotate the polygon about its frame's origin by rotating its corners and its ports (inplace).
+		Rotate the polygon about its frame's origin by rotating its corners, its ports and its derived elements (inplace).
 
 		Its edges share the corners, so they rotate along.
 
@@ -1212,6 +1356,7 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 			point._RotateBy(sine, cosine)
 
 		self._RotatePorts(angle)
+		self._RotateDerivedElements(angle)
 
 	def __repr__(self) -> str:
 		"""
@@ -1231,17 +1376,18 @@ class Polygon(Geometry2D[Coordinate], Generic[Coordinate]):
 
 
 @export
-class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
+class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 	"""
 	A triangle is a polygon, having three edges (sides) and three corners (vertices).
 
-	Its altitudes, its incircle and its circumcircle are derived elements (:class:`DerivedElementsMixin`): created on the
-	first access and kept, they move and mirror with the triangle.
+	Its altitudes, its incircle and its circumcircle are derived elements (:class:`DerivedElementsMixin`), like the
+	polygon's centroid and edge midpoints: created on the first access and kept, they move, mirror and rotate with the
+	triangle.
 	"""
 
-	_DERIVED_ELEMENT_COUNT: ClassVar[int] = 5  #: Number of derived elements: three altitudes, incircle and circumcircle.
-	_INCIRCLE:              ClassVar[int] = 3  #: Index of the incircle; an altitude is at the index of its corner.
-	_CIRCUMCIRCLE:          ClassVar[int] = 4  #: Index of the circumcircle.
+	_ALTITUDE:     ClassVar[int] = 4  #: Index of the first altitude; the others follow in corner order.
+	_INCIRCLE:     ClassVar[int] = 7  #: Index of the incircle.
+	_CIRCUMCIRCLE: ClassVar[int] = 8  #: Index of the circumcircle.
 
 	def __init__(
 		self,
@@ -1285,7 +1431,6 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__((p0, p1, p2), ports=ports, value=value, keyValuePairs=keyValuePairs)
-		DerivedElementsMixin.__init__(self)
 
 		self.Parent = parent
 
@@ -1394,8 +1539,8 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		Compute the altitude from a corner, the perpendicular from the corner to the line through the opposite edge.
 
 		The altitude is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first call
-		and kept, later calls return the same line segment, which moves and mirrors with the triangle. Moved or mirrored on
-		its own, or added to a group, it disconnects, and the next call creates a new one.
+		and kept, later calls return the same line segment, which moves, mirrors and rotates with the triangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next call creates a new one.
 
 		:param corner:      One of the triangle's corners (:attr:`Points`).
 		:returns:           A line segment without parent, from a copy of the corner to the foot of the altitude
@@ -1419,11 +1564,11 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 			ex.add_note(f"Got point {corner}.")
 			raise ex
 
-		if (altitude := self._GetDerivedElement(index)) is not None:
+		if (altitude := self._GetDerivedElement(self._ALTITUDE + index)) is not None:
 			return altitude
 
 		altitude = LineSegment2D(corner.Copy(), self._AltitudeFoot(index), copyPoints=False)
-		self._AddDerivedElement(index, altitude)
+		self._AddDerivedElement(self._ALTITUDE + index, altitude)
 
 		return altitude
 
@@ -1502,8 +1647,8 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		Read-only property to return the incircle, the largest circle inside the triangle, touching all edges.
 
 		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
-		access and kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored
-		on its own, or added to a group, it disconnects, and the next access creates a new one.
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
 
 		:returns: A circle without parent.
 		"""
@@ -1542,8 +1687,8 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		Read-only property to return the circumcircle, the circle through all corners.
 
 		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
-		access and kept, later accesses return the same circle, which moves and mirrors with the triangle. Moved or mirrored
-		on its own, or added to a group, it disconnects, and the next access creates a new one.
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
 
 		:returns: A circle without parent.
 		"""
@@ -1569,72 +1714,6 @@ class Triangle(Polygon[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
 
 		return circumcircle
-
-	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
-		"""
-		Move the triangle and its derived elements by moving their points (inplace).
-
-		:param offset: The 2D-vector or 2D-offset to move by.
-		"""
-		super()._Move(offset)
-
-		if self._derivedElements is not None:
-			for element in self._derivedElements:
-				if element is not None:
-					element._Move(offset)
-
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the triangle and its derived elements at a horizontal axis (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		super()._MirrorY(twiceAxis)
-
-		if self._derivedElements is not None:
-			for element in self._derivedElements:
-				if element is not None:
-					element._MirrorY(twiceAxis)
-
-	def _MirrorX(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the triangle and its derived elements at a vertical axis (inplace).
-
-		:param twiceAxis: Twice the x-coordinate of the axis.
-		"""
-		super()._MirrorX(twiceAxis)
-
-		if self._derivedElements is not None:
-			for element in self._derivedElements:
-				if element is not None:
-					element._MirrorX(twiceAxis)
-
-	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
-		"""
-		Mirror the triangle and its derived elements at the line ``nx * x + ny * y = distance`` in its frame (inplace).
-
-		:param normal:   The normal of the line, of length 1.
-		:param distance: The signed distance of the line from the frame's origin.
-		"""
-		super()._MirrorAt(normal, distance)
-
-		if self._derivedElements is not None:
-			for element in self._derivedElements:
-				if element is not None:
-					element._MirrorAt(normal, distance)
-
-	def _Rotate(self, angle: float) -> None:
-		"""
-		Rotate the triangle and its derived elements about its frame's origin (inplace).
-
-		:param angle: The angle in degrees, counterclockwise with the y-axis up.
-		"""
-		super()._Rotate(angle)
-
-		if self._derivedElements is not None:
-			for element in self._derivedElements:
-				if element is not None:
-					element._Rotate(angle)
 
 	def Copy(self) -> Self:
 		"""
@@ -1943,7 +2022,13 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
 class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 	"""
 	A Trapezium is a four-sided polygon, having four edges (sides) and four corners (vertices).
+
+	Its diagonals and their intersection are derived elements (:class:`DerivedElementsMixin`), like the polygon's
+	centroid and edge midpoints: created on the first access and kept, they move, mirror and rotate with the trapezium.
 	"""
+
+	_DIAGONAL:              ClassVar[int] = 5  #: Index of the first diagonal; the second follows.
+	_DIAGONAL_INTERSECTION: ClassVar[int] = 7  #: Index of the diagonals' intersection.
 
 	def __init__(
 		self,
@@ -2046,7 +2131,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 			corner._parent = None
 
 		for corner in corners:
-			corner._parent = self
+			corner._SetOwner(self)
 
 		self._points = corners
 
@@ -2089,6 +2174,62 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 
 		self._segments = edges
 
+	@readonly
+	def Diagonals(self) -> tuple[LineSegment2D[Coordinate], LineSegment2D[Coordinate]]:
+		"""
+		Read-only property to return the diagonals, the line segments between opposite corners.
+
+		The diagonals are derived elements (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same line segments, which move, mirror and rotate with the trapezium.
+		Moved, mirrored or rotated on its own, or added to a group, a diagonal disconnects, and the next access creates a
+		new one.
+
+		:returns: Two line segments without parent: from a copy of the first corner to a copy of the third corner, and from
+		          a copy of the second corner to a copy of the fourth corner.
+		"""
+		first =   self._GetDerivedElement(self._DIAGONAL)
+		second =  self._GetDerivedElement(self._DIAGONAL + 1)
+		corners = self._points
+		if first is None:
+			first = LineSegment2D(corners[0].Copy(), corners[2].Copy(), copyPoints=False)
+			self._AddDerivedElement(self._DIAGONAL, first)
+
+		if second is None:
+			second = LineSegment2D(corners[1].Copy(), corners[3].Copy(), copyPoints=False)
+			self._AddDerivedElement(self._DIAGONAL + 1, second)
+
+		return first, second
+
+	@readonly
+	def DiagonalIntersection(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the intersection point of the diagonals.
+
+		It is the intersection of the lines through the diagonals. The trapezium's initializer doesn't check for parallel
+		edges: for a concave trapezium, the point lies on the extension of the diagonal outside the shape.
+
+		The intersection is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access
+		and kept, later accesses return the same point, which moves, mirrors and rotates with the trapezium. Changed on its
+		own, it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (intersection := self._GetDerivedElement(self._DIAGONAL_INTERSECTION)) is not None:
+			return intersection
+
+		corner0, corner1, corner2, corner3 = self._points
+		deltaX01 =     corner1._x - corner0._x
+		deltaY01 =     corner1._y - corner0._y
+		deltaX02 =     corner2._x - corner0._x
+		deltaY02 =     corner2._y - corner0._y
+		deltaX13 =     corner3._x - corner1._x
+		deltaY13 =     corner3._y - corner1._y
+		factor =       (deltaX01 * deltaY13 - deltaY01 * deltaX13) / (deltaX02 * deltaY13 - deltaY02 * deltaX13)
+		intersection = DerivedPoint2D(corner0._x + factor * deltaX02, corner0._y + factor * deltaY02)
+		self._AddDerivedElement(self._DIAGONAL_INTERSECTION, intersection)
+
+		return intersection
+
 	def Copy(self) -> Self:
 		"""
 		Create a new trapezium as a copy of this trapezium.
@@ -2124,7 +2265,12 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 class Rectangle(Trapezium[Coordinate]):
 	"""
 	A rectangle is a trapezium, where opposite edges are parallel to each other and all inner angles are 90 |degree| .
+
+	Its circumcircle is a derived element (:class:`DerivedElementsMixin`), like the trapezium's diagonals: created on the
+	first access and kept, it moves, mirrors and rotates with the rectangle.
 	"""
+
+	_CIRCUMCIRCLE: ClassVar[int] = 8  #: Index of the circumcircle.
 
 	def __init__(
 		self,
@@ -2191,12 +2337,56 @@ class Rectangle(Trapezium[Coordinate]):
 
 		self.Parent = parent
 
+	@readonly
+	def Center(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the rectangle's center, the intersection point of its diagonals.
+
+		The center is the same derived point as :attr:`~Trapezium.DiagonalIntersection`: created on the first access of
+		either property and kept, it moves, mirrors and rotates with the rectangle. Changed on its own, it disconnects, and
+		the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		return self.DiagonalIntersection
+
+	@readonly
+	def Circumcircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the circumcircle, the circle through all corners.
+
+		Its center is the rectangle's center, its radius is half a diagonal's length.
+
+		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the rectangle. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (circumcircle := self._GetDerivedElement(self._CIRCUMCIRCLE)) is not None:
+			return circumcircle
+
+		corner0 =      self._points[0]
+		corner2 =      self._points[2]
+		deltaX =       corner2._x - corner0._x
+		deltaY =       corner2._y - corner0._y
+		center =       Point2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
+		circumcircle = Circle(center, sqrt(deltaX * deltaX + deltaY * deltaY) / 2, copyPoints=False)
+		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
+
+		return circumcircle
+
 
 @export
 class Square(Rectangle[Coordinate]):
 	"""
 	A square is a rectangle, where all edges have the same length and all inner angles are 90 |degree| .
+
+	Its incircle is a derived element (:class:`DerivedElementsMixin`), like the rectangle's circumcircle: created on the
+	first access and kept, it moves, mirrors and rotates with the square.
 	"""
+
+	_INCIRCLE: ClassVar[int] = 9  #: Index of the incircle.
 
 	def __init__(
 		self,
@@ -2253,6 +2443,31 @@ class Square(Rectangle[Coordinate]):
 			raise ex
 
 		self.Parent = parent
+
+	@readonly
+	def Incircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the incircle, the largest circle inside the square, touching all edges.
+
+		Its center is the square's center, its radius is half an edge's length. A rectangle has no such circle: its largest
+		inner circle touches only the two longer edges.
+
+		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the square. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (incircle := self._GetDerivedElement(self._INCIRCLE)) is not None:
+			return incircle
+
+		corner0 =  self._points[0]
+		corner2 =  self._points[2]
+		center =   Point2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
+		incircle = Circle(center, self._segments[0].Length / 2, copyPoints=False)
+		self._AddDerivedElement(self._INCIRCLE, incircle)
+
+		return incircle
 
 
 @export
@@ -2468,8 +2683,8 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got value '{radius}'.")
 			raise ex
 
-		self._radius =         radius
-		self._center._parent = self
+		self._radius = radius
+		self._center._SetOwner(self)
 
 		self.Parent = parent
 
@@ -2825,13 +3040,18 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 
 
 @export
-class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
+class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
 	"""
 	An ellipse is a round shape, whose outline is stretched along two perpendicular axes by two radii.
 
 	The first axis points in the ellipse's :attr:`Direction`, the second axis is turned by +90 degrees (counterclockwise).
 	An ellipse with the default direction ``(1, 0)`` is axis-aligned. An ellipse with equal radii is a circle.
+
+	Its foci are derived points (:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror
+	and rotate with the ellipse.
 	"""
+	_FOCUS: ClassVar[int] = 0  #: Index of the first focus; the second follows.
+
 	_direction:    Vector2D[Coordinate]  #: Unit direction of the first axis, first non-zero component positive.
 	_firstRadius:  Coordinate            #: Radius of the ellipse along its first axis.
 	_secondRadius: Coordinate            #: Radius of the ellipse along its second axis.
@@ -2899,6 +3119,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			keyValuePairs=keyValuePairs,
 			parent=parent
 		)
+		DerivedElementsMixin.__init__(self)
 
 		for name, radius in (
 			("firstRadius",  firstRadius),
@@ -2940,10 +3161,10 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			directionX = -directionX
 			directionY = -directionY
 
-		self._direction =      Vector2D(directionX + 0, directionY + 0)
-		self._firstRadius =    firstRadius
-		self._secondRadius =   secondRadius
-		self._center._parent = self
+		self._direction =    Vector2D(directionX + 0, directionY + 0)
+		self._firstRadius =  firstRadius
+		self._secondRadius = secondRadius
+		self._center._SetOwner(self)
 
 		self.Parent = parent
 
@@ -3042,6 +3263,49 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		direction = self._direction
 		return Vector2D(-direction._yOffset * self._secondRadius, direction._xOffset * self._secondRadius)
+
+	@readonly
+	def Foci(self) -> tuple[DerivedPoint2D[float], DerivedPoint2D[float]]:
+		"""
+		Read-only property to return the foci, the two points whose distances to any point of the outline add up to twice
+		the larger radius.
+
+		The foci lie on the longer axis, ``sqrt(a ** 2 - b ** 2)`` from the :attr:`Center`, with the larger radius ``a`` and
+		the smaller radius ``b``. For equal radii, both foci are at the center.
+
+		The foci are derived points (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and kept,
+		later accesses return the same points, which move, mirror and rotate with the ellipse. Changed on its own, a focus
+		disconnects, and the next access creates a new one.
+
+		:returns: Two points without owner: the first in the direction of the longer axis, the second opposite.
+		"""
+		first =  self._GetDerivedElement(self._FOCUS)
+		second = self._GetDerivedElement(self._FOCUS + 1)
+		if first is not None and second is not None:
+			return first, second
+
+		center =       self._center
+		direction =    self._direction
+		firstRadius =  self._firstRadius
+		secondRadius = self._secondRadius
+		if firstRadius >= secondRadius:
+			distance = sqrt(firstRadius * firstRadius - secondRadius * secondRadius)
+			offsetX =  distance * direction._xOffset
+			offsetY =  distance * direction._yOffset
+		else:
+			distance = sqrt(secondRadius * secondRadius - firstRadius * firstRadius)
+			offsetX =  -distance * direction._yOffset
+			offsetY =  distance * direction._xOffset
+
+		if first is None:
+			first = DerivedPoint2D(center._x + offsetX, center._y + offsetY)
+			self._AddDerivedElement(self._FOCUS, first)
+
+		if second is None:
+			second = DerivedPoint2D(center._x - offsetX, center._y - offsetY)
+			self._AddDerivedElement(self._FOCUS + 1, second)
+
+		return first, second
 
 	@readonly
 	def Perimeter(self) -> float:
@@ -3144,9 +3408,18 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			closed=True
 		)
 
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the ellipse by moving its center and its derived elements (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		super()._Move(offset)
+		self._MoveDerivedElements(offset)
+
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the ellipse at a horizontal axis by mirroring its center and its direction (inplace).
+		Mirror the ellipse at a horizontal axis by mirroring its center, its direction and its derived elements (inplace).
 
 		A direction with a non-zero x-component negates its y-component, a direction ``(0, 1)`` stays.
 
@@ -3157,9 +3430,11 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		if direction._xOffset != 0:
 			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
 
+		self._MirrorDerivedElementsY(twiceAxis)
+
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the ellipse at a vertical axis by mirroring its center and its direction (inplace).
+		Mirror the ellipse at a vertical axis by mirroring its center, its direction and its derived elements (inplace).
 
 		A direction with a non-zero x-component negates its y-component, a direction ``(0, 1)`` stays.
 
@@ -3170,9 +3445,12 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		if direction._xOffset != 0:
 			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
 
+		self._MirrorDerivedElementsX(twiceAxis)
+
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
-		Mirror the ellipse at a line by mirroring its center as a point and its direction as a vector (inplace).
+		Mirror the ellipse at a line by mirroring its center and its derived elements as points and its direction as a
+		vector (inplace).
 
 		The direction ``d`` becomes ``d - 2 * (nx * dx + ny * dy) * n``, reversed if its first non-zero component is
 		negative.
@@ -3190,10 +3468,12 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			directionY = -directionY
 
 		self._direction = Vector2D(directionX + 0, directionY + 0)
+		self._MirrorDerivedElementsAt(normal, distance)
 
 	def _Rotate(self, angle: float) -> None:
 		"""
-		Rotate the ellipse about its frame's origin by rotating its center, its direction and its ports (inplace).
+		Rotate the ellipse about its frame's origin by rotating its center, its direction, its ports and its derived
+		elements (inplace).
 
 		The direction is reversed, if its first non-zero component becomes negative, as for mirroring.
 
@@ -3208,6 +3488,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			directionY = -directionY
 
 		self._direction = Vector2D(directionX + 0, directionY + 0)
+		self._RotateDerivedElements(angle)
 
 	def __repr__(self) -> str:
 		"""
@@ -4097,7 +4378,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 
 		self._points = vertices = tuple(pointList)
 		for vertex in vertices:
-			vertex._parent = self
+			vertex._SetOwner(self)
 
 		self._closed =   closed
 		self._segments = tuple(
