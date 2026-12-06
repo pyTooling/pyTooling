@@ -133,6 +133,25 @@ Version 10.x (2026)
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
      :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
      sine and cosine of an angle in degrees, exact for multiples of 90.
+   * :mod:`pyTooling.Licensing`: the Zope Public License 2.1 (:data:`~pyTooling.Licensing.ZPL_2_1_License`), under
+     which docutils 0.21 publishes a module, and the FreeBSD license (:data:`~pyTooling.Licensing.BSD_2_Clause_Views`,
+     ``BSD-2-Clause-Views``), and the Python License 2.0.1 (:data:`~pyTooling.Licensing.Python_2_0_1_License`) -
+     CPython's LICENSE, under which typing-extensions is published. None has a Python classifier naming it.
+   * :mod:`pyTooling.Dependency.Python`: shared license overrides for the packages nearly every documentation build
+     pulls in, maintained in :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`.
+     :meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches
+     the file of its latest release (:data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`), or reads the
+     copy shipped as :file:`PackageOverrides.yaml` in :mod:`pyTooling.Resources` and reports a
+     :class:`~pyTooling.Dependency.PackageOverridesFetchWarning`, if the fetch fails.
+     :meth:`LicenseOverrides.Combine() <pyTooling.Dependency.Python.LicenseOverrides.Combine>` combines overrides in
+     order, a later source winning per package key; each statement keeps its source
+     (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.LicenseSourceOf`), so an unknown-license warning names the
+     file the statement was read from. A ``justification`` says why its entry is stated by hand
+     (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
+     :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`). Structure 0.2 of the override
+     file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
+     release date of the statements as calendar version ``YYYY.MM.DD``
+     (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
 
    .. rubric:: Changes
 
