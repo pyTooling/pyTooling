@@ -14,6 +14,10 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
+   * :mod:`pyTooling.Versioning`: :func:`~pyTooling.Versioning.PartsValidator`, a validator factory requiring or
+     forbidding parts of a version number and bounding its minor and micro number by a range - e.g. a complete date
+     ``YYYY.MM.DD`` for a :class:`~pyTooling.Versioning.YearMonthDayVersion`, which accepts ``2026.12`` with day 0
+     otherwise. :class:`~pyTooling.Dependency.Python.LicenseOverrides` checks a file's ``release`` with it.
    * :mod:`pyTooling.Attributes.ArgParse`: :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses a
      given argument list (new first parameter ``argv``) or :data:`sys.argv`; ``enableAutoComplete`` is passed by name, a
      positional :class:`bool` is still accepted. ``allowUnknownArguments=False`` makes arguments no parser knows an

@@ -404,6 +404,79 @@ def MaxValueValidator(
 
 
 @export
+def PartsValidator(
+	required:   Parts = Parts.Unknown,
+	forbidden:  Parts = Parts.Unknown,
+	*,
+	minorRange: Nullable[range] = None,
+	microRange: Nullable[range] = None
+) -> Callable[[Version], bool]:
+	"""
+	A factory function to return a validator for Version instances checking which parts a version number carries and
+	the range of its minor and micro number.
+
+	A calendar version names its parts by the aliases of :class:`Parts`. A date ``YYYY.MM.DD`` - three parts, no build
+	number, month 1 to 12, day 1 to 31 - is checked by::
+
+	   PartsValidator(Parts.Year | Parts.Month | Parts.Day, Parts.Build, minorRange=range(1, 13), microRange=range(1, 32))
+
+	:param required:    Optional, the parts a version number must carry.
+	:param forbidden:   Optional, the parts a version number must not carry.
+	:param minorRange:  Optional, the range of the minor number (a calendar version's month or week), if it is carried.
+	:param microRange:  Optional, the range of the micro number (a calendar version's day), if it is carried.
+	:returns:           A validation function for Version instances.
+	:raises TypeError:  If parameter 'required' is not of type :class:`Parts`.
+	:raises TypeError:  If parameter 'forbidden' is not of type :class:`Parts`.
+	:raises TypeError:  If parameter 'minorRange' is not of type :class:`range`.
+	:raises TypeError:  If parameter 'microRange' is not of type :class:`range`.
+	"""
+	for name, parts in (
+		("required",  required),
+		("forbidden", forbidden)
+	):
+		if not isinstance(parts, Parts):
+			ex = TypeError(f"Parameter '{name}' is not of type 'Parts'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parts)}'.")
+			raise ex
+
+	for name, numbers in (
+		("minorRange", minorRange),
+		("microRange", microRange)
+	):
+		if numbers is not None and not isinstance(numbers, range):
+			ex = TypeError(f"Parameter '{name}' is not of type 'range'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(numbers)}'.")
+			raise ex
+
+	def validator(version: Version) -> bool:
+		"""
+		Validator function, which checks the parts a version carries and the range of its minor and micro number.
+
+		:param version:     The version to validate.
+		:returns:           ``True``, if the version carries every required and no forbidden part, and its numbers are in
+		                    range.
+		:raises ValueError: If a required part is missing.
+		:raises ValueError: If a forbidden part is carried.
+		:raises ValueError: If the minor or micro number is out of its range.
+		"""
+		for part in Parts:
+			if part in required and part not in version._parts:
+				raise ValueError(f"Field 'Version.{part.name}' is missing.")
+			elif part in forbidden and part in version._parts:
+				raise ValueError(f"Field 'Version.{part.name}' isn't allowed.")
+
+		if minorRange is not None and Parts.Minor in version._parts and version._minor not in minorRange:
+			raise ValueError(f"Field 'Version.Minor' is out of range {minorRange.start}..{minorRange.stop - 1}.")
+
+		if microRange is not None and Parts.Micro in version._parts and version._micro not in microRange:
+			raise ValueError(f"Field 'Version.Micro' is out of range {microRange.start}..{microRange.stop - 1}.")
+
+		return True
+
+	return validator
+
+
+@export
 class Version(metaclass=ExtendedType, slots=True):
 	"""Base-class for a version representation."""
 
