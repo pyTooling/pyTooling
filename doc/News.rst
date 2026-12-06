@@ -152,7 +152,8 @@ Version 10.x (2026)
      (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.LicenseSourceOf`), so an unknown-license warning names the
      file the statement was read from. A ``justification`` says why its entry is stated by hand
      (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
-     :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`). Structure 0.2 of the override
+     :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`); a ``finding`` is a caveat on a
+     statement (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.FindingOf`). Structure 0.2 of the override
      file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
      release date of the statements as calendar version ``YYYY.MM.DD``
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.

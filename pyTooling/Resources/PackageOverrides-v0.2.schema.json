@@ -42,6 +42,10 @@
 					"justification": {
 						"$comment": "A justification explains a statement, so it can't stand alone.",
 						"anyOf": [{"required": ["license"]}, {"required": ["licenseURL"]}, {"required": ["repository"]}]
+					},
+					"finding": {
+						"$comment": "A finding is a caveat on a statement, so it can't stand alone.",
+						"anyOf": [{"required": ["license"]}, {"required": ["licenseURL"]}, {"required": ["repository"]}]
 					}
 				},
 				"properties": {
@@ -54,6 +58,12 @@
 					"justification": {
 						"description": "Why the entry is stated by hand: what the package index publishes, and what the project's LICENSE says.",
 						"$comment": "Read by LicenseOverrides.JustificationOf and RepositoryJustificationOf, added to the warning about a rejected license. Optional here; the shared file states one for every license and repository.",
+						"type": "string",
+						"minLength": 1
+					},
+					"finding": {
+						"description": "A caveat a reader of the license should see: the statement is right as far as it goes, but the project's license text deviates from what it names - a reworded clause, for instance.",
+						"$comment": "Read by LicenseOverrides.FindingOf; a documentation build shows it beside the license, as a warning.",
 						"type": "string",
 						"minLength": 1
 					},
