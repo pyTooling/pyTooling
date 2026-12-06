@@ -50,3 +50,38 @@ def scene(name: str) -> Canvas2D:
 for name in VARIANTS:
 	MatplotlibRenderer(scene(name), dpi=220).Write(OUT / f"q1-{name}.png")
 	print("written", name)
+
+
+def trueReflection() -> None:
+	"""Draw variant (e) with matplotlib itself: a true reflection mirrors the glyphs, which pyTooling never does."""
+	from matplotlib                     import pyplot
+	from matplotlib.font_manager        import FontProperties
+	from matplotlib.patches             import PathPatch
+	from matplotlib.textpath            import TextPath
+	from matplotlib.transforms          import Affine2D
+
+	figure = pyplot.figure(figsize=(170 / 72, 120 / 72), dpi=220)
+	axes =   figure.add_axes((0, 0, 1, 1))
+	axes.set_xlim(-85, 85)
+	axes.set_ylim(-62, 58)
+	axes.set_axis_off()
+	axes.plot((0, 0), (-52, 52), color="#969696", linewidth=0.6, linestyle="--")
+	axes.plot((-80, 80), (0, 0), color="#969696", linewidth=0.6, linestyle="--")
+	font =     FontProperties(family=["sans-serif"])
+	original = Affine2D().rotate_deg(ANGLE).translate(8, 8)
+	for content, mirror, color in (
+		(f"original {ANGLE}",    Affine2D(),                "#000000"),
+		("MirrorX (reflected)", Affine2D().scale(-1, 1), "#005ac8"),
+		("MirrorY (reflected)", Affine2D().scale(1, -1), "#dc6e00")
+	):
+		path = TextPath((0, 0), content, size=6, prop=font)
+		axes.add_patch(PathPatch((original + mirror).transform_path(path), facecolor=color, edgecolor="none"))
+		dot = mirror.transform((8, 8))
+		axes.plot(dot[0], dot[1], marker="o", markersize=1.6, color=color)
+
+	axes.text(-80, -58, "(e) a true reflection: the glyphs are mirrored too", fontsize=5, family="sans-serif")
+	figure.savefig(OUT / "q1-e.png", dpi=220)
+	print("written e")
+
+
+trueReflection()
