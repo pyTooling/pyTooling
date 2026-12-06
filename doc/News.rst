@@ -133,6 +133,8 @@ Version 10.x (2026)
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
      :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
      sine and cosine of an angle in degrees, exact for multiples of 90.
+   * :mod:`pyTooling.Licensing`: the Zope Public License 2.1 (:data:`~pyTooling.Licensing.ZPL_2_1_License`), under
+     which docutils 0.21 publishes a module. It has no Python classifier: ``Zope Public License`` names no version.
    * :mod:`pyTooling.Dependency.Python`: shared license overrides for the packages nearly every documentation build
      pulls in, shipped as :file:`PackageOverrides.yaml` in :mod:`pyTooling.Resources`.
      :meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches

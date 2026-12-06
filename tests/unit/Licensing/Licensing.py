@@ -199,11 +199,15 @@ class SPDXIndex(Testcase):
 			with self.subTest(license=spdxIdentifier):
 				self.assertNotEqual("", SPDX_INDEX[spdxIdentifier].PythonLicenseName)
 
-	def test_OnlyTheCreativeCommonsLicensesHaveNoPythonName(self) -> None:
-		"""PyPI has no classifier for them; any other license without one is an entry that was forgotten."""
+	def test_LicensesWithoutAPythonName(self) -> None:
+		"""
+		PyPI has no classifier for the Creative Commons licenses, and the Zope one names no version.
+
+		Any other license without a Python name is an entry that was forgotten.
+		"""
 		self.assertEqual(set(), set(PYTHON_LICENSE_NAMES) - set(SPDX_INDEX))
 		self.assertEqual(
-			{"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0"},
+			{"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1"},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
 
@@ -300,6 +304,39 @@ class CMULicense(Testcase):
 
 		self.assertIs(MIT_CMU_License, expression.License)
 
+
+
+class ZopePublicLicense(Testcase):
+	"""The Zope Public License 2.1, under which docutils 0.21 published ``docutils/utils/roman.py``."""
+
+	def test_OSIAndFSFApproved(self) -> None:
+		from pyTooling.Licensing import ZPL_2_1_License
+
+		self.assertIs(ZPL_2_1_License, SPDX_INDEX["ZPL-2.1"])
+		self.assertTrue(ZPL_2_1_License.OSIApproved)
+		self.assertTrue(ZPL_2_1_License.FSFApproved)
+		self.assertEqual("https://opensource.org/license/zpl-2-1", ZPL_2_1_License.OSIURL)
+
+	def test_NoClassifier(self) -> None:
+		"""The classifier 'Zope Public License' names no version, so no package is resolved to it by guessing."""
+		from pyTooling.Licensing import ZPL_2_1_License
+
+		with self.assertRaises(ValueError):
+			_ = ZPL_2_1_License.PythonClassifier
+
+		indexed = {spdxLicense for licenses in LICENSES_BY_CLASSIFIER.values() for spdxLicense in licenses}
+
+		self.assertNotIn(ZPL_2_1_License, indexed)
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import ZPL_2_1_License
+
+		expression = LicenseExpression.Parse("BSD-2-Clause AND BSD-3-Clause AND ZPL-2.1")
+
+		self.assertIn(
+			ZPL_2_1_License,
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
 
 class ParsingExpressions(Testcase):
 	"""Parsing SPDX license expressions into a tree."""
