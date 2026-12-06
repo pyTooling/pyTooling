@@ -60,9 +60,10 @@ packages:
   "colorama >=0.4.4, <=0.4.6":
     license:       BSD-3-Clause
     justification: >-
-      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.txt carries
-      the third condition, "Neither the name of the copyright holder nor the names of its contributors may be used to
-      endorse ...".
+      Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.txt of 0.4.4
+      to 0.4.6 carries the three conditions of BSD-3-Clause, the third worded "Neither the name of the copyright
+      holders, nor those of its contributors may be used to endorse ..." - a wording SPDX's BSD-3-Clause template
+      doesn't accept.
   colorama:
     licenseURL: https://GitHub.com/tartley/colorama/blob/master/LICENSE.txt
 
