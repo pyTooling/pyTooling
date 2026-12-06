@@ -1199,15 +1199,18 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		             |
 		        before  after
 
-		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
-		                    ``Alignment2D.CenterX``.
-		:param offset:      Optional, the distance of the axis from that edge or center in x-direction. Default: ``0``.
-		:returns:           The element itself.
-		:raises ValueError: If parameter 'axis' is None.
-		:raises TypeError:  If parameter 'axis' is not of type :class:`Alignment2D`.
-		:raises ValueError: If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:param axis:                   Optional, the edge or center of the bounding box the axis runs through. Default:
+		                               ``Alignment2D.CenterX``.
+		:param offset:                 Optional, the distance of the axis from that edge or center in x-direction.
+		                               Default: ``0``.
+		:returns:                      The element itself.
+		:raises ValueError:            If parameter 'axis' is None.
+		:raises TypeError:             If parameter 'axis' is not of type :class:`Alignment2D`.
+		:raises ValueError:            If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
+		:raises ValueError:            If parameter 'offset' is None.
+		:raises TypeError:             If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:raises InvalidOperationError: If the element is a group with a :class:`~pyTooling.Cartesian2D.Drawing.Text`. |br|
+		                               Flip each text with ``FlipX()`` or ``FlipY()`` instead.
 		"""
 		if axis is None:
 			raise ValueError("Parameter 'axis' is None.")
@@ -1225,6 +1228,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		elif not isinstance(offset, (int, float)):
 			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		if not self._IsMirrorable():
+			ex = InvalidOperationError(f"{self.__class__.__name__} holds a text, which can't be mirrored.")
+			ex.add_note("Flip each text with 'FlipX()' or 'FlipY()' instead.")
 			raise ex
 
 		box = self.BoundingBox
@@ -1273,15 +1281,18 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		        |  / |    after
 		        +----+
 
-		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
-		                    ``Alignment2D.CenterY``.
-		:param offset:      Optional, the distance of the axis from that edge or center in y-direction. Default: ``0``.
-		:returns:           The element itself.
-		:raises ValueError: If parameter 'axis' is None.
-		:raises TypeError:  If parameter 'axis' is not of type :class:`Alignment2D`.
-		:raises ValueError: If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:param axis:                   Optional, the edge or center of the bounding box the axis runs through. Default:
+		                               ``Alignment2D.CenterY``.
+		:param offset:                 Optional, the distance of the axis from that edge or center in y-direction.
+		                               Default: ``0``.
+		:returns:                      The element itself.
+		:raises ValueError:            If parameter 'axis' is None.
+		:raises TypeError:             If parameter 'axis' is not of type :class:`Alignment2D`.
+		:raises ValueError:            If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
+		:raises ValueError:            If parameter 'offset' is None.
+		:raises TypeError:             If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:raises InvalidOperationError: If the element is a group with a :class:`~pyTooling.Cartesian2D.Drawing.Text`. |br|
+		                               Flip each text with ``FlipX()`` or ``FlipY()`` instead.
 		"""
 		if axis is None:
 			raise ValueError("Parameter 'axis' is None.")
@@ -1299,6 +1310,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		elif not isinstance(offset, (int, float)):
 			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		if not self._IsMirrorable():
+			ex = InvalidOperationError(f"{self.__class__.__name__} holds a text, which can't be mirrored.")
+			ex.add_note("Flip each text with 'FlipX()' or 'FlipY()' instead.")
 			raise ex
 
 		box = self.BoundingBox
@@ -1332,6 +1348,16 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
+
+	def _IsMirrorable(self) -> bool:
+		"""
+		Return whether the element can be mirrored.
+
+		A text can't, nor a group holding one (:class:`~pyTooling.Cartesian2D.Drawing.Text`).
+
+		:returns: ``True``
+		"""
+		return True
 
 	def Rotate(self, angle: float, center: Nullable[Point2D[Coordinate]] = None) -> Self:
 		"""
@@ -1417,16 +1443,23 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		                       |
 		        before                   after
 
-		:param line:        The line to mirror at, like a :class:`VerticalLine2D` or a :class:`HorizontalLine2D`.
-		:returns:           The element itself.
-		:raises ValueError: If parameter 'line' is None.
-		:raises TypeError:  If parameter 'line' is not of type :class:`Line2D`.
+		:param line:                   The line to mirror at, like a :class:`VerticalLine2D` or a :class:`HorizontalLine2D`.
+		:returns:                      The element itself.
+		:raises ValueError:            If parameter 'line' is None.
+		:raises TypeError:             If parameter 'line' is not of type :class:`Line2D`.
+		:raises InvalidOperationError: If the element is a group with a :class:`~pyTooling.Cartesian2D.Drawing.Text`. |br|
+		                               Flip each text with ``FlipX()`` or ``FlipY()`` instead.
 		"""
 		if line is None:
 			raise ValueError("Parameter 'line' is None.")
 		elif not isinstance(line, Line2D):
 			ex = TypeError("Parameter 'line' is not of type 'Line2D'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(line)}'.")
+			raise ex
+
+		if not self._IsMirrorable():
+			ex = InvalidOperationError(f"{self.__class__.__name__} holds a text, which can't be mirrored.")
+			ex.add_note("Flip each text with 'FlipX()' or 'FlipY()' instead.")
 			raise ex
 
 		line._MirrorElement(self)

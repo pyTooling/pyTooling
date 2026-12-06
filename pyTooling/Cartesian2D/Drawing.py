@@ -55,8 +55,10 @@ from pyTooling                    import Cartesian2D
 from pyTooling.Decorators         import export, readonly
 from pyTooling.MetaClasses        import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common             import getFullyQualifiedName
+from pyTooling.Exceptions         import InvalidOperationError
 from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine
+                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine, \
+                                         Alignment2D, Line2D
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -2822,8 +2824,9 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 	Top and bottom are those of the canvas holding the text: with the y-axis pointing down, the top of a text has its
 	smallest y-coordinate. Without a canvas, the y-axis points up. :attr:`Rotation` turns the glyphs about the position;
-	:meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns them too. Mirroring moves the position only: the glyphs aren't
-	mirrored, the alignment and the anchor stay, and the rotation is negated, as a group's is.
+	:meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns them too. A text can't be mirrored - its glyphs would be
+	mirror-written: :meth:`FlipX` and :meth:`FlipY` mirror its position and keep the glyphs readable, and a group holding
+	a text can't be mirrored either.
 
 	The text owns its position point, like a circle owns its center.
 	"""
@@ -3258,6 +3261,187 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		self._position._RotateBy(*toSineAndCosine(angle))
 		self._rotation = (self._rotation + angle) % 360
+
+	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param axis:                   Optional, unused.
+		:param offset:                 Optional, unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipX` to flip the text at a vertical axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipX()' to flip the text at a vertical axis.")
+		raise ex
+
+	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param axis:                   Optional, unused.
+		:param offset:                 Optional, unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipY` to flip the text at a horizontal axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipY()' to flip the text at a horizontal axis.")
+		raise ex
+
+	def MirrorAt(self, line: Line2D[Coordinate]) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param line:                   Unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipX` or :meth:`FlipY` to flip the text at a vertical or horizontal axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipX()' or 'FlipY()' to flip the text at a vertical or horizontal axis.")
+		raise ex
+
+	def FlipX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
+		"""
+		Flip the text at a vertical axis through its bounding box, keeping its glyphs readable (inplace).
+
+		The axis is chosen as for :meth:`~pyTooling.Cartesian2D.Element2D.MirrorX`. The position is mirrored, the rotation
+		negated, and the alignment ``Left`` and ``Right`` swapped (``Center`` stays): the text covers the mirror image of
+		its area, but its glyphs read normally - a mirror would write them mirror-inverted.
+
+		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
+		                    ``Alignment2D.CenterX``.
+		:param offset:      Optional, the distance of the axis from that edge or center in x-direction. Default: ``0``.
+		:returns:           The text itself.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of type :class:`~pyTooling.Cartesian2D.Alignment2D`.
+		:raises ValueError: If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		"""
+		if axis is None:
+			raise ValueError("Parameter 'axis' is None.")
+		elif not isinstance(axis, Alignment2D):
+			ex = TypeError("Parameter 'axis' is not of type 'Alignment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+			raise ex
+		elif axis is not Alignment2D.MinX and axis is not Alignment2D.CenterX and axis is not Alignment2D.MaxX:
+			ex = ValueError("Parameter 'axis' is not Alignment2D.MinX, Alignment2D.CenterX or Alignment2D.MaxX.")
+			ex.add_note(f"Got value '{axis}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, (int, float)):
+			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		box = self.BoundingBox
+		if axis is Alignment2D.MinX:
+			twiceAxis = 2 * box._minX
+		elif axis is Alignment2D.CenterX:
+			twiceAxis = box._minX + box._maxX
+		else:
+			twiceAxis = 2 * box._maxX
+
+		self._position._x = twiceAxis + 2 * offset - self._position._x
+		self._rotation =    -self._rotation % 360
+		if self._alignment is TextAlignment.Left:
+			self._alignment = TextAlignment.Right
+		elif self._alignment is TextAlignment.Right:
+			self._alignment = TextAlignment.Left
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def FlipY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
+		"""
+		Flip the text at a horizontal axis through its bounding box, keeping its glyphs readable (inplace).
+
+		The axis is chosen as for :meth:`~pyTooling.Cartesian2D.Element2D.MirrorY`. The position is mirrored and the
+		rotation negated; the alignment and the anchor stay. The glyphs read normally - a mirror would turn them upside
+		down and write them mirror-inverted.
+
+		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
+		                    ``Alignment2D.CenterY``.
+		:param offset:      Optional, the distance of the axis from that edge or center in y-direction. Default: ``0``.
+		:returns:           The text itself.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of type :class:`~pyTooling.Cartesian2D.Alignment2D`.
+		:raises ValueError: If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		"""
+		if axis is None:
+			raise ValueError("Parameter 'axis' is None.")
+		elif not isinstance(axis, Alignment2D):
+			ex = TypeError("Parameter 'axis' is not of type 'Alignment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+			raise ex
+		elif axis is not Alignment2D.MinY and axis is not Alignment2D.CenterY and axis is not Alignment2D.MaxY:
+			ex = ValueError("Parameter 'axis' is not Alignment2D.MinY, Alignment2D.CenterY or Alignment2D.MaxY.")
+			ex.add_note(f"Got value '{axis}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, (int, float)):
+			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		box = self.BoundingBox
+		if axis is Alignment2D.MinY:
+			twiceAxis = 2 * box._minY
+		elif axis is Alignment2D.CenterY:
+			twiceAxis = box._minY + box._maxY
+		else:
+			twiceAxis = 2 * box._maxY
+
+		self._position._y = twiceAxis + 2 * offset - self._position._y
+		self._rotation =    -self._rotation % 360
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def _IsMirrorable(self) -> bool:
+		"""
+		Return whether the element can be mirrored: a text can't.
+
+		:returns: ``False``
+		"""
+		return False
 
 	def Copy(self) -> Self:
 		"""

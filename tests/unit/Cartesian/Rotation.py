@@ -41,7 +41,7 @@ from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, B
                                           toSineAndCosine
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse, Path, Triangle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
-from pyTooling.Cartesian2D.Drawing import Font, Text
+from pyTooling.Cartesian2D.Drawing import Font, Text, TextAlignment
 from pyTooling.Testing             import Testcase
 
 
@@ -870,20 +870,21 @@ class TextRotation(Testcase):
 
 		self.assertTupleEqual((0, -2, 12, 8), _Rounded(group.BoundingBox.ToTuple()))
 
-	def test_MirrorY(self) -> None:
-		"""The glyphs aren't mirrored; the rotation is negated, as a group's is."""
+	def test_FlipY(self) -> None:
+		"""Flipping negates the rotation, as a group's mirroring does; the glyphs read normally."""
 		text = Text(Point2D(0, 2), "a", rotation=30)
 
-		text.MirrorY()
+		text.FlipY()
 
 		self.assertEqual(330, text.Rotation)
 
-	def test_MirrorX(self) -> None:
+	def test_FlipX(self) -> None:
 		text = Text(Point2D(2, 0), "a", rotation=30)
 
-		text.MirrorX()
+		text.FlipX()
 
 		self.assertEqual(330, text.Rotation)
+		self.assertIs(TextAlignment.Right, text.Alignment)
 
 	def test_Copy(self) -> None:
 		self.assertEqual(45, Text(Point2D(0, 0), "a", rotation=45).Copy().Rotation)

@@ -681,6 +681,14 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		self._MirrorPortsAt(normal)
 
+	def _IsMirrorable(self) -> bool:
+		"""
+		Return whether the group can be mirrored: only if all its children can, also in nested groups.
+
+		:returns: ``False``, if the group holds a text.
+		"""
+		return all(child._IsMirrorable() for child in self._children)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new group as a copy of this group.
