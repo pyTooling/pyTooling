@@ -230,9 +230,10 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 	moves, mirrors and rotates with the shape. Changed on its own, it disconnects: its entry becomes ``None``, and the
 	next access creates a new derived element.
 
-	A class numbers its derived elements after those of its base-class, so the indices of a base-class and a derived
-	class don't overlap. The class using this mixin moves, mirrors and rotates the derived elements in its ``_Move``,
-	``_Mirror*`` and ``_Rotate`` methods.
+	A class numbers its derived elements after those of its base-class, so the indices of a base-class and a derived class
+	don't overlap. Elements coinciding in a specialized class share one index, which it sets in its constants: a
+	rectangle's diagonal intersection is its centroid, at the polygon's index. The class using this mixin moves, mirrors
+	and rotates the derived elements in its ``_Move``, ``_Mirror*`` and ``_Rotate`` methods.
 	"""
 
 	_derivedElements: Nullable[list[Nullable[Union[Element2D, DerivedPoint2D]]]]  #: Derived elements, or ``None``.
@@ -2396,7 +2397,8 @@ class Rectangle(Trapezium[Coordinate]):
 	first access and kept, it moves, mirrors and rotates with the rectangle.
 	"""
 
-	_CIRCUMCIRCLE: ClassVar[int] = 8  #: Index of the circumcircle.
+	_DIAGONAL_INTERSECTION: ClassVar[int] = 0  #: Index of the diagonals' intersection, the centroid's.
+	_CIRCUMCIRCLE:          ClassVar[int] = 7  #: Index of the circumcircle.
 
 	def __init__(
 		self,
@@ -2548,7 +2550,7 @@ class Square(Rectangle[Coordinate]):
 	first access and kept, it moves, mirrors and rotates with the square.
 	"""
 
-	_INCIRCLE: ClassVar[int] = 9  #: Index of the incircle.
+	_INCIRCLE: ClassVar[int] = 8  #: Index of the incircle.
 
 	def __init__(
 		self,

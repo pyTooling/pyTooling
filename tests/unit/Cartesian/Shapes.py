@@ -1705,8 +1705,22 @@ class DerivedElements(Testcase):
 
 		incircle = square.Incircle
 
-		self.assertEqual(10, len(square._derivedElements))
-		self.assertIs(incircle, square._derivedElements[9])
+		self.assertEqual(9, len(square._derivedElements))
+		self.assertIs(incircle, square._derivedElements[8])
+
+	def test_Rectangle_Layout(self) -> None:
+		"""Centroid, center and diagonal intersection coincide in a rectangle and share the polygon's centroid index."""
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		center = rectangle.Center
+
+		self.assertEqual(1, len(rectangle._derivedElements))
+		self.assertIs(center, rectangle._derivedElements[0])
+
+		circumcircle = rectangle.Circumcircle
+
+		self.assertEqual(8, len(rectangle._derivedElements))
+		self.assertIs(circumcircle, rectangle._derivedElements[7])
 
 	def test_Ellipse_Foci(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 5, 3)
