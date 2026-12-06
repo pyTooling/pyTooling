@@ -404,6 +404,79 @@ def MaxValueValidator(
 
 
 @export
+def PartsValidator(
+	required:   Parts = Parts.Unknown,
+	forbidden:  Parts = Parts.Unknown,
+	*,
+	minorRange: Nullable[range] = None,
+	microRange: Nullable[range] = None
+) -> Callable[[Version], bool]:
+	"""
+	A factory function to return a validator for Version instances checking which parts a version number carries and
+	the range of its minor and micro number.
+
+	A calendar version names its parts by the aliases of :class:`Parts`. A date ``YYYY.MM.DD`` - three parts, no build
+	number, month 1 to 12, day 1 to 31 - is checked by::
+
+	   PartsValidator(Parts.Year | Parts.Month | Parts.Day, Parts.Build, minorRange=range(1, 13), microRange=range(1, 32))
+
+	:param required:    Optional, the parts a version number must carry.
+	:param forbidden:   Optional, the parts a version number must not carry.
+	:param minorRange:  Optional, the range of the minor number (a calendar version's month or week), if it is carried.
+	:param microRange:  Optional, the range of the micro number (a calendar version's day), if it is carried.
+	:returns:           A validation function for Version instances.
+	:raises TypeError:  If parameter 'required' is not of type :class:`Parts`.
+	:raises TypeError:  If parameter 'forbidden' is not of type :class:`Parts`.
+	:raises TypeError:  If parameter 'minorRange' is not of type :class:`range`.
+	:raises TypeError:  If parameter 'microRange' is not of type :class:`range`.
+	"""
+	for name, parts in (
+		("required",  required),
+		("forbidden", forbidden)
+	):
+		if not isinstance(parts, Parts):
+			ex = TypeError(f"Parameter '{name}' is not of type 'Parts'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parts)}'.")
+			raise ex
+
+	for name, numbers in (
+		("minorRange", minorRange),
+		("microRange", microRange)
+	):
+		if numbers is not None and not isinstance(numbers, range):
+			ex = TypeError(f"Parameter '{name}' is not of type 'range'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(numbers)}'.")
+			raise ex
+
+	def validator(version: Version) -> bool:
+		"""
+		Validator function, which checks the parts a version carries and the range of its minor and micro number.
+
+		:param version:     The version to validate.
+		:returns:           ``True``, if the version carries every required and no forbidden part, and its numbers are in
+		                    range.
+		:raises ValueError: If a required part is missing.
+		:raises ValueError: If a forbidden part is carried.
+		:raises ValueError: If the minor or micro number is out of its range.
+		"""
+		for part in Parts:
+			if part in required and part not in version._parts:
+				raise ValueError(f"Field 'Version.{part.name}' is missing.")
+			elif part in forbidden and part in version._parts:
+				raise ValueError(f"Field 'Version.{part.name}' isn't allowed.")
+
+		if minorRange is not None and Parts.Minor in version._parts and version._minor not in minorRange:
+			raise ValueError(f"Field 'Version.Minor' is out of range {minorRange.start}..{minorRange.stop - 1}.")
+
+		if microRange is not None and Parts.Micro in version._parts and version._micro not in microRange:
+			raise ValueError(f"Field 'Version.Micro' is out of range {microRange.start}..{microRange.stop - 1}.")
+
+		return True
+
+	return validator
+
+
+@export
 class Version(metaclass=ExtendedType, slots=True):
 	"""Base-class for a version representation."""
 
@@ -2037,9 +2110,6 @@ class CalendarVersion(Version):
 	"""Representation of a calendar version number like ``2021.10``."""
 
 	_PARTCOUNT: ClassVar[int] = 3   #: Number of numeric parts a version number of this class can carry.
-	#: Name and range of each numeric part after the year, as :meth:`Parse` checks them with ``strict``; no upper bound
-	#: is ``None``.
-	_STRICT_RANGES: ClassVar[tuple[tuple[str, int, Nullable[int]], ...]] = ()
 
 	_postfixSeparator: str  #: The separator written in front of the postfix: ``+``, ``.``, ``-`` or none.
 
@@ -2161,13 +2231,7 @@ class CalendarVersion(Version):
 		return self._postfixSeparator
 
 	@classmethod
-	def Parse(
-		cls,
-		versionString: Nullable[str],
-		validator:     Nullable[Predicate[CalendarVersion]] = None,
-		*,
-		strict:        bool = False
-	) -> CalendarVersion:
+	def Parse(cls, versionString: Nullable[str], validator: Nullable[Predicate[CalendarVersion]] = None) -> CalendarVersion:
 		"""
 		Parse a version string and return a :class:`CalendarVersion` instance.
 
@@ -2190,14 +2254,8 @@ class CalendarVersion(Version):
 		one starting with a letter may also follow a ``.``, a ``-`` or directly the version. The version keeps that
 		separator (:attr:`PostfixSeparator`), so ``2025.06a`` is written ``2025.6a``.
 
-		With ``strict``, a version number carries exactly :attr:`_PARTCOUNT` numeric parts and no build number, and
-		each part after the year is in its range: month 1 to 12, week 1 to 53, day 1 to 31, release from 1. A
-		:class:`YearMonthDayVersion` written as a date, ``2026.12.06``, is parsed strictly; ``2026.12`` isn't one.
-
 		:param versionString:          The version string to parse.
 		:param validator:              Optional, a validation function.
-		:param strict:                 Optional, if ``True``, the numeric parts must be complete and in range.
-		                               Default: ``False``.
 		:returns:                      An object representing a calendar version.
 		:raises TypeError:             If parameter ``versionString`` is not a string.
 		:raises ValueError:            If parameter ``versionString`` is None or empty.
@@ -2208,10 +2266,6 @@ class CalendarVersion(Version):
 		                               plus a build number. |br|
 		                               Use :class:`CalendarVersion` or :class:`YearMonthDayVersion` to parse a
 		                               three-part calendar version number with a build number.
-		:raises ValueError:            If ``strict`` and parameter ``versionString`` has fewer or more numeric parts
-		                               than the class describes.
-		:raises ValueError:            If ``strict`` and a numeric part of parameter ``versionString`` after the year
-		                               is out of its range.
 		:raises VersionValidatorError: If the parsed version is rejected by ``validator``.
 		"""
 		if versionString is None:
@@ -2254,21 +2308,6 @@ class CalendarVersion(Version):
 
 		if build is not None:
 			build = int(build)
-
-		if strict:
-			if (partCount := len(numbers) + (0 if build is None else 1)) != cls._PARTCOUNT:
-				ex = ValueError(
-					f"Parameter 'versionString' has {partCount} numeric parts, but '{cls.__name__}' describes {cls._PARTCOUNT}."
-				)
-				ex.add_note(f"Got '{versionString}'.")
-				raise ex
-
-			for (name, lower, upper), value in zip(cls._STRICT_RANGES, numbers[1:]):
-				if value < lower or (upper is not None and value > upper):
-					bounds = f"below {lower}" if upper is None else f"out of range {lower}..{upper}"
-					ex =     ValueError(f"Parameter 'versionString' has a {name} {bounds}.")
-					ex.add_note(f"Got {name} '{value}' in '{versionString}'.")
-					raise ex
 
 		if match.lastgroup in ("major", "minor", "micro", "build"):
 			version = cls(*numbers, build=build, flags=Flags.Clean, prefix=prefix)
@@ -2536,7 +2575,6 @@ class YearMonthVersion(CalendarVersion):
 	"""Representation of a calendar version number made of year and month like ``2021.10``."""
 
 	_PARTCOUNT: ClassVar[int] = 2   #: A version number of this class carries year and month.
-	_STRICT_RANGES: ClassVar[tuple[tuple[str, int, Nullable[int]], ...]] = (("month", 1, 12), )  #: Range of the month.
 
 	def __init__(
 		self,
@@ -2627,7 +2665,6 @@ class YearWeekVersion(CalendarVersion):
 	"""Representation of a calendar version number made of year and week like ``2021.47``."""
 
 	_PARTCOUNT: ClassVar[int] = 2   #: A version number of this class carries year and week.
-	_STRICT_RANGES: ClassVar[tuple[tuple[str, int, Nullable[int]], ...]] = (("week", 1, 53), )  #: Range of the week.
 
 	def __init__(
 		self,
@@ -2718,7 +2755,6 @@ class YearReleaseVersion(CalendarVersion):
 	"""Representation of a calendar version number made of year and release per year like ``2021.2``."""
 
 	_PARTCOUNT: ClassVar[int] = 2   #: A version number of this class carries year and release.
-	_STRICT_RANGES: ClassVar[tuple[tuple[str, int, Nullable[int]], ...]] = (("release", 1, None), )  #: Release's range.
 
 	def __init__(
 		self,
@@ -2807,9 +2843,6 @@ class YearReleaseVersion(CalendarVersion):
 @export
 class YearMonthDayVersion(CalendarVersion):
 	"""Representation of a calendar version number made of year, month and day like ``2021.10.15``."""
-
-	#: Ranges of the month and the day.
-	_STRICT_RANGES: ClassVar[tuple[tuple[str, int, Nullable[int]], ...]] = (("month", 1, 12), ("day", 1, 31))
 
 	def __init__(
 		self,

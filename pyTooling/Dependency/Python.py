@@ -59,8 +59,8 @@ from re                       import compile as re_compile, Pattern
 from tempfile                 import TemporaryDirectory
 from threading                import RLock
 from tomllib                  import TOMLDecodeError, load as toml_load
-from typing                   import Any, ClassVar, Deque, Optional as Nullable, Union, Iterable, Iterator, Mapping, \
-                                     Self
+from typing                   import Any, Callable, ClassVar, Deque, Optional as Nullable, Union, Iterable, Iterator, \
+                                     Mapping, Self
 
 from pyTooling                import Resources
 from pyTooling.Configuration  import Dictionary, UnsupportedValueTypeError
@@ -99,7 +99,8 @@ from pyTooling.Licensing      import LicenseExpression, LicenseExpressionError, 
 from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
 from pyTooling.URI            import URL, URLError
-from pyTooling.Versioning     import Parts, PythonVersion, PythonVersionExpression, SemanticVersion, YearMonthDayVersion
+from pyTooling.Versioning     import Parts, PartsValidator, PythonVersion, PythonVersionExpression, SemanticVersion, \
+                                     Version, YearMonthDayVersion
 
 
 __all__ = ["SHARED_PACKAGE_OVERRIDES_URL"]
@@ -973,6 +974,11 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		SemanticVersion(0, 2): "format",
 	}
 
+	#: Checks a parsed ``release``: a date ``YYYY.MM.DD`` - three parts, no build number, month 1 to 12, day 1 to 31.
+	_RELEASE_VALIDATOR: ClassVar[Callable[[Version], bool]] = PartsValidator(
+		Parts.Year | Parts.Month | Parts.Day, Parts.Build, minorRange=range(1, 13), microRange=range(1, 32)
+	)
+
 	#: Splits a key into the package name and whatever follows it. A name stops at the first character an operator
 	#: can start with, so ``igraph>=0.10`` splits the same way ``igraph >=0.10`` does.
 	_PACKAGE_KEY:  ClassVar[Pattern[str]] = re_compile(r"^\s*(?P<name>[^\s<>=!~]+)\s*(?P<expression>.*?)\s*$")
@@ -1178,7 +1184,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		release = None
 		if (releaseValue := configuration.get("release", None)) is not None:
 			try:
-				release = YearMonthDayVersion.Parse(str(releaseValue), strict=True)
+				release = YearMonthDayVersion.Parse(str(releaseValue), validator=cls._RELEASE_VALIDATOR)
 			except ValueError as cause:
 				ex = DependencyError(f"License override file '{path}' states a 'release' that isn't a date YYYY.MM.DD.")
 				ex.add_note(f"Got '{releaseValue}'.")
@@ -1312,7 +1318,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			release = None
 			if (releaseValue := configuration.get("release", None)) is not None:
 				try:
-					release = YearMonthDayVersion.Parse(str(releaseValue), strict=True)
+					release = YearMonthDayVersion.Parse(str(releaseValue), validator=cls._RELEASE_VALIDATOR)
 				except ValueError as cause:
 					ex = DependencyError(f"License override file '{url}' states a 'release' that isn't a date YYYY.MM.DD.")
 					ex.add_note(f"Got '{releaseValue}'.")
