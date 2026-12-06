@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=PackageOverrides-v0.1.schema.json
+# yaml-language-server: $schema=PackageOverrides-v0.2.schema.json
 # ==================================================================================================================== #
 # Licenses a package index can't answer for, shared by every repository rendering a 'dependency-table'.                #
 #                                                                                                                      #
@@ -27,9 +27,9 @@
 #                                                                                                                      #
 # SPDX-License-Identifier: Apache-2.0                                                                                  #
 # ==================================================================================================================== #
-# Structure of this file, checked against 'LicenseOverrides.SCHEMA_VERSION_LATEST'. Quoted, so YAML keeps it a string:
-# unquoted it is a float, and a float loses a trailing zero.
-version: "0.1"
+# Structure of this file, one of 'LicenseOverrides.SCHEMA_FILES' (structure 0.1 named it 'version'). Quoted, so YAML
+# keeps it a string: unquoted it is a float, and a float loses a trailing zero.
+format: "0.2"
 
 # When these statements were last checked against the projects themselves. A package index answers for itself
 # every time it is asked; this file is as old as whoever last looked.

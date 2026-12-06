@@ -64,7 +64,7 @@ from pyTooling.URI                import URL
 from pyTooling.Licensing          import LicenseAbsence, LicenseReference, ProprietaryLicense, SPDXLicense, \
                                          UnknownLicense, WithOperator
 from pyTooling.Stopwatch          import Duration
-from pyTooling.Versioning         import PythonVersion, SemanticVersion
+from pyTooling.Versioning         import CalendarVersion, PythonVersion, SemanticVersion
 from pyTooling.Warning            import CriticalWarning, UnhandledCriticalWarningError, WarningCollector
 from pyTooling                    import Resources
 from pyTooling.Common             import getResourceFile
@@ -1410,7 +1410,7 @@ class ReadingLicenseOverrides(Testcase):
 
 	def test_TheSchemaVersionIsChecked(self) -> None:
 		"""It says which structure the file is written for, so a later one can be told apart rather than misread."""
-		self.assertEqual(SemanticVersion(0, 1), LicenseOverrides.SCHEMA_VERSION_LATEST)
+		self.assertEqual(SemanticVersion(0, 2), LicenseOverrides.SCHEMA_VERSION_LATEST)
 
 		overrides = LicenseOverrides.FromFile(self._DIRECTORY / "licenses.yml")
 		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
@@ -1419,7 +1419,56 @@ class ReadingLicenseOverrides(Testcase):
 		with self.assertRaises(DependencyError) as context:
 			LicenseOverrides.FromFile(self._DIRECTORY / "licenses-no-version.yml")
 
-		self.assertIn("states no 'version'", str(context.exception))
+		self.assertIn("states no 'format'", str(context.exception))
+
+	def _Read(self, text: str) -> LicenseOverrides:
+		"""Read overrides from a file holding 'text'."""
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "overrides.yml"
+			path.write_text(text, encoding="utf-8")
+
+			return LicenseOverrides.FromFile(path)
+
+	def test_Structure02(self) -> None:
+		"""Structure 0.2 states itself as 'format', and the release of the statements as 'release'."""
+		overrides = self._Read(
+			'format: "0.2"\nrelease: "2026.12.0"\nanalysedAt: 2026-12-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n'
+		)
+
+		self.assertEqual(CalendarVersion(2026, 12, 0), overrides.Release)
+		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
+
+	def test_Structure01HasNoRelease(self) -> None:
+		"""Structure 0.1 states itself as 'version'; it is still read."""
+		overrides = LicenseOverrides.FromFile(self._DIRECTORY / "licenses.yml")
+
+		self.assertIsNone(overrides.Release)
+
+	def test_FormatAndVersionRaise(self) -> None:
+		with self.assertRaises(DependencyError) as context:
+			self._Read('format: "0.2"\nversion: "0.1"\nanalysedAt: 2026-12-06\n')
+
+		self.assertIn("states both 'format' and 'version'", str(context.exception))
+
+	def test_Structure02AsVersionRaises(self) -> None:
+		"""Structure 0.2 renamed the field, so a file stating it as 'version' was written for neither."""
+		with self.assertRaises(DependencyError) as context:
+			self._Read('version: "0.2"\nanalysedAt: 2026-12-06\n')
+
+		self.assertIn("states structure '0.2' as 'version'", str(context.exception))
+		self.assertEqual(["Structure '0.2' states it as 'format'."], context.exception.__notes__)
+
+	def test_Structure01AsFormatRaises(self) -> None:
+		with self.assertRaises(DependencyError) as context:
+			self._Read('format: "0.1"\nanalysedAt: 2026-12-06\n')
+
+		self.assertIn("states structure '0.1' as 'format'", str(context.exception))
+
+	def test_AReleaseThatIsNoCalendarVersionRaises(self) -> None:
+		with self.assertRaises(DependencyError) as context:
+			self._Read('format: "0.2"\nrelease: "next"\nanalysedAt: 2026-12-06\n')
+
+		self.assertIn("states a 'release' that isn't a calendar version", str(context.exception))
 
 	def test_AFileWrittenForAnotherStructureRaises(self) -> None:
 		"""Reading it anyway on the chance that it still fits is the failure mode a version field exists to stop."""
@@ -1524,6 +1573,13 @@ class LicenseOverridesParameters(Testcase):
 			LicenseOverrides(url="https://example.org/overrides.yaml")
 
 		self.assertEqual("Parameter 'url' is not of type 'URL'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Release(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LicenseOverrides(release="2026.12.0")
+
+		self.assertEqual("Parameter 'release' is not of type 'CalendarVersion'.", str(context.exception))
 		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_URL_Property(self) -> None:
@@ -2769,27 +2825,26 @@ class PackageOverridesSchema(Testcase):
 	"""The package-override file's structure is stated as a JSON schema, so an editor and CI check the same thing."""
 
 	@staticmethod
-	def _Validator():
-		"""The shipped schema, as a validator that reports every violation rather than only the first."""
+	def _Validator(structure: SemanticVersion = LicenseOverrides.SCHEMA_VERSION_LATEST):
+		"""A shipped schema (the latest by default) as a validator that reports every violation, not only the first."""
 		from json                        import loads
 
 		from pyTooling                   import Resources
 		from pyTooling.Common            import readResourceFile
-		from pyTooling.Dependency.Python import LicenseOverrides
 
-		schemaFile = LicenseOverrides.SCHEMA_FILES[LicenseOverrides.SCHEMA_VERSION_LATEST]
+		schemaFile = LicenseOverrides.SCHEMA_FILES[structure]
 
 		return Draft202012Validator(loads(readResourceFile(Resources, schemaFile)), format_checker=FormatChecker())
 
-	def _Violations(self, document) -> list:
-		"""Return every violation the schema reports for 'document', each as 'path: message'."""
+	def _Violations(self, document, structure: SemanticVersion = LicenseOverrides.SCHEMA_VERSION_LATEST) -> list:
+		"""Return every violation the schema of 'structure' reports for 'document', each as 'path: message'."""
 		return [f"{'/'.join(str(part) for part in error.path)}: {error.message}"
-		        for error in self._Validator().iter_errors(document)]
+		        for error in self._Validator(structure).iter_errors(document)]
 
 	@staticmethod
 	def _Document(**overrides):
 		document = {
-			"version":    "0.1",
+			"format":     "0.2",
 			"analysedAt": "2026-09-06T21:30:00+00:00",
 			"packages":   {"colorama": {"license": "BSD-3-Clause"}},
 		}
@@ -2816,11 +2871,11 @@ class PackageOverridesSchema(Testcase):
 
 	def test_AnAnalysedAtIsRequired(self) -> None:
 		"""'FromFile' rejects a file without one, so the schema has to as well."""
-		self.assertNotEqual([], self._Violations({"version": "0.1", "packages": {}}))
+		self.assertNotEqual([], self._Violations({"format": "0.2", "packages": {}}))
 
 	def test_NoPackagesIsAccepted(self) -> None:
 		"""A file may state no packages: absent, empty, or every entry commented out (a null node)."""
-		base = {"version": "0.1", "analysedAt": "2026-09-06T21:30:00+00:00"}
+		base = {"format": "0.2", "analysedAt": "2026-09-06T21:30:00+00:00"}
 
 		self.assertEqual([], self._Violations(base))
 		self.assertEqual([], self._Violations({**base, "packages": {}}))
@@ -2837,9 +2892,17 @@ class PackageOverridesSchema(Testcase):
 		self.assertNotEqual([], self._Violations(self._Document(analysedAt="2026-09-06")))
 		self.assertEqual([], self._Violations(self._Document(analysedAt="2026-09-06T21:30:00+00:00")))
 
-	def test_AnUnquotedVersionIsRejected(self) -> None:
-		"""Unquoted, YAML reads '0.1' as a float, and a float loses a trailing zero."""
-		self.assertNotEqual([], self._Violations(self._Document(version=0.1)))
+	def test_AnUnquotedFormatIsRejected(self) -> None:
+		"""Unquoted, YAML reads '0.2' as a float, and a float loses a trailing zero."""
+		self.assertNotEqual([], self._Violations(self._Document(format=0.2)))
+
+	def test_VersionIsRejectedFromStructure02(self) -> None:
+		"""Structure 0.2 renamed 'version' to 'format'."""
+		self.assertNotEqual([], self._Violations(self._Document(version="0.2")))
+
+	def test_AReleaseIsACalendarVersion(self) -> None:
+		self.assertEqual([], self._Violations(self._Document(release="2026.12.0")))
+		self.assertNotEqual([], self._Violations(self._Document(release="1.0.0")))
 
 	def test_AMisspelledFieldIsRejected(self) -> None:
 		"""'licenseUrl' instead of 'licenseURL' would otherwise be read as no statement at all."""
@@ -2884,7 +2947,8 @@ class PackageOverridesSchema(Testcase):
 			# YAML parses a date-time into a 'datetime'; JSON Schema's 'date-time' is a string
 			document["analysedAt"] = document["analysedAt"].isoformat()
 
-		self.assertEqual([], self._Violations(document))
+		# It is written for structure 0.1, which pyTooling still reads.
+		self.assertEqual([], self._Violations(document, SemanticVersion(0, 1)))
 
 	def test_SharedOverrideFile(self) -> None:
 		"""The shared file pyTooling ships is fetched by every repository, so it has to fit the schema too."""

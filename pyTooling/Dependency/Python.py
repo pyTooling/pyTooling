@@ -99,7 +99,7 @@ from pyTooling.Licensing      import LicenseExpression, LicenseExpressionError, 
 from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
 from pyTooling.URI            import URL, URLError
-from pyTooling.Versioning     import Parts, PythonVersion, PythonVersionExpression, SemanticVersion
+from pyTooling.Versioning     import CalendarVersion, Parts, PythonVersion, PythonVersionExpression, SemanticVersion
 
 
 __all__ = ["SHARED_PACKAGE_OVERRIDES_URL"]
@@ -912,7 +912,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 
 	.. code-block:: yaml
 
-	   version:    "0.1"
+	   format:     "0.2"
+	   release:    "2026.12.0"
 	   analysedAt: 2026-09-02
 
 	   packages:
@@ -928,8 +929,9 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	     "igraph 0.9.10":
 	       license: GPL-2.0-only
 
-	``version`` states the structure this file is written for and is checked against
-	:attr:`SCHEMA_VERSION_LATEST`; ``analysedAt`` is the day a human last checked the statements - see :attr:`AnalysedAt`.
+	``format`` states the structure this file is written for, one of :attr:`SCHEMA_FILES` (structure 0.1 named it
+	``version``); ``release`` is the release of the statements, a calendar version - see :attr:`Release`;
+	``analysedAt`` is the day a human last checked the statements - see :attr:`AnalysedAt`.
 	A ``justification`` says why its entry is stated by hand - what the index publishes, and what the project's LICENSE
 	says - see :meth:`JustificationOf` and :meth:`RepositoryJustificationOf`.
 
@@ -952,14 +954,23 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	earlier one with the same key, and its other keys for a package are matched before the earlier ones.
 	"""
 
-	#: Structure this parser reads. A file states the one it was written for as its ``version`` field, and a file
-	#: stating a different one is rejected rather than read on the chance that it still fits.
-	SCHEMA_VERSION_LATEST: ClassVar[SemanticVersion] = SemanticVersion(0, 1)
+	#: Latest structure this parser reads. A file states the one it was written for as its ``format`` field (structure
+	#: 0.1: ``version``), and a file stating one not in :attr:`SCHEMA_FILES` is rejected rather than read on the chance
+	#: that it still fits.
+	SCHEMA_VERSION_LATEST: ClassVar[SemanticVersion] = SemanticVersion(0, 2)
 
 	#: JSON schema file per structure version, in :mod:`pyTooling.Resources`. A later version is added beside the one
 	#: in use, not instead of it, so a file written for an older structure keeps a schema to be checked against.
 	SCHEMA_FILES: ClassVar[dict[SemanticVersion, _Path]] = {
 		SemanticVersion(0, 1): Path("PackageOverrides-v0.1.schema.json"),
+		SemanticVersion(0, 2): Path("PackageOverrides-v0.2.schema.json"),
+	}
+
+	#: Field stating the structure version, per structure version. Structure 0.2 renamed ``version`` to ``format``, so
+	#: ``version`` can't be mistaken for the release of the statements (``release``).
+	_FORMAT_FIELDS: ClassVar[dict[SemanticVersion, str]] = {
+		SemanticVersion(0, 1): "version",
+		SemanticVersion(0, 2): "format",
 	}
 
 	#: Splits a key into the package name and whatever follows it. A name stops at the first character an operator
@@ -969,6 +980,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	_analysedAt:     Nullable[datetime]                         #: When the statements were last checked by a human.
 	_path:           Nullable[_Path]                            #: Path of the file the statements were read from.
 	_url:            Nullable[_URL]                             #: URL the statements were fetched from.
+	_release:        Nullable[CalendarVersion]                  #: Release of the statements, as the file states it.
 	#: License expression per package, by the version expression its key states, in the file's order, with the
 	#: overrides the key was read from.
 	_licenses:       dict[str, list[tuple[PythonVersionExpression[SemanticVersion], str, LicenseOverrides]]]
@@ -984,7 +996,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		self,
 		analysedAt: Nullable[datetime] = None,
 		path:       Nullable[Path] = None,
-		url:        Nullable[URL] = None
+		url:        Nullable[URL] = None,
+		release:    Nullable[CalendarVersion] = None
 	) -> None:
 		"""
 		Initialize an empty set of overrides.
@@ -992,9 +1005,11 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		:param analysedAt: Optional, the day these statements were last checked by a human.
 		:param path:       Optional, path of the file the statements were read from.
 		:param url:        Optional, URL the statements were fetched from.
+		:param release:    Optional, release of the statements, as the file states it.
 		:raises TypeError: If parameter 'analysedAt' is not of type :class:`~datetime.datetime`.
 		:raises TypeError: If parameter 'path' is not of type :class:`~pathlib.Path`.
 		:raises TypeError: If parameter 'url' is not of type :class:`~pyTooling.URI.URL`.
+		:raises TypeError: If parameter 'release' is not of type :class:`~pyTooling.Versioning.CalendarVersion`.
 		"""
 		if analysedAt is not None and not isinstance(analysedAt, datetime):
 			ex = TypeError("Parameter 'analysedAt' is not of type 'datetime'.")
@@ -1011,9 +1026,15 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(url)}'.")
 			raise ex
 
+		if release is not None and not isinstance(release, CalendarVersion):
+			ex = TypeError("Parameter 'release' is not of type 'CalendarVersion'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(release)}'.")
+			raise ex
+
 		self._analysedAt =     analysedAt
 		self._path =           path
 		self._url =            url
+		self._release =        release
 		self._licenses =       {}
 		self._licenseURLs =    {}
 		self._repositories =   {}
@@ -1048,6 +1069,18 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		return self._path
 
 	@readonly
+	def Release(self) -> Nullable[CalendarVersion]:
+		"""
+		Read-only property to access the release of these statements (:attr:`_release`).
+
+		The file states it as ``release`` (structure 0.2), a calendar version such as ``2026.12.0``: the statements are
+		a collection, released as a whole. A combination (:meth:`Combine`) has none of its own.
+
+		:returns: The release the file states, or ``None`` if it states none.
+		"""
+		return self._release
+
+	@readonly
 	def URL(self) -> Nullable[URL]:
 		"""
 		Read-only property to access the URL the statements were fetched from (:attr:`_url`).
@@ -1067,9 +1100,12 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		handed to :meth:`FromDictionary` **as it is** - a configuration node answers ``items()`` and ``get()``, so
 		there is nothing to convert and no second constructor for the node tree.
 
-		``version`` is **required** and is the first thing checked: it states which structure the file was written
-		for, and is compared against :attr:`SCHEMA_VERSION_LATEST`. **Quote it** - unquoted, YAML reads ``0.1`` as a float,
-		and a float loses a trailing zero, so ``1.10`` would arrive as ``1.1``.
+		``format`` is **required** and is the first thing checked: it states which structure the file was written for,
+		one of :attr:`SCHEMA_FILES`. Structure 0.1 names it ``version``; a file stating both is rejected. **Quote it** -
+		unquoted, YAML reads ``0.2`` as a float, and a float loses a trailing zero, so ``1.10`` would arrive as ``1.1``.
+
+		``release`` is optional: the release of the statements, a calendar version such as ``"2026.12.0"``
+		(:attr:`Release`).
 
 		``analysedAt`` is **required** too, and is the day a human last checked these statements. It is an ISO-8601
 		date, written either way round - ``analysedAt: 2026-09-02`` reads as YAML's own date type, and
@@ -1081,9 +1117,11 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		:raises FileNotFoundError:      If the file doesn't exist.
 		:raises ConfigurationError:     If the file isn't a YAML document describing a mapping. |br|
 		                                An empty file is one, and states no overrides - but it states no
-		                                ``version`` either, so it is rejected by the next check.
-		:raises DependencyError:        If ``version`` is missing, isn't a version, or isn't
-		                                :attr:`SCHEMA_VERSION_LATEST`.
+		                                ``format`` either, so it is rejected by the next check.
+		:raises DependencyError:        If ``format`` and ``version`` are both stated, or neither is.
+		:raises DependencyError:        If ``format`` (``version``) isn't a version, or no structure in
+		                                :attr:`SCHEMA_FILES`, or the structure states it in the other field.
+		:raises DependencyError:        If ``release`` isn't a calendar version.
 		:raises DependencyError:        If ``analysedAt`` is missing or isn't an ISO-8601 date.
 		:raises DependencyError:        If ``packages`` isn't a mapping. |br|
 		                                A file stating no packages is fine and gives no overrides - whether the key
@@ -1101,23 +1139,50 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 
 		configuration = Configuration(path)
 
-		if (schemaVersion := configuration.get("version", None)) is None:
-			ex = DependencyError(f"License override file '{path}' states no 'version'.")
+		formatVersion = configuration.get("format", None)
+		legacyVersion = configuration.get("version", None)
+		if formatVersion is not None and legacyVersion is not None:
+			ex = DependencyError(f"License override file '{path}' states both 'format' and 'version'.")
+			ex.add_note("Structure 0.2 renamed 'version' to 'format'; state only 'format'.")
+			raise ex
+		elif formatVersion is None and legacyVersion is None:
+			ex = DependencyError(f"License override file '{path}' states no 'format'.")
 			ex.add_note("It says which structure the file is written for, so a later one can be told apart.")
-			ex.add_note(f'Add it as the first field: version: "{cls.SCHEMA_VERSION_LATEST}"')
+			ex.add_note(f'Add it as the first field: format: "{cls.SCHEMA_VERSION_LATEST}"')
 			raise ex
 
+		formatField =   "format" if formatVersion is not None else "version"
+		schemaVersion = formatVersion if formatVersion is not None else legacyVersion
 		try:
 			fileVersion = SemanticVersion.Parse(str(schemaVersion))
 		except ValueError as cause:
-			ex = DependencyError(f"License override file '{path}' states a 'version' that isn't a version number.")
+			ex = DependencyError(
+				f"License override file '{path}' states a '{formatField}' that isn't a version number."
+			)
 			ex.add_note(f"Got '{schemaVersion}'.")
 			raise ex from cause
 
-		if fileVersion != cls.SCHEMA_VERSION_LATEST:
-			ex = DependencyError(f"License override file '{path}' is written for structure '{fileVersion}'.")
-			ex.add_note(f"This reads '{cls.SCHEMA_VERSION_LATEST}'.")
+		if fileVersion not in cls._FORMAT_FIELDS:
+			known = ", ".join(f"'{version}'" for version in cls._FORMAT_FIELDS)
+			ex =    DependencyError(f"License override file '{path}' is written for structure '{fileVersion}'.")
+			ex.add_note(f"This reads {known}.")
 			raise ex
+		elif cls._FORMAT_FIELDS[fileVersion] != formatField:
+			ex = DependencyError(
+				f"License override file '{path}' states structure '{fileVersion}' as '{formatField}'."
+			)
+			ex.add_note(f"Structure '{fileVersion}' states it as '{cls._FORMAT_FIELDS[fileVersion]}'.")
+			raise ex
+
+		release = None
+		if (releaseValue := configuration.get("release", None)) is not None:
+			try:
+				release = CalendarVersion.Parse(str(releaseValue))
+			except ValueError as cause:
+				ex = DependencyError(f"License override file '{path}' states a 'release' that isn't a calendar version.")
+				ex.add_note(f"Got '{releaseValue}'.")
+				ex.add_note('Write it quoted, for example: release: "2026.12.0"')
+				raise ex from cause
 
 		if (analysedMoment := configuration.get("analysedAt", None)) is None:
 			ex = DependencyError(f"License override file '{path}' states no 'analysedAt' timestamp.")
@@ -1141,13 +1206,13 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			packages = None
 
 		if packages is None:
-			return cls(analysedAt, path)
+			return cls(analysedAt, path, release=release)
 		elif not isinstance(packages, Dictionary):
 			ex = DependencyError(f"License override file '{path}' states a 'packages' node that isn't a mapping.")
 			ex.add_note(f"Got '{packages}'.")
 			raise ex
 
-		return cls.FromDictionary(packages, analysedAt, path)
+		return cls.FromDictionary(packages, analysedAt, path, release=release)
 
 	@classmethod
 	def FromSharedFile(cls, url: URL = SHARED_PACKAGE_OVERRIDES_URL, timeout: float = 2.0) -> Self:
@@ -1208,23 +1273,50 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 
 				configuration = Configuration(path)
 
-			if (schemaVersion := configuration.get("version", None)) is None:
-				ex = DependencyError(f"License override file '{url}' states no 'version'.")
+			formatVersion = configuration.get("format", None)
+			legacyVersion = configuration.get("version", None)
+			if formatVersion is not None and legacyVersion is not None:
+				ex = DependencyError(f"License override file '{url}' states both 'format' and 'version'.")
+				ex.add_note("Structure 0.2 renamed 'version' to 'format'; state only 'format'.")
+				raise ex
+			elif formatVersion is None and legacyVersion is None:
+				ex = DependencyError(f"License override file '{url}' states no 'format'.")
 				ex.add_note("It says which structure the file is written for, so a later one can be told apart.")
-				ex.add_note(f'Add it as the first field: version: "{cls.SCHEMA_VERSION_LATEST}"')
+				ex.add_note(f'Add it as the first field: format: "{cls.SCHEMA_VERSION_LATEST}"')
 				raise ex
 
+			formatField =   "format" if formatVersion is not None else "version"
+			schemaVersion = formatVersion if formatVersion is not None else legacyVersion
 			try:
 				fileVersion = SemanticVersion.Parse(str(schemaVersion))
 			except ValueError as cause:
-				ex = DependencyError(f"License override file '{url}' states a 'version' that isn't a version number.")
+				ex = DependencyError(
+					f"License override file '{url}' states a '{formatField}' that isn't a version number."
+				)
 				ex.add_note(f"Got '{schemaVersion}'.")
 				raise ex from cause
 
-			if fileVersion != cls.SCHEMA_VERSION_LATEST:
-				ex = DependencyError(f"License override file '{url}' is written for structure '{fileVersion}'.")
-				ex.add_note(f"This reads '{cls.SCHEMA_VERSION_LATEST}'.")
+			if fileVersion not in cls._FORMAT_FIELDS:
+				known = ", ".join(f"'{version}'" for version in cls._FORMAT_FIELDS)
+				ex =    DependencyError(f"License override file '{url}' is written for structure '{fileVersion}'.")
+				ex.add_note(f"This reads {known}.")
 				raise ex
+			elif cls._FORMAT_FIELDS[fileVersion] != formatField:
+				ex = DependencyError(
+					f"License override file '{url}' states structure '{fileVersion}' as '{formatField}'."
+				)
+				ex.add_note(f"Structure '{fileVersion}' states it as '{cls._FORMAT_FIELDS[fileVersion]}'.")
+				raise ex
+
+			release = None
+			if (releaseValue := configuration.get("release", None)) is not None:
+				try:
+					release = CalendarVersion.Parse(str(releaseValue))
+				except ValueError as cause:
+					ex = DependencyError(f"License override file '{url}' states a 'release' that isn't a calendar version.")
+					ex.add_note(f"Got '{releaseValue}'.")
+					ex.add_note('Write it quoted, for example: release: "2026.12.0"')
+					raise ex from cause
 
 			if (analysedMoment := configuration.get("analysedAt", None)) is None:
 				ex = DependencyError(f"License override file '{url}' states no 'analysedAt' timestamp.")
@@ -1248,13 +1340,13 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 				packages = None
 
 			if packages is None:
-				overrides = cls(analysedAt, url=url)
+				overrides = cls(analysedAt, url=url, release=release)
 			elif not isinstance(packages, Dictionary):
 				ex = DependencyError(f"License override file '{url}' states a 'packages' node that isn't a mapping.")
 				ex.add_note(f"Got '{packages}'.")
 				raise ex
 			else:
-				overrides = cls.FromDictionary(packages, analysedAt, url=url)
+				overrides = cls.FromDictionary(packages, analysedAt, url=url, release=release)
 		except (RequestException, OSError, YAMLError, ConfigurationError, DependencyError) as cause:
 			copy = getResourceFile(Resources, "PackageOverrides.yaml")
 			WarningCollector.Raise(
@@ -1273,7 +1365,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		packages:   Union[Mapping[str, Any], Dictionary],
 		analysedAt: Nullable[datetime] = None,
 		path:       Nullable[Path] = None,
-		url:        Nullable[URL] = None
+		url:        Nullable[URL] = None,
+		release:    Nullable[CalendarVersion] = None
 	) -> Self:
 		"""
 		Build overrides from an already parsed mapping.
@@ -1291,13 +1384,15 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		                         overrides assembled in code are as old as the code and need none.
 		:param path:             Optional, path of the file the mapping was read from.
 		:param url:              Optional, URL the mapping was fetched from.
+		:param release:          Optional, release of the statements, as the file states it.
 		:returns:                The overrides the mapping states.
 		:raises TypeError:       If parameter 'analysedAt' is not of type :class:`~datetime.datetime`.
 		:raises TypeError:       If parameter 'path' is not of type :class:`~pathlib.Path`.
 		:raises TypeError:       If parameter 'url' is not of type :class:`~pyTooling.URI.URL`.
+		:raises TypeError:       If parameter 'release' is not of type :class:`~pyTooling.Versioning.CalendarVersion`.
 		:raises DependencyError: If a version specifier can't be parsed.
 		"""
-		overrides = cls(analysedAt, path, url)
+		overrides = cls(analysedAt, path, url, release)
 
 		# A configuration node types its values as the whole 'ValueT' union, which every '.get' below would then
 		# have to be narrowed against. What is read here is a document either way, so it is read as one.
