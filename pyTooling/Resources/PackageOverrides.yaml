@@ -26,19 +26,14 @@ version: "0.1"
 
 # When these statements were last checked against the projects themselves. A package index answers for itself
 # every time it is asked; this file is as old as whoever last looked.
-analysedAt: 2026-09-06T21:30:00+00:00
+analysedAt: 2026-12-06T10:30:00+00:00
 
 packages:
-  # 'license: Apache 2' is a name, not an identifier. LICENSE.txt is the Apache License 2.0.
-  "aiohttp >=3.14.3, <4":
-    license: Apache-2.0
-  aiohttp:
-    licenseURL: https://GitHub.com/aio-libs/aiohttp/blob/master/LICENSE.txt
-
   # Only 'License :: OSI Approved :: BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once.
-  # LICENSE.rst carries the two-condition text.
+  # LICENSE.rst carries three conditions; the third, "The names of the contributors may not be used to endorse or
+  # promote products ...", makes it BSD-3-Clause. The LICENSE.rst of the 1.0.0 sdist is the same text.
   "alabaster >=1.0.0, <2":
-    license: BSD-2-Clause
+    license: BSD-3-Clause
   alabaster:
     licenseURL: https://GitHub.com/sphinx-doc/alabaster/blob/master/LICENSE.rst
 
@@ -83,24 +78,12 @@ packages:
   kiwisolver:
     licenseURL: https://GitHub.com/nucleic/kiwi/blob/main/LICENSE
 
-  # No license information on the index. LICENSE is the MIT License.
-  "mypy-extensions >=1.1.0, <2":
+  # No license information on the index up to 1.1.0; 1.2.0 publishes 'license_expression: MIT' itself. LICENSE is
+  # the MIT License.
+  "mypy-extensions >=1.1.0, <1.2":
     license: MIT
   mypy-extensions:
     licenseURL: https://GitHub.com/python/mypy_extensions/blob/master/LICENSE
-
-  # 'license_expression: MIT-CMU' is an SPDX identifier pyTooling's license index didn't know before v10.
-  # LICENSE states it.
-  "pillow >=12.3.0, <13":
-    license: MIT-CMU
-  pillow:
-    licenseURL: https://GitHub.com/python-pillow/Pillow/blob/main/LICENSE
-
-  # 'MIT License' is the license's name; its identifier is 'MIT'.
-  "sphinx-copybutton >=0.5.2, <0.6":
-    license: MIT
-  sphinx-copybutton:
-    licenseURL: https://GitHub.com/executablebooks/sphinx-copybutton/blob/master/LICENSE
 
   # The Sphinx team's helper packages publish only the ambiguous BSD classifier - 'sphinxcontrib-jsmath' adds a
   # free-text 'license: BSD', which is no less ambiguous. Every LICENCE.rst carries the same two-condition text as
@@ -151,6 +134,9 @@ packages:
   # -------------------------------------------------------------------------------------------------------------- #
   # Licenses the index resolves on its own. Only the link to the project's own LICENSE file is stated here.          #
   # -------------------------------------------------------------------------------------------------------------- #
+  aiohttp:
+    licenseURL: https://GitHub.com/aio-libs/aiohttp/blob/master/LICENSE.txt
+
   coverage:
     licenseURL: https://GitHub.com/nedbat/coveragepy/blob/master/LICENSE.txt
 
@@ -159,6 +145,9 @@ packages:
 
   mypy:
     licenseURL: https://GitHub.com/python/mypy/blob/master/LICENSE
+
+  pillow:
+    licenseURL: https://GitHub.com/python-pillow/Pillow/blob/main/LICENSE
 
   pytest:
     licenseURL: https://GitHub.com/pytest-dev/pytest/blob/main/LICENSE
@@ -186,6 +175,9 @@ packages:
 
   sphinx-autodoc-typehints:
     licenseURL: https://GitHub.com/agronholm/sphinx-autodoc-typehints/blob/master/LICENSE
+
+  sphinx-copybutton:
+    licenseURL: https://GitHub.com/executablebooks/sphinx-copybutton/blob/master/LICENSE
 
   sphinx-design:
     licenseURL: https://GitHub.com/executablebooks/sphinx-design/blob/main/LICENSE
