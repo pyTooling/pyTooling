@@ -347,6 +347,33 @@ call.
    that command.** ``UserManager.py --verbose create alice`` is therefore right and ``UserManager.py create alice
    --verbose`` is not - the same rule :program:`git` follows.
 
+:mod:`argparse` adds ``-h`` and ``--help`` to the main parser and to the parser of each command, so the position of
+the switch decides whose help page is shown: **before the command, the main parser's; after it, the command's.** Both
+print the page and exit with exit code 0 without running a handler.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Command line
+     - Help page
+   * - ``UserManager.py --help``
+     - The main parser's: the commands and the global options.
+   * - ``UserManager.py --help create``
+     - The main parser's as well - the switch belongs to the main parser, ``create`` isn't reached.
+   * - ``UserManager.py create --help``
+     - The command's: its ``username`` argument and its ``--quota`` option.
+
+.. note::
+
+   An application passing ``add_help=False`` to the mixin-class (see :ref:`TERM/Example`) removes the switch from the
+   main parser only; the commands keep theirs. ``UserManager.py --help`` is then an unknown argument - accepted by
+   default and ignored -, so the default handler runs, and ``UserManager.py --help create`` runs ``create`` without its
+   arguments: :exc:`~argparse.ArgumentError`. ``UserManager.py create --help`` still shows the command's help page.
+   Such an application usually offers a ``help [command]`` command instead, whose handler calls
+   :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin._PrintHelp` (see
+   :ref:`TUTORIAL/TerminalApplication/Step6`).
+
 The class itself mixes in :class:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin`, whose constructor builds all
 the parsers from the attributes it finds.
 :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` then parses and dispatches, and
