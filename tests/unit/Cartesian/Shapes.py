@@ -1501,6 +1501,42 @@ class DerivedElements(Testcase):
 		self.assertIs(second, newSecond)
 		self.assertTupleEqual(((0, 0), (4, 2)), newFirst.ToTuple())
 
+	def test_Trapezium_Diagonal(self) -> None:
+		"""The first and third corner share the first diagonal, the second and fourth corner the second one."""
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+		first, second = trapezium.Diagonals
+		corners =       trapezium.Points
+
+		self.assertIs(first, trapezium.Diagonal(corners[0]))
+		self.assertIs(second, trapezium.Diagonal(corners[1]))
+		self.assertIs(first, trapezium.Diagonal(corners[2]))
+		self.assertIs(second, trapezium.Diagonal(corners[3]))
+
+	def test_Trapezium_Diagonal_None(self) -> None:
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		with self.assertRaises(ValueError) as context:
+			_ = trapezium.Diagonal(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+	def test_Trapezium_Diagonal_WrongType(self) -> None:
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		with self.assertRaises(TypeError) as context:
+			_ = trapezium.Diagonal(0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Point2D'.", str(context.exception))
+
+	def test_Trapezium_Diagonal_NotACorner(self) -> None:
+		"""An equal point isn't the corner: corners are compared by identity."""
+		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		with self.assertRaises(ValueError) as context:
+			_ = trapezium.Diagonal(Point2D(0, 0))
+
+		self.assertEqual("Parameter 'corner' is not a corner of the trapezium.", str(context.exception))
+
 	def test_Trapezium_DiagonalIntersection(self) -> None:
 		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
 
@@ -1537,6 +1573,19 @@ class DerivedElements(Testcase):
 		self.assertIs(center, rectangle.DiagonalIntersection)
 		self.assertIs(rectangle, center.DerivedFrom)
 		self.assertTupleEqual((2.0, 1.5), center.ToTuple())
+
+	def test_Rectangle_Centroid(self) -> None:
+		"""Centroid, diagonal intersection and center coincide in a rectangle: one derived point, no duplicate."""
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
+
+		self.assertIs(rectangle.Center, rectangle.Centroid)
+		self.assertIs(rectangle.DiagonalIntersection, rectangle.Centroid)
+		self.assertTupleEqual((2.0, 1.5), rectangle.Centroid.ToTuple())
+
+	def test_Square_Centroid(self) -> None:
+		square = Square(Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2))
+
+		self.assertIs(square.Center, square.Centroid)
 
 	def test_Rectangle_Diagonals(self) -> None:
 		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
@@ -1607,6 +1656,30 @@ class DerivedElements(Testcase):
 		self.assertIs(ellipse, second.DerivedFrom)
 		self.assertTupleEqual((5.0, 2.0), first.ToTuple())
 		self.assertTupleEqual((-3.0, 2.0), second.ToTuple())
+
+	def test_Ellipse_Focus(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 5, 3)
+
+		self.assertIs(ellipse.Foci[0], ellipse.Focus(0))
+		self.assertIs(ellipse.Foci[1], ellipse.Focus(1))
+
+	def test_Ellipse_Focus_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Ellipse(Point2D(1, 2), 5, 3).Focus(None)
+
+		self.assertEqual("Parameter 'index' is None.", str(context.exception))
+
+	def test_Ellipse_Focus_WrongType(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Ellipse(Point2D(1, 2), 5, 3).Focus(1.0)
+
+		self.assertEqual("Parameter 'index' is not of type 'int'.", str(context.exception))
+
+	def test_Ellipse_Focus_OutOfRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Ellipse(Point2D(1, 2), 5, 3).Focus(2)
+
+		self.assertEqual("Parameter 'index' is out of range 0..1.", str(context.exception))
 
 	def test_Ellipse_Foci_SecondAxis(self) -> None:
 		"""With the larger second radius, the foci lie on the second axis, turned by +90 degrees."""

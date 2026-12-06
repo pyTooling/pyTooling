@@ -2200,6 +2200,36 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 
 		return first, second
 
+	def Diagonal(self, corner: Point2D[Coordinate]) -> LineSegment2D[Coordinate]:
+		"""
+		Return the diagonal through a corner, the line segment to the opposite corner.
+
+		The first and the third corner share the first diagonal, the second and the fourth corner the second one
+		(:attr:`Diagonals`); it is the same derived line segment.
+
+		:param corner:      One of the trapezium's corners (:attr:`Points`).
+		:returns:           The diagonal through the corner.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the trapezium's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the trapezium.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		return self.Diagonals[index % 2]
+
 	@readonly
 	def DiagonalIntersection(self) -> DerivedPoint2D[float]:
 		"""
@@ -2345,6 +2375,18 @@ class Rectangle(Trapezium[Coordinate]):
 		The center is the same derived point as :attr:`~Trapezium.DiagonalIntersection`: created on the first access of
 		either property and kept, it moves, mirrors and rotates with the rectangle. Changed on its own, it disconnects, and
 		the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		return self.DiagonalIntersection
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, which is the rectangle's center.
+
+		In a rectangle, the centroid of the area, the intersection of the diagonals and the center coincide, so all three
+		properties return the same derived point (:attr:`Center`); no point is created twice.
 
 		:returns: A point without owner.
 		"""
@@ -3306,6 +3348,31 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._AddDerivedElement(self._FOCUS + 1, second)
 
 		return first, second
+
+	def Focus(self, index: int) -> DerivedPoint2D[float]:
+		"""
+		Return one of the foci (:attr:`Foci`): the first lies in the direction of the longer axis, the second opposite.
+
+		It is the same derived point :attr:`Foci` returns.
+
+		:param index:       ``0`` for the first focus, ``1`` for the second.
+		:returns:           The focus.
+		:raises ValueError: If parameter 'index' is None.
+		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
+		:raises ValueError: If parameter 'index' is not ``0`` or ``1``.
+		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int) or isinstance(index, bool):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif index not in (0, 1):
+			ex = ValueError("Parameter 'index' is out of range 0..1.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		return self.Foci[index]
 
 	@readonly
 	def Perimeter(self) -> float:

@@ -1259,6 +1259,7 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
 
 * :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.Diagonals` - two :class:`~pyTooling.Cartesian2D.LineSegment2D`, from
   the first to the third corner and from the second to the fourth corner;
+  :meth:`~pyTooling.Cartesian2D.Shapes.Trapezium.Diagonal` returns the one through a given corner;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersection` - the intersection point of the lines through
   the diagonals. The parallel edges aren't checked, so a trapezium can be concave: then the point lies on the extension
   of the diagonal outside the shape.
@@ -1294,7 +1295,9 @@ A rectangle keeps the trapezium's diagonals and their intersection, and one more
 :ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`:
 
 * :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Center` - the intersection point of the diagonals, the same point as
-  :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersection`;
+  :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersection` and the polygon's
+  :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid`: they coincide in a rectangle, so all three return one derived
+  point, never a duplicate;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Circumcircle` - the circle through all corners, around the center,
   with half a diagonal's length as radius.
 
@@ -1513,11 +1516,13 @@ circle, but not a :class:`~pyTooling.Cartesian2D.Shapes.Circle` object.
 :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.Foci` returns the two foci, the points whose distances to any point of
 the outline add up to twice the larger radius. They are :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` on
 the longer axis, ``sqrt(a ** 2 - b ** 2)`` from the center for the radii ``a`` and ``b``, the first one in the axis'
-direction. For equal radii, both are at the center.
+direction. For equal radii, both are at the center. :meth:`~pyTooling.Cartesian2D.Shapes.Ellipse.Focus` returns one
+of them by its index, ``0`` or ``1``.
 
 .. code-block:: Python
 
    egg.Foci                           # (DerivedPoint2D(12.236..., 5.0), DerivedPoint2D(7.763..., 5.0))
+   egg.Focus(1)                       # DerivedPoint2D(7.763..., 5.0)
 
 .. seealso::
 
