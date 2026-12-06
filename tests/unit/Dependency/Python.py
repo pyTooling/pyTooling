@@ -1469,7 +1469,14 @@ class ReadingLicenseOverrides(Testcase):
 		with self.assertRaises(DependencyError) as context:
 			self._Read('format: "0.2"\nrelease: "next"\nanalysedAt: 2026-12-06\n')
 
-		self.assertIn("states a 'release' that isn't a calendar version", str(context.exception))
+		self.assertIn("states a 'release' that isn't a date YYYY.MM.DD", str(context.exception))
+
+	def test_AReleaseWithoutADayRaises(self) -> None:
+		"""The release is a date: parsed strictly, '2026.12' isn't one."""
+		with self.assertRaises(DependencyError) as context:
+			self._Read('format: "0.2"\nrelease: "2026.12"\nanalysedAt: 2026-12-06\n')
+
+		self.assertIn("states a 'release' that isn't a date YYYY.MM.DD", str(context.exception))
 
 	def test_AFileWrittenForAnotherStructureRaises(self) -> None:
 		"""Reading it anyway on the chance that it still fits is the failure mode a version field exists to stop."""

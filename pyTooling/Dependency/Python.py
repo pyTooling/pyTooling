@@ -1074,7 +1074,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		Read-only property to access the release of these statements (:attr:`_release`).
 
 		The file states it as ``release`` (structure 0.2): the statements are a collection, released as a whole, and a
-		release is named by its date as a calendar version ``YYYY.MM.DD``, such as ``2026.12.6``. A combination
+		release is named by its date as a calendar version ``YYYY.MM.DD``, such as ``2026.12.06``. A combination
 		(:meth:`Combine`) has none of its own.
 
 		:returns: The release the file states, or ``None`` if it states none.
@@ -1122,7 +1122,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		:raises DependencyError:        If ``format`` and ``version`` are both stated, or neither is.
 		:raises DependencyError:        If ``format`` (``version``) isn't a version, or no structure in
 		                                :attr:`SCHEMA_FILES`, or the structure states it in the other field.
-		:raises DependencyError:        If ``release`` isn't a calendar version.
+		:raises DependencyError:        If ``release`` isn't a date ``YYYY.MM.DD``.
 		:raises DependencyError:        If ``analysedAt`` is missing or isn't an ISO-8601 date.
 		:raises DependencyError:        If ``packages`` isn't a mapping. |br|
 		                                A file stating no packages is fine and gives no overrides - whether the key
@@ -1178,9 +1178,9 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		release = None
 		if (releaseValue := configuration.get("release", None)) is not None:
 			try:
-				release = YearMonthDayVersion.Parse(str(releaseValue))
+				release = YearMonthDayVersion.Parse(str(releaseValue), strict=True)
 			except ValueError as cause:
-				ex = DependencyError(f"License override file '{path}' states a 'release' that isn't a calendar version.")
+				ex = DependencyError(f"License override file '{path}' states a 'release' that isn't a date YYYY.MM.DD.")
 				ex.add_note(f"Got '{releaseValue}'.")
 				ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.06"')
 				raise ex from cause
@@ -1312,9 +1312,9 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			release = None
 			if (releaseValue := configuration.get("release", None)) is not None:
 				try:
-					release = YearMonthDayVersion.Parse(str(releaseValue))
+					release = YearMonthDayVersion.Parse(str(releaseValue), strict=True)
 				except ValueError as cause:
-					ex = DependencyError(f"License override file '{url}' states a 'release' that isn't a calendar version.")
+					ex = DependencyError(f"License override file '{url}' states a 'release' that isn't a date YYYY.MM.DD.")
 					ex.add_note(f"Got '{releaseValue}'.")
 					ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.06"')
 					raise ex from cause
