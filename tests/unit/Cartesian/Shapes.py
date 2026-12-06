@@ -1593,10 +1593,10 @@ class DerivedElements(Testcase):
 	def test_Trapezium_DiagonalIntersection(self) -> None:
 		trapezium = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
 
-		intersection = trapezium.DiagonalIntersection
+		intersection = trapezium.DiagonalIntersectionPoint
 
 		self.assertIsInstance(intersection, DerivedPoint2D)
-		self.assertIs(intersection, trapezium.DiagonalIntersection)
+		self.assertIs(intersection, trapezium.DiagonalIntersectionPoint)
 		self.assertIs(trapezium, intersection.DerivedFrom)
 		self.assertTupleEqual((3.0, 1.5), intersection.ToTuple())
 
@@ -1604,24 +1604,24 @@ class DerivedElements(Testcase):
 		"""For a concave trapezium, the intersection lies on the extension of the diagonal outside the shape."""
 		trapezium = Trapezium(Point2D(0, 0), Point2D(4, 0), Point2D(1, 1), Point2D(0, 4))
 
-		self.assertTupleEqual((2.0, 2.0), trapezium.DiagonalIntersection.ToTuple())
+		self.assertTupleEqual((2.0, 2.0), trapezium.DiagonalIntersectionPoint.ToTuple())
 
 	def test_Trapezium_MirrorAt(self) -> None:
 		trapezium =    Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
 		first, _ =     trapezium.Diagonals
-		intersection = trapezium.DiagonalIntersection
+		intersection = trapezium.DiagonalIntersectionPoint
 
 		trapezium.MirrorAt(HorizontalLine2D(-1))
 
-		self.assertIs(intersection, trapezium.DiagonalIntersection)
+		self.assertIs(intersection, trapezium.DiagonalIntersectionPoint)
 		self.assertTupleEqual((3.0, -3.5), intersection.ToTuple())
 		self.assertTupleEqual(((0, -2), (4, -4)), first.ToTuple())
 
 	def test_Rectangle_DiagonalIntersection(self) -> None:
 		"""A rotated rectangle's diagonals intersect at a diagonal's midpoint, as the trapezium computes it."""
 		corners =      ((0, 0), (4, 3), (-2, 11), (-6, 8))
-		intersection = Rectangle(*(Point2D(x, y) for x, y in corners)).DiagonalIntersection
-		general =      Trapezium.DiagonalIntersection.fget(Rectangle(*(Point2D(x, y) for x, y in corners)))
+		intersection = Rectangle(*(Point2D(x, y) for x, y in corners)).DiagonalIntersectionPoint
+		general =      Trapezium.DiagonalIntersectionPoint.fget(Rectangle(*(Point2D(x, y) for x, y in corners)))
 
 		self.assertTupleEqual((-1.0, 5.5), intersection.ToTuple())
 		self.assertTrue(isclose(general.X, intersection.X))
@@ -1633,7 +1633,7 @@ class DerivedElements(Testcase):
 
 		center = rectangle.Center
 
-		self.assertIs(center, rectangle.DiagonalIntersection)
+		self.assertIs(center, rectangle.DiagonalIntersectionPoint)
 		self.assertIs(rectangle, center.DerivedFrom)
 		self.assertTupleEqual((2.0, 1.5), center.ToTuple())
 
@@ -1642,7 +1642,7 @@ class DerivedElements(Testcase):
 		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 3), Point2D(0, 3))
 
 		self.assertIs(rectangle.Center, rectangle.Centroid)
-		self.assertIs(rectangle.DiagonalIntersection, rectangle.Centroid)
+		self.assertIs(rectangle.DiagonalIntersectionPoint, rectangle.Centroid)
 		self.assertTupleEqual((2.0, 1.5), rectangle.Centroid.ToTuple())
 
 	def test_Square_Centroid(self) -> None:

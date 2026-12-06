@@ -1260,9 +1260,9 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
 * :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.Diagonals` - two :class:`~pyTooling.Cartesian2D.LineSegment2D`, from
   the first to the third corner and from the second to the fourth corner;
   :meth:`~pyTooling.Cartesian2D.Shapes.Trapezium.Diagonal` returns the one through a given corner;
-* :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersection` - the intersection point of the lines through
-  the diagonals. The parallel edges aren't checked, so a trapezium can be concave: then the point lies on the extension
-  of the diagonal outside the shape.
+* :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersectionPoint` - the intersection point of the lines
+  through the diagonals. The parallel edges aren't checked, so a trapezium can be concave: then the point lies on the
+  extension of the diagonal outside the shape.
 
 .. code-block:: Python
 
@@ -1271,7 +1271,7 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
 
    table = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
    table.Diagonals                    # (LineSegment2D((0, 0), (4, 2)), LineSegment2D((6, 0), (2, 2)))
-   table.DiagonalIntersection         # DerivedPoint2D(3.0, 1.5)
+   table.DiagonalIntersectionPoint    # DerivedPoint2D(3.0, 1.5)
 
 .. seealso::
 
@@ -1295,7 +1295,7 @@ A rectangle keeps the trapezium's diagonals and their intersection, and one more
 :ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`:
 
 * :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Center` - the intersection point of the diagonals, the same point as
-  :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersection` and the polygon's
+  :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersectionPoint` and the polygon's
   :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid`: they coincide in a rectangle, so all three return one derived
   point, never a duplicate;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Circumcircle` - the circle through all corners, around the center,

@@ -2124,8 +2124,8 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 	centroid and edge midpoints: created on the first access and kept, they move, mirror and rotate with the trapezium.
 	"""
 
-	_DIAGONAL:              ClassVar[int] = 5  #: Index of the first diagonal; the second follows.
-	_DIAGONAL_INTERSECTION: ClassVar[int] = 7  #: Index of the diagonals' intersection.
+	_DIAGONAL:                    ClassVar[int] = 5  #: Index of the first diagonal; the second follows.
+	_DIAGONAL_INTERSECTION_POINT: ClassVar[int] = 7  #: Index of the diagonals' intersection.
 
 	def __init__(
 		self,
@@ -2328,7 +2328,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		return self.Diagonals[index % 2]
 
 	@readonly
-	def DiagonalIntersection(self) -> DerivedPoint2D[float]:
+	def DiagonalIntersectionPoint(self) -> DerivedPoint2D[float]:
 		"""
 		Read-only property to return the intersection point of the diagonals.
 
@@ -2341,7 +2341,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 
 		:returns: A point without owner.
 		"""
-		if (intersection := self._GetDerivedElement(self._DIAGONAL_INTERSECTION)) is not None:
+		if (intersection := self._GetDerivedElement(self._DIAGONAL_INTERSECTION_POINT)) is not None:
 			return intersection
 
 		corner0, corner1, corner2, corner3 = self._points
@@ -2353,7 +2353,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		deltaY13 =     corner3._y - corner1._y
 		factor =       (deltaX01 * deltaY13 - deltaY01 * deltaX13) / (deltaX02 * deltaY13 - deltaY02 * deltaX13)
 		intersection = DerivedPoint2D(corner0._x + factor * deltaX02, corner0._y + factor * deltaY02)
-		self._AddDerivedElement(self._DIAGONAL_INTERSECTION, intersection)
+		self._AddDerivedElement(self._DIAGONAL_INTERSECTION_POINT, intersection)
 
 		return intersection
 
@@ -2397,8 +2397,8 @@ class Rectangle(Trapezium[Coordinate]):
 	first access and kept, it moves, mirrors and rotates with the rectangle.
 	"""
 
-	_DIAGONAL_INTERSECTION: ClassVar[int] = 0  #: Index of the diagonals' intersection, the centroid's.
-	_CIRCUMCIRCLE:          ClassVar[int] = 7  #: Index of the circumcircle.
+	_DIAGONAL_INTERSECTION_POINT: ClassVar[int] = 0  #: Index of the diagonals' intersection, the centroid's.
+	_CIRCUMCIRCLE:                ClassVar[int] = 7  #: Index of the circumcircle.
 
 	def __init__(
 		self,
@@ -2466,7 +2466,7 @@ class Rectangle(Trapezium[Coordinate]):
 		self.Parent = parent
 
 	@readonly
-	def DiagonalIntersection(self) -> DerivedPoint2D[float]:
+	def DiagonalIntersectionPoint(self) -> DerivedPoint2D[float]:
 		"""
 		Read-only property to return the intersection point of the diagonals, the rectangle's center.
 
@@ -2479,13 +2479,13 @@ class Rectangle(Trapezium[Coordinate]):
 
 		:returns: A point without owner.
 		"""
-		if (center := self._GetDerivedElement(self._DIAGONAL_INTERSECTION)) is not None:
+		if (center := self._GetDerivedElement(self._DIAGONAL_INTERSECTION_POINT)) is not None:
 			return center
 
 		corner0 = self._points[0]
 		corner2 = self._points[2]
 		center =  DerivedPoint2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
-		self._AddDerivedElement(self._DIAGONAL_INTERSECTION, center)
+		self._AddDerivedElement(self._DIAGONAL_INTERSECTION_POINT, center)
 
 		return center
 
@@ -2494,13 +2494,13 @@ class Rectangle(Trapezium[Coordinate]):
 		"""
 		Read-only property to return the rectangle's center, the intersection point of its diagonals.
 
-		The center is the same derived point as :attr:`~Trapezium.DiagonalIntersection`: created on the first access of
+		The center is the same derived point as :attr:`~Trapezium.DiagonalIntersectionPoint`: created on the first access of
 		either property and kept, it moves, mirrors and rotates with the rectangle. Changed on its own, it disconnects, and
 		the next access creates a new one.
 
 		:returns: A point without owner.
 		"""
-		return self.DiagonalIntersection
+		return self.DiagonalIntersectionPoint
 
 	@readonly
 	def Centroid(self) -> DerivedPoint2D[float]:
@@ -2512,7 +2512,7 @@ class Rectangle(Trapezium[Coordinate]):
 
 		:returns: A point without owner.
 		"""
-		return self.DiagonalIntersection
+		return self.DiagonalIntersectionPoint
 
 	@readonly
 	def Circumcircle(self) -> Circle[float]:
