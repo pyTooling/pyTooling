@@ -25,8 +25,8 @@ Schema URL prefix: ``https://pyTooling.GitHub.io/pyTooling/Schemas/***``
      - v0.1
      - XML
      - :mod:`pyTooling.Testing.ReportWriter`
-   * - :ref:`PackageOverrides <SCHEMAS/PackageOverrides-v0.1>`
-     - v0.1
+   * - :ref:`PackageOverrides <SCHEMAS/PackageOverrides-v0.2>`
+     - v0.2
      - JSON
      - :class:`pyTooling.Dependency.Python.LicenseOverrides`
    * - :ref:`OTLP-Traces <SCHEMAS/OTLP-Traces-v1.0>`
@@ -102,6 +102,7 @@ PackageOverrides
 .. toctree::
    :maxdepth: 1
 
+   PackageOverrides-v0.2
    PackageOverrides-v0.1
 
 

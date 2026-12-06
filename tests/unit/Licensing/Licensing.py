@@ -171,16 +171,25 @@ class SPDXIndex(Testcase):
 			with self.subTest(license=spdxIdentifier):
 				self.assertIn(SPDX_INDEX[spdxIdentifier].PythonClassifier, classifiers)
 
-	def test_OSIApprovalMatchesTheClassifier(self) -> None:
-		"""PyPI puts an OSI-approved license under 'OSI Approved ::', so the flag and the string must agree."""
+	def test_PyPICategoryBuildsTheClassifier(self) -> None:
+		"""The classifier is under 'OSI Approved ::', where PyPI files it - checked against PyPI's list above."""
 
-		for spdxIdentifier in PYTHON_LICENSE_NAMES:
-			spdxLicense = SPDX_INDEX[spdxIdentifier]
+		for spdxIdentifier, pythonName in PYTHON_LICENSE_NAMES.items():
 			with self.subTest(license=spdxIdentifier):
 				self.assertEqual(
-					spdxLicense.OSIApproved,
-					spdxLicense.PythonClassifier.startswith("License :: OSI Approved :: ")
+					pythonName.OSIApproved,
+					SPDX_INDEX[spdxIdentifier].PythonClassifier.startswith("License :: OSI Approved :: ")
 				)
+
+	def test_PyPICategoryDiffersFromOSIApprovalForPSFOnly(self) -> None:
+		"""PyPI files the PSF license under 'OSI Approved ::'; SPDX marks PSF-2.0 not OSI-approved."""
+		differing = {
+			spdxIdentifier for spdxIdentifier, pythonName in PYTHON_LICENSE_NAMES.items()
+			if pythonName.OSIApproved != SPDX_INDEX[spdxIdentifier].OSIApproved
+		}
+
+		self.assertEqual({"PSF-2.0"}, differing)
+		self.assertEqual("License :: OSI Approved :: Python Software Foundation License", PSF_2_0_License.PythonClassifier)
 
 	def test_CC0IsNotOSIApproved(self) -> None:
 		"""One license where the two differ, so the check above cannot pass vacuously."""
@@ -199,11 +208,19 @@ class SPDXIndex(Testcase):
 			with self.subTest(license=spdxIdentifier):
 				self.assertNotEqual("", SPDX_INDEX[spdxIdentifier].PythonLicenseName)
 
-	def test_OnlyTheCreativeCommonsLicensesHaveNoPythonName(self) -> None:
-		"""PyPI has no classifier for them; any other license without one is an entry that was forgotten."""
+	def test_LicensesWithoutAPythonName(self) -> None:
+		"""
+		PyPI has no classifier for the Creative Commons licenses, the FreeBSD license and the Python License 2.0.1, and the
+		Zope one names no version.
+
+		Any other license without a Python name is an entry that was forgotten.
+		"""
 		self.assertEqual(set(), set(PYTHON_LICENSE_NAMES) - set(SPDX_INDEX))
 		self.assertEqual(
-			{"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0"},
+			{
+				"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1",
+				"BSD-2-Clause-Views", "Python-2.0.1"
+			},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
 
@@ -299,6 +316,93 @@ class CMULicense(Testcase):
 		expression = LicenseExpression.Parse("MIT-CMU")
 
 		self.assertIs(MIT_CMU_License, expression.License)
+
+
+
+class FreeBSDLicense(Testcase):
+	"""The FreeBSD license (BSD-2-Clause-Views), under which sphinxcontrib-autoprogram is published."""
+
+	def test_NotOSIApproved(self) -> None:
+		"""SPDX marks it neither OSI approved nor FSF libre, so it has no OSI page."""
+		from pyTooling.Licensing import BSD_2_Clause_Views
+
+		self.assertIs(BSD_2_Clause_Views, SPDX_INDEX["BSD-2-Clause-Views"])
+		self.assertFalse(BSD_2_Clause_Views.OSIApproved)
+		self.assertFalse(BSD_2_Clause_Views.FSFApproved)
+		self.assertIsNone(BSD_2_Clause_Views.OSIURL)
+		self.assertEqual("https://www.freebsd.org/copyright/freebsd-license/", BSD_2_Clause_Views.URL)
+
+	def test_NoClassifier(self) -> None:
+		from pyTooling.Licensing import BSD_2_Clause_Views
+
+		with self.assertRaises(ValueError):
+			_ = BSD_2_Clause_Views.PythonClassifier
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import BSD_2_Clause_Views
+
+		self.assertIs(BSD_2_Clause_Views, LicenseExpression.Parse("BSD-2-Clause-Views").License)
+
+
+class ZopePublicLicense(Testcase):
+	"""The Zope Public License 2.1, under which docutils 0.21 published ``docutils/utils/roman.py``."""
+
+	def test_OSIAndFSFApproved(self) -> None:
+		from pyTooling.Licensing import ZPL_2_1_License
+
+		self.assertIs(ZPL_2_1_License, SPDX_INDEX["ZPL-2.1"])
+		self.assertTrue(ZPL_2_1_License.OSIApproved)
+		self.assertTrue(ZPL_2_1_License.FSFApproved)
+		self.assertEqual("https://opensource.org/license/zpl-2-1", ZPL_2_1_License.OSIURL)
+
+	def test_NoClassifier(self) -> None:
+		"""The classifier 'Zope Public License' names no version, so no package is resolved to it by guessing."""
+		from pyTooling.Licensing import ZPL_2_1_License
+
+		with self.assertRaises(ValueError):
+			_ = ZPL_2_1_License.PythonClassifier
+
+		indexed = {spdxLicense for licenses in LICENSES_BY_CLASSIFIER.values() for spdxLicense in licenses}
+
+		self.assertNotIn(ZPL_2_1_License, indexed)
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import ZPL_2_1_License
+
+		expression = LicenseExpression.Parse("BSD-2-Clause AND BSD-3-Clause AND ZPL-2.1")
+
+		self.assertIn(
+			ZPL_2_1_License,
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
+
+class PythonLicense(Testcase):
+	"""The Python License 2.0.1: CPython's LICENSE, the stack of the PSF, BeOpen, CNRI (Python 1.6.1) and CWI licenses."""
+
+	def test_OSIApproved(self) -> None:
+		from pyTooling.Licensing import Python_2_0_1_License
+
+		self.assertIs(Python_2_0_1_License, SPDX_INDEX["Python-2.0.1"])
+		self.assertTrue(Python_2_0_1_License.OSIApproved)
+		self.assertFalse(Python_2_0_1_License.FSFApproved)
+		self.assertEqual("https://opensource.org/license/Python-2.0.1", Python_2_0_1_License.OSIURL)
+
+	def test_NoClassifier(self) -> None:
+		"""PyPI's 'Python License (CNRI Python License)' is the CNRI license alone, not this stack."""
+		from pyTooling.Licensing import Python_2_0_1_License
+
+		with self.assertRaises(ValueError):
+			_ = Python_2_0_1_License.PythonClassifier
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import Python_2_0_1_License
+
+		expression = LicenseExpression.Parse("Python-2.0.1 AND 0BSD")
+
+		self.assertIn(
+			Python_2_0_1_License,
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
 
 
 class ParsingExpressions(Testcase):
@@ -836,7 +940,7 @@ class LicenseURLs(Testcase):
 	def test_TheOSIURLIsLookedUp(self) -> None:
 		"""OSI's addresses don't follow the SPDX identifier, which is why they are a table."""
 		self.assertEqual("https://opensource.org/license/mit", MIT_License.OSIURL)
-		self.assertEqual("https://opensource.org/license/Python-2.0", PSF_2_0_License.OSIURL)
+		self.assertEqual("https://opensource.org/license/isc", ISC_License.OSIURL)
 
 	def test_TwoIdentifiersCanShareOneOSIPage(self) -> None:
 		"""*only* versus *or later* is SPDX's distinction, not OSI's."""
@@ -846,6 +950,12 @@ class LicenseURLs(Testcase):
 	def test_ALicenseOSIDidNotApproveHasNone(self) -> None:
 		self.assertFalse(CC0_1_0.OSIApproved)
 		self.assertIsNone(CC0_1_0.OSIURL)
+
+	def test_PSFLicenseIsNotApproved(self) -> None:
+		"""SPDX marks PSF-2.0 neither OSI- nor FSF-approved; OSI's 'Python-2.0' page is the stack of Python licenses."""
+		self.assertFalse(PSF_2_0_License.OSIApproved)
+		self.assertFalse(PSF_2_0_License.FSFApproved)
+		self.assertIsNone(PSF_2_0_License.OSIURL)
 
 	def test_AnOSIURLExistsExactlyWhenOSIApproved(self) -> None:
 		for spdxLicense in LICENSES:

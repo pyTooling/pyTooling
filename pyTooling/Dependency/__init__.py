@@ -71,6 +71,12 @@ Alias of :class:`~pyTooling.Licensing.LicenseExpression` for annotations in a cl
 ``LicenseExpression``, which the class body binds.
 """
 
+_URL = URL
+"""
+Alias of :class:`~pyTooling.URI.URL` for annotations in a class with a property named ``URL``, which the class body
+binds.
+"""
+
 
 @export
 class DependencyError(ToolingException):
@@ -781,6 +787,48 @@ class UnparsableURLWarning(Warning):
 		:returns: The release's version.
 		"""
 		return self._version
+
+
+@export
+class PackageOverridesFetchWarning(Warning):
+	"""
+	Fetching the shared package overrides failed, therefore the copy shipped with pyTooling was read instead.
+
+	The shipped copy states the shared overrides as of the installed pyTooling release, so the overrides are complete
+	for that release. A package the copy doesn't answer for is reported where its license is resolved, as an
+	:class:`UnknownLicenseWarning`. The exception raised by fetching or reading the shared file is the warning's cause.
+
+	.. attention::
+
+	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
+	   dropped silently.
+	"""
+
+	_url: _URL  #: URL the shared overrides were fetched from.
+
+	def __init__(
+		self,
+		message: str,
+		/, *,
+		url: URL
+	) -> None:
+		"""
+		Initializes the warning with the URL the shared overrides were fetched from.
+
+		:param message: The warning's message.
+		:param url:     The URL the shared overrides were fetched from.
+		"""
+		super().__init__(message)
+		self._url = url
+
+	@readonly
+	def URL(self) -> URL:
+		"""
+		Read-only property to access the URL the shared overrides were fetched from (:attr:`_url`).
+
+		:returns: The shared overrides' URL.
+		"""
+		return self._url
 
 
 @export
