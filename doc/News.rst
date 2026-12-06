@@ -149,8 +149,8 @@ Version 10.x (2026)
      (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
      :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`). Structure 0.2 of the override
      file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
-     calendar version of the statements (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1
-     is still read.
+     release date of the statements as calendar version ``YYYY.MM.DD``
+     (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
 
    .. rubric:: Changes
 

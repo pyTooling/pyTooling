@@ -14,10 +14,10 @@
 			"pattern": "^[0-9]+\\.[0-9]+$"
 		},
 		"release": {
-			"description": "Release of the statements, which are released as a collection: a calendar version, such as '2026.12.0'.",
+			"description": "Release of the statements, which are released as a collection: the release date as a calendar version 'YYYY.MM.DD', such as '2026.12.6'.",
 			"$comment": "Typed as a string and quoted in the YAML, like 'format': unquoted, 2026.10 is a float and loses its trailing zero.",
 			"type": "string",
-			"pattern": "^[0-9]{4}\\.[0-9]{1,2}(\\.[0-9]+)?$"
+			"pattern": "^[0-9]{4}\\.[0-9]{1,2}\\.[0-9]{1,2}$"
 		},
 		"analysedAt": {
 			"description": "When a human last checked these statements against the projects themselves. A package index answers for itself every time it is asked; this file is as old as whoever last looked at it.",

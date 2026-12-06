@@ -12,13 +12,13 @@ A key is a package name **optionally followed by a version expression** - the sh
 form covers both "for every version" and "for these versions". Keys are matched in the order they are written and
 the first one a version satisfies wins, which is why a narrower statement goes above the bare name it refines. The
 file states the structure it was written for in ``format``, and when a human last checked its statements in
-``analysedAt``; both are required. ``release`` is the release of the statements, a calendar version such as
-``"2026.12.0"`` - they are released as a collection.
+``analysedAt``; both are required. ``release`` is the release of the statements - they are released as a collection -
+as its date, a calendar version ``YYYY.MM.DD`` such as ``"2026.12.6"``.
 
 Changes against :ref:`v0.1 <SCHEMAS/PackageOverrides-v0.1>`:
 
 * ``version`` is renamed to ``format``, so it can't be mistaken for the release of the statements.
-* ``release`` (optional): the release of the statements, a calendar version.
+* ``release`` (optional): the release of the statements, its date as calendar version ``YYYY.MM.DD``.
 * ``justification`` (optional): why an entry is stated by hand; never on its own.
 
 .. grid:: 2

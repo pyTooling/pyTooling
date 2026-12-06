@@ -1432,10 +1432,10 @@ class ReadingLicenseOverrides(Testcase):
 	def test_Structure02(self) -> None:
 		"""Structure 0.2 states itself as 'format', and the release of the statements as 'release'."""
 		overrides = self._Read(
-			'format: "0.2"\nrelease: "2026.12.0"\nanalysedAt: 2026-12-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n'
+			'format: "0.2"\nrelease: "2026.12.6"\nanalysedAt: 2026-12-06\npackages:\n  colorama:\n    license: BSD-3-Clause\n'
 		)
 
-		self.assertEqual(CalendarVersion(2026, 12, 0), overrides.Release)
+		self.assertEqual(CalendarVersion(2026, 12, 6), overrides.Release)
 		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("colorama"))
 
 	def test_Structure01HasNoRelease(self) -> None:
@@ -1577,7 +1577,7 @@ class LicenseOverridesParameters(Testcase):
 
 	def test_Release(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			LicenseOverrides(release="2026.12.0")
+			LicenseOverrides(release="2026.12.6")
 
 		self.assertEqual("Parameter 'release' is not of type 'CalendarVersion'.", str(context.exception))
 		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
@@ -2901,7 +2901,8 @@ class PackageOverridesSchema(Testcase):
 		self.assertNotEqual([], self._Violations(self._Document(version="0.2")))
 
 	def test_AReleaseIsACalendarVersion(self) -> None:
-		self.assertEqual([], self._Violations(self._Document(release="2026.12.0")))
+		self.assertEqual([], self._Violations(self._Document(release="2026.12.6")))
+		self.assertNotEqual([], self._Violations(self._Document(release="2026.12")))
 		self.assertNotEqual([], self._Violations(self._Document(release="1.0.0")))
 
 	def test_AMisspelledFieldIsRejected(self) -> None:

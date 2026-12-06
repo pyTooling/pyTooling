@@ -913,7 +913,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 	.. code-block:: yaml
 
 	   format:     "0.2"
-	   release:    "2026.12.0"
+	   release:    "2026.12.6"
 	   analysedAt: 2026-09-02
 
 	   packages:
@@ -1073,8 +1073,9 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the release of these statements (:attr:`_release`).
 
-		The file states it as ``release`` (structure 0.2), a calendar version such as ``2026.12.0``: the statements are
-		a collection, released as a whole. A combination (:meth:`Combine`) has none of its own.
+		The file states it as ``release`` (structure 0.2): the statements are a collection, released as a whole, and a
+		release is named by its date as a calendar version ``YYYY.MM.DD``, such as ``2026.12.6``. A combination
+		(:meth:`Combine`) has none of its own.
 
 		:returns: The release the file states, or ``None`` if it states none.
 		"""
@@ -1104,8 +1105,8 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		one of :attr:`SCHEMA_FILES`. Structure 0.1 names it ``version``; a file stating both is rejected. **Quote it** -
 		unquoted, YAML reads ``0.2`` as a float, and a float loses a trailing zero, so ``1.10`` would arrive as ``1.1``.
 
-		``release`` is optional: the release of the statements, a calendar version such as ``"2026.12.0"``
-		(:attr:`Release`).
+		``release`` is optional: the release of the statements, named by its date as a calendar version ``"YYYY.MM.DD"``,
+		such as ``"2026.12.6"`` (:attr:`Release`).
 
 		``analysedAt`` is **required** too, and is the day a human last checked these statements. It is an ISO-8601
 		date, written either way round - ``analysedAt: 2026-09-02`` reads as YAML's own date type, and
@@ -1181,7 +1182,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 			except ValueError as cause:
 				ex = DependencyError(f"License override file '{path}' states a 'release' that isn't a calendar version.")
 				ex.add_note(f"Got '{releaseValue}'.")
-				ex.add_note('Write it quoted, for example: release: "2026.12.0"')
+				ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.6"')
 				raise ex from cause
 
 		if (analysedMoment := configuration.get("analysedAt", None)) is None:
@@ -1315,7 +1316,7 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 				except ValueError as cause:
 					ex = DependencyError(f"License override file '{url}' states a 'release' that isn't a calendar version.")
 					ex.add_note(f"Got '{releaseValue}'.")
-					ex.add_note('Write it quoted, for example: release: "2026.12.0"')
+					ex.add_note('Write the release date quoted, YYYY.MM.DD, for example: release: "2026.12.6"')
 					raise ex from cause
 
 			if (analysedMoment := configuration.get("analysedAt", None)) is None:
