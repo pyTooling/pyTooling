@@ -4556,27 +4556,6 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the segment at a horizontal axis by mirroring its start and end point and its other points (inplace).
-
-		An edge of a shape mirrors the shape's corners it references.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._start._y = twiceAxis - self._start._y
-		self._end._y =   twiceAxis - self._end._y
-		self._MirrorInnerY(twiceAxis)
-
-	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the segment's points other than its start and end point at a horizontal axis (inplace).
-
-		A segment has no other points. A curved segment mirrors the points defining its curve.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the segment at a vertical axis by mirroring its start and end point and its other points (inplace).
@@ -4596,6 +4575,27 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		A segment has no other points. A curved segment mirrors the points defining its curve.
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the segment at a horizontal axis by mirroring its start and end point and its other points (inplace).
+
+		An edge of a shape mirrors the shape's corners it references.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._start._y = twiceAxis - self._start._y
+		self._end._y =   twiceAxis - self._end._y
+		self._MirrorInnerY(twiceAxis)
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the segment's points other than its start and end point at a horizontal axis (inplace).
+
+		A segment has no other points. A curved segment mirrors the points defining its curve.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
@@ -5295,19 +5295,19 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		return BoundingBox2D(minX, minY, maxX, maxY)
 
-	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Reverse the arc's direction by negating its height, as its end points are mirrored at a horizontal axis (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._height = -self._height
-
 	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Reverse the arc's direction by negating its height, as its end points are mirrored at a vertical axis (inplace).
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		self._height = -self._height
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Reverse the arc's direction by negating its height, as its end points are mirrored at a horizontal axis (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		self._height = -self._height
 
@@ -5659,15 +5659,6 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		for controlPoint in self._controlPoints:
 			controlPoint += offset
 
-	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the curve's control points at a horizontal axis (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		for controlPoint in self._controlPoints:
-			controlPoint._y = twiceAxis - controlPoint._y
-
 	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the curve's control points at a vertical axis (inplace).
@@ -5676,6 +5667,15 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		for controlPoint in self._controlPoints:
 			controlPoint._x = twiceAxis - controlPoint._x
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the curve's control points at a horizontal axis (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		for controlPoint in self._controlPoints:
+			controlPoint._y = twiceAxis - controlPoint._y
 
 	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""

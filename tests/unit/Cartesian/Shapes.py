@@ -3147,39 +3147,6 @@ class Moving(Testcase):
 
 
 class Mirroring(Testcase):
-	def test_Polygon_MirrorY(self) -> None:
-		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
-
-		polygon.MirrorY(Alignment2D.MaxY)
-
-		self.assertTupleEqual(((0, 6), (4, 5), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
-		self.assertTupleEqual(((0, 6), (4, 5)), polygon.Segments[0].ToTuple())
-
-	def test_Polygon_MirrorY_Default(self) -> None:
-		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
-
-		polygon.MirrorY()
-
-		self.assertTupleEqual(((0, 3), (4, 2), (2, 0)), tuple(point.ToTuple() for point in polygon.Points))
-		self.assertEqual(BoundingBox2D(0, 0, 4, 3), polygon.BoundingBox)
-
-	def test_Polygon_MirrorY_Edge(self) -> None:
-		"""An edge mirrors the polygon's corners it references."""
-		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
-
-		polygon.Segments[0].MirrorY(Alignment2D.MinY)
-
-		self.assertTupleEqual(((0, 0), (4, -1), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
-
-	def test_Polygon_MirrorY_AxisNone(self) -> None:
-		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
-
-		with self.assertRaises(ValueError) as context:
-			polygon.MirrorY(None)
-
-		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
-		self.assertTupleEqual(((0, 0), (4, 1), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
-
 	def test_Polygon_MirrorX(self) -> None:
 		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
 
@@ -3217,30 +3184,38 @@ class Mirroring(Testcase):
 		self.assertListEqual(["Got value 'Alignment2D.MinY'."], context.exception.__notes__)
 		self.assertTupleEqual(((0, 0), (4, 1), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
 
-	def test_Polyline_MirrorY(self) -> None:
-		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
+	def test_Polygon_MirrorY(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
 
-		polyline.MirrorY(Alignment2D.MaxY)
+		polygon.MirrorY(Alignment2D.MaxY)
 
-		self.assertTupleEqual(((0, 6), (4, 5), (2, 3)), tuple(point.ToTuple() for point in polyline.Points))
-		self.assertTupleEqual(((0, 6), (4, 5)), polyline.Segments[0].ToTuple())
+		self.assertTupleEqual(((0, 6), (4, 5), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
+		self.assertTupleEqual(((0, 6), (4, 5)), polygon.Segments[0].ToTuple())
 
-	def test_Polyline_MirrorY_Default(self) -> None:
-		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
+	def test_Polygon_MirrorY_Default(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
 
-		polyline.MirrorY()
+		polygon.MirrorY()
 
-		self.assertTupleEqual(((0, 3), (4, 2), (2, 0)), tuple(point.ToTuple() for point in polyline.Points))
-		self.assertEqual(BoundingBox2D(0, 0, 4, 3), polyline.BoundingBox)
+		self.assertTupleEqual(((0, 3), (4, 2), (2, 0)), tuple(point.ToTuple() for point in polygon.Points))
+		self.assertEqual(BoundingBox2D(0, 0, 4, 3), polygon.BoundingBox)
 
-	def test_Polyline_MirrorY_AxisNone(self) -> None:
-		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
+	def test_Polygon_MirrorY_Edge(self) -> None:
+		"""An edge mirrors the polygon's corners it references."""
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
+
+		polygon.Segments[0].MirrorY(Alignment2D.MinY)
+
+		self.assertTupleEqual(((0, 0), (4, -1), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_Polygon_MirrorY_AxisNone(self) -> None:
+		polygon = Polygon((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
 
 		with self.assertRaises(ValueError) as context:
-			polyline.MirrorY(None)
+			polygon.MirrorY(None)
 
 		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
-		self.assertTupleEqual(((0, 0), (4, 1), (2, 3)), tuple(point.ToTuple() for point in polyline.Points))
+		self.assertTupleEqual(((0, 0), (4, 1), (2, 3)), tuple(point.ToTuple() for point in polygon.Points))
 
 	def test_Polyline_MirrorX(self) -> None:
 		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
@@ -3279,22 +3254,30 @@ class Mirroring(Testcase):
 		self.assertListEqual(["Got value 'Alignment2D.MinY'."], context.exception.__notes__)
 		self.assertTupleEqual(((0, 0), (4, 1), (2, 3)), tuple(point.ToTuple() for point in polyline.Points))
 
-	def test_Trapezium_MirrorY(self) -> None:
-		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
+	def test_Polyline_MirrorY(self) -> None:
+		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
 
-		trapezium.MirrorY(Alignment2D.MinY, 1)
+		polyline.MirrorY(Alignment2D.MaxY)
 
-		self.assertTupleEqual(((1, 3), (3, 3), (4, 1), (0, 1)), tuple(point.ToTuple() for point in trapezium.Points))
+		self.assertTupleEqual(((0, 6), (4, 5), (2, 3)), tuple(point.ToTuple() for point in polyline.Points))
+		self.assertTupleEqual(((0, 6), (4, 5)), polyline.Segments[0].ToTuple())
 
-	def test_Trapezium_MirrorY_OffsetStr(self) -> None:
-		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
+	def test_Polyline_MirrorY_Default(self) -> None:
+		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
 
-		with self.assertRaises(TypeError) as context:
-			trapezium.MirrorY(Alignment2D.MinY, "1")
+		polyline.MirrorY()
 
-		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
-		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertTupleEqual(((1, 1), (3, 1), (4, 3), (0, 3)), tuple(point.ToTuple() for point in trapezium.Points))
+		self.assertTupleEqual(((0, 3), (4, 2), (2, 0)), tuple(point.ToTuple() for point in polyline.Points))
+		self.assertEqual(BoundingBox2D(0, 0, 4, 3), polyline.BoundingBox)
+
+	def test_Polyline_MirrorY_AxisNone(self) -> None:
+		polyline = Polyline((Point2D(0, 0), Point2D(4, 1), Point2D(2, 3)))
+
+		with self.assertRaises(ValueError) as context:
+			polyline.MirrorY(None)
+
+		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
+		self.assertTupleEqual(((0, 0), (4, 1), (2, 3)), tuple(point.ToTuple() for point in polyline.Points))
 
 	def test_Trapezium_MirrorX(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
@@ -3313,31 +3296,22 @@ class Mirroring(Testcase):
 		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
 		self.assertTupleEqual(((1, 1), (3, 1), (4, 3), (0, 3)), tuple(point.ToTuple() for point in trapezium.Points))
 
-	def test_Circle_MirrorY(self) -> None:
-		circle = Circle(Point2D(1, 2), 3)
+	def test_Trapezium_MirrorY(self) -> None:
+		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 
-		circle.MirrorY(Alignment2D.MaxY)
+		trapezium.MirrorY(Alignment2D.MinY, 1)
 
-		self.assertTupleEqual((1, 8), circle.Center.ToTuple())
-		self.assertEqual(3, circle.Radius)
+		self.assertTupleEqual(((1, 3), (3, 3), (4, 1), (0, 1)), tuple(point.ToTuple() for point in trapezium.Points))
 
-	def test_Circle_MirrorY_Default(self) -> None:
-		"""A circle mirrored at its center stays in place."""
-		circle = Circle(Point2D(1, 2), 3)
-
-		circle.MirrorY()
-
-		self.assertTupleEqual((1, 2), circle.Center.ToTuple())
-
-	def test_Circle_MirrorY_AxisStr(self) -> None:
-		circle = Circle(Point2D(1, 2), 3)
+	def test_Trapezium_MirrorY_OffsetStr(self) -> None:
+		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 
 		with self.assertRaises(TypeError) as context:
-			circle.MirrorY("MaxY")
+			trapezium.MirrorY(Alignment2D.MinY, "1")
 
-		self.assertEqual("Parameter 'axis' is not of type 'Alignment2D'.", str(context.exception))
+		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertTupleEqual((1, 2), circle.Center.ToTuple())
+		self.assertTupleEqual(((1, 1), (3, 1), (4, 3), (0, 3)), tuple(point.ToTuple() for point in trapezium.Points))
 
 	def test_Circle_MirrorX(self) -> None:
 		circle = Circle(Point2D(1, 2), 3)
@@ -3366,6 +3340,69 @@ class Mirroring(Testcase):
 		)
 		self.assertListEqual(["Got value 'Alignment2D.MaxY'."], context.exception.__notes__)
 		self.assertTupleEqual((1, 2), circle.Center.ToTuple())
+
+	def test_Circle_MirrorY(self) -> None:
+		circle = Circle(Point2D(1, 2), 3)
+
+		circle.MirrorY(Alignment2D.MaxY)
+
+		self.assertTupleEqual((1, 8), circle.Center.ToTuple())
+		self.assertEqual(3, circle.Radius)
+
+	def test_Circle_MirrorY_Default(self) -> None:
+		"""A circle mirrored at its center stays in place."""
+		circle = Circle(Point2D(1, 2), 3)
+
+		circle.MirrorY()
+
+		self.assertTupleEqual((1, 2), circle.Center.ToTuple())
+
+	def test_Circle_MirrorY_AxisStr(self) -> None:
+		circle = Circle(Point2D(1, 2), 3)
+
+		with self.assertRaises(TypeError) as context:
+			circle.MirrorY("MaxY")
+
+		self.assertEqual("Parameter 'axis' is not of type 'Alignment2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertTupleEqual((1, 2), circle.Center.ToTuple())
+
+	def test_Ellipse_MirrorX(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 3, 2)
+
+		ellipse.MirrorX(Alignment2D.MaxX, 1)
+
+		self.assertTupleEqual((9, 2), ellipse.Center.ToTuple())
+		self.assertEqual(3, ellipse.FirstRadius)
+		self.assertEqual(2, ellipse.SecondRadius)
+		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+
+	def test_Ellipse_MirrorX_Rotated(self) -> None:
+		"""Mirrored at its right edge, a rotated ellipse starts there and negates the direction's y-component."""
+		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(3, 4))
+		maxX =    ellipse.BoundingBox.MaxX
+
+		ellipse.MirrorX(Alignment2D.MaxX)
+
+		self.assertAlmostEqual(maxX, ellipse.BoundingBox.MinX)
+		self.assertAlmostEqual(2, ellipse.Center.Y)
+		self.assertTupleEqual((0.6, -0.8), ellipse.Direction.ToTuple())
+
+	def test_Ellipse_MirrorX_MinX(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 3, 2)
+
+		ellipse.MirrorX(Alignment2D.MinX)
+
+		self.assertTupleEqual((-5, 2), ellipse.Center.ToTuple())
+
+	def test_Ellipse_MirrorX_OffsetNone(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 3, 2)
+
+		with self.assertRaises(ValueError) as context:
+			ellipse.MirrorX(Alignment2D.MinX, None)
+
+		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
+		self.assertTupleEqual((1, 2), ellipse.Center.ToTuple())
 
 	def test_Ellipse_MirrorY(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2)
@@ -3403,43 +3440,6 @@ class Mirroring(Testcase):
 
 		self.assertEqual("Parameter 'axis' is not of type 'Alignment2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertTupleEqual((1, 2), ellipse.Center.ToTuple())
-
-	def test_Ellipse_MirrorX(self) -> None:
-		ellipse = Ellipse(Point2D(1, 2), 3, 2)
-
-		ellipse.MirrorX(Alignment2D.MaxX, 1)
-
-		self.assertTupleEqual((9, 2), ellipse.Center.ToTuple())
-		self.assertEqual(3, ellipse.FirstRadius)
-		self.assertEqual(2, ellipse.SecondRadius)
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
-
-	def test_Ellipse_MirrorX_Rotated(self) -> None:
-		"""Mirrored at its right edge, a rotated ellipse starts there and negates the direction's y-component."""
-		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(3, 4))
-		maxX =    ellipse.BoundingBox.MaxX
-
-		ellipse.MirrorX(Alignment2D.MaxX)
-
-		self.assertAlmostEqual(maxX, ellipse.BoundingBox.MinX)
-		self.assertAlmostEqual(2, ellipse.Center.Y)
-		self.assertTupleEqual((0.6, -0.8), ellipse.Direction.ToTuple())
-
-	def test_Ellipse_MirrorX_MinX(self) -> None:
-		ellipse = Ellipse(Point2D(1, 2), 3, 2)
-
-		ellipse.MirrorX(Alignment2D.MinX)
-
-		self.assertTupleEqual((-5, 2), ellipse.Center.ToTuple())
-
-	def test_Ellipse_MirrorX_OffsetNone(self) -> None:
-		ellipse = Ellipse(Point2D(1, 2), 3, 2)
-
-		with self.assertRaises(ValueError) as context:
-			ellipse.MirrorX(Alignment2D.MinX, None)
-
-		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
 		self.assertTupleEqual((1, 2), ellipse.Center.ToTuple())
 
 
