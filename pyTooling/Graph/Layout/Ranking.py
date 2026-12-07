@@ -209,7 +209,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		:param heads:    The head of each edge.
 		:param weights:  The weight of each edge, ``0`` or more.
 		:param lengths:  The minimal length of each edge; it may be negative.
-		:param initial:  The rank of each node to start with; a start near the optimum needs fewer exchanges.
+		:param initial:  The rank of each node to start with.
 		:returns:        The rank of each node.
 		"""
 		edgeCount = len(tails)
