@@ -175,8 +175,8 @@ Version 10.x (2026)
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
    * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram` (center, centroid and
      diagonal intersection as one derived point), a :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` (incircle) and a
-     :class:`~pyTooling.Cartesian2D.Shapes.Kite` (diagonals, axis of symmetry, diagonal intersection), also concave;
-     :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin` checks equally long edges (``SideLength``),
+     :class:`~pyTooling.Cartesian2D.Shapes.Kite` (diagonals, axis of symmetry, diagonal intersection, incircle), also
+     concave; :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin` checks equally long edges (``SideLength``),
      :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin` adds center, apothem, circumradius, inner angle,
      incircle and circumcircle of a regular polygon; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
    * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by

@@ -520,7 +520,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = Square(point00, point01, point11, point10)
 
-		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
+		self.assertEqual("Line segments (edges) of a square have different lengths.", str(context.exception))
 		self.assertListEqual(
 			[f"Got lengths {sqrt(20)}, {sqrt(5)}, {sqrt(20)} and {sqrt(5)}."],
 			context.exception.__notes__
@@ -590,7 +590,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = Rhombus(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2))
 
-		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
+		self.assertEqual("Line segments (edges) of a rhombus have different lengths.", str(context.exception))
 		self.assertListEqual(
 			[f"Got lengths 4.0, {sqrt(5)}, 4.0 and {sqrt(5)}."],
 			context.exception.__notes__
@@ -615,12 +615,24 @@ class Instantiation(Testcase):
 		"""A class using the mixin sets the indices of the circles."""
 		class Pentagon(Polygon, EquilateralMixin, RegularPolygonMixin):
 			_CIRCUMCIRCLE: ClassVar[int] = 6
+			_SHAPE_NAME:   ClassVar[str] = "a pentagon"
 
 		with self.assertRaises(UnfulfilledExpectationError) as context:
 			_ = Pentagon((Point2D(0, 0), Point2D(4, 0), Point2D(2, 3)))
 
 		self.assertEqual("Class 'Pentagon' doesn't provide every expected member.", str(context.exception))
 		self.assertListEqual(["Missing '_INCIRCLE', expected by 'RegularPolygonMixin'."], context.exception.__notes__)
+
+	def test_EquilateralMixin_Expects(self) -> None:
+		"""A class using the mixin names the shape for the message of the check."""
+		class Equilateral(Polygon, EquilateralMixin):
+			pass
+
+		with self.assertRaises(UnfulfilledExpectationError) as context:
+			_ = Equilateral((Point2D(0, 0), Point2D(4, 0), Point2D(2, 3)))
+
+		self.assertEqual("Class 'Equilateral' doesn't provide every expected member.", str(context.exception))
+		self.assertListEqual(["Missing '_SHAPE_NAME', expected by 'EquilateralMixin'."], context.exception.__notes__)
 
 	def test_Kite(self) -> None:
 		"""Edges of the same length meet at the first and the third corner."""
@@ -1254,7 +1266,7 @@ class Triangles(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = EquilateralTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
 
-		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
+		self.assertEqual("Line segments (edges) of an equilateral triangle have different lengths.", str(context.exception))
 		self.assertListEqual(
 			["Got lengths 4.0, 3.605551275463989 and 3.605551275463989."],
 			context.exception.__notes__
@@ -2024,6 +2036,60 @@ class DerivedElements(Testcase):
 		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 1), Point2D(-2, 3))
 
 		self.assertTupleEqual((0.0, 3.0), kite.DiagonalIntersectionPoint.ToTuple())
+
+	def test_Kite_Incircle(self) -> None:
+		"""The center of the incircle is on the axis of symmetry, at the radius from each edge."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		incircle = kite.Incircle
+		radius =   20 / (2 * sqrt(13) + 2 * sqrt(8))
+
+		self.assertIs(incircle, kite.Incircle)
+		self.assertIs(kite, incircle.DerivedFrom)
+		self.assertIs(incircle, kite._derivedElements[8])
+		self.assertTrue(isclose(radius, incircle.Radius))
+		self.assertEqual(0.0, incircle.Center.X)
+		self.assertTrue(isclose(radius, (5 - incircle.Center.Y) / sqrt(2)))
+		self.assertTrue(isclose(radius, 2 * incircle.Center.Y / sqrt(13)))
+
+	def test_Kite_Incircle_SecondAxis(self) -> None:
+		kite = Kite(Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), Point2D(0, 0))
+
+		incircle = kite.Incircle
+
+		self.assertEqual(0.0, incircle.Center.X)
+		self.assertTrue(isclose(20 / (2 * sqrt(13) + 2 * sqrt(8)), incircle.Radius))
+
+	def test_Kite_Incircle_Rhombus(self) -> None:
+		"""The incircle of a rhombus' corners as a kite is the rhombus' incircle."""
+		kite =    Kite(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		self.assertTrue(isclose(rhombus.Incircle.Radius, kite.Incircle.Radius))
+		self.assertTrue(isclose(rhombus.Incircle.Center.X, kite.Incircle.Center.X))
+		self.assertTrue(isclose(rhombus.Incircle.Center.Y, kite.Incircle.Center.Y))
+
+	def test_Kite_Incircle_Dart(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 1), Point2D(-2, 3))
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = kite.Incircle
+
+		self.assertEqual("Kite is concave, a dart.", str(context.exception))
+		self.assertListEqual(["No circle inside a dart touches all four edges."], context.exception.__notes__)
+
+	def test_Kite_IsConcave(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		self.assertFalse(kite.IsConcave)
+
+	def test_Kite_IsConcave_Dart(self) -> None:
+		"""The reflex angle is at the first corner, or at the third corner."""
+		dart =        Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 1), Point2D(-2, 3))
+		reverseDart = Kite(Point2D(0, 1), Point2D(-2, 3), Point2D(0, 0), Point2D(2, 3))
+
+		self.assertTrue(dart.IsConcave)
+		self.assertTrue(reverseDart.IsConcave)
 
 	def test_Kite_Move(self) -> None:
 		kite =         Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
@@ -3500,7 +3566,7 @@ class Measurements(Testcase):
 		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
 
 		self.assertEqual(4.0, square.SideLength)
-		self.assertEqual(90.0, square.InteriorAngle)
+		self.assertEqual(90.0, square.InnerAngle)
 		self.assertEqual(2.0, square.Apothem)
 		self.assertTrue(isclose(sqrt(8), square.Circumradius))
 
@@ -3509,7 +3575,7 @@ class Measurements(Testcase):
 		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
 
 		self.assertEqual(2.0, triangle.SideLength)
-		self.assertEqual(60.0, triangle.InteriorAngle)
+		self.assertEqual(60.0, triangle.InnerAngle)
 		self.assertTrue(isclose(triangle.Inradius, triangle.Apothem))
 		self.assertTrue(isclose(2 * sqrt(3) / 3, RegularPolygonMixin.Circumradius.fget(triangle)))
 

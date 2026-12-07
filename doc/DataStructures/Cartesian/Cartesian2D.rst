@@ -1509,7 +1509,10 @@ Besides the polygon's, a kite keeps the :ref:`derived elements <STRUCT/Cartesian
   :meth:`~pyTooling.Cartesian2D.Shapes.Kite.Diagonal` returns the one through a given corner, and
   :attr:`~pyTooling.Cartesian2D.Shapes.Kite.SymmetryAxis` the one through the corners between equally long edges;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Kite.DiagonalIntersectionPoint` - the midpoint of the diagonal, which isn't the
-  axis. For a dart, it lies on the extension of the axis outside the shape.
+  axis. For a dart, it lies on the extension of the axis outside the shape;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Kite.Incircle` - the circle touching all four edges of a convex kite, centered
+  on the axis. A dart (:attr:`~pyTooling.Cartesian2D.Shapes.Kite.IsConcave`) has none and raises
+  :exc:`~pyTooling.Exceptions.InvalidOperationError`.
 
 .. code-block:: Python
 
@@ -1520,6 +1523,7 @@ Besides the polygon's, a kite keeps the :ref:`derived elements <STRUCT/Cartesian
    kite.SymmetryAxis                  # LineSegment2D((0, 0), (0, 5))
    kite.DiagonalIntersectionPoint     # DerivedPoint2D(0.0, 3.0)
    kite.Area                          # 10.0
+   kite.Incircle.Radius               # 1.5542483014355983
 
 .. seealso::
 
@@ -1546,14 +1550,14 @@ Two mixin-classes add the members of polygons, whose edges have the same length:
    * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`
      - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`, :class:`~pyTooling.Cartesian2D.Shapes.Square`,
        :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
-     - Checks in its initializer, that all edges have the same length;
-       :attr:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin.SideLength`.
+     - Checks in its initializer, that all edges have the same length, naming the shape by the class' ``_SHAPE_NAME``
+       in the message; :attr:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin.SideLength`.
    * - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin`
      - :class:`~pyTooling.Cartesian2D.Shapes.Square`, :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
      - :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Center`,
        :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Apothem`,
        :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Circumradius`,
-       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.InteriorAngle`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.InnerAngle`,
        :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Incircle`,
        :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Circumcircle`.
 
@@ -1570,7 +1574,7 @@ corners, so an axis-aligned square has an exact apothem.
    from pyTooling.Cartesian2D.Shapes import Square
 
    tile = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
-   tile.InteriorAngle                 # 90.0
+   tile.InnerAngle                    # 90.0
    tile.Apothem                       # 2.0
    tile.Circumcircle.Radius           # 2.8284271247461903
 

@@ -1377,13 +1377,16 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 
 @export
-class EquilateralMixin(metaclass=ExtendedType, mixin=True, expects=("_segments", )):
+class EquilateralMixin(metaclass=ExtendedType, mixin=True, expects=("_segments", "_SHAPE_NAME")):
 	"""
 	Mixin-class for polygons, whose edges (sides) all have the same length.
 
 	A rhombus or an equilateral triangle is such a polygon. The class using this mixin calls its initializer after the
-	polygon's initializer, so the edges are checked, before the polygon is added to its parent.
+	polygon's initializer, so the edges are checked, before the polygon is added to its parent. It names the shape in
+	``_SHAPE_NAME`` for the message of the check.
 	"""
+
+	_SHAPE_NAME: ClassVar[str]  #: Name of the shape with its indefinite article, like ``a rhombus``, for messages.
 
 	def __init__(self) -> None:
 		"""
@@ -1397,7 +1400,7 @@ class EquilateralMixin(metaclass=ExtendedType, mixin=True, expects=("_segments",
 		length = edges[0].Length
 		for edge in edges[1:]:
 			if not isclose(edge.Length, length):
-				ex = ValueError("Line segments (edges) of an equilateral polygon have different lengths.")
+				ex = ValueError(f"Line segments (edges) of {self._SHAPE_NAME} have different lengths.")
 				ex.add_note(f"Got lengths {', '.join(str(segment.Length) for segment in edges[:-1])} and {edges[-1].Length}.")
 				raise ex
 
@@ -1482,7 +1485,7 @@ class RegularPolygonMixin(
 		return sqrt(((start._x + end._x) / 2 - x) ** 2 + ((start._y + end._y) / 2 - y) ** 2)
 
 	@readonly
-	def InteriorAngle(self) -> float:
+	def InnerAngle(self) -> float:
 		"""
 		Read-only property to return the inner angle at each corner.
 
@@ -2170,6 +2173,8 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate], EquilateralMixin, Regul
 	center, the centroid.
 	"""
 
+	_SHAPE_NAME: ClassVar[str] = "an equilateral triangle"  #: Name of the shape with its article, for messages.
+
 	Incircle =     RegularPolygonMixin.Incircle      #: The incircle around the center (:class:`RegularPolygonMixin`).
 	Circumcircle = RegularPolygonMixin.Circumcircle  #: The circumcircle around the center (:class:`RegularPolygonMixin`).
 
@@ -2724,7 +2729,8 @@ class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 	on the first access and kept, it moves, mirrors and rotates with the square.
 	"""
 
-	_INCIRCLE: ClassVar[int] = 8  #: Index of the incircle.
+	_INCIRCLE:   ClassVar[int] = 8         #: Index of the incircle.
+	_SHAPE_NAME: ClassVar[str] = "a square"  #: Name of the shape with its article, for messages.
 
 	Circumcircle = RegularPolygonMixin.Circumcircle  #: The circumcircle around the center (:class:`RegularPolygonMixin`).
 
@@ -2788,7 +2794,8 @@ class Rhombus(Parallelogram[Coordinate], EquilateralMixin):
 	like the trapezium's diagonals: created on the first access and kept, it moves, mirrors and rotates with the rhombus.
 	"""
 
-	_INCIRCLE: ClassVar[int] = 7  #: Index of the incircle.
+	_INCIRCLE:   ClassVar[int] = 7            #: Index of the incircle.
+	_SHAPE_NAME: ClassVar[str] = "a rhombus"  #: Name of the shape with its article, for messages.
 
 	def __init__(
 		self,
@@ -2871,13 +2878,14 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 	A kite is a four-sided polygon, where two pairs of adjacent edges (sides) have the same length.
 
 	The diagonal through the two corners, where edges of the same length meet, is its axis of symmetry: the perpendicular
-	bisector of the other diagonal. A concave kite (a dart) is a kite too. Its diagonals and their intersection are
-	derived elements (:class:`DerivedElementsMixin`), like the polygon's centroid and edge midpoints: created on the first
-	access and kept, they move, mirror and rotate with the kite.
+	bisector of the other diagonal. A concave kite (a dart) is a kite too. Its diagonals, their intersection and the
+	incircle of a convex kite are derived elements (:class:`DerivedElementsMixin`), like the polygon's centroid and edge
+	midpoints: created on the first access and kept, they move, mirror and rotate with the kite.
 	"""
 
 	_DIAGONAL:                    ClassVar[int] = 5  #: Index of the first diagonal; the second follows.
 	_DIAGONAL_INTERSECTION_POINT: ClassVar[int] = 7  #: Index of the diagonals' intersection.
+	_INCIRCLE:                    ClassVar[int] = 8  #: Index of the incircle.
 
 	_axisIndex: int  #: Index of the diagonal in :attr:`Diagonals`, which is the axis of symmetry.
 
@@ -3036,6 +3044,60 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 		self._AddDerivedElement(self._DIAGONAL_INTERSECTION_POINT, intersection)
 
 		return intersection
+
+	@readonly
+	def IsConcave(self) -> bool:
+		"""
+		Read-only property to return, if the kite is concave, a dart.
+
+		A kite is concave, if the intersection of the lines through its diagonals lies outside the axis of symmetry.
+
+		:returns: ``True``, if the inner angle at a corner on the axis of symmetry is larger than 180 |degree|.
+		"""
+		corners = self._points
+		index =   self._axisIndex
+		start =   corners[index]
+		end =     corners[index + 2]
+		first =   corners[index + 1]
+		second =  corners[(index + 3) % 4]
+		deltaX =  end._x - start._x
+		deltaY =  end._y - start._y
+		product = ((first._x + second._x) / 2 - start._x) * deltaX + ((first._y + second._y) / 2 - start._y) * deltaY
+		return not 0 <= product <= deltaX * deltaX + deltaY * deltaY
+
+	@readonly
+	def Incircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the incircle, the largest circle inside a convex kite, touching all edges.
+
+		Its center is on the axis of symmetry, its radius is twice the area divided by the perimeter.
+
+		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the kite. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns:                      A circle without parent.
+		:raises InvalidOperationError: If the kite is concave, a dart. |br|
+		                               No circle inside a dart touches all four edges.
+		"""
+		if (incircle := self._GetDerivedElement(self._INCIRCLE)) is not None:
+			return incircle
+		elif self.IsConcave:
+			ex = InvalidOperationError("Kite is concave, a dart.")
+			ex.add_note("No circle inside a dart touches all four edges.")
+			raise ex
+
+		start =    self._points[self._axisIndex]
+		end =      self._points[self._axisIndex + 2]
+		neighbor = self._points[self._axisIndex + 1]
+		radius =   2 * self.Area / self.Perimeter
+		cross =    abs((neighbor._x - start._x) * (end._y - start._y) - (neighbor._y - start._y) * (end._x - start._x))
+		factor =   radius * sqrt((neighbor._x - start._x) ** 2 + (neighbor._y - start._y) ** 2) / cross
+		center =   Point2D(start._x + factor * (end._x - start._x), start._y + factor * (end._y - start._y))
+		incircle = Circle(center, radius, copyPoints=False)
+		self._AddDerivedElement(self._INCIRCLE, incircle)
+
+		return incircle
 
 	def Copy(self) -> Self:
 		"""
