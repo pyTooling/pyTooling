@@ -481,9 +481,9 @@ leaves an angle, which is ``False`` - although ``==`` doesn't find it equal to :
    right.Sine, right.Cosine            # (1, 0)
    right == Angle(radians=pi / 2)      # True
    thirty * 3 == right                 # True
-   right - thirty                      # Angle.FromDegrees(60)
+   right - thirty                      # Angle(degrees=60)
    right / thirty                      # 3.0
-   (-right).Normalized()               # Angle.FromDegrees(270)
+   (-right).Normalized()               # Angle(degrees=270)
    str(right) == "90\u00b0"            # True
 
    rest = Angle(degrees=0.1) * 3 - Angle(degrees=0.3)

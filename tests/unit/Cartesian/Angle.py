@@ -54,7 +54,7 @@ class Instantiation(Testcase):
 		self.assertIs(int, type(angle.Degrees))
 		self.assertEqual(90, angle.Degrees)
 		self.assertEqual("90\u00b0", str(angle))
-		self.assertEqual("Angle.FromDegrees(90)", repr(angle))
+		self.assertEqual("Angle(degrees=90)", repr(angle))
 
 	def test_FromDegrees_float(self) -> None:
 		angle = Angle.FromDegrees(22.5)
@@ -62,7 +62,7 @@ class Instantiation(Testcase):
 		self.assertIs(float, type(angle.Degrees))
 		self.assertEqual(22.5, angle.Degrees)
 		self.assertEqual("22.5\u00b0", str(angle))
-		self.assertEqual("Angle.FromDegrees(22.5)", repr(angle))
+		self.assertEqual("Angle(degrees=22.5)", repr(angle))
 
 	def test_FromRadians(self) -> None:
 		angle = Angle.FromRadians(pi / 2)
@@ -131,7 +131,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = Angle.FromDegrees(None)
 
-		self.assertEqual("Parameter 'degrees' is None.", str(context.exception))
+		self.assertEqual("Neither parameter 'degrees' nor 'radians' is given.", str(context.exception))
 
 	def test_FromDegrees_str(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -158,7 +158,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = Angle.FromRadians(None)
 
-		self.assertEqual("Parameter 'radians' is None.", str(context.exception))
+		self.assertEqual("Neither parameter 'degrees' nor 'radians' is given.", str(context.exception))
 
 	def test_FromRadians_str(self) -> None:
 		with self.assertRaises(TypeError) as context:

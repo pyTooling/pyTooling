@@ -2158,9 +2158,6 @@ class Angle(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'degrees' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'degrees' is not finite.
 		"""
-		if degrees is None:
-			raise ValueError("Parameter 'degrees' is None.")
-
 		return cls(degrees=degrees)
 
 	@classmethod
@@ -2177,9 +2174,6 @@ class Angle(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'radians' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'radians' is not finite.
 		"""
-		if radians is None:
-			raise ValueError("Parameter 'radians' is None.")
-
 		return cls(radians=radians)
 
 	@readonly
@@ -2518,9 +2512,9 @@ class Angle(metaclass=ExtendedType, slots=True):
 		"""
 		Returns the angle's string representation.
 
-		:returns: The string representation of the angle, as the call creating it.
+		:returns: The string representation of the angle, as the constructor call creating it.
 		"""
-		return f"{self.__class__.__name__}.FromDegrees({self._degrees})"
+		return f"{self.__class__.__name__}(degrees={self._degrees})"
 
 	def __str__(self) -> str:
 		"""
