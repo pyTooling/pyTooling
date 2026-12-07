@@ -34,6 +34,9 @@ Features
 * **Offsets as vectors** - an offset reports its length, computes dot and cross products, normalizes to length 1 and
   scales by a number.
 * **Distances measured** - a line segment reports its length and its angle.
+* **Angles as values** - an :class:`~pyTooling.Cartesian2D.Angle` is created from degrees or radians and read
+  in both units; quarter turns stay exact, computed angles compare with a tolerance, and an angle can't be mistaken
+  for a number.
 * **Curved segments** - a circular :class:`~pyTooling.Cartesian2D.ArcSegment2D` around a center, reporting its
   radius, angles and length, and quadratic and cubic Bezier curves, with exact bounding boxes.
 * **Paths** - a :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or
@@ -436,6 +439,63 @@ Assigning ``up.XOffset`` raises :exc:`AttributeError`. Assigning a vector to a g
       |rarr| Its sibling, the mutable offset.
    :ref:`STRUCT/Cartesian3D/Vector3D`
       |rarr| Its counterpart, the vector with a ``ZOffset``.
+
+
+.. _STRUCT/Cartesian2D/Angle:
+
+Angle
+=====
+
+An :class:`~pyTooling.Cartesian2D.Angle` is an **immutable angle**, a value like a rotation or the sweep of an arc. It
+is created from degrees by :pycode:`Angle(degrees=90)` or :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees`, or from
+radians by :pycode:`Angle(radians=pi / 2)` or :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` - exactly one of both
+keyword parameters is given -, and read in either unit by :attr:`~pyTooling.Cartesian2D.Angle.Degrees` and
+:attr:`~pyTooling.Cartesian2D.Angle.Radians`, so the unit is named wherever an angle is created or read.
+
+An angle is stored in degrees: a multiple of 90 degrees stays exact, also when created from radians like
+``pi / 2``, and :attr:`~pyTooling.Cartesian2D.Angle.Sine` and :attr:`~pyTooling.Cartesian2D.Angle.Cosine` of a
+quarter turn are exact integers, as :func:`~pyTooling.Cartesian2D.toSineAndCosine` computes them.
+
+An angle isn't a number: :func:`math.sin`, :class:`float` and :class:`int` raise :exc:`TypeError`. Angles add and
+subtract, scale by a number and divide by a number; an angle divided by an angle is their ratio as a number. Angles
+compare with angles only, exactly by their degrees, so 360 degrees aren't equal to 0 degrees;
+:meth:`~pyTooling.Cartesian2D.Angle.Normalized` maps an angle into one turn, from 0 up to 360 degrees. An angle is
+hashable, so it can be a dictionary key or a set member. :pycode:`str(angle)` writes the degrees followed directly by
+the degree sign (U+00B0).
+
+A computed angle carries rounding errors - :pycode:`Angle(degrees=0.1) * 3` isn't equal to
+:pycode:`Angle(degrees=0.3)`. :meth:`~pyTooling.Cartesian2D.Angle.IsClose` compares two angles with a relative and an
+absolute tolerance (both ``1e-9`` by default), by :func:`math.isclose` on the degrees. :pycode:`bool(angle)` uses
+this tolerance too: an angle within ``1e-9`` degrees of 0 degrees is ``False``, so a rotation followed by its inverse
+leaves an angle, which is ``False`` - although ``==`` doesn't find it equal to :pycode:`Angle(degrees=0)`.
+
+.. code-block:: Python
+
+   from math                  import pi
+   from pyTooling.Cartesian2D import Angle
+
+   right =  Angle(degrees=90)
+   thirty = Angle(degrees=30)
+
+   right.Radians                       # 1.5707963267948966
+   right.Sine, right.Cosine            # (1, 0)
+   right == Angle(radians=pi / 2)      # True
+   thirty * 3 == right                 # True
+   right - thirty                      # Angle(degrees=60)
+   right / thirty                      # 3.0
+   (-right).Normalized()               # Angle(degrees=270)
+   str(right) == "90\u00b0"            # True
+
+   rest = Angle(degrees=0.1) * 3 - Angle(degrees=0.3)
+   rest == Angle(degrees=0)            # False
+   rest.IsClose(Angle(degrees=0))      # True
+   bool(rest)                          # False
+
+.. note::
+
+   The existing angle parameters and properties are still numbers: rotations in degrees, the angles of an
+   :class:`~pyTooling.Cartesian2D.ArcSegment2D` and :meth:`LineSegment2D.AngleTo()
+   <pyTooling.Cartesian2D.LineSegment2D.AngleTo>` in radians. They change to an angle in v11.0.0.
 
 
 .. _STRUCT/Cartesian2D/Size2D:

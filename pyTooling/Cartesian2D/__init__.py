@@ -42,7 +42,8 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, copysign, cos, isclose, pi, radians, sin, sqrt
+from math                  import atan2, copysign, cos, degrees as toDegrees, isclose, isfinite, pi, radians, sin, \
+                                  sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -2074,6 +2075,462 @@ class Offset2D(BaseVector2D[Coordinate], Generic[Coordinate]):
 		self._yOffset *= other
 
 		return self
+
+
+@export
+class Angle(metaclass=ExtendedType, slots=True):
+	"""
+	An implementation of an immutable angle.
+
+	An angle is a value, like a rotation or the sweep of an arc: it is created from degrees or radians - by
+	:pycode:`Angle(degrees=90)`, :pycode:`Angle(radians=pi / 2)`, :meth:`FromDegrees` or :meth:`FromRadians` -, and read
+	in either unit by :attr:`Degrees` and :attr:`Radians`. It is stored in degrees, so a multiple of 90 degrees stays
+	exact, and :attr:`Sine` and :attr:`Cosine` of a quarter turn are exact integers.
+
+	An angle isn't a number: functions like :func:`math.sin` raise :exc:`TypeError`. Arithmetic combines angles with
+	angles, and scales an angle by a number. Comparisons compare the degrees exactly, so an angle is hashable, and
+	360 degrees aren't equal to 0 degrees; :meth:`Normalized` maps an angle into one turn. A computed angle, which carries
+	rounding errors, is compared by :meth:`IsClose` with a tolerance. :pycode:`bool(angle)` uses this tolerance too: an
+	angle close to 0 degrees is ``False``, although it isn't equal to :pycode:`Angle(degrees=0)`.
+	"""
+
+	_degrees: Union[int, float]  #: The angle in degrees, counterclockwise with the y-axis up.
+
+	def __init__(
+		self,
+		*,
+		degrees: Nullable[Union[int, float]] = None,
+		radians: Nullable[Union[int, float]] = None
+	) -> None:
+		"""
+		Initializes an angle from degrees or from radians.
+
+		Exactly one of both parameters is given. Radians are converted to degrees by :func:`math.degrees`; a multiple of
+		:data:`math.pi` / 2, like ``pi / 2``, becomes a multiple of 90 degrees exactly.
+
+		:param degrees:     Optional, the angle in degrees, counterclockwise with the y-axis up. Default: ``None``.
+		:param radians:     Optional, the angle in radians, counterclockwise with the y-axis up. Default: ``None``.
+		:raises ValueError: If parameters 'degrees' and 'radians' are both None.
+		:raises ValueError: If parameters 'degrees' and 'radians' are both given.
+		:raises TypeError:  If parameter 'degrees' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'degrees' is not finite.
+		:raises TypeError:  If parameter 'radians' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radians' is not finite.
+		"""
+		if degrees is None:
+			if radians is None:
+				raise ValueError("Neither parameter 'degrees' nor 'radians' is given.")
+			elif not isinstance(radians, (int, float)):
+				ex = TypeError("Parameter 'radians' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radians)}'.")
+				raise ex
+			elif not isfinite(radians):
+				ex = ValueError("Parameter 'radians' is not finite.")
+				ex.add_note(f"Got value '{radians}'.")
+				raise ex
+
+			self._degrees = toDegrees(radians)
+		elif radians is not None:
+			ex = ValueError("Parameters 'degrees' and 'radians' are both given.")
+			ex.add_note(f"Got degrees '{degrees}' and radians '{radians}'.")
+			raise ex
+		elif not isinstance(degrees, (int, float)):
+			ex = TypeError("Parameter 'degrees' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(degrees)}'.")
+			raise ex
+		elif not isfinite(degrees):
+			ex = ValueError("Parameter 'degrees' is not finite.")
+			ex.add_note(f"Got value '{degrees}'.")
+			raise ex
+		else:
+			self._degrees = degrees
+
+	@classmethod
+	def FromDegrees(cls, degrees: Union[int, float]) -> Self:
+		"""
+		Create an angle from degrees.
+
+		An :class:`int` stays an :class:`int`, so :attr:`Degrees` returns the given number.
+
+		:param degrees:     The angle in degrees, counterclockwise with the y-axis up.
+		:returns:           A new angle.
+		:raises ValueError: If parameter 'degrees' is None.
+		:raises TypeError:  If parameter 'degrees' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'degrees' is not finite.
+		"""
+		return cls(degrees=degrees)
+
+	@classmethod
+	def FromRadians(cls, radians: Union[int, float]) -> Self:
+		"""
+		Create an angle from radians.
+
+		The radians are converted to degrees by :func:`math.degrees`. A multiple of :data:`math.pi` / 2, like ``pi / 2``,
+		becomes a multiple of 90 degrees exactly.
+
+		:param radians:     The angle in radians, counterclockwise with the y-axis up.
+		:returns:           A new angle.
+		:raises ValueError: If parameter 'radians' is None.
+		:raises TypeError:  If parameter 'radians' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radians' is not finite.
+		"""
+		return cls(radians=radians)
+
+	@readonly
+	def Degrees(self) -> Union[int, float]:
+		"""
+		Read-only property to access the angle in degrees (:attr:`_degrees`).
+
+		:returns: The angle in degrees, an :class:`int`, if it was created from one.
+		"""
+		return self._degrees
+
+	@readonly
+	def Radians(self) -> float:
+		"""
+		Read-only property to return the angle in radians.
+
+		:returns: The angle in radians, converted by :func:`math.radians`.
+		"""
+		return radians(self._degrees)
+
+	@readonly
+	def Sine(self) -> float:
+		"""
+		Read-only property to return the sine of the angle.
+
+		A multiple of 90 degrees gives an exact integer, as :func:`toSineAndCosine` does.
+
+		:returns: The sine.
+		"""
+		quarters, remainder = divmod(self._degrees, 90)
+		if remainder == 0:
+			return (0, 1, 0, -1)[int(quarters) % 4]
+
+		return sin(radians(self._degrees))
+
+	@readonly
+	def Cosine(self) -> float:
+		"""
+		Read-only property to return the cosine of the angle.
+
+		A multiple of 90 degrees gives an exact integer, as :func:`toSineAndCosine` does.
+
+		:returns: The cosine.
+		"""
+		quarters, remainder = divmod(self._degrees, 90)
+		if remainder == 0:
+			return (1, 0, -1, 0)[int(quarters) % 4]
+
+		return cos(radians(self._degrees))
+
+	def Normalized(self) -> Self:
+		"""
+		Create a new angle of the same direction, from 0 up to, but not including, 360 degrees.
+
+		``-90`` degrees become ``270`` degrees, ``360`` degrees become ``0`` degrees. An :class:`int` stays an
+		:class:`int`. A negative :class:`float` so close to 0, that its remainder rounds to 360, becomes 0 degrees.
+
+		:returns: A new angle of this angle's class.
+		"""
+		if (normalized := self._degrees % 360) == 360:
+			normalized = 0.0
+
+		return self.__class__(degrees=normalized)
+
+	def IsClose(self, other: Angle, relTol: float = 1e-9, absTol: float = 1e-9) -> bool:
+		"""
+		Check if this angle is close to another angle, by :func:`math.isclose` on the degrees.
+
+		Use it for computed angles, which carry rounding errors; ``==`` compares exactly. Like ``==``, it doesn't normalize:
+		360 degrees aren't close to 0 degrees.
+
+		:param other:       The angle to compare with.
+		:param relTol:      Optional, the tolerance relative to the larger angle. Default: ``1e-9``.
+		:param absTol:      Optional, the absolute tolerance in degrees. Default: ``1e-9``.
+		:returns:           ``True``, if both angles are close.
+		:raises ValueError: If parameter 'other' is None.
+		:raises TypeError:  If parameter 'other' is not of type :class:`Angle`.
+		:raises ValueError: If parameter 'relTol' is None.
+		:raises TypeError:  If parameter 'relTol' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'relTol' is negative.
+		:raises ValueError: If parameter 'absTol' is None.
+		:raises TypeError:  If parameter 'absTol' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'absTol' is negative.
+		"""
+		if other is None:
+			raise ValueError("Parameter 'other' is None.")
+		elif not isinstance(other, Angle):
+			ex = TypeError("Parameter 'other' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			raise ex
+
+		for name, tolerance in (
+			("relTol", relTol),
+			("absTol", absTol)
+		):
+			if tolerance is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(tolerance, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(tolerance)}'.")
+				raise ex
+			elif tolerance < 0:
+				ex = ValueError(f"Parameter '{name}' is negative.")
+				ex.add_note(f"Got value '{tolerance}'.")
+				raise ex
+
+		return isclose(self._degrees, other._degrees, rel_tol=relTol, abs_tol=absTol)
+
+	def __bool__(self) -> bool:
+		"""
+		Check if the angle is not close to zero.
+
+		An angle within 1e-9 degrees of 0 degrees - the default tolerance of :meth:`IsClose` - is ``False``, so a rotation
+		followed by its inverse leaves an angle, which is ``False``. ``==`` compares exactly, so such an angle isn't equal
+		to :pycode:`Angle(degrees=0)`.
+
+		:returns: ``True``, if the angle is not close to zero.
+		"""
+		return abs(self._degrees) > 1e-9
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two angles for equality.
+
+		The degrees are compared exactly, so 360 degrees aren't equal to 0 degrees. Compare two normalized angles (see
+		:meth:`Normalized`) to compare directions.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if both angles are equal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees == other._degrees
+
+		ex = TypeError("Second operand is not supported by == operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __ne__(self, other: Any) -> bool:
+		"""
+		Compare two angles for inequality.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if both angles are unequal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees != other._degrees
+
+		ex = TypeError("Second operand is not supported by != operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __lt__(self, other: Any) -> bool:
+		"""
+		Compare two angles for less-than.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is smaller.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees < other._degrees
+
+		ex = TypeError("Second operand is not supported by < operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __le__(self, other: Any) -> bool:
+		"""
+		Compare two angles for less-than-or-equal.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is smaller or equal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees <= other._degrees
+
+		ex = TypeError("Second operand is not supported by <= operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __gt__(self, other: Any) -> bool:
+		"""
+		Compare two angles for greater-than.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is larger.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees > other._degrees
+
+		ex = TypeError("Second operand is not supported by > operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __ge__(self, other: Any) -> bool:
+		"""
+		Compare two angles for greater-than-or-equal.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is larger or equal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees >= other._degrees
+
+		ex = TypeError("Second operand is not supported by >= operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __hash__(self) -> int:
+		"""
+		Returns the hash of the angle's degrees.
+
+		Equal angles have equal hashes, also if one was created from an :class:`int` and the other from a :class:`float`.
+
+		:returns: The hash value.
+		"""
+		return hash(self._degrees)
+
+	def __neg__(self) -> Self:
+		"""
+		Negate this angle and create a new angle.
+
+		:returns: A new angle turning in the opposite direction, of this angle's class.
+		"""
+		return self.__class__(degrees=-self._degrees)
+
+	def __pos__(self) -> Self:
+		"""
+		Return this angle unchanged.
+
+		:returns: This angle.
+		"""
+		return self
+
+	def __abs__(self) -> Self:
+		"""
+		Create a new angle without sign.
+
+		:returns: A new angle with the absolute degrees, of this angle's class.
+		"""
+		return self.__class__(degrees=abs(self._degrees))
+
+	def __add__(self, other: Any) -> Self:
+		"""
+		Adds an angle to this angle and creates a new angle.
+
+		:param other:      The angle to add.
+		:returns:          A new angle, the sum of both angles, of this angle's class.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self.__class__(degrees=self._degrees + other._degrees)
+
+		ex = TypeError("Second operand is not supported by + operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __sub__(self, other: Any) -> Self:
+		"""
+		Subtracts an angle from this angle and creates a new angle.
+
+		:param other:      The angle to subtract.
+		:returns:          A new angle, the difference of both angles, of this angle's class.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self.__class__(degrees=self._degrees - other._degrees)
+
+		ex = TypeError("Second operand is not supported by - operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __mul__(self, other: Any) -> Self:
+		"""
+		Multiplies this angle by a number and creates a new angle (``angle * number``).
+
+		:param other:       The factor.
+		:returns:           A new angle scaled by the factor, of this angle's class.
+		:raises TypeError:  If the second operand is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If the product is not finite.
+		"""
+		if not isinstance(other, (int, float)):
+			ex = TypeError("Second operand is not supported by * operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: float, int")
+			raise ex
+
+		return self.__class__(degrees=self._degrees * other)
+
+	def __rmul__(self, other: Any) -> Self:
+		"""
+		Multiplies a number by this angle and creates a new angle (``number * angle``).
+
+		:param other:       The factor.
+		:returns:           A new angle scaled by the factor, of this angle's class.
+		:raises TypeError:  If the first operand is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If the product is not finite.
+		"""
+		if not isinstance(other, (int, float)):
+			ex = TypeError("First operand is not supported by * operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for first operand: float, int")
+			raise ex
+
+		return self.__class__(degrees=other * self._degrees)
+
+	def __truediv__(self, other: Any) -> Union[Self, float]:
+		"""
+		Divides this angle by a number or by an angle.
+
+		An angle divided by a number is a new angle (``angle / 2``); an angle divided by an angle is the ratio of both
+		angles as a number (``angle / Angle.FromDegrees(90)`` counts quarter turns).
+
+		:param other:              The divisor, a number or an angle.
+		:returns:                  A new angle of this angle's class, or the ratio as a :class:`float`.
+		:raises TypeError:         If the second operand is not of type :class:`Angle`, :class:`float` or :class:`int`.
+		:raises ZeroDivisionError: If the second operand is zero.
+		:raises ValueError:        If the quotient is not finite.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees / other._degrees
+		elif isinstance(other, (int, float)):
+			return self.__class__(degrees=self._degrees / other)
+
+		ex = TypeError("Second operand is not supported by / operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle, float, int")
+		raise ex
+
+	def __repr__(self) -> str:
+		"""
+		Returns the angle's string representation.
+
+		:returns: The string representation of the angle, as the constructor call creating it.
+		"""
+		return f"{self.__class__.__name__}(degrees={self._degrees})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the angle's string equivalent.
+
+		:returns: The angle in degrees, followed by the degree sign.
+		"""
+		return f"{self._degrees}\u00b0"
 
 
 @export
