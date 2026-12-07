@@ -62,8 +62,8 @@ from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path as DrawablePath, \
-                                          Polyline, Text
+                                          Trapezium, Rectangle, Square, Circle, Ellipse, CircularSector, \
+                                          Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -448,6 +448,25 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			2 * ellipse._secondRadius,
 			angle=degrees(atan2(direction._yOffset, direction._xOffset)) + self._AbsoluteRotation(ellipse),
 			**self._Style(ellipse._stroke, ellipse._fill)
+		)
+
+	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[Artist]:
+		"""
+		Render a drawable circular sector as a wedge patch, its angles turned by its frame's rotation.
+
+		:param sector: The circular sector.
+		:returns:      The element's patch.
+		"""
+		from matplotlib.patches import Wedge
+
+		center =     sector._center
+		startAngle = sector._startAngle + self._AbsoluteRotation(sector)
+		yield Wedge(
+			tuple(self._FrameTransform(sector).transform_point((center._x, center._y)).tolist()),
+			sector._radius,
+			startAngle,
+			startAngle + sector._sweepAngle,
+			**self._Style(sector._stroke, sector._fill)
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Artist]:

@@ -54,7 +54,8 @@ from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, \
-                                          Square, Circle, Ellipse, Path as DrawablePath, Polyline, Text
+                                          Square, Circle, Ellipse, CircularSector, Path as DrawablePath, \
+                                          Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -103,6 +104,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Square:                   "_RenderPolygon",
 		Circle:                   "_RenderCircle",
 		Ellipse:                  "_RenderEllipse",
+		CircularSector:           "_RenderCircularSector",
 		DrawablePath:             "_RenderPath",
 		Polyline:                 "_RenderPath",
 		Text:                     "_RenderText",
@@ -464,6 +466,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param ellipse: The ellipse.
 		:returns:       The parts the ellipse is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[_Item]:
+		"""
+		Render a drawable circular sector.
+
+		:param sector: The circular sector.
+		:returns:      The parts the sector is rendered to.
 		"""
 
 	@abstractmethod
