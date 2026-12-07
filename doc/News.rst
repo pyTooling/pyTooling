@@ -173,7 +173,6 @@ Version 10.x (2026)
      file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
      release date of the statements as calendar version ``YYYY.MM.DD``
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
-
    * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by
      :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as
      :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or :attr:`~pyTooling.Cartesian2D.Angle.Radians`. Stored in degrees,
