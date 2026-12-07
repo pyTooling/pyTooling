@@ -2530,7 +2530,7 @@ class Angle(metaclass=ExtendedType, slots=True):
 
 		:returns: The angle in degrees, followed by the degree sign.
 		"""
-		return f"{self._degrees}\u00b0"
+		return f"{self._degrees}°"
 
 
 @export

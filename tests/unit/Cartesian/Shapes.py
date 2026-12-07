@@ -2281,7 +2281,7 @@ class CircularSectors(Testcase):
 					"Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.",
 					str(context.exception)
 				)
-				self.assertListEqual([f"Got angle '{sweepAngle}\N{DEGREE SIGN}'."], context.exception.__notes__)
+				self.assertListEqual([f"Got angle '{sweepAngle}°'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
@@ -2502,7 +2502,7 @@ class CircularSectors(Testcase):
 		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertEqual("CircularSector((1, 2), 3, Angle(degrees=30), Angle(degrees=90))", repr(sector))
-		self.assertEqual("((1, 2), r=3, start=30\N{DEGREE SIGN}, sweep=90\N{DEGREE SIGN})", str(sector))
+		self.assertEqual("((1, 2), r=3, start=30°, sweep=90°)", str(sector))
 
 
 class Slots(Testcase):
