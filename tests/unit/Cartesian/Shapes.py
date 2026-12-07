@@ -34,6 +34,7 @@ ellipse and path.
 """
 from copy                         import copy, deepcopy
 from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt
+from typing                       import ClassVar
 
 from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
@@ -41,12 +42,13 @@ from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2
                                          AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
-                                         RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, \
-                                         Square, Circle, Ellipse, ArcAnglesMixin, CircularArcGeometry2D, \
+                                         RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                         Parallelogram, Rectangle, Square, Rhombus, Kite, EquilateralMixin, \
+                                         RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, CircularArcGeometry2D, \
                                          CircularSector, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
-from pyTooling.MetaClasses        import ExtendedType, AbstractClassError
+from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
 from pyTooling.Testing            import Testcase
 
 
@@ -518,8 +520,11 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = Square(point00, point01, point11, point10)
 
-		self.assertEqual("Line segments (edges) between corners have different lengths.", str(context.exception))
-		self.assertListEqual([f"Got lengths {sqrt(20)} and {sqrt(5)}."], context.exception.__notes__)
+		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
+		self.assertListEqual(
+			[f"Got lengths {sqrt(20)}, {sqrt(5)}, {sqrt(20)} and {sqrt(5)}."],
+			context.exception.__notes__
+		)
 
 	def test_Square_Rhombus(self) -> None:
 		"""All edges are sqrt(5) long, but no angle is 90 degrees."""
@@ -541,6 +546,124 @@ class Instantiation(Testcase):
 
 		with self.assertRaises(TypeError) as context:
 			_ = Square("0, 0", point01, point11, point10)
+
+		self.assertEqual("An element of parameter 'points' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Parallelogram(self) -> None:
+		parallelogram = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2))
+
+		self.assertIsInstance(parallelogram, Trapezium)
+		self.assertTupleEqual(
+			((0, 0), (4, 0), (5, 2), (1, 2)),
+			tuple(point.ToTuple() for point in parallelogram.Points)
+		)
+
+	def test_Parallelogram_Rectangle(self) -> None:
+		"""A rectangle is a parallelogram."""
+		rectangle = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2))
+
+		self.assertIsInstance(rectangle, Parallelogram)
+
+	def test_Parallelogram_OppositeEdges(self) -> None:
+		"""Two edges are parallel, but have different lengths: a trapezium."""
+		with self.assertRaises(ValueError) as context:
+			_ = Parallelogram(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
+
+		self.assertEqual("Opposite line segments (edges) have different lengths.", str(context.exception))
+		self.assertListEqual(["Got lengths 6.0 and 2.0."], context.exception.__notes__)
+
+	def test_Rhombus(self) -> None:
+		"""All edges are sqrt(5) long, no angle is 90 degrees."""
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		self.assertIsInstance(rhombus, Parallelogram)
+		self.assertIsInstance(rhombus, EquilateralMixin)
+		self.assertNotIsInstance(rhombus, RegularPolygonMixin)
+		self.assertTupleEqual(
+			((0, 0), (2, 1), (3, 3), (1, 2)),
+			tuple(point.ToTuple() for point in rhombus.Points)
+		)
+
+	def test_Rhombus_Parallelogram(self) -> None:
+		"""Opposite edges are equally long, but adjacent ones aren't."""
+		with self.assertRaises(ValueError) as context:
+			_ = Rhombus(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2))
+
+		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
+		self.assertListEqual(
+			[f"Got lengths 4.0, {sqrt(5)}, 4.0 and {sqrt(5)}."],
+			context.exception.__notes__
+		)
+
+	def test_Rhombus_Kite(self) -> None:
+		"""Adjacent edges are pairwise equally long, but opposite ones aren't: the parallelogram check fails first."""
+		with self.assertRaises(ValueError) as context:
+			_ = Rhombus(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		self.assertEqual("Opposite line segments (edges) have different lengths.", str(context.exception))
+
+	def test_Square_Regular(self) -> None:
+		"""A square is equilateral and regular, but no rhombus."""
+		square = Square(Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2))
+
+		self.assertIsInstance(square, EquilateralMixin)
+		self.assertIsInstance(square, RegularPolygonMixin)
+		self.assertNotIsInstance(square, Rhombus)
+
+	def test_RegularPolygonMixin_Expects(self) -> None:
+		"""A class using the mixin sets the indices of the circles."""
+		class Pentagon(Polygon, EquilateralMixin, RegularPolygonMixin):
+			_CIRCUMCIRCLE: ClassVar[int] = 6
+
+		with self.assertRaises(UnfulfilledExpectationError) as context:
+			_ = Pentagon((Point2D(0, 0), Point2D(4, 0), Point2D(2, 3)))
+
+		self.assertEqual("Class 'Pentagon' doesn't provide every expected member.", str(context.exception))
+		self.assertListEqual(["Missing '_INCIRCLE', expected by 'RegularPolygonMixin'."], context.exception.__notes__)
+
+	def test_Kite(self) -> None:
+		"""Edges of the same length meet at the first and the third corner."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		self.assertIsInstance(kite, Polygon)
+		self.assertNotIsInstance(kite, Trapezium)
+		self.assertTupleEqual(
+			((0, 0), (2, 3), (0, 5), (-2, 3)),
+			tuple(point.ToTuple() for point in kite.Points)
+		)
+
+	def test_Kite_SecondAxis(self) -> None:
+		"""Edges of the same length meet at the second and the fourth corner."""
+		kite = Kite(Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), Point2D(0, 0))
+
+		self.assertEqual(4, len(kite.Segments))
+
+	def test_Kite_Dart(self) -> None:
+		"""A concave kite: the inner angle at the third corner is larger than 180 degrees."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 1), Point2D(-2, 3))
+
+		self.assertEqual(2.0, kite.Area)
+
+	def test_Kite_Rhombus(self) -> None:
+		"""A rhombus' corners describe a kite too."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		self.assertEqual(4, len(kite.Segments))
+
+	def test_Kite_Parallelogram(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Kite(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2))
+
+		self.assertEqual(
+			"No two pairs of adjacent line segments (edges) of a kite have the same length.",
+			str(context.exception)
+		)
+		self.assertListEqual([f"Got lengths 4.0, {sqrt(5)}, 4.0 and {sqrt(5)}."], context.exception.__notes__)
+
+	def test_Kite_str(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Kite(Point2D(0, 0), Point2D(2, 3), "0, 5", Point2D(-2, 3))
 
 		self.assertEqual("An element of parameter 'points' is not of type 'Point2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
@@ -1131,7 +1254,7 @@ class Triangles(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = EquilateralTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3))
 
-		self.assertEqual("Line segments (edges) of an equilateral triangle have different lengths.", str(context.exception))
+		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
 		self.assertListEqual(
 			["Got lengths 4.0, 3.605551275463989 and 3.605551275463989."],
 			context.exception.__notes__
@@ -1722,6 +1845,196 @@ class DerivedElements(Testcase):
 
 		self.assertEqual(8, len(rectangle._derivedElements))
 		self.assertIs(circumcircle, rectangle._derivedElements[7])
+
+	def test_Parallelogram_Center(self) -> None:
+		"""Centroid, center and diagonal intersection coincide in a parallelogram and share the centroid's index."""
+		parallelogram = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2))
+
+		center = parallelogram.Center
+
+		self.assertIs(center, parallelogram.DiagonalIntersectionPoint)
+		self.assertIs(center, parallelogram.Centroid)
+		self.assertIs(parallelogram, center.DerivedFrom)
+		self.assertEqual(1, len(parallelogram._derivedElements))
+		self.assertTupleEqual((2.5, 1.0), center.ToTuple())
+
+	def test_Rhombus_Diagonals(self) -> None:
+		"""The diagonals of a rhombus are perpendicular."""
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		first, second = rhombus.Diagonals
+
+		self.assertTupleEqual(((0, 0), (3, 3)), first.ToTuple())
+		self.assertTupleEqual(((2, 1), (1, 2)), second.ToTuple())
+		self.assertTrue(isclose(pi / 2, first.AngleTo(second)))
+
+	def test_Rhombus_Incircle(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		incircle = rhombus.Incircle
+
+		self.assertIs(incircle, rhombus.Incircle)
+		self.assertIs(rhombus, incircle.DerivedFrom)
+		self.assertIs(incircle, rhombus._derivedElements[7])
+		self.assertTupleEqual((1.5, 1.5), incircle.Center.ToTuple())
+		self.assertTrue(isclose(3 / (2 * sqrt(5)), incircle.Radius))
+
+	def test_Rhombus_Rotate(self) -> None:
+		rhombus =  Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+		incircle = rhombus.Incircle
+
+		rhombus.Rotate(180, Point2D(0, 0))
+
+		self.assertIs(incircle, rhombus.Incircle)
+		self.assertTupleEqual((-1.5, -1.5), incircle.Center.ToTuple())
+
+	def test_Square_Circumcircle(self) -> None:
+		"""A square's circumcircle is the regular polygon's, at the rectangle's index."""
+		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+
+		circumcircle = square.Circumcircle
+
+		self.assertIs(circumcircle, square.Circumcircle)
+		self.assertIs(square, circumcircle.DerivedFrom)
+		self.assertIs(circumcircle, square._derivedElements[7])
+		self.assertTupleEqual((2.0, 2.0), circumcircle.Center.ToTuple())
+		self.assertTrue(isclose(sqrt(32) / 2, circumcircle.Radius))
+
+	def test_Square_Center(self) -> None:
+		"""The regular polygon's center is the parallelogram's center: one derived point."""
+		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+
+		center = square.Center
+
+		self.assertIs(center, RegularPolygonMixin.Center.fget(square))
+		self.assertIs(center, square.DiagonalIntersectionPoint)
+
+	def test_EquilateralTriangle_Center(self) -> None:
+		"""The center of an equilateral triangle is its centroid: one derived point."""
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		center = triangle.Center
+
+		self.assertIsInstance(center, DerivedPoint2D)
+		self.assertIs(center, triangle.Centroid)
+		self.assertIs(triangle, center.DerivedFrom)
+		self.assertTrue(isclose(1.0, center.X))
+		self.assertTrue(isclose(sqrt(3) / 3, center.Y))
+
+	def test_EquilateralTriangle_Layout(self) -> None:
+		"""The regular polygon's circles take the triangle's indices."""
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		incircle =     triangle.Incircle
+		circumcircle = triangle.Circumcircle
+
+		self.assertIs(incircle, triangle._derivedElements[7])
+		self.assertIs(circumcircle, triangle._derivedElements[8])
+
+	def test_Kite_Diagonals(self) -> None:
+		"""The diagonals of a kite are perpendicular."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		first, second = kite.Diagonals
+
+		self.assertTupleEqual((first, second), kite.Diagonals)
+		self.assertIs(kite, first.DerivedFrom)
+		self.assertIs(kite, second.DerivedFrom)
+		self.assertIs(first, kite._derivedElements[5])
+		self.assertIs(second, kite._derivedElements[6])
+		self.assertTupleEqual(((0, 0), (0, 5)), first.ToTuple())
+		self.assertTupleEqual(((2, 3), (-2, 3)), second.ToTuple())
+		self.assertTrue(isclose(pi / 2, first.AngleTo(second)))
+
+	def test_Kite_Diagonal(self) -> None:
+		"""The first and third corner share the first diagonal, the second and fourth corner the second one."""
+		kite =          Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+		first, second = kite.Diagonals
+		corners =       kite.Points
+
+		self.assertIs(first, kite.Diagonal(corners[0]))
+		self.assertIs(second, kite.Diagonal(corners[1]))
+		self.assertIs(first, kite.Diagonal(corners[2]))
+		self.assertIs(second, kite.Diagonal(corners[3]))
+
+	def test_Kite_Diagonal_None(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		with self.assertRaises(ValueError) as context:
+			_ = kite.Diagonal(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+	def test_Kite_Diagonal_WrongType(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		with self.assertRaises(TypeError) as context:
+			_ = kite.Diagonal(0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_Kite_Diagonal_NotACorner(self) -> None:
+		"""An equal point isn't the corner: corners are compared by identity."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		with self.assertRaises(ValueError) as context:
+			_ = kite.Diagonal(Point2D(0, 0))
+
+		self.assertEqual("Parameter 'corner' is not a corner of the kite.", str(context.exception))
+		self.assertListEqual(["Got point (0, 0)."], context.exception.__notes__)
+
+	def test_Kite_SymmetryAxis(self) -> None:
+		"""Edges of the same length meet at the first and the third corner: the first diagonal is the axis."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		axis = kite.SymmetryAxis
+
+		self.assertIs(kite.Diagonals[0], axis)
+		self.assertTupleEqual(((0, 0), (0, 5)), axis.ToTuple())
+
+	def test_Kite_SymmetryAxis_Second(self) -> None:
+		"""Edges of the same length meet at the second and the fourth corner: the second diagonal is the axis."""
+		kite = Kite(Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), Point2D(0, 0))
+
+		axis = kite.SymmetryAxis
+
+		self.assertIs(kite.Diagonals[1], axis)
+		self.assertTupleEqual(((0, 5), (0, 0)), axis.ToTuple())
+
+	def test_Kite_DiagonalIntersection(self) -> None:
+		"""The axis of symmetry bisects the other diagonal."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		intersection = kite.DiagonalIntersectionPoint
+
+		self.assertIsInstance(intersection, DerivedPoint2D)
+		self.assertIs(intersection, kite.DiagonalIntersectionPoint)
+		self.assertIs(intersection, kite._derivedElements[7])
+		self.assertIs(kite, intersection.DerivedFrom)
+		self.assertTupleEqual((0.0, 3.0), intersection.ToTuple())
+
+	def test_Kite_DiagonalIntersection_Second(self) -> None:
+		kite = Kite(Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), Point2D(0, 0))
+
+		self.assertTupleEqual((0.0, 3.0), kite.DiagonalIntersectionPoint.ToTuple())
+
+	def test_Kite_DiagonalIntersection_Dart(self) -> None:
+		"""For a concave kite, the intersection lies on the extension of the axis outside the shape."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 1), Point2D(-2, 3))
+
+		self.assertTupleEqual((0.0, 3.0), kite.DiagonalIntersectionPoint.ToTuple())
+
+	def test_Kite_Move(self) -> None:
+		kite =         Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+		axis =         kite.SymmetryAxis
+		intersection = kite.DiagonalIntersectionPoint
+
+		kite.Move(Offset2D(1, 1))
+
+		self.assertIs(axis, kite.SymmetryAxis)
+		self.assertTupleEqual(((1, 1), (1, 6)), axis.ToTuple())
+		self.assertTupleEqual((1.0, 4.0), intersection.ToTuple())
 
 	def test_Ellipse_Foci(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 5, 3)
@@ -2509,7 +2822,10 @@ class Slots(Testcase):
 	"""A class derived from a shape with ``slots=True`` gets its own slots and no instance dictionary."""
 
 	def test_Shapes(self) -> None:
-		for shapeClass in (Shape, Polygon, Polyline, Trapezium, Rectangle, Square, EllipticalGeometry2D, Circle, Ellipse):
+		for shapeClass in (
+			Shape, Polygon, Polyline, Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, EllipticalGeometry2D,
+			Circle, Ellipse
+		):
 			self.assertIsInstance(shapeClass, ExtendedType)
 			self.assertNotIn("__dict__", dir(shapeClass))
 
@@ -2602,6 +2918,28 @@ class Slots(Testcase):
 		self.assertTupleEqual(("_label", ), LabeledSquare.__slots__)
 		self.assertFalse(hasattr(square, "__dict__"))
 		self.assertEqual("square", square._label)
+
+	def test_Kite(self) -> None:
+		"""The index of the axis of symmetry is a slot of the kite."""
+		class LabeledKite(Kite, metaclass=ExtendedType, slots=True):
+			_label: str
+
+			def __init__(self, p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D, label: str) -> None:
+				super().__init__(p0, p1, p2, p3)
+				self._label = label
+
+		kite = LabeledKite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), "kite")
+
+		self.assertTupleEqual(("_axisIndex", ), Kite.__slots__)
+		self.assertTupleEqual(("_label", ), LabeledKite.__slots__)
+		self.assertFalse(hasattr(kite, "__dict__"))
+		self.assertEqual("kite", kite._label)
+
+	def test_Mixins(self) -> None:
+		"""The equilateral and the regular polygon add no slots."""
+		self.assertTupleEqual((), Square.__slots__)
+		self.assertTupleEqual((), Rhombus.__slots__)
+		self.assertTupleEqual((), EquilateralTriangle.__slots__)
 
 	def test_Circle(self) -> None:
 		class LabeledCircle(Circle, metaclass=ExtendedType, slots=True):
@@ -3144,6 +3482,41 @@ class Measurements(Testcase):
 
 		self.assertEqual(4.0, square.Area)
 		self.assertEqual(8.0, square.Perimeter)
+
+	def test_Rhombus(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		self.assertEqual(3.0, rhombus.Area)
+		self.assertTrue(isclose(4 * sqrt(5), rhombus.Perimeter))
+
+	def test_Kite(self) -> None:
+		"""The area of a kite is half the product of its diagonals' lengths."""
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+
+		self.assertEqual(10.0, kite.Area)
+		self.assertTrue(isclose(2 * sqrt(13) + 2 * sqrt(8), kite.Perimeter))
+
+	def test_Square_Regular(self) -> None:
+		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+
+		self.assertEqual(4.0, square.SideLength)
+		self.assertEqual(90.0, square.InteriorAngle)
+		self.assertEqual(2.0, square.Apothem)
+		self.assertTrue(isclose(sqrt(8), square.Circumradius))
+
+	def test_EquilateralTriangle_Regular(self) -> None:
+		"""The apothem of an equilateral triangle is its inradius."""
+		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
+
+		self.assertEqual(2.0, triangle.SideLength)
+		self.assertEqual(60.0, triangle.InteriorAngle)
+		self.assertTrue(isclose(triangle.Inradius, triangle.Apothem))
+		self.assertTrue(isclose(2 * sqrt(3) / 3, RegularPolygonMixin.Circumradius.fget(triangle)))
+
+	def test_Rhombus_SideLength(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+
+		self.assertEqual(sqrt(5), rhombus.SideLength)
 
 	def test_Polyline_Length(self) -> None:
 		polyline = Polyline((Point2D(0, 0), Point2D(3, 4), Point2D(3, 0), Point2D(1, 0)))
@@ -5081,6 +5454,30 @@ class ElementData(Testcase):
 		self.assertListEqual([1, 2], newTrapezium.Value)
 		self.assertIsNot(trapezium["nets"], newTrapezium["nets"])
 		self.assertListEqual(["a"], newTrapezium["nets"])
+
+	def test_Kite_Copy(self) -> None:
+		value = [1, 2]
+		kite =  Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), value=value, keyValuePairs={"layer": 1})
+
+		newKite =          kite.Copy()
+		newKite["layer"] = 2
+
+		self.assertIs(Kite, type(newKite))
+		self.assertIsNot(kite.Points[0], newKite.Points[0])
+		self.assertTupleEqual(((0, 0), (2, 3), (0, 5), (-2, 3)), tuple(point.ToTuple() for point in newKite.Points))
+		self.assertIs(value, newKite.Value)
+		self.assertEqual(1, kite["layer"])
+		self.assertEqual(2, newKite["layer"])
+
+	def test_Kite_deepcopy(self) -> None:
+		value = [1, 2]
+		kite =  Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), value=value)
+
+		newKite = deepcopy(kite)
+
+		self.assertIs(Kite, type(newKite))
+		self.assertIsNot(value, newKite.Value)
+		self.assertListEqual([1, 2], newKite.Value)
 
 	def test_Rectangle(self) -> None:
 		value =     object()

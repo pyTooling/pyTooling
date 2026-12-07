@@ -871,7 +871,7 @@ class StyleMixin(StrokeMixin, mixin=True):
 		:raises TypeError: If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError: If parameter 'fill' is not of type :class:`Fill`.
 		"""
-		super().__init__(stroke=stroke)
+		StrokeMixin.__init__(self, stroke=stroke)
 
 		if fill is not None and not isinstance(fill, Fill):
 			ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
@@ -2049,6 +2049,113 @@ class Trapezium(Shapes.Trapezium[Coordinate], StyleMixin, Generic[Coordinate]):
 
 
 @export
+class Parallelogram(Shapes.Parallelogram[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable parallelogram: a :class:`pyTooling.Cartesian2D.Shapes.Parallelogram` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable parallelogram with 4 corners and its styles.
+
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the parallelogram. Default: ``None``, no ports.
+		:param value:               Optional, value of the parallelogram. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the parallelogram is added to. Default: ``None``, no
+		                            parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		"""
+		super().__init__(
+			p00,
+			p01,
+			p11,
+			p10,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable parallelogram as a copy of this parallelogram.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this parallelogram.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this parallelogram for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this parallelogram.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
 class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 	"""
 	A drawable rectangle: a :class:`pyTooling.Cartesian2D.Shapes.Rectangle` drawn with an outline and a fill.
@@ -2211,7 +2318,7 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises ValueError:         If opposite edges have different lengths.
 		:raises ValueError:         If two consecutive corners are the same point.
 		:raises ValueError:         If an inner angle isn't 90 |degree|.
-		:raises ValueError:         If adjacent edges have different lengths.
+		:raises ValueError:         If the edges have different lengths.
 		"""
 		super().__init__(
 			p00,
@@ -2254,6 +2361,219 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this square.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Rhombus(Shapes.Rhombus[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable rhombus: a :class:`pyTooling.Cartesian2D.Shapes.Rhombus` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable rhombus with 4 corners and its styles.
+
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the rhombus. Default: ``None``, no ports.
+		:param value:               Optional, value of the rhombus. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the rhombus is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		:raises ValueError:         If the edges have different lengths.
+		"""
+		super().__init__(
+			p00,
+			p01,
+			p11,
+			p10,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable rhombus as a copy of this rhombus.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this rhombus.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this rhombus for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this rhombus.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Kite(Shapes.Kite[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable kite: a :class:`pyTooling.Cartesian2D.Shapes.Kite` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		p3:            Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable kite with 4 corners and its styles.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param p3:                  Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the kite. Default: ``None``, no ports.
+		:param value:               Optional, value of the kite. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the kite is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p3' is None.
+		:raises TypeError:          If parameter 'p3' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two pairs of adjacent edges have the same length.
+		"""
+		super().__init__(
+			p0,
+			p1,
+			p2,
+			p3,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable kite as a copy of this kite.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this kite.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this kite for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this kite.
 		"""
 		return self.__class__(
 			*self._points,

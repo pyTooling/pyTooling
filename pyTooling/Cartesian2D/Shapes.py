@@ -1377,6 +1377,166 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 
 @export
+class EquilateralMixin(metaclass=ExtendedType, mixin=True, expects=("_segments", )):
+	"""
+	Mixin-class for polygons, whose edges (sides) all have the same length.
+
+	A rhombus or an equilateral triangle is such a polygon. The class using this mixin calls its initializer after the
+	polygon's initializer, so the edges are checked, before the polygon is added to its parent.
+	"""
+
+	def __init__(self) -> None:
+		"""
+		Initializes an equilateral polygon by checking, that all its edges have the same length.
+
+		The lengths are compared with :func:`math.isclose`.
+
+		:raises ValueError: If the edges have different lengths.
+		"""
+		edges =  self._segments
+		length = edges[0].Length
+		for edge in edges[1:]:
+			if not isclose(edge.Length, length):
+				ex = ValueError("Line segments (edges) of an equilateral polygon have different lengths.")
+				ex.add_note(f"Got lengths {', '.join(str(segment.Length) for segment in edges[:-1])} and {edges[-1].Length}.")
+				raise ex
+
+	@readonly
+	def SideLength(self) -> float:
+		"""
+		Read-only property to return the length of the polygon's edges (sides).
+
+		:returns: Length of the first edge, which all edges have.
+		"""
+		return self._segments[0].Length
+
+
+@export
+class RegularPolygonMixin(
+	metaclass=ExtendedType,
+	mixin=True,
+	expects=("_points", "_CENTROID", "_INCIRCLE", "_CIRCUMCIRCLE", "_GetDerivedElement", "_AddDerivedElement")
+):
+	"""
+	Mixin-class for regular polygons, whose edges (sides) have the same length and whose inner angles are equal.
+
+	A square or an equilateral triangle is a regular polygon. Its center is the average of its corners, its centroid, and
+	the center of its incircle and its circumcircle. The center and the circles are derived elements
+	(:class:`DerivedElementsMixin`): the center shares the centroid's index, and the class using this mixin sets the
+	indices of the circles in ``_INCIRCLE`` and ``_CIRCUMCIRCLE``.
+	"""
+
+	def _ComputeCenter(self) -> tuple[float, float]:
+		"""
+		Compute the center of the regular polygon, the average of its corners.
+
+		:returns: The x- and y-coordinate of the center.
+		"""
+		corners = self._points
+		count =   len(corners)
+		return sum(corner._x for corner in corners) / count, sum(corner._y for corner in corners) / count
+
+	@readonly
+	def Center(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the regular polygon's center, the average of its corners.
+
+		The center is the polygon's centroid, the same derived point as :attr:`~Polygon.Centroid`: created on the first
+		access of either property and kept, it moves, mirrors and rotates with the polygon. Changed on its own, it
+		disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (center := self._GetDerivedElement(self._CENTROID)) is not None:
+			return center
+
+		x, y =   self._ComputeCenter()
+		center = DerivedPoint2D(x, y)
+		self._AddDerivedElement(self._CENTROID, center)
+
+		return center
+
+	@readonly
+	def Circumradius(self) -> float:
+		"""
+		Read-only property to return the radius of the circumcircle, the distance of the corners from the center.
+
+		:returns: The circumradius.
+		"""
+		x, y =   self._ComputeCenter()
+		corner = self._points[0]
+		return sqrt((corner._x - x) ** 2 + (corner._y - y) ** 2)
+
+	@readonly
+	def Apothem(self) -> float:
+		"""
+		Read-only property to return the apothem, the distance of the edges' midpoints from the center.
+
+		It is the radius of the incircle.
+
+		:returns: The apothem.
+		"""
+		x, y =  self._ComputeCenter()
+		start = self._points[0]
+		end =   self._points[1]
+		return sqrt(((start._x + end._x) / 2 - x) ** 2 + ((start._y + end._y) / 2 - y) ** 2)
+
+	@readonly
+	def InteriorAngle(self) -> float:
+		"""
+		Read-only property to return the inner angle at each corner.
+
+		:returns: The inner angle in degrees: ``180 * (n - 2) / n`` for ``n`` corners.
+		"""
+		count = len(self._points)
+		return 180.0 * (count - 2) / count
+
+	@readonly
+	def Incircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the incircle, the largest circle inside the regular polygon, touching all edges.
+
+		Its center is the polygon's center, its radius the :attr:`Apothem`.
+
+		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the polygon. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (incircle := self._GetDerivedElement(self._INCIRCLE)) is not None:
+			return incircle
+
+		x, y =     self._ComputeCenter()
+		incircle = Circle(Point2D(x, y), self.Apothem, copyPoints=False)
+		self._AddDerivedElement(self._INCIRCLE, incircle)
+
+		return incircle
+
+	@readonly
+	def Circumcircle(self) -> Circle[float]:
+		"""
+		Read-only property to return the circumcircle, the circle through all corners.
+
+		Its center is the polygon's center, its radius the :attr:`Circumradius`.
+
+		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the polygon. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (circumcircle := self._GetDerivedElement(self._CIRCUMCIRCLE)) is not None:
+			return circumcircle
+
+		x, y =         self._ComputeCenter()
+		circumcircle = Circle(Point2D(x, y), self.Circumradius, copyPoints=False)
+		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
+
+		return circumcircle
+
+
+@export
 class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 	"""
 	A triangle is a polygon, having three edges (sides) and three corners (vertices).
@@ -2001,11 +2161,17 @@ class IsoscelesTriangle(Triangle[Coordinate]):
 
 
 @export
-class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
+class EquilateralTriangle(IsoscelesTriangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 	"""
 	An equilateral triangle is an isosceles triangle, where all edges have the same length and all inner angles are
 	60 |degree| .
+
+	It is a regular polygon: its incircle and its circumcircle are those of :class:`RegularPolygonMixin`, around its
+	center, the centroid.
 	"""
+
+	Incircle =     RegularPolygonMixin.Incircle      #: The incircle around the center (:class:`RegularPolygonMixin`).
+	Circumcircle = RegularPolygonMixin.Circumcircle  #: The circumcircle around the center (:class:`RegularPolygonMixin`).
 
 	def __init__(
 		self,
@@ -2049,11 +2215,7 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
 		:raises ValueError:         If the edges have different lengths.
 		"""
 		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
-
-		if not self.IsEquilateralTriangle:
-			ex = ValueError("Line segments (edges) of an equilateral triangle have different lengths.")
-			ex.add_note(f"Got lengths {self._segments[0].Length}, {self._segments[1].Length} and {self._segments[2].Length}.")
-			raise ex
+		EquilateralMixin.__init__(self)
 
 		self.Parent = parent
 
@@ -2065,54 +2227,6 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate]):
 		:returns: ``(60.0, 60.0, 60.0)``
 		"""
 		return 60.0, 60.0, 60.0
-
-	@readonly
-	def Incircle(self) -> Circle[float]:
-		"""
-		Read-only property to return the incircle, the largest circle inside the triangle, touching all edges.
-
-		Its center is the average of the corners, the triangle's centroid, and its radius is ``a * sqrt(3) / 6`` for the
-		edge length ``a``.
-
-		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
-		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
-		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
-
-		:returns: A circle without parent.
-		"""
-		if (incircle := self._GetDerivedElement(self._INCIRCLE)) is not None:
-			return incircle
-
-		point0, point1, point2 = self._points
-		center =   Point2D((point0._x + point1._x + point2._x) / 3, (point0._y + point1._y + point2._y) / 3)
-		incircle = Circle(center, self._segments[0].Length * sqrt(3) / 6, copyPoints=False)
-		self._AddDerivedElement(self._INCIRCLE, incircle)
-
-		return incircle
-
-	@readonly
-	def Circumcircle(self) -> Circle[float]:
-		"""
-		Read-only property to return the circumcircle, the circle through all corners.
-
-		Its center is the average of the corners, the triangle's centroid, and its radius is ``a * sqrt(3) / 3`` for the
-		edge length ``a``.
-
-		The circumcircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
-		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the triangle. Moved,
-		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
-
-		:returns: A circle without parent.
-		"""
-		if (circumcircle := self._GetDerivedElement(self._CIRCUMCIRCLE)) is not None:
-			return circumcircle
-
-		point0, point1, point2 = self._points
-		center =       Point2D((point0._x + point1._x + point2._x) / 3, (point0._y + point1._y + point2._y) / 3)
-		circumcircle = Circle(center, self._segments[0].Length * sqrt(3) / 3, copyPoints=False)
-		self._AddDerivedElement(self._CIRCUMCIRCLE, circumcircle)
-
-		return circumcircle
 
 
 @export
@@ -2389,16 +2503,132 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 
 
 @export
-class Rectangle(Trapezium[Coordinate]):
+class Parallelogram(Trapezium[Coordinate]):
 	"""
-	A rectangle is a trapezium, where opposite edges are parallel to each other and all inner angles are 90 |degree| .
+	A parallelogram is a trapezium, where opposite edges are parallel to each other and have the same length.
+
+	Its diagonals bisect each other: their intersection is the parallelogram's center and its centroid, one derived point
+	(:class:`DerivedElementsMixin`) at the centroid's index.
+	"""
+
+	_DIAGONAL_INTERSECTION_POINT: ClassVar[int] = 0  #: Index of the diagonals' intersection, the centroid's.
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a parallelogram with 4 corners.
+
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param ports:               Optional, ports of the parallelogram. Default: ``None``, no ports.
+		:param value:               Optional, value of the parallelogram. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the parallelogram is added to. Default: ``None``, no
+		                            parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		"""
+		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		for index in range(2):
+			edge =         self._segments[index]
+			oppositeEdge = self._segments[index + 2]
+			if not isclose(edge.Length, oppositeEdge.Length):
+				ex = ValueError("Opposite line segments (edges) have different lengths.")
+				ex.add_note(f"Got lengths {edge.Length} and {oppositeEdge.Length}.")
+				raise ex
+
+		self.Parent = parent
+
+	@readonly
+	def DiagonalIntersectionPoint(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the intersection point of the diagonals, the parallelogram's center.
+
+		The diagonals of a parallelogram bisect each other: the intersection is the midpoint of a diagonal. It is the same
+		derived point as :attr:`Center` and :attr:`Centroid`.
+
+		The intersection is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access
+		and kept, later accesses return the same point, which moves, mirrors and rotates with the parallelogram. Changed on
+		its own, it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (center := self._GetDerivedElement(self._DIAGONAL_INTERSECTION_POINT)) is not None:
+			return center
+
+		corner0 = self._points[0]
+		corner2 = self._points[2]
+		center =  DerivedPoint2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
+		self._AddDerivedElement(self._DIAGONAL_INTERSECTION_POINT, center)
+
+		return center
+
+	@readonly
+	def Center(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the parallelogram's center, the intersection point of its diagonals.
+
+		The center is the same derived point as :attr:`~Trapezium.DiagonalIntersectionPoint`: created on the first access of
+		either property and kept, it moves, mirrors and rotates with the parallelogram. Changed on its own, it disconnects,
+		and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		return self.DiagonalIntersectionPoint
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, which is the parallelogram's center.
+
+		In a parallelogram, the centroid of the area, the intersection of the diagonals and the center coincide, so all
+		three properties return the same derived point (:attr:`Center`); no point is created twice.
+
+		:returns: A point without owner.
+		"""
+		return self.DiagonalIntersectionPoint
+
+
+@export
+class Rectangle(Parallelogram[Coordinate]):
+	"""
+	A rectangle is a parallelogram, where all inner angles are 90 |degree| .
 
 	Its circumcircle is a derived element (:class:`DerivedElementsMixin`), like the trapezium's diagonals: created on the
 	first access and kept, it moves, mirrors and rotates with the rectangle.
 	"""
 
-	_DIAGONAL_INTERSECTION_POINT: ClassVar[int] = 0  #: Index of the diagonals' intersection, the centroid's.
-	_CIRCUMCIRCLE:                ClassVar[int] = 7  #: Index of the circumcircle.
+	_CIRCUMCIRCLE: ClassVar[int] = 7  #: Index of the circumcircle.
 
 	def __init__(
 		self,
@@ -2447,14 +2677,6 @@ class Rectangle(Trapezium[Coordinate]):
 		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
 
 		for index in range(2):
-			edge =         self._segments[index]
-			oppositeEdge = self._segments[index + 2]
-			if not isclose(edge.Length, oppositeEdge.Length):
-				ex = ValueError("Opposite line segments (edges) have different lengths.")
-				ex.add_note(f"Got lengths {edge.Length} and {oppositeEdge.Length}.")
-				raise ex
-
-		for index in range(2):
 			edge =     self._segments[index]
 			nextEdge = self._segments[index + 1]
 			angle =    pi - edge.AngleTo(nextEdge)
@@ -2464,55 +2686,6 @@ class Rectangle(Trapezium[Coordinate]):
 				raise ex
 
 		self.Parent = parent
-
-	@readonly
-	def DiagonalIntersectionPoint(self) -> DerivedPoint2D[float]:
-		"""
-		Read-only property to return the intersection point of the diagonals, the rectangle's center.
-
-		The diagonals of a rectangle bisect each other: the intersection is the midpoint of a diagonal. It is the same
-		derived point as :attr:`Center` and :attr:`Centroid`.
-
-		The intersection is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access
-		and kept, later accesses return the same point, which moves, mirrors and rotates with the rectangle. Changed on its
-		own, it disconnects, and the next access creates a new one.
-
-		:returns: A point without owner.
-		"""
-		if (center := self._GetDerivedElement(self._DIAGONAL_INTERSECTION_POINT)) is not None:
-			return center
-
-		corner0 = self._points[0]
-		corner2 = self._points[2]
-		center =  DerivedPoint2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
-		self._AddDerivedElement(self._DIAGONAL_INTERSECTION_POINT, center)
-
-		return center
-
-	@readonly
-	def Center(self) -> DerivedPoint2D[float]:
-		"""
-		Read-only property to return the rectangle's center, the intersection point of its diagonals.
-
-		The center is the same derived point as :attr:`~Trapezium.DiagonalIntersectionPoint`: created on the first access of
-		either property and kept, it moves, mirrors and rotates with the rectangle. Changed on its own, it disconnects, and
-		the next access creates a new one.
-
-		:returns: A point without owner.
-		"""
-		return self.DiagonalIntersectionPoint
-
-	@readonly
-	def Centroid(self) -> DerivedPoint2D[float]:
-		"""
-		Read-only property to return the centroid, which is the rectangle's center.
-
-		In a rectangle, the centroid of the area, the intersection of the diagonals and the center coincide, so all three
-		properties return the same derived point (:attr:`Center`); no point is created twice.
-
-		:returns: A point without owner.
-		"""
-		return self.DiagonalIntersectionPoint
 
 	@readonly
 	def Circumcircle(self) -> Circle[float]:
@@ -2542,15 +2715,18 @@ class Rectangle(Trapezium[Coordinate]):
 
 
 @export
-class Square(Rectangle[Coordinate]):
+class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 	"""
 	A square is a rectangle, where all edges have the same length and all inner angles are 90 |degree| .
 
-	Its incircle is a derived element (:class:`DerivedElementsMixin`), like the rectangle's circumcircle: created on the
-	first access and kept, it moves, mirrors and rotates with the square.
+	It is a regular polygon: its incircle and its circumcircle are those of :class:`RegularPolygonMixin`, around its
+	center. The incircle is a derived element (:class:`DerivedElementsMixin`), like the rectangle's circumcircle: created
+	on the first access and kept, it moves, mirrors and rotates with the square.
 	"""
 
 	_INCIRCLE: ClassVar[int] = 8  #: Index of the incircle.
+
+	Circumcircle = RegularPolygonMixin.Circumcircle  #: The circumcircle around the center (:class:`RegularPolygonMixin`).
 
 	def __init__(
 		self,
@@ -2595,29 +2771,84 @@ class Square(Rectangle[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If opposite edges have different lengths.
 		:raises ValueError:         If an inner angle isn't 90 |degree|.
-		:raises ValueError:         If adjacent edges have different lengths.
+		:raises ValueError:         If the edges have different lengths.
 		"""
 		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		EquilateralMixin.__init__(self)
 
-		edge =     self._segments[0]
-		nextEdge = self._segments[1]
-		if not isclose(edge.Length, nextEdge.Length):
-			ex = ValueError("Line segments (edges) between corners have different lengths.")
-			ex.add_note(f"Got lengths {edge.Length} and {nextEdge.Length}.")
-			raise ex
+		self.Parent = parent
+
+
+@export
+class Rhombus(Parallelogram[Coordinate], EquilateralMixin):
+	"""
+	A rhombus is a parallelogram, where all edges have the same length.
+
+	Its diagonals bisect each other perpendicularly. Its incircle is a derived element (:class:`DerivedElementsMixin`),
+	like the trapezium's diagonals: created on the first access and kept, it moves, mirrors and rotates with the rhombus.
+	"""
+
+	_INCIRCLE: ClassVar[int] = 7  #: Index of the incircle.
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a rhombus with 4 corners.
+
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param ports:               Optional, ports of the rhombus. Default: ``None``, no ports.
+		:param value:               Optional, value of the rhombus. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the rhombus is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		:raises ValueError:         If the edges have different lengths.
+		"""
+		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		EquilateralMixin.__init__(self)
 
 		self.Parent = parent
 
 	@readonly
 	def Incircle(self) -> Circle[float]:
 		"""
-		Read-only property to return the incircle, the largest circle inside the square, touching all edges.
+		Read-only property to return the incircle, the largest circle inside the rhombus, touching all edges.
 
-		Its center is the square's center, its radius is half an edge's length. A rectangle has no such circle: its largest
-		inner circle touches only the two longer edges.
+		Its center is the rhombus' center, its radius is half the distance between opposite edges: the area divided by
+		twice an edge's length.
 
 		The incircle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
-		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the square. Moved,
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the rhombus. Moved,
 		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
 
 		:returns: A circle without parent.
@@ -2628,10 +2859,211 @@ class Square(Rectangle[Coordinate]):
 		corner0 =  self._points[0]
 		corner2 =  self._points[2]
 		center =   Point2D((corner0._x + corner2._x) / 2, (corner0._y + corner2._y) / 2)
-		incircle = Circle(center, self._segments[0].Length / 2, copyPoints=False)
+		incircle = Circle(center, self.Area / (2 * self._segments[0].Length), copyPoints=False)
 		self._AddDerivedElement(self._INCIRCLE, incircle)
 
 		return incircle
+
+
+@export
+class Kite(Polygon[Coordinate], Generic[Coordinate]):
+	"""
+	A kite is a four-sided polygon, where two pairs of adjacent edges (sides) have the same length.
+
+	The diagonal through the two corners, where edges of the same length meet, is its axis of symmetry: the perpendicular
+	bisector of the other diagonal. A concave kite (a dart) is a kite too. Its diagonals and their intersection are
+	derived elements (:class:`DerivedElementsMixin`), like the polygon's centroid and edge midpoints: created on the first
+	access and kept, they move, mirror and rotate with the kite.
+	"""
+
+	_DIAGONAL:                    ClassVar[int] = 5  #: Index of the first diagonal; the second follows.
+	_DIAGONAL_INTERSECTION_POINT: ClassVar[int] = 7  #: Index of the diagonals' intersection.
+
+	_axisIndex: int  #: Index of the diagonal in :attr:`Diagonals`, which is the axis of symmetry.
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		p3:            Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a kite with 4 corners.
+
+		The kite copies the given corners, as a :class:`Polygon` does by default. The two pairs of equally long edges may
+		meet at the first and third corner, or at the second and fourth corner.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param p3:                  Fourth corner.
+		:param ports:               Optional, ports of the kite. Default: ``None``, no ports.
+		:param value:               Optional, value of the kite. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the kite is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p3' is None.
+		:raises TypeError:          If parameter 'p3' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two pairs of adjacent edges have the same length.
+		"""
+		super().__init__((p0, p1, p2, p3), ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		length0 = self._segments[0].Length
+		length1 = self._segments[1].Length
+		length2 = self._segments[2].Length
+		length3 = self._segments[3].Length
+		if isclose(length3, length0) and isclose(length1, length2):
+			self._axisIndex = 0
+		elif isclose(length0, length1) and isclose(length2, length3):
+			self._axisIndex = 1
+		else:
+			ex = ValueError("No two pairs of adjacent line segments (edges) of a kite have the same length.")
+			ex.add_note(f"Got lengths {length0}, {length1}, {length2} and {length3}.")
+			raise ex
+
+		self.Parent = parent
+
+	@readonly
+	def Diagonals(self) -> tuple[LineSegment2D[Coordinate], LineSegment2D[Coordinate]]:
+		"""
+		Read-only property to return the diagonals, the line segments between opposite corners.
+
+		The diagonals are perpendicular to each other. One of them is the :attr:`SymmetryAxis`.
+
+		The diagonals are derived elements (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same line segments, which move, mirror and rotate with the kite. Moved,
+		mirrored or rotated on its own, or added to a group, a diagonal disconnects, and the next access creates a new one.
+
+		:returns: Two line segments without parent: from a copy of the first corner to a copy of the third corner, and from
+		          a copy of the second corner to a copy of the fourth corner.
+		"""
+		first =   self._GetDerivedElement(self._DIAGONAL)
+		second =  self._GetDerivedElement(self._DIAGONAL + 1)
+		corners = self._points
+		if first is None:
+			first = LineSegment2D(corners[0].Copy(), corners[2].Copy(), copyPoints=False)
+			self._AddDerivedElement(self._DIAGONAL, first)
+
+		if second is None:
+			second = LineSegment2D(corners[1].Copy(), corners[3].Copy(), copyPoints=False)
+			self._AddDerivedElement(self._DIAGONAL + 1, second)
+
+		return first, second
+
+	def Diagonal(self, corner: Point2D[Coordinate]) -> LineSegment2D[Coordinate]:
+		"""
+		Return the diagonal through a corner, the line segment to the opposite corner.
+
+		The first and the third corner share the first diagonal, the second and the fourth corner the second one
+		(:attr:`Diagonals`); it is the same derived line segment.
+
+		:param corner:      One of the kite's corners (:attr:`Points`).
+		:returns:           The diagonal through the corner.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError: If parameter 'corner' is not one of the kite's corners.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Point2D):
+			ex = TypeError("Parameter 'corner' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		for index, point in enumerate(self._points):
+			if point is corner:
+				break
+		else:
+			ex = ValueError("Parameter 'corner' is not a corner of the kite.")
+			ex.add_note(f"Got point {corner}.")
+			raise ex
+
+		return self.Diagonals[index % 2]
+
+	@readonly
+	def SymmetryAxis(self) -> LineSegment2D[Coordinate]:
+		"""
+		Read-only property to return the axis of symmetry, the diagonal through the corners between equally long edges.
+
+		It is the same derived line segment as in :attr:`Diagonals`. If all edges have the same length, both diagonals are
+		axes of symmetry; the first one is returned.
+
+		:returns: A line segment without parent.
+		"""
+		return self.Diagonals[self._axisIndex]
+
+	@readonly
+	def DiagonalIntersectionPoint(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the intersection point of the diagonals.
+
+		The axis of symmetry bisects the other diagonal: the intersection is that diagonal's midpoint. For a concave kite,
+		the point lies on the extension of the axis outside the shape.
+
+		The intersection is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access
+		and kept, later accesses return the same point, which moves, mirrors and rotates with the kite. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (intersection := self._GetDerivedElement(self._DIAGONAL_INTERSECTION_POINT)) is not None:
+			return intersection
+
+		start =        self._points[self._axisIndex + 1]
+		end =          self._points[(self._axisIndex + 3) % 4]
+		intersection = DerivedPoint2D((start._x + end._x) / 2, (start._y + end._y) / 2)
+		self._AddDerivedElement(self._DIAGONAL_INTERSECTION_POINT, intersection)
+
+		return intersection
+
+	def Copy(self) -> Self:
+		"""
+		Create a new kite as a copy of this kite.
+
+		The copy holds copies of the corners, shared by its edges, and its corners are checked again. It references the
+		same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this kite.
+		"""
+		return self.__class__(*self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this kite for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and deep copies of the :attr:`Value` and the
+		key-value-pairs. Its corners are checked again.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this kite.
+		"""
+		return self.__class__(
+			*self._points,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
 
 
 @export

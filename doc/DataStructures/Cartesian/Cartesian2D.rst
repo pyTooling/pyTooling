@@ -47,9 +47,10 @@ Features
 * Shapes validated on construction: a :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with any number of corners, the
   three-cornered :class:`~pyTooling.Cartesian2D.Shapes.Triangle` narrowed down to a right, isosceles or equilateral
   triangle, the four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
-  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an
-  :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction, and a
-  :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles.
+  :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`, :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` or
+  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
+  :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any
+  direction, and a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
 * **Derived elements** - segments, circles and points computed from a shape, like a triangle's altitudes or a polygon's
@@ -1129,18 +1130,21 @@ Polygon
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle` | + EquilateralMixin, RegularPolygonMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
-               - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Square`
+               - :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
+                   - :class:`~pyTooling.Cartesian2D.Shapes.Square`            | + EquilateralMixin, RegularPolygonMixin
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`             | + EquilateralMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Polygon` is a closed shape with three or more corners, given as one iterable
 of :class:`~pyTooling.Cartesian2D.Point2D` in drawing order. The edges connect the corners in that order, the last
@@ -1189,6 +1193,10 @@ Two kinds of :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` are kept
       |rarr| The polygon with exactly three corners, given as three parameters.
    :ref:`STRUCT/Cartesian2D/Trapezium`
       |rarr| The polygon with exactly four corners, given as four parameters.
+   :ref:`STRUCT/Cartesian2D/Kite`
+      |rarr| The four-cornered polygon with two pairs of adjacent equally long edges.
+   :ref:`STRUCT/Cartesian2D/RegularPolygons`
+      |rarr| The mixin-classes of polygons with equally long edges and equal inner angles.
 
 
 .. _STRUCT/Cartesian2D/Triangle:
@@ -1198,15 +1206,15 @@ Triangle
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
                - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle` | + EquilateralMixin, RegularPolygonMixin
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Triangle` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 three corners, given as three parameters ``p0``, ``p1``, ``p2``. It copies them, and inherits everything else from the
@@ -1275,6 +1283,8 @@ parent:
      - Two edges have the same length, any two of the three.
    * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
      - All three edges have the same length. It is an isosceles triangle, and its inner angles are 60 |degree| each.
+       It is a :ref:`regular polygon <STRUCT/Cartesian2D/RegularPolygons>`: its incircle and circumcircle are around
+       its :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Center`, the centroid.
 
 A right triangle with two equally long legs is isosceles too, but it is created as either one of both classes.
 
@@ -1293,14 +1303,16 @@ Trapezium
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                        | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`                   | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`              | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`        | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
-               - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Square`
+               - :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
+                   - :class:`~pyTooling.Cartesian2D.Shapes.Square` | + EquilateralMixin, RegularPolygonMixin
+                 - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`  | + EquilateralMixin
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 four corners, given as four parameters in the order ``p00``, ``p01``, ``p11``, ``p10`` - around the outline, not
@@ -1311,7 +1323,7 @@ its edges don't cross.
 
 Both properties are read-only. Their deprecated aliases ``points`` and ``segments`` are assignable until v11.0.0, but
 an assignment replaces only its own tuple: the other one isn't updated, and the shape of a
-:class:`~pyTooling.Cartesian2D.Shapes.Rectangle` or :class:`~pyTooling.Cartesian2D.Shapes.Square` isn't checked again.
+:class:`~pyTooling.Cartesian2D.Shapes.Parallelogram` or a class derived from it isn't checked again.
 
 A corner that isn't a :class:`~pyTooling.Cartesian2D.Point2D` raises :exc:`TypeError`, crossing edges raise
 :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`.
@@ -1338,6 +1350,43 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
 
    :ref:`STRUCT/Cartesian2D/Polygon`
       |rarr| Its base-class, the closed shape with any number of corners.
+   :ref:`STRUCT/Cartesian2D/Parallelogram`
+      |rarr| The trapezium, whose opposite edges are parallel and equal in length.
+
+
+.. _STRUCT/Cartesian2D/Parallelogram:
+
+Parallelogram
+=============
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram` is a trapezium whose opposite edges are parallel and equal in
+length. The constructor compares the opposite edges' lengths with :func:`math.isclose` and raises :exc:`ValueError`,
+when they differ. Four corners with equally long opposite edges, whose edges don't cross, are a parallelogram.
+
+Its diagonals bisect each other. Besides the trapezium's diagonals, a parallelogram keeps one
+:ref:`derived element <STRUCT/Cartesian2D/DerivedElements>` for three properties:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Parallelogram.Center` - the intersection point of the diagonals, the same point
+  as :attr:`~pyTooling.Cartesian2D.Shapes.Parallelogram.DiagonalIntersectionPoint` and the polygon's
+  :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid`: they coincide in a parallelogram, so all three return one
+  derived point, never a duplicate.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Parallelogram
+
+   lozenge = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2))
+   lozenge.Center                     # DerivedPoint2D(2.5, 1.0)
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Trapezium`
+      |rarr| Its base-class, the four-cornered shape every other one narrows.
+   :ref:`STRUCT/Cartesian2D/Rectangle`
+      |rarr| The parallelogram with four right angles.
+   :ref:`STRUCT/Cartesian2D/Rhombus`
+      |rarr| The parallelogram with four equally long edges.
 
 
 .. _STRUCT/Cartesian2D/Rectangle:
@@ -1345,20 +1394,16 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
 Rectangle
 =========
 
-A :class:`~pyTooling.Cartesian2D.Shapes.Rectangle` is a trapezium whose opposite edges are parallel and equal in
-length, with 90 |degree| inner angles. The constructor compares the opposite edges' lengths and the four inner angles,
-and raises :exc:`ValueError` when the four corners describe something else - a parallelogram, for example. Two
-consecutive corners at the same point make edges touching each other, which the polygon rejects with
-:exc:`~pyTooling.Cartesian2D.CrossingEdgesError`. Lengths and angles are compared with :func:`math.isclose`, so a
-rectangle rotated by an arbitrary angle, with floating-point corners, is accepted.
+A :class:`~pyTooling.Cartesian2D.Shapes.Rectangle` is a parallelogram with 90 |degree| inner angles. The constructor
+compares the opposite edges' lengths and the four inner angles, and raises :exc:`ValueError` when the four corners
+describe something else - a parallelogram, for example. Two consecutive corners at the same point make edges touching
+each other, which the polygon rejects with :exc:`~pyTooling.Cartesian2D.CrossingEdgesError`. Lengths and angles are
+compared with :func:`math.isclose`, so a rectangle rotated by an arbitrary angle, with floating-point corners, is
+accepted.
 
-A rectangle keeps the trapezium's diagonals and their intersection, and one more
+A rectangle keeps the parallelogram's center, the trapezium's diagonals, and one more
 :ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`:
 
-* :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Center` - the intersection point of the diagonals, the same point as
-  :attr:`~pyTooling.Cartesian2D.Shapes.Trapezium.DiagonalIntersectionPoint` and the polygon's
-  :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Centroid`: they coincide in a rectangle, so all three return one derived
-  point, never a duplicate;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Rectangle.Circumcircle` - the circle through all corners, around the center,
   with half a diagonal's length as radius.
 
@@ -1373,8 +1418,8 @@ A rectangle keeps the trapezium's diagonals and their intersection, and one more
 
 .. seealso::
 
-   :ref:`STRUCT/Cartesian2D/Trapezium`
-      |rarr| Its base-class, the four-cornered shape every other one narrows.
+   :ref:`STRUCT/Cartesian2D/Parallelogram`
+      |rarr| Its base-class, the trapezium with parallel opposite edges.
    :ref:`STRUCT/Cartesian3D/Cuboid`
       |rarr| Its counterpart, the volume a rectangle corresponds to.
 
@@ -1385,18 +1430,156 @@ Square
 ======
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Square` is a rectangle whose edges are all the same length - one more
-comparison, one more :exc:`ValueError`. A rhombus has four equally long edges, but fails the rectangle's angle check.
+comparison (:class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`), one more :exc:`ValueError`. A rhombus has four
+equally long edges, but fails the rectangle's angle check.
 
-A square keeps an :attr:`~pyTooling.Cartesian2D.Shapes.Square.Incircle` too, a
-:ref:`derived element <STRUCT/Cartesian2D/DerivedElements>` touching all four edges, around the center, with half an
-edge's length as radius. A rectangle has none: its largest inner circle touches only the two longer edges.
+A square is a :ref:`regular polygon <STRUCT/Cartesian2D/RegularPolygons>`. It keeps an
+:attr:`~pyTooling.Cartesian2D.Shapes.Square.Incircle` too, a :ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`
+touching all four edges, around the center, with half an edge's length as radius. A rectangle has none: its largest
+inner circle touches only the two longer edges.
 
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Rectangle`
-      |rarr| Its base-class, the trapezium with four right angles.
+      |rarr| Its base-class, the parallelogram with four right angles.
+   :ref:`STRUCT/Cartesian2D/RegularPolygons`
+      |rarr| Its mixin-classes, for equally long edges and equal inner angles.
    :ref:`STRUCT/Cartesian3D/Cube`
       |rarr| Its counterpart, the volume a square corresponds to.
+
+
+.. _STRUCT/Cartesian2D/Rhombus:
+
+Rhombus
+=======
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` is a parallelogram whose edges are all the same length
+(:class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`). The constructor compares the lengths with
+:func:`math.isclose` and raises :exc:`ValueError`, when they differ. Its diagonals bisect each other perpendicularly.
+
+A rhombus keeps the parallelogram's center, the trapezium's diagonals, and one more
+:ref:`derived element <STRUCT/Cartesian2D/DerivedElements>`:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Rhombus.Incircle` - the circle touching all four edges, around the center, with
+  half the distance between opposite edges as radius.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Rhombus
+
+   diamond = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
+   diamond.SideLength                 # 2.23606797749979
+   diamond.Incircle.Radius            # 0.6708203932499369
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Parallelogram`
+      |rarr| Its base-class, the trapezium with parallel opposite edges.
+   :ref:`STRUCT/Cartesian2D/Kite`
+      |rarr| The four-cornered shape with two pairs of adjacent equally long edges, which a rhombus' corners describe
+      too.
+
+
+.. _STRUCT/Cartesian2D/Kite:
+
+Kite
+====
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Kite` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly four
+corners, given as four parameters ``p0``, ``p1``, ``p2``, ``p3``, where two pairs of adjacent edges have the same
+length. The equally long edges meet at the first and the third corner, or at the second and the fourth corner. The
+constructor compares the lengths with :func:`math.isclose` and raises :exc:`ValueError`, if neither is the case. A
+concave kite, a dart, is accepted too.
+
+Besides the polygon's, a kite keeps the :ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>` of a trapezium:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Kite.Diagonals` - two perpendicular
+  :class:`~pyTooling.Cartesian2D.LineSegment2D`, from the first to the third corner and from the second to the fourth
+  corner;
+  :meth:`~pyTooling.Cartesian2D.Shapes.Kite.Diagonal` returns the one through a given corner, and
+  :attr:`~pyTooling.Cartesian2D.Shapes.Kite.SymmetryAxis` the one through the corners between equally long edges;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Kite.DiagonalIntersectionPoint` - the midpoint of the diagonal, which isn't the
+  axis. For a dart, it lies on the extension of the axis outside the shape.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Kite
+
+   kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3))
+   kite.SymmetryAxis                  # LineSegment2D((0, 0), (0, 5))
+   kite.DiagonalIntersectionPoint     # DerivedPoint2D(0.0, 3.0)
+   kite.Area                          # 10.0
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Polygon`
+      |rarr| Its base-class, the closed shape with any number of corners.
+   :ref:`STRUCT/Cartesian2D/Rhombus`
+      |rarr| The parallelogram with four equally long edges, a kite with two axes of symmetry.
+
+
+.. _STRUCT/Cartesian2D/RegularPolygons:
+
+Equilateral and Regular Polygons
+================================
+
+Two mixin-classes add the members of polygons, whose edges have the same length:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - Mixin-class
+     - Used by
+     - Members
+   * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`, :class:`~pyTooling.Cartesian2D.Shapes.Square`,
+       :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+     - Checks in its initializer, that all edges have the same length;
+       :attr:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin.SideLength`.
+   * - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Square`, :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+     - :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Center`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Apothem`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Circumradius`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.InteriorAngle`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Incircle`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Circumcircle`.
+
+A regular polygon's edges have the same length and its inner angles are equal. Its center is the average of its
+corners, the centroid, and the center of its incircle and its circumcircle. The center and the circles are
+:ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`: the center is the same derived point as the centroid,
+and the class using the mixin names the indices of the circles (``_INCIRCLE``, ``_CIRCUMCIRCLE``), which the mixin
+expects (``expects`` class keyword of :class:`~pyTooling.MetaClasses.ExtendedType`). The radii are measured from the
+corners, so an axis-aligned square has an exact apothem.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Square
+
+   tile = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
+   tile.InteriorAngle                 # 90.0
+   tile.Apothem                       # 2.0
+   tile.Circumcircle.Radius           # 2.8284271247461903
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Square`
+      |rarr| The regular polygon with four corners.
+   :ref:`STRUCT/Cartesian2D/Triangle`
+      |rarr| The equilateral triangle, the regular polygon with three corners.
 
 
 .. _STRUCT/Cartesian2D/EllipticalGeometry2D:

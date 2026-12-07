@@ -45,7 +45,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Rectangle, Square, Circle, Ellipse, CircularSector, Path, Polyline, Text
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          CircularSector, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -755,6 +756,39 @@ class Drawables(Testcase):
 		with self.assertRaises(ValueError):
 			_ = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2))
 
+	def test_Parallelogram(self) -> None:
+		parallelogram = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(parallelogram, Shapes.Parallelogram)
+		self.assertNotIsInstance(parallelogram, Trapezium)
+		self.assertIs(STROKE, parallelogram.Stroke)
+		self.assertIs(FILL, parallelogram.Fill)
+
+	def test_Rhombus(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(rhombus, Shapes.Rhombus)
+		self.assertIs(STROKE, rhombus.Stroke)
+		self.assertIs(FILL, rhombus.Fill)
+
+	def test_Rhombus_Parallelogram(self) -> None:
+		"""The geometry is checked as for a geometric rhombus."""
+		with self.assertRaises(ValueError):
+			_ = Rhombus(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
+
+	def test_Kite(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(kite, Shapes.Kite)
+		self.assertIs(STROKE, kite.Stroke)
+		self.assertIs(FILL, kite.Fill)
+		self.assertTupleEqual(((0, 0), (0, 5)), kite.SymmetryAxis.ToTuple())
+
+	def test_Kite_Parallelogram(self) -> None:
+		"""The geometry is checked as for a geometric kite."""
+		with self.assertRaises(ValueError):
+			_ = Kite(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
+
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(1, 2), 3, stroke=STROKE, fill=FILL)
 
@@ -908,8 +942,8 @@ class Drawables(Testcase):
 
 	def test_Slots(self) -> None:
 		for drawableClass in (
-			LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, Rectangle,
-			Square, Circle, Ellipse, Path, Polyline
+			LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, Parallelogram,
+			Rectangle, Square, Rhombus, Kite, Circle, Ellipse, Path, Polyline
 		):
 			self.assertIsInstance(drawableClass, ExtendedType)
 			self.assertNotIn("__dict__", dir(drawableClass))
@@ -1325,6 +1359,22 @@ class Parents(Testcase):
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 		self.assertIsNone(corner.Parent)
 
+	def test_Kite(self) -> None:
+		group = Group2D()
+		kite =  Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), parent=group)
+
+		self.assertTupleEqual((kite, ), group.Children)
+
+	def test_Kite_Int(self) -> None:
+		corner = Point2D(0, 0)
+
+		with self.assertRaises(TypeError) as context:
+			_ = Kite(corner, Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), parent=1)
+
+		self.assertEqual("Parameter 'parent' is not of type 'Group2D' or 'Canvas2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertIsNone(corner.Parent)
+
 	def test_Circle(self) -> None:
 		group =  Group2D()
 		circle = Circle(Point2D(1, 2), 3, parent=group)
@@ -1688,6 +1738,44 @@ class Copies(Testcase):
 		self.assertIs(Square, type(newSquare))
 		self.assertIs(STROKE, newSquare.Stroke)
 		self.assertIs(FILL, newSquare.Fill)
+
+	def test_Parallelogram(self) -> None:
+		parallelogram = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		newParallelogram = deepcopy(parallelogram)
+
+		self.assertIs(Parallelogram, type(newParallelogram))
+		self.assertIs(STROKE, newParallelogram.Stroke)
+		self.assertIs(FILL, newParallelogram.Fill)
+
+	def test_Rhombus(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		newRhombus = rhombus.Copy()
+
+		self.assertIs(Rhombus, type(newRhombus))
+		self.assertIs(STROKE, newRhombus.Stroke)
+		self.assertIs(FILL, newRhombus.Fill)
+
+	def test_Kite(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=STROKE, fill=FILL)
+
+		newKite = kite.Copy()
+
+		self.assertIs(Kite, type(newKite))
+		self.assertIsNot(kite.Points[0], newKite.Points[0])
+		self.assertIs(STROKE, newKite.Stroke)
+		self.assertIs(FILL, newKite.Fill)
+
+	def test_Kite_deepcopy(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=STROKE, fill=FILL, value=[1])
+
+		newKite = deepcopy(kite)
+
+		self.assertIs(Kite, type(newKite))
+		self.assertIs(STROKE, newKite.Stroke)
+		self.assertIsNot(kite.Value, newKite.Value)
+		self.assertListEqual([1], newKite.Value)
 
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(1, 2), 3, stroke=STROKE, fill=FILL)

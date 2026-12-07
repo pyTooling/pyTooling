@@ -173,6 +173,12 @@ Version 10.x (2026)
      file (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
      release date of the statements as calendar version ``YYYY.MM.DD``
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram` (center, centroid and
+     diagonal intersection as one derived point), a :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` (incircle) and a
+     :class:`~pyTooling.Cartesian2D.Shapes.Kite` (diagonals, axis of symmetry, diagonal intersection), also concave;
+     :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin` checks equally long edges (``SideLength``),
+     :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin` adds center, apothem, circumradius, inner angle,
+     incircle and circumcircle of a regular polygon; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
    * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by
      :pycode:`Angle(degrees=90)`, :pycode:`Angle(radians=pi / 2)`, :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or
      :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or
@@ -197,6 +203,12 @@ Version 10.x (2026)
    * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`: ``Move`` and the ``Mirror`` methods
      (``MirrorX``, ``MirrorY``, ``MirrorZ``, ``MirrorAt``, :meth:`Canvas2D.Mirror()
      <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>`) return the element instead of ``None``, so calls can be chained.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: :class:`~pyTooling.Cartesian2D.Shapes.Rectangle` derives from
+     :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`, which checks the opposite edges and keeps the center. A
+     :class:`~pyTooling.Cartesian2D.Shapes.Square` and an :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+     are regular polygons (:class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin`): their edges are checked by
+     :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`, which reports all edges' lengths, and their incircle and
+     circumcircle are the regular polygon's.
    * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast:
      the colors of a stream are filled into the message formats once, when the routing is set up, instead of into
      every line.
