@@ -3116,6 +3116,93 @@ class CircularSegments(Testcase):
 			context.exception.__notes__
 		)
 
+	def test_FromChord(self) -> None:
+		"""A positive height is on the left of the chord: the upper half circle, its arc from (2, 0) to (-2, 0)."""
+		start = Point2D(-2, 0)
+
+		segment = CircularSegment.FromChord(start, Point2D(2, 0), 2, value="cap")
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertTupleEqual((0.0, 0.0), segment.Center.ToTuple())
+		self.assertEqual(2.0, segment.Radius)
+		self.assertEqual(Angle(degrees=0), segment.StartAngle)
+		self.assertEqual(Angle(degrees=180), segment.SweepAngle)
+		self.assertTupleEqual((2.0, 0.0), segment.Chord.Start.ToTuple())
+		self.assertTupleEqual((-2.0, 0.0), segment.Chord.End.ToTuple())
+		self.assertEqual("cap", segment.Value)
+		self.assertIs(segment, segment.Center.Parent)
+		self.assertIsNone(start.Parent)
+
+	def test_FromChord_Negative(self) -> None:
+		"""A negative height is on the right of the chord: the lower half circle, its arc from (-2, 0) to (2, 0)."""
+		segment = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), -2)
+
+		self.assertTupleEqual((0.0, 0.0), segment.Center.ToTuple())
+		self.assertEqual(Angle(degrees=180), segment.StartAngle)
+		self.assertEqual(Angle(degrees=180), segment.SweepAngle)
+		self.assertTupleEqual((-2.0, 0.0), segment.Chord.Start.ToTuple())
+		self.assertTupleEqual((2.0, 0.0), segment.Chord.End.ToTuple())
+
+	def test_FromChord_Circle(self) -> None:
+		"""The segment the reversed chord cuts off the circle of the same chord and height; larger than a half circle."""
+		circle =   Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 4)
+		expected = CircularSegment.FromCircle(circle, LineSegment2D(Point2D(4, 0), Point2D(0, 0)))
+
+		segment = CircularSegment.FromChord(Point2D(0, 0), Point2D(4, 0), 4)
+
+		self.assertTupleEqual((2.0, 1.5), segment.Center.ToTuple())
+		self.assertEqual(2.5, segment.Radius)
+		self.assertTrue(expected.StartAngle.IsClose(segment.StartAngle))
+		self.assertTrue(expected.SweepAngle.IsClose(segment.SweepAngle))
+		self.assertGreater(segment.SweepAngle, Angle(degrees=180))
+
+	def test_FromChord_Data(self) -> None:
+		group = Group2D()
+
+		segment = CircularSegment.FromChord(Point2D(0, 0), Point2D(4, 0), 1, keyValuePairs={"layer": 1}, parent=group)
+
+		self.assertEqual(1, segment["layer"])
+		self.assertIs(group, segment.Parent)
+
+	def test_FromChord_StartNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSegment.FromChord(None, Point2D(4, 0), 1)
+
+		self.assertEqual("Parameter 'start' is None.", str(context.exception))
+
+	def test_FromChord_EndStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSegment.FromChord(Point2D(0, 0), "4, 0", 1)
+
+		self.assertEqual("Parameter 'end' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_FromChord_NoChord(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSegment.FromChord(Point2D(1, 2), Point2D(1, 2), 1)
+
+		self.assertEqual("Parameter 'end' is at the position of parameter 'start'.", str(context.exception))
+		self.assertListEqual(["Got point (1, 2)."], context.exception.__notes__)
+
+	def test_FromChord_HeightNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSegment.FromChord(Point2D(0, 0), Point2D(4, 0), None)
+
+		self.assertEqual("Parameter 'height' is None.", str(context.exception))
+
+	def test_FromChord_HeightStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSegment.FromChord(Point2D(0, 0), Point2D(4, 0), "1")
+
+		self.assertEqual("Parameter 'height' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_FromChord_HeightZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSegment.FromChord(Point2D(0, 0), Point2D(4, 0), 0)
+
+		self.assertEqual("Parameter 'height' is 0.", str(context.exception))
+
 	def test_Representation(self) -> None:
 		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 

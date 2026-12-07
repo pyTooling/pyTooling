@@ -5058,6 +5058,102 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			parent=parent
 		)
 
+	@classmethod
+	def FromChord(
+		cls,
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		height:        Coordinate,
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create the circular segment of a chord and its height.
+
+		The chord is the line segment from the start point to the end point. The height is the segment's sagitta: the
+		distance of its arc from the chord, measured perpendicular to the chord at its midpoint. A positive height is on the
+		left of the chord, seen from the start point, a negative height on the right, as for :meth:`Circle.FromChord` and an
+		:class:`~pyTooling.Cartesian2D.ArcSegment2D`; the segment is on the side of its height. A height larger than half
+		the chord's length gives a segment larger than a half circle. Only the points' coordinates are used: the segment
+		owns a new center point.
+
+		:param start:               Start point of the chord.
+		:param end:                 End point of the chord.
+		:param height:              Signed distance of the arc from the chord's midpoint.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                   A new circular segment, whose chord runs between both points.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'height' is None.
+		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'height' is 0.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		for name, point in (
+			("start", start),
+			("end",   end)
+		):
+			if point is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+		if end._x == start._x and end._y == start._y:
+			ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+
+		if height is None:
+			raise ValueError("Parameter 'height' is None.")
+		elif not isinstance(height, (int, float)):
+			ex = TypeError("Parameter 'height' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(height)}'.")
+			raise ex
+		elif height == 0:
+			raise ValueError("Parameter 'height' is 0.")
+
+		relativeHeight = height / sqrt((end._x - start._x) ** 2 + (end._y - start._y) ** 2)
+		center =         circumcenter(start, chordPoint(start, end, 0.5, relativeHeight), end)
+		startAngle =     Angle(radians=atan2(start._y - center._y, start._x - center._x))
+		endAngle =       Angle(radians=atan2(end._y - center._y, end._x - center._x))
+		if height < 0:
+			firstAngle = startAngle
+			sweepAngle = (endAngle - startAngle).Normalized()
+		else:
+			firstAngle = endAngle
+			sweepAngle = (startAngle - endAngle).Normalized()
+
+		return cls(
+			center,
+			sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2),
+			firstAngle,
+			sweepAngle,
+			copyPoints=False,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
 	@readonly
 	def Area(self) -> float:
 		"""

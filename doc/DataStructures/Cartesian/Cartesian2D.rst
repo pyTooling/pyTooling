@@ -1928,6 +1928,20 @@ frame than the circle raises :exc:`~pyTooling.Cartesian2D.NotInSameFrameError`.
    rest = CircularSegment.FromCircle(coin, LineSegment2D(Point2D(0, 2), Point2D(2, 0)))
    rest.SweepAngle                    # Angle(degrees=270.0)
 
+:meth:`~pyTooling.Cartesian2D.Shapes.CircularSegment.FromChord` creates the segment of a chord and its height, the
+sagitta, like :meth:`Circle.FromChord <pyTooling.Cartesian2D.Shapes.Circle.FromChord>`: a positive height is on the left
+of the chord, seen from its start point, a negative height on the right. The segment is on the side of its height, so
+its arc runs counterclockwise from the chord's end point for a positive height. A height larger than half the chord's
+length gives a segment larger than a half circle.
+
+.. code-block:: Python
+
+   upper = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), 2)
+   upper.StartAngle                   # Angle(degrees=0.0)
+   upper.SweepAngle                   # Angle(degrees=180.0)
+   lower = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), -2)
+   lower.StartAngle                   # Angle(degrees=180.0)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/CircularArcGeometry2D`
