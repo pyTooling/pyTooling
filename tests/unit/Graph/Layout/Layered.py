@@ -142,6 +142,7 @@ class Settings(Testcase):
 		self.assertEqual(30, layout.RankSpacing)
 		self.assertEqual(10, layout.EdgeSpacing)
 		self.assertEqual(15, layout.ChannelMargin)
+		self.assertEqual(8, layout.ArrowLength)
 		self.assertEqual(10, layout.PortSpacing)
 		self.assertEqual(12, layout.Sweeps)
 		self.assertFalse(layout.MergeEdges)
@@ -169,6 +170,9 @@ class Settings(Testcase):
 			({"edgeSpacing": 0},         ValueError, "Parameter 'edgeSpacing' isn't positive."),
 			({"channelMargin": None},    ValueError, "Parameter 'channelMargin' is None."),
 			({"channelMargin": -1},      ValueError, "Parameter 'channelMargin' is negative."),
+			({"arrowLength": None},      ValueError, "Parameter 'arrowLength' is None."),
+			({"arrowLength": "8"},       TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
+			({"arrowLength": 0},         ValueError, "Parameter 'arrowLength' isn't positive."),
 			({"portSpacing": "10"},      TypeError,  "Parameter 'portSpacing' is not of type 'float' or 'int'."),
 			({"portSpacing": -1},        ValueError, "Parameter 'portSpacing' is negative."),
 			({"sweeps": None},           ValueError, "Parameter 'sweeps' is None."),
