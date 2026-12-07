@@ -49,6 +49,7 @@ Features
   triangle, the four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
   :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`, :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` or
   :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
+  :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` with any number of corners, a
   :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any
   direction, a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles and a
   :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment` between a chord and its arc.
@@ -1146,6 +1147,7 @@ Polygon
                    - :class:`~pyTooling.Cartesian2D.Shapes.Square`            | + EquilateralMixin, RegularPolygonMixin
                  - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`             | + EquilateralMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
+             - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon`          | + EquilateralMixin, RegularPolygonMixin
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Polygon` is a closed shape with three or more corners, given as one iterable
 of :class:`~pyTooling.Cartesian2D.Point2D` in drawing order. The edges connect the corners in that order, the last
@@ -1550,11 +1552,13 @@ Two mixin-classes add the members of polygons, whose edges have the same length:
      - Members
    * - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`
      - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`, :class:`~pyTooling.Cartesian2D.Shapes.Square`,
-       :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+       :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`,
+       :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon`
      - Checks in its initializer, that all edges have the same length, naming the shape by the class' ``_SHAPE_NAME``
        in the message; :attr:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin.SideLength`.
    * - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin`
-     - :class:`~pyTooling.Cartesian2D.Shapes.Square`, :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Square`, :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle`,
+       :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon`
      - :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Center`,
        :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Apothem`,
        :attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.Circumradius`,
@@ -1585,6 +1589,56 @@ corners, so an axis-aligned square has an exact apothem.
       |rarr| The regular polygon with four corners.
    :ref:`STRUCT/Cartesian2D/Triangle`
       |rarr| The equilateral triangle, the regular polygon with three corners.
+   :ref:`STRUCT/Cartesian2D/RegularPolygon`
+      |rarr| The regular polygon with any number of corners.
+
+
+.. _STRUCT/Cartesian2D/RegularPolygon:
+
+RegularPolygon
+==============
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Base2D`                          | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`                     | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                | + PortsMixin
+         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
+           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`          | + DerivedElementsMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` | + EquilateralMixin, RegularPolygonMixin
+
+A :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with three
+or more corners, whose edges have the same length and whose inner angles are equal. It is created from its corners,
+given as one iterable like for a polygon, which it copies. The constructor compares the edges' lengths and the inner
+angles with :func:`math.isclose` and raises :exc:`ValueError`, when they differ - an equilateral rhombus, for example.
+
+:meth:`~pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter` computes the corners from the center, the number of
+corners and the circumradius. The first corner is at the circumradius from the center, in the direction of the optional
+rotation, an angle in degrees counterclockwise from the x-axis; the others follow counterclockwise (y-axis up).
+
+It keeps the regular polygon's center, incircle and circumcircle, and the polygon's edge midpoints as
+:ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`. The number of edges varies, so the circles take the
+indices after the centroid, and the edge midpoints follow them.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import RegularPolygon
+
+   hexagon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
+   hexagon.InteriorAngle              # 120.0
+   hexagon.Apothem                    # 1.7320508075688772
+   hexagon.Incircle.Radius            # 1.7320508075688772
+
+   diamond = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, 90)
+   diamond.Points                     # (Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1), Point2D(1, 0))
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Polygon`
+      |rarr| Its base-class, the closed shape with any number of corners.
+   :ref:`STRUCT/Cartesian2D/RegularPolygons`
+      |rarr| Its mixin-classes, for equally long edges and equal inner angles.
 
 
 .. _STRUCT/Cartesian2D/EllipticalGeometry2D:

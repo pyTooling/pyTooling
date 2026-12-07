@@ -3136,6 +3136,170 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 
 
 @export
+class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin):
+	"""
+	A regular polygon is a polygon, where all edges (sides) have the same length and all inner angles are equal.
+
+	It is created from its corners, or by :meth:`FromCenter` from its center, the number of corners and the
+	circumradius. Its center, incircle and circumcircle are derived elements (:class:`DerivedElementsMixin`): created on
+	the first access and kept, they move, mirror and rotate with the polygon. The number of edges varies, so the circles
+	take the indices after the centroid, and the edges' midpoints follow them.
+	"""
+
+	_INCIRCLE:      ClassVar[int] = 1  #: Index of the incircle.
+	_CIRCUMCIRCLE:  ClassVar[int] = 2  #: Index of the circumcircle.
+	_EDGE_MIDPOINT: ClassVar[int] = 3  #: Index of the first edge's midpoint; the others follow in edge order.
+
+	def __init__(
+		self,
+		points:        Iterable[Point2D[Coordinate]],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a regular polygon from its corners.
+
+		The regular polygon copies the given corners, as a :class:`Polygon` does by default. The corners are connected in
+		the given order, the last one back to the first one. Lengths and angles are compared with :func:`math.isclose`.
+
+		:param points:                 Corners of the regular polygon.
+		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                               parent.
+		:raises ValueError:            If parameter 'points' is None.
+		:raises TypeError:             If parameter 'points' is not iterable.
+		:raises ValueError:            If an element of parameter 'points' is None.
+		:raises TypeError:             If an element of parameter 'points' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises NotEnoughCornersError: If parameter 'points' has fewer than 3 points.
+		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:            If the edges have different lengths.
+		:raises ValueError:            If an inner angle isn't the inner angle of a regular polygon.
+		"""
+		super().__init__(points, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		EquilateralMixin.__init__(self)
+
+		interiorAngle = self.InteriorAngle
+		edges =         self._segments
+		for edge, nextEdge in zip(edges, (*edges[1:], edges[0])):
+			angle = 180.0 - degrees(edge.AngleTo(nextEdge))
+			if not isclose(angle, interiorAngle):
+				ex = ValueError(f"Inner angle of a regular polygon with {len(edges)} corners is not {interiorAngle} degrees.")
+				ex.add_note(f"Got {angle:.2f} degrees at corner {edge._end}.")
+				raise ex
+
+		self.Parent = parent
+
+	@classmethod
+	def FromCenter(
+		cls,
+		center:        Point2D[Coordinate],
+		cornerCount:   int,
+		circumradius:  Coordinate,
+		rotation:      float = 0.0,
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a regular polygon from its center, the number of its corners and its circumradius.
+
+		The first corner is at the circumradius from the center, in the direction of the rotation; the others follow
+		counterclockwise (y-axis up). Multiples of 90 |degree| are exact (:func:`~pyTooling.Cartesian2D.toSineAndCosine`).
+		Only the center's coordinates are used.
+
+		:param center:                 Center of the regular polygon.
+		:param cornerCount:            Number of corners.
+		:param circumradius:           Distance of the corners from the center.
+		:param rotation:               Optional, angle of the first corner in degrees, counterclockwise from the x-axis
+		                               (y-axis up). Default: ``0.0``.
+		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                               parent.
+		:returns:                      A new regular polygon.
+		:raises ValueError:            If parameter 'center' is None.
+		:raises TypeError:             If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:            If parameter 'cornerCount' is None.
+		:raises TypeError:             If parameter 'cornerCount' is not of type :class:`int`.
+		:raises ValueError:            If parameter 'cornerCount' is less than 3.
+		:raises ValueError:            If parameter 'circumradius' is None.
+		:raises TypeError:             If parameter 'circumradius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'circumradius' isn't positive.
+		:raises ValueError:            If parameter 'rotation' is None.
+		:raises TypeError:             If parameter 'rotation' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if center is None:
+			raise ValueError("Parameter 'center' is None.")
+		elif not isinstance(center, Point2D):
+			ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+			raise ex
+
+		if cornerCount is None:
+			raise ValueError("Parameter 'cornerCount' is None.")
+		elif not isinstance(cornerCount, int) or isinstance(cornerCount, bool):
+			ex = TypeError("Parameter 'cornerCount' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(cornerCount)}'.")
+			raise ex
+		elif cornerCount < 3:
+			ex = ValueError("Parameter 'cornerCount' is less than 3.")
+			ex.add_note(f"Got value '{cornerCount}'.")
+			raise ex
+
+		if circumradius is None:
+			raise ValueError("Parameter 'circumradius' is None.")
+		elif not isinstance(circumradius, (int, float)):
+			ex = TypeError("Parameter 'circumradius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(circumradius)}'.")
+			raise ex
+		elif circumradius <= 0:
+			ex = ValueError("Parameter 'circumradius' isn't positive.")
+			ex.add_note(f"Got value '{circumradius}'.")
+			raise ex
+
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		corners = []
+		for index in range(cornerCount):
+			sine, cosine = toSineAndCosine(rotation + 360 * index / cornerCount)
+			corners.append(Point2D(center._x + circumradius * cosine, center._y + circumradius * sine))
+
+		return cls(corners, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+
+
+@export
 @abstractclass
 class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 	"""

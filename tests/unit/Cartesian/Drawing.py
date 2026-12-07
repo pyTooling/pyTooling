@@ -45,8 +45,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, CircularSegment, Path, Polyline, Text
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, \
+                                          Ellipse, CircularSector, CircularSegment, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -789,6 +789,27 @@ class Drawables(Testcase):
 		with self.assertRaises(ValueError):
 			_ = Kite(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
 
+	def test_RegularPolygon(self) -> None:
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(polygon, Shapes.RegularPolygon)
+		self.assertNotIsInstance(polygon, Polygon)
+		self.assertIs(STROKE, polygon.Stroke)
+		self.assertIs(FILL, polygon.Fill)
+
+	def test_RegularPolygon_FromCenter(self) -> None:
+		"""The classmethod creates a drawable regular polygon without styles."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
+
+		self.assertIs(RegularPolygon, type(polygon))
+		self.assertIsNone(polygon.Stroke)
+		self.assertIsNone(polygon.Fill)
+
+	def test_RegularPolygon_Rhombus(self) -> None:
+		"""The geometry is checked as for a geometric regular polygon."""
+		with self.assertRaises(ValueError):
+			_ = RegularPolygon((Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2)), stroke=STROKE)
+
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(1, 2), 3, stroke=STROKE, fill=FILL)
 
@@ -943,7 +964,7 @@ class Drawables(Testcase):
 	def test_Slots(self) -> None:
 		for drawableClass in (
 			LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, Parallelogram,
-			Rectangle, Square, Rhombus, Kite, Circle, Ellipse, Path, Polyline
+			Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, Ellipse, Path, Polyline
 		):
 			self.assertIsInstance(drawableClass, ExtendedType)
 			self.assertNotIn("__dict__", dir(drawableClass))
@@ -1375,6 +1396,12 @@ class Parents(Testcase):
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 		self.assertIsNone(corner.Parent)
 
+	def test_RegularPolygon(self) -> None:
+		group =   Group2D()
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), parent=group)
+
+		self.assertTupleEqual((polygon, ), group.Children)
+
 	def test_Circle(self) -> None:
 		group =  Group2D()
 		circle = Circle(Point2D(1, 2), 3, parent=group)
@@ -1776,6 +1803,25 @@ class Copies(Testcase):
 		self.assertIs(STROKE, newKite.Stroke)
 		self.assertIsNot(kite.Value, newKite.Value)
 		self.assertListEqual([1], newKite.Value)
+
+	def test_RegularPolygon(self) -> None:
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), stroke=STROKE, fill=FILL)
+
+		newPolygon = polygon.Copy()
+
+		self.assertIs(RegularPolygon, type(newPolygon))
+		self.assertIsNot(polygon.Points[0], newPolygon.Points[0])
+		self.assertIs(STROKE, newPolygon.Stroke)
+		self.assertIs(FILL, newPolygon.Fill)
+
+	def test_RegularPolygon_deepcopy(self) -> None:
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), fill=FILL, value=[1])
+
+		newPolygon = deepcopy(polygon)
+
+		self.assertIs(RegularPolygon, type(newPolygon))
+		self.assertIs(FILL, newPolygon.Fill)
+		self.assertListEqual([1], newPolygon.Value)
 
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(1, 2), 3, stroke=STROKE, fill=FILL)

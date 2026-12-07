@@ -55,7 +55,8 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, Lin
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
+                                          RegularPolygon, CircularSector, CircularSegment, Path as DrawablePath, \
+                                          Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -105,6 +106,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Square:                   "_RenderPolygon",
 		Rhombus:                  "_RenderPolygon",
 		Kite:                     "_RenderPolygon",
+		RegularPolygon:           "_RenderPolygon",
 		Circle:                   "_RenderCircle",
 		Ellipse:                  "_RenderEllipse",
 		CircularSector:           "_RenderCircularSector",
@@ -445,7 +447,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		self,
 		polygon: Union[
 			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Parallelogram, Rectangle,
-			Square, Rhombus, Kite
+			Square, Rhombus, Kite, RegularPolygon
 		]
 	) -> Iterator[_Item]:
 		"""

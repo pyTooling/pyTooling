@@ -2586,6 +2586,105 @@ class Kite(Shapes.Kite[Coordinate], StyleMixin, Generic[Coordinate]):
 
 
 @export
+class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable regular polygon: a :class:`pyTooling.Cartesian2D.Shapes.RegularPolygon` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		points:        Iterable[Point2D[Coordinate]],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable regular polygon from its corners and its styles.
+
+		:param points:                 Corners of the regular polygon.
+		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                               parent.
+		:raises ValueError:            If parameter 'points' is None.
+		:raises TypeError:             If parameter 'points' is not iterable.
+		:raises ValueError:            If an element of parameter 'points' is None.
+		:raises TypeError:             If an element of parameter 'points' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises NotEnoughCornersError: If parameter 'points' has fewer than 3 points.
+		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
+		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                               :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:            If the edges have different lengths.
+		:raises ValueError:            If an inner angle isn't the inner angle of a regular polygon.
+		"""
+		super().__init__(
+			points,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable regular polygon as a copy of this regular polygon.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this regular polygon.
+		"""
+		return self.__class__(
+			self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this regular polygon for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this regular polygon.
+		"""
+		return self.__class__(
+			self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
 class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 	"""
 	A drawable circle: a :class:`pyTooling.Cartesian2D.Shapes.Circle` drawn with an outline and a fill.

@@ -40,8 +40,9 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Offset2D, Size2D, Cart
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, Stroke, Font, LineSegment2D, \
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
+                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
+                                          Circle, Ellipse, CircularSector, CircularSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Common              import StringEnum
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -283,6 +284,12 @@ class Dispatch(Testcase):
 		Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), parent=canvas)
 
 		self.assertEqual("Polygon\nPolygon\nPolygon", NameRenderer(canvas).Render())
+
+	def test_RegularPolygon(self) -> None:
+		canvas = Canvas2D()
+		RegularPolygon.FromCenter(Point2D(0, 0), 5, 1, parent=canvas)
+
+		self.assertEqual("Polygon", NameRenderer(canvas).Render())
 
 	def test_Round(self) -> None:
 		canvas = Canvas2D()
