@@ -485,7 +485,7 @@ class Route(Testcase):
 		layout, source, destination = self._Layout()
 		edge =       source.EdgeToVertex(destination)
 		points =     (Point2D(5, 10), Point2D(5, 30))
-		other =      GraphLayout(layout.Graph, LayoutDirection.TopToBottom, FONT)
+		other =      GraphLayout(layout.Graph, LayoutDirection.TopToBottom, FONT, 8)
 		placement =  VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=other)
 		outputPort = PortPlacement("q", PortSide.South, Point2D(5, 10), parent=placement)
 		inputPort =  PortPlacement("d", PortSide.North, Point2D(5, 30), parent=layout.GetPlacement(destination))
