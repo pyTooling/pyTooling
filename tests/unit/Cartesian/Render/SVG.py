@@ -45,7 +45,7 @@ from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, Line
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
                                              Rectangle, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
-                                             CircularSegment, Path as DrawablePath, Polyline, Text
+                                             CircularSegment, Annulus, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -275,6 +275,13 @@ class Elements(Testcase):
 		)
 
 		self.assertEqual("M 7,-6 A 2,2 0 1,0 5,-4 Z", path.get("d"))
+
+	def test_Annulus(self) -> None:
+		path = _Child(Annulus(Point2D(5, 6), 1, 2, stroke=BLACK))
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 7,6 A 2,2 0 0,1 3,6 A 2,2 0 0,1 7,6 Z M 6,6 A 1,1 0 0,1 4,6 A 1,1 0 0,1 6,6 Z", path.get("d"))
+		self.assertEqual("evenodd", path.get("fill-rule"))
 
 	def test_Path(self) -> None:
 		segments = (

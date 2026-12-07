@@ -37,7 +37,7 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Li
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, \
-                                          CircularSegment, Path, Polyline
+                                          CircularSegment, Annulus, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D
 from pyTooling.Cartesian2D.Drawing import Circle as DrawableCircle, Path as DrawablePath
 from pyTooling.Exceptions          import InvalidOperationError
@@ -207,6 +207,20 @@ class Outlines(Testcase):
 
 				self.assertAlmostEqual(segment.Perimeter, segment.Outline.Length)
 				self.assertAlmostEqual(segment.Area, segment.Outline.SignedArea)
+
+	def test_Annulus(self) -> None:
+		"""The outline traces the outer circle counterclockwise, the inner outline the hole clockwise."""
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+		outline = annulus.Outline
+		inner =   annulus.InnerOutline
+
+		self.assertTupleEqual(((4, 2), (-2, 2)), tuple(point.ToTuple() for point in outline.Points))
+		self.assertTupleEqual(((2, 2), (0, 2)), tuple(point.ToTuple() for point in inner.Points))
+		for arc in inner.Segments:
+			self.assertIs(SweepDirection.Clockwise, arc.Direction)
+
+		self.assertAlmostEqual(annulus.Perimeter, outline.Length + inner.Length)
+		self.assertAlmostEqual(annulus.Area, outline.SignedArea + inner.SignedArea)
 
 	def test_CircularSector_Length(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(250))

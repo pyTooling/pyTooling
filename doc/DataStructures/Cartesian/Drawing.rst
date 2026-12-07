@@ -92,7 +92,7 @@ checked, measured, moved, mirrored and grouped like one. :mod:`~pyTooling.Cartes
 :class:`~pyTooling.Cartesian2D.Drawing.Kite`, :class:`~pyTooling.Cartesian2D.Drawing.RegularPolygon`,
 :class:`~pyTooling.Cartesian2D.Drawing.Circle`, :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`,
 :class:`~pyTooling.Cartesian2D.Drawing.CircularSector`, :class:`~pyTooling.Cartesian2D.Drawing.CircularSegment`,
-:class:`~pyTooling.Cartesian2D.Drawing.Path` and
+:class:`~pyTooling.Cartesian2D.Drawing.Annulus`, :class:`~pyTooling.Cartesian2D.Drawing.Path` and
 :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, and the drawable
 segments :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`, :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
 :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D` and

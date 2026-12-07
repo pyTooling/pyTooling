@@ -45,7 +45,7 @@ from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                          Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
                                          EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, \
-                                         CircularArcGeometry2D, CircularSector, CircularSegment, Path
+                                         CircularArcGeometry2D, CircularSector, CircularSegment, Annulus, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
@@ -3432,6 +3432,153 @@ class CircularSegments(Testcase):
 
 		self.assertEqual("CircularSegment((1, 2), 3, Angle(degrees=30), Angle(degrees=90))", repr(segment))
 		self.assertEqual("((1, 2), r=3, start=30°, sweep=90°)", str(segment))
+
+
+class Annuli(Testcase):
+	def test_Annulus(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+
+		self.assertIsInstance(annulus, EllipticalGeometry2D)
+		self.assertNotIsInstance(annulus, Circle)
+		self.assertTupleEqual((1, 2), annulus.Center.ToTuple())
+		self.assertIs(annulus, annulus.Center.Parent)
+		self.assertEqual(1, annulus.InnerRadius)
+		self.assertEqual(3, annulus.OuterRadius)
+		self.assertEqual(2, annulus.Width)
+
+	def test_copyPoints(self) -> None:
+		center = Point2D(1, 2)
+
+		annulus = Annulus(center, 1, 3, copyPoints=False)
+
+		self.assertIs(center, annulus.Center)
+
+	def test_InnerRadiusNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Annulus(Point2D(1, 2), None, 3)
+
+		self.assertEqual("Parameter 'innerRadius' is None.", str(context.exception))
+
+	def test_InnerRadiusStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Annulus(Point2D(1, 2), "1", 3)
+
+		self.assertEqual("Parameter 'innerRadius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_InnerRadiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Annulus(Point2D(1, 2), 0, 3)
+
+		self.assertEqual("Parameter 'innerRadius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_OuterRadiusNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Annulus(Point2D(1, 2), 1, None)
+
+		self.assertEqual("Parameter 'outerRadius' is None.", str(context.exception))
+
+	def test_OuterRadiusNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Annulus(Point2D(1, 2), 1, -3)
+
+		self.assertEqual("Parameter 'outerRadius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '-3'."], context.exception.__notes__)
+
+	def test_OuterRadiusNotLarger(self) -> None:
+		for outerRadius in (1, 0.5):
+			with self.subTest(outerRadius=outerRadius):
+				with self.assertRaises(ValueError) as context:
+					_ = Annulus(Point2D(1, 2), 1, outerRadius)
+
+				self.assertEqual(
+					"Parameter 'outerRadius' isn't larger than parameter 'innerRadius'.",
+					str(context.exception)
+				)
+				self.assertListEqual(
+					[f"Got inner radius '1' and outer radius '{outerRadius}'."],
+					context.exception.__notes__
+				)
+
+	def test_Measurements(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+
+		self.assertAlmostEqual(8 * pi, annulus.Area)
+		self.assertAlmostEqual(8 * pi, annulus.Perimeter)
+
+	def test_Circles(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+
+		inner = annulus.InnerCircle
+		outer = annulus.OuterCircle
+
+		self.assertIsInstance(inner, Circle)
+		self.assertIs(inner, annulus.InnerCircle)
+		self.assertIs(outer, annulus.OuterCircle)
+		self.assertIs(annulus, inner.DerivedFrom)
+		self.assertIs(annulus, outer.DerivedFrom)
+		self.assertIsNot(annulus.Center, inner.Center)
+		self.assertTupleEqual(((1, 2), 1), (inner.Center.ToTuple(), inner.Radius))
+		self.assertTupleEqual(((1, 2), 3), (outer.Center.ToTuple(), outer.Radius))
+		self.assertListEqual([inner, outer], annulus._derivedElements)
+
+	def test_BoundingBox(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+
+		self.assertEqual(BoundingBox2D(-2, -1, 4, 5), annulus.BoundingBox)
+
+	def test_Move(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+		inner =   annulus.InnerCircle
+
+		annulus.Move(Offset2D(10, 0))
+
+		self.assertTupleEqual((11, 2), annulus.Center.ToTuple())
+		self.assertIs(inner, annulus.InnerCircle)
+		self.assertTupleEqual((11, 2), inner.Center.ToTuple())
+
+	def test_MirrorX(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+		outer =   annulus.OuterCircle
+
+		annulus.MirrorX(Alignment2D.MinX)
+
+		self.assertTupleEqual((-5, 2), annulus.Center.ToTuple())
+		self.assertTupleEqual((-5, 2), outer.Center.ToTuple())
+
+	def test_Rotate(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+		outer =   annulus.OuterCircle
+
+		annulus.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((-2, 1), annulus.Center.ToTuple())
+		self.assertTupleEqual((-2, 1), outer.Center.ToTuple())
+
+	def test_Copy(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3, value="ring")
+		_ =       annulus.InnerCircle
+
+		annulusCopy = annulus.Copy()
+
+		self.assertIsInstance(annulusCopy, Annulus)
+		self.assertIsNot(annulus.Center, annulusCopy.Center)
+		self.assertTupleEqual((1, 3), (annulusCopy.InnerRadius, annulusCopy.OuterRadius))
+		self.assertEqual("ring", annulusCopy.Value)
+		self.assertIsNone(annulusCopy._derivedElements)
+
+	def test_DeepCopy(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3, value=["ring"])
+
+		self.assertIs(annulus.Value, copy(annulus).Value)
+		self.assertIsNot(annulus.Value, deepcopy(annulus).Value)
+
+	def test_Representation(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3)
+
+		self.assertEqual("Annulus((1, 2), 1, 3)", repr(annulus))
+		self.assertEqual("((1, 2), r=1..3)", str(annulus))
 
 
 class Slots(Testcase):

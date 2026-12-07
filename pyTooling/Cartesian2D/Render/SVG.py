@@ -63,8 +63,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Path as DrawablePath, \
-                                          Polyline, Text
+                                          RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -438,6 +438,27 @@ class SVGRenderer(Renderer[str, Element]):
 		end =        self._Point(segment._ArcPoint(segment._startAngle + segment._sweepAngle))
 		attributes = {"d": f"M {start} A {radius},{radius} 0 {large},{sweep} {end} Z"}
 		attributes.update(self._Style(segment._stroke, segment._fill))
+		yield Element("path", attributes)
+
+	def _RenderAnnulus(self, annulus: Annulus) -> Iterator[Element]:
+		"""
+		Render a drawable annulus as ``<path>`` of two circles, each of two arc commands ``A``, filled by the even-odd rule.
+
+		The even-odd rule leaves the inner circle, the hole, free; the stroke draws both circles.
+
+		:param annulus: The annulus.
+		:returns:       The element.
+		"""
+		center =   annulus._center
+		commands = []
+		for radius in (annulus._outerRadius, annulus._innerRadius):
+			arcRadius = self._FormatNumber(radius)
+			right =     self._Point(Point2D(center._x + radius, center._y))
+			left =      self._Point(Point2D(center._x - radius, center._y))
+			commands.append(f"M {right} A {arcRadius},{arcRadius} 0 0,1 {left} A {arcRadius},{arcRadius} 0 0,1 {right} Z")
+
+		attributes = {"d": " ".join(commands), "fill-rule": "evenodd"}
+		attributes.update(self._Style(annulus._stroke, annulus._fill))
 		yield Element("path", attributes)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Element]:

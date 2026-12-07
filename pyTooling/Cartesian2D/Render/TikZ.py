@@ -61,8 +61,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Path as DrawablePath, \
-                                          Polyline, Text
+                                          RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -458,6 +458,23 @@ class TikZRenderer(Renderer[str, str]):
 			f"\\path{self._Options(segment._stroke, segment._fill)} {self._Point(segment._ArcPoint(segment._startAngle))} "
 			f"arc[start angle={number(self._yFactor * segment._startAngle)}, "
 			f"delta angle={number(self._yFactor * segment._sweepAngle)}, radius={number(segment._radius)}] -- cycle;"
+		)
+
+	def _RenderAnnulus(self, annulus: Annulus) -> Iterator[str]:
+		"""
+		Render a drawable annulus as a path of two ``circle`` operations, filled by the ``even odd rule``.
+
+		The even-odd rule leaves the inner circle, the hole, free; the stroke draws both circles.
+
+		:param annulus: The annulus.
+		:returns:       The element's line.
+		"""
+		number =  self._FormatNumber
+		center =  self._Point(annulus._center)
+		options = self._Options(annulus._stroke, annulus._fill)
+		yield (
+			f"\\path[even odd rule{'' if options == '' else ', ' + options[1:-1]}] "
+			f"{center} circle[radius={number(annulus._outerRadius)}] {center} circle[radius={number(annulus._innerRadius)}];"
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:

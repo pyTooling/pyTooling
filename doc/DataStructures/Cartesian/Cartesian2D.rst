@@ -50,9 +50,10 @@ Features
   :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`, :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` or
   :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
   :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` with any number of corners, a
-  :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any
-  direction, a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles and a
-  :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment` between a chord and its arc.
+  :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction,
+  a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles, a
+  :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment` between a chord and its arc and an
+  :class:`~pyTooling.Cartesian2D.Shapes.Annulus` (ring) with a hole.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
 * **Derived elements** - segments, circles and points computed from a shape, like a triangle's altitudes or a polygon's
@@ -1039,11 +1040,11 @@ Shapes
 
 The shapes live in :mod:`pyTooling.Cartesian2D.Shapes`. The four-cornered shapes form a chain in which **each class
 is the one above it with one more constraint**. The constraint is checked in the constructor, so an object that exists
-is an object of that shape. A polygon, a circle, an ellipse, a circular sector and a circular segment stand beside
-that chain. The closed shapes derive from :ref:`Geometry2D <STRUCT/Cartesian2D/Geometry2D>`, the round ones through
-:ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, which holds their center; a
-:ref:`path <STRUCT/Cartesian2D/Path>` and a :ref:`polyline <STRUCT/Cartesian2D/Polyline>`, a path of line segments, are
-shapes, but no geometries.
+is an object of that shape. A polygon and the round shapes - a circle, an ellipse, a circular sector and segment, and
+an annulus - stand beside that chain. The closed shapes derive from :ref:`Geometry2D <STRUCT/Cartesian2D/Geometry2D>`,
+the round ones through :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, which holds their
+center; a :ref:`path <STRUCT/Cartesian2D/Path>` and a :ref:`polyline <STRUCT/Cartesian2D/Polyline>`, a path of line
+segments, are shapes, but no geometries.
 
 
 .. _STRUCT/Cartesian2D/Shape:
@@ -1662,6 +1663,7 @@ EllipticalGeometry2D
              - :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
                - :class:`~pyTooling.Cartesian2D.Shapes.CircularSector`
                - :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment`
+             - :class:`~pyTooling.Cartesian2D.Shapes.Annulus`               | + DerivedElementsMixin
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D` is the abstract base-class of the round
 :ref:`geometries <STRUCT/Cartesian2D/Geometry2D>`, the closed shapes around a center they own: a
@@ -1698,6 +1700,8 @@ them: a circle has one radius, an ellipse two and a direction, and neither class
       |rarr| The round shape with two radii.
    :ref:`STRUCT/Cartesian2D/CircularArcGeometry2D`
       |rarr| The base-class of the shapes bounded by an arc of a circle.
+   :ref:`STRUCT/Cartesian2D/Annulus`
+      |rarr| The ring between two concentric circles.
 
 
 .. _STRUCT/Cartesian2D/Circle:
@@ -2008,6 +2012,55 @@ length gives a segment larger than a half circle.
       |rarr| The pie slice between two radii.
 
 
+.. _STRUCT/Cartesian2D/Annulus:
+
+Annulus
+=======
+
+An :class:`~pyTooling.Cartesian2D.Shapes.Annulus` (ring) is the region between two concentric circles. It is given by
+its center, its :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerRadius` and its
+:attr:`~pyTooling.Cartesian2D.Shapes.Annulus.OuterRadius`, each a positive :class:`int` or :class:`float`; the outer
+radius must be larger. It owns its center like a :ref:`circle <STRUCT/Cartesian2D/Circle>`, but it isn't one, so it
+derives from :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, beside the circle.
+
+The inner circle is a **hole**:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Area` - the outer circle's area minus the hole's;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Perimeter` - the length of both circles;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Outline` - the outer circle, two semicircular arcs counterclockwise
+  from the point right of the center, like a circle's outline. A path is one chain of segments, so it can't hold the
+  hole too: :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerOutline` traces the inner circle **clockwise**, so the
+  signed areas of both paths add up to the area, and their lengths to the perimeter;
+* :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.BoundingBox` - the outer circle's box;
+* the centroid is the center, as for a circle.
+
+:attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerCircle` and
+:attr:`~pyTooling.Cartesian2D.Shapes.Annulus.OuterCircle` are :ref:`derived <STRUCT/Cartesian2D/DerivedElements>`
+circles, :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Width` is the difference of the radii.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import Annulus
+
+   ring = Annulus(Point2D(0, 0), 2, 3)
+   ring.Width                         # 1
+   ring.Area                          # 15.707..., 9 pi - 4 pi
+   ring.Perimeter                     # 31.415..., 6 pi + 4 pi
+   ring.BoundingBox                   # BoundingBox2D(-3, -3, 3, 3)
+   ring.InnerOutline.SignedArea       # -12.566..., clockwise
+
+The renderers leave the hole free: SVG fills the path of both circles by the even-odd rule, TikZ by its
+``even odd rule``, and matplotlib draws its own :class:`~matplotlib.patches.Annulus`.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/EllipticalGeometry2D`
+      |rarr| Its base-class, the base-class of the round 2-dimensional shapes around a center.
+   :ref:`STRUCT/Cartesian2D/Circle`
+      |rarr| The round shape with one radius.
+
+
 .. _STRUCT/Cartesian2D/Path:
 
 Path
@@ -2161,6 +2214,8 @@ and orientation depend on the shape; *counterclockwise* means with the y-axis po
 * circular sector - a closed path of a :class:`~pyTooling.Cartesian2D.LineSegment2D`, an
   :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the
   center and runs counterclockwise: along the first radius, the arc and the second radius;
+* annulus - the outer circle, like a circle's outline; the hole's boundary is a second path,
+  :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerOutline`, running clockwise;
 * circular segment - a closed path of an :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a
   :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the arc's start point and runs counterclockwise: along
   the arc and back along the chord;
@@ -2537,7 +2592,7 @@ with:
 +=============================================+==========================================+
 | Polygon, trapezium, rectangle, square       | the first corner                         |
 +---------------------------------------------+------------------------------------------+
-| Circle, ellipse, circular sector, segment   | the center                               |
+| Circle, ellipse, sector, segment, annulus   | the center                               |
 +---------------------------------------------+------------------------------------------+
 | Path, polyline                              | the start point                          |
 +---------------------------------------------+------------------------------------------+

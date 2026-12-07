@@ -48,7 +48,7 @@ from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAncho
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                                     Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                                    Path as DrawablePath, Polyline, Text
+                                                    Annulus, Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -299,6 +299,13 @@ class Artists(Testcase):
 		self.assertAlmostEqual(3, vertices[-3][0])
 		self.assertAlmostEqual(8, max(y for _, y in vertices))
 		self.assertEqual(path.CLOSEPOLY, path.codes[-1])
+
+	def test_Annulus(self) -> None:
+		annulus = self._Artists(Annulus(Point2D(5, 6), 1, 2.5, stroke=BLACK))[0]
+
+		self.assertEqual((5, 6), annulus.center)
+		self.assertEqual((2.5, 2.5), annulus.radii)
+		self.assertEqual(1.5, annulus.width)
 
 	def test_Path(self) -> None:
 		segments = (
