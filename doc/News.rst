@@ -174,6 +174,13 @@ Version 10.x (2026)
      release date of the statements as calendar version ``YYYY.MM.DD``
      (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
 
+   * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by
+     :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as
+     :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or :attr:`~pyTooling.Cartesian2D.Angle.Radians`. Stored in degrees,
+     multiples of 90 degrees stay exact, also their :attr:`~pyTooling.Cartesian2D.Angle.Sine` and
+     :attr:`~pyTooling.Cartesian2D.Angle.Cosine`. Angles add, subtract, scale, divide and compare with angles only;
+     an angle isn't a number, so :func:`math.sin` raises :exc:`TypeError`.
+
    .. rubric:: Changes
 
    * :mod:`pyTooling.Cartesian2D`: :meth:`Element2D.Move() <pyTooling.Cartesian2D.Element2D.Move>` checks the offset
