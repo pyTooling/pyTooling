@@ -3164,7 +3164,8 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		Initializes a regular polygon from its corners.
 
 		The regular polygon copies the given corners, as a :class:`Polygon` does by default. The corners are connected in
-		the given order, the last one back to the first one. Lengths and angles are compared with :func:`math.isclose`.
+		the given order, the last one back to the first one. Lengths are compared with :func:`math.isclose`, angles with
+		:meth:`Angle.IsClose() <pyTooling.Cartesian2D.Angle.IsClose>`.
 
 		:param points:                 Corners of the regular polygon.
 		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
@@ -3194,13 +3195,15 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		super().__init__(points, ports=ports, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
-		innerAngle = self.InnerAngle.Degrees
+		innerAngle = self.InnerAngle
 		edges =      self._segments
 		for edge, nextEdge in zip(edges, (*edges[1:], edges[0])):
-			angle = 180.0 - degrees(edge.AngleTo(nextEdge))
-			if not isclose(angle, innerAngle):
-				ex = ValueError(f"Inner angle of a regular polygon with {len(edges)} corners is not {innerAngle} degrees.")
-				ex.add_note(f"Got {angle:.2f} degrees at corner {edge._end}.")
+			angle = Angle.FromRadians(pi - edge.AngleTo(nextEdge))
+			if not angle.IsClose(innerAngle):
+				ex = ValueError(
+					f"Inner angle of a regular polygon with {len(edges)} corners is not {innerAngle.Degrees} degrees."
+				)
+				ex.add_note(f"Got {angle.Degrees:.2f} degrees at corner {edge._end}.")
 				raise ex
 
 		self.Parent = parent
