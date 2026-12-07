@@ -43,7 +43,8 @@ from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                               QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
-                                              Circle, Ellipse, CircularSector, Path as DrawablePath, Polyline, Text
+                                              Circle, Ellipse, CircularSector, CircularSegment, Path as DrawablePath, \
+                                              Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -222,6 +223,11 @@ class Elements(Testcase):
 		)
 
 		self.assertEqual("\\path (5,-6) -- (7,-6) arc[start angle=0, delta angle=-90, radius=2] -- cycle;", line)
+
+	def test_CircularSegment(self) -> None:
+		line = _Child(CircularSegment(Point2D(5, 6), 2, 90, 180))
+
+		self.assertEqual("\\path (5,8) arc[start angle=90, delta angle=180, radius=2] -- cycle;", line)
 
 	def test_Path(self) -> None:
 		segments = (

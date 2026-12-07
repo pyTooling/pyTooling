@@ -63,7 +63,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, Path as DrawablePath, Polyline, Text
+                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -469,6 +469,16 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			startAngle + sector._sweepAngle,
 			**self._Style(sector._stroke, sector._fill)
 		)
+
+	def _RenderCircularSegment(self, segment: CircularSegment) -> Iterator[Artist]:
+		"""
+		Render a drawable circular segment as a path patch of its outline; matplotlib has no patch of a segment.
+
+		:param segment: The circular segment.
+		:returns:       The element's patch.
+		"""
+		outline = segment.Outline
+		yield self._PathPatch(outline._segments, True, self._FrameTransform(segment), segment._stroke, segment._fill)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Artist]:
 		"""

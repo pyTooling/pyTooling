@@ -118,6 +118,8 @@ gives the same text.
      - ``<ellipse>``, rotated in the direction of its first axis
    * - :class:`~pyTooling.Cartesian2D.Drawing.CircularSector`
      - ``<path>``, ``M`` at the center, ``L`` to the arc's start point, ``A`` and ``Z``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.CircularSegment`
+     - ``<path>``, ``M`` at the arc's start point, ``A`` and ``Z`` along the chord
    * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
      - ``<path>``, a command per segment, ``Z`` for a closed path
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
@@ -182,6 +184,8 @@ with ``\input``.
      - ``\path (x,y) ellipse[x radius=..., y radius=..., rotate=...];``
    * - :class:`~pyTooling.Cartesian2D.Drawing.CircularSector`
      - ``\path (x,y) -- (x,y) arc[start angle=..., delta angle=..., radius=...] -- cycle;``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.CircularSegment`
+     - ``\path (x,y) arc[start angle=..., delta angle=..., radius=...] -- cycle;``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
      - ``\path`` with an operation per segment, ``-- cycle`` for a closed path
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
@@ -237,7 +241,8 @@ fill the figure and are hidden; their y-axis is inverted for a canvas with the y
 A line segment, an arc, a Bezier segment, a path and a polyline become a :class:`~matplotlib.patches.PathPatch`; an
 arc is approximated by cubic Bezier curves, as matplotlib does for every arc. A polygon, a circle and an ellipse become
 a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and :class:`~matplotlib.patches.Ellipse`, a
-circular sector a :class:`~matplotlib.patches.Wedge`.
+circular sector a :class:`~matplotlib.patches.Wedge`. A circular segment has no patch of its own: it becomes a
+:class:`~matplotlib.patches.PathPatch` of its outline.
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
 with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
 :class:`~matplotlib.transforms.Affine2D` transform rotates and moves the coordinates of each element's frame, an

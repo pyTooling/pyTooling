@@ -47,8 +47,8 @@ from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDire
 from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                                    Rectangle, Circle, Ellipse, CircularSector, Path as DrawablePath, \
-                                                    Polyline, Text
+                                                    Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
+                                                    Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -289,6 +289,15 @@ class Artists(Testcase):
 		self.assertEqual(2.5, wedge.r)
 		self.assertEqual((30, 120), (wedge.theta1, wedge.theta2))
 		self.assertIsNone(wedge.width)
+
+	def test_CircularSegment(self) -> None:
+		path =     self._Artists(CircularSegment(Point2D(5, 6), 2, 0, 180, stroke=BLACK))[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([7, 6], vertices[0])
+		self.assertAlmostEqual(3, vertices[-3][0])
+		self.assertAlmostEqual(8, max(y for _, y in vertices))
+		self.assertEqual(path.CLOSEPOLY, path.codes[-1])
 
 	def test_Path(self) -> None:
 		segments = (

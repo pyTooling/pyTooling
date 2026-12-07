@@ -44,8 +44,8 @@ from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
-                                             Rectangle, Kite, Circle, Ellipse, CircularSector, Path as DrawablePath, \
-                                             Polyline, Text
+                                             Rectangle, Kite, Circle, Ellipse, CircularSector, CircularSegment, \
+                                             Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -253,6 +253,17 @@ class Elements(Testcase):
 		)
 
 		self.assertEqual("M 5,-6 L 7,-6 A 2,2 0 0,0 5,-8 Z", path.get("d"))
+
+	def test_CircularSegment(self) -> None:
+		path = _Child(CircularSegment(Point2D(5, 6), 2, 0, 90, stroke=BLACK))
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 7,6 A 2,2 0 0,1 5,8 Z", path.get("d"))
+
+	def test_CircularSegment_Up(self) -> None:
+		path = _Child(CircularSegment(Point2D(5, 6), 2, 0, 270, stroke=BLACK), direction=YAxisDirection.Up)
+
+		self.assertEqual("M 7,-6 A 2,2 0 1,0 5,-4 Z", path.get("d"))
 
 	def test_Path(self) -> None:
 		segments = (

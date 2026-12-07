@@ -41,7 +41,7 @@ from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, Emp
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, Stroke, Font, LineSegment2D, \
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, Path as DrawablePath, Polyline, Text
+                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Common              import StringEnum
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -101,6 +101,9 @@ class NameRenderer(Renderer[str, str]):
 
 	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[str]:
 		yield "CircularSector"
+
+	def _RenderCircularSegment(self, segment: CircularSegment) -> Iterator[str]:
+		yield "CircularSegment"
 
 	def _RenderPath(self, path: DrawablePath) -> Iterator[str]:
 		yield "Path"
@@ -291,8 +294,9 @@ class Dispatch(Testcase):
 	def test_Arcs(self) -> None:
 		canvas = Canvas2D()
 		CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
+		CircularSegment(Point2D(0, 0), 1, 0, 90, parent=canvas)
 
-		self.assertEqual("CircularSector", NameRenderer(canvas).Render())
+		self.assertEqual("CircularSector\nCircularSegment", NameRenderer(canvas).Render())
 
 	def test_Paths(self) -> None:
 		canvas = Canvas2D()

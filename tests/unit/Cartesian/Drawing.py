@@ -46,7 +46,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, Path, Polyline, Text
+                                          CircularSector, CircularSegment, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -2105,6 +2105,34 @@ class ArcShapes(Testcase):
 
 		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
+
+	def test_CircularSegment(self) -> None:
+		segment = CircularSegment(Point2D(1, 2), 3, 30, 90, stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(segment, Shapes.CircularSegment)
+		self.assertIsInstance(segment, StyleMixin)
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+
+	def test_CircularSegment_Copy(self) -> None:
+		segment = CircularSegment(Point2D(1, 2), 3, 30, 90, stroke=STROKE, fill=FILL)
+
+		for segmentCopy in (segment.Copy(), copy(segment), deepcopy(segment)):
+			self.assertIsInstance(segmentCopy, CircularSegment)
+			self.assertIs(STROKE, segmentCopy.Stroke)
+			self.assertIs(FILL, segmentCopy.Fill)
+			self.assertEqual(30, segmentCopy.StartAngle)
+
+	def test_CircularSegment_FailingStyle(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSegment(center, 3, 30, 90, copyPoints=False, fill=1, parent=group)
+
+		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
 		self.assertTupleEqual((), group.Children)
 		self.assertIsNone(center.Parent)
 

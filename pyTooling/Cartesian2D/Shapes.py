@@ -4893,6 +4893,270 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
+	"""
+	A circular segment is the part of a circle between a chord and the arc connecting the chord's end points.
+
+	Its outline runs along the arc counterclockwise and back along the chord. The :attr:`~EllipticalGeometry2D.Center` is
+	the center of the arc's circle; for a sweep angle above 180 degrees, it is inside the segment. Its centroid is a
+	derived point (:class:`DerivedElementsMixin`), like the arc and the chord.
+	"""
+	_CENTROID: ClassVar[int] = 2  #: Index of the centroid.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		radius:        Coordinate,
+		startAngle:    float,
+		sweepAngle:    float,
+		*,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a circular segment by the center and radius of its circle, the start angle and the sweep angle.
+
+		The segment owns the center of its circle. A referenced center (``copyPoints=False``) must not be owned by another
+		element.
+
+		:param center:              Center point of the segment's circle.
+		:param radius:              Radius of the segment's circle.
+		:param startAngle:          Angle of the arc's start point in degrees, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle the arc sweeps counterclockwise in degrees.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			radius,
+			startAngle,
+			sweepAngle,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+		self._center._SetOwner(self)
+
+		self.Parent = parent
+
+	@classmethod
+	def FromCircle(
+		cls,
+		circle:        Circle[Coordinate],
+		chord:         LineSegment2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create the circular segment a chord cuts off a circle.
+
+		The chord's end points must be on the circle, their distances to the center compared with the radius by
+		:func:`math.isclose`. The segment's arc runs counterclockwise from the chord's start point to its end point, so the
+		segment is on the right of the chord, seen from its start point. Only the coordinates are used: the segment owns a
+		copy of the circle's center.
+
+		:param circle:               The circle the segment is cut off.
+		:param chord:                The line segment cutting the circle, from the arc's start point to its end point.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                    A new circular segment.
+		:raises ValueError:          If parameter 'circle' is None.
+		:raises TypeError:           If parameter 'circle' is not of type :class:`Circle`.
+		:raises ValueError:          If parameter 'chord' is None.
+		:raises TypeError:           If parameter 'chord' is not of type :class:`~pyTooling.Cartesian2D.LineSegment2D`.
+		:raises NotInSameFrameError: If parameter 'chord' is in another frame than parameter 'circle'.
+		:raises ValueError:          If parameter 'chord' has length 0.
+		:raises ValueError:          If an end point of parameter 'chord' isn't on parameter 'circle'.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if circle is None:
+			raise ValueError("Parameter 'circle' is None.")
+		elif not isinstance(circle, Circle):
+			ex = TypeError("Parameter 'circle' is not of type 'Circle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(circle)}'.")
+			raise ex
+
+		if chord is None:
+			raise ValueError("Parameter 'chord' is None.")
+		elif not isinstance(chord, LineSegment2D):
+			ex = TypeError("Parameter 'chord' is not of type 'LineSegment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(chord)}'.")
+			raise ex
+		elif chord.Frame is not circle.Frame:
+			ex = NotInSameFrameError("Circle and chord are in different frames.")
+			ex.add_note(f"Got circle {circle} and chord {chord}.")
+			raise ex from ValueError("Parameter 'chord' is in another frame than parameter 'circle'.")
+		elif (start := chord._start)._x == (end := chord._end)._x and start._y == end._y:
+			ex = ValueError("Parameter 'chord' has length 0.")
+			ex.add_note(f"Got line segment {chord}.")
+			raise ex
+
+		center = circle._center
+		radius = circle._radius
+		for point in (start, end):
+			if not isclose(distance := sqrt((point._x - center._x) ** 2 + (point._y - center._y) ** 2), radius):
+				ex = ValueError("An end point of parameter 'chord' isn't on parameter 'circle'.")
+				ex.add_note(f"Got point {point} with distance {distance} to the center, while the radius is {radius}.")
+				raise ex
+
+		startAngle = degrees(atan2(start._y - center._y, start._x - center._x))
+		endAngle =   degrees(atan2(end._y - center._y, end._x - center._x))
+		return cls(
+			center,
+			radius,
+			startAngle,
+			(endAngle - startAngle) % 360,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the segment's area.
+
+		It is ``r ** 2 * (a - sin(a)) / 2``, with the radius ``r`` and the sweep angle ``a`` in radians: the sector's area
+		minus the triangle's of the center and the chord, plus it for a sweep angle above 180 degrees.
+
+		:returns: Area of the segment.
+		"""
+		sine, _ = toSineAndCosine(self._sweepAngle)
+		return self._radius ** 2 * (radians(self._sweepAngle) - sine) / 2
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the segment's perimeter, the length of the arc plus the chord's.
+
+		:returns: Perimeter of the segment.
+		"""
+		halfSine, _ = toSineAndCosine(self._sweepAngle / 2)
+		return self.ArcLength + 2 * self._radius * halfSine
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the segment.
+
+		It lies on the bisector of the arc, ``4 * r * sin(a / 2) ** 3 / (3 * (a - sin(a)))`` from the center, with the
+		radius ``r`` and the sweep angle ``a`` in radians.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the segment. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		halfSine, _ =  toSineAndCosine(self._sweepAngle / 2)
+		fullSine, _ =  toSineAndCosine(self._sweepAngle)
+		distance =     4 * self._radius * halfSine ** 3 / (3 * (radians(self._sweepAngle) - fullSine))
+		sine, cosine = toSineAndCosine(self._startAngle + self._sweepAngle / 2)
+		center =       self._center
+		centroid =     DerivedPoint2D(center._x + distance * cosine, center._y + distance * sine)
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the segment.
+
+		The box encloses the arc's end points, which the chord connects, and each point of the circle with the smallest or
+		largest x- or y-coordinate, which the arc passes.
+
+		:returns: A new bounding box.
+		"""
+		return BoundingBox2D.FromPoints(self._ArcExtremePoints(self._center, self._startAngle))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the segment rotated about its frame's origin.
+
+		The rotated segment has the rotated center and start angle, and the same radius and sweep angle.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the segment's frame.
+		"""
+		return BoundingBox2D.FromPoints(
+			self._ArcExtremePoints(self._center._Rotated(sine, cosine), self._startAngle + degrees(atan2(sine, cosine)))
+		)
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of the arc and the chord, tracing the segment's outline.
+
+		The path starts at the arc's start point and runs counterclockwise (y-axis up): along the arc to its end point and
+		along the chord back to the start point.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		center = self._center
+		start =  self._ArcPoint(self._startAngle)
+		end =    self._ArcPoint(self._startAngle + self._sweepAngle)
+		return Path(
+			(
+				ArcSegment2D(start, end, center=center, direction=SweepDirection.Counterclockwise),
+				LineSegment2D(end, start)
+			),
+			closed=True
+		)
+
+
+@export
 class Path(Shape[Coordinate], Generic[Coordinate]):
 	"""
 	A path is a chain of connected segments: line segments, arcs and Bezier curves.
