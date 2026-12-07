@@ -797,13 +797,39 @@ class Drawables(Testcase):
 		self.assertIs(STROKE, polygon.Stroke)
 		self.assertIs(FILL, polygon.Fill)
 
+	def test_RegularPolygon_copyPoints(self) -> None:
+		points =  (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		polygon = RegularPolygon(points, copyPoints=False, fill=FILL)
+
+		for given, corner in zip(points, polygon.Points):
+			self.assertIs(given, corner)
+			self.assertIs(polygon, given.Parent)
+
 	def test_RegularPolygon_FromCenter(self) -> None:
-		"""The classmethod creates a drawable regular polygon without styles."""
+		"""The classmethod creates a drawable regular polygon without styles by default."""
 		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
 
 		self.assertIs(RegularPolygon, type(polygon))
 		self.assertIsNone(polygon.Stroke)
 		self.assertIsNone(polygon.Fill)
+
+	def test_RegularPolygon_FromCenter_Styles(self) -> None:
+		group =    Group2D()
+		rotation = Angle(degrees=90)
+		polygon =  RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, rotation, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(RegularPolygon, type(polygon))
+		self.assertIs(STROKE, polygon.Stroke)
+		self.assertIs(FILL, polygon.Fill)
+		self.assertIs(group, polygon.Parent)
+		self.assertTupleEqual(((0, 1), (-1, 0), (0, -1), (1, 0)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_RegularPolygon_FromCenter_CircumradiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 0, stroke=STROKE)
+
+		self.assertEqual("Parameter 'circumradius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
 
 	def test_RegularPolygon_Rhombus(self) -> None:
 		"""The geometry is checked as for a geometric regular polygon."""
@@ -1056,6 +1082,17 @@ class StyleParameters(Testcase):
 		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
+
+	def test_RegularPolygon_StrokeStr(self) -> None:
+		"""Referenced corners are released, when a style is rejected."""
+		points = (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon(points, copyPoints=False, stroke="black")
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		for point in points:
+			self.assertIsNone(point.Parent)
 
 	def test_Ellipse_StrokeStr(self) -> None:
 		with self.assertRaises(TypeError) as context:

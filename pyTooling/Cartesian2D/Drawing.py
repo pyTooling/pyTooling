@@ -2595,6 +2595,7 @@ class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coor
 		self,
 		points:        Iterable[Point2D[Coordinate]],
 		*,
+		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
 		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
@@ -2606,6 +2607,8 @@ class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coor
 		Initializes a drawable regular polygon from its corners and its styles.
 
 		:param points:                 Corners of the regular polygon.
+		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
+		                               ``True``.
 		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
 		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
 		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
@@ -2618,8 +2621,16 @@ class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coor
 		:raises ValueError:            If an element of parameter 'points' is None.
 		:raises TypeError:             If an element of parameter 'points' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:     If an element of parameter 'points' is owned by another element, while
+		                               'copyPoints' is ``False``. |br|
+		                               Use ``copyPoints=True`` to copy the point.
+		:raises DuplicatePointError:   If an element of parameter 'points' is given twice, while 'copyPoints' is
+		                               ``False``. |br|
+		                               Use ``copyPoints=True`` to copy the points.
 		:raises NotEnoughCornersError: If parameter 'points' has fewer than 3 points.
 		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
+		:raises ValueError:            If parameter 'copyPoints' is None.
+		:raises TypeError:             If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
 		:raises TypeError:             If parameter 'ports' is not iterable.
@@ -2637,14 +2648,129 @@ class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coor
 		"""
 		super().__init__(
 			points,
+			copyPoints=copyPoints,
 			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
 		)
-		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			for point in self._points:
+				point._parent = None
+
+			raise
 
 		self.Parent = parent
+
+	@classmethod
+	def FromCenter(
+		cls,
+		center:        Point2D[Coordinate],
+		cornerCount:   int,
+		circumradius:  Coordinate,
+		rotation:      Nullable[Angle] = None,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable regular polygon from its center, the number of its corners, its circumradius and its styles.
+
+		The first corner is at the circumradius from the center, in the direction of the rotation; the others follow
+		counterclockwise (y-axis up), as in :meth:`pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter`. Only the
+		center's coordinates are used: the regular polygon owns new corners.
+
+		:param center:                 Center of the regular polygon.
+		:param cornerCount:            Number of corners.
+		:param circumradius:           Distance of the corners from the center.
+		:param rotation:               Optional, angle of the first corner, counterclockwise from the x-axis (y-axis up).
+		                               Default: ``None``, the first corner in the direction of the x-axis.
+		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                               parent.
+		:returns:                      A new drawable regular polygon.
+		:raises ValueError:            If parameter 'center' is None.
+		:raises TypeError:             If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:            If parameter 'cornerCount' is None.
+		:raises TypeError:             If parameter 'cornerCount' is not of type :class:`int`.
+		:raises ValueError:            If parameter 'cornerCount' is less than 3.
+		:raises ValueError:            If parameter 'circumradius' is None.
+		:raises TypeError:             If parameter 'circumradius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'circumradius' isn't positive.
+		:raises TypeError:             If parameter 'rotation' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                               :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if center is None:
+			raise ValueError("Parameter 'center' is None.")
+		elif not isinstance(center, Point2D):
+			ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+			raise ex
+
+		if cornerCount is None:
+			raise ValueError("Parameter 'cornerCount' is None.")
+		elif not isinstance(cornerCount, int) or isinstance(cornerCount, bool):
+			ex = TypeError("Parameter 'cornerCount' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(cornerCount)}'.")
+			raise ex
+		elif cornerCount < 3:
+			ex = ValueError("Parameter 'cornerCount' is less than 3.")
+			ex.add_note(f"Got value '{cornerCount}'.")
+			raise ex
+
+		if circumradius is None:
+			raise ValueError("Parameter 'circumradius' is None.")
+		elif not isinstance(circumradius, (int, float)):
+			ex = TypeError("Parameter 'circumradius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(circumradius)}'.")
+			raise ex
+		elif circumradius <= 0:
+			ex = ValueError("Parameter 'circumradius' isn't positive.")
+			ex.add_note(f"Got value '{circumradius}'.")
+			raise ex
+
+		if rotation is not None and not isinstance(rotation, Angle):
+			ex = TypeError("Parameter 'rotation' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		start =   0 if rotation is None else rotation.Degrees
+		corners = []
+		for index in range(cornerCount):
+			sine, cosine = toSineAndCosine(start + 360 * index / cornerCount)
+			corners.append(Point2D(center._x + circumradius * cosine, center._y + circumradius * sine))
+
+		return cls(
+			corners,
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 	def Copy(self) -> Self:
 		"""

@@ -652,6 +652,21 @@ class Instantiation(Testcase):
 			self.assertIsNot(given, corner)
 			self.assertIsNone(given.Parent)
 
+	def test_RegularPolygon_CopyPointsFalse(self) -> None:
+		"""The corners are referenced and owned by the regular polygon."""
+		points =  (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		polygon = RegularPolygon(points, copyPoints=False)
+
+		for given, corner in zip(points, polygon.Points):
+			self.assertIs(given, corner)
+			self.assertIs(polygon, given.Parent)
+
+	def test_RegularPolygon_CopyPointsNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), copyPoints=None)
+
+		self.assertEqual("Parameter 'copyPoints' is None.", str(context.exception))
+
 	def test_RegularPolygon_Rhombus(self) -> None:
 		"""All edges are sqrt(5) long, but the inner angles differ."""
 		with self.assertRaises(ValueError) as context:
@@ -683,6 +698,15 @@ class Instantiation(Testcase):
 		self.assertTupleEqual((3, 2), polygon.Points[0].ToTuple())
 		for corner in polygon.Points:
 			self.assertTrue(isclose(2.0, sqrt((corner.X - 1) ** 2 + (corner.Y - 2) ** 2)))
+
+	def test_RegularPolygon_FromCenter_Owned(self) -> None:
+		"""The regular polygon owns its new corners; the center stays unowned."""
+		center =  Point2D(1, 2)
+		polygon = RegularPolygon.FromCenter(center, 5, 2)
+
+		for corner in polygon.Points:
+			self.assertIs(polygon, corner.Parent)
+		self.assertIsNone(center.Parent)
 
 	def test_RegularPolygon_FromCenter_Square(self) -> None:
 		"""Multiples of 90 degrees are exact."""

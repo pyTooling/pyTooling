@@ -3155,6 +3155,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		self,
 		points:        Iterable[Point2D[Coordinate]],
 		*,
+		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
@@ -3163,11 +3164,15 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		"""
 		Initializes a regular polygon from its corners.
 
-		The regular polygon copies the given corners, as a :class:`Polygon` does by default. The corners are connected in
-		the given order, the last one back to the first one. Lengths are compared with :func:`math.isclose`, angles with
-		:meth:`Angle.IsClose() <pyTooling.Cartesian2D.Angle.IsClose>`.
+		The corners are connected in the given order, the last one back to the first one. Lengths are compared with
+		:func:`math.isclose`, angles with :meth:`Angle.IsClose() <pyTooling.Cartesian2D.Angle.IsClose>`.
+
+		The regular polygon owns its corners. Referenced points (``copyPoints=False``) must not be owned by another
+		element.
 
 		:param points:                 Corners of the regular polygon.
+		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
+		                               ``True``.
 		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
 		:param value:                  Optional, value of the regular polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
@@ -3178,8 +3183,16 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		:raises ValueError:            If an element of parameter 'points' is None.
 		:raises TypeError:             If an element of parameter 'points' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:     If an element of parameter 'points' is owned by another element, while
+		                               'copyPoints' is ``False``. |br|
+		                               Use ``copyPoints=True`` to copy the point.
+		:raises DuplicatePointError:   If an element of parameter 'points' is given twice, while 'copyPoints' is
+		                               ``False``. |br|
+		                               Use ``copyPoints=True`` to copy the points.
 		:raises NotEnoughCornersError: If parameter 'points' has fewer than 3 points.
 		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
+		:raises ValueError:            If parameter 'copyPoints' is None.
+		:raises TypeError:             If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:             If parameter 'ports' is not iterable.
 		:raises ValueError:            If an element of parameter 'ports' is None.
 		:raises TypeError:             If an element of parameter 'ports' is not of type
@@ -3192,7 +3205,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		:raises ValueError:            If the edges have different lengths.
 		:raises ValueError:            If an inner angle isn't the inner angle of a regular polygon.
 		"""
-		super().__init__(points, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(points, copyPoints=copyPoints, ports=ports, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
 		innerAngle = self.InnerAngle
@@ -3226,7 +3239,8 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 
 		The first corner is at the circumradius from the center, in the direction of the rotation; the others follow
 		counterclockwise (y-axis up). Multiples of 90 |degree| are exact (:attr:`~pyTooling.Cartesian2D.Angle.Sine`,
-		:attr:`~pyTooling.Cartesian2D.Angle.Cosine`). Only the center's coordinates are used.
+		:attr:`~pyTooling.Cartesian2D.Angle.Cosine`). Only the center's coordinates are used: the regular polygon owns new
+		corners.
 
 		:param center:                 Center of the regular polygon.
 		:param cornerCount:            Number of corners.
@@ -3298,7 +3312,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 			sine, cosine = toSineAndCosine(start + 360 * index / cornerCount)
 			corners.append(Point2D(center._x + circumradius * cosine, center._y + circumradius * sine))
 
-		return cls(corners, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		return cls(corners, copyPoints=False, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 
 @export
