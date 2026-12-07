@@ -3733,7 +3733,7 @@ class AnnularSectors(Testcase):
 	def test_Representation(self) -> None:
 		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
-		self.assertEqual("AnnularSector((1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(sector))
+		self.assertEqual("AnnularSector((1, 2), 1, 3, Angle(degrees=30), Angle(degrees=90))", repr(sector))
 		self.assertEqual("((1, 2), r=1..3, start=30\N{DEGREE SIGN}, sweep=90\N{DEGREE SIGN})", str(sector))
 
 
