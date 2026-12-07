@@ -259,6 +259,17 @@ class Elements(Testcase):
 		self.assertEqual("8", text.get("font-size"))
 		self.assertEqual("#000000", text.get("fill"))
 
+	def test_Text_Rotation(self) -> None:
+		"""Turned about the position; the angle as a group's (y-axis down)."""
+		text = _Child(Text(Point2D(5, 20), "a", rotation=90))
+
+		self.assertEqual("rotate(90,5,20)", text.get("transform"))
+
+	def test_Text_Rotation_Up(self) -> None:
+		text = _Child(Text(Point2D(5, 20), "a", rotation=90), direction=YAxisDirection.Up)
+
+		self.assertEqual("rotate(-90,5,-20)", text.get("transform"))
+
 	def test_Text_Anchor(self) -> None:
 		text = _Child(Text(Point2D(5, 20), "a", anchor=VerticalAnchor.Top, alignment=TextAlignment.Right))
 

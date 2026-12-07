@@ -55,8 +55,10 @@ from pyTooling                    import Cartesian2D
 from pyTooling.Decorators         import export, readonly
 from pyTooling.MetaClasses        import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common             import getFullyQualifiedName
+from pyTooling.Exceptions         import InvalidOperationError
 from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine
+                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine, \
+                                         Alignment2D, Line2D
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -2821,8 +2823,10 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	by default, an outline around them with :attr:`Stroke`.
 
 	Top and bottom are those of the canvas holding the text: with the y-axis pointing down, the top of a text has its
-	smallest y-coordinate. Without a canvas, the y-axis points up. Mirroring moves the position only: the glyphs aren't
-	mirrored, and the alignment and the anchor stay.
+	smallest y-coordinate. Without a canvas, the y-axis points up. :attr:`Rotation` turns the glyphs about the position;
+	:meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns them too. A text can't be mirrored - its glyphs would be
+	mirror-written: :meth:`FlipX` and :meth:`FlipY` mirror its position and keep the glyphs readable, and a group holding
+	a text can't be mirrored either.
 
 	The text owns its position point, like a circle owns its center.
 	"""
@@ -2835,6 +2839,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	_alignment:  TextAlignment        #: Horizontal alignment of the lines at the position.
 	_anchor:     VerticalAnchor       #: Vertical point of the text at the position.
 	_lineHeight: float                #: Distance of two baselines, as a factor of the font size.
+	_rotation:   float                #: Angle of the glyphs in degrees, counterclockwise with the y-axis up.
 
 	def __init__(
 		self,
@@ -2846,6 +2851,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		alignment:     TextAlignment = TextAlignment.Left,
 		anchor:        VerticalAnchor = VerticalAnchor.Baseline,
 		lineHeight:    float = 1.2,
+		rotation:      float = 0,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = Fill(RGBAColor(0, 0, 0)),
 		value:         Any = None,
@@ -2865,6 +2871,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param anchor:             Optional, vertical point of the text at the position. Default:
 		                           ``VerticalAnchor.Baseline``.
 		:param lineHeight:         Optional, distance of two baselines, as a factor of the font size. Default: ``1.2``.
+		:param rotation:           Optional, angle of the glyphs in degrees, counterclockwise with the y-axis up, about the
+		                           position. Default: ``0``.
 		:param stroke:             Optional, style of the glyphs' outline. Default: ``None``, no outline.
 		:param fill:               Optional, style of the glyphs, or ``None`` for transparent glyphs. Default:
 		                           ``Fill(RGBAColor(0, 0, 0))``, black.
@@ -2889,6 +2897,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises ValueError:        If parameter 'lineHeight' is None.
 		:raises TypeError:         If parameter 'lineHeight' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:        If parameter 'lineHeight' isn't positive.
+		:raises ValueError:        If parameter 'rotation' is None.
+		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:         If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:         If parameter 'fill' is not of type :class:`Fill`.
 		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
@@ -2951,6 +2961,13 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			ex.add_note(f"Got value '{lineHeight}'.")
 			raise ex
 
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
 		if not copyPoints and position._parent is not None:
 			ex = AlreadyOwnedError("Point is owned by another element already.")
 			ex.add_note(f"Got point {position} owned by {position._parent!r}.")
@@ -2963,6 +2980,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		self._alignment =  alignment
 		self._anchor =     anchor
 		self._lineHeight = lineHeight
+		self._rotation =   rotation % 360
 		self._position._SetOwner(self)
 
 		self.Parent = parent
@@ -3111,6 +3129,31 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		self._lineHeight = lineHeight
 
+	@property
+	def Rotation(self) -> float:
+		"""
+		Property to access the angle of the glyphs (:attr:`_rotation`).
+
+		The glyphs are turned about the position, counterclockwise with the y-axis up; an assigned angle is stored from 0
+		to less than 360.
+
+		:returns:           The angle in degrees.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._rotation
+
+	@Rotation.setter
+	def Rotation(self, rotation: float) -> None:
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._rotation = rotation % 360
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
@@ -3119,7 +3162,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		The width is the number of characters of the longest line times the font's
 		:attr:`~Font.CharacterWidth` and size. A line is one font size high, 0.8 of it above the baseline; the height of
 		the text adds :attr:`LineHeight` times the font size for each further line. A renderer measuring the glyphs gets
-		other values, for a proportional font especially.
+		other values, for a proportional font especially. A rotated text is enclosed by the box of the rotated estimate.
 
 		:returns: A new bounding box.
 		"""
@@ -3150,9 +3193,23 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		y = self._position._y
 		if frame is None or frame._direction is YAxisDirection.Up:
-			return BoundingBox2D(minX, y + above - height, minX + width, y + above)
+			minY = y + above - height
+		else:
+			minY = y - above
 
-		return BoundingBox2D(minX, y - above, minX + width, y - above + height)
+		if self._rotation == 0:
+			return BoundingBox2D(minX, minY, minX + width, minY + height)
+
+		sine, cosine = toSineAndCosine(self._rotation)
+		xs = []
+		ys = []
+		for cornerX, cornerY in ((minX, minY), (minX + width, minY), (minX, minY + height), (minX + width, minY + height)):
+			dx = cornerX - x
+			dy = cornerY - y
+			xs.append(x + dx * cosine - dy * sine)
+			ys.append(y + dx * sine + dy * cosine)
+
+		return BoundingBox2D(min(xs), min(ys), max(xs), max(ys))
 
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -3164,27 +3221,29 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the text at a horizontal axis by mirroring its position (inplace).
+		Mirror the text at a horizontal axis by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored.
 
 		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		self._position._y = twiceAxis - self._position._y
+		self._rotation =    -self._rotation % 360
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the text at a vertical axis by mirroring its position (inplace).
+		Mirror the text at a vertical axis by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored.
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._position._x = twiceAxis - self._position._x
+		self._rotation =    -self._rotation % 360
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
-		Mirror the text at a line by mirroring its position (inplace).
+		Mirror the text at a line by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored, and the alignment and anchor stay.
 
@@ -3192,16 +3251,197 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		self._position._MirrorAt(normal, distance)
+		self._rotation = -self._rotation % 360
 
 	def _Rotate(self, angle: float) -> None:
 		"""
-		Rotate the text about its frame's origin by rotating its position (inplace).
-
-		The glyphs stay upright, as when the text is mirrored.
+		Rotate the text about its frame's origin by rotating its position and turning its glyphs (inplace).
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		self._position._RotateBy(*toSineAndCosine(angle))
+		self._rotation = (self._rotation + angle) % 360
+
+	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param axis:                   Optional, unused.
+		:param offset:                 Optional, unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipX` to flip the text at a vertical axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipX()' to flip the text at a vertical axis.")
+		raise ex
+
+	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param axis:                   Optional, unused.
+		:param offset:                 Optional, unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipY` to flip the text at a horizontal axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipY()' to flip the text at a horizontal axis.")
+		raise ex
+
+	def MirrorAt(self, line: Line2D[Coordinate]) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param line:                   Unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipX` or :meth:`FlipY` to flip the text at a vertical or horizontal axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipX()' or 'FlipY()' to flip the text at a vertical or horizontal axis.")
+		raise ex
+
+	def FlipX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
+		"""
+		Flip the text at a vertical axis through its bounding box, keeping its glyphs readable (inplace).
+
+		The axis is chosen as for :meth:`~pyTooling.Cartesian2D.Element2D.MirrorX`. The position is mirrored, the rotation
+		negated, and the alignment ``Left`` and ``Right`` swapped (``Center`` stays): the text covers the mirror image of
+		its area, but its glyphs read normally - a mirror would write them mirror-inverted.
+
+		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
+		                    ``Alignment2D.CenterX``.
+		:param offset:      Optional, the distance of the axis from that edge or center in x-direction. Default: ``0``.
+		:returns:           The text itself.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of type :class:`~pyTooling.Cartesian2D.Alignment2D`.
+		:raises ValueError: If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		"""
+		if axis is None:
+			raise ValueError("Parameter 'axis' is None.")
+		elif not isinstance(axis, Alignment2D):
+			ex = TypeError("Parameter 'axis' is not of type 'Alignment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+			raise ex
+		elif axis is not Alignment2D.MinX and axis is not Alignment2D.CenterX and axis is not Alignment2D.MaxX:
+			ex = ValueError("Parameter 'axis' is not Alignment2D.MinX, Alignment2D.CenterX or Alignment2D.MaxX.")
+			ex.add_note(f"Got value '{axis}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, (int, float)):
+			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		box = self.BoundingBox
+		if axis is Alignment2D.MinX:
+			twiceAxis = 2 * box._minX
+		elif axis is Alignment2D.CenterX:
+			twiceAxis = box._minX + box._maxX
+		else:
+			twiceAxis = 2 * box._maxX
+
+		self._position._x = twiceAxis + 2 * offset - self._position._x
+		self._rotation =    -self._rotation % 360
+		if self._alignment is TextAlignment.Left:
+			self._alignment = TextAlignment.Right
+		elif self._alignment is TextAlignment.Right:
+			self._alignment = TextAlignment.Left
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def FlipY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
+		"""
+		Flip the text at a horizontal axis through its bounding box, keeping its glyphs readable (inplace).
+
+		The axis is chosen as for :meth:`~pyTooling.Cartesian2D.Element2D.MirrorY`. The position is mirrored and the
+		rotation negated; the alignment and the anchor stay. The glyphs read normally - a mirror would turn them upside
+		down and write them mirror-inverted.
+
+		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
+		                    ``Alignment2D.CenterY``.
+		:param offset:      Optional, the distance of the axis from that edge or center in y-direction. Default: ``0``.
+		:returns:           The text itself.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of type :class:`~pyTooling.Cartesian2D.Alignment2D`.
+		:raises ValueError: If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		"""
+		if axis is None:
+			raise ValueError("Parameter 'axis' is None.")
+		elif not isinstance(axis, Alignment2D):
+			ex = TypeError("Parameter 'axis' is not of type 'Alignment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+			raise ex
+		elif axis is not Alignment2D.MinY and axis is not Alignment2D.CenterY and axis is not Alignment2D.MaxY:
+			ex = ValueError("Parameter 'axis' is not Alignment2D.MinY, Alignment2D.CenterY or Alignment2D.MaxY.")
+			ex.add_note(f"Got value '{axis}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, (int, float)):
+			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		box = self.BoundingBox
+		if axis is Alignment2D.MinY:
+			twiceAxis = 2 * box._minY
+		elif axis is Alignment2D.CenterY:
+			twiceAxis = box._minY + box._maxY
+		else:
+			twiceAxis = 2 * box._maxY
+
+		self._position._y = twiceAxis + 2 * offset - self._position._y
+		self._rotation =    -self._rotation % 360
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def _IsMirrorable(self) -> bool:
+		"""
+		Return whether the element can be mirrored: a text can't.
+
+		:returns: ``False``
+		"""
+		return False
 
 	def Copy(self) -> Self:
 		"""
@@ -3219,6 +3459,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			alignment=self._alignment,
 			anchor=self._anchor,
 			lineHeight=self._lineHeight,
+			rotation=self._rotation,
 			stroke=self._stroke,
 			fill=self._fill,
 			value=self._value,
@@ -3250,6 +3491,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			alignment=self._alignment,
 			anchor=self._anchor,
 			lineHeight=self._lineHeight,
+			rotation=self._rotation,
 			stroke=self._stroke,
 			fill=self._fill,
 			value=deepcopy(self._value, memo),

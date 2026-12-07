@@ -41,7 +41,7 @@ from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, B
                                           toSineAndCosine
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse, Path, Triangle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
-from pyTooling.Cartesian2D.Drawing import Font, Text
+from pyTooling.Cartesian2D.Drawing import Font, Text, TextAlignment
 from pyTooling.Testing             import Testcase
 
 
@@ -517,6 +517,7 @@ class Moving(Testcase):
 		text.MoveTo(canvas)
 
 		self.assertTupleEqual((10, 2), _Rounded(text.Position.ToTuple()))
+		self.assertEqual(90, text.Rotation, "The glyphs keep their absolute direction.")
 
 	def test_AlignTo(self) -> None:
 		circle =    Circle(Point2D(2, 0), 1)
@@ -637,12 +638,13 @@ class Rotating(Testcase):
 		self.assertTupleEqual((1, 0), circle.Center.ToTuple())
 
 	def test_Text(self) -> None:
-		"""A text rotates its position; its glyphs stay upright."""
-		text = Text(Point2D(2, 0), "a")
+		"""A text rotates its position and turns its glyphs."""
+		text = Text(Point2D(2, 0), "a", rotation=30)
 
 		text.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual((0, 2), text.Position.ToTuple())
+		self.assertEqual(120, text.Rotation)
 
 	def test_Triangle_DerivedElements(self) -> None:
 		"""A triangle's derived elements rotate with it and stay its derived elements."""
@@ -821,3 +823,69 @@ class CanvasRotation(Testcase):
 		self.assertEqual(30, canvas.Copy().Rotation)
 		self.assertEqual(30, copy(canvas).Rotation)
 		self.assertEqual(30, deepcopy(canvas).Rotation)
+
+
+class TextRotation(Testcase):
+	def test_Default(self) -> None:
+		self.assertEqual(0, Text(Point2D(0, 0), "a").Rotation)
+
+	def test_Parameter(self) -> None:
+		self.assertEqual(270, Text(Point2D(0, 0), "a", rotation=-90).Rotation)
+
+	def test_Parameter_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Text(Point2D(0, 0), "a", rotation=None)
+
+		self.assertEqual("Parameter 'rotation' is None.", str(context.exception))
+
+	def test_Parameter_WrongType(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Text(Point2D(0, 0), "a", rotation="90")
+
+		self.assertEqual("Parameter 'rotation' is not of type 'float' or 'int'.", str(context.exception))
+
+	def test_Setter(self) -> None:
+		text = Text(Point2D(0, 0), "a")
+
+		text.Rotation = 450
+
+		self.assertEqual(90, text.Rotation)
+
+	def test_Setter_None(self) -> None:
+		text = Text(Point2D(0, 0), "a")
+
+		with self.assertRaises(ValueError):
+			text.Rotation = None
+
+	def test_BoundingBox(self) -> None:
+		"""The estimate (0..12 by -2..8, baseline at the position) turned by 90 degrees about the position."""
+		text = Text(Point2D(0, 0), "ab", font=Font("monospace", 10), rotation=90)
+
+		self.assertTupleEqual((-8, 0, 2, 12), _Rounded(text.BoundingBox.ToTuple()))
+
+	def test_BoundingBox_InRotatedGroup(self) -> None:
+		"""A text turned by -90 degrees in a group turned by 90 degrees is upright on the canvas."""
+		text =  Text(Point2D(0, 0), "ab", font=Font("monospace", 10), rotation=-90)
+		group = Group2D(children=(text, ), rotation=90)
+
+		self.assertTupleEqual((0, -2, 12, 8), _Rounded(group.BoundingBox.ToTuple()))
+
+	def test_FlipY(self) -> None:
+		"""Flipping negates the rotation, as a group's mirroring does; the glyphs read normally."""
+		text = Text(Point2D(0, 2), "a", rotation=30)
+
+		text.FlipY()
+
+		self.assertEqual(330, text.Rotation)
+
+	def test_FlipX(self) -> None:
+		text = Text(Point2D(2, 0), "a", rotation=30)
+
+		text.FlipX()
+
+		self.assertEqual(330, text.Rotation)
+		self.assertIs(TextAlignment.Right, text.Alignment)
+
+	def test_Copy(self) -> None:
+		self.assertEqual(45, Text(Point2D(0, 0), "a", rotation=45).Copy().Rotation)
+

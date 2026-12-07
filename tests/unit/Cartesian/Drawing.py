@@ -46,6 +46,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
+from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
 
@@ -2838,10 +2839,10 @@ class TextTransformations(Testcase):
 		self.assertTupleEqual((11, 22), text.Position.ToTuple())
 
 	def test_Move_Chaining(self) -> None:
-		"""Move and the Mirror methods return the text, so calls can be chained."""
+		"""Move and the Flip methods return the text, so calls can be chained."""
 		text = Text(Point2D(10, 20), "Hello")
 
-		self.assertIs(text, text.Move(Offset2D(1, 2)).MirrorX())
+		self.assertIs(text, text.Move(Offset2D(1, 2)).FlipX().FlipY())
 
 	def test_Move_None(self) -> None:
 		text = Text(Point2D(10, 20), "Hello")
@@ -2861,38 +2862,124 @@ class TextTransformations(Testcase):
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
 	def test_MirrorX(self) -> None:
-		"""Mirroring moves the position; the alignment stays, so the box isn't the mirror image."""
+		"""A text can't be mirrored: its glyphs would be mirror-written."""
 		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
 
-		text.MirrorX(Alignment2D.MinX)
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = text.MirrorX(Alignment2D.MaxX)
 
+		self.assertEqual("A text can't be mirrored, its glyphs would be mirror-written.", str(context.exception))
+		self.assertListEqual(["Use 'FlipX()' to flip the text at a vertical axis."], context.exception.__notes__)
 		self.assertTupleEqual((10, 20), text.Position.ToTuple())
-		self.assertIs(TextAlignment.Left, text.Alignment)
-
-		text.MirrorX(Alignment2D.MaxX)
-
-		self.assertTupleEqual((70, 20), text.Position.ToTuple())
-		self.assertEqual(BoundingBox2D(70, 18, 100, 28), text.BoundingBox)
 
 	def test_MirrorY(self) -> None:
 		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
 
-		text.MirrorY(Alignment2D.MaxY)
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = text.MirrorY(Alignment2D.MaxY)
 
-		self.assertTupleEqual((10, 36), text.Position.ToTuple())
-		self.assertIs(VerticalAnchor.Baseline, text.Anchor)
+		self.assertEqual("A text can't be mirrored, its glyphs would be mirror-written.", str(context.exception))
+		self.assertListEqual(["Use 'FlipY()' to flip the text at a horizontal axis."], context.exception.__notes__)
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
 
-	def test_MirrorAt_Oblique(self) -> None:
-		"""Mirroring at an oblique line moves the position; the glyphs, the alignment and the anchor stay."""
+	def test_FlipX(self) -> None:
+		"""Flipping mirrors the position and swaps the alignment, so the box is the mirror image."""
 		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
 
-		text.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+		text.FlipX(Alignment2D.MaxX)
 
-		self.assertAlmostEqual(20, text.Position.X)
-		self.assertAlmostEqual(10, text.Position.Y)
+		self.assertTupleEqual((70, 20), text.Position.ToTuple())
+		self.assertIs(TextAlignment.Right, text.Alignment)
+		self.assertEqual(BoundingBox2D(40, 18, 70, 28), text.BoundingBox)
+		self.assertTupleEqual(("Hello", ), text.Lines)
+
+	def test_FlipX_Twice(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		text.FlipX(Alignment2D.MaxX).FlipX(Alignment2D.MinX)
+
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
+		self.assertIs(TextAlignment.Left, text.Alignment)
+
+	def test_FlipX_Center(self) -> None:
+		"""A centered text stays centered."""
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE, alignment=TextAlignment.Center)
+
+		text.FlipX(offset=5)
+
+		self.assertTupleEqual((20, 20), text.Position.ToTuple())
+		self.assertIs(TextAlignment.Center, text.Alignment)
+
+	def test_FlipX_AxisNone(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(ValueError) as context:
+			_ = text.FlipX(None)
+
+		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
+
+	def test_FlipX_WrongAxis(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(ValueError) as context:
+			_ = text.FlipX(Alignment2D.MaxY)
+
+		self.assertEqual(
+			"Parameter 'axis' is not Alignment2D.MinX, Alignment2D.CenterX or Alignment2D.MaxX.",
+			str(context.exception)
+		)
+
+	def test_FlipY(self) -> None:
+		"""Flipping mirrors the position; the alignment and the anchor stay."""
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		text.FlipY(Alignment2D.MaxY)
+
+		self.assertTupleEqual((10, 36), text.Position.ToTuple())
 		self.assertIs(TextAlignment.Left, text.Alignment)
 		self.assertIs(VerticalAnchor.Baseline, text.Anchor)
-		self.assertTupleEqual(("Hello", ), text.Lines)
+
+	def test_FlipY_OffsetWrongType(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(TypeError) as context:
+			_ = text.FlipY(offset="1")
+
+		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
+
+	def test_Group_MirrorX(self) -> None:
+		"""A group holding a text can't be mirrored; it is left unchanged."""
+		group = Group2D(Offset2D(5, 0))
+		text =  Text(Point2D(10, 20), "Hello", font=MONOSPACE, parent=group)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = group.MirrorX()
+
+		self.assertEqual("Group2D holds a text, which can't be mirrored.", str(context.exception))
+		self.assertTupleEqual((5, 0), group.Offset.ToTuple())
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
+
+	def test_Group_MirrorAt_Nested(self) -> None:
+		outer = Group2D(Offset2D(5, 0))
+		inner = Group2D(Offset2D(1, 1), parent=outer)
+		_ =     Text(Point2D(10, 20), "Hello", font=MONOSPACE, parent=inner)
+
+		with self.assertRaises(InvalidOperationError):
+			_ = outer.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertTupleEqual((5, 0), outer.Offset.ToTuple())
+
+	def test_MirrorAt_Oblique(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = text.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertListEqual(
+			["Use 'FlipX()' or 'FlipY()' to flip the text at a vertical or horizontal axis."],
+			context.exception.__notes__
+		)
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
 
 	def test_AlignTo(self) -> None:
 		box =  Rectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20))

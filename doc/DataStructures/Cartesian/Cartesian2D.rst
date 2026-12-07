@@ -1929,7 +1929,8 @@ multiples of 90: ``toSineAndCosine(90)`` is ``(1, 0)``, not ``(1.0, 6.1232339957
 frame - by default the center of its bounding box - and returns the element. A shape or segment rewrites its
 coordinates: its points, a curve's control points, an ellipse's direction, and its ports' offsets, directions and
 markers turn; a shape's derived elements turn along. A group turns its offset and adds the angle to its rotation, its
-children keep their coordinates. A text turns its position, its glyphs stay upright. A multiple of 90 is exact here too.
+children keep their coordinates. A text turns its position and its glyphs
+(:attr:`~pyTooling.Cartesian2D.Drawing.Text.Rotation`). A multiple of 90 is exact here too.
 
 .. code-block:: Python
 
@@ -1956,7 +1957,7 @@ Everything computed across groups takes the rotations into account:
   rotated group is mirrored at the same absolute line.
 * :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo` keeps the absolute position across frames of different rotations: a
   shape or segment is rotated by the difference of both rotations - exactly for multiples of 90 -, a group changes its
-  rotation. A text moves to its new position, but keeps its glyphs upright.
+  rotation. A text is rotated too: its glyphs keep their absolute direction.
 * :meth:`~pyTooling.Cartesian2D.Element2D.AlignTo` moves an element in a rotated group along the absolute axes.
 * :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeX` and
   :meth:`~pyTooling.Cartesian2D.Groups.Group2D.DistributeY` distribute along the axes of the group or canvas
