@@ -2402,7 +2402,7 @@ class ArcShapes(Testcase):
 		self.assertIsNone(center.Parent)
 
 	def test_AnnularSector(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, stroke=STROKE, fill=FILL)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
 
 		self.assertIsInstance(sector, Shapes.AnnularSector)
 		self.assertIsInstance(sector, StyleMixin)
@@ -2410,19 +2410,19 @@ class ArcShapes(Testcase):
 		self.assertIs(FILL, sector.Fill)
 
 	def test_AnnularSector_Copy(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, stroke=STROKE, fill=FILL)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
 
 		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
 			self.assertIsInstance(sectorCopy, AnnularSector)
 			self.assertIs(STROKE, sectorCopy.Stroke)
 			self.assertIs(FILL, sectorCopy.Fill)
-			self.assertTupleEqual((1, 3, 30, 90), (
-				sectorCopy.InnerRadius, sectorCopy.OuterRadius, sectorCopy.StartAngle, sectorCopy.SweepAngle
-			))
+			self.assertTupleEqual((1, 3), (sectorCopy.InnerRadius, sectorCopy.OuterRadius))
+			self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
+			self.assertEqual(Angle.FromDegrees(90), sectorCopy.SweepAngle)
 
 	def test_AnnularSector_Parent(self) -> None:
 		group =  Group2D()
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, parent=group)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), parent=group)
 
 		self.assertTupleEqual((sector, ), group.Children)
 

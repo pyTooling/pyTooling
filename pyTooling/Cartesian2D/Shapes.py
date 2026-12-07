@@ -5792,8 +5792,8 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		center:        Point2D[Coordinate],
 		innerRadius:   Coordinate,
 		outerRadius:   Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
@@ -5809,8 +5809,8 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		:param center:              Center point of both arcs.
 		:param innerRadius:         Radius of the inner arc.
 		:param outerRadius:         Radius of the outer arc.
-		:param startAngle:          Angle of the first radial line in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle from the first to the second radial line in degrees, counterclockwise.
+		:param startAngle:          Angle of the first radial line, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radial line, counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
@@ -5829,10 +5829,10 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		:raises ValueError:         If parameter 'outerRadius' isn't positive.
 		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'ports' is not iterable.
@@ -5895,8 +5895,8 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 			self._center,
 			self._innerRadius,
 			self._outerRadius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
@@ -5923,8 +5923,8 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 			self._center,
 			self._innerRadius,
 			self._outerRadius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
@@ -6218,7 +6218,8 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		:returns: The string representation of the sector.
 		"""
 		return (
-			f"AnnularSector({self._center}, {self._innerRadius}, {self._outerRadius}, {self._startAngle}, {self._sweepAngle})"
+			f"AnnularSector({self._center}, {self._innerRadius}, {self._outerRadius}, {self.StartAngle!r}, "
+			f"{self.SweepAngle!r})"
 		)
 
 	def __str__(self) -> str:
@@ -6229,7 +6230,7 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		"""
 		return (
 			f"({self._center}, r={self._innerRadius}..{self._outerRadius}, "
-			f"start={self._startAngle}, sweep={self._sweepAngle})"
+			f"start={self.StartAngle}, sweep={self.SweepAngle})"
 		)
 
 

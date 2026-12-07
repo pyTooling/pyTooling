@@ -309,7 +309,7 @@ class Dispatch(Testcase):
 		CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
 		CircularSegment(Point2D(0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
 		Annulus(Point2D(0, 0), 1, 2, parent=canvas)
-		AnnularSector(Point2D(0, 0), 1, 2, 0, 90, parent=canvas)
+		AnnularSector(Point2D(0, 0), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
 
 		self.assertEqual("CircularSector\nCircularSegment\nAnnulus\nAnnularSector", NameRenderer(canvas).Render())
 

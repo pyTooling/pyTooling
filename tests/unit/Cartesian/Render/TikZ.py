@@ -240,7 +240,7 @@ class Elements(Testcase):
 		self.assertEqual("\\path[even odd rule, fill] (5,6) circle[radius=2] (5,6) circle[radius=1];", line)
 
 	def test_AnnularSector(self) -> None:
-		line = _Child(AnnularSector(Point2D(5, 6), 1, 2, 0, 90))
+		line = _Child(AnnularSector(Point2D(5, 6), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90)))
 
 		self.assertEqual(
 			"\\path (7,6) arc[start angle=0, delta angle=90, radius=2] -- (5,7) "
@@ -249,7 +249,10 @@ class Elements(Testcase):
 		)
 
 	def test_AnnularSector_Down(self) -> None:
-		line = _Child(AnnularSector(Point2D(5, 6), 1, 2, 0, 90), direction=YAxisDirection.Down)
+		line = _Child(
+			AnnularSector(Point2D(5, 6), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90)),
+			direction=YAxisDirection.Down
+		)
 
 		self.assertEqual(
 			"\\path (7,-6) arc[start angle=0, delta angle=-90, radius=2] -- (5,-7) "

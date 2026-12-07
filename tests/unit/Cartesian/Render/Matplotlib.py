@@ -308,7 +308,8 @@ class Artists(Testcase):
 		self.assertEqual(1.5, annulus.width)
 
 	def test_AnnularSector(self) -> None:
-		wedge = self._Artists(AnnularSector(Point2D(5, 6), 1, 2.5, 30, 90, stroke=BLACK))[0]
+		sector = AnnularSector(Point2D(5, 6), 1, 2.5, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=BLACK)
+		wedge =  self._Artists(sector)[0]
 
 		self.assertEqual((5, 6), wedge.center)
 		self.assertEqual(2.5, wedge.r)
@@ -499,8 +500,9 @@ class Rotation(Testcase):
 		self.assertEqual((120, 210), (wedge.theta1, wedge.theta2))
 
 	def test_AnnularSector(self) -> None:
-		group = Group2D(Offset2D(10, 0), (AnnularSector(Point2D(1, 0), 1, 3, 30, 90, stroke=BLACK), ), rotation=180)
-		wedge = self._Artists(group)[0]
+		sector = AnnularSector(Point2D(1, 0), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=BLACK)
+		group =  Group2D(Offset2D(10, 0), (sector, ), rotation=180)
+		wedge =  self._Artists(group)[0]
 
 		self.assertAlmostEqual(9, wedge.center[0])
 		self.assertAlmostEqual(0, wedge.center[1])

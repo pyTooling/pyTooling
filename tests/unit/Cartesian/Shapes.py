@@ -3584,7 +3584,7 @@ class Annuli(Testcase):
 
 class AnnularSectors(Testcase):
 	def test_AnnularSector(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertIsInstance(sector, EllipticalGeometry2D)
 		self.assertIsInstance(sector, ArcAnglesMixin)
@@ -3593,43 +3593,46 @@ class AnnularSectors(Testcase):
 		self.assertTupleEqual((1, 2), sector.Center.ToTuple())
 		self.assertIs(sector, sector.Center.Parent)
 		self.assertTupleEqual((1, 3, 2), (sector.InnerRadius, sector.OuterRadius, sector.Width))
-		self.assertTupleEqual((30, 90, 120), (sector.StartAngle, sector.SweepAngle, sector.EndAngle))
+		self.assertTupleEqual(
+			(Angle.FromDegrees(30), Angle.FromDegrees(90), Angle.FromDegrees(120)),
+			(sector.StartAngle, sector.SweepAngle, sector.EndAngle)
+		)
 
 	def test_InnerRadiusStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = AnnularSector(Point2D(1, 2), "1", 3, 0, 90)
+			_ = AnnularSector(Point2D(1, 2), "1", 3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'innerRadius' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_OuterRadiusNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = AnnularSector(Point2D(1, 2), 1, None, 0, 90)
+			_ = AnnularSector(Point2D(1, 2), 1, None, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'outerRadius' is None.", str(context.exception))
 
 	def test_OuterRadiusNotLarger(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = AnnularSector(Point2D(1, 2), 3, 1, 0, 90)
+			_ = AnnularSector(Point2D(1, 2), 3, 1, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'outerRadius' isn't larger than parameter 'innerRadius'.", str(context.exception))
 		self.assertListEqual(["Got inner radius '3' and outer radius '1'."], context.exception.__notes__)
 
 	def test_SweepAngleOutOfRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = AnnularSector(Point2D(1, 2), 1, 3, 0, 0)
+			_ = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(0), Angle.FromDegrees(0))
 
-		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360, both excluded.", str(context.exception))
-		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
+		self.assertListEqual(["Got angle '0 deg'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertAlmostEqual(2 * pi, sector.Area)
 		self.assertAlmostEqual(2 * pi + 4, sector.Perimeter)
 
 	def test_Arcs(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 0, 90)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		inner = sector.InnerArc
 		outer = sector.OuterArc
@@ -3644,7 +3647,7 @@ class AnnularSectors(Testcase):
 		self.assertListEqual([inner, outer], sector._derivedElements)
 
 	def test_Centroid(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 0, 180)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(0), Angle.FromDegrees(180))
 
 		centroid = sector.Centroid
 
@@ -3656,9 +3659,9 @@ class AnnularSectors(Testcase):
 
 	def test_Centroid_Sectors(self) -> None:
 		"""The centroid is the outer circular sector's centroid and the inner one's, weighted by their areas."""
-		sector = AnnularSector(Point2D(0, 0), 1, 3, 20, 100)
-		outer =  CircularSector(Point2D(0, 0), 3, 20, 100)
-		inner =  CircularSector(Point2D(0, 0), 1, 20, 100)
+		sector = AnnularSector(Point2D(0, 0), 1, 3, Angle.FromDegrees(20), Angle.FromDegrees(100))
+		outer =  CircularSector(Point2D(0, 0), 3, Angle.FromDegrees(20), Angle.FromDegrees(100))
+		inner =  CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(20), Angle.FromDegrees(100))
 
 		centroid = sector.Centroid
 
@@ -3666,13 +3669,13 @@ class AnnularSectors(Testcase):
 		self.assertAlmostEqual(outer.Area * outer.Centroid.Y - inner.Area * inner.Centroid.Y, sector.Area * centroid.Y)
 
 	def test_BoundingBox(self) -> None:
-		sector = AnnularSector(Point2D(0, 0), 1, 2, 0, 90)
+		sector = AnnularSector(Point2D(0, 0), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual(BoundingBox2D(0, 0, 2, 2), sector.BoundingBox)
 
 	def test_BoundingBox_InnerArc(self) -> None:
 		"""Below the start angle's quadrant, the inner arc's end points bound the sector."""
-		sector = AnnularSector(Point2D(0, 0), 1, 2, 30, 30)
+		sector = AnnularSector(Point2D(0, 0), 1, 2, Angle.FromDegrees(30), Angle.FromDegrees(30))
 
 		box = sector.BoundingBox
 
@@ -3682,56 +3685,56 @@ class AnnularSectors(Testcase):
 		self.assertAlmostEqual(sqrt(3), box.MaxY)
 
 	def test_BoundingBox_Large(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 2, 90, 270)
+		sector = AnnularSector(Point2D(1, 2), 1, 2, Angle.FromDegrees(90), Angle.FromDegrees(270))
 
 		self.assertEqual(BoundingBox2D(-1, 0, 3, 4), sector.BoundingBox)
 
 	def test_MirrorX(self) -> None:
-		sector = AnnularSector(Point2D(0, 0), 1, 2, 0, 90)
+		sector = AnnularSector(Point2D(0, 0), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		outer =  sector.OuterArc
 
 		sector.MirrorX(Alignment2D.MinX)
 
-		self.assertEqual(90, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.StartAngle)
 		self.assertTupleEqual((-2, 0), outer.Start.ToTuple())
 		self.assertIs(SweepDirection.Clockwise, outer.Direction)
 
 	def test_Rotate(self) -> None:
-		sector =   AnnularSector(Point2D(1, 0), 1, 2, 0, 90)
+		sector =   AnnularSector(Point2D(1, 0), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		centroid = sector.Centroid
 		distance = centroid.X - 1
 
 		sector.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual((0, 1), sector.Center.ToTuple())
-		self.assertEqual(90, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.StartAngle)
 		self.assertAlmostEqual(-distance, centroid.X)
 
 	def test_Copy(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, value="c")
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), value="c")
 		_ =      sector.Centroid
 
 		sectorCopy = sector.Copy()
 
 		self.assertIsInstance(sectorCopy, AnnularSector)
 		self.assertIsNot(sector.Center, sectorCopy.Center)
-		self.assertTupleEqual((1, 3, 30, 90), (
-			sectorCopy.InnerRadius, sectorCopy.OuterRadius, sectorCopy.StartAngle, sectorCopy.SweepAngle
-		))
+		self.assertTupleEqual((1, 3), (sectorCopy.InnerRadius, sectorCopy.OuterRadius))
+		self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sectorCopy.SweepAngle)
 		self.assertEqual("c", sectorCopy.Value)
 		self.assertIsNone(sectorCopy._derivedElements)
 
 	def test_DeepCopy(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, value=["c"])
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), value=["c"])
 
 		self.assertIs(sector.Value, copy(sector).Value)
 		self.assertIsNot(sector.Value, deepcopy(sector).Value)
 
 	def test_Representation(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90)
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
-		self.assertEqual("AnnularSector((1, 2), 1, 3, 30, 90)", repr(sector))
-		self.assertEqual("((1, 2), r=1..3, start=30, sweep=90)", str(sector))
+		self.assertEqual("AnnularSector((1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(sector))
+		self.assertEqual("((1, 2), r=1..3, start=30 deg, sweep=90 deg)", str(sector))
 
 
 class Slots(Testcase):

@@ -222,7 +222,7 @@ class Outlines(Testcase):
 
 	def test_AnnularSector(self) -> None:
 		"""The outline runs along the outer arc, inwards, back along the inner arc and outwards."""
-		sector =  AnnularSector(Point2D(1, 2), 1, 2, 0, 90)
+		sector =  AnnularSector(Point2D(1, 2), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		outline = sector.Outline
 		outer, inwards, inner, outwards = outline.Segments
 
@@ -234,7 +234,7 @@ class Outlines(Testcase):
 		self.assertTupleEqual(((3, 2), (1, 4), (1, 3), (2, 2)), tuple(point.ToTuple() for point in outline.Points))
 
 	def test_AnnularSector_Length(self) -> None:
-		sector = AnnularSector(Point2D(1, 2), 1, 2, 30, 250)
+		sector = AnnularSector(Point2D(1, 2), 1, 2, Angle.FromDegrees(30), Angle.FromDegrees(250))
 
 		self.assertAlmostEqual(sector.Perimeter, sector.Outline.Length)
 		self.assertAlmostEqual(sector.Area, sector.Outline.SignedArea)

@@ -2089,10 +2089,10 @@ sectors weighted by their areas.
 
 .. code-block:: Python
 
-   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D        import Angle, Point2D
    from pyTooling.Cartesian2D.Shapes import AnnularSector
 
-   c = AnnularSector(Point2D(0, 0), 2, 3, 45, 270)
+   c = AnnularSector(Point2D(0, 0), 2, 3, Angle.FromDegrees(45), Angle.FromDegrees(270))
    c.Width                            # 1
    c.Area                             # 11.780..., (9 - 4) * 3 pi / 2 / 2
    c.BoundingBox                      # BoundingBox2D(-3, -3, 2.121..., 3), the opening points right

@@ -3690,8 +3690,8 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 		center:        Point2D[Coordinate],
 		innerRadius:   Coordinate,
 		outerRadius:   Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
@@ -3707,8 +3707,8 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 		:param center:              Center point of both arcs.
 		:param innerRadius:         Radius of the inner arc.
 		:param outerRadius:         Radius of the outer arc.
-		:param startAngle:          Angle of the first radial line in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle from the first to the second radial line in degrees, counterclockwise.
+		:param startAngle:          Angle of the first radial line, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radial line, counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
@@ -3729,10 +3729,10 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 		:raises ValueError:         If parameter 'outerRadius' isn't positive.
 		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
@@ -3782,8 +3782,8 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 			self._center,
 			self._innerRadius,
 			self._outerRadius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._CopyPorts(),
@@ -3805,8 +3805,8 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 			self._center,
 			self._innerRadius,
 			self._outerRadius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),

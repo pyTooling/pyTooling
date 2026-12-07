@@ -317,7 +317,7 @@ class BoundingBoxes(Testcase):
 		self.assertTupleEqual((-2, 1, 2, 5), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_AnnularSector(self) -> None:
-		sector = AnnularSector(Point2D(0, 0), 1, 2, 0, 90)
+		sector = AnnularSector(Point2D(0, 0), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		group =  Group2D(children=(sector, ), rotation=45)
 
 		self.assertTupleEqual(_Rounded((-sqrt(2), sqrt(2) / 2, sqrt(2), 2)), _Rounded(group.BoundingBox.ToTuple()))
