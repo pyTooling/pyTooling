@@ -5739,15 +5739,6 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		super()._Move(offset)
 		self._MoveDerivedElements(offset)
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the annulus at a horizontal axis by mirroring its center and its derived elements (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		super()._MirrorY(twiceAxis)
-		self._MirrorDerivedElementsY(twiceAxis)
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the annulus at a vertical axis by mirroring its center and its derived elements (inplace).
@@ -5756,6 +5747,15 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		"""
 		super()._MirrorX(twiceAxis)
 		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the annulus at a horizontal axis by mirroring its center and its derived elements (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
