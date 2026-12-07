@@ -33,6 +33,7 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Ranking`: the rank assignments of a 
 """
 from itertools                      import product
 from random                         import Random
+from typing                         import ClassVar
 
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Ranking import RankingMixin
@@ -54,6 +55,12 @@ def span(rank: list[int], edges: list[tuple[int, int]]) -> int:
 	:returns:     The total span.
 	"""
 	return sum(rank[bottom] - rank[top] for top, bottom in edges)
+
+
+class FirstNegative(LayeredLayout):
+	"""A layered layout, whose network simplex exchanges the first tree edge of a negative cut value found."""
+
+	_SEARCH_SIZE: ClassVar[int] = 1  #: Number of negative cut values compared for the leaving edge.
 
 
 class NetworkSimplex(Testcase):
@@ -133,6 +140,41 @@ class NetworkSimplex(Testcase):
 				rank = RankingMixin._NetworkSimplex(3, [0, 2, 1], [0, 0, 2], [1, 2, 1], [1, 1, 5], [2.5, 1, 1], initial)
 
 				self.assertEqual([0.0, 2.5, 1.5], [value - rank[0] for value in rank])
+
+	def test_Large(self) -> None:
+		"""Every start and search size reach the same total weighted length on a large problem; each edge is long enough."""
+		random =  Random(4711)
+		count =   300
+		tails =   []
+		heads =   []
+		weights = []
+		lengths = []
+		for node in range(1, count):
+			tails.append(random.randrange(max(0, node - 20), node))
+			heads.append(node)
+
+		for _ in range(300):
+			tail = random.randrange(count)
+			head = random.randrange(count)
+			if tail < head:
+				tails.append(tail)
+				heads.append(head)
+
+		for _ in tails:
+			weights.append(random.randint(0, 8))
+			lengths.append(random.randint(-6, 10) / 2)
+
+		totals = []
+		for layout in (RankingMixin, FirstNegative):
+			for initial in ([0.0] * count, [random.uniform(-50, 50) for _ in range(count)]):
+				rank = layout._NetworkSimplex(count, list(range(count)), tails, heads, weights, lengths, initial)
+				for edge in range(len(tails)):
+					self.assertGreaterEqual(rank[heads[edge]] - rank[tails[edge]], lengths[edge] - 1e-9)
+
+				totals.append(sum(weights[edge] * (rank[heads[edge]] - rank[tails[edge]]) for edge in range(len(tails))))
+
+		for total in totals[1:]:
+			self.assertAlmostEqual(totals[0], total)
 
 
 class LongestPath(Testcase):
