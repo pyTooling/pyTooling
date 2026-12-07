@@ -53,7 +53,7 @@ class Instantiation(Testcase):
 		self.assertIs(Angle, type(angle))
 		self.assertIs(int, type(angle.Degrees))
 		self.assertEqual(90, angle.Degrees)
-		self.assertEqual("90 deg", str(angle))
+		self.assertEqual("90\u00b0", str(angle))
 		self.assertEqual("Angle.FromDegrees(90)", repr(angle))
 
 	def test_FromDegrees_float(self) -> None:
@@ -61,7 +61,7 @@ class Instantiation(Testcase):
 
 		self.assertIs(float, type(angle.Degrees))
 		self.assertEqual(22.5, angle.Degrees)
-		self.assertEqual("22.5 deg", str(angle))
+		self.assertEqual("22.5\u00b0", str(angle))
 		self.assertEqual("Angle.FromDegrees(22.5)", repr(angle))
 
 	def test_FromRadians(self) -> None:
@@ -77,10 +77,51 @@ class Instantiation(Testcase):
 
 		self.assertEqual(degrees(1), angle.Degrees)
 
-	def test_Init(self) -> None:
+	def test_Init_Degrees(self) -> None:
 		angle = Angle(degrees=45)
 
+		self.assertIs(int, type(angle.Degrees))
 		self.assertEqual(45, angle.Degrees)
+
+	def test_Init_Radians(self) -> None:
+		angle = Angle(radians=pi)
+
+		self.assertIs(float, type(angle.Degrees))
+		self.assertEqual(180, angle.Degrees)
+		self.assertEqual(Angle.FromRadians(pi), angle)
+
+	def test_Init_Neither(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle()
+
+		self.assertEqual("Neither parameter 'degrees' nor 'radians' is given.", str(context.exception))
+
+	def test_Init_BothNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle(degrees=None, radians=None)
+
+		self.assertEqual("Neither parameter 'degrees' nor 'radians' is given.", str(context.exception))
+
+	def test_Init_Both(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle(degrees=90, radians=pi / 2)
+
+		self.assertEqual("Parameters 'degrees' and 'radians' are both given.", str(context.exception))
+		self.assertListEqual([f"Got degrees '90' and radians '{pi / 2}'."], context.exception.__notes__)
+
+	def test_Init_Degrees_str(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Angle(degrees="90")
+
+		self.assertEqual("Parameter 'degrees' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Init_Radians_NaN(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle(radians=nan)
+
+		self.assertEqual("Parameter 'radians' is not finite.", str(context.exception))
+		self.assertListEqual(["Got value 'nan'."], context.exception.__notes__)
 
 	def test_Init_Positional(self) -> None:
 		with self.assertRaises(TypeError):
@@ -353,6 +394,93 @@ class Comparison(Testcase):
 		self.assertFalse(Angle.FromDegrees(-0.0))
 		self.assertTrue(Angle.FromDegrees(1))
 		self.assertTrue(Angle.FromDegrees(-0.5))
+
+	def test_Bool_Tolerance(self) -> None:
+		self.assertFalse(Angle.FromDegrees(1e-9))
+		self.assertFalse(Angle.FromDegrees(-1e-9))
+		self.assertTrue(Angle.FromDegrees(2e-9))
+		self.assertTrue(Angle.FromDegrees(-2e-9))
+
+	def test_Bool_RotationAndInverse(self) -> None:
+		rest = Angle.FromDegrees(0.1) * 3 - Angle.FromDegrees(0.3)
+
+		self.assertNotEqual(0, rest.Degrees)
+		self.assertFalse(rest)
+		self.assertFalse(rest == Angle.FromDegrees(0))
+		self.assertTrue(rest.IsClose(Angle.FromDegrees(0)))
+
+
+class Closeness(Testcase):
+	def test_IsClose(self) -> None:
+		computed = Angle.FromDegrees(0.1) * 3
+
+		self.assertFalse(computed == Angle.FromDegrees(0.3))
+		self.assertTrue(computed.IsClose(Angle.FromDegrees(0.3)))
+		self.assertFalse(computed.IsClose(Angle.FromDegrees(0.30001)))
+
+	def test_IsClose_FullTurn(self) -> None:
+		self.assertFalse(Angle.FromDegrees(360).IsClose(Angle.FromDegrees(0)))
+
+	def test_IsClose_Tolerances(self) -> None:
+		angle = Angle.FromDegrees(100)
+
+		self.assertTrue(angle.IsClose(Angle.FromDegrees(101), relTol=0.01))
+		self.assertFalse(angle.IsClose(Angle.FromDegrees(102), relTol=0.01))
+		self.assertTrue(angle.IsClose(Angle.FromDegrees(101), relTol=0, absTol=1))
+		self.assertFalse(angle.IsClose(Angle.FromDegrees(100.5), relTol=0, absTol=0))
+
+	def test_IsClose_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle.FromDegrees(90).IsClose(None)
+
+		self.assertEqual("Parameter 'other' is None.", str(context.exception))
+
+	def test_IsClose_float(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Angle.FromDegrees(90).IsClose(90.0)
+
+		self.assertEqual("Parameter 'other' is not of type 'Angle'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_IsClose_RelTolNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle.FromDegrees(90).IsClose(Angle.FromDegrees(90), relTol=None)
+
+		self.assertEqual("Parameter 'relTol' is None.", str(context.exception))
+
+	def test_IsClose_RelTolStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Angle.FromDegrees(90).IsClose(Angle.FromDegrees(90), relTol="0.1")
+
+		self.assertEqual("Parameter 'relTol' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_IsClose_RelTolNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle.FromDegrees(90).IsClose(Angle.FromDegrees(90), relTol=-0.1)
+
+		self.assertEqual("Parameter 'relTol' is negative.", str(context.exception))
+		self.assertListEqual(["Got value '-0.1'."], context.exception.__notes__)
+
+	def test_IsClose_AbsTolNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle.FromDegrees(90).IsClose(Angle.FromDegrees(90), absTol=None)
+
+		self.assertEqual("Parameter 'absTol' is None.", str(context.exception))
+
+	def test_IsClose_AbsTolStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Angle.FromDegrees(90).IsClose(Angle.FromDegrees(90), absTol="1")
+
+		self.assertEqual("Parameter 'absTol' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_IsClose_AbsTolNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Angle.FromDegrees(90).IsClose(Angle.FromDegrees(90), absTol=-1)
+
+		self.assertEqual("Parameter 'absTol' is negative.", str(context.exception))
+		self.assertListEqual(["Got value '-1'."], context.exception.__notes__)
 
 
 class Arithmetic(Testcase):
