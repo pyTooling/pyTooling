@@ -60,8 +60,8 @@ from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path as DrawablePath, \
-                                          Polyline, Text
+                                          Trapezium, Rectangle, Square, Circle, Ellipse, CircularSector, \
+                                          Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -427,6 +427,21 @@ class TikZRenderer(Renderer[str, str]):
 		yield (
 			f"\\path{self._Options(ellipse._stroke, ellipse._fill)} {self._Point(ellipse._center)} "
 			f"ellipse[x radius={number(ellipse._firstRadius)}, y radius={number(ellipse._secondRadius)}{rotation}];"
+		)
+
+	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[str]:
+		"""
+		Render a drawable circular sector as a closed path: a line from the center and an ``arc`` operation.
+
+		:param sector: The circular sector.
+		:returns:      The element's line.
+		"""
+		number = self._FormatNumber
+		yield (
+			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} "
+			f"-- {self._Point(sector._ArcPoint(sector._startAngle))} "
+			f"arc[start angle={number(self._yFactor * sector._startAngle)}, "
+			f"delta angle={number(self._yFactor * sector._sweepAngle)}, radius={number(sector._radius)}] -- cycle;"
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:

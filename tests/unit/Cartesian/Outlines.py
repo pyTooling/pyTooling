@@ -33,10 +33,11 @@ Unit tests for the outlines of :mod:`pyTooling.Cartesian2D.Shapes` - positions a
 """
 from math                          import asinh, cos, pi, sin, sqrt
 
-from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, LineSegment2D, ArcSegment2D, \
+from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           DuplicatePortError
-from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, Path, Polyline
+from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, Path, \
+                                          Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D
 from pyTooling.Cartesian2D.Drawing import Circle as DrawableCircle, Path as DrawablePath
 from pyTooling.Exceptions          import InvalidOperationError
@@ -175,6 +176,25 @@ class Outlines(Testcase):
 		self.assertAlmostEqual(1 - sqrt(2), outline.Points[1].X)
 		self.assertAlmostEqual(2 + sqrt(2), outline.Points[1].Y)
 		self.assertGreater(outline._SignedArea(), 0)
+
+	def test_CircularSector(self) -> None:
+		"""The outline starts at the center and runs along the first radius, the arc and the second radius."""
+		outline = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90)).Outline
+		first, arc, second = outline.Segments
+
+		self.assertIs(Path, type(outline))
+		self.assertTrue(outline.IsClosed)
+		self.assertIs(LineSegment2D, type(first))
+		self.assertIs(ArcSegment2D, type(arc))
+		self.assertIs(LineSegment2D, type(second))
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
+		self.assertTupleEqual(((1, 2), (3, 2), (1, 4)), tuple(point.ToTuple() for point in outline.Points))
+
+	def test_CircularSector_Length(self) -> None:
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(250))
+
+		self.assertAlmostEqual(sector.Perimeter, sector.Outline.Length)
+		self.assertAlmostEqual(sector.Area, sector.Outline.SignedArea)
 
 	def test_Path_Open(self) -> None:
 		path =    _Wire()

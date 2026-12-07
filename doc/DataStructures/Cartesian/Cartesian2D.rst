@@ -47,8 +47,9 @@ Features
 * Shapes validated on construction: a :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with any number of corners, the
   three-cornered :class:`~pyTooling.Cartesian2D.Shapes.Triangle` narrowed down to a right, isosceles or equilateral
   triangle, the four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
-  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Circle` and an
-  :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction.
+  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an
+  :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction, and a
+  :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
 * **Derived elements** - segments, circles and points computed from a shape, like a triangle's altitudes or a polygon's
@@ -484,7 +485,7 @@ leaves an angle, which is ``False`` - although ``==`` doesn't find it equal to :
    right - thirty                      # Angle(degrees=60)
    right / thirty                      # 3.0
    (-right).Normalized()               # Angle(degrees=270)
-   str(right) == "90\u00b0"            # True
+   str(right) == "90°"                 # True
 
    rest = Angle(degrees=0.1) * 3 - Angle(degrees=0.3)
    rest == Angle(degrees=0)            # False
@@ -1035,9 +1036,9 @@ Shapes
 
 The shapes live in :mod:`pyTooling.Cartesian2D.Shapes`. The four-cornered shapes form a chain in which **each class
 is the one above it with one more constraint**. The constraint is checked in the constructor, so an object that exists
-is an object of that shape. A polygon, a circle and an ellipse stand beside that chain. The closed shapes derive from
-:ref:`Geometry2D <STRUCT/Cartesian2D/Geometry2D>`, a circle and an ellipse through
-:ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, which holds their center; a
+is an object of that shape. A polygon, a circle, an ellipse and a circular sector stand beside that chain. The closed
+shapes derive from :ref:`Geometry2D <STRUCT/Cartesian2D/Geometry2D>`, a circle, an ellipse and a circular sector
+through :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, which holds their center; a
 :ref:`path <STRUCT/Cartesian2D/Path>` and a :ref:`polyline <STRUCT/Cartesian2D/Polyline>`, a path of line segments, are
 shapes, but no geometries.
 
@@ -1405,13 +1406,15 @@ EllipticalGeometry2D
 
 .. tree::
 
-   - :class:`~pyTooling.Cartesian2D.Base2D`                   | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`         | + PortsMixin
+   - :class:`~pyTooling.Cartesian2D.Base2D`                                 | parent and frame
+     - :class:`~pyTooling.Cartesian2D.Element2D`                            | + KeyValuePairsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                       | + PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
              - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` | + DerivedElementsMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`               | + DerivedElementsMixin
+             - :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
+               - :class:`~pyTooling.Cartesian2D.Shapes.CircularSector`
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D` is the abstract base-class of the round
 :ref:`geometries <STRUCT/Cartesian2D/Geometry2D>`, the closed shapes around a center they own: a
@@ -1446,6 +1449,8 @@ them: a circle has one radius, an ellipse two and a direction, and neither class
       |rarr| The round shape with one radius.
    :ref:`STRUCT/Cartesian2D/Ellipse`
       |rarr| The round shape with two radii.
+   :ref:`STRUCT/Cartesian2D/CircularArcGeometry2D`
+      |rarr| The base-class of the shapes bounded by an arc of a circle.
 
 
 .. _STRUCT/Cartesian2D/Circle:
@@ -1588,6 +1593,101 @@ of them by its index, ``0`` or ``1``.
 
    :ref:`STRUCT/Cartesian2D/EllipticalGeometry2D`
       |rarr| Its base-class, the base-class of the round 2-dimensional shapes around a center.
+   :ref:`STRUCT/Cartesian2D/Circle`
+      |rarr| The round shape with one radius.
+
+
+.. _STRUCT/Cartesian2D/CircularArcGeometry2D:
+
+CircularArcGeometry2D
+=====================
+
+.. tree::
+
+   - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
+     - :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.CircularSector`
+
+:class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` is the abstract base-class of the closed shapes bounded by
+an arc of a circle, like a :ref:`circular sector <STRUCT/Cartesian2D/CircularSector>`. It shares the center and the
+radius with a :ref:`circle <STRUCT/Cartesian2D/Circle>`, but it isn't one: its area, perimeter, bounding box and outline
+differ, so it derives from :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, beside the circle.
+It owns its center like a circle; ``copyPoints=False`` keeps the given point.
+
+The arc runs **counterclockwise** around the center, from the
+:attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.StartAngle` by the
+:attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.SweepAngle`
+(:class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`). Both are :ref:`angles <STRUCT/Cartesian2D/Angle>`,
+measured from the positive x-direction towards the positive y-direction. The start angle is
+:meth:`normalized <pyTooling.Cartesian2D.Angle.Normalized>` to the range from 0 up to 360 degrees; the sweep angle must
+be between 0 and 360 degrees, both excluded. :attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.EndAngle` is their
+sum, normalized too. Each access returns a new angle.
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D.Radius` - the radius of the arc's circle;
+* :attr:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D.ArcLength` - the length of the arc, a :class:`float`;
+* :attr:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D.Arc` - the arc, a
+  :ref:`derived <STRUCT/Cartesian2D/DerivedElements>` :class:`~pyTooling.Cartesian2D.ArcSegment2D`;
+* :attr:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D.Chord` - the line segment from the arc's start point to
+  its end point, a derived :class:`~pyTooling.Cartesian2D.LineSegment2D`.
+
+Moving the shape moves its center. Mirroring mirrors the center and the angles: the mirrored arc runs
+counterclockwise from the mirrored end point, so the start angle changes and the sweep angle stays. Rotating adds the
+angle to the start angle. The derived arc and chord move, mirror and rotate with the shape; mirrored, they run from the
+mirrored end point to the mirrored start point. Instantiating
+:class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` raises :exc:`~pyTooling.MetaClasses.AbstractClassError`.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/EllipticalGeometry2D`
+      |rarr| Its base-class, the base-class of the round 2-dimensional shapes around a center.
+   :ref:`STRUCT/Cartesian2D/CircularSector`
+      |rarr| The pie slice between two radii.
+
+
+.. _STRUCT/Cartesian2D/CircularSector:
+
+CircularSector
+==============
+
+A :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) is the part of a circle between two radii and the
+arc connecting their ends. It is given by its center, its radius, the angle of its first radius and the sweep angle
+to its second radius, counterclockwise.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Angle, Point2D
+   from pyTooling.Cartesian2D.Shapes import CircularSector
+
+   pie = CircularSector(Point2D(0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90))
+   pie.EndAngle                       # Angle(degrees=90)
+   pie.Area                           # 12.566...
+   pie.Perimeter                      # 14.283..., the arc and both radii
+   pie.BoundingBox                    # BoundingBox2D(0, 0, 4, 4)
+   pie.Centroid                       # DerivedPoint2D(1.697..., 1.697...)
+
+Its :attr:`~pyTooling.Cartesian2D.Shapes.CircularSector.Centroid` is a
+:ref:`derived point <STRUCT/Cartesian2D/DerivedElements>` on the bisector, ``4 * r * sin(a / 2) / (3 * a)`` from the
+center for the radius ``r`` and the sweep angle ``a`` in radians. The
+:attr:`~pyTooling.Cartesian2D.Shapes.CircularSector.BoundingBox` is exact: it encloses the center, the arc's end points
+and each point of the circle with the smallest or largest x- or y-coordinate, which the arc passes.
+
+:meth:`~pyTooling.Cartesian2D.Shapes.CircularSector.FromPoints` creates a sector from its center and the end points of
+its radii: the start point sets the radius and the start angle, the end point must have the same distance to the
+center, compared with :func:`math.isclose`. The sector owns a copy of the center.
+
+.. code-block:: Python
+
+   pie = CircularSector.FromPoints(Point2D(0, 0), Point2D(0, 4), Point2D(4, 0))
+   pie.StartAngle                     # Angle(degrees=90.0)
+   pie.SweepAngle                     # Angle(degrees=270.0), counterclockwise from the start to the end point
+
+A radius that isn't a number or an angle that isn't an :class:`~pyTooling.Cartesian2D.Angle` raises :exc:`TypeError`;
+a radius of 0 or below and a sweep angle out of range 0..360 degrees raise :exc:`ValueError`.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/CircularArcGeometry2D`
+      |rarr| Its base-class, holding the radius, the angles, the arc and the chord.
    :ref:`STRUCT/Cartesian2D/Circle`
       |rarr| The round shape with one radius.
 
@@ -1742,6 +1842,9 @@ and orientation depend on the shape; *counterclockwise* means with the y-axis po
   approximation: their control points are at ``kappa = 4 * (sqrt(2) - 1) / 3`` (about 0.5523) of the semi-axes from
   the curves' end points. They pass the ends of the axes and deviate from the ellipse by at most 0.03 % of the larger
   radius;
+* circular sector - a closed path of a :class:`~pyTooling.Cartesian2D.LineSegment2D`, an
+  :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the
+  center and runs counterclockwise: along the first radius, the arc and the second radius;
 * path, polyline - a geometric copy, open or closed like the shape, starting at its start point. Its edges have no
   values and key-value-pairs.
 
@@ -2115,7 +2218,7 @@ with:
 +=============================================+==========================================+
 | Polygon, trapezium, rectangle, square       | the first corner                         |
 +---------------------------------------------+------------------------------------------+
-| Circle, ellipse                             | the center                               |
+| Circle, ellipse, circular sector            | the center                               |
 +---------------------------------------------+------------------------------------------+
 | Path, polyline                              | the start point                          |
 +---------------------------------------------+------------------------------------------+

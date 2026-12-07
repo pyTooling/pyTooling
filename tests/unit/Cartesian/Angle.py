@@ -53,7 +53,7 @@ class Instantiation(Testcase):
 		self.assertIs(Angle, type(angle))
 		self.assertIs(int, type(angle.Degrees))
 		self.assertEqual(90, angle.Degrees)
-		self.assertEqual("90\u00b0", str(angle))
+		self.assertEqual("90°", str(angle))
 		self.assertEqual("Angle(degrees=90)", repr(angle))
 
 	def test_FromDegrees_float(self) -> None:
@@ -61,7 +61,7 @@ class Instantiation(Testcase):
 
 		self.assertIs(float, type(angle.Degrees))
 		self.assertEqual(22.5, angle.Degrees)
-		self.assertEqual("22.5\u00b0", str(angle))
+		self.assertEqual("22.5°", str(angle))
 		self.assertEqual("Angle(degrees=22.5)", repr(angle))
 
 	def test_FromRadians(self) -> None:

@@ -34,7 +34,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Drawing` - colors, strokes, fills, fo
 from copy                          import copy, deepcopy
 from math                          import isclose
 
-from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
+from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
                                           SweepDirection, Line2D, Shapes, AlreadyOwnedError, \
                                           LineSegment2D as GeometricLineSegment2D, \
                                           ArcSegment2D as GeometricArcSegment2D, \
@@ -45,7 +45,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
+                                          Rectangle, Square, Circle, Ellipse, CircularSector, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -1969,6 +1969,56 @@ class Copies(Testcase):
 		self.assertIsNot(value, newPolyline.Value)
 		self.assertListEqual(value, newPolyline.Value)
 		self.assertIs(STROKE, newPolyline.Stroke)
+
+
+class ArcShapes(Testcase):
+	"""Drawable shapes bounded by arcs: checked, measured and copied like their geometry, with their styles."""
+
+	def test_CircularSector(self) -> None:
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(sector, Shapes.CircularSector)
+		self.assertIsInstance(sector, StyleMixin)
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+		self.assertEqual(Angle.FromDegrees(120), sector.EndAngle)
+
+	def test_CircularSector_Copy(self) -> None:
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
+			self.assertIsInstance(sectorCopy, CircularSector)
+			self.assertIs(STROKE, sectorCopy.Stroke)
+			self.assertIs(FILL, sectorCopy.Fill)
+			self.assertEqual(Angle.FromDegrees(90), sectorCopy.SweepAngle)
+			self.assertIsNot(sector.Center, sectorCopy.Center)
+
+	def test_CircularSector_Parent(self) -> None:
+		group =  Group2D()
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), parent=group)
+
+		self.assertTupleEqual((sector, ), group.Children)
+
+	def test_CircularSector_FailingStyle(self) -> None:
+		"""A failing style check leaves nothing registered and the given center free."""
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSector(
+				center,
+				3,
+				Angle.FromDegrees(30),
+				Angle.FromDegrees(90),
+				copyPoints=False,
+				stroke="black",
+				parent=group
+			)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
 
 
 class PathEdges(Testcase):

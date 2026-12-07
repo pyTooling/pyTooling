@@ -32,7 +32,7 @@
 from __future__            import annotations
 
 from copy                  import deepcopy
-from math                  import atan2, cos, degrees, isclose, pi, sin, sqrt
+from math                  import atan2, cos, degrees, isclose, pi, radians, sin, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
 
@@ -43,8 +43,8 @@ from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, Offset2D, \
                                   BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
                                   CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
-                                  DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, chordPoint, \
-                                  circumcenter, toSineAndCosine
+                                  DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, \
+                                  Angle, chordPoint, circumcenter, toSineAndCosine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -3706,6 +3706,689 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			return f"({self._center}, r1={self._firstRadius}, r2={self._secondRadius})"
 
 		return f"({self._center}, r1={self._firstRadius}, r2={self._secondRadius}, direction={direction})"
+
+
+@export
+class ArcAnglesMixin(metaclass=ExtendedType, mixin=True):
+	"""
+	Mixin-class for shapes bounded by an arc between two angles: a start angle and a sweep angle.
+
+	The angles are :class:`~pyTooling.Cartesian2D.Angle` values, measured from the positive x-direction towards the
+	positive y-direction: counterclockwise with the y-axis up. The arc runs counterclockwise from the start angle by the
+	sweep angle. The mixin keeps both in degrees and returns new angles. The class using this mixin turns the angles,
+	when it is mirrored or rotated.
+	"""
+
+	_startAngle: float  #: Angle of the arc's start point in degrees, from 0 to 360.
+	_sweepAngle: float  #: Angle the arc sweeps counterclockwise in degrees, between 0 and 360.
+
+	def __init__(self, startAngle: Angle, sweepAngle: Angle) -> None:
+		"""
+		Initializes the angles of the arc.
+
+		The start angle is normalized to the range from 0 up to, but not including, 360 degrees
+		(:meth:`Angle.Normalized() <pyTooling.Cartesian2D.Angle.Normalized>`).
+
+		:param startAngle:  Angle of the arc's start point.
+		:param sweepAngle:  Angle the arc sweeps counterclockwise.
+		:raises ValueError: If parameter 'startAngle' is None.
+		:raises TypeError:  If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError: If parameter 'sweepAngle' is None.
+		:raises TypeError:  If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError: If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		"""
+		if startAngle is None:
+			raise ValueError("Parameter 'startAngle' is None.")
+		elif not isinstance(startAngle, Angle):
+			ex = TypeError("Parameter 'startAngle' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(startAngle)}'.")
+			raise ex
+
+		if sweepAngle is None:
+			raise ValueError("Parameter 'sweepAngle' is None.")
+		elif not isinstance(sweepAngle, Angle):
+			ex = TypeError("Parameter 'sweepAngle' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sweepAngle)}'.")
+			raise ex
+		elif not 0 < sweepAngle.Degrees < 360:
+			ex = ValueError("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.")
+			ex.add_note(f"Got angle '{sweepAngle}'.")
+			raise ex
+
+		self._startAngle = startAngle.Normalized().Degrees
+		self._sweepAngle = sweepAngle.Degrees
+
+	@readonly
+	def StartAngle(self) -> Angle:
+		"""
+		Read-only property to return the angle of the arc's start point (:attr:`_startAngle`).
+
+		:returns: A new angle, counterclockwise with the y-axis up, from 0 to 360 degrees.
+		"""
+		return Angle(degrees=self._startAngle)
+
+	@readonly
+	def SweepAngle(self) -> Angle:
+		"""
+		Read-only property to return the angle the arc sweeps counterclockwise (:attr:`_sweepAngle`).
+
+		:returns: A new angle, between 0 and 360 degrees.
+		"""
+		return Angle(degrees=self._sweepAngle)
+
+	@readonly
+	def EndAngle(self) -> Angle:
+		"""
+		Read-only property to return the angle of the arc's end point, the :attr:`StartAngle` plus the :attr:`SweepAngle`.
+
+		:returns: A new angle, counterclockwise with the y-axis up, from 0 to 360 degrees.
+		"""
+		return Angle(degrees=(self._startAngle + self._sweepAngle) % 360)
+
+	def _MirrorAngles(self, axisAngle: float) -> None:
+		"""
+		Turn the angles, as the shape is mirrored at a line in the direction of an angle (inplace).
+
+		The mirrored arc runs counterclockwise from the mirrored end angle, which becomes the start angle.
+
+		:param axisAngle: Angle of the line's direction in degrees.
+		"""
+		self._startAngle = (2 * axisAngle - self._startAngle - self._sweepAngle) % 360
+
+	def _RotateAngles(self, angle: float) -> None:
+		"""
+		Turn the start angle, as the shape is rotated (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		self._startAngle = (self._startAngle + angle) % 360
+
+
+@export
+@abstractclass
+class CircularArcGeometry2D(
+	EllipticalGeometry2D[Coordinate],
+	ArcAnglesMixin,
+	DerivedElementsMixin,
+	Generic[Coordinate]
+):
+	"""
+	Abstract base-class for closed shapes bounded by an arc of a circle, like a circular sector or a circular segment.
+
+	The arc is a piece of the circle around the :attr:`~EllipticalGeometry2D.Center` with the :attr:`Radius`. It runs
+	counterclockwise from the :attr:`~ArcAnglesMixin.StartAngle` by the :attr:`~ArcAnglesMixin.SweepAngle`. The shape owns
+	its center like a :class:`Circle`, but it isn't a circle: its area, perimeter, bounding box and outline differ.
+
+	Its arc and its chord are derived elements (:class:`DerivedElementsMixin`): created on the first access and kept, they
+	move, mirror and rotate with the shape. A derived class numbers its derived elements after these.
+	"""
+	_ARC:   ClassVar[int] = 0  #: Index of the arc.
+	_CHORD: ClassVar[int] = 1  #: Index of the chord.
+
+	_radius: Coordinate  #: Radius of the arc's circle.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		radius:        Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a shape bounded by an arc by its center, radius and angles, and checks its group or canvas.
+
+		The derived class takes ownership of the center and assigns ``parent`` to :attr:`Parent` as its last statements.
+
+		:param center:              Center point of the arc's circle.
+		:param radius:              Radius of the arc's circle.
+		:param startAngle:          Angle of the arc's start point, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle the arc sweeps counterclockwise.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param value:               Optional, value of the shape. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
+		                            ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+		DerivedElementsMixin.__init__(self)
+		ArcAnglesMixin.__init__(self, startAngle, sweepAngle)
+
+		if radius is None:
+			raise ValueError("Parameter 'radius' is None.")
+		elif not isinstance(radius, (int, float)):
+			ex = TypeError("Parameter 'radius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+			raise ex
+		elif radius <= 0:
+			ex = ValueError("Parameter 'radius' isn't positive.")
+			ex.add_note(f"Got value '{radius}'.")
+			raise ex
+
+		self._radius = radius
+
+	def Copy(self) -> Self:
+		"""
+		Create a new shape as a copy of this shape, of the same class.
+
+		The copy holds a copy of the center point. It references the same :attr:`Value` and holds a shallow copy of the
+		key-value-pairs.
+
+		:returns: Copy of this shape.
+		"""
+		return self.__class__(
+			self._center,
+			self._radius,
+			self.StartAngle,
+			self.SweepAngle,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this shape for :func:`copy.copy`.
+
+		:returns: Copy of this shape.
+		"""
+		return self.Copy()
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this shape for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this shape.
+		"""
+		return self.__class__(
+			self._center,
+			self._radius,
+			self.StartAngle,
+			self.SweepAngle,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	@readonly
+	def Radius(self) -> Coordinate:
+		"""
+		Read-only property to access the radius of the arc's circle (:attr:`_radius`).
+
+		:returns: Radius of the arc.
+		"""
+		return self._radius
+
+	@readonly
+	def ArcLength(self) -> float:
+		"""
+		Read-only property to return the length of the arc, the radius times the sweep angle in radians.
+
+		:returns: Length of the arc.
+		"""
+		return self._radius * radians(self._sweepAngle)
+
+	@readonly
+	def Arc(self) -> ArcSegment2D[float]:
+		"""
+		Read-only property to return the arc bounding the shape.
+
+		The arc runs counterclockwise around the :attr:`~EllipticalGeometry2D.Center` from the point at the
+		:attr:`~ArcAnglesMixin.StartAngle` to the point at the :attr:`~ArcAnglesMixin.EndAngle`.
+
+		The arc is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access and
+		kept, later accesses return the same arc, which moves, mirrors and rotates with the shape; mirrored, it runs
+		clockwise from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: An arc segment without parent.
+		"""
+		if (arc := self._GetDerivedElement(self._ARC)) is not None:
+			return arc
+
+		arc = ArcSegment2D(
+			self._ArcPoint(self._startAngle),
+			self._ArcPoint(self._startAngle + self._sweepAngle),
+			center=self._center,
+			direction=SweepDirection.Counterclockwise,
+			copyPoints=False
+		)
+		self._AddDerivedElement(self._ARC, arc)
+
+		return arc
+
+	@readonly
+	def Chord(self) -> LineSegment2D[float]:
+		"""
+		Read-only property to return the chord, the line segment from the arc's start point to its end point.
+
+		The chord is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access
+		and kept, later accesses return the same line segment, which moves, mirrors and rotates with the shape; mirrored, it
+		runs from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: A line segment without parent.
+		"""
+		if (chord := self._GetDerivedElement(self._CHORD)) is not None:
+			return chord
+
+		chord = LineSegment2D(
+			self._ArcPoint(self._startAngle),
+			self._ArcPoint(self._startAngle + self._sweepAngle),
+			copyPoints=False
+		)
+		self._AddDerivedElement(self._CHORD, chord)
+
+		return chord
+
+	def _ArcPoint(self, angle: float) -> Point2D[float]:
+		"""
+		Compute the point of the arc's circle at an angle.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		:returns:     A new 2D-point without owner.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		center =       self._center
+		return Point2D(center._x + self._radius * cosine, center._y + self._radius * sine)
+
+	def _ArcExtremePoints(self, center: Point2D[Coordinate], startAngle: float) -> list[Point2D[float]]:
+		"""
+		Compute the points, which bound an arc of this shape's radius and sweep angle.
+
+		These are the arc's start and end point, and each point of the circle with the smallest or largest x- or
+		y-coordinate, which the arc passes.
+
+		:param center:     Center of the arc.
+		:param startAngle: Angle of the arc's start point in degrees.
+		:returns:          A list of new 2D-points without owner.
+		"""
+		radius =     self._radius
+		sweepAngle = self._sweepAngle
+		points =     []
+		for angle in (startAngle, startAngle + sweepAngle):
+			sine, cosine = toSineAndCosine(angle)
+			points.append(Point2D(center._x + radius * cosine, center._y + radius * sine))
+
+		for angle, x, y in (
+			(0,   radius,  0),
+			(90,  0,       radius),
+			(180, -radius, 0),
+			(270, 0,       -radius)
+		):
+			if (angle - startAngle) % 360 <= sweepAngle:
+				points.append(Point2D(center._x + x, center._y + y))
+
+		return points
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the shape by moving its center and its derived elements (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		super()._Move(offset)
+		self._MoveDerivedElements(offset)
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a vertical axis by mirroring its center, its angles and its derived elements (inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		super()._MirrorX(twiceAxis)
+		self._MirrorAngles(90)
+		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a horizontal axis by mirroring its center, its angles and its derived elements (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		self._MirrorAngles(0)
+		self._MirrorDerivedElementsY(twiceAxis)
+
+	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the shape at a line by mirroring its center, its angles and its derived elements (inplace).
+
+		The line's direction is the normal turned by +90 degrees.
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		super()._MirrorAt(normal, distance)
+		self._MirrorAngles(degrees(atan2(normal._yOffset, normal._xOffset)) + 90)
+		self._MirrorDerivedElementsAt(normal, distance)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the shape about its frame's origin by rotating its center, its angles, its ports and its derived elements
+		(inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		super()._Rotate(angle)
+		self._RotateAngles(angle)
+		self._RotateDerivedElements(angle)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the shape's string representation.
+
+		:returns: The string representation of the shape.
+		"""
+		return f"{self.__class__.__name__}({self._center}, {self._radius}, {self.StartAngle!r}, {self.SweepAngle!r})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the shape's string equivalent.
+
+		:returns: The string equivalent of the shape.
+		"""
+		return f"({self._center}, r={self._radius}, start={self.StartAngle}, sweep={self.SweepAngle})"
+
+
+@export
+class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
+	"""
+	A circular sector (pie slice) is the part of a circle between two radii and the arc connecting their ends.
+
+	Its outline runs from the :attr:`~EllipticalGeometry2D.Center` along the first radius, along the arc counterclockwise
+	and back along the second radius. Its centroid is a derived point (:class:`DerivedElementsMixin`), like the arc and
+	the chord.
+	"""
+	_CENTROID: ClassVar[int] = 2  #: Index of the centroid.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		radius:        Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a circular sector by its center, radius, start angle and sweep angle.
+
+		The sector owns its center. A referenced center (``copyPoints=False``) must not be owned by another element.
+
+		:param center:              Center point of the sector's circle.
+		:param radius:              Radius of the sector.
+		:param startAngle:          Angle of the first radius, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radius, counterclockwise.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			radius,
+			startAngle,
+			sweepAngle,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+		self._center._SetOwner(self)
+
+		self.Parent = parent
+
+	@classmethod
+	def FromPoints(
+		cls,
+		center:        Point2D[Coordinate],
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create the circular sector around a center, from the radius to a start point counterclockwise to the radius to an
+		end point.
+
+		The start point sets the radius and the start angle. The end point must have the start point's distance to the
+		center, compared with :func:`math.isclose`, as for an :class:`~pyTooling.Cartesian2D.ArcSegment2D` given by its
+		center. Only the points' coordinates are used: the sector owns a copy of the center.
+
+		:param center:              Center point of the sector's circle.
+		:param start:               End point of the first radius, where the arc starts.
+		:param end:                 End point of the second radius, where the arc ends.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:returns:                   A new circular sector.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'start' is at the position of parameter 'center'.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'end' has another distance to parameter 'center' than parameter 'start'.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		for name, point in (
+			("center", center),
+			("start",  start),
+			("end",    end)
+		):
+			if point is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+		if (radius := sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)) == 0:
+			ex = ValueError("Parameter 'start' is at the position of parameter 'center'.")
+			ex.add_note(f"Got point {start}.")
+			raise ex
+
+		if end._x == start._x and end._y == start._y:
+			ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+		elif not isclose(distance := sqrt((end._x - center._x) ** 2 + (end._y - center._y) ** 2), radius):
+			ex = ValueError("Parameter 'end' has another distance to parameter 'center' than parameter 'start'.")
+			ex.add_note(f"Got distance {distance}, while the radius is {radius}.")
+			raise ex
+
+		startAngle = Angle(radians=atan2(start._y - center._y, start._x - center._x))
+		endAngle =   Angle(radians=atan2(end._y - center._y, end._x - center._x))
+		return cls(
+			center,
+			radius,
+			startAngle,
+			(endAngle - startAngle).Normalized(),
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the sector's area, half the squared radius times the sweep angle in radians.
+
+		:returns: Area of the sector.
+		"""
+		return self._radius ** 2 * radians(self._sweepAngle) / 2
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the sector's perimeter, the length of the arc plus both radii.
+
+		:returns: Perimeter of the sector.
+		"""
+		return self.ArcLength + 2 * self._radius
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the sector.
+
+		It lies on the bisector of the sector, ``4 * r * sin(a / 2) / (3 * a)`` from the center, with the radius ``r`` and
+		the sweep angle ``a`` in radians.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the sector. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		halfSine, _ =  toSineAndCosine(self._sweepAngle / 2)
+		distance =     4 * self._radius * halfSine / (3 * radians(self._sweepAngle))
+		sine, cosine = toSineAndCosine(self._startAngle + self._sweepAngle / 2)
+		center =       self._center
+		centroid =     DerivedPoint2D(center._x + distance * cosine, center._y + distance * sine)
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the sector.
+
+		The box encloses the center, the arc's end points and each point of the circle with the smallest or largest x- or
+		y-coordinate, which the arc passes.
+
+		:returns: A new bounding box.
+		"""
+		return BoundingBox2D.FromPoints((self._center, *self._ArcExtremePoints(self._center, self._startAngle)))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the sector rotated about its frame's origin.
+
+		The rotated sector has the rotated center and start angle, and the same radius and sweep angle.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the sector's frame.
+		"""
+		center = self._center._Rotated(sine, cosine)
+		return BoundingBox2D.FromPoints(
+			(center, *self._ArcExtremePoints(center, self._startAngle + degrees(atan2(sine, cosine))))
+		)
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of the first radius, the arc and the second radius, tracing the sector's
+		outline.
+
+		The path starts at the :attr:`~EllipticalGeometry2D.Center` and runs counterclockwise (y-axis up): along the first
+		radius to the arc's start point, along the arc to its end point, and along the second radius back to the center.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		center = self._center
+		start =  self._ArcPoint(self._startAngle)
+		end =    self._ArcPoint(self._startAngle + self._sweepAngle)
+		return Path(
+			(
+				LineSegment2D(center, start),
+				ArcSegment2D(start, end, center=center, direction=SweepDirection.Counterclockwise),
+				LineSegment2D(end, center)
+			),
+			closed=True
+		)
 
 
 @export

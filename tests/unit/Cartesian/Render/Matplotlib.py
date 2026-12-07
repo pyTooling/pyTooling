@@ -38,8 +38,8 @@ from tempfile                                import TemporaryDirectory
 from unittest                                import skipUnless
 from unittest.mock                           import patch
 
-from pyTooling.Cartesian2D                   import Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
-                                                    LineSegment2D as GeometricLineSegment2D, \
+from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, \
+                                                    Shapes, LineSegment2D as GeometricLineSegment2D, \
                                                     ArcSegment2D as GeometricArcSegment2D, \
                                                     QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                                     CubicBezierSegment2D as GeometricCubicBezierSegment2D
@@ -47,7 +47,8 @@ from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDire
 from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                                    Rectangle, Circle, Ellipse, Path as DrawablePath, Polyline, Text
+                                                    Rectangle, Circle, Ellipse, CircularSector, Path as DrawablePath, \
+                                                    Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -275,6 +276,20 @@ class Artists(Testcase):
 		self.assertEqual((8, 4), (ellipse.width, ellipse.height))
 		self.assertAlmostEqual(45, ellipse.angle)
 
+	def test_CircularSector(self) -> None:
+		wedge = self._Artists(CircularSector(
+			Point2D(5, 6),
+			2.5,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			stroke=BLACK
+		))[0]
+
+		self.assertEqual((5, 6), wedge.center)
+		self.assertEqual(2.5, wedge.r)
+		self.assertEqual((30, 120), (wedge.theta1, wedge.theta2))
+		self.assertIsNone(wedge.width)
+
 	def test_Path(self) -> None:
 		segments = (
 			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
@@ -448,6 +463,15 @@ class Rotation(Testcase):
 		self.assertAlmostEqual(10, ellipse.center[0])
 		self.assertAlmostEqual(1, ellipse.center[1])
 		self.assertAlmostEqual(90, ellipse.angle)
+
+	def test_CircularSector(self) -> None:
+		sector = CircularSector(Point2D(1, 0), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=BLACK)
+		group =  Group2D(Offset2D(10, 0), (sector, ), rotation=90)
+		wedge =  self._Artists(group)[0]
+
+		self.assertAlmostEqual(10, wedge.center[0])
+		self.assertAlmostEqual(1, wedge.center[1])
+		self.assertEqual((120, 210), (wedge.theta1, wedge.theta2))
 
 	def test_Text(self) -> None:
 		group = Group2D(Offset2D(10, 0), (Text(Point2D(5, 0), "a"), ), rotation=90)

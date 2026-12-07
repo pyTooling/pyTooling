@@ -62,8 +62,8 @@ from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Rectangle, Square, Circle, Ellipse, Path as DrawablePath, \
-                                          Polyline, Text
+                                          Trapezium, Rectangle, Square, Circle, Ellipse, CircularSector, \
+                                          Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -405,6 +405,22 @@ class SVGRenderer(Renderer[str, Element]):
 
 		attributes.update(self._Style(ellipse._stroke, ellipse._fill))
 		yield Element("ellipse", attributes)
+
+	def _RenderCircularSector(self, sector: CircularSector) -> Iterator[Element]:
+		"""
+		Render a drawable circular sector as ``<path>``: a line from the center, an arc command ``A`` and ``Z``.
+
+		:param sector: The circular sector.
+		:returns:      The element.
+		"""
+		radius =     self._FormatNumber(sector._radius)
+		large =      1 if sector._sweepAngle > 180 else 0
+		sweep =      1 if self._yFactor > 0 else 0
+		start =      self._Point(sector._ArcPoint(sector._startAngle))
+		end =        self._Point(sector._ArcPoint(sector._startAngle + sector._sweepAngle))
+		attributes = {"d": f"M {self._Point(sector._center)} L {start} A {radius},{radius} 0 {large},{sweep} {end} Z"}
+		attributes.update(self._Style(sector._stroke, sector._fill))
+		yield Element("path", attributes)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Element]:
 		"""
