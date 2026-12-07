@@ -3623,7 +3623,7 @@ class AnnularSectors(Testcase):
 			_ = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(0), Angle.FromDegrees(0))
 
 		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
-		self.assertListEqual(["Got angle '0\N{DEGREE SIGN}'."], context.exception.__notes__)
+		self.assertListEqual(["Got angle '0°'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
 		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
@@ -3734,7 +3734,7 @@ class AnnularSectors(Testcase):
 		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertEqual("AnnularSector((1, 2), 1, 3, Angle(degrees=30), Angle(degrees=90))", repr(sector))
-		self.assertEqual("((1, 2), r=1..3, start=30\N{DEGREE SIGN}, sweep=90\N{DEGREE SIGN})", str(sector))
+		self.assertEqual("((1, 2), r=1..3, start=30°, sweep=90°)", str(sector))
 
 
 class Slots(Testcase):
