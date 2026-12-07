@@ -2962,8 +2962,8 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		self,
 		center:        Point2D[Coordinate],
 		radius:        Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
@@ -2978,8 +2978,8 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 
 		:param center:              Center point of the segment's circle.
 		:param radius:              Radius of the segment's circle.
-		:param startAngle:          Angle of the arc's start point in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle the arc sweeps counterclockwise in degrees.
+		:param startAngle:          Angle of the arc's start point, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle the arc sweeps counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
@@ -2996,10 +2996,10 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:         If parameter 'radius' isn't positive.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
@@ -3047,8 +3047,8 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		return self.__class__(
 			self._center,
 			self._radius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._CopyPorts(),
@@ -3069,8 +3069,8 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		return self.__class__(
 			self._center,
 			self._radius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),

@@ -291,7 +291,8 @@ class Artists(Testcase):
 		self.assertIsNone(wedge.width)
 
 	def test_CircularSegment(self) -> None:
-		path =     self._Artists(CircularSegment(Point2D(5, 6), 2, 0, 180, stroke=BLACK))[0].get_path()
+		segment =  CircularSegment(Point2D(5, 6), 2, Angle.FromDegrees(0), Angle.FromDegrees(180), stroke=BLACK)
+		path =     self._Artists(segment)[0].get_path()
 		vertices = path.vertices.tolist()
 
 		self.assertEqual([7, 6], vertices[0])

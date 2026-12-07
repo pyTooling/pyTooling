@@ -2886,33 +2886,33 @@ class CircularSectors(Testcase):
 
 class CircularSegments(Testcase):
 	def test_CircularSegment(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 3, 30, 90)
+		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertIsInstance(segment, CircularArcGeometry2D)
 		self.assertNotIsInstance(segment, CircularSector)
 		self.assertTupleEqual((1, 2), segment.Center.ToTuple())
 		self.assertIs(segment, segment.Center.Parent)
 		self.assertEqual(3, segment.Radius)
-		self.assertEqual(30, segment.StartAngle)
-		self.assertEqual(90, segment.SweepAngle)
-		self.assertEqual(120, segment.EndAngle)
+		self.assertEqual(Angle.FromDegrees(30), segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), segment.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(120), segment.EndAngle)
 
 	def test_SweepAngleOutOfRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = CircularSegment(Point2D(1, 2), 3, 0, 360)
+			_ = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(360))
 
-		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360, both excluded.", str(context.exception))
-		self.assertListEqual(["Got value '360'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
+		self.assertListEqual(["Got angle '360 deg'."], context.exception.__notes__)
 
 	def test_RadiusNegative(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = CircularSegment(Point2D(1, 2), -3, 0, 90)
+			_ = CircularSegment(Point2D(1, 2), -3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'radius' isn't positive.", str(context.exception))
 		self.assertListEqual(["Got value '-3'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 2, 30, 180)
+		segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(180))
 
 		self.assertAlmostEqual(2 * pi, segment.ArcLength)
 		self.assertAlmostEqual(2 * pi, segment.Area)
@@ -2920,20 +2920,20 @@ class CircularSegments(Testcase):
 
 	def test_Measurements_Small(self) -> None:
 		"""A quarter segment is the quarter sector minus the right triangle of the center and the chord."""
-		segment = CircularSegment(Point2D(0, 0), 2, 0, 90)
+		segment = CircularSegment(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertAlmostEqual(pi - 2, segment.Area)
 		self.assertAlmostEqual(pi + 2 * sqrt(2), segment.Perimeter)
 
 	def test_Measurements_Large(self) -> None:
 		"""A three-quarter segment is the three-quarter sector plus the right triangle of the center and the chord."""
-		segment = CircularSegment(Point2D(0, 0), 2, 0, 270)
+		segment = CircularSegment(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(270))
 
 		self.assertAlmostEqual(3 * pi + 2, segment.Area)
 		self.assertAlmostEqual(3 * pi + 2 * sqrt(2), segment.Perimeter)
 
 	def test_Arc(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 2, 90, 180)
+		segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(90), Angle.FromDegrees(180))
 
 		arc = segment.Arc
 
@@ -2944,7 +2944,7 @@ class CircularSegments(Testcase):
 		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 
 	def test_Chord(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 2, 90, 180)
+		segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(90), Angle.FromDegrees(180))
 
 		chord = segment.Chord
 
@@ -2953,7 +2953,7 @@ class CircularSegments(Testcase):
 		self.assertEqual(4.0, chord.Length)
 
 	def test_Centroid(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 3, 0, 180)
+		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(180))
 
 		centroid = segment.Centroid
 
@@ -2965,7 +2965,7 @@ class CircularSegments(Testcase):
 
 	def test_Centroid_Large(self) -> None:
 		"""Above 180 degrees, the centroid is on the arc's side of the center, nearer to it than a smaller segment's."""
-		segment = CircularSegment(Point2D(0, 0), 2, 0, 270)
+		segment = CircularSegment(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(270))
 
 		centroid = segment.Centroid
 		distance = 4 * 2 * sqrt(2) ** 3 / 8 / (3 * (3 * pi / 2 + 1))
@@ -2974,7 +2974,7 @@ class CircularSegments(Testcase):
 		self.assertAlmostEqual(distance * sqrt(2) / 2, centroid.Y)
 
 	def test_DerivedElements(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 3, 0, 90)
+		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		centroid = segment.Centroid
 		chord =    segment.Chord
@@ -2983,14 +2983,14 @@ class CircularSegments(Testcase):
 
 	def test_BoundingBox(self) -> None:
 		"""The center isn't part of a segment of at most 180 degrees."""
-		segment = CircularSegment(Point2D(1, 2), 2, 0, 90)
+		segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		box = segment.BoundingBox
 
 		self.assertTupleEqual((1, 2, 3, 4), (box.MinX, box.MinY, box.MaxX, box.MaxY))
 
 	def test_BoundingBox_Small(self) -> None:
-		segment = CircularSegment(Point2D(0, 0), 2, 30, 30)
+		segment = CircularSegment(Point2D(0, 0), 2, Angle.FromDegrees(30), Angle.FromDegrees(30))
 
 		box = segment.BoundingBox
 
@@ -3000,7 +3000,7 @@ class CircularSegments(Testcase):
 		self.assertAlmostEqual(sqrt(3), box.MaxY)
 
 	def test_MirrorY(self) -> None:
-		segment =  CircularSegment(Point2D(0, 0), 2, 0, 90)
+		segment =  CircularSegment(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		centroid = segment.Centroid
 		x =        centroid.X
 		y =        centroid.Y
@@ -3008,29 +3008,29 @@ class CircularSegments(Testcase):
 		segment.MirrorY(Alignment2D.MinY)
 
 		self.assertTupleEqual((0, 0), segment.Center.ToTuple())
-		self.assertEqual(270, segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(270), segment.StartAngle)
 		self.assertIs(centroid, segment.Centroid)
 		self.assertTupleEqual((x, -y), centroid.ToTuple())
 
 	def test_Rotate(self) -> None:
-		segment = CircularSegment(Point2D(1, 0), 2, 0, 90)
+		segment = CircularSegment(Point2D(1, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		chord =   segment.Chord
 
 		segment.Rotate(180, Point2D(0, 0))
 
 		self.assertTupleEqual((-1, 0), segment.Center.ToTuple())
-		self.assertEqual(180, segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(180), segment.StartAngle)
 		self.assertTupleEqual((-3, 0), chord.Start.ToTuple())
 
 	def test_Copy(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 2, 30, 90, value="cap")
+		segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(90), value="cap")
 
 		segmentCopy = segment.Copy()
 
 		self.assertIsInstance(segmentCopy, CircularSegment)
 		self.assertIsNot(segment.Center, segmentCopy.Center)
 		self.assertEqual("cap", segmentCopy.Value)
-		self.assertEqual(30, segmentCopy.StartAngle)
+		self.assertEqual(Angle.FromDegrees(30), segmentCopy.StartAngle)
 
 	def test_FromCircle(self) -> None:
 		circle = Circle(Point2D(1, 2), 2)
@@ -3041,16 +3041,16 @@ class CircularSegments(Testcase):
 		self.assertIsNot(circle.Center, segment.Center)
 		self.assertTupleEqual((1, 2), segment.Center.ToTuple())
 		self.assertEqual(2, segment.Radius)
-		self.assertEqual(0.0, segment.StartAngle)
-		self.assertEqual(90.0, segment.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(0.0), segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90.0), segment.SweepAngle)
 		self.assertEqual("cap", segment.Value)
 
 	def test_FromCircle_Reversed(self) -> None:
 		"""The reversed chord cuts off the other segment: on the right of the chord, seen from its start point."""
 		segment = CircularSegment.FromCircle(Circle(Point2D(1, 2), 2), LineSegment2D(Point2D(1, 4), Point2D(3, 2)))
 
-		self.assertEqual(90.0, segment.StartAngle)
-		self.assertEqual(270.0, segment.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(90.0), segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(270.0), segment.SweepAngle)
 
 	def test_FromCircle_CircleNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -3117,10 +3117,10 @@ class CircularSegments(Testcase):
 		)
 
 	def test_Representation(self) -> None:
-		segment = CircularSegment(Point2D(1, 2), 3, 30, 90)
+		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
-		self.assertEqual("CircularSegment((1, 2), 3, 30, 90)", repr(segment))
-		self.assertEqual("((1, 2), r=3, start=30, sweep=90)", str(segment))
+		self.assertEqual("CircularSegment((1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(segment))
+		self.assertEqual("((1, 2), r=3, start=30 deg, sweep=90 deg)", str(segment))
 
 
 class Slots(Testcase):

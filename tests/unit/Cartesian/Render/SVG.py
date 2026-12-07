@@ -255,13 +255,16 @@ class Elements(Testcase):
 		self.assertEqual("M 5,-6 L 7,-6 A 2,2 0 0,0 5,-8 Z", path.get("d"))
 
 	def test_CircularSegment(self) -> None:
-		path = _Child(CircularSegment(Point2D(5, 6), 2, 0, 90, stroke=BLACK))
+		path = _Child(CircularSegment(Point2D(5, 6), 2, Angle.FromDegrees(0), Angle.FromDegrees(90), stroke=BLACK))
 
 		self.assertEqual(f"{NS}path", path.tag)
 		self.assertEqual("M 7,6 A 2,2 0 0,1 5,8 Z", path.get("d"))
 
 	def test_CircularSegment_Up(self) -> None:
-		path = _Child(CircularSegment(Point2D(5, 6), 2, 0, 270, stroke=BLACK), direction=YAxisDirection.Up)
+		path = _Child(
+			CircularSegment(Point2D(5, 6), 2, Angle.FromDegrees(0), Angle.FromDegrees(270), stroke=BLACK),
+			direction=YAxisDirection.Up
+		)
 
 		self.assertEqual("M 7,-6 A 2,2 0 1,0 5,-4 Z", path.get("d"))
 

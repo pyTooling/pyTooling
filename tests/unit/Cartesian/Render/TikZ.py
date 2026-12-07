@@ -225,7 +225,7 @@ class Elements(Testcase):
 		self.assertEqual("\\path (5,-6) -- (7,-6) arc[start angle=0, delta angle=-90, radius=2] -- cycle;", line)
 
 	def test_CircularSegment(self) -> None:
-		line = _Child(CircularSegment(Point2D(5, 6), 2, 90, 180))
+		line = _Child(CircularSegment(Point2D(5, 6), 2, Angle.FromDegrees(90), Angle.FromDegrees(180)))
 
 		self.assertEqual("\\path (5,8) arc[start angle=90, delta angle=180, radius=2] -- cycle;", line)
 

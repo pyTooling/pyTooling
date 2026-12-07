@@ -305,7 +305,7 @@ class BoundingBoxes(Testcase):
 
 	def test_CircularSegment(self) -> None:
 		"""Turned by 90 degrees, the quarter segment is bounded by its arc's end points."""
-		segment = CircularSegment(Point2D(3, 0), 1, 0, 90)
+		segment = CircularSegment(Point2D(3, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		group =   Group2D(children=(segment, ), rotation=90)
 
 		self.assertTupleEqual((-1, 3, 0, 4), _Rounded(group.BoundingBox.ToTuple()))

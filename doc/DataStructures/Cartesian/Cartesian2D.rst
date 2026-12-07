@@ -1898,10 +1898,10 @@ is outside the segment for a sweep angle below 180 degrees, on the chord at 180 
 
 .. code-block:: Python
 
-   from pyTooling.Cartesian2D        import Point2D, LineSegment2D
+   from pyTooling.Cartesian2D        import Angle, Point2D, LineSegment2D
    from pyTooling.Cartesian2D.Shapes import Circle, CircularSegment
 
-   cap = CircularSegment(Point2D(0, 0), 2, 0, 90)
+   cap = CircularSegment(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
    cap.Area                           # 1.141..., the quarter circle minus the triangle
    cap.Perimeter                      # 5.970..., the arc and the chord
    cap.BoundingBox                    # BoundingBox2D(0, 0, 2, 2)
@@ -1924,9 +1924,9 @@ frame than the circle raises :exc:`~pyTooling.Cartesian2D.NotInSameFrameError`.
 
    coin = Circle(Point2D(0, 0), 2)
    cap =  CircularSegment.FromCircle(coin, LineSegment2D(Point2D(2, 0), Point2D(0, 2)))
-   cap.SweepAngle                     # 90.0
+   cap.SweepAngle                     # Angle.FromDegrees(90.0)
    rest = CircularSegment.FromCircle(coin, LineSegment2D(Point2D(0, 2), Point2D(2, 0)))
-   rest.SweepAngle                    # 270.0
+   rest.SweepAngle                    # Angle.FromDegrees(270.0)
 
 .. seealso::
 

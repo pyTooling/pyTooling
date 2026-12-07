@@ -192,7 +192,7 @@ class Outlines(Testcase):
 
 	def test_CircularSegment(self) -> None:
 		"""The outline starts at the arc's start point and runs along the arc and back along the chord."""
-		outline = CircularSegment(Point2D(1, 2), 2, 0, 90).Outline
+		outline = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90)).Outline
 		arc, chord = outline.Segments
 
 		self.assertTrue(outline.IsClosed)
@@ -203,7 +203,7 @@ class Outlines(Testcase):
 	def test_CircularSegment_Length(self) -> None:
 		for sweepAngle in (30, 180, 300):
 			with self.subTest(sweepAngle=sweepAngle):
-				segment = CircularSegment(Point2D(1, 2), 2, 45, sweepAngle)
+				segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(45), Angle.FromDegrees(sweepAngle))
 
 				self.assertAlmostEqual(segment.Perimeter, segment.Outline.Length)
 				self.assertAlmostEqual(segment.Area, segment.Outline.SignedArea)

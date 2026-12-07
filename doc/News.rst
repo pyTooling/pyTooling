@@ -196,10 +196,11 @@ Version 10.x (2026)
      the :class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`;
      rendered as an SVG path, a TikZ ``arc`` and a matplotlib wedge.
    * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment`, the part of a circle
-     between a chord and its arc, of the circle's center and radius, a start angle and a sweep angle, also cut off a
-     circle by a chord (:meth:`~pyTooling.Cartesian2D.Shapes.CircularSegment.FromCircle`), with its area, perimeter,
-     exact bounding box, outline, arc, chord and centroid. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as
-     an SVG path, a TikZ ``arc`` and a matplotlib path patch.
+     between a chord and its arc, of the circle's center and radius, a start angle and a sweep angle
+     (:class:`~pyTooling.Cartesian2D.Angle`), also cut off a circle by a chord
+     (:meth:`~pyTooling.Cartesian2D.Shapes.CircularSegment.FromCircle`), with its area, perimeter, exact bounding box,
+     outline, arc, chord and centroid. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path, a TikZ
+     ``arc`` and a matplotlib path patch.
 
    .. rubric:: Changes
 

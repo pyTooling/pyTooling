@@ -4907,8 +4907,8 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		self,
 		center:        Point2D[Coordinate],
 		radius:        Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
@@ -4924,8 +4924,8 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 
 		:param center:              Center point of the segment's circle.
 		:param radius:              Radius of the segment's circle.
-		:param startAngle:          Angle of the arc's start point in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle the arc sweeps counterclockwise in degrees.
+		:param startAngle:          Angle of the arc's start point, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle the arc sweeps counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
@@ -4940,10 +4940,10 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:         If parameter 'radius' isn't positive.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'ports' is not iterable.
@@ -5045,13 +5045,13 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 				ex.add_note(f"Got point {point} with distance {distance} to the center, while the radius is {radius}.")
 				raise ex
 
-		startAngle = degrees(atan2(start._y - center._y, start._x - center._x))
-		endAngle =   degrees(atan2(end._y - center._y, end._x - center._x))
+		startAngle = Angle.FromRadians(atan2(start._y - center._y, start._x - center._x))
+		endAngle =   Angle.FromRadians(atan2(end._y - center._y, end._x - center._x))
 		return cls(
 			center,
 			radius,
 			startAngle,
-			(endAngle - startAngle) % 360,
+			(endAngle - startAngle).Normalized(),
 			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
