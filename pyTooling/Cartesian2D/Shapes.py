@@ -1497,9 +1497,9 @@ class RegularPolygonMixin(
 		count =              len(self._points)
 		quotient, remainder = divmod(180 * (count - 2), count)
 		if remainder == 0:
-			return Angle.FromDegrees(quotient)
+			return Angle(degrees=quotient)
 
-		return Angle.FromDegrees(180 * (count - 2) / count)
+		return Angle(degrees=180 * (count - 2) / count)
 
 	@readonly
 	def Incircle(self) -> Circle[float]:
