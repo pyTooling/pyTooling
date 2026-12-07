@@ -139,12 +139,12 @@ class Placements(Testcase):
 				self.assertLessEqual(len(xs), 2)
 
 	def test_Narrower(self) -> None:
-		"""The network simplex placement is at most half as wide again as the priority method's."""
-		graph =    randomGraph(80, 80)
-		simplex =  LayeredLayout(nodePlacement=NodePlacement.NetworkSimplex).Compute(graph).BoundingBox
-		priority = LayeredLayout(nodePlacement=NodePlacement.Priority).Compute(graph).BoundingBox
+		"""The network simplex placement is not wider than Brandes-Koepf's."""
+		graph =        randomGraph(80, 80)
+		simplex =      LayeredLayout(nodePlacement=NodePlacement.NetworkSimplex).Compute(graph).BoundingBox
+		brandesKoepf = LayeredLayout(nodePlacement=NodePlacement.BrandesKoepf).Compute(graph).BoundingBox
 
-		self.assertLessEqual(simplex.Width, priority.Width * 1.5)
+		self.assertLessEqual(simplex.Width, brandesKoepf.Width)
 
 	def test_Deterministic(self) -> None:
 		graph = randomGraph(40, 40)
