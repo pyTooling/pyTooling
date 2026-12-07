@@ -63,6 +63,12 @@ class FirstNegative(LayeredLayout):
 	_SEARCH_SIZE: ClassVar[int] = 1  #: Number of negative cut values compared for the leaving edge.
 
 
+class TightLabels(LayeredLayout):
+	"""A layered layout, whose network simplex labels all nodes anew after each exchange: no gap between two labels."""
+
+	_LABEL_SPACING: ClassVar[int] = 1  #: Distance of two labels of the tree's nodes after a relabelling.
+
+
 class NetworkSimplex(Testcase):
 	def test_Optimal(self) -> None:
 		"""The total span equals the smallest one of every rank assignment of small random graphs."""
@@ -142,7 +148,7 @@ class NetworkSimplex(Testcase):
 				self.assertEqual([0.0, 2.5, 1.5], [value - rank[0] for value in rank])
 
 	def test_Large(self) -> None:
-		"""Every start and search size reach the same total weighted length on a large problem; each edge is long enough."""
+		"""Every start, search size and label spacing reach the same total weighted length; each edge is long enough."""
 		random =  Random(4711)
 		count =   300
 		tails =   []
@@ -165,7 +171,7 @@ class NetworkSimplex(Testcase):
 			lengths.append(random.randint(-6, 10) / 2)
 
 		totals = []
-		for layout in (RankingMixin, FirstNegative):
+		for layout in (RankingMixin, FirstNegative, TightLabels):
 			for initial in ([0.0] * count, [random.uniform(-50, 50) for _ in range(count)]):
 				rank = layout._NetworkSimplex(count, list(range(count)), tails, heads, weights, lengths, initial)
 				for edge in range(len(tails)):

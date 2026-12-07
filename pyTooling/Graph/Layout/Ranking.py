@@ -56,6 +56,7 @@ forwards in an order of the nodes (cycles broken).
    Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
    `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
 """
+from bisect                import bisect_left
 from typing                import ClassVar
 
 from pyTooling.Decorators  import export
@@ -72,7 +73,8 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 	edges of any weight and minimal length.
 	"""
 
-	_SEARCH_SIZE: ClassVar[int] = 30  #: Number of negative cut values compared for the leaving edge (network simplex).
+	_SEARCH_SIZE:   ClassVar[int] = 30       #: Negative cut values compared for the leaving edge (network simplex).
+	_LABEL_SPACING: ClassVar[int] = 1 << 32  #: Distance of the tree's labels after a relabelling (network simplex).
 
 	@staticmethod
 	def _AssignRanksLongestPath(count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
@@ -206,10 +208,11 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		in it. Then it exchanges a tree edge, whose cut value is negative (moving the nodes on its one side would shorten
 		the edges), with the non-tree edge of the least slack across the same cut, until no cut value is negative. Like
 		Graphviz, it takes the most negative of the next :attr:`_SEARCH_SIZE` negative cut values, searching on from the
-		previous exchange, and ends the search for the entering edge at an edge of slack ``0``. A tree numbered in postorder
-		(``low`` and ``lim``) tells, which side of a tree edge a node is on; an exchange updates the cut values on the tree
-		path between the entering edge's ends, and the numbers below their nearest common ancestor, except for subtrees,
-		which keep their edge to their parent and their smallest number.
+		previous exchange, and ends the search for the entering edge at an edge of slack ``0``. The tree is kept as a list
+		of its nodes in postorder with increasing labels, a subtree as a slice of it, so the labels tell, which side of a
+		tree edge a node is on; an exchange updates the cut values on the tree path between the entering edge's ends, and
+		moves the subtree below the leaving edge, rooted anew, into the gap before the entering edge's other end, so only
+		the subtree's nodes get new labels. All nodes get new labels, when a gap is too small.
 
 		:param count:    Number of nodes, which the edges connect to one component.
 		:param sequence: The nodes in an order, in which every edge points forwards.
@@ -288,46 +291,39 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			outbound[tails[edge]].append(edge)
 			inbound[heads[edge]].append(edge)
 
+		# Tree in postorder: a subtree is a slice of 'order', from its first node to its root. The labels increase along
+		# 'order' with gaps, so a moved subtree gets new labels without changing the others.
 		parentEdge = [-1] * count
-		low =        [0] * count
-		lim =        [0] * count
-		byLim =      [0] * (count + 1)
-		cut: list[float] = [0] * edgeCount
+		firstNode =  list(range(count))
+		order:  list[int] = []
+		starts: list[int] = [0]
+		stack =             [(root, -1, iter(treeAdjacent[root]))]
+		while len(stack) > 0:
+			node, parent, edges = stack[-1]
+			for edge in edges:
+				if edge != parent:
+					child =             tails[edge] + heads[edge] - node
+					parentEdge[child] = edge
+					stack.append((child, edge, iter(treeAdjacent[child])))
+					starts.append(len(order))
+					break
+			else:
+				begin = starts.pop()
+				if begin < len(order):
+					firstNode[node] = order[begin]
 
-		def numberSubtree(start: int) -> None:
-			"""
-			Nested function numbering the subtree below a node in postorder, from the node's smallest number on.
+				order.append(node)
+				stack.pop()
 
-			A subtree, whose edge to its parent and smallest number are unchanged, keeps its numbers.
-
-			:param start: The subtree's root; its edge to its parent is kept.
-			"""
-			nextLim = low[start]
-			stack =   [(start, parentEdge[start], iter(treeAdjacent[start]))]
-			while len(stack) > 0:
-				node, parent, edges = stack[-1]
-				for edge in edges:
-					if edge != parent:
-						child = tails[edge] + heads[edge] - node
-						if parentEdge[child] == edge and low[child] == nextLim:
-							nextLim = lim[child] + 1
-							continue
-
-						parentEdge[child] = edge
-						low[child] =        nextLim
-						stack.append((child, edge, iter(treeAdjacent[child])))
-						break
-				else:
-					lim[node] =      nextLim
-					byLim[nextLim] = node
-					nextLim +=       1
-					stack.pop()
+		labels = [(index + 1) * cls._LABEL_SPACING for index in range(count)]
+		label =  [0] * count
+		for node, value in zip(order, labels):
+			label[node] = value
 
 		# Cut value of a tree edge: weight of the edges from its tail's side to its head's side, minus the opposite ones;
 		# in postorder, each node after the nodes below it.
-		low[root] = 1
-		numberSubtree(root)
-		for child in byLim[1:count]:
+		cut: list[float] = [0] * edgeCount
+		for child in order[:-1]:
 			edge =        parentEdge[child]
 			childIsTail = tails[edge] == child
 			value =       weights[edge]
@@ -344,29 +340,47 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 
 			cut[edge] = value
 
-		def update(node: int, other: int, value: float, direction: bool) -> int:
+		def update(node: int, other: int, value: float, direction: bool) -> None:
 			"""
 			Nested function adding a cut value to the tree edges from a node upwards, until the other node is below.
-
-			The nodes on the way, which get a new subtree, are marked for renumbering.
 
 			:param node:      The node to start at.
 			:param other:     The node, whose ancestor ends the walk.
 			:param value:     The cut value of the leaving edge.
 			:param direction: If ``True``, the value is added to edges pointing upwards, else to edges pointing downwards.
-			:returns:         The ancestor of both nodes.
 			"""
-			while not low[node] <= lim[other] <= lim[node]:
+			while not label[firstNode[node]] <= label[other] <= label[node]:
 				edge = parentEdge[node]
 				if (node == tails[edge]) is direction:
 					cut[edge] += value
 				else:
 					cut[edge] -= value
 
-				low[node] = -1
-				node =      tails[edge] if lim[tails[edge]] > lim[heads[edge]] else heads[edge]
+				node = tails[edge] + heads[edge] - node
 
-			return node
+		def renewFirstNodes(node: int) -> None:
+			"""
+			Nested function setting the first node of a subtree from its children, and of its ancestors, while it changes.
+
+			:param node: The subtree's root.
+			"""
+			while True:
+				parent =      parentEdge[node]
+				lowest =      node
+				lowestLabel = label[node]
+				for edge in treeAdjacent[node]:
+					if edge != parent:
+						childFirst = firstNode[tails[edge] + heads[edge] - node]
+						if label[childFirst] < lowestLabel:
+							lowest =      childFirst
+							lowestLabel = label[childFirst]
+
+				if firstNode[node] == lowest or parent < 0:
+					firstNode[node] = lowest
+					return
+
+				firstNode[node] = lowest
+				node =            tails[parent] + heads[parent] - node
 
 		treeCount = len(treeEdges)
 		start =     0
@@ -391,22 +405,25 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 
 			# The side of the leaving edge, which is a subtree, decides the direction of the entering edge; an entering edge
 			# of slack 0 ends the search.
-			if lim[tails[leaving]] > lim[heads[leaving]]:
+			if label[tails[leaving]] > label[heads[leaving]]:
 				subtree = heads[leaving]
 				flip =    True
 			else:
 				subtree = tails[leaving]
 				flip =    False
 
-			first =         low[subtree]
-			last =          lim[subtree]
+			low =           label[firstNode[subtree]]
+			high =          label[subtree]
+			first =         bisect_left(labels, low)
+			last =          bisect_left(labels, high)
+			nodes =         order[first:last + 1]
 			crossing =      outbound if flip else inbound
 			outer =         heads if flip else tails
 			entering =      -1
 			enteringSlack = 0.0
-			for index in range(first, last + 1):
-				for edge in crossing[byLim[index]]:
-					if not first <= lim[outer[edge]] <= last:
+			for node in nodes:
+				for edge in crossing[node]:
+					if not low <= label[outer[edge]] <= high:
 						slack = rank[heads[edge]] - rank[tails[edge]] - lengths[edge]
 						if entering < 0 or slack < enteringSlack:
 							entering =      edge
@@ -418,11 +435,11 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			# Move the subtree, so the entering edge becomes tight, then exchange the edges.
 			if enteringSlack != 0:
 				delta = enteringSlack if flip else -enteringSlack
-				for index in range(first, last + 1):
-					rank[byLim[index]] += delta
+				for node in nodes:
+					rank[node] += delta
 
-			value =    cut[leaving]
-			ancestor = update(tails[entering], heads[entering], value, True)
+			value = cut[leaving]
+			update(tails[entering], heads[entering], value, True)
 			update(heads[entering], tails[entering], value, False)
 			cut[entering] =                  -value
 			cut[leaving] =                   0
@@ -432,6 +449,51 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			treeAdjacent[heads[leaving]].remove(leaving)
 			treeAdjacent[tails[entering]].append(entering)
 			treeAdjacent[heads[entering]].append(entering)
-			numberSubtree(ancestor)
+
+			# The subtree, rooted anew at the entering edge's inner end: for each node on the tree path from there up to the
+			# subtree's root, the part of its old subtree without the path's lower part, from the top down, then the inner
+			# end's old subtree. It goes right before the entering edge's outer end, labelled within the gap there.
+			inner =   tails[entering] if flip else heads[entering]
+			outside = heads[entering] if flip else tails[entering]
+			above =   tails[leaving] + heads[leaving] - subtree
+			path =    [inner]
+			while path[-1] != subtree:
+				edge = parentEdge[path[-1]]
+				path.append(tails[edge] + heads[edge] - path[-1])
+
+			ends =   [bisect_left(labels, label[node]) for node in path]
+			begins = [bisect_left(labels, label[firstNode[node]]) for node in path]
+			moved =  []
+			for index in range(len(path) - 1, 0, -1):
+				moved.extend(order[begins[index]:begins[index - 1]])
+				moved.extend(order[ends[index - 1] + 1:ends[index] + 1])
+
+			moved.extend(order[begins[0]:ends[0] + 1])
+			del order[first:last + 1]
+			del labels[first:last + 1]
+			for index in range(len(path) - 1, 0, -1):
+				parentEdge[path[index]] = parentEdge[path[index - 1]]
+
+			parentEdge[inner] = entering
+			for node in path:
+				firstNode[node] = moved[0]
+
+			position =    bisect_left(labels, label[outside])
+			predecessor = labels[position - 1] if position > 0 else 0
+			gap =         (label[outside] - predecessor) // (len(moved) + 1)
+
+			order[position:position] = moved
+			if gap > 0:
+				movedLabels =               [predecessor + gap * (index + 1) for index in range(len(moved))]
+				labels[position:position] = movedLabels
+				for node, value in zip(moved, movedLabels):
+					label[node] = value
+			else:
+				labels[:] = [(index + 1) * cls._LABEL_SPACING for index in range(count)]
+				for node, value in zip(order, labels):
+					label[node] = value
+
+			renewFirstNodes(above)
+			renewFirstNodes(outside)
 
 		return rank
