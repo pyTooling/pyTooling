@@ -1574,7 +1574,7 @@ corners, so an axis-aligned square has an exact apothem.
    from pyTooling.Cartesian2D.Shapes import Square
 
    tile = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
-   tile.InnerAngle                    # Angle.FromDegrees(90)
+   tile.InnerAngle                    # Angle(degrees=90)
    tile.Apothem                       # 2.0
    tile.Circumcircle.Radius           # 2.8284271247461903
 
