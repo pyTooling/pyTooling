@@ -1659,7 +1659,7 @@ to its second radius, counterclockwise.
    from pyTooling.Cartesian2D.Shapes import CircularSector
 
    pie = CircularSector(Point2D(0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90))
-   pie.EndAngle                       # Angle.FromDegrees(90)
+   pie.EndAngle                       # Angle(degrees=90)
    pie.Area                           # 12.566...
    pie.Perimeter                      # 14.283..., the arc and both radii
    pie.BoundingBox                    # BoundingBox2D(0, 0, 4, 4)
@@ -1678,8 +1678,8 @@ center, compared with :func:`math.isclose`. The sector owns a copy of the center
 .. code-block:: Python
 
    pie = CircularSector.FromPoints(Point2D(0, 0), Point2D(0, 4), Point2D(4, 0))
-   pie.StartAngle                     # Angle.FromDegrees(90.0)
-   pie.SweepAngle                     # Angle.FromDegrees(270.0), counterclockwise from the start to the end point
+   pie.StartAngle                     # Angle(degrees=90.0)
+   pie.SweepAngle                     # Angle(degrees=270.0), counterclockwise from the start to the end point
 
 A radius that isn't a number or an angle that isn't an :class:`~pyTooling.Cartesian2D.Angle` raises :exc:`TypeError`;
 a radius of 0 or below and a sweep angle out of range 0..360 degrees raise :exc:`ValueError`.

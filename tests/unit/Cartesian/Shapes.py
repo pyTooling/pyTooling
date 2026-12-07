@@ -2501,7 +2501,7 @@ class CircularSectors(Testcase):
 	def test_Representation(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
-		self.assertEqual("CircularSector((1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(sector))
+		self.assertEqual("CircularSector((1, 2), 3, Angle(degrees=30), Angle(degrees=90))", repr(sector))
 		self.assertEqual("((1, 2), r=3, start=30\N{DEGREE SIGN}, sweep=90\N{DEGREE SIGN})", str(sector))
 
 
