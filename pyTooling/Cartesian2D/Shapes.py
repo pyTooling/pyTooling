@@ -6623,20 +6623,6 @@ class EllipticalArcGeometry2D(
 		super()._Move(offset)
 		self._MoveDerivedElements(offset)
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the shape at a horizontal axis by mirroring its center, its direction, its angles and its derived elements
-		(inplace).
-
-		The parametric angles are mirrored at the first axis, or at the second axis, if the mirrored direction is reversed.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		super()._MirrorY(twiceAxis)
-		direction = self._direction
-		self._MirrorAngles(90 if self._StoreDirection(direction._xOffset, -direction._yOffset) else 0)
-		self._MirrorDerivedElementsY(twiceAxis)
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the shape at a vertical axis by mirroring its center, its direction, its angles and its derived elements
@@ -6650,6 +6636,20 @@ class EllipticalArcGeometry2D(
 		direction = self._direction
 		self._MirrorAngles(90 if self._StoreDirection(-direction._xOffset, direction._yOffset) else 0)
 		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a horizontal axis by mirroring its center, its direction, its angles and its derived elements
+		(inplace).
+
+		The parametric angles are mirrored at the first axis, or at the second axis, if the mirrored direction is reversed.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		direction = self._direction
+		self._MirrorAngles(90 if self._StoreDirection(direction._xOffset, -direction._yOffset) else 0)
+		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
