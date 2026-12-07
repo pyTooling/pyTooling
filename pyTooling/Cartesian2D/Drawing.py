@@ -3827,8 +3827,8 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		center:        Point2D[Coordinate],
 		firstRadius:   Coordinate,
 		secondRadius:  Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		direction:     Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
@@ -3845,8 +3845,8 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		:param center:              Center point of the sector's ellipse.
 		:param firstRadius:         Radius of the ellipse along its first axis.
 		:param secondRadius:        Radius of the ellipse along its second axis.
-		:param startAngle:          Parametric angle of the arc's start point in degrees, relative to the first axis.
-		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise in degrees.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
 		:param direction:           Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
@@ -3867,10 +3867,10 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:         If parameter 'secondRadius' isn't positive.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
 		:raises ValueError:         If parameter 'direction' is a zero vector. |br|
 		                            An ellipse needs a direction of its first axis.
@@ -3924,8 +3924,8 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			direction=self._direction,
 			stroke=self._stroke,
 			fill=self._fill,
@@ -3948,8 +3948,8 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			direction=self._direction,
 			stroke=self._stroke,
 			fill=self._fill,

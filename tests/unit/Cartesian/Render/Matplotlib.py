@@ -318,7 +318,8 @@ class Artists(Testcase):
 		self.assertEqual(1.5, wedge.width)
 
 	def test_EllipticalSector(self) -> None:
-		path =     self._Artists(EllipticalSector(Point2D(5, 6), 4, 2, 0, 90, stroke=BLACK))[0].get_path()
+		sector =   EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), stroke=BLACK)
+		path =     self._Artists(sector)[0].get_path()
 		vertices = path.vertices.tolist()
 
 		self.assertEqual([[5, 6], [9, 6]], vertices[:2])

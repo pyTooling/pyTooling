@@ -3739,7 +3739,7 @@ class AnnularSectors(Testcase):
 
 class EllipticalSectors(Testcase):
 	def test_EllipticalSector(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90)
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertIsInstance(sector, EllipticalArcGeometry2D)
 		self.assertIsInstance(sector, EllipticalGeometry2D)
@@ -3749,7 +3749,10 @@ class EllipticalSectors(Testcase):
 		self.assertIs(sector, sector.Center.Parent)
 		self.assertTupleEqual((4, 2), (sector.FirstRadius, sector.SecondRadius))
 		self.assertTupleEqual((1, 0), sector.Direction.ToTuple())
-		self.assertTupleEqual((30, 90, 120), (sector.StartAngle, sector.SweepAngle, sector.EndAngle))
+		self.assertTupleEqual(
+			(Angle.FromDegrees(30), Angle.FromDegrees(90), Angle.FromDegrees(120)),
+			(sector.StartAngle, sector.SweepAngle, sector.EndAngle)
+		)
 
 	def test_EllipticalArcGeometry2D(self) -> None:
 		with self.assertRaises(AbstractClassError) as context:
@@ -3762,7 +3765,14 @@ class EllipticalSectors(Testcase):
 		)
 
 	def test_Direction(self) -> None:
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90, direction=Offset2D(0, 3))
+		sector = EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			direction=Offset2D(0, 3)
+		)
 
 		self.assertIs(Vector2D, type(sector.Direction))
 		self.assertTupleEqual((0.0, 1.0), sector.Direction.ToTuple())
@@ -3770,15 +3780,22 @@ class EllipticalSectors(Testcase):
 
 	def test_Direction_Reversed(self) -> None:
 		"""A reversed direction turns the start angle by 180 degrees, so the sector stays where it is."""
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90, direction=Vector2D(-1, 0))
+		sector = EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			direction=Vector2D(-1, 0)
+		)
 
 		self.assertTupleEqual((1, 0), sector.Direction.ToTuple())
-		self.assertEqual(180, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(180), sector.StartAngle)
 		self.assertTupleEqual((-4, 0), sector.Chord.Start.ToTuple())
 
 	def test_DirectionZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90, direction=Vector2D(0, 0))
+			_ = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), direction=Vector2D(0, 0))
 
 		self.assertEqual("Parameter 'direction' is a zero vector.", str(context.exception))
 		self.assertListEqual(
@@ -3788,34 +3805,34 @@ class EllipticalSectors(Testcase):
 
 	def test_DirectionTuple(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90, direction=(1, 0))
+			_ = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), direction=(1, 0))
 
 		self.assertEqual("Parameter 'direction' is not of type 'BaseVector2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
 	def test_SecondRadiusZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = EllipticalSector(Point2D(0, 0), 4, 0, 0, 90)
+			_ = EllipticalSector(Point2D(0, 0), 4, 0, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'secondRadius' isn't positive.", str(context.exception))
 		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
 
 	def test_SweepAngleOutOfRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = EllipticalSector(Point2D(0, 0), 4, 2, 0, 400)
+			_ = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(400))
 
-		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360, both excluded.", str(context.exception))
-		self.assertListEqual(["Got value '400'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
+		self.assertListEqual(["Got angle '400 deg'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertAlmostEqual(2 * pi, sector.Area)
 		self.assertAlmostEqual(sector.ArcLength + 6, sector.Perimeter)
 
 	def test_ArcLength(self) -> None:
 		"""The quadrature matches a fine midpoint sum of the speed along the arc."""
-		sector = EllipticalSector(Point2D(1, 2), 4, 1, 20, 250)
+		sector = EllipticalSector(Point2D(1, 2), 4, 1, Angle.FromDegrees(20), Angle.FromDegrees(250))
 		count =  100000
 		width =  radians(250) / count
 		length = 0.0
@@ -3827,7 +3844,7 @@ class EllipticalSectors(Testcase):
 
 	def test_ArcLength_Flat(self) -> None:
 		"""Near the end of the longer axis of a flat ellipse, the speed along the arc changes fast."""
-		sector = EllipticalSector(Point2D(0, 0), 10, 1, -5, 10)
+		sector = EllipticalSector(Point2D(0, 0), 10, 1, Angle.FromDegrees(-5), Angle.FromDegrees(10))
 		count =  200000
 		width =  radians(10) / count
 		length = 0.0
@@ -3838,12 +3855,12 @@ class EllipticalSectors(Testcase):
 		self.assertLess(abs(length - sector.ArcLength), 1e-8 * length)
 
 	def test_ArcLength_Circle(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 3, 3, 10, 120)
+		sector = EllipticalSector(Point2D(1, 2), 3, 3, Angle.FromDegrees(10), Angle.FromDegrees(120))
 
 		self.assertAlmostEqual(2 * pi, sector.ArcLength)
 
 	def test_Chord(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		chord = sector.Chord
 
@@ -3853,7 +3870,7 @@ class EllipticalSectors(Testcase):
 		self.assertTupleEqual(((5, 2), (1, 4)), (chord.Start.ToTuple(), chord.End.ToTuple()))
 
 	def test_Centroid(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		centroid = sector.Centroid
 
@@ -3865,13 +3882,20 @@ class EllipticalSectors(Testcase):
 		self.assertListEqual([None, centroid], sector._derivedElements)
 
 	def test_BoundingBox(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual(BoundingBox2D(1, 2, 5, 4), sector.BoundingBox)
 
 	def test_BoundingBox_Rotated(self) -> None:
 		"""Along a tilted first axis, the extreme points are found at their parametric angles."""
-		sector =  EllipticalSector(Point2D(0, 0), 4, 2, 0, 359, direction=Vector2D(1, 1))
+		sector =  EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(359),
+			direction=Vector2D(1, 1)
+		)
 		ellipse = Ellipse(Point2D(0, 0), 4, 2, direction=Vector2D(1, 1))
 
 		box =      sector.BoundingBox
@@ -3881,26 +3905,26 @@ class EllipticalSectors(Testcase):
 		self.assertAlmostEqual(expected.MaxY, box.MaxY)
 
 	def test_MirrorX(self) -> None:
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		chord =  sector.Chord
 
 		sector.MirrorX(Alignment2D.MinX)
 
 		self.assertTupleEqual((1, 0), sector.Direction.ToTuple())
-		self.assertEqual(90, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.StartAngle)
 		self.assertEqual(BoundingBox2D(-4, 0, 0, 2), sector.BoundingBox)
 		self.assertTupleEqual(((-4, 0), (0, 2)), (chord.Start.ToTuple(), chord.End.ToTuple()))
 
 	def test_MirrorY(self) -> None:
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		sector.MirrorY(Alignment2D.MinY)
 
-		self.assertEqual(270, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(270), sector.StartAngle)
 		self.assertEqual(BoundingBox2D(0, -2, 4, 0), sector.BoundingBox)
 
 	def test_MirrorAt(self) -> None:
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		sector.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
 		box = sector.BoundingBox
@@ -3910,29 +3934,37 @@ class EllipticalSectors(Testcase):
 		self.assertTupleEqual((0, 0, 2, 4), tuple(round(value, 9) + 0 for value in box.ToTuple()))
 
 	def test_Rotate(self) -> None:
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		sector.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual((0, 1), sector.Direction.ToTuple())
-		self.assertEqual(0, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(0), sector.StartAngle)
 		self.assertEqual(BoundingBox2D(-2, 0, 0, 4), sector.BoundingBox)
 
 	def test_Rotate_Reversed(self) -> None:
 		"""Rotated by 180 degrees, the direction is reversed back, so the start angle turns by 180 degrees."""
-		sector =   EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+		sector =   EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		centroid = sector.Centroid
 		x =        centroid.X
 
 		sector.Rotate(180, Point2D(0, 0))
 
 		self.assertTupleEqual((1, 0), sector.Direction.ToTuple())
-		self.assertEqual(180, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(180), sector.StartAngle)
 		self.assertEqual(BoundingBox2D(-4, -2, 0, 0), sector.BoundingBox)
 		self.assertAlmostEqual(-x, centroid.X)
 
 	def test_Copy(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90, direction=Vector2D(0, 1), value="e")
+		sector = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			direction=Vector2D(0, 1),
+			value="e"
+		)
 		_ =      sector.Chord
 
 		sectorCopy = sector.Copy()
@@ -3940,23 +3972,33 @@ class EllipticalSectors(Testcase):
 		self.assertIsInstance(sectorCopy, EllipticalSector)
 		self.assertIsNot(sector.Center, sectorCopy.Center)
 		self.assertTupleEqual((0, 1), sectorCopy.Direction.ToTuple())
-		self.assertEqual(30, sectorCopy.StartAngle)
+		self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
 		self.assertEqual("e", sectorCopy.Value)
 		self.assertIsNone(sectorCopy._derivedElements)
 
 	def test_DeepCopy(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90, value=["e"])
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90), value=["e"])
 
 		self.assertIs(sector.Value, copy(sector).Value)
 		self.assertIsNot(sector.Value, deepcopy(sector).Value)
 
 	def test_Representation(self) -> None:
-		sector = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90)
-		tilted = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90, direction=Vector2D(0, 1))
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
+		tilted = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			direction=Vector2D(0, 1)
+		)
 
-		self.assertEqual("EllipticalSector((1, 2), 4, 2, 30, 90)", repr(sector))
-		self.assertEqual("EllipticalSector((1, 2), 4, 2, 30, 90, direction=(0, 1))", repr(tilted))
-		self.assertEqual("((1, 2), r1=4, r2=2, start=30, sweep=90, direction=(1, 0))", str(sector))
+		self.assertEqual("EllipticalSector((1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(sector))
+		self.assertEqual(
+			"EllipticalSector((1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90), direction=(0, 1))",
+			repr(tilted)
+		)
+		self.assertEqual("((1, 2), r1=4, r2=2, start=30 deg, sweep=90 deg, direction=(1, 0))", str(sector))
 
 
 class Slots(Testcase):

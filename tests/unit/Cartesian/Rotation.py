@@ -323,7 +323,7 @@ class BoundingBoxes(Testcase):
 		self.assertTupleEqual(_Rounded((-sqrt(2), sqrt(2) / 2, sqrt(2), 2)), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_EllipticalSector(self) -> None:
-		sector = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		group =  Group2D(children=(sector, ), rotation=90)
 
 		self.assertTupleEqual((-2, 0, 0, 4), _Rounded(group.BoundingBox.ToTuple()))

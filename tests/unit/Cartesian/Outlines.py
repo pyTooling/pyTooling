@@ -241,7 +241,7 @@ class Outlines(Testcase):
 
 	def test_EllipticalSector(self) -> None:
 		"""The arc is approximated by a cubic Bezier curve per piece of at most 90 degrees."""
-		sector =  EllipticalSector(Point2D(1, 2), 4, 2, 0, 135)
+		sector =  EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(135))
 		outline = sector.Outline
 		first, *curves, second = outline.Segments
 
@@ -258,7 +258,14 @@ class Outlines(Testcase):
 
 	def test_EllipticalSector_OnEllipse(self) -> None:
 		"""The curves stay within 0.03 % of the larger radius from the ellipse."""
-		outline = EllipticalSector(Point2D(0, 0), 4, 2, 10, 300, direction=Vector2D(1, 1)).Outline
+		outline = EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(10),
+			Angle.FromDegrees(300),
+			direction=Vector2D(1, 1)
+		).Outline
 
 		for fraction in (0.2, 0.35, 0.5, 0.65, 0.8):
 			point = outline.PointAtFraction(fraction)

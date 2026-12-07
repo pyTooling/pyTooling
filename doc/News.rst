@@ -230,11 +230,12 @@ Version 10.x (2026)
      :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
    * :mod:`pyTooling.Cartesian2D.Shapes`: an :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector` of an ellipse's
-     center, radii and direction and parametric start and sweep angles, with its exact area, numerical arc length and
-     perimeter, exact bounding box, chord and centroid; its outline approximates the arc by cubic Bezier curves, as
-     there is no elliptical arc segment. The abstract :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D`
-     holds the ellipse and the angles. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with
-     an elliptical arc, a TikZ elliptical ``arc`` and a matplotlib path patch.
+     center, radii and direction and parametric start and sweep angles (:class:`~pyTooling.Cartesian2D.Angle`), with
+     its exact area, numerical arc length and perimeter, exact bounding box, chord and centroid; its outline
+     approximates the arc by cubic Bezier curves, as there is no elliptical arc segment. The abstract
+     :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` holds the ellipse and the angles. Drawable in
+     :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc`` and
+     a matplotlib path patch.
 
    .. rubric:: Changes
 

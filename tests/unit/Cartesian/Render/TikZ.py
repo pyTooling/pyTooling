@@ -261,7 +261,7 @@ class Elements(Testcase):
 		)
 
 	def test_EllipticalSector(self) -> None:
-		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, 0, 90))
+		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90)))
 
 		self.assertEqual(
 			"\\path (5,6) -- (9,6) arc[start angle=0, delta angle=90, x radius=4, y radius=2] -- cycle;",
@@ -269,7 +269,9 @@ class Elements(Testcase):
 		)
 
 	def test_EllipticalSector_Rotated(self) -> None:
-		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, 90, 90, direction=Vector2D(0, 1), fill=Fill(CurrentColor())))
+		quarter = Angle.FromDegrees(90)
+		fill =    Fill(CurrentColor())
+		line =    _Child(EllipticalSector(Point2D(5, 6), 4, 2, quarter, quarter, direction=Vector2D(0, 1), fill=fill))
 
 		self.assertEqual(
 			"\\path[fill, rotate around={90:(5,6)}] (5,6) -- (5,8) "
@@ -278,7 +280,10 @@ class Elements(Testcase):
 		)
 
 	def test_EllipticalSector_RotatedDown(self) -> None:
-		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, 0, 90, direction=Vector2D(0, 1)), direction=YAxisDirection.Down)
+		line = _Child(
+			EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), direction=Vector2D(0, 1)),
+			direction=YAxisDirection.Down
+		)
 
 		self.assertEqual(
 			"\\path[rotate around={-90:(5,-6)}] (5,-6) -- (9,-6) "

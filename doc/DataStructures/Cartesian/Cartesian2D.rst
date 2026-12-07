@@ -2130,9 +2130,10 @@ like an :ref:`ellipse <STRUCT/Cartesian2D/Ellipse>`: a center, a
 first axis, normalized to :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Direction`. It isn't an
 ellipse, so it derives from :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, beside it.
 
-The angles (:class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`) are **parametric angles** (eccentric anomalies)
-``t`` in degrees, relative to the first axis: the arc's point at ``t`` is ``center + cos(t) * u + sin(t) * v`` for the
-semi-axes ``u`` and ``v``, as for TikZ's elliptical ``arc``. For equal radii, they are the angles of a circular arc. A
+The angles (:class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`) are plain :ref:`angles <STRUCT/Cartesian2D/Angle>`,
+read as **parametric angles** (eccentric anomalies) ``t`` relative to the first axis: the arc's point at ``t`` is
+``center + cos(t) * u + sin(t) * v`` for the semi-axes ``u`` and ``v``, as for TikZ's elliptical ``arc``. For equal
+radii, they are the angles of a circular arc relative to the first axis. A
 direction reversed by the normalization, by mirroring or by rotating turns the start angle by 180 degrees, so the shape
 stays where it is.
 
@@ -2169,18 +2170,19 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
 
 .. code-block:: Python
 
-   from pyTooling.Cartesian2D        import Point2D, Vector2D
+   from pyTooling.Cartesian2D        import Angle, Point2D, Vector2D
    from pyTooling.Cartesian2D.Shapes import EllipticalSector
 
-   pie = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90)
+   quarter = Angle.FromDegrees(90)
+   pie =     EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), quarter)
    pie.Area                           # 6.283..., 4 * 2 * pi / 2 / 2
    pie.ArcLength                      # 4.844...
    pie.BoundingBox                    # BoundingBox2D(0, 0, 4, 2)
    pie.Centroid                       # DerivedPoint2D(1.697..., 0.848...)
 
-   back = EllipticalSector(Point2D(0, 0), 4, 2, 0, 90, direction=Vector2D(-1, 0))
+   back = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), quarter, direction=Vector2D(-1, 0))
    back.Direction                     # (1, 0), normalized
-   back.StartAngle                    # 180, so the arc still starts at (-4, 0)
+   back.StartAngle                    # Angle.FromDegrees(180), so the arc still starts at (-4, 0)
 
 .. seealso::
 
