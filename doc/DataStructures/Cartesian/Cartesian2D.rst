@@ -1609,14 +1609,16 @@ RegularPolygon
 
 A :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with three
 or more corners, whose edges have the same length and whose inner angles are equal. It is created from its corners,
-given as one iterable like for a polygon, which it copies. The constructor compares the edges' lengths and the inner
-angles with :func:`math.isclose` and raises :exc:`ValueError`, when they differ - an equilateral rhombus, for example.
+given as one iterable like for a polygon, which it copies or, with ``copyPoints=False``, references and owns. The
+constructor compares the edges' lengths and the inner angles with :func:`math.isclose` and raises :exc:`ValueError`,
+when they differ - an equilateral rhombus, for example.
 
 :meth:`~pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter` computes the corners from the center, the number of
 corners and the circumradius. The first corner is at the circumradius from the center, in the direction of the optional
 rotation, an :class:`~pyTooling.Cartesian2D.Angle` counterclockwise from the x-axis; the others follow counterclockwise
 (y-axis up). The inner angle (:attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.InnerAngle`) is an
-:class:`~pyTooling.Cartesian2D.Angle` too.
+:class:`~pyTooling.Cartesian2D.Angle` too. The drawable regular polygon's
+:meth:`~pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter` takes the ``stroke`` and the ``fill`` too.
 
 It keeps the regular polygon's center, incircle and circumcircle, and the polygon's edge midpoints as
 :ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`. The number of edges varies, so the circles take the

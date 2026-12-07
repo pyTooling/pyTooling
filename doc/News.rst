@@ -183,7 +183,8 @@ Version 10.x (2026)
    * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` with any number of
      corners, checked for equally long edges and equal inner angles, or computed by
      :meth:`~pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter` from center, number of corners, circumradius and
-     rotation (an :class:`~pyTooling.Cartesian2D.Angle`); drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
+     rotation (an :class:`~pyTooling.Cartesian2D.Angle`); drawable in :mod:`pyTooling.Cartesian2D.Drawing`, there
+     :meth:`~pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter` takes the stroke and the fill too.
    * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by
      :pycode:`Angle(degrees=90)`, :pycode:`Angle(radians=pi / 2)`, :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or
      :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or
