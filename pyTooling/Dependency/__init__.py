@@ -1121,6 +1121,7 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 	_releasedAt:        Nullable[datetime]                                     #: Time this package version was released.
 	_licenseExpression: _LicenseExpression                                     #: What was published about the license.
 	_licenseURL:        Nullable[URL]                                          #: URL of the license's text, if known.
+	_finding:           Nullable[str]                                          #: Caveat on the license, if stated.
 	_repositoryURL:     Nullable[URL]                                          #: URL of the source repository, if known.
 	_documentationURL:  Nullable[URL]                                          #: URL of the documentation, if known.
 	_issueTrackerURL:   Nullable[URL]                                          #: URL of the issue tracker, if known.
@@ -1165,6 +1166,7 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		self._releasedAt        = releasedAt
 		self._licenseExpression = UnknownLicense()
 		self._licenseURL        = None
+		self._finding           = None
 		self._repositoryURL     = None
 		self._documentationURL  = None
 		self._issueTrackerURL   = None
@@ -1275,6 +1277,18 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		:returns: URL of the license's text, or ``None`` if unknown.
 		"""
 		return self._licenseURL
+
+	@readonly
+	def Finding(self) -> Nullable[str]:
+		"""
+		Read-only property to access the caveat on this version's license (:attr:`_finding`).
+
+		A finding is stated beside a license statement by hand, when the statement is right as far as it goes, but the
+		project's license text deviates from what it names. A package index has no field for it.
+
+		:returns: The finding, or ``None`` if none was stated.
+		"""
+		return self._finding
 
 	@readonly
 	def RepositoryURL(self) -> Nullable[URL]:
@@ -2048,6 +2062,9 @@ class PackageDependencyGraph(metaclass=ExtendedType, slots=True):
 					}
 					if packageVersion._releasedAt is not None:
 						keyValuePairs["releasedAt"] = packageVersion._releasedAt
+
+					if packageVersion._finding is not None:
+						keyValuePairs["finding"] = packageVersion._finding
 
 					for key, url in (
 						("licenseURL",       packageVersion._licenseURL),
