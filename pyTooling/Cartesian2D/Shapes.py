@@ -4070,16 +4070,6 @@ class CircularArcGeometry2D(
 		super()._Move(offset)
 		self._MoveDerivedElements(offset)
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the shape at a horizontal axis by mirroring its center, its angles and its derived elements (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		super()._MirrorY(twiceAxis)
-		self._MirrorAngles(0)
-		self._MirrorDerivedElementsY(twiceAxis)
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the shape at a vertical axis by mirroring its center, its angles and its derived elements (inplace).
@@ -4089,6 +4079,16 @@ class CircularArcGeometry2D(
 		super()._MirrorX(twiceAxis)
 		self._MirrorAngles(90)
 		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a horizontal axis by mirroring its center, its angles and its derived elements (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		self._MirrorAngles(0)
+		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
