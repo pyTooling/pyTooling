@@ -43,7 +43,7 @@ its :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` setting:
 * **Network simplex** (Gansner, Koutsofios, North and Vo, 1993 [#Gansner1993]_): the coordinates, for which the edges'
   horizontal extents, weighted by their kind, are the smallest in total, keeping the smallest distances in each rank. An
   edge between two points of a long edge weighs 8, an edge from or to such a point 2, other edges 1, so long edges run
-  straight. Like Brandes-Koepf, it measures an edge between its ports.
+  straight. Like Brandes-Koepf, it measures an edge between its ports. It starts from the Brandes-Koepf coordinates.
 
 Both work on the nodes of one component, the vertices numbered from ``0``, followed by the points of long edges, and
 on each node's extent to its left and to its right, which includes the room for its self-loops and lanes.
@@ -99,6 +99,9 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		between a vertex and a long edge's point ``2``, or ``3`` if the vertex is below - a long edge enters its lower end
 		straight, its horizontal step stays near its upper end.
 
+		The network simplex starts from the coordinates of :meth:`_AssignCoordinatesBrandesKoepf`; each edge's node starts
+		at the smaller of its ends' port coordinates.
+
 		:param ranks:       The nodes of each rank, in order.
 		:param segments:    The edges between neighbouring ranks: upper node, lower node, and the offset of the edge's
 		                    port from the upper and from the lower node's center.
@@ -107,7 +110,8 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		:param rightExtent: Size of each node from its center to its right.
 		:returns:           The coordinate of each node's center along its rank.
 		"""
-		count = len(leftExtent)
+		count =   len(leftExtent)
+		initial = self._AssignCoordinatesBrandesKoepf(ranks, segments, vertexCount, leftExtent, rightExtent)
 		tails:   list[int]   = []
 		heads:   list[int]   = []
 		weights: list[float] = []
@@ -122,6 +126,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 
 		for number, (upper, lower, upperOffset, lowerOffset) in enumerate(segments):
 			weight = self._EDGE_WEIGHTS[2 * (upper >= vertexCount) + (lower >= vertexCount)]
+			initial.append(min(initial[upper] + upperOffset, initial[lower] + lowerOffset))
 			for node, offset in (
 				(upper, upperOffset),
 				(lower, lowerOffset)
@@ -135,7 +140,7 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		for rank in ranks:
 			sequence.extend(rank)
 
-		return self._NetworkSimplex(count + len(segments), sequence, tails, heads, weights, lengths)[:count]
+		return self._NetworkSimplex(count + len(segments), sequence, tails, heads, weights, lengths, initial)[:count]
 
 	def _AssignCoordinatesBrandesKoepf(
 		self,

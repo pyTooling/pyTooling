@@ -143,7 +143,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			heads.append(bottom)
 			weight.append(multiplicity)
 
-		rank = cls._NetworkSimplex(count, sequence, tails, heads, weight, [1] * len(tails))
+		rank = cls._NetworkSimplex(count, sequence, tails, heads, weight, [1] * len(tails), [0] * count)
 
 		# Balance: a node with as many inbound as outbound edges goes to the possible rank with the fewest nodes.
 		least =     min(rank)
@@ -188,19 +188,20 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		tails:    list[int],
 		heads:    list[int],
 		weights:  list[float],
-		lengths:  list[float]
+		lengths:  list[float],
+		initial:  list[float]
 	) -> list[float]:
 		"""
 		Return ranks of the nodes, which minimize the weighted lengths of the edges (network simplex).
 
 		The algorithm of Gansner, Koutsofios, North and Vo finds ranks, so that each edge is at least as long as its minimal
 		length (its head's rank minus its tail's rank), and the sum of the edges' lengths times their weights is the
-		smallest. It starts with each node at the smallest rank its inbound edges allow, and builds a spanning tree of edges
-		of their minimal length (tight edges), moving parts of the tree, until every node is in it. Then it exchanges a tree
-		edge, whose cut value is negative (moving the nodes on its one side would shorten the edges), with the non-tree edge
-		of the least slack across the same cut, until no cut value is negative. A tree numbered in postorder (``low`` and
-		``lim``) tells, which side of a tree edge a node is on; an exchange updates the cut values on the tree path between
-		the entering edge's ends, and the numbers below their nearest common ancestor.
+		smallest. It starts with each node at its initial rank, raised to the smallest rank its inbound edges allow, and
+		builds a spanning tree of edges of their minimal length (tight edges), moving parts of the tree, until every node is
+		in it. Then it exchanges a tree edge, whose cut value is negative (moving the nodes on its one side would shorten
+		the edges), with the non-tree edge of the least slack across the same cut, until no cut value is negative. A tree
+		numbered in postorder (``low`` and ``lim``) tells, which side of a tree edge a node is on; an exchange updates the
+		cut values on the tree path between the entering edge's ends, and the numbers below their nearest common ancestor.
 
 		:param count:    Number of nodes, which the edges connect to one component.
 		:param sequence: The nodes in an order, in which every edge points forwards.
@@ -208,6 +209,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		:param heads:    The head of each edge.
 		:param weights:  The weight of each edge, ``0`` or more.
 		:param lengths:  The minimal length of each edge; it may be negative.
+		:param initial:  The rank of each node to start with; a start near the optimum needs fewer exchanges.
 		:returns:        The rank of each node.
 		"""
 		edgeCount = len(tails)
@@ -216,11 +218,11 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			incident[tails[edge]].append(edge)
 			incident[heads[edge]].append(edge)
 
-		rank: list[float] = [0] * count
+		rank = list(initial)
 		for node in sequence:
-			inbound = [rank[tails[edge]] + lengths[edge] for edge in incident[node] if heads[edge] == node]
-			if len(inbound) > 0:
-				rank[node] = max(inbound)
+			for edge in incident[node]:
+				if heads[edge] == node and rank[tails[edge]] + lengths[edge] > rank[node]:
+					rank[node] = rank[tails[edge]] + lengths[edge]
 
 		# Feasible tree: grow a tree of tight edges from the first node; while nodes are missing, move the tree towards
 		# the nearest node outside of it, so the edge to that node becomes tight.
