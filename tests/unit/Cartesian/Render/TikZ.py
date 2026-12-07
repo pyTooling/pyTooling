@@ -44,7 +44,7 @@ from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, Lin
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                               QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
                                               Circle, Ellipse, CircularSector, CircularSegment, Annulus, \
-                                              AnnularSector, Path as DrawablePath, Polyline, Text
+                                              AnnularSector, EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -257,6 +257,32 @@ class Elements(Testcase):
 		self.assertEqual(
 			"\\path (7,-6) arc[start angle=0, delta angle=-90, radius=2] -- (5,-7) "
 			"arc[start angle=-90, delta angle=90, radius=1] -- cycle;",
+			line
+		)
+
+	def test_EllipticalSector(self) -> None:
+		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, 0, 90))
+
+		self.assertEqual(
+			"\\path (5,6) -- (9,6) arc[start angle=0, delta angle=90, x radius=4, y radius=2] -- cycle;",
+			line
+		)
+
+	def test_EllipticalSector_Rotated(self) -> None:
+		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, 90, 90, direction=Vector2D(0, 1), fill=Fill(CurrentColor())))
+
+		self.assertEqual(
+			"\\path[fill, rotate around={90:(5,6)}] (5,6) -- (5,8) "
+			"arc[start angle=90, delta angle=90, x radius=4, y radius=2] -- cycle;",
+			line
+		)
+
+	def test_EllipticalSector_RotatedDown(self) -> None:
+		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, 0, 90, direction=Vector2D(0, 1)), direction=YAxisDirection.Down)
+
+		self.assertEqual(
+			"\\path[rotate around={-90:(5,-6)}] (5,-6) -- (9,-6) "
+			"arc[start angle=0, delta angle=-90, x radius=4, y radius=2] -- cycle;",
 			line
 		)
 

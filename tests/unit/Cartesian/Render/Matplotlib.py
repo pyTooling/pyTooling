@@ -48,7 +48,8 @@ from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAncho
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                                     Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                                    Annulus, AnnularSector, Path as DrawablePath, Polyline, Text
+                                                    Annulus, AnnularSector, EllipticalSector, Path as DrawablePath, \
+                                                    Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -315,6 +316,16 @@ class Artists(Testcase):
 		self.assertEqual(2.5, wedge.r)
 		self.assertEqual((30, 120), (wedge.theta1, wedge.theta2))
 		self.assertEqual(1.5, wedge.width)
+
+	def test_EllipticalSector(self) -> None:
+		path =     self._Artists(EllipticalSector(Point2D(5, 6), 4, 2, 0, 90, stroke=BLACK))[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([[5, 6], [9, 6]], vertices[:2])
+		self.assertEqual([5, 8], vertices[4])
+		self.assertEqual([path.MOVETO, path.LINETO, path.CURVE4, path.CURVE4, path.CURVE4, path.LINETO, path.CLOSEPOLY], (
+			path.codes.tolist()
+		))
 
 	def test_Path(self) -> None:
 		segments = (

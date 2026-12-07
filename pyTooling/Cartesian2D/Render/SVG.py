@@ -64,7 +64,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -484,6 +484,27 @@ class SVGRenderer(Renderer[str, Element]):
 				f"A {inner},{inner} 0 {large},{1 - sweep} {innerStart} Z"
 			)
 		}
+		attributes.update(self._Style(sector._stroke, sector._fill))
+		yield Element("path", attributes)
+
+	def _RenderEllipticalSector(self, sector: EllipticalSector) -> Iterator[Element]:
+		"""
+		Render a drawable elliptical sector as ``<path>``: a line from the center, an elliptical arc ``A`` and ``Z``.
+
+		The arc command takes both radii and the angle of the first axis.
+
+		:param sector: The elliptical sector.
+		:returns:      The element.
+		"""
+		number =     self._FormatNumber
+		direction =  sector._direction
+		angle =      number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		radii =      f"{number(sector._firstRadius)},{number(sector._secondRadius)}"
+		large =      1 if sector._sweepAngle > 180 else 0
+		sweep =      1 if self._yFactor > 0 else 0
+		start =      self._Point(sector._ArcPoint(sector._startAngle))
+		end =        self._Point(sector._ArcPoint(sector._startAngle + sector._sweepAngle))
+		attributes = {"d": f"M {self._Point(sector._center)} L {start} A {radii} {angle} {large},{sweep} {end} Z"}
 		attributes.update(self._Style(sector._stroke, sector._fill))
 		yield Element("path", attributes)
 

@@ -46,8 +46,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, \
-                                          Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, Path, \
-                                          Polyline, Text
+                                          Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                          EllipticalSector, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -2425,6 +2425,36 @@ class ArcShapes(Testcase):
 		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), parent=group)
 
 		self.assertTupleEqual((sector, ), group.Children)
+
+	def test_EllipticalSector(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90, direction=Vector2D(0, 1), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(sector, Shapes.EllipticalSector)
+		self.assertIsInstance(sector, StyleMixin)
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+		self.assertTupleEqual((0, 1), sector.Direction.ToTuple())
+
+	def test_EllipticalSector_Copy(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, 30, 90, direction=Vector2D(0, 1), stroke=STROKE, fill=FILL)
+
+		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
+			self.assertIsInstance(sectorCopy, EllipticalSector)
+			self.assertIs(STROKE, sectorCopy.Stroke)
+			self.assertIs(FILL, sectorCopy.Fill)
+			self.assertTupleEqual((0, 1), sectorCopy.Direction.ToTuple())
+			self.assertEqual(30, sectorCopy.StartAngle)
+
+	def test_EllipticalSector_FailingStyle(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSector(center, 4, 2, 30, 90, copyPoints=False, fill="red", parent=group)
+
+		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
 
 
 class PathEdges(Testcase):

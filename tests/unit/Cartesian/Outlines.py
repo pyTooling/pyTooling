@@ -37,7 +37,7 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Li
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, \
-                                          CircularSegment, Annulus, AnnularSector, Path, Polyline
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D
 from pyTooling.Cartesian2D.Drawing import Circle as DrawableCircle, Path as DrawablePath
 from pyTooling.Exceptions          import InvalidOperationError
@@ -238,6 +238,34 @@ class Outlines(Testcase):
 
 		self.assertAlmostEqual(sector.Perimeter, sector.Outline.Length)
 		self.assertAlmostEqual(sector.Area, sector.Outline.SignedArea)
+
+	def test_EllipticalSector(self) -> None:
+		"""The arc is approximated by a cubic Bezier curve per piece of at most 90 degrees."""
+		sector =  EllipticalSector(Point2D(1, 2), 4, 2, 0, 135)
+		outline = sector.Outline
+		first, *curves, second = outline.Segments
+
+		self.assertTrue(outline.IsClosed)
+		self.assertIs(LineSegment2D, type(first))
+		self.assertIs(LineSegment2D, type(second))
+		self.assertEqual(2, len(curves))
+		for curve in curves:
+			self.assertIs(CubicBezierSegment2D, type(curve))
+
+		self.assertTupleEqual((5, 2), outline.Points[1].ToTuple())
+		self.assertLess(abs(sector.Area - outline.SignedArea), 3e-4 * sector.Area)
+		self.assertLess(abs(sector.Perimeter - outline.Length), 3e-4 * sector.Perimeter)
+
+	def test_EllipticalSector_OnEllipse(self) -> None:
+		"""The curves stay within 0.03 % of the larger radius from the ellipse."""
+		outline = EllipticalSector(Point2D(0, 0), 4, 2, 10, 300, direction=Vector2D(1, 1)).Outline
+
+		for fraction in (0.2, 0.35, 0.5, 0.65, 0.8):
+			point = outline.PointAtFraction(fraction)
+			u =     (point.X + point.Y) / sqrt(2)
+			v =     (point.Y - point.X) / sqrt(2)
+			scale = sqrt((u / 4) ** 2 + (v / 2) ** 2)
+			self.assertLess(abs(scale - 1), 3e-4 * 4 / 2)
 
 	def test_CircularSector_Length(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(250))

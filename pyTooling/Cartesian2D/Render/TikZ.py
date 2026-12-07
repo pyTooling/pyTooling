@@ -54,7 +54,7 @@ from typing                        import ClassVar, Iterator, Mapping, Optional 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
@@ -62,7 +62,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -494,6 +494,34 @@ class TikZRenderer(Renderer[str, str]):
 			f"radius={number(sector._outerRadius)}] -- {self._Point(sector._PointAt(sector._innerRadius, endAngle))} "
 			f"arc[start angle={number(self._yFactor * endAngle)}, delta angle={number(-self._yFactor * sector._sweepAngle)}, "
 			f"radius={number(sector._innerRadius)}] -- cycle;"
+		)
+
+	def _RenderEllipticalSector(self, sector: EllipticalSector) -> Iterator[str]:
+		"""
+		Render a drawable elliptical sector as a closed path: a line from the center and an elliptical ``arc`` operation.
+
+		A sector with a tilted first axis is drawn axis-aligned and turned by ``rotate around`` its center, so the ``arc``'s
+		angles are the sector's parametric angles.
+
+		:param sector: The elliptical sector.
+		:returns:      The element's line.
+		"""
+		number =    self._FormatNumber
+		center =    sector._center
+		direction = sector._direction
+		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		options =   self._Options(sector._stroke, sector._fill)
+		if angle != "0":
+			rotation = f"rotate around={{{angle}:{self._Point(center)}}}"
+			options =  f"[{rotation}]" if options == "" else f"{options[:-1]}, {rotation}]"
+
+		sine, cosine = toSineAndCosine(sector._startAngle)
+		start =        Point2D(center._x + sector._firstRadius * cosine, center._y + sector._secondRadius * sine)
+		yield (
+			f"\\path{options} {self._Point(center)} -- {self._Point(start)} "
+			f"arc[start angle={number(self._yFactor * sector._startAngle)}, "
+			f"delta angle={number(self._yFactor * sector._sweepAngle)}, x radius={number(sector._firstRadius)}, "
+			f"y radius={number(sector._secondRadius)}] -- cycle;"
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:
