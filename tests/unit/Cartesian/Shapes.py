@@ -2902,7 +2902,7 @@ class CircularSegments(Testcase):
 			_ = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(360))
 
 		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
-		self.assertListEqual(["Got angle '360 deg'."], context.exception.__notes__)
+		self.assertListEqual(["Got angle '360\N{DEGREE SIGN}'."], context.exception.__notes__)
 
 	def test_RadiusNegative(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -3120,7 +3120,7 @@ class CircularSegments(Testcase):
 		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertEqual("CircularSegment((1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(segment))
-		self.assertEqual("((1, 2), r=3, start=30 deg, sweep=90 deg)", str(segment))
+		self.assertEqual("((1, 2), r=3, start=30\N{DEGREE SIGN}, sweep=90\N{DEGREE SIGN})", str(segment))
 
 
 class Slots(Testcase):
