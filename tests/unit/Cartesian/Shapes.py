@@ -3993,9 +3993,9 @@ class EllipticalSectors(Testcase):
 			direction=Vector2D(0, 1)
 		)
 
-		self.assertEqual("EllipticalSector((1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(sector))
+		self.assertEqual("EllipticalSector((1, 2), 4, 2, Angle(degrees=30), Angle(degrees=90))", repr(sector))
 		self.assertEqual(
-			"EllipticalSector((1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90), direction=(0, 1))",
+			"EllipticalSector((1, 2), 4, 2, Angle(degrees=30), Angle(degrees=90), direction=(0, 1))",
 			repr(tilted)
 		)
 		self.assertEqual(

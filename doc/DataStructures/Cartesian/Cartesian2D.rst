@@ -2182,7 +2182,7 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
 
    back = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), quarter, direction=Vector2D(-1, 0))
    back.Direction                     # (1, 0), normalized
-   back.StartAngle                    # Angle.FromDegrees(180), so the arc still starts at (-4, 0)
+   back.StartAngle                    # Angle(degrees=180), so the arc still starts at (-4, 0)
 
 .. seealso::
 
