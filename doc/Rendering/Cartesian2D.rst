@@ -110,7 +110,7 @@ gives the same text.
        :class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
        :class:`~pyTooling.Cartesian2D.Drawing.Parallelogram`, :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`,
        :class:`~pyTooling.Cartesian2D.Drawing.Square`, :class:`~pyTooling.Cartesian2D.Drawing.Rhombus`,
-       :class:`~pyTooling.Cartesian2D.Drawing.Kite`
+       :class:`~pyTooling.Cartesian2D.Drawing.Kite`, :class:`~pyTooling.Cartesian2D.Drawing.RegularPolygon`
      - ``<polygon>``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
      - ``<circle>``
@@ -176,7 +176,7 @@ with ``\input``.
        :class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
        :class:`~pyTooling.Cartesian2D.Drawing.Parallelogram`, :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`,
        :class:`~pyTooling.Cartesian2D.Drawing.Square`, :class:`~pyTooling.Cartesian2D.Drawing.Rhombus`,
-       :class:`~pyTooling.Cartesian2D.Drawing.Kite`
+       :class:`~pyTooling.Cartesian2D.Drawing.Kite`, :class:`~pyTooling.Cartesian2D.Drawing.RegularPolygon`
      - ``\path (x,y) -- ... -- cycle;``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
      - ``\path (x,y) circle[radius=...];``

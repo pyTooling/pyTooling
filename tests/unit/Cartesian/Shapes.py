@@ -43,9 +43,9 @@ from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                         Parallelogram, Rectangle, Square, Rhombus, Kite, EquilateralMixin, \
-                                         RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, CircularArcGeometry2D, \
-                                         CircularSector, CircularSegment, Path
+                                         Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
+                                         EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, \
+                                         CircularArcGeometry2D, CircularSector, CircularSegment, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
@@ -633,6 +633,181 @@ class Instantiation(Testcase):
 
 		self.assertEqual("Class 'Equilateral' doesn't provide every expected member.", str(context.exception))
 		self.assertListEqual(["Missing '_SHAPE_NAME', expected by 'EquilateralMixin'."], context.exception.__notes__)
+
+	def test_RegularPolygon(self) -> None:
+		"""A square rotated by 45 degrees, given as a regular polygon."""
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)))
+
+		self.assertIsInstance(polygon, Polygon)
+		self.assertIsInstance(polygon, EquilateralMixin)
+		self.assertIsInstance(polygon, RegularPolygonMixin)
+		self.assertTupleEqual(((1, 0), (0, 1), (-1, 0), (0, -1)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_RegularPolygon_Copies(self) -> None:
+		"""The corners are copies."""
+		points =  (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		polygon = RegularPolygon(points)
+
+		for given, corner in zip(points, polygon.Points):
+			self.assertIsNot(given, corner)
+			self.assertIsNone(given.Parent)
+
+	def test_RegularPolygon_CopyPointsFalse(self) -> None:
+		"""The corners are referenced and owned by the regular polygon."""
+		points =  (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		polygon = RegularPolygon(points, copyPoints=False)
+
+		for given, corner in zip(points, polygon.Points):
+			self.assertIs(given, corner)
+			self.assertIs(polygon, given.Parent)
+
+	def test_RegularPolygon_CopyPointsNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), copyPoints=None)
+
+		self.assertEqual("Parameter 'copyPoints' is None.", str(context.exception))
+
+	def test_RegularPolygon_Rhombus(self) -> None:
+		"""All edges are sqrt(5) long, but the inner angles differ."""
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon((Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2)))
+
+		self.assertEqual("Inner angle of a regular polygon with 4 corners is not 90 degrees.", str(context.exception))
+		self.assertListEqual(["Got 143.13 degrees at corner (2, 1)."], context.exception.__notes__)
+
+	def test_RegularPolygon_Rectangle(self) -> None:
+		"""All inner angles are 90 degrees, but the edges have different lengths."""
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
+
+		self.assertEqual("Line segments (edges) of a regular polygon have different lengths.", str(context.exception))
+		self.assertListEqual(["Got lengths 4.0, 2.0, 4.0 and 2.0."], context.exception.__notes__)
+
+	def test_RegularPolygon_TwoPoints(self) -> None:
+		with self.assertRaises(NotEnoughCornersError) as context:
+			_ = RegularPolygon((Point2D(0, 0), Point2D(4, 0)))
+
+		self.assertEqual("Polygon has fewer than 3 corners.", str(context.exception))
+
+	def test_RegularPolygon_FromCenter(self) -> None:
+		"""The corners of a pentagon are on the circumcircle, the first one in the direction of the x-axis."""
+		polygon = RegularPolygon.FromCenter(Point2D(1, 2), 5, 2)
+
+		self.assertIs(RegularPolygon, type(polygon))
+		self.assertEqual(5, len(polygon.Points))
+		self.assertTupleEqual((3, 2), polygon.Points[0].ToTuple())
+		for corner in polygon.Points:
+			self.assertTrue(isclose(2.0, sqrt((corner.X - 1) ** 2 + (corner.Y - 2) ** 2)))
+
+	def test_RegularPolygon_FromCenter_Owned(self) -> None:
+		"""The regular polygon owns its new corners; the center stays unowned."""
+		center =  Point2D(1, 2)
+		polygon = RegularPolygon.FromCenter(center, 5, 2)
+
+		for corner in polygon.Points:
+			self.assertIs(polygon, corner.Parent)
+		self.assertIsNone(center.Parent)
+
+	def test_RegularPolygon_FromCenter_Square(self) -> None:
+		"""Multiples of 90 degrees are exact."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1)
+
+		self.assertTupleEqual(((1, 0), (0, 1), (-1, 0), (0, -1)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_RegularPolygon_FromCenter_Rotation(self) -> None:
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 3, 2, Angle.FromDegrees(90))
+
+		self.assertTupleEqual((0, 2), polygon.Points[0].ToTuple())
+		self.assertTrue(isclose(-sqrt(3), polygon.Points[1].X))
+		self.assertTrue(isclose(-1.0, polygon.Points[1].Y))
+
+	def test_RegularPolygon_FromCenter_Data(self) -> None:
+		group =   Group2D()
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2, value=1, keyValuePairs={"layer": 2}, parent=group)
+
+		self.assertEqual(1, polygon.Value)
+		self.assertEqual(2, polygon["layer"])
+		self.assertIs(group, polygon.Parent)
+
+	def test_RegularPolygon_FromCenter_CenterNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(None, 4, 1)
+
+		self.assertEqual("Parameter 'center' is None.", str(context.exception))
+
+	def test_RegularPolygon_FromCenter_CenterTuple(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon.FromCenter((0, 0), 4, 1)
+
+		self.assertEqual("Parameter 'center' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_RegularPolygon_FromCenter_CornerCountNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), None, 1)
+
+		self.assertEqual("Parameter 'cornerCount' is None.", str(context.exception))
+
+	def test_RegularPolygon_FromCenter_CornerCountFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4.0, 1)
+
+		self.assertEqual("Parameter 'cornerCount' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_RegularPolygon_FromCenter_CornerCountBool(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), True, 1)
+
+		self.assertEqual("Parameter 'cornerCount' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'bool'."], context.exception.__notes__)
+
+	def test_RegularPolygon_FromCenter_CornerCountTwo(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 2, 1)
+
+		self.assertEqual("Parameter 'cornerCount' is less than 3.", str(context.exception))
+		self.assertListEqual(["Got value '2'."], context.exception.__notes__)
+
+	def test_RegularPolygon_FromCenter_CircumradiusNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, None)
+
+		self.assertEqual("Parameter 'circumradius' is None.", str(context.exception))
+
+	def test_RegularPolygon_FromCenter_CircumradiusStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, "1")
+
+		self.assertEqual("Parameter 'circumradius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_RegularPolygon_FromCenter_CircumradiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 0)
+
+		self.assertEqual("Parameter 'circumradius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_RegularPolygon_FromCenter_RotationNone(self) -> None:
+		"""Without a rotation, the first corner is in the direction of the x-axis."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, None)
+
+		self.assertTupleEqual((1, 0), polygon.Points[0].ToTuple())
+
+	def test_RegularPolygon_FromCenter_RotationRadians(self) -> None:
+		"""A quarter turn given in radians is exact too."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, Angle.FromRadians(pi / 2))
+
+		self.assertTupleEqual(((0, 1), (-1, 0), (0, -1), (1, 0)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_RegularPolygon_FromCenter_RotationInt(self) -> None:
+		"""A number of degrees isn't an angle."""
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, 45)
+
+		self.assertEqual("Parameter 'rotation' is not of type 'Angle'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
 	def test_Kite(self) -> None:
 		"""Edges of the same length meet at the first and the third corner."""
@@ -2102,6 +2277,55 @@ class DerivedElements(Testcase):
 		self.assertTupleEqual(((1, 1), (1, 6)), axis.ToTuple())
 		self.assertTupleEqual((1.0, 4.0), intersection.ToTuple())
 
+	def test_RegularPolygon_Circles(self) -> None:
+		"""The circles of a hexagon are centered on its center."""
+		polygon = RegularPolygon.FromCenter(Point2D(1, 2), 6, 2)
+
+		incircle =     polygon.Incircle
+		circumcircle = polygon.Circumcircle
+
+		self.assertIs(incircle, polygon.Incircle)
+		self.assertIs(circumcircle, polygon.Circumcircle)
+		self.assertIs(polygon, incircle.DerivedFrom)
+		self.assertIs(polygon, circumcircle.DerivedFrom)
+		self.assertTrue(isclose(sqrt(3), incircle.Radius))
+		self.assertTrue(isclose(2.0, circumcircle.Radius))
+		self.assertTrue(isclose(1.0, circumcircle.Center.X))
+		self.assertTrue(isclose(2.0, circumcircle.Center.Y))
+
+	def test_RegularPolygon_Center(self) -> None:
+		"""The center of a regular polygon is its centroid: one derived point."""
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)))
+
+		center = polygon.Center
+
+		self.assertIs(center, polygon.Centroid)
+		self.assertTupleEqual((0.0, 0.0), center.ToTuple())
+
+	def test_RegularPolygon_Layout(self) -> None:
+		"""The circles follow the centroid, the edges' midpoints follow the circles."""
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)))
+
+		center =       polygon.Center
+		incircle =     polygon.Incircle
+		circumcircle = polygon.Circumcircle
+		midpoint =     polygon.EdgeMidpoint(polygon.Segments[3])
+
+		self.assertEqual(7, len(polygon._derivedElements))
+		self.assertIs(center, polygon._derivedElements[0])
+		self.assertIs(incircle, polygon._derivedElements[1])
+		self.assertIs(circumcircle, polygon._derivedElements[2])
+		self.assertIs(midpoint, polygon._derivedElements[6])
+
+	def test_RegularPolygon_Rotate(self) -> None:
+		polygon =  RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)))
+		incircle = polygon.Incircle
+
+		polygon.Rotate(90, Point2D(1, 0))
+
+		self.assertIs(incircle, polygon.Incircle)
+		self.assertTupleEqual((1.0, -1.0), incircle.Center.ToTuple())
+
 	def test_Ellipse_Foci(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 5, 3)
 
@@ -3215,8 +3439,8 @@ class Slots(Testcase):
 
 	def test_Shapes(self) -> None:
 		for shapeClass in (
-			Shape, Polygon, Polyline, Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, EllipticalGeometry2D,
-			Circle, Ellipse
+			Shape, Polygon, Polyline, Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon,
+			EllipticalGeometry2D, Circle, Ellipse
 		):
 			self.assertIsInstance(shapeClass, ExtendedType)
 			self.assertNotIn("__dict__", dir(shapeClass))
@@ -3332,6 +3556,7 @@ class Slots(Testcase):
 		self.assertTupleEqual((), Square.__slots__)
 		self.assertTupleEqual((), Rhombus.__slots__)
 		self.assertTupleEqual((), EquilateralTriangle.__slots__)
+		self.assertTupleEqual((), RegularPolygon.__slots__)
 
 	def test_Circle(self) -> None:
 		class LabeledCircle(Circle, metaclass=ExtendedType, slots=True):
@@ -3910,6 +4135,17 @@ class Measurements(Testcase):
 		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2))
 
 		self.assertEqual(sqrt(5), rhombus.SideLength)
+
+	def test_RegularPolygon(self) -> None:
+		"""A hexagon with circumradius 2: six equilateral triangles with edges of length 2."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
+
+		self.assertTrue(isclose(6 * sqrt(3), polygon.Area))
+		self.assertTrue(isclose(12.0, polygon.Perimeter))
+		self.assertTrue(isclose(2.0, polygon.SideLength))
+		self.assertEqual(Angle.FromDegrees(120), polygon.InnerAngle)
+		self.assertTrue(isclose(sqrt(3), polygon.Apothem))
+		self.assertTrue(isclose(2.0, polygon.Circumradius))
 
 	def test_Polyline_Length(self) -> None:
 		polyline = Polyline((Point2D(0, 0), Point2D(3, 4), Point2D(3, 0), Point2D(1, 0)))
@@ -5871,6 +6107,25 @@ class ElementData(Testcase):
 		self.assertIs(Kite, type(newKite))
 		self.assertIsNot(value, newKite.Value)
 		self.assertListEqual([1, 2], newKite.Value)
+
+	def test_RegularPolygon_Copy(self) -> None:
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, value=[1, 2])
+
+		newPolygon = polygon.Copy()
+
+		self.assertIs(RegularPolygon, type(newPolygon))
+		self.assertIsNot(polygon.Points[0], newPolygon.Points[0])
+		self.assertTupleEqual(((1, 0), (0, 1), (-1, 0), (0, -1)), tuple(point.ToTuple() for point in newPolygon.Points))
+		self.assertIs(polygon.Value, newPolygon.Value)
+
+	def test_RegularPolygon_deepcopy(self) -> None:
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, value=[1, 2])
+
+		newPolygon = deepcopy(polygon)
+
+		self.assertIs(RegularPolygon, type(newPolygon))
+		self.assertIsNot(polygon.Value, newPolygon.Value)
+		self.assertListEqual([1, 2], newPolygon.Value)
 
 	def test_Rectangle(self) -> None:
 		value =     object()

@@ -63,7 +63,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
+                                          RegularPolygon, CircularSector, CircularSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -398,7 +399,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		self,
 		polygon: Union[
 			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Parallelogram, Rectangle,
-			Square, Rhombus, Kite
+			Square, Rhombus, Kite, RegularPolygon
 		]
 	) -> Iterator[Artist]:
 		"""

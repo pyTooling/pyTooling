@@ -44,8 +44,8 @@ from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
-                                             Rectangle, Kite, Circle, Ellipse, CircularSector, CircularSegment, \
-                                             Path as DrawablePath, Polyline, Text
+                                             Rectangle, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
+                                             CircularSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -216,6 +216,14 @@ class Elements(Testcase):
 
 		self.assertEqual(f"{NS}polygon", polygon.tag)
 		self.assertEqual("0,0 2,3 0,5 -2,3", polygon.get("points"))
+
+	def test_RegularPolygon(self) -> None:
+		regular =        RegularPolygon.FromCenter(Point2D(0, 0), 4, 2)
+		regular.Stroke = BLACK
+		polygon =        _Child(regular)
+
+		self.assertEqual(f"{NS}polygon", polygon.tag)
+		self.assertEqual("2,0 0,2 -2,0 0,-2", polygon.get("points"))
 
 	def test_Circle(self) -> None:
 		circle = _Child(Circle(Point2D(5, 6), 2.5, stroke=BLACK))
