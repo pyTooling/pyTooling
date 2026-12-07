@@ -53,9 +53,9 @@ from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
-                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, \
-                                          Square, Circle, Ellipse, CircularSector, Path as DrawablePath, \
-                                          Polyline, Text
+                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          CircularSector, Path as DrawablePath, Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -100,8 +100,11 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		IsoscelesTriangle:        "_RenderPolygon",
 		EquilateralTriangle:      "_RenderPolygon",
 		Trapezium:                "_RenderPolygon",
+		Parallelogram:            "_RenderPolygon",
 		Rectangle:                "_RenderPolygon",
 		Square:                   "_RenderPolygon",
+		Rhombus:                  "_RenderPolygon",
+		Kite:                     "_RenderPolygon",
 		Circle:                   "_RenderCircle",
 		Ellipse:                  "_RenderEllipse",
 		CircularSector:           "_RenderCircularSector",
@@ -440,7 +443,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	def _RenderPolygon(
 		self,
 		polygon: Union[
-			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, Square
+			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Parallelogram, Rectangle,
+			Square, Rhombus, Kite
 		]
 	) -> Iterator[_Item]:
 		"""

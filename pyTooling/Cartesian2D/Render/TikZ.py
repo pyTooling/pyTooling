@@ -60,8 +60,8 @@ from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Rectangle, Square, Circle, Ellipse, CircularSector, \
-                                          Path as DrawablePath, Polyline, Text
+                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          CircularSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -389,7 +389,8 @@ class TikZRenderer(Renderer[str, str]):
 	def _RenderPolygon(
 		self,
 		polygon: Union[
-			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Rectangle, Square
+			Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, Parallelogram, Rectangle,
+			Square, Rhombus, Kite
 		]
 	) -> Iterator[str]:
 		"""

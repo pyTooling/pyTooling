@@ -87,7 +87,9 @@ checked, measured, moved, mirrored and grouped like one. :mod:`~pyTooling.Cartes
 :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Triangle`,
 :class:`~pyTooling.Cartesian2D.Drawing.RightTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.IsoscelesTriangle`,
 :class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
-:class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, :class:`~pyTooling.Cartesian2D.Drawing.Square`,
+:class:`~pyTooling.Cartesian2D.Drawing.Parallelogram`, :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`,
+:class:`~pyTooling.Cartesian2D.Drawing.Square`, :class:`~pyTooling.Cartesian2D.Drawing.Rhombus`,
+:class:`~pyTooling.Cartesian2D.Drawing.Kite`,
 :class:`~pyTooling.Cartesian2D.Drawing.Circle`, :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`,
 :class:`~pyTooling.Cartesian2D.Drawing.CircularSector`, :class:`~pyTooling.Cartesian2D.Drawing.Path` and
 :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, and the drawable
