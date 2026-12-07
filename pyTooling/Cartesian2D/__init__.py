@@ -2203,7 +2203,11 @@ class Angle(metaclass=ExtendedType, slots=True):
 
 		:returns: The sine.
 		"""
-		return toSineAndCosine(self._degrees)[0]
+		quarters, remainder = divmod(self._degrees, 90)
+		if remainder == 0:
+			return (0, 1, 0, -1)[int(quarters) % 4]
+
+		return sin(radians(self._degrees))
 
 	@readonly
 	def Cosine(self) -> float:
@@ -2214,7 +2218,11 @@ class Angle(metaclass=ExtendedType, slots=True):
 
 		:returns: The cosine.
 		"""
-		return toSineAndCosine(self._degrees)[1]
+		quarters, remainder = divmod(self._degrees, 90)
+		if remainder == 0:
+			return (1, 0, -1, 0)[int(quarters) % 4]
+
+		return cos(radians(self._degrees))
 
 	def Normalized(self) -> Self:
 		"""
