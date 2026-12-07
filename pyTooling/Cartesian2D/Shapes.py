@@ -3765,7 +3765,7 @@ class ArcAnglesMixin(metaclass=ExtendedType, mixin=True):
 
 		:returns: A new angle, counterclockwise with the y-axis up, from 0 to 360 degrees.
 		"""
-		return Angle.FromDegrees(self._startAngle)
+		return Angle(degrees=self._startAngle)
 
 	@readonly
 	def SweepAngle(self) -> Angle:
@@ -3774,7 +3774,7 @@ class ArcAnglesMixin(metaclass=ExtendedType, mixin=True):
 
 		:returns: A new angle, between 0 and 360 degrees.
 		"""
-		return Angle.FromDegrees(self._sweepAngle)
+		return Angle(degrees=self._sweepAngle)
 
 	@readonly
 	def EndAngle(self) -> Angle:
@@ -3783,7 +3783,7 @@ class ArcAnglesMixin(metaclass=ExtendedType, mixin=True):
 
 		:returns: A new angle, counterclockwise with the y-axis up, from 0 to 360 degrees.
 		"""
-		return Angle.FromDegrees((self._startAngle + self._sweepAngle) % 360)
+		return Angle(degrees=(self._startAngle + self._sweepAngle) % 360)
 
 	def _MirrorAngles(self, axisAngle: float) -> None:
 		"""
@@ -4283,8 +4283,8 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got distance {distance}, while the radius is {radius}.")
 			raise ex
 
-		startAngle = Angle.FromRadians(atan2(start._y - center._y, start._x - center._x))
-		endAngle =   Angle.FromRadians(atan2(end._y - center._y, end._x - center._x))
+		startAngle = Angle(radians=atan2(start._y - center._y, start._x - center._x))
+		endAngle =   Angle(radians=atan2(end._y - center._y, end._x - center._x))
 		return cls(
 			center,
 			radius,
