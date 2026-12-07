@@ -3566,7 +3566,8 @@ class Measurements(Testcase):
 		square = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 4), Point2D(0, 4))
 
 		self.assertEqual(4.0, square.SideLength)
-		self.assertEqual(90.0, square.InnerAngle)
+		self.assertEqual(Angle.FromDegrees(90), square.InnerAngle)
+		self.assertIsInstance(square.InnerAngle.Degrees, int)
 		self.assertEqual(2.0, square.Apothem)
 		self.assertTrue(isclose(sqrt(8), square.Circumradius))
 
@@ -3575,7 +3576,7 @@ class Measurements(Testcase):
 		triangle = EquilateralTriangle(Point2D(0, 0), Point2D(2, 0), Point2D(1, sqrt(3)))
 
 		self.assertEqual(2.0, triangle.SideLength)
-		self.assertEqual(60.0, triangle.InnerAngle)
+		self.assertEqual(Angle.FromDegrees(60), triangle.InnerAngle)
 		self.assertTrue(isclose(triangle.Inradius, triangle.Apothem))
 		self.assertTrue(isclose(2 * sqrt(3) / 3, RegularPolygonMixin.Circumradius.fget(triangle)))
 

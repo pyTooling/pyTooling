@@ -1485,14 +1485,21 @@ class RegularPolygonMixin(
 		return sqrt(((start._x + end._x) / 2 - x) ** 2 + ((start._y + end._y) / 2 - y) ** 2)
 
 	@readonly
-	def InnerAngle(self) -> float:
+	def InnerAngle(self) -> Angle:
 		"""
 		Read-only property to return the inner angle at each corner.
 
-		:returns: The inner angle in degrees: ``180 * (n - 2) / n`` for ``n`` corners.
+		The angle is ``180 * (n - 2) / n`` degrees for ``n`` corners, an :class:`int` number of degrees, if ``n`` divides
+		it, like 90 degrees for a square.
+
+		:returns: A new angle.
 		"""
-		count = len(self._points)
-		return 180.0 * (count - 2) / count
+		count =              len(self._points)
+		quotient, remainder = divmod(180 * (count - 2), count)
+		if remainder == 0:
+			return Angle.FromDegrees(quotient)
+
+		return Angle.FromDegrees(180 * (count - 2) / count)
 
 	@readonly
 	def Incircle(self) -> Circle[float]:

@@ -177,8 +177,9 @@ Version 10.x (2026)
      diagonal intersection as one derived point), a :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` (incircle) and a
      :class:`~pyTooling.Cartesian2D.Shapes.Kite` (diagonals, axis of symmetry, diagonal intersection, incircle), also
      concave; :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin` checks equally long edges (``SideLength``),
-     :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin` adds center, apothem, circumradius, inner angle,
-     incircle and circumcircle of a regular polygon; drawable in :mod:`pyTooling.Cartesian2D.Drawing`.
+     :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin` adds center, apothem, circumradius, inner angle (an
+     :class:`~pyTooling.Cartesian2D.Angle`), incircle and circumcircle of a regular polygon; drawable in
+     :mod:`pyTooling.Cartesian2D.Drawing`.
    * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by
      :pycode:`Angle(degrees=90)`, :pycode:`Angle(radians=pi / 2)`, :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or
      :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or
