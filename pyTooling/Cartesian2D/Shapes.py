@@ -3194,7 +3194,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		super().__init__(points, ports=ports, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
-		innerAngle = self.InnerAngle
+		innerAngle = self.InnerAngle.Degrees
 		edges =      self._segments
 		for edge, nextEdge in zip(edges, (*edges[1:], edges[0])):
 			angle = 180.0 - degrees(edge.AngleTo(nextEdge))
@@ -3211,7 +3211,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		center:        Point2D[Coordinate],
 		cornerCount:   int,
 		circumradius:  Coordinate,
-		rotation:      float = 0.0,
+		rotation:      Nullable[Angle] = None,
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
@@ -3222,14 +3222,14 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		Create a regular polygon from its center, the number of its corners and its circumradius.
 
 		The first corner is at the circumradius from the center, in the direction of the rotation; the others follow
-		counterclockwise (y-axis up). Multiples of 90 |degree| are exact (:func:`~pyTooling.Cartesian2D.toSineAndCosine`).
-		Only the center's coordinates are used.
+		counterclockwise (y-axis up). Multiples of 90 |degree| are exact (:attr:`~pyTooling.Cartesian2D.Angle.Sine`,
+		:attr:`~pyTooling.Cartesian2D.Angle.Cosine`). Only the center's coordinates are used.
 
 		:param center:                 Center of the regular polygon.
 		:param cornerCount:            Number of corners.
 		:param circumradius:           Distance of the corners from the center.
-		:param rotation:               Optional, angle of the first corner in degrees, counterclockwise from the x-axis
-		                               (y-axis up). Default: ``0.0``.
+		:param rotation:               Optional, angle of the first corner, counterclockwise from the x-axis (y-axis up).
+		                               Default: ``None``, the first corner in the direction of the x-axis.
 		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
 		:param value:                  Optional, value of the regular polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
@@ -3244,8 +3244,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		:raises ValueError:            If parameter 'circumradius' is None.
 		:raises TypeError:             If parameter 'circumradius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:            If parameter 'circumradius' isn't positive.
-		:raises ValueError:            If parameter 'rotation' is None.
-		:raises TypeError:             If parameter 'rotation' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:             If parameter 'rotation' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises TypeError:             If parameter 'ports' is not iterable.
 		:raises ValueError:            If an element of parameter 'ports' is None.
 		:raises TypeError:             If an element of parameter 'ports' is not of type
@@ -3285,16 +3284,15 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 			ex.add_note(f"Got value '{circumradius}'.")
 			raise ex
 
-		if rotation is None:
-			raise ValueError("Parameter 'rotation' is None.")
-		elif not isinstance(rotation, (int, float)):
-			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+		if rotation is not None and not isinstance(rotation, Angle):
+			ex = TypeError("Parameter 'rotation' is not of type 'Angle'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
 			raise ex
 
+		start =   0 if rotation is None else rotation.Degrees
 		corners = []
 		for index in range(cornerCount):
-			sine, cosine = toSineAndCosine(rotation + 360 * index / cornerCount)
+			sine, cosine = toSineAndCosine(start + 360 * index / cornerCount)
 			corners.append(Point2D(center._x + circumradius * cosine, center._y + circumradius * sine))
 
 		return cls(corners, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)

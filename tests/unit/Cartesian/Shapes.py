@@ -657,7 +657,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = RegularPolygon((Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2)))
 
-		self.assertEqual("Inner angle of a regular polygon with 4 corners is not 90.0 degrees.", str(context.exception))
+		self.assertEqual("Inner angle of a regular polygon with 4 corners is not 90 degrees.", str(context.exception))
 		self.assertListEqual(["Got 143.13 degrees at corner (2, 1)."], context.exception.__notes__)
 
 	def test_RegularPolygon_Rectangle(self) -> None:
@@ -691,7 +691,7 @@ class Instantiation(Testcase):
 		self.assertTupleEqual(((1, 0), (0, 1), (-1, 0), (0, -1)), tuple(point.ToTuple() for point in polygon.Points))
 
 	def test_RegularPolygon_FromCenter_Rotation(self) -> None:
-		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 3, 2, 90)
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 3, 2, Angle.FromDegrees(90))
 
 		self.assertTupleEqual((0, 2), polygon.Points[0].ToTuple())
 		self.assertTrue(isclose(-sqrt(3), polygon.Points[1].X))
@@ -766,17 +766,24 @@ class Instantiation(Testcase):
 		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
 
 	def test_RegularPolygon_FromCenter_RotationNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, None)
+		"""Without a rotation, the first corner is in the direction of the x-axis."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, None)
 
-		self.assertEqual("Parameter 'rotation' is None.", str(context.exception))
+		self.assertTupleEqual((1, 0), polygon.Points[0].ToTuple())
 
-	def test_RegularPolygon_FromCenter_RotationStr(self) -> None:
+	def test_RegularPolygon_FromCenter_RotationRadians(self) -> None:
+		"""A quarter turn given in radians is exact too."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, Angle.FromRadians(pi / 2))
+
+		self.assertTupleEqual(((0, 1), (-1, 0), (0, -1), (1, 0)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_RegularPolygon_FromCenter_RotationInt(self) -> None:
+		"""A number of degrees isn't an angle."""
 		with self.assertRaises(TypeError) as context:
-			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, "45")
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, 45)
 
-		self.assertEqual("Parameter 'rotation' is not of type 'float' or 'int'.", str(context.exception))
-		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'rotation' is not of type 'Angle'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
 	def test_Kite(self) -> None:
 		"""Edges of the same length meet at the first and the third corner."""
@@ -4112,7 +4119,7 @@ class Measurements(Testcase):
 		self.assertTrue(isclose(6 * sqrt(3), polygon.Area))
 		self.assertTrue(isclose(12.0, polygon.Perimeter))
 		self.assertTrue(isclose(2.0, polygon.SideLength))
-		self.assertEqual(120.0, polygon.InnerAngle)
+		self.assertEqual(Angle.FromDegrees(120), polygon.InnerAngle)
 		self.assertTrue(isclose(sqrt(3), polygon.Apothem))
 		self.assertTrue(isclose(2.0, polygon.Circumradius))
 

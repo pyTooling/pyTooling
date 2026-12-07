@@ -1614,7 +1614,9 @@ angles with :func:`math.isclose` and raises :exc:`ValueError`, when they differ 
 
 :meth:`~pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter` computes the corners from the center, the number of
 corners and the circumradius. The first corner is at the circumradius from the center, in the direction of the optional
-rotation, an angle in degrees counterclockwise from the x-axis; the others follow counterclockwise (y-axis up).
+rotation, an :class:`~pyTooling.Cartesian2D.Angle` counterclockwise from the x-axis; the others follow counterclockwise
+(y-axis up). The inner angle (:attr:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin.InnerAngle`) is an
+:class:`~pyTooling.Cartesian2D.Angle` too.
 
 It keeps the regular polygon's center, incircle and circumcircle, and the polygon's edge midpoints as
 :ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`. The number of edges varies, so the circles take the
@@ -1622,15 +1624,15 @@ indices after the centroid, and the edge midpoints follow them.
 
 .. code-block:: Python
 
-   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D        import Point2D, Angle
    from pyTooling.Cartesian2D.Shapes import RegularPolygon
 
    hexagon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
-   hexagon.InnerAngle                 # 120.0
+   hexagon.InnerAngle                 # Angle.FromDegrees(120)
    hexagon.Apothem                    # 1.7320508075688772
    hexagon.Incircle.Radius            # 1.7320508075688772
 
-   diamond = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, 90)
+   diamond = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, Angle.FromDegrees(90))
    diamond.Points                     # (Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1), Point2D(1, 0))
 
 .. seealso::
