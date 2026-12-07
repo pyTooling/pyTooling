@@ -3822,7 +3822,7 @@ class EllipticalSectors(Testcase):
 			_ = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(400))
 
 		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
-		self.assertListEqual(["Got angle '400\N{DEGREE SIGN}'."], context.exception.__notes__)
+		self.assertListEqual(["Got angle '400°'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
 		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
@@ -3999,7 +3999,7 @@ class EllipticalSectors(Testcase):
 			repr(tilted)
 		)
 		self.assertEqual(
-			"((1, 2), r1=4, r2=2, start=30\N{DEGREE SIGN}, sweep=90\N{DEGREE SIGN}, direction=(1, 0))",
+			"((1, 2), r1=4, r2=2, start=30°, sweep=90°, direction=(1, 0))",
 			str(sector)
 		)
 
