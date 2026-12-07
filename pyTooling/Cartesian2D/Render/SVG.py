@@ -63,7 +63,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, Path as DrawablePath, Polyline, Text
+                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -421,6 +421,22 @@ class SVGRenderer(Renderer[str, Element]):
 		end =        self._Point(sector._ArcPoint(sector._startAngle + sector._sweepAngle))
 		attributes = {"d": f"M {self._Point(sector._center)} L {start} A {radius},{radius} 0 {large},{sweep} {end} Z"}
 		attributes.update(self._Style(sector._stroke, sector._fill))
+		yield Element("path", attributes)
+
+	def _RenderCircularSegment(self, segment: CircularSegment) -> Iterator[Element]:
+		"""
+		Render a drawable circular segment as ``<path>``: an arc command ``A`` and ``Z`` along the chord.
+
+		:param segment: The circular segment.
+		:returns:       The element.
+		"""
+		radius =     self._FormatNumber(segment._radius)
+		large =      1 if segment._sweepAngle > 180 else 0
+		sweep =      1 if self._yFactor > 0 else 0
+		start =      self._Point(segment._ArcPoint(segment._startAngle))
+		end =        self._Point(segment._ArcPoint(segment._startAngle + segment._sweepAngle))
+		attributes = {"d": f"M {start} A {radius},{radius} 0 {large},{sweep} {end} Z"}
+		attributes.update(self._Style(segment._stroke, segment._fill))
 		yield Element("path", attributes)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Element]:

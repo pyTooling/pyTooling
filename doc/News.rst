@@ -195,6 +195,13 @@ Version 10.x (2026)
      angles and the arc are shared by the abstract :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` and
      the :class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`;
      rendered as an SVG path, a TikZ ``arc`` and a matplotlib wedge.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment`, the part of a circle
+     between a chord and its arc, of the circle's center and radius, a start angle and a sweep angle
+     (:class:`~pyTooling.Cartesian2D.Angle`), also cut off a circle by a chord
+     (:meth:`~pyTooling.Cartesian2D.Shapes.CircularSegment.FromCircle`) or of a chord and its height
+     (:meth:`~pyTooling.Cartesian2D.Shapes.CircularSegment.FromChord`), with its area, perimeter, exact bounding box,
+     outline, arc, chord and centroid. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path, a TikZ
+     ``arc`` and a matplotlib path patch.
 
    .. rubric:: Changes
 

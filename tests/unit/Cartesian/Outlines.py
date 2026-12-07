@@ -36,8 +36,8 @@ from math                          import asinh, cos, pi, sin, sqrt
 from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           DuplicatePortError
-from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, Path, \
-                                          Polyline
+from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, \
+                                          CircularSegment, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D
 from pyTooling.Cartesian2D.Drawing import Circle as DrawableCircle, Path as DrawablePath
 from pyTooling.Exceptions          import InvalidOperationError
@@ -189,6 +189,24 @@ class Outlines(Testcase):
 		self.assertIs(LineSegment2D, type(second))
 		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 		self.assertTupleEqual(((1, 2), (3, 2), (1, 4)), tuple(point.ToTuple() for point in outline.Points))
+
+	def test_CircularSegment(self) -> None:
+		"""The outline starts at the arc's start point and runs along the arc and back along the chord."""
+		outline = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90)).Outline
+		arc, chord = outline.Segments
+
+		self.assertTrue(outline.IsClosed)
+		self.assertIs(ArcSegment2D, type(arc))
+		self.assertIs(LineSegment2D, type(chord))
+		self.assertTupleEqual(((3, 2), (1, 4)), tuple(point.ToTuple() for point in outline.Points))
+
+	def test_CircularSegment_Length(self) -> None:
+		for sweepAngle in (30, 180, 300):
+			with self.subTest(sweepAngle=sweepAngle):
+				segment = CircularSegment(Point2D(1, 2), 2, Angle.FromDegrees(45), Angle.FromDegrees(sweepAngle))
+
+				self.assertAlmostEqual(segment.Perimeter, segment.Outline.Length)
+				self.assertAlmostEqual(segment.Area, segment.Outline.SignedArea)
 
 	def test_CircularSector_Length(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(250))

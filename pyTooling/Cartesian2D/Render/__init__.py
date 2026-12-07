@@ -55,7 +55,7 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, Lin
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          CircularSector, Path as DrawablePath, Polyline, Text
+                                          CircularSector, CircularSegment, Path as DrawablePath, Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -108,6 +108,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Circle:                   "_RenderCircle",
 		Ellipse:                  "_RenderEllipse",
 		CircularSector:           "_RenderCircularSector",
+		CircularSegment:          "_RenderCircularSegment",
 		DrawablePath:             "_RenderPath",
 		Polyline:                 "_RenderPath",
 		Text:                     "_RenderText",
@@ -479,6 +480,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param sector: The circular sector.
 		:returns:      The parts the sector is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderCircularSegment(self, segment: CircularSegment) -> Iterator[_Item]:
+		"""
+		Render a drawable circular segment.
+
+		:param segment: The circular segment.
+		:returns:       The parts the segment is rendered to.
 		"""
 
 	@abstractmethod
