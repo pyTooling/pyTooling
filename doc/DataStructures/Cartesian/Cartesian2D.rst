@@ -1924,9 +1924,9 @@ frame than the circle raises :exc:`~pyTooling.Cartesian2D.NotInSameFrameError`.
 
    coin = Circle(Point2D(0, 0), 2)
    cap =  CircularSegment.FromCircle(coin, LineSegment2D(Point2D(2, 0), Point2D(0, 2)))
-   cap.SweepAngle                     # Angle.FromDegrees(90.0)
+   cap.SweepAngle                     # Angle(degrees=90.0)
    rest = CircularSegment.FromCircle(coin, LineSegment2D(Point2D(0, 2), Point2D(2, 0)))
-   rest.SweepAngle                    # Angle.FromDegrees(270.0)
+   rest.SweepAngle                    # Angle(degrees=270.0)
 
 .. seealso::
 
