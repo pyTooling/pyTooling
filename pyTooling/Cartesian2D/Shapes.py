@@ -3146,9 +3146,10 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 	take the indices after the centroid, and the edges' midpoints follow them.
 	"""
 
-	_INCIRCLE:      ClassVar[int] = 1  #: Index of the incircle.
-	_CIRCUMCIRCLE:  ClassVar[int] = 2  #: Index of the circumcircle.
-	_EDGE_MIDPOINT: ClassVar[int] = 3  #: Index of the first edge's midpoint; the others follow in edge order.
+	_INCIRCLE:      ClassVar[int] = 1                    #: Index of the incircle.
+	_CIRCUMCIRCLE:  ClassVar[int] = 2                    #: Index of the circumcircle.
+	_EDGE_MIDPOINT: ClassVar[int] = 3                    #: Index of the first edge's midpoint; the others follow.
+	_SHAPE_NAME:    ClassVar[str] = "a regular polygon"  #: Name of the shape with its article, for messages.
 
 	def __init__(
 		self,
@@ -3193,12 +3194,12 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		super().__init__(points, ports=ports, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
-		interiorAngle = self.InteriorAngle
-		edges =         self._segments
+		innerAngle = self.InnerAngle
+		edges =      self._segments
 		for edge, nextEdge in zip(edges, (*edges[1:], edges[0])):
 			angle = 180.0 - degrees(edge.AngleTo(nextEdge))
-			if not isclose(angle, interiorAngle):
-				ex = ValueError(f"Inner angle of a regular polygon with {len(edges)} corners is not {interiorAngle} degrees.")
+			if not isclose(angle, innerAngle):
+				ex = ValueError(f"Inner angle of a regular polygon with {len(edges)} corners is not {innerAngle} degrees.")
 				ex.add_note(f"Got {angle:.2f} degrees at corner {edge._end}.")
 				raise ex
 

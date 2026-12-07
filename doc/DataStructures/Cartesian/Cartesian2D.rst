@@ -1626,7 +1626,7 @@ indices after the centroid, and the edge midpoints follow them.
    from pyTooling.Cartesian2D.Shapes import RegularPolygon
 
    hexagon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
-   hexagon.InteriorAngle              # 120.0
+   hexagon.InnerAngle                 # 120.0
    hexagon.Apothem                    # 1.7320508075688772
    hexagon.Incircle.Radius            # 1.7320508075688772
 

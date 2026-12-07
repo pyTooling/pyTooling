@@ -665,7 +665,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(ValueError) as context:
 			_ = RegularPolygon((Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
 
-		self.assertEqual("Line segments (edges) of an equilateral polygon have different lengths.", str(context.exception))
+		self.assertEqual("Line segments (edges) of a regular polygon have different lengths.", str(context.exception))
 		self.assertListEqual(["Got lengths 4.0, 2.0, 4.0 and 2.0."], context.exception.__notes__)
 
 	def test_RegularPolygon_TwoPoints(self) -> None:
@@ -4112,7 +4112,7 @@ class Measurements(Testcase):
 		self.assertTrue(isclose(6 * sqrt(3), polygon.Area))
 		self.assertTrue(isclose(12.0, polygon.Perimeter))
 		self.assertTrue(isclose(2.0, polygon.SideLength))
-		self.assertEqual(120.0, polygon.InteriorAngle)
+		self.assertEqual(120.0, polygon.InnerAngle)
 		self.assertTrue(isclose(sqrt(3), polygon.Apothem))
 		self.assertTrue(isclose(2.0, polygon.Circumradius))
 
