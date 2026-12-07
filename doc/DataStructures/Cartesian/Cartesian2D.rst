@@ -2029,8 +2029,7 @@ The inner circle is a **hole**:
 * :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Perimeter` - the length of both circles;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Outline` - the outer circle, two semicircular arcs counterclockwise
   from the point right of the center, like a circle's outline. A path is one chain of segments, so it can't hold the
-  hole too: :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerOutline` traces the inner circle **clockwise**, so the
-  signed areas of both paths add up to the area, and their lengths to the perimeter;
+  hole: the outline's length is the outer circle's perimeter, its signed area the outer circle's area;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.BoundingBox` - the outer circle's box;
 * the centroid is the center, as for a circle.
 
@@ -2048,7 +2047,7 @@ circles, :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Width` is the difference o
    ring.Area                          # 15.707..., 9 pi - 4 pi
    ring.Perimeter                     # 31.415..., 6 pi + 4 pi
    ring.BoundingBox                   # BoundingBox2D(-3, -3, 3, 3)
-   ring.InnerOutline.SignedArea       # -12.566..., clockwise
+   ring.Outline.Length                # 18.849..., 6 pi: the outer circle
 
 The renderers leave the hole free: SVG fills the path of both circles by the even-odd rule, TikZ by its
 ``even odd rule``, and matplotlib draws its own :class:`~matplotlib.patches.Annulus`.
@@ -2214,8 +2213,7 @@ and orientation depend on the shape; *counterclockwise* means with the y-axis po
 * circular sector - a closed path of a :class:`~pyTooling.Cartesian2D.LineSegment2D`, an
   :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the
   center and runs counterclockwise: along the first radius, the arc and the second radius;
-* annulus - the outer circle, like a circle's outline; the hole's boundary is a second path,
-  :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerOutline`, running clockwise;
+* annulus - the outer circle, like a circle's outline; the hole is no part of it;
 * circular segment - a closed path of an :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a
   :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the arc's start point and runs counterclockwise: along
   the arc and back along the chord;

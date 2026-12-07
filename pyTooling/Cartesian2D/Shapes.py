@@ -5438,9 +5438,9 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 	An annulus (ring) is the region between two concentric circles: an inner and an outer circle around one center.
 
 	The inner circle is a hole: the annulus' area is the outer circle's minus the inner circle's, and its perimeter the
-	sum of both circles' perimeters. Its :attr:`Outline` traces the outer circle, its :attr:`InnerOutline` the hole. Both
-	circles are derived elements (:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror
-	and rotate with the annulus.
+	sum of both circles' perimeters. Its :attr:`Outline` traces the outer circle. Both circles are derived elements
+	(:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror and rotate with the
+	annulus.
 	"""
 	_INNER_CIRCLE: ClassVar[int] = 0  #: Index of the inner circle.
 	_OUTER_CIRCLE: ClassVar[int] = 1  #: Index of the outer circle.
@@ -5618,8 +5618,6 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		"""
 		Read-only property to return the annulus' perimeter, the sum of both circles' perimeters.
 
-		It is the length of the :attr:`Outline` plus the length of the :attr:`InnerOutline`.
-
 		:returns: Perimeter of the annulus.
 		"""
 		return 2 * pi * (self._outerRadius + self._innerRadius)
@@ -5693,39 +5691,18 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		Read-only property to return a closed path of two semicircular arcs, tracing the outer circle.
 
 		The path starts at the point :attr:`OuterRadius` right of the :attr:`~EllipticalGeometry2D.Center` and runs
-		counterclockwise (y-axis up), like a :class:`Circle`'s outline. The hole's boundary is the :attr:`InnerOutline`.
+		counterclockwise (y-axis up), like a :class:`Circle`'s outline. The hole is no part of the outline.
 
 		:returns: A new closed geometric path without parent, ports and values.
-		"""
-		return self._CircleOutline(self._outerRadius, SweepDirection.Counterclockwise)
-
-	@readonly
-	def InnerOutline(self) -> Path[Coordinate]:
-		"""
-		Read-only property to return a closed path of two semicircular arcs, tracing the inner circle, the hole.
-
-		The path starts at the point :attr:`InnerRadius` right of the :attr:`~EllipticalGeometry2D.Center` and runs
-		clockwise (y-axis up), against the :attr:`Outline`: the signed areas of both paths add up to the :attr:`Area`.
-
-		:returns: A new closed geometric path without parent, ports and values.
-		"""
-		return self._CircleOutline(self._innerRadius, SweepDirection.Clockwise)
-
-	def _CircleOutline(self, radius: Coordinate, direction: SweepDirection) -> Path[Coordinate]:
-		"""
-		Create a closed path of two semicircular arcs around the center.
-
-		:param radius:    Radius of the circle.
-		:param direction: Direction, in which the arcs run.
-		:returns:         A new closed geometric path, starting right of the center.
 		"""
 		center = self._center
+		radius = self._outerRadius
 		right =  Point2D(center._x + radius, center._y)
 		left =   Point2D(center._x - radius, center._y)
 		return Path(
 			(
-				ArcSegment2D(right, left, center=center, direction=direction),
-				ArcSegment2D(left, right, center=center, direction=direction)
+				ArcSegment2D(right, left, center=center, direction=SweepDirection.Counterclockwise),
+				ArcSegment2D(left, right, center=center, direction=SweepDirection.Counterclockwise)
 			),
 			closed=True
 		)

@@ -209,18 +209,16 @@ class Outlines(Testcase):
 				self.assertAlmostEqual(segment.Area, segment.Outline.SignedArea)
 
 	def test_Annulus(self) -> None:
-		"""The outline traces the outer circle counterclockwise, the inner outline the hole clockwise."""
+		"""The outline traces the outer circle counterclockwise; the hole is no part of it."""
 		annulus = Annulus(Point2D(1, 2), 1, 3)
 		outline = annulus.Outline
-		inner =   annulus.InnerOutline
 
 		self.assertTupleEqual(((4, 2), (-2, 2)), tuple(point.ToTuple() for point in outline.Points))
-		self.assertTupleEqual(((2, 2), (0, 2)), tuple(point.ToTuple() for point in inner.Points))
-		for arc in inner.Segments:
-			self.assertIs(SweepDirection.Clockwise, arc.Direction)
+		for arc in outline.Segments:
+			self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 
-		self.assertAlmostEqual(annulus.Perimeter, outline.Length + inner.Length)
-		self.assertAlmostEqual(annulus.Area, outline.SignedArea + inner.SignedArea)
+		self.assertAlmostEqual(annulus.OuterCircle.Perimeter, outline.Length)
+		self.assertAlmostEqual(annulus.OuterCircle.Area, outline.SignedArea)
 
 	def test_CircularSector_Length(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(250))

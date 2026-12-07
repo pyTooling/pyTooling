@@ -208,8 +208,8 @@ Version 10.x (2026)
      outline, arc, chord and centroid. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path, a TikZ
      ``arc`` and a matplotlib path patch.
    * :mod:`pyTooling.Cartesian2D.Shapes`: an :class:`~pyTooling.Cartesian2D.Shapes.Annulus` (ring) of a center, an inner
-     and an outer radius: its area and perimeter count the hole, its outline is the outer circle and
-     :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.InnerOutline` the hole, clockwise; both circles are derived elements.
+     and an outer radius: its area and perimeter count the hole, its outline is the outer circle; both circles are
+     derived elements.
      Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered with the even-odd rule in SVG and TikZ, and as a
      matplotlib annulus.
 
