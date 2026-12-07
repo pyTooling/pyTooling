@@ -47,9 +47,9 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    crossings wins.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, chosen by the layout or requested by
    the caller.
-6. **Coordinate assignment:** the vertices align with median neighbours into straight blocks, which are compacted and
-   balanced (Brandes and Koepf), or each vertex moves towards the mean position of its neighbours (priority method of
-   Sugiyama et al.), see :class:`NodePlacement`.
+6. **Coordinate assignment:** the coordinates, for which the edges' weighted horizontal extents are the smallest in
+   total (network simplex of Gansner et al.), or the vertices align with median neighbours into straight blocks, which
+   are compacted and balanced (Brandes and Koepf), see :class:`NodePlacement`.
 7. **Edge routes:** orthogonal routes on tracks in the channels between the ranks, or polylines, see
    :class:`EdgeRouting`.
 
@@ -162,9 +162,8 @@ _AbstractPort = tuple[PortSide, tuple[float, float]]
 class NodePlacement(Enum):
 	"""Algorithm assigning the vertices of a layered layout their coordinates along their rank."""
 
-	Priority =       0  #: Each vertex moves towards the mean position of its neighbours (Sugiyama, Tagawa and Toda).
-	BrandesKoepf =   1  #: Vertices align with median neighbours into straight blocks, which are compacted and balanced.
-	NetworkSimplex = 2  #: The coordinates, for which the edges' weighted horizontal extents are the smallest in total.
+	BrandesKoepf =   0  #: Vertices align with median neighbours into straight blocks, which are compacted and balanced.
+	NetworkSimplex = 1  #: The coordinates, for which the edges' weighted horizontal extents are the smallest in total.
 
 
 _NodePlacement = NodePlacement
@@ -917,24 +916,21 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		rightExtent = [
 			sizes[number] / 2 + loops[number] * self._edgeSpacing + highRoom[number] for number in range(count)
 		] + [0.0] * (len(rank) - count)
-		if self._nodePlacement is NodePlacement.Priority:
-			along = self._AssignCoordinatesPriority(ranks, upper, lower, count, leftExtent, rightExtent)
-		else:
-			segments = []
-			for number, chain in enumerate(chains):
-				last = len(chain) - 1
-				for step in range(last):
-					segments.append((
-						chain[step],
-						chain[step + 1],
-						endEntry[2 * number] if step == 0 else 0.0,
-						endEntry[2 * number + 1] if step + 1 == last else 0.0
-					))
+		segments = []
+		for number, chain in enumerate(chains):
+			last = len(chain) - 1
+			for step in range(last):
+				segments.append((
+					chain[step],
+					chain[step + 1],
+					endEntry[2 * number] if step == 0 else 0.0,
+					endEntry[2 * number + 1] if step + 1 == last else 0.0
+				))
 
-			if self._nodePlacement is NodePlacement.BrandesKoepf:
-				along = self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent)
-			else:
-				along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent)
+		if self._nodePlacement is NodePlacement.BrandesKoepf:
+			along = self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent)
+		else:
+			along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent)
 
 		alongMin = min(along[node] - leftExtent[node] for node in range(len(rank)))
 		alongMax = max(along[node] + rightExtent[node] for node in range(len(rank)))
