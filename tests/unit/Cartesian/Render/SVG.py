@@ -45,7 +45,8 @@ from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, Line
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
                                              Rectangle, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
-                                             CircularSegment, Annulus, Path as DrawablePath, Polyline, Text
+                                             CircularSegment, Annulus, AnnularSector, Path as DrawablePath, Polyline, \
+                                             Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -282,6 +283,17 @@ class Elements(Testcase):
 		self.assertEqual(f"{NS}path", path.tag)
 		self.assertEqual("M 7,6 A 2,2 0 0,1 3,6 A 2,2 0 0,1 7,6 Z M 6,6 A 1,1 0 0,1 4,6 A 1,1 0 0,1 6,6 Z", path.get("d"))
 		self.assertEqual("evenodd", path.get("fill-rule"))
+
+	def test_AnnularSector(self) -> None:
+		path = _Child(AnnularSector(Point2D(5, 6), 1, 2, 0, 90, stroke=BLACK))
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 7,6 A 2,2 0 0,1 5,8 L 5,7 A 1,1 0 0,0 6,6 Z", path.get("d"))
+
+	def test_AnnularSector_Up(self) -> None:
+		path = _Child(AnnularSector(Point2D(5, 6), 1, 2, 0, 270, stroke=BLACK), direction=YAxisDirection.Up)
+
+		self.assertEqual("M 7,-6 A 2,2 0 1,0 5,-4 L 5,-5 A 1,1 0 1,1 6,-6 Z", path.get("d"))
 
 	def test_Path(self) -> None:
 		segments = (

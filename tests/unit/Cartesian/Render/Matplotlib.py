@@ -48,7 +48,7 @@ from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAncho
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                                     Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                                    Annulus, Path as DrawablePath, Polyline, Text
+                                                    Annulus, AnnularSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -307,6 +307,14 @@ class Artists(Testcase):
 		self.assertEqual((2.5, 2.5), annulus.radii)
 		self.assertEqual(1.5, annulus.width)
 
+	def test_AnnularSector(self) -> None:
+		wedge = self._Artists(AnnularSector(Point2D(5, 6), 1, 2.5, 30, 90, stroke=BLACK))[0]
+
+		self.assertEqual((5, 6), wedge.center)
+		self.assertEqual(2.5, wedge.r)
+		self.assertEqual((30, 120), (wedge.theta1, wedge.theta2))
+		self.assertEqual(1.5, wedge.width)
+
 	def test_Path(self) -> None:
 		segments = (
 			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
@@ -489,6 +497,14 @@ class Rotation(Testcase):
 		self.assertAlmostEqual(10, wedge.center[0])
 		self.assertAlmostEqual(1, wedge.center[1])
 		self.assertEqual((120, 210), (wedge.theta1, wedge.theta2))
+
+	def test_AnnularSector(self) -> None:
+		group = Group2D(Offset2D(10, 0), (AnnularSector(Point2D(1, 0), 1, 3, 30, 90, stroke=BLACK), ), rotation=180)
+		wedge = self._Artists(group)[0]
+
+		self.assertAlmostEqual(9, wedge.center[0])
+		self.assertAlmostEqual(0, wedge.center[1])
+		self.assertEqual((210, 300), (wedge.theta1, wedge.theta2))
 
 	def test_Text(self) -> None:
 		group = Group2D(Offset2D(10, 0), (Text(Point2D(5, 0), "a"), ), rotation=90)

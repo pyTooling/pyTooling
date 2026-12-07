@@ -37,7 +37,7 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Li
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, \
-                                          CircularSegment, Annulus, Path, Polyline
+                                          CircularSegment, Annulus, AnnularSector, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D
 from pyTooling.Cartesian2D.Drawing import Circle as DrawableCircle, Path as DrawablePath
 from pyTooling.Exceptions          import InvalidOperationError
@@ -219,6 +219,25 @@ class Outlines(Testcase):
 
 		self.assertAlmostEqual(annulus.OuterCircle.Perimeter, outline.Length)
 		self.assertAlmostEqual(annulus.OuterCircle.Area, outline.SignedArea)
+
+	def test_AnnularSector(self) -> None:
+		"""The outline runs along the outer arc, inwards, back along the inner arc and outwards."""
+		sector =  AnnularSector(Point2D(1, 2), 1, 2, 0, 90)
+		outline = sector.Outline
+		outer, inwards, inner, outwards = outline.Segments
+
+		self.assertTrue(outline.IsClosed)
+		self.assertIs(SweepDirection.Counterclockwise, outer.Direction)
+		self.assertIs(SweepDirection.Clockwise, inner.Direction)
+		self.assertIs(LineSegment2D, type(inwards))
+		self.assertIs(LineSegment2D, type(outwards))
+		self.assertTupleEqual(((3, 2), (1, 4), (1, 3), (2, 2)), tuple(point.ToTuple() for point in outline.Points))
+
+	def test_AnnularSector_Length(self) -> None:
+		sector = AnnularSector(Point2D(1, 2), 1, 2, 30, 250)
+
+		self.assertAlmostEqual(sector.Perimeter, sector.Outline.Length)
+		self.assertAlmostEqual(sector.Area, sector.Outline.SignedArea)
 
 	def test_CircularSector_Length(self) -> None:
 		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(250))

@@ -44,7 +44,7 @@ from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, Lin
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                               QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
                                               Circle, Ellipse, CircularSector, CircularSegment, Annulus, \
-                                              Path as DrawablePath, Polyline, Text
+                                              AnnularSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -238,6 +238,24 @@ class Elements(Testcase):
 		line = _Child(Annulus(Point2D(5, 6), 1, 2, fill=Fill(CurrentColor())))
 
 		self.assertEqual("\\path[even odd rule, fill] (5,6) circle[radius=2] (5,6) circle[radius=1];", line)
+
+	def test_AnnularSector(self) -> None:
+		line = _Child(AnnularSector(Point2D(5, 6), 1, 2, 0, 90))
+
+		self.assertEqual(
+			"\\path (7,6) arc[start angle=0, delta angle=90, radius=2] -- (5,7) "
+			"arc[start angle=90, delta angle=-90, radius=1] -- cycle;",
+			line
+		)
+
+	def test_AnnularSector_Down(self) -> None:
+		line = _Child(AnnularSector(Point2D(5, 6), 1, 2, 0, 90), direction=YAxisDirection.Down)
+
+		self.assertEqual(
+			"\\path (7,-6) arc[start angle=0, delta angle=-90, radius=2] -- (5,-7) "
+			"arc[start angle=-90, delta angle=90, radius=1] -- cycle;",
+			line
+		)
 
 	def test_Path(self) -> None:
 		segments = (

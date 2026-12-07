@@ -63,7 +63,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
@@ -459,6 +459,32 @@ class SVGRenderer(Renderer[str, Element]):
 
 		attributes = {"d": " ".join(commands), "fill-rule": "evenodd"}
 		attributes.update(self._Style(annulus._stroke, annulus._fill))
+		yield Element("path", attributes)
+
+	def _RenderAnnularSector(self, sector: AnnularSector) -> Iterator[Element]:
+		"""
+		Render a drawable annular sector as ``<path>``: the outer arc ``A``, a line ``L``, the inner arc ``A`` and ``Z``.
+
+		:param sector: The annular sector.
+		:returns:      The element.
+		"""
+		number =     self._FormatNumber
+		outer =      number(sector._outerRadius)
+		inner =      number(sector._innerRadius)
+		large =      1 if sector._sweepAngle > 180 else 0
+		sweep =      1 if self._yFactor > 0 else 0
+		endAngle =   sector._startAngle + sector._sweepAngle
+		outerStart = self._Point(sector._PointAt(sector._outerRadius, sector._startAngle))
+		outerEnd =   self._Point(sector._PointAt(sector._outerRadius, endAngle))
+		innerStart = self._Point(sector._PointAt(sector._innerRadius, sector._startAngle))
+		innerEnd =   self._Point(sector._PointAt(sector._innerRadius, endAngle))
+		attributes = {
+			"d": (
+				f"M {outerStart} A {outer},{outer} 0 {large},{sweep} {outerEnd} L {innerEnd} "
+				f"A {inner},{inner} 0 {large},{1 - sweep} {innerStart} Z"
+			)
+		}
+		attributes.update(self._Style(sector._stroke, sector._fill))
 		yield Element("path", attributes)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Element]:

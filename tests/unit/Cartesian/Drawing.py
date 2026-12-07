@@ -46,7 +46,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, \
-                                          Ellipse, CircularSector, CircularSegment, Annulus, Path, Polyline, Text
+                                          Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, Path, \
+                                          Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -2399,6 +2400,31 @@ class ArcShapes(Testcase):
 		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
 		self.assertTupleEqual((), group.Children)
 		self.assertIsNone(center.Parent)
+
+	def test_AnnularSector(self) -> None:
+		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(sector, Shapes.AnnularSector)
+		self.assertIsInstance(sector, StyleMixin)
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+
+	def test_AnnularSector_Copy(self) -> None:
+		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, stroke=STROKE, fill=FILL)
+
+		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
+			self.assertIsInstance(sectorCopy, AnnularSector)
+			self.assertIs(STROKE, sectorCopy.Stroke)
+			self.assertIs(FILL, sectorCopy.Fill)
+			self.assertTupleEqual((1, 3, 30, 90), (
+				sectorCopy.InnerRadius, sectorCopy.OuterRadius, sectorCopy.StartAngle, sectorCopy.SweepAngle
+			))
+
+	def test_AnnularSector_Parent(self) -> None:
+		group =  Group2D()
+		sector = AnnularSector(Point2D(1, 2), 1, 3, 30, 90, parent=group)
+
+		self.assertTupleEqual((sector, ), group.Children)
 
 
 class PathEdges(Testcase):

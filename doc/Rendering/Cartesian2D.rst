@@ -122,6 +122,8 @@ gives the same text.
      - ``<path>``, ``M`` at the arc's start point, ``A`` and ``Z`` along the chord
    * - :class:`~pyTooling.Cartesian2D.Drawing.Annulus`
      - ``<path>`` of both circles with ``fill-rule="evenodd"``, so the hole stays free
+   * - :class:`~pyTooling.Cartesian2D.Drawing.AnnularSector`
+     - ``<path>``, ``M`` at the outer arc's start point, ``A``, ``L``, ``A`` back and ``Z``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
      - ``<path>``, a command per segment, ``Z`` for a closed path
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
@@ -190,6 +192,8 @@ with ``\input``.
      - ``\path (x,y) arc[start angle=..., delta angle=..., radius=...] -- cycle;``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Annulus`
      - ``\path[even odd rule] (x,y) circle[radius=...] (x,y) circle[radius=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.AnnularSector`
+     - ``\path (x,y) arc[...] -- (x,y) arc[...] -- cycle;``, the inner arc with a negative ``delta angle``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
      - ``\path`` with an operation per segment, ``-- cycle`` for a closed path
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
@@ -246,7 +250,8 @@ A line segment, an arc, a Bezier segment, a path and a polyline become a :class:
 arc is approximated by cubic Bezier curves, as matplotlib does for every arc. A polygon, a circle and an ellipse become
 a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and :class:`~matplotlib.patches.Ellipse`, a
 circular sector a :class:`~matplotlib.patches.Wedge`. A circular segment has no patch of its own: it becomes a
-:class:`~matplotlib.patches.PathPatch` of its outline. An annulus becomes a :class:`~matplotlib.patches.Annulus`.
+:class:`~matplotlib.patches.PathPatch` of its outline. An annulus becomes a :class:`~matplotlib.patches.Annulus`, an
+annular sector a :class:`~matplotlib.patches.Wedge` with a ``width``.
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
 with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
 :class:`~matplotlib.transforms.Affine2D` transform rotates and moves the coordinates of each element's frame, an

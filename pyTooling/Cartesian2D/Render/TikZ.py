@@ -61,7 +61,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
@@ -475,6 +475,25 @@ class TikZRenderer(Renderer[str, str]):
 		yield (
 			f"\\path[even odd rule{'' if options == '' else ', ' + options[1:-1]}] "
 			f"{center} circle[radius={number(annulus._outerRadius)}] {center} circle[radius={number(annulus._innerRadius)}];"
+		)
+
+	def _RenderAnnularSector(self, sector: AnnularSector) -> Iterator[str]:
+		"""
+		Render a drawable annular sector as a closed path: the outer ``arc``, a line and the inner ``arc`` back.
+
+		:param sector: The annular sector.
+		:returns:      The element's line.
+		"""
+		number =   self._FormatNumber
+		endAngle = sector._startAngle + sector._sweepAngle
+		sweep =    number(self._yFactor * sector._sweepAngle)
+		yield (
+			f"\\path{self._Options(sector._stroke, sector._fill)} "
+			f"{self._Point(sector._PointAt(sector._outerRadius, sector._startAngle))} "
+			f"arc[start angle={number(self._yFactor * sector._startAngle)}, delta angle={sweep}, "
+			f"radius={number(sector._outerRadius)}] -- {self._Point(sector._PointAt(sector._innerRadius, endAngle))} "
+			f"arc[start angle={number(self._yFactor * endAngle)}, delta angle={number(-self._yFactor * sector._sweepAngle)}, "
+			f"radius={number(sector._innerRadius)}] -- cycle;"
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:
