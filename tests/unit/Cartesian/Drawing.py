@@ -46,7 +46,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
                                           Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, \
-                                          Ellipse, CircularSector, CircularSegment, Path, Polyline, Text
+                                          Ellipse, CircularSector, CircularSegment, Annulus, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -2224,6 +2224,34 @@ class ArcShapes(Testcase):
 			)
 
 		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
+
+	def test_Annulus(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3, stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(annulus, Shapes.Annulus)
+		self.assertIsInstance(annulus, StyleMixin)
+		self.assertIs(STROKE, annulus.Stroke)
+		self.assertIs(FILL, annulus.Fill)
+
+	def test_Annulus_Copy(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3, stroke=STROKE, fill=FILL)
+
+		for annulusCopy in (annulus.Copy(), copy(annulus), deepcopy(annulus)):
+			self.assertIsInstance(annulusCopy, Annulus)
+			self.assertIs(STROKE, annulusCopy.Stroke)
+			self.assertIs(FILL, annulusCopy.Fill)
+			self.assertEqual(3, annulusCopy.OuterRadius)
+
+	def test_Annulus_FailingStyle(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = Annulus(center, 1, 3, copyPoints=False, stroke=1, parent=group)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
 		self.assertTupleEqual((), group.Children)
 		self.assertIsNone(center.Parent)
 

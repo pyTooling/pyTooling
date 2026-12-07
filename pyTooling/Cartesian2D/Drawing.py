@@ -3305,6 +3305,129 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 
 
 @export
+class Annulus(Shapes.Annulus[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable annulus: a :class:`pyTooling.Cartesian2D.Shapes.Annulus` drawn with its outlines and a fill.
+
+	The fill covers the ring between both circles, not the hole; the stroke draws both circles.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		innerRadius:   Coordinate,
+		outerRadius:   Coordinate,
+		*,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable annulus by its center, its radii and its styles.
+
+		:param center:              Center point of both circles.
+		:param innerRadius:         Radius of the inner circle, the hole.
+		:param outerRadius:         Radius of the outer circle.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outlines. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the annulus. Default: ``None``, no ports.
+		:param value:               Optional, value of the annulus. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'innerRadius' is None.
+		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'innerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' is None.
+		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'outerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			innerRadius,
+			outerRadius,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable annulus as a copy of this annulus.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It references the same :attr:`Value` and
+		holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this annulus.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this annulus for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It holds deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this annulus.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
 class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 	"""
 	A drawable path: a :class:`pyTooling.Cartesian2D.Shapes.Path` drawn with a :class:`Stroke`, and with a :class:`Fill`,

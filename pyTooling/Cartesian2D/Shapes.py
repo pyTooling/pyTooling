@@ -5433,6 +5433,344 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate]):
+	"""
+	An annulus (ring) is the region between two concentric circles: an inner and an outer circle around one center.
+
+	The inner circle is a hole: the annulus' area is the outer circle's minus the inner circle's, and its perimeter the
+	sum of both circles' perimeters. Its :attr:`Outline` traces the outer circle. Both circles are derived elements
+	(:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror and rotate with the
+	annulus.
+	"""
+	_INNER_CIRCLE: ClassVar[int] = 0  #: Index of the inner circle.
+	_OUTER_CIRCLE: ClassVar[int] = 1  #: Index of the outer circle.
+
+	_innerRadius: Coordinate  #: Radius of the inner circle, the hole.
+	_outerRadius: Coordinate  #: Radius of the outer circle.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		innerRadius:   Coordinate,
+		outerRadius:   Coordinate,
+		*,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an annulus by its center, its inner radius and its outer radius.
+
+		The annulus owns its center. A referenced center (``copyPoints=False``) must not be owned by another element.
+
+		:param center:              Center point of both circles.
+		:param innerRadius:         Radius of the inner circle, the hole.
+		:param outerRadius:         Radius of the outer circle.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the annulus. Default: ``None``, no ports.
+		:param value:               Optional, value of the annulus. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'innerRadius' is None.
+		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'innerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' is None.
+		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'outerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+		DerivedElementsMixin.__init__(self)
+
+		for name, radius in (
+			("innerRadius", innerRadius),
+			("outerRadius", outerRadius)
+		):
+			if radius is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(radius, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+				raise ex
+			elif radius <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{radius}'.")
+				raise ex
+
+		if outerRadius <= innerRadius:
+			ex = ValueError("Parameter 'outerRadius' isn't larger than parameter 'innerRadius'.")
+			ex.add_note(f"Got inner radius '{innerRadius}' and outer radius '{outerRadius}'.")
+			raise ex
+
+		self._innerRadius = innerRadius
+		self._outerRadius = outerRadius
+		self._center._SetOwner(self)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new annulus as a copy of this annulus.
+
+		The copy holds a copy of the center point. It references the same :attr:`Value` and holds a shallow copy of the
+		key-value-pairs.
+
+		:returns: Copy of this annulus.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this annulus for :func:`copy.copy`.
+
+		:returns: Copy of this annulus.
+		"""
+		return self.Copy()
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this annulus for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this annulus.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	@readonly
+	def InnerRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the radius of the inner circle, the hole (:attr:`_innerRadius`).
+
+		:returns: Radius of the inner circle.
+		"""
+		return self._innerRadius
+
+	@readonly
+	def OuterRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the radius of the outer circle (:attr:`_outerRadius`).
+
+		:returns: Radius of the outer circle.
+		"""
+		return self._outerRadius
+
+	@readonly
+	def Width(self) -> Coordinate:
+		"""
+		Read-only property to return the width of the ring, the :attr:`OuterRadius` minus the :attr:`InnerRadius`.
+
+		:returns: Width of the annulus.
+		"""
+		return self._outerRadius - self._innerRadius
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the annulus' area, the outer circle's area minus the hole's.
+
+		:returns: Area of the annulus.
+		"""
+		return pi * (self._outerRadius ** 2 - self._innerRadius ** 2)
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the annulus' perimeter, the sum of both circles' perimeters.
+
+		:returns: Perimeter of the annulus.
+		"""
+		return 2 * pi * (self._outerRadius + self._innerRadius)
+
+	@readonly
+	def InnerCircle(self) -> Circle[Coordinate]:
+		"""
+		Read-only property to return the inner circle, which bounds the hole.
+
+		The inner circle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the annulus. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (circle := self._GetDerivedElement(self._INNER_CIRCLE)) is not None:
+			return circle
+
+		circle = Circle(self._center, self._innerRadius)
+		self._AddDerivedElement(self._INNER_CIRCLE, circle)
+
+		return circle
+
+	@readonly
+	def OuterCircle(self) -> Circle[Coordinate]:
+		"""
+		Read-only property to return the outer circle.
+
+		The outer circle is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first
+		access and kept, later accesses return the same circle, which moves, mirrors and rotates with the annulus. Moved,
+		mirrored or rotated on its own, or added to a group, it disconnects, and the next access creates a new one.
+
+		:returns: A circle without parent.
+		"""
+		if (circle := self._GetDerivedElement(self._OUTER_CIRCLE)) is not None:
+			return circle
+
+		circle = Circle(self._center, self._outerRadius)
+		self._AddDerivedElement(self._OUTER_CIRCLE, circle)
+
+		return circle
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the annulus, the outer circle's.
+
+		:returns: A new bounding box.
+		"""
+		center = self._center
+		radius = self._outerRadius
+		return BoundingBox2D(center._x - radius, center._y - radius, center._x + radius, center._y + radius)
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the annulus rotated about its frame's origin.
+
+		The box reaches :attr:`OuterRadius` from the rotated :attr:`~EllipticalGeometry2D.Center` in each direction.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the annulus' frame.
+		"""
+		center = self._center._Rotated(sine, cosine)
+		radius = self._outerRadius
+		return BoundingBox2D(center._x - radius, center._y - radius, center._x + radius, center._y + radius)
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of two semicircular arcs, tracing the outer circle.
+
+		The path starts at the point :attr:`OuterRadius` right of the :attr:`~EllipticalGeometry2D.Center` and runs
+		counterclockwise (y-axis up), like a :class:`Circle`'s outline. The hole is no part of the outline.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		center = self._center
+		radius = self._outerRadius
+		right =  Point2D(center._x + radius, center._y)
+		left =   Point2D(center._x - radius, center._y)
+		return Path(
+			(
+				ArcSegment2D(right, left, center=center, direction=SweepDirection.Counterclockwise),
+				ArcSegment2D(left, right, center=center, direction=SweepDirection.Counterclockwise)
+			),
+			closed=True
+		)
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the annulus by moving its center and its derived elements (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		super()._Move(offset)
+		self._MoveDerivedElements(offset)
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the annulus at a vertical axis by mirroring its center and its derived elements (inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		super()._MirrorX(twiceAxis)
+		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the annulus at a horizontal axis by mirroring its center and its derived elements (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		self._MirrorDerivedElementsY(twiceAxis)
+
+	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the annulus at a line by mirroring its center and its derived elements (inplace).
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		super()._MirrorAt(normal, distance)
+		self._MirrorDerivedElementsAt(normal, distance)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the annulus about its frame's origin by rotating its center, its ports and its derived elements (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		super()._Rotate(angle)
+		self._RotateDerivedElements(angle)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the annulus' string representation.
+
+		:returns: The string representation of the annulus.
+		"""
+		return f"Annulus({self._center}, {self._innerRadius}, {self._outerRadius})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the annulus' string equivalent.
+
+		:returns: The string equivalent of the annulus.
+		"""
+		return f"({self._center}, r={self._innerRadius}..{self._outerRadius})"
+
+
+@export
 class Path(Shape[Coordinate], Generic[Coordinate]):
 	"""
 	A path is a chain of connected segments: line segments, arcs and Bezier curves.
