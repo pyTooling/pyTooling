@@ -3666,17 +3666,6 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		self._position += offset
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the text at a horizontal axis by mirroring its position and negating its rotation (inplace).
-
-		The glyphs aren't mirrored.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._position._y = twiceAxis - self._position._y
-		self._rotation =    -self._rotation % 360
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the text at a vertical axis by mirroring its position and negating its rotation (inplace).
@@ -3686,6 +3675,17 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._position._x = twiceAxis - self._position._x
+		self._rotation =    -self._rotation % 360
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the text at a horizontal axis by mirroring its position and negating its rotation (inplace).
+
+		The glyphs aren't mirrored.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._position._y = twiceAxis - self._position._y
 		self._rotation =    -self._rotation % 360
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:

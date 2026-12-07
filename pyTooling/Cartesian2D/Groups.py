@@ -629,22 +629,6 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		self._offset =   self._offset._Rotated(*toSineAndCosine(angle))
 		self._rotation = (self._rotation + angle) % 360
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the group at a horizontal axis by mirroring the y-component of its :attr:`Offset` (inplace).
-
-		The children are mirrored at the group's origin: every y-coordinate inside the group is negated. :attr:`Rotation`
-		is negated, so the mirrored children are rotated the other way.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._offset._yOffset = twiceAxis - self._offset._yOffset
-		self._rotation =        -self._rotation % 360
-		for child in self._children:
-			child._MirrorY(0)
-
-		self._MirrorPortsY()
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the group at a vertical axis by mirroring the x-component of its :attr:`Offset` (inplace).
@@ -660,6 +644,22 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			child._MirrorX(0)
 
 		self._MirrorPortsX()
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the group at a horizontal axis by mirroring the y-component of its :attr:`Offset` (inplace).
+
+		The children are mirrored at the group's origin: every y-coordinate inside the group is negated. :attr:`Rotation`
+		is negated, so the mirrored children are rotated the other way.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._offset._yOffset = twiceAxis - self._offset._yOffset
+		self._rotation =        -self._rotation % 360
+		for child in self._children:
+			child._MirrorY(0)
+
+		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""

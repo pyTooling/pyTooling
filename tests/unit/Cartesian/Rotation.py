@@ -883,14 +883,6 @@ class TextRotation(Testcase):
 
 		self.assertTupleEqual((0, -2, 12, 8), _Rounded(group.BoundingBox.ToTuple()))
 
-	def test_FlipY(self) -> None:
-		"""Flipping negates the rotation, as a group's mirroring does; the glyphs read normally."""
-		text = Text(Point2D(0, 2), "a", rotation=30)
-
-		text.FlipY()
-
-		self.assertEqual(330, text.Rotation)
-
 	def test_FlipX(self) -> None:
 		text = Text(Point2D(2, 0), "a", rotation=30)
 
@@ -898,6 +890,14 @@ class TextRotation(Testcase):
 
 		self.assertEqual(330, text.Rotation)
 		self.assertIs(TextAlignment.Right, text.Alignment)
+
+	def test_FlipY(self) -> None:
+		"""Flipping negates the rotation, as a group's mirroring does; the glyphs read normally."""
+		text = Text(Point2D(0, 2), "a", rotation=30)
+
+		text.FlipY()
+
+		self.assertEqual(330, text.Rotation)
 
 	def test_Copy(self) -> None:
 		self.assertEqual(45, Text(Point2D(0, 0), "a", rotation=45).Copy().Rotation)

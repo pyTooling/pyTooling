@@ -1301,20 +1301,6 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 		self._MoveDerivedElements(offset)
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the polygon at a horizontal axis by mirroring all its corners, its ports and its derived elements (inplace).
-
-		Its edges share the corners, so they mirror along.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		for point in self._points:
-			point._y = twiceAxis - point._y
-
-		self._MirrorPortsY()
-		self._MirrorDerivedElementsY(twiceAxis)
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the polygon at a vertical axis by mirroring all its corners, its ports and its derived elements (inplace).
@@ -1328,6 +1314,20 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 		self._MirrorPortsX()
 		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the polygon at a horizontal axis by mirroring all its corners, its ports and its derived elements (inplace).
+
+		Its edges share the corners, so they mirror along.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		for point in self._points:
+			point._y = twiceAxis - point._y
+
+		self._MirrorPortsY()
+		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -3237,16 +3237,6 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center += offset
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the shape at a horizontal axis by mirroring its center (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._center._y = twiceAxis - self._center._y
-
-		self._MirrorPortsY()
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the shape at a vertical axis by mirroring its center (inplace).
@@ -3256,6 +3246,16 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		self._center._x = twiceAxis - self._center._x
 
 		self._MirrorPortsX()
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a horizontal axis by mirroring its center (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._center._y = twiceAxis - self._center._y
+
+		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -4107,21 +4107,6 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		super()._Move(offset)
 		self._MoveDerivedElements(offset)
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the ellipse at a horizontal axis by mirroring its center, its direction and its derived elements (inplace).
-
-		A direction with a non-zero x-component negates its y-component, a direction ``(0, 1)`` stays.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		super()._MirrorY(twiceAxis)
-		direction = self._direction
-		if direction._xOffset != 0:
-			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
-
-		self._MirrorDerivedElementsY(twiceAxis)
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the ellipse at a vertical axis by mirroring its center, its direction and its derived elements (inplace).
@@ -4136,6 +4121,21 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
 
 		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the ellipse at a horizontal axis by mirroring its center, its direction and its derived elements (inplace).
+
+		A direction with a non-zero x-component negates its y-component, a direction ``(0, 1)`` stays.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		direction = self._direction
+		if direction._xOffset != 0:
+			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
+
+		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -5444,22 +5444,6 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MoveInner(offset)
 
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the path at a horizontal axis by mirroring all its points (inplace).
-
-		Each joint is mirrored once, and each edge mirrors its other points; an arc reverses its direction.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		for point in self._points:
-			point._y = twiceAxis - point._y
-
-		for segment in self._segments:
-			segment._MirrorInnerY(twiceAxis)
-
-		self._MirrorPortsY()
-
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Mirror the path at a vertical axis by mirroring all its points (inplace).
@@ -5475,6 +5459,22 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			segment._MirrorInnerX(twiceAxis)
 
 		self._MirrorPortsX()
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the path at a horizontal axis by mirroring all its points (inplace).
+
+		Each joint is mirrored once, and each edge mirrors its other points; an arc reverses its direction.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		for point in self._points:
+			point._y = twiceAxis - point._y
+
+		for segment in self._segments:
+			segment._MirrorInnerY(twiceAxis)
+
+		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""

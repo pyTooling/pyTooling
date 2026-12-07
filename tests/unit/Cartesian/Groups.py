@@ -1448,6 +1448,66 @@ class CanvasMembership(Testcase):
 
 
 class Mirroring(Testcase):
+	def test_MirrorX_Ellipse(self) -> None:
+		"""An ellipse in a group is mirrored at the group's origin, its radii stay."""
+		ellipse = Ellipse(Point2D(1, 2), 3, 2)
+		group =   Group2D(Offset2D(10, 20), (ellipse, ))
+
+		group.MirrorX(Alignment2D.MinX)
+
+		self.assertTupleEqual((6, 20), group.Offset.ToTuple())
+		self.assertTupleEqual((-1, 2), ellipse.Center.ToTuple())
+		self.assertEqual(3, ellipse.FirstRadius)
+		self.assertEqual(2, ellipse.SecondRadius)
+		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertEqual(BoundingBox2D(2, 20, 8, 24), group.BoundingBox)
+
+	def test_MirrorX(self) -> None:
+		"""A group mirrors its offset at the axis, its children are mirrored at the group's origin."""
+		circle = Circle(Point2D(1, 2), 1)
+		inner =  Group2D(Offset2D(3, 4), (circle, ))
+		outer =  Group2D(Offset2D(10, 20), (inner, ))
+
+		outer.MirrorX(Alignment2D.MaxX, 5)
+
+		self.assertTupleEqual((30, 20), outer.Offset.ToTuple())
+		self.assertTupleEqual((-3, 4), inner.Offset.ToTuple())
+		self.assertTupleEqual((-1, 2), circle.Center.ToTuple())
+		self.assertTupleEqual((26, 26), circle.Center.Absolute.ToTuple())
+		self.assertEqual(BoundingBox2D(25, 25, 27, 27), outer.BoundingBox)
+
+	def test_MirrorX_Default(self) -> None:
+		"""A group mirrored at its center keeps its bounding box."""
+		line =  LineSegment2D(Point2D(0, 0), Point2D(4, 2))
+		inner = Group2D(Offset2D(1, 1), (line, ))
+		outer = Group2D(Offset2D(10, 20), (inner, ))
+
+		outer.MirrorX()
+
+		self.assertTupleEqual((16, 20), outer.Offset.ToTuple())
+		self.assertTupleEqual((-1, 1), inner.Offset.ToTuple())
+		self.assertTupleEqual(((0, 0), (-4, 2)), line.ToTuple())
+		self.assertEqual(BoundingBox2D(11, 21, 15, 23), outer.BoundingBox)
+
+	def test_MirrorX_MinX(self) -> None:
+		line =  LineSegment2D(Point2D(0, 0), Point2D(4, 2))
+		group = Group2D(Offset2D(10, 20), (line, ))
+
+		group.MirrorX(Alignment2D.MinX)
+
+		self.assertTupleEqual((10, 20), group.Offset.ToTuple())
+		self.assertTupleEqual(((0, 0), (-4, 2)), line.ToTuple())
+		self.assertEqual(BoundingBox2D(6, 20, 10, 22), group.BoundingBox)
+
+	def test_MirrorX_OffsetNone(self) -> None:
+		group = Group2D(Offset2D(1, 2))
+
+		with self.assertRaises(ValueError) as context:
+			group.MirrorX(Alignment2D.MinX, None)
+
+		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
+		self.assertTupleEqual((1, 2), group.Offset.ToTuple())
+
 	def test_MirrorY(self) -> None:
 		"""A group mirrors its offset at the axis, its children are mirrored at the group's origin."""
 		circle = Circle(Point2D(1, 2), 1)
@@ -1517,66 +1577,6 @@ class Mirroring(Testcase):
 		self.assertTupleEqual(((0, 0), (4, -1), (2, -3)), tuple(point.ToTuple() for point in polyline.Points))
 		self.assertTupleEqual(((4, -1), (2, -3)), polyline.Segments[1].ToTuple())
 		self.assertEqual(BoundingBox2D(10, 17, 14, 20), group.BoundingBox)
-
-	def test_MirrorX_Ellipse(self) -> None:
-		"""An ellipse in a group is mirrored at the group's origin, its radii stay."""
-		ellipse = Ellipse(Point2D(1, 2), 3, 2)
-		group =   Group2D(Offset2D(10, 20), (ellipse, ))
-
-		group.MirrorX(Alignment2D.MinX)
-
-		self.assertTupleEqual((6, 20), group.Offset.ToTuple())
-		self.assertTupleEqual((-1, 2), ellipse.Center.ToTuple())
-		self.assertEqual(3, ellipse.FirstRadius)
-		self.assertEqual(2, ellipse.SecondRadius)
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
-		self.assertEqual(BoundingBox2D(2, 20, 8, 24), group.BoundingBox)
-
-	def test_MirrorX(self) -> None:
-		"""A group mirrors its offset at the axis, its children are mirrored at the group's origin."""
-		circle = Circle(Point2D(1, 2), 1)
-		inner =  Group2D(Offset2D(3, 4), (circle, ))
-		outer =  Group2D(Offset2D(10, 20), (inner, ))
-
-		outer.MirrorX(Alignment2D.MaxX, 5)
-
-		self.assertTupleEqual((30, 20), outer.Offset.ToTuple())
-		self.assertTupleEqual((-3, 4), inner.Offset.ToTuple())
-		self.assertTupleEqual((-1, 2), circle.Center.ToTuple())
-		self.assertTupleEqual((26, 26), circle.Center.Absolute.ToTuple())
-		self.assertEqual(BoundingBox2D(25, 25, 27, 27), outer.BoundingBox)
-
-	def test_MirrorX_Default(self) -> None:
-		"""A group mirrored at its center keeps its bounding box."""
-		line =  LineSegment2D(Point2D(0, 0), Point2D(4, 2))
-		inner = Group2D(Offset2D(1, 1), (line, ))
-		outer = Group2D(Offset2D(10, 20), (inner, ))
-
-		outer.MirrorX()
-
-		self.assertTupleEqual((16, 20), outer.Offset.ToTuple())
-		self.assertTupleEqual((-1, 1), inner.Offset.ToTuple())
-		self.assertTupleEqual(((0, 0), (-4, 2)), line.ToTuple())
-		self.assertEqual(BoundingBox2D(11, 21, 15, 23), outer.BoundingBox)
-
-	def test_MirrorX_MinX(self) -> None:
-		line =  LineSegment2D(Point2D(0, 0), Point2D(4, 2))
-		group = Group2D(Offset2D(10, 20), (line, ))
-
-		group.MirrorX(Alignment2D.MinX)
-
-		self.assertTupleEqual((10, 20), group.Offset.ToTuple())
-		self.assertTupleEqual(((0, 0), (-4, 2)), line.ToTuple())
-		self.assertEqual(BoundingBox2D(6, 20, 10, 22), group.BoundingBox)
-
-	def test_MirrorX_OffsetNone(self) -> None:
-		group = Group2D(Offset2D(1, 2))
-
-		with self.assertRaises(ValueError) as context:
-			group.MirrorX(Alignment2D.MinX, None)
-
-		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
-		self.assertTupleEqual((1, 2), group.Offset.ToTuple())
 
 	def test_MirrorAt_Group(self) -> None:
 		"""A group mirrors its offset at the line, its children are mirrored at the group's origin."""

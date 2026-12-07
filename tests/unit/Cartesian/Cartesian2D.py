@@ -2250,105 +2250,6 @@ class Hierarchy(Testcase):
 
 
 class Mirroring(Testcase):
-	def test_MirrorY(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		line.MirrorY()
-
-		self.assertTupleEqual(((1, 6), (4, 2)), line.ToTuple())
-
-	def test_MirrorY_MinY(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		line.MirrorY(Alignment2D.MinY)
-
-		self.assertTupleEqual(((1, 2), (4, -2)), line.ToTuple())
-
-	def test_MirrorY_MaxY(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		line.MirrorY(Alignment2D.MaxY)
-
-		self.assertTupleEqual(((1, 10), (4, 6)), line.ToTuple())
-
-	def test_MirrorY_Offset(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		line.MirrorY(Alignment2D.MinY, 1)
-
-		self.assertTupleEqual(((1, 4), (4, 0)), line.ToTuple())
-
-	def test_MirrorY_FloatOffset(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		line.MirrorY(Alignment2D.MaxY, -0.5)
-
-		self.assertTupleEqual(((1, 9.0), (4, 5.0)), line.ToTuple())
-
-	def test_MirrorY_Int(self) -> None:
-		"""An axis between two integer coordinates keeps integer coordinates."""
-		line = LineSegment2D(Point2D(1, 1), Point2D(4, 6))
-
-		line.MirrorY(Alignment2D.CenterY)
-
-		self.assertTupleEqual(((1, 6), (4, 1)), line.ToTuple())
-		self.assertIs(int, type(line.Start.Y))
-		self.assertIs(int, type(line.End.Y))
-
-	def test_MirrorY_AxisNone(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		with self.assertRaises(ValueError) as context:
-			line.MirrorY(None)
-
-		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
-		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
-
-	def test_MirrorY_AxisStr(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		with self.assertRaises(TypeError) as context:
-			line.MirrorY("MinY")
-
-		self.assertEqual("Parameter 'axis' is not of type 'Alignment2D'.", str(context.exception))
-		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
-
-	def test_MirrorY_AxisX(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		for axis in (Alignment2D.MinX, Alignment2D.CenterX, Alignment2D.MaxX):
-			with self.subTest(axis=axis):
-				with self.assertRaises(ValueError) as context:
-					line.MirrorY(axis)
-
-				self.assertEqual(
-					"Parameter 'axis' is not Alignment2D.MinY, Alignment2D.CenterY or Alignment2D.MaxY.",
-					str(context.exception)
-				)
-				self.assertListEqual([f"Got value 'Alignment2D.{axis.name}'."], context.exception.__notes__)
-
-		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
-
-	def test_MirrorY_OffsetNone(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		with self.assertRaises(ValueError) as context:
-			line.MirrorY(Alignment2D.MinY, None)
-
-		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
-		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
-
-	def test_MirrorY_OffsetStr(self) -> None:
-		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
-
-		with self.assertRaises(TypeError) as context:
-			line.MirrorY(Alignment2D.MinY, "1")
-
-		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
-		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
-
 	def test_MirrorX(self) -> None:
 		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
 
@@ -2443,6 +2344,105 @@ class Mirroring(Testcase):
 
 		with self.assertRaises(TypeError) as context:
 			line.MirrorX(Alignment2D.MinX, "1")
+
+		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
+
+	def test_MirrorY(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		line.MirrorY()
+
+		self.assertTupleEqual(((1, 6), (4, 2)), line.ToTuple())
+
+	def test_MirrorY_MinY(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		line.MirrorY(Alignment2D.MinY)
+
+		self.assertTupleEqual(((1, 2), (4, -2)), line.ToTuple())
+
+	def test_MirrorY_MaxY(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		line.MirrorY(Alignment2D.MaxY)
+
+		self.assertTupleEqual(((1, 10), (4, 6)), line.ToTuple())
+
+	def test_MirrorY_Offset(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		line.MirrorY(Alignment2D.MinY, 1)
+
+		self.assertTupleEqual(((1, 4), (4, 0)), line.ToTuple())
+
+	def test_MirrorY_FloatOffset(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		line.MirrorY(Alignment2D.MaxY, -0.5)
+
+		self.assertTupleEqual(((1, 9.0), (4, 5.0)), line.ToTuple())
+
+	def test_MirrorY_Int(self) -> None:
+		"""An axis between two integer coordinates keeps integer coordinates."""
+		line = LineSegment2D(Point2D(1, 1), Point2D(4, 6))
+
+		line.MirrorY(Alignment2D.CenterY)
+
+		self.assertTupleEqual(((1, 6), (4, 1)), line.ToTuple())
+		self.assertIs(int, type(line.Start.Y))
+		self.assertIs(int, type(line.End.Y))
+
+	def test_MirrorY_AxisNone(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		with self.assertRaises(ValueError) as context:
+			line.MirrorY(None)
+
+		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
+		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
+
+	def test_MirrorY_AxisStr(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		with self.assertRaises(TypeError) as context:
+			line.MirrorY("MinY")
+
+		self.assertEqual("Parameter 'axis' is not of type 'Alignment2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
+
+	def test_MirrorY_AxisX(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		for axis in (Alignment2D.MinX, Alignment2D.CenterX, Alignment2D.MaxX):
+			with self.subTest(axis=axis):
+				with self.assertRaises(ValueError) as context:
+					line.MirrorY(axis)
+
+				self.assertEqual(
+					"Parameter 'axis' is not Alignment2D.MinY, Alignment2D.CenterY or Alignment2D.MaxY.",
+					str(context.exception)
+				)
+				self.assertListEqual([f"Got value 'Alignment2D.{axis.name}'."], context.exception.__notes__)
+
+		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
+
+	def test_MirrorY_OffsetNone(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		with self.assertRaises(ValueError) as context:
+			line.MirrorY(Alignment2D.MinY, None)
+
+		self.assertEqual("Parameter 'offset' is None.", str(context.exception))
+		self.assertTupleEqual(((1, 2), (4, 6)), line.ToTuple())
+
+	def test_MirrorY_OffsetStr(self) -> None:
+		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6))
+
+		with self.assertRaises(TypeError) as context:
+			line.MirrorY(Alignment2D.MinY, "1")
 
 		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
