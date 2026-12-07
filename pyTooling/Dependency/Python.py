@@ -2140,6 +2140,9 @@ class Release(PackageVersion, LazyLoadableMixin):
 		4. a license classifier, but only when it means exactly one license - ``License :: OSI Approved :: BSD
 		   License`` means either ``BSD-2-Clause`` or ``BSD-3-Clause`` and is never guessed at.
 
+		An override that resolves brings its finding along (:meth:`LicenseOverrides.FindingOf`), kept in
+		:attr:`~pyTooling.Dependency.PackageVersion.Finding`.
+
 		``License :: Other/Proprietary License`` is the classifier that resolves without parsing anything: SPDX has
 		no identifier for a license that isn't published, so it becomes a
 		:class:`~pyTooling.Licensing.ProprietaryLicense` and the classifier itself is what
@@ -2206,6 +2209,9 @@ class Release(PackageVersion, LazyLoadableMixin):
 					LicenseAbsence.NoAssertion,
 					candidates[0] if len(candidates) > 0 else ""
 				)
+
+		if override is not None and not overrideRejected:
+			self._finding = overrides.FindingOf(self._package._name, self._version)
 
 		if (licenseURL := overrides.LicenseURLOf(self._package._name)) is not None:
 			self._licenseURL = URL.Parse(licenseURL)

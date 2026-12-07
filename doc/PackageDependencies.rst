@@ -58,6 +58,8 @@ Every package version of every storage becomes a :class:`~pyTooling.Graph.Vertex
        :class:`~pyTooling.Licensing.UnknownLicense` (``NOASSERTION``) if it's unknown. Always set.
    * - key ``releasedAt``
      - the release time as :class:`~datetime.datetime`.
+   * - key ``finding``
+     - a caveat on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`), as :class:`str`.
    * - keys ``licenseURL``, ``repositoryURL``, ``documentationURL``, ``issueTrackerURL``, ``projectURL`` and
        ``changelogURL``
      - the URL of the license text, the source repository, the documentation, the issue tracker, the project's

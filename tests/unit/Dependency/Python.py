@@ -1169,6 +1169,40 @@ class Licenses(Testcase):
 
 		self.assertEqual("https://example.org/LICENSE.txt", str(release.LicenseURL))
 
+	def test_Override_Finding(self) -> None:
+		"""A finding stated beside the override is kept by the release the override resolves."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"license": "BSD-3-Clause", "finding": "LICENSE.txt rewords the third clause."}
+		})
+		release = self._release(overrides)
+
+		self._resolve(release, self._json())
+
+		self.assertEqual("LICENSE.txt rewords the third clause.", release.Finding)
+
+	def test_Override_Finding_None(self) -> None:
+		"""Without an override, or without a finding beside it, a release has none."""
+		overrides =  LicenseOverrides.FromDictionary({"project": {"license": "MIT"}})
+		overridden = self._release(overrides)
+		published =  self._release()
+
+		self._resolve(overridden, self._json())
+		self._resolve(published, self._json(license_expression="MIT"))
+
+		self.assertIsNone(overridden.Finding)
+		self.assertIsNone(published.Finding)
+
+	def test_Override_Finding_Rejected(self) -> None:
+		"""A rejected override leaves the license unknown, so its finding is no caveat on anything shown."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"license": "BSD-2-Clause-Patent", "finding": "A caveat on a statement nobody reads."}
+		})
+		release = self._release(overrides)
+
+		self._resolve(release, self._json())
+
+		self.assertIsNone(release.Finding)
+
 	def test_Override_Rejected(self) -> None:
 		"""An override that doesn't parse is reported with its statement, not as unpublished metadata."""
 		overrides = LicenseOverrides.FromDictionary({"project": {"license": "BSD-2-Clause-Patent"}})
