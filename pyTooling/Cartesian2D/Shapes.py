@@ -44,7 +44,7 @@ from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, B
                                   BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
                                   CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
                                   DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, \
-                                  chordPoint, circumcenter, toSineAndCosine
+                                  Angle, chordPoint, circumcenter, toSineAndCosine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -3713,75 +3713,77 @@ class ArcAnglesMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class for shapes bounded by an arc between two angles: a start angle and a sweep angle.
 
-	The angles are in degrees, measured from the positive x-direction towards the positive y-direction: counterclockwise
-	with the y-axis up. The arc runs counterclockwise from the start angle by the sweep angle. The class using this mixin
-	turns the angles, when it is mirrored or rotated.
+	The angles are :class:`~pyTooling.Cartesian2D.Angle` values, measured from the positive x-direction towards the
+	positive y-direction: counterclockwise with the y-axis up. The arc runs counterclockwise from the start angle by the
+	sweep angle. The mixin keeps both in degrees and returns new angles. The class using this mixin turns the angles,
+	when it is mirrored or rotated.
 	"""
 
 	_startAngle: float  #: Angle of the arc's start point in degrees, from 0 to 360.
 	_sweepAngle: float  #: Angle the arc sweeps counterclockwise in degrees, between 0 and 360.
 
-	def __init__(self, startAngle: float, sweepAngle: float) -> None:
+	def __init__(self, startAngle: Angle, sweepAngle: Angle) -> None:
 		"""
 		Initializes the angles of the arc.
 
-		The start angle is normalized to the range from 0 to 360 degrees by the modulo operation.
+		The start angle is normalized to the range from 0 up to, but not including, 360 degrees
+		(:meth:`Angle.Normalized() <pyTooling.Cartesian2D.Angle.Normalized>`).
 
-		:param startAngle:  Angle of the arc's start point in degrees.
-		:param sweepAngle:  Angle the arc sweeps counterclockwise in degrees.
+		:param startAngle:  Angle of the arc's start point.
+		:param sweepAngle:  Angle the arc sweeps counterclockwise.
 		:raises ValueError: If parameter 'startAngle' is None.
-		:raises TypeError:  If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:  If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError: If parameter 'sweepAngle' is None.
-		:raises TypeError:  If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:  If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError: If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		"""
 		if startAngle is None:
 			raise ValueError("Parameter 'startAngle' is None.")
-		elif not isinstance(startAngle, (int, float)):
-			ex = TypeError("Parameter 'startAngle' is not of type 'float' or 'int'.")
+		elif not isinstance(startAngle, Angle):
+			ex = TypeError("Parameter 'startAngle' is not of type 'Angle'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(startAngle)}'.")
 			raise ex
 
 		if sweepAngle is None:
 			raise ValueError("Parameter 'sweepAngle' is None.")
-		elif not isinstance(sweepAngle, (int, float)):
-			ex = TypeError("Parameter 'sweepAngle' is not of type 'float' or 'int'.")
+		elif not isinstance(sweepAngle, Angle):
+			ex = TypeError("Parameter 'sweepAngle' is not of type 'Angle'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(sweepAngle)}'.")
 			raise ex
-		elif not 0 < sweepAngle < 360:
-			ex = ValueError("Parameter 'sweepAngle' is out of range 0..360, both excluded.")
-			ex.add_note(f"Got value '{sweepAngle}'.")
+		elif not 0 < sweepAngle.Degrees < 360:
+			ex = ValueError("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.")
+			ex.add_note(f"Got angle '{sweepAngle}'.")
 			raise ex
 
-		self._startAngle = startAngle % 360
-		self._sweepAngle = sweepAngle
+		self._startAngle = startAngle.Normalized().Degrees
+		self._sweepAngle = sweepAngle.Degrees
 
 	@readonly
-	def StartAngle(self) -> float:
+	def StartAngle(self) -> Angle:
 		"""
-		Read-only property to access the angle of the arc's start point (:attr:`_startAngle`).
+		Read-only property to return the angle of the arc's start point (:attr:`_startAngle`).
 
-		:returns: The angle in degrees, counterclockwise with the y-axis up, from 0 to 360.
+		:returns: A new angle, counterclockwise with the y-axis up, from 0 to 360 degrees.
 		"""
-		return self._startAngle
-
-	@readonly
-	def SweepAngle(self) -> float:
-		"""
-		Read-only property to access the angle the arc sweeps counterclockwise (:attr:`_sweepAngle`).
-
-		:returns: The angle in degrees, between 0 and 360.
-		"""
-		return self._sweepAngle
+		return Angle.FromDegrees(self._startAngle)
 
 	@readonly
-	def EndAngle(self) -> float:
+	def SweepAngle(self) -> Angle:
+		"""
+		Read-only property to return the angle the arc sweeps counterclockwise (:attr:`_sweepAngle`).
+
+		:returns: A new angle, between 0 and 360 degrees.
+		"""
+		return Angle.FromDegrees(self._sweepAngle)
+
+	@readonly
+	def EndAngle(self) -> Angle:
 		"""
 		Read-only property to return the angle of the arc's end point, the :attr:`StartAngle` plus the :attr:`SweepAngle`.
 
-		:returns: The angle in degrees, counterclockwise with the y-axis up, from 0 to 360.
+		:returns: A new angle, counterclockwise with the y-axis up, from 0 to 360 degrees.
 		"""
-		return (self._startAngle + self._sweepAngle) % 360
+		return Angle.FromDegrees((self._startAngle + self._sweepAngle) % 360)
 
 	def _MirrorAngles(self, axisAngle: float) -> None:
 		"""
@@ -3829,8 +3831,8 @@ class CircularArcGeometry2D(
 		self,
 		center:        Point2D[Coordinate],
 		radius:        Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
@@ -3845,8 +3847,8 @@ class CircularArcGeometry2D(
 
 		:param center:              Center point of the arc's circle.
 		:param radius:              Radius of the arc's circle.
-		:param startAngle:          Angle of the arc's start point in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle the arc sweeps counterclockwise in degrees.
+		:param startAngle:          Angle of the arc's start point, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle the arc sweeps counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
@@ -3862,10 +3864,10 @@ class CircularArcGeometry2D(
 		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:         If parameter 'radius' isn't positive.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'ports' is not iterable.
@@ -3914,8 +3916,8 @@ class CircularArcGeometry2D(
 		return self.__class__(
 			self._center,
 			self._radius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
@@ -3941,8 +3943,8 @@ class CircularArcGeometry2D(
 		return self.__class__(
 			self._center,
 			self._radius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
@@ -4118,9 +4120,7 @@ class CircularArcGeometry2D(
 
 		:returns: The string representation of the shape.
 		"""
-		return (
-			f"{self.__class__.__name__}({self._center}, {self._radius}, {self._startAngle}, {self._sweepAngle})"
-		)
+		return f"{self.__class__.__name__}({self._center}, {self._radius}, {self.StartAngle!r}, {self.SweepAngle!r})"
 
 	def __str__(self) -> str:
 		"""
@@ -4128,7 +4128,7 @@ class CircularArcGeometry2D(
 
 		:returns: The string equivalent of the shape.
 		"""
-		return f"({self._center}, r={self._radius}, start={self._startAngle}, sweep={self._sweepAngle})"
+		return f"({self._center}, r={self._radius}, start={self.StartAngle}, sweep={self.SweepAngle})"
 
 
 @export
@@ -4146,8 +4146,8 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		self,
 		center:        Point2D[Coordinate],
 		radius:        Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
@@ -4162,8 +4162,8 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 
 		:param center:              Center point of the sector's circle.
 		:param radius:              Radius of the sector.
-		:param startAngle:          Angle of the first radius in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle from the first to the second radius in degrees, counterclockwise.
+		:param startAngle:          Angle of the first radius, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radius, counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
@@ -4178,10 +4178,10 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:         If parameter 'radius' isn't positive.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'ports' is not iterable.
@@ -4283,13 +4283,13 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got distance {distance}, while the radius is {radius}.")
 			raise ex
 
-		startAngle = degrees(atan2(start._y - center._y, start._x - center._x))
-		endAngle =   degrees(atan2(end._y - center._y, end._x - center._x))
+		startAngle = Angle.FromRadians(atan2(start._y - center._y, start._x - center._x))
+		endAngle =   Angle.FromRadians(atan2(end._y - center._y, end._x - center._x))
 		return cls(
 			center,
 			radius,
 			startAngle,
-			(endAngle - startAngle) % 360,
+			(endAngle - startAngle).Normalized(),
 			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,

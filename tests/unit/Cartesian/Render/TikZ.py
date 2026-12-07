@@ -34,7 +34,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Render.TikZ`.
 from pathlib                           import Path
 from tempfile                          import TemporaryDirectory
 
-from pyTooling.Cartesian2D             import Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
+from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
                                               LineSegment2D as GeometricLineSegment2D, \
                                               ArcSegment2D as GeometricArcSegment2D, \
                                               QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
@@ -211,12 +211,15 @@ class Elements(Testcase):
 		self.assertEqual("\\path (5,-6) ellipse[x radius=4, y radius=2, rotate=-45];", line)
 
 	def test_CircularSector(self) -> None:
-		line = _Child(CircularSector(Point2D(5, 6), 2, 30, 90))
+		line = _Child(CircularSector(Point2D(5, 6), 2, Angle.FromDegrees(30), Angle.FromDegrees(90)))
 
 		self.assertEqual("\\path (5,6) -- (6.732,7) arc[start angle=30, delta angle=90, radius=2] -- cycle;", line)
 
 	def test_CircularSector_Down(self) -> None:
-		line = _Child(CircularSector(Point2D(5, 6), 2, 0, 90), direction=YAxisDirection.Down)
+		line = _Child(
+			CircularSector(Point2D(5, 6), 2, Angle.FromDegrees(0), Angle.FromDegrees(90)),
+			direction=YAxisDirection.Down
+		)
 
 		self.assertEqual("\\path (5,-6) -- (7,-6) arc[start angle=0, delta angle=-90, radius=2] -- cycle;", line)
 

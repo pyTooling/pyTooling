@@ -35,7 +35,7 @@ from pathlib                          import Path
 from tempfile                         import TemporaryDirectory
 from xml.etree.ElementTree            import Element, fromstring
 
-from pyTooling.Cartesian2D            import Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
+from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
                                              LineSegment2D as GeometricLineSegment2D, \
                                              ArcSegment2D as GeometricArcSegment2D, \
                                              QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
@@ -234,13 +234,16 @@ class Elements(Testcase):
 		self.assertEqual("rotate(-45 5 -6)", ellipse.get("transform"))
 
 	def test_CircularSector(self) -> None:
-		path = _Child(CircularSector(Point2D(5, 6), 2, 0, 270, stroke=BLACK))
+		path = _Child(CircularSector(Point2D(5, 6), 2, Angle.FromDegrees(0), Angle.FromDegrees(270), stroke=BLACK))
 
 		self.assertEqual(f"{NS}path", path.tag)
 		self.assertEqual("M 5,6 L 7,6 A 2,2 0 1,1 5,4 Z", path.get("d"))
 
 	def test_CircularSector_Up(self) -> None:
-		path = _Child(CircularSector(Point2D(5, 6), 2, 0, 90, stroke=BLACK), direction=YAxisDirection.Up)
+		path = _Child(
+			CircularSector(Point2D(5, 6), 2, Angle.FromDegrees(0), Angle.FromDegrees(90), stroke=BLACK),
+			direction=YAxisDirection.Up
+		)
 
 		self.assertEqual("M 5,-6 L 7,-6 A 2,2 0 0,0 5,-8 Z", path.get("d"))
 

@@ -35,7 +35,7 @@ ellipse and path.
 from copy                         import copy, deepcopy
 from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt
 
-from pyTooling.Cartesian2D        import Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
+from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                          Alignment2D, SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
                                          AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
@@ -2155,7 +2155,7 @@ class CircleConstructors(Testcase):
 
 class CircularSectors(Testcase):
 	def test_CircularSector(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 3, 30, 90)
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertIsInstance(sector, CircularArcGeometry2D)
 		self.assertIsInstance(sector, EllipticalGeometry2D)
@@ -2163,14 +2163,19 @@ class CircularSectors(Testcase):
 		self.assertTupleEqual((1, 2), sector.Center.ToTuple())
 		self.assertIs(sector, sector.Center.Parent)
 		self.assertEqual(3, sector.Radius)
-		self.assertEqual(30, sector.StartAngle)
-		self.assertEqual(90, sector.SweepAngle)
-		self.assertEqual(120, sector.EndAngle)
+		self.assertEqual(Angle.FromDegrees(30), sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(120), sector.EndAngle)
 
 	def test_CircularSector_StartAngleNormalized(self) -> None:
-		self.assertEqual(270, CircularSector(Point2D(0, 0), 1, -90, 90).StartAngle)
-		self.assertEqual(90, CircularSector(Point2D(0, 0), 1, 450, 90).StartAngle)
-		self.assertEqual(30, CircularSector(Point2D(0, 0), 1, 300, 90).EndAngle)
+		quarter =  Angle.FromDegrees(90)
+		negative = CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(-90), quarter)
+		large =    CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(450), quarter)
+		wrapping = CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(300), quarter)
+
+		self.assertEqual(Angle.FromDegrees(270), negative.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), large.StartAngle)
+		self.assertEqual(Angle.FromDegrees(30), wrapping.EndAngle)
 
 	def test_CircularArcGeometry2D(self) -> None:
 		with self.assertRaises(AbstractClassError) as context:
@@ -2192,7 +2197,7 @@ class CircularSectors(Testcase):
 		class LabeledSector(CircularSector, metaclass=ExtendedType, slots=True):
 			_label: str
 
-		sector = LabeledSector(Point2D(1, 2), 3, 0, 90)
+		sector = LabeledSector(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertTupleEqual(("_label", ), LabeledSector.__slots__)
 		self.assertFalse(hasattr(sector, "__dict__"))
@@ -2200,7 +2205,7 @@ class CircularSectors(Testcase):
 	def test_copyPoints(self) -> None:
 		center = Point2D(1, 2)
 
-		sector = CircularSector(center, 3, 0, 90, copyPoints=False)
+		sector = CircularSector(center, 3, Angle.FromDegrees(0), Angle.FromDegrees(90), copyPoints=False)
 
 		self.assertIs(center, sector.Center)
 		self.assertIs(sector, center.Parent)
@@ -2209,81 +2214,84 @@ class CircularSectors(Testcase):
 		circle = Circle(Point2D(1, 2), 3)
 
 		with self.assertRaises(AlreadyOwnedError):
-			_ = CircularSector(circle.Center, 3, 0, 90, copyPoints=False)
+			_ = CircularSector(circle.Center, 3, Angle.FromDegrees(0), Angle.FromDegrees(90), copyPoints=False)
 
 		self.assertIs(circle, circle.Center.Parent)
 
 	def test_CenterStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = CircularSector("1, 2", 3, 0, 90)
+			_ = CircularSector("1, 2", 3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'center' is not of type 'Point2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_RadiusNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = CircularSector(Point2D(1, 2), None, 0, 90)
+			_ = CircularSector(Point2D(1, 2), None, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'radius' is None.", str(context.exception))
 
 	def test_RadiusStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = CircularSector(Point2D(1, 2), "3", 0, 90)
+			_ = CircularSector(Point2D(1, 2), "3", Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'radius' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_RadiusZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = CircularSector(Point2D(1, 2), 0, 0, 90)
+			_ = CircularSector(Point2D(1, 2), 0, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'radius' isn't positive.", str(context.exception))
 		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
 
 	def test_StartAngleNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = CircularSector(Point2D(1, 2), 3, None, 90)
+			_ = CircularSector(Point2D(1, 2), 3, None, Angle.FromDegrees(90))
 
 		self.assertEqual("Parameter 'startAngle' is None.", str(context.exception))
 
 	def test_StartAngleStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = CircularSector(Point2D(1, 2), 3, "0", 90)
+			_ = CircularSector(Point2D(1, 2), 3, "0", Angle.FromDegrees(90))
 
-		self.assertEqual("Parameter 'startAngle' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertEqual("Parameter 'startAngle' is not of type 'Angle'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_SweepAngleNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = CircularSector(Point2D(1, 2), 3, 0, None)
+			_ = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(0), None)
 
 		self.assertEqual("Parameter 'sweepAngle' is None.", str(context.exception))
 
 	def test_SweepAngleStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = CircularSector(Point2D(1, 2), 3, 0, "90")
+			_ = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(0), "90")
 
-		self.assertEqual("Parameter 'sweepAngle' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertEqual("Parameter 'sweepAngle' is not of type 'Angle'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_SweepAngleOutOfRange(self) -> None:
 		for sweepAngle in (0, -90, 360, 450.5):
 			with self.subTest(sweepAngle=sweepAngle):
 				with self.assertRaises(ValueError) as context:
-					_ = CircularSector(Point2D(1, 2), 3, 0, sweepAngle)
+					_ = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(sweepAngle))
 
-				self.assertEqual("Parameter 'sweepAngle' is out of range 0..360, both excluded.", str(context.exception))
-				self.assertListEqual([f"Got value '{sweepAngle}'."], context.exception.__notes__)
+				self.assertEqual(
+					"Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.",
+					str(context.exception)
+				)
+				self.assertListEqual([f"Got angle '{sweepAngle} deg'."], context.exception.__notes__)
 
 	def test_Measurements(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 30, 90)
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
 		self.assertAlmostEqual(pi, sector.ArcLength)
 		self.assertAlmostEqual(pi, sector.Area)
 		self.assertAlmostEqual(pi + 4, sector.Perimeter)
 
 	def test_Arc(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 0, 90)
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		arc = sector.Arc
 
@@ -2297,7 +2305,7 @@ class CircularSectors(Testcase):
 		self.assertAlmostEqual(sector.ArcLength, arc.Length)
 
 	def test_Chord(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 0, 90)
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		chord = sector.Chord
 
@@ -2308,7 +2316,7 @@ class CircularSectors(Testcase):
 		self.assertTupleEqual((1, 4), chord.End.ToTuple())
 
 	def test_Centroid(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 3, 0, 180)
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(180))
 
 		centroid = sector.Centroid
 
@@ -2319,7 +2327,7 @@ class CircularSectors(Testcase):
 		self.assertAlmostEqual(2 + 4 / pi, centroid.Y)
 
 	def test_DerivedElements(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 3, 0, 90)
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		centroid = sector.Centroid
 		arc =      sector.Arc
@@ -2328,7 +2336,7 @@ class CircularSectors(Testcase):
 		self.assertListEqual([arc, chord, centroid], sector._derivedElements)
 
 	def test_BoundingBox(self) -> None:
-		sector = CircularSector(Point2D(0, 0), 2, 45, 90)
+		sector = CircularSector(Point2D(0, 0), 2, Angle.FromDegrees(45), Angle.FromDegrees(90))
 
 		box = sector.BoundingBox
 
@@ -2338,7 +2346,7 @@ class CircularSectors(Testcase):
 		self.assertEqual(2, box.MaxY)
 
 	def test_BoundingBox_Large(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 0, 270)
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(270))
 
 		box = sector.BoundingBox
 
@@ -2346,7 +2354,7 @@ class CircularSectors(Testcase):
 
 	def test_BoundingBox_Small(self) -> None:
 		"""A sector passing no axis point is bounded by its center and its arc's end points."""
-		sector = CircularSector(Point2D(0, 0), 2, 0, 45)
+		sector = CircularSector(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(45))
 
 		box = sector.BoundingBox
 
@@ -2354,7 +2362,7 @@ class CircularSectors(Testcase):
 		self.assertAlmostEqual(sqrt(2), box.MaxY)
 
 	def test_Move(self) -> None:
-		sector =   CircularSector(Point2D(1, 2), 2, 0, 90)
+		sector =   CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		arc =      sector.Arc
 		centroid = sector.Centroid
 
@@ -2366,78 +2374,85 @@ class CircularSectors(Testcase):
 		self.assertAlmostEqual(11 + 8 / (3 * pi), centroid.X)
 
 	def test_MirrorX(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 0, 90)
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		chord =  sector.Chord
 
 		sector.MirrorX()
 
 		self.assertTupleEqual((3, 2), sector.Center.ToTuple())
-		self.assertEqual(90, sector.StartAngle)
-		self.assertEqual(90, sector.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.SweepAngle)
 		self.assertTupleEqual((1, 2), chord.Start.ToTuple())
 		self.assertTupleEqual((3, 4), chord.End.ToTuple())
 
 	def test_MirrorY(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 0, 90)
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
 		sector.MirrorY()
 
 		self.assertTupleEqual((1, 4), sector.Center.ToTuple())
-		self.assertEqual(270, sector.StartAngle)
-		self.assertEqual(90, sector.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(270), sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.SweepAngle)
 
 	def test_MirrorAt(self) -> None:
-		sector = CircularSector(Point2D(0, 0), 2, 0, 30)
+		sector = CircularSector(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(30))
 
 		sector.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
 
-		self.assertAlmostEqual(60, sector.StartAngle)
-		self.assertEqual(30, sector.SweepAngle)
+		self.assertAlmostEqual(60, sector.StartAngle.Degrees)
+		self.assertEqual(Angle.FromDegrees(30), sector.SweepAngle)
 
 	def test_Rotate(self) -> None:
-		sector =   CircularSector(Point2D(1, 0), 2, 0, 90)
+		sector =   CircularSector(Point2D(1, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		centroid = sector.Centroid
 
 		sector.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual((0, 1), sector.Center.ToTuple())
-		self.assertEqual(90, sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sector.StartAngle)
 		self.assertIs(centroid, sector.Centroid)
 		self.assertAlmostEqual(-8 / (3 * pi), centroid.X)
 
 	def test_Copy(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 30, 90, value="pie", keyValuePairs={"layer": 1})
-		_ =      sector.Arc
+		sector = CircularSector(
+			Point2D(1, 2),
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			value="pie",
+			keyValuePairs={"layer": 1}
+		)
+		_ = sector.Arc
 
 		sectorCopy = sector.Copy()
 
 		self.assertIsInstance(sectorCopy, CircularSector)
 		self.assertIsNot(sector.Center, sectorCopy.Center)
 		self.assertIs(sectorCopy, sectorCopy.Center.Parent)
-		self.assertTupleEqual((1, 2, 2, 30, 90), (
-			sectorCopy.Center.X, sectorCopy.Center.Y, sectorCopy.Radius, sectorCopy.StartAngle, sectorCopy.SweepAngle
-		))
+		self.assertTupleEqual((1, 2, 2), (sectorCopy.Center.X, sectorCopy.Center.Y, sectorCopy.Radius))
+		self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), sectorCopy.SweepAngle)
 		self.assertEqual("pie", sectorCopy.Value)
 		self.assertEqual(1, sectorCopy["layer"])
 		self.assertIsNone(sectorCopy._derivedElements)
 
 	def test_CopyFunctions(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 2, 30, 90, value=["pie"])
+		sector = CircularSector(Point2D(1, 2), 2, Angle.FromDegrees(30), Angle.FromDegrees(90), value=["pie"])
 
 		shallow = copy(sector)
 		deep =    deepcopy(sector)
 
 		self.assertIs(sector.Value, shallow.Value)
 		self.assertIsNot(sector.Value, deep.Value)
-		self.assertEqual(90, deep.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(90), deep.SweepAngle)
 
 	def test_FromPoints(self) -> None:
 		sector = CircularSector.FromPoints(Point2D(1, 2), Point2D(1, 4), Point2D(3, 2), value="pie")
 
 		self.assertTupleEqual((1, 2), sector.Center.ToTuple())
 		self.assertEqual(2.0, sector.Radius)
-		self.assertEqual(90.0, sector.StartAngle)
-		self.assertEqual(270.0, sector.SweepAngle)
+		self.assertEqual(Angle.FromDegrees(90.0), sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(270.0), sector.SweepAngle)
 		self.assertEqual("pie", sector.Value)
 
 	def test_FromPoints_None(self) -> None:
@@ -2484,10 +2499,10 @@ class CircularSectors(Testcase):
 		self.assertListEqual(["Got distance 3.0, while the radius is 2.0."], context.exception.__notes__)
 
 	def test_Representation(self) -> None:
-		sector = CircularSector(Point2D(1, 2), 3, 30, 90)
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))
 
-		self.assertEqual("CircularSector((1, 2), 3, 30, 90)", repr(sector))
-		self.assertEqual("((1, 2), r=3, start=30, sweep=90)", str(sector))
+		self.assertEqual("CircularSector((1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90))", repr(sector))
+		self.assertEqual("((1, 2), r=3, start=30 deg, sweep=90 deg)", str(sector))
 
 
 class Slots(Testcase):

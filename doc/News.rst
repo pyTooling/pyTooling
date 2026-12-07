@@ -182,12 +182,12 @@ Version 10.x (2026)
      tolerance, which :pycode:`bool(angle)` uses too; an angle isn't a number, so :func:`math.sin` raises
      :exc:`TypeError`. :pycode:`str(angle)` writes the degree sign.
    * :mod:`pyTooling.Cartesian2D.Shapes`: a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) of a
-     center, a radius, a start angle and a sweep angle in degrees, also from its center and the end points of its radii
-     (:meth:`~pyTooling.Cartesian2D.Shapes.CircularSector.FromPoints`), with its area, perimeter, arc length, exact
-     bounding box and outline, and its arc, chord and centroid as derived elements. The angles and the arc are shared
-     by the abstract :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` and the
-     :class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered
-     as an SVG path, a TikZ ``arc`` and a matplotlib wedge.
+     center, a radius, a start angle and a sweep angle (:class:`~pyTooling.Cartesian2D.Angle`), also from its center
+     and the end points of its radii (:meth:`~pyTooling.Cartesian2D.Shapes.CircularSector.FromPoints`), with its area,
+     perimeter, arc length, exact bounding box and outline, and its arc, chord and centroid as derived elements. The
+     angles and the arc are shared by the abstract :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` and
+     the :class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`. Drawable in :mod:`pyTooling.Cartesian2D.Drawing`;
+     rendered as an SVG path, a TikZ ``arc`` and a matplotlib wedge.
 
    .. rubric:: Changes
 

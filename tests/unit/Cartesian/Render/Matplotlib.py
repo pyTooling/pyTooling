@@ -38,8 +38,8 @@ from tempfile                                import TemporaryDirectory
 from unittest                                import skipUnless
 from unittest.mock                           import patch
 
-from pyTooling.Cartesian2D                   import Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
-                                                    LineSegment2D as GeometricLineSegment2D, \
+from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, \
+                                                    Shapes, LineSegment2D as GeometricLineSegment2D, \
                                                     ArcSegment2D as GeometricArcSegment2D, \
                                                     QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                                     CubicBezierSegment2D as GeometricCubicBezierSegment2D
@@ -277,7 +277,13 @@ class Artists(Testcase):
 		self.assertAlmostEqual(45, ellipse.angle)
 
 	def test_CircularSector(self) -> None:
-		wedge = self._Artists(CircularSector(Point2D(5, 6), 2.5, 30, 90, stroke=BLACK))[0]
+		wedge = self._Artists(CircularSector(
+			Point2D(5, 6),
+			2.5,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			stroke=BLACK
+		))[0]
 
 		self.assertEqual((5, 6), wedge.center)
 		self.assertEqual(2.5, wedge.r)
@@ -459,8 +465,9 @@ class Rotation(Testcase):
 		self.assertAlmostEqual(90, ellipse.angle)
 
 	def test_CircularSector(self) -> None:
-		group = Group2D(Offset2D(10, 0), (CircularSector(Point2D(1, 0), 3, 30, 90, stroke=BLACK), ), rotation=90)
-		wedge = self._Artists(group)[0]
+		sector = CircularSector(Point2D(1, 0), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=BLACK)
+		group =  Group2D(Offset2D(10, 0), (sector, ), rotation=90)
+		wedge =  self._Artists(group)[0]
 
 		self.assertAlmostEqual(10, wedge.center[0])
 		self.assertAlmostEqual(1, wedge.center[1])

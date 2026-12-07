@@ -58,7 +58,7 @@ from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Exceptions         import InvalidOperationError
 from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
                                          Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine, \
-                                         Alignment2D, Line2D
+                                         Alignment2D, Line2D, Angle
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -2515,8 +2515,8 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		self,
 		center:        Point2D[Coordinate],
 		radius:        Coordinate,
-		startAngle:    float,
-		sweepAngle:    float,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
 		*,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
@@ -2531,8 +2531,8 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 
 		:param center:              Center point of the sector's circle.
 		:param radius:              Radius of the sector.
-		:param startAngle:          Angle of the first radius in degrees, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle from the first to the second radius in degrees, counterclockwise.
+		:param startAngle:          Angle of the first radius, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radius, counterclockwise.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
@@ -2549,10 +2549,10 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:         If parameter 'radius' isn't positive.
 		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360, both excluded.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
@@ -2600,8 +2600,8 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		return self.__class__(
 			self._center,
 			self._radius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._CopyPorts(),
@@ -2622,8 +2622,8 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		return self.__class__(
 			self._center,
 			self._radius,
-			self._startAngle,
-			self._sweepAngle,
+			self.StartAngle,
+			self.SweepAngle,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),

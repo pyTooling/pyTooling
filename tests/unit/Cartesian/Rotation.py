@@ -35,8 +35,8 @@ moving and copies.
 from copy                          import copy, deepcopy
 from math                          import cos, radians, sin, sqrt
 
-from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, Line2D, \
-                                          VerticalLine2D, HorizontalLine2D, LineSegment2D, ArcSegment2D, \
+from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
+                                          Line2D, VerticalLine2D, HorizontalLine2D, LineSegment2D, ArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                           toSineAndCosine
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse, CircularSector, Path, Triangle
@@ -290,14 +290,14 @@ class BoundingBoxes(Testcase):
 		self.assertTupleEqual((-1, -3, 1, 3), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_CircularSector(self) -> None:
-		sector = CircularSector(Point2D(3, 0), 1, 0, 90)
+		sector = CircularSector(Point2D(3, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		group =  Group2D(children=(sector, ), rotation=90)
 
 		self.assertTupleEqual((-1, 3, 0, 4), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_CircularSector_30(self) -> None:
 		"""Turned by 30 degrees, the sector's arc passes the topmost point of its circle."""
-		sector = CircularSector(Point2D(0, 0), 2, 0, 90)
+		sector = CircularSector(Point2D(0, 0), 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 		group =  Group2D(children=(sector, ), rotation=30)
 
 		self.assertTupleEqual(_Rounded((-1, 0, sqrt(3), 2)), _Rounded(group.BoundingBox.ToTuple()))

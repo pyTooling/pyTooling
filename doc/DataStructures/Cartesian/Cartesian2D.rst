@@ -1617,11 +1617,11 @@ It owns its center like a circle; ``copyPoints=False`` keeps the given point.
 The arc runs **counterclockwise** around the center, from the
 :attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.StartAngle` by the
 :attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.SweepAngle`
-(:class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`). Both are in **degrees**, like the angle of
-:meth:`~pyTooling.Cartesian2D.Element2D.Rotate`, measured from the positive x-direction towards the positive
-y-direction. The start angle is normalized by the modulo operation to the range from 0 to 360 degrees; the sweep angle
-must be between 0 and 360 degrees, both excluded. :attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.EndAngle` is
-their sum, normalized too.
+(:class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`). Both are :ref:`angles <STRUCT/Cartesian2D/Angle>`,
+measured from the positive x-direction towards the positive y-direction. The start angle is
+:meth:`normalized <pyTooling.Cartesian2D.Angle.Normalized>` to the range from 0 up to 360 degrees; the sweep angle must
+be between 0 and 360 degrees, both excluded. :attr:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin.EndAngle` is their
+sum, normalized too. Each access returns a new angle.
 
 * :attr:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D.Radius` - the radius of the arc's circle;
 * :attr:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D.ArcLength` - the length of the arc, a :class:`float`;
@@ -1655,11 +1655,11 @@ to its second radius, counterclockwise.
 
 .. code-block:: Python
 
-   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D        import Angle, Point2D
    from pyTooling.Cartesian2D.Shapes import CircularSector
 
-   pie = CircularSector(Point2D(0, 0), 4, 0, 90)
-   pie.EndAngle                       # 90
+   pie = CircularSector(Point2D(0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90))
+   pie.EndAngle                       # Angle.FromDegrees(90)
    pie.Area                           # 12.566...
    pie.Perimeter                      # 14.283..., the arc and both radii
    pie.BoundingBox                    # BoundingBox2D(0, 0, 4, 4)
@@ -1678,11 +1678,11 @@ center, compared with :func:`math.isclose`. The sector owns a copy of the center
 .. code-block:: Python
 
    pie = CircularSector.FromPoints(Point2D(0, 0), Point2D(0, 4), Point2D(4, 0))
-   pie.StartAngle                     # 90.0
-   pie.SweepAngle                     # 270.0, counterclockwise from the start point to the end point
+   pie.StartAngle                     # Angle.FromDegrees(90.0)
+   pie.SweepAngle                     # Angle.FromDegrees(270.0), counterclockwise from the start to the end point
 
-A radius that isn't a number or an angle that isn't a number raises :exc:`TypeError`; a radius of 0 or below and a
-sweep angle out of range 0..360 raise :exc:`ValueError`.
+A radius that isn't a number or an angle that isn't an :class:`~pyTooling.Cartesian2D.Angle` raises :exc:`TypeError`;
+a radius of 0 or below and a sweep angle out of range 0..360 degrees raise :exc:`ValueError`.
 
 .. seealso::
 

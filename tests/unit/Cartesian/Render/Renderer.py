@@ -35,7 +35,7 @@ from pathlib                       import Path
 from tempfile                      import TemporaryDirectory
 from typing                        import Iterator
 
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Cartesian2DError, Shapes, \
+from pyTooling.Cartesian2D         import Angle, Point2D, Offset2D, Size2D, Cartesian2DError, Shapes, \
                                           LineSegment2D as GeometricLineSegment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, Stroke, Font, LineSegment2D, \
@@ -282,7 +282,7 @@ class Dispatch(Testcase):
 
 	def test_Arcs(self) -> None:
 		canvas = Canvas2D()
-		CircularSector(Point2D(0, 0), 1, 0, 90, parent=canvas)
+		CircularSector(Point2D(0, 0), 1, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
 
 		self.assertEqual("CircularSector", NameRenderer(canvas).Render())
 
