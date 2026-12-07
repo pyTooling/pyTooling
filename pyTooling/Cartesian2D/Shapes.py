@@ -3198,7 +3198,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		innerAngle = self.InnerAngle
 		edges =      self._segments
 		for edge, nextEdge in zip(edges, (*edges[1:], edges[0])):
-			angle = Angle.FromRadians(pi - edge.AngleTo(nextEdge))
+			angle = Angle(radians=pi - edge.AngleTo(nextEdge))
 			if not angle.IsClose(innerAngle):
 				ex = ValueError(
 					f"Inner angle of a regular polygon with {len(edges)} corners is not {innerAngle.Degrees} degrees."
