@@ -102,9 +102,10 @@ gives the same text.
    * - :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`
      - ``<line>``
    * - :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D`,
        :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
        :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
-     - ``<path>`` with one command ``A``, ``Q`` or ``C``
+     - ``<path>`` with one command ``A``, ``Q`` or ``C``; an elliptical ``A`` with both radii and the axis' angle
    * - :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, :class:`~pyTooling.Cartesian2D.Drawing.Triangle`,
        :class:`~pyTooling.Cartesian2D.Drawing.RightTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.IsoscelesTriangle`,
        :class:`~pyTooling.Cartesian2D.Drawing.EquilateralTriangle`, :class:`~pyTooling.Cartesian2D.Drawing.Trapezium`,
@@ -174,6 +175,9 @@ with ``\input``.
      - ``\path (x,y) -- (x,y);``
    * - :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`
      - ``\path (x,y) arc[start angle=..., delta angle=..., radius=...];``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D`
+     - ``\path (x,y) arc[start angle=..., delta angle=..., x radius=..., y radius=...];``, for a tilted first axis
+       in a scope ``{[rotate=...] arc[...]}`` inside the path
    * - :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D`,
        :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`
      - ``\path (x,y) .. controls (x,y) and (x,y) .. (x,y);``
@@ -197,7 +201,8 @@ with ``\input``.
    * - :class:`~pyTooling.Cartesian2D.Drawing.AnnularSector`
      - ``\path (x,y) arc[...] -- (x,y) arc[...] -- cycle;``, the inner arc with a negative ``delta angle``
    * - :class:`~pyTooling.Cartesian2D.Drawing.EllipticalSector`
-     - ``\path[rotate around={...:(x,y)}] (x,y) -- (x,y) arc[..., x radius=..., y radius=...] -- cycle;``
+     - ``\path (x,y) -- (x,y) arc[..., x radius=..., y radius=...] -- cycle;``, the ``arc`` of a tilted first axis
+       in a scope ``{[rotate=...] arc[...]}``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Path`, :class:`~pyTooling.Cartesian2D.Drawing.Polyline`
      - ``\path`` with an operation per segment, ``-- cycle`` for a closed path
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
@@ -250,13 +255,14 @@ The figure is as large as the drawn area, one point per unit, so a PNG image has
 ``dpi=144``, the default, gives two. The ``background`` is white by default; ``None`` makes it transparent. The axes
 fill the figure and are hidden; their y-axis is inverted for a canvas with the y-axis pointing down.
 
-A line segment, an arc, a Bezier segment, a path and a polyline become a :class:`~matplotlib.patches.PathPatch`; an
-arc is approximated by cubic Bezier curves, as matplotlib does for every arc. A polygon, a circle and an ellipse become
-a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and :class:`~matplotlib.patches.Ellipse`, a
-circular sector a :class:`~matplotlib.patches.Wedge`. A circular segment has no patch of its own: it becomes a
-:class:`~matplotlib.patches.PathPatch` of its outline. An annulus becomes a :class:`~matplotlib.patches.Annulus`, an
-annular sector a :class:`~matplotlib.patches.Wedge` with a ``width``. An elliptical sector has no filled patch of its
-own: it becomes a :class:`~matplotlib.patches.PathPatch` of its outline.
+A line segment, an arc, an elliptical arc, a Bezier segment, a path and a polyline become a
+:class:`~matplotlib.patches.PathPatch`; an arc is approximated by cubic Bezier curves, as matplotlib does for every arc,
+an elliptical arc by the image of the curves of the circular arc with its parametric angles. A polygon, a circle and an
+ellipse become a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and
+:class:`~matplotlib.patches.Ellipse`, a circular sector a :class:`~matplotlib.patches.Wedge`. A circular segment has no
+patch of its own: it becomes a :class:`~matplotlib.patches.PathPatch` of its outline. An annulus becomes a
+:class:`~matplotlib.patches.Annulus`, an annular sector a :class:`~matplotlib.patches.Wedge` with a ``width``. An
+elliptical sector has no filled patch of its own: it becomes a :class:`~matplotlib.patches.PathPatch` of its outline.
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
 with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
 :class:`~matplotlib.transforms.Affine2D` transform rotates and moves the coordinates of each element's frame, an

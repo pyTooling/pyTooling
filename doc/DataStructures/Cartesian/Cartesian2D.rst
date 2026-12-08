@@ -38,7 +38,8 @@ Features
   in both units; quarter turns stay exact, computed angles compare with a tolerance, and an angle can't be mistaken
   for a number.
 * **Curved segments** - a circular :class:`~pyTooling.Cartesian2D.ArcSegment2D` around a center, reporting its
-  radius, angles and length, and quadratic and cubic Bezier curves, with exact bounding boxes.
+  radius, angles and length, an :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` on a tilted ellipse, and
+  quadratic and cubic Bezier curves, with exact bounding boxes.
 * **Paths** - a :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or
   closed, like SVG's ``<path>``; a :class:`~pyTooling.Cartesian2D.Shapes.Polyline` is a path of line segments, built
   from points. Paths, polylines and polygons convert into each other, where no approximation is needed.
@@ -782,6 +783,7 @@ Segment2D
        - :class:`~pyTooling.Cartesian2D.Segment2D`
          - :class:`~pyTooling.Cartesian2D.LineSegment2D`
          - :class:`~pyTooling.Cartesian2D.ArcSegment2D`
+         - :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D`
          - :class:`~pyTooling.Cartesian2D.BezierSegment2D`
            - :class:`~pyTooling.Cartesian2D.QuadraticBezierSegment2D`
            - :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`
@@ -839,10 +841,11 @@ measurements:
 Curved Segments
 ===============
 
-A curved segment is a :ref:`segment <STRUCT/Cartesian2D/Segment2D>` too: it has a start and an end point, a group
-can hold it, and a shape can use it as an edge. A Bezier curve's control points are owned like the start and end
-point: copied by default, referenced with ``copyPoints=False``, and moved and mirrored with the segment. An arc keeps
-only its end points and describes its curve relative to them.
+A curved segment is a :ref:`segment <STRUCT/Cartesian2D/Segment2D>` too: it has a start and an end point, a group can
+hold it, and a shape can use it as an edge. A Bezier curve's control points are owned like the start and end point:
+copied by default, referenced with ``copyPoints=False``, and moved and mirrored with the segment. A circular arc keeps
+only its end points and describes its curve relative to them; an elliptical arc keeps its ellipse, which moves, mirrors
+and rotates with its end points.
 
 .. _STRUCT/Cartesian2D/ArcSegment2D:
 
@@ -954,6 +957,78 @@ Mirroring an arc reverses its direction, so the mirrored arc bulges to the other
       |rarr| Its base-class, the 2-dimensional segment.
    :ref:`STRUCT/Cartesian2D/Circle`
       |rarr| The full circle as a shape.
+
+.. _STRUCT/Cartesian2D/EllipticalArcSegment2D:
+
+EllipticalArcSegment2D
+----------------------
+
+An :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` is a piece of an ellipse from a start to an end point, like
+SVG's elliptical ``A`` command or TikZ' ``arc`` with an ``x radius`` and a ``y radius``. Its ellipse is given like an
+:ref:`ellipse <STRUCT/Cartesian2D/Ellipse>`: a center, a
+:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FirstRadius` along the first axis, a
+:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.SecondRadius` along the second axis, and the keyword-only
+``direction`` of the first axis, normalized to :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Direction`. The
+constructor takes the start and the end point first, like every segment; both must lie on the ellipse, compared with
+:func:`math.isclose`. The keyword-only ``sweepDirection``, a :class:`~pyTooling.Cartesian2D.SweepDirection`, selects
+the way from the start to the end point; it is ``Counterclockwise`` by default. Only the center's coordinates are used:
+:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Center` returns a new point on each access.
+
+:meth:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles` creates the arc from its ellipse and two
+:ref:`angles <STRUCT/Cartesian2D/Angle>`, like an :ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>`: it
+computes the start and the end point. A positive sweep angle runs counterclockwise, a negative one clockwise.
+
+The angles are **parametric angles** (eccentric anomalies) ``t`` relative to the first axis: the ellipse's point at
+``t`` is ``center + cos(t) * u + sin(t) * v`` for the semi-axes ``u`` and ``v``. The arc computes them from its end
+points on each access:
+
+* :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.StartAngle` and
+  :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.EndAngle` - the parametric angles of both points, from 0 to 360
+  degrees;
+* :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.SweepAngle` - the parametric angle from the start to the end
+  point, positive counterclockwise and negative clockwise;
+* :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length` - integrated numerically, like an elliptical sector's
+  :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.ArcLength`;
+* :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.BoundingBox` - exact: it encloses the points of the ellipse with
+  the smallest or largest x- or y-coordinate, which the arc passes.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D import Angle, Point2D, Vector2D, EllipticalArcSegment2D, SweepDirection
+
+   quarter = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
+   quarter.SweepAngle                 # Angle(degrees=90.0)
+   quarter.Length                     # 4.844...
+   quarter.BoundingBox                # BoundingBox2D(0, 0, 4, 2)
+
+   # The lower half of the same ellipse, clockwise from (4, 0) to (-4, 0):
+   lower = EllipticalArcSegment2D(
+     Point2D(4, 0), Point2D(-4, 0), Point2D(0, 0), 4, 2, sweepDirection=SweepDirection.Clockwise
+   )
+   lower.SweepAngle                   # Angle(degrees=-180.0)
+
+   tilted = EllipticalArcSegment2D.FromAngles(
+     Point2D(0, 0), 4, 2, Angle(degrees=30), Angle(degrees=120), direction=Vector2D(1, 1)
+   )
+   tilted.Direction                   # (0.7071..., 0.7071...)
+
+A point assigned to :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Start` or
+:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.End` must lie on the ellipse too: the arc then starts or ends
+there, on the same ellipse and in the same sweep direction. An end point moved in place isn't checked.
+
+Moving, mirroring and rotating the arc moves, mirrors and rotates its end points and its ellipse. Mirroring reverses
+the sweep direction, so the mirrored arc runs from the mirrored start point to the mirrored end point. A
+:ref:`path <STRUCT/Cartesian2D/Path>` takes an elliptical arc as an edge; an
+:ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>` provides its arc as one.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Segment2D`
+      |rarr| Its base-class, the 2-dimensional segment.
+   :ref:`STRUCT/Cartesian2D/ArcSegment2D`
+      |rarr| The circular arc, given by its end points and a center, an arc point or a height.
+   :ref:`STRUCT/Cartesian2D/Ellipse`
+      |rarr| The full ellipse as a shape.
 
 .. _STRUCT/Cartesian2D/BezierSegment2D:
 
@@ -2137,11 +2212,12 @@ radii, they are the angles of a circular arc relative to the first axis. A
 direction reversed by the normalization, by mirroring or by rotating turns the start angle by 180 degrees, so the shape
 stays where it is.
 
-:class:`~pyTooling.Cartesian2D.ArcSegment2D` is circular: an elliptical arc segment doesn't exist. So the arc is no
-derived element, and the :ref:`outline <STRUCT/Cartesian2D/Outline>` approximates it by cubic Bezier curves, one per
-piece of at most 90 degrees, like an ellipse's outline. Its
-:attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.ArcLength` is integrated numerically,
-:attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Chord` is a derived line segment. The bounding box is
+Its :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Arc` is a derived
+:ref:`elliptical arc segment <STRUCT/Cartesian2D/EllipticalArcSegment2D>` with the shape's ellipse, running
+counterclockwise from the start to the end angle, and
+:attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Chord` is a derived line segment. The
+:ref:`outline <STRUCT/Cartesian2D/Outline>` traces the arc as an elliptical arc segment too. Its
+:attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.ArcLength` is integrated numerically. The bounding box is
 exact: it encloses the points of the ellipse with the smallest or largest x- or y-coordinate, which the arc passes.
 
 .. seealso::
@@ -2179,6 +2255,7 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
    pie.ArcLength                      # 4.844...
    pie.BoundingBox                    # BoundingBox2D(0, 0, 4, 2)
    pie.Centroid                       # DerivedPoint2D(1.697..., 0.848...)
+   pie.Arc                            # EllipticalArcSegment2D((4, 0), (0, 2), (0, 0), 4, 2)
 
    back = EllipticalSector(Point2D(0, 0), 4, 2, Angle(degrees=0), quarter, direction=Vector2D(-1, 0))
    back.Direction                     # (1, 0), normalized
@@ -2187,7 +2264,7 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/EllipticalArcGeometry2D`
-      |rarr| Its base-class, holding the ellipse, the angles and the chord.
+      |rarr| Its base-class, holding the ellipse, the angles, the arc and the chord.
    :ref:`STRUCT/Cartesian2D/CircularSector`
       |rarr| The pie slice of a circle.
 
@@ -2238,12 +2315,12 @@ tells whether the path is closed. The given segments stay as they are; an edge r
    drop.BoundingBox                   # BoundingBox2D(0, 0, 6.0, 5.0)
 
 The :attr:`~pyTooling.Cartesian2D.Shapes.Path.BoundingBox` is the union of the edges' exact bounding boxes.
-:attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths, a Bezier curve's computed numerically. A
-closed path's :attr:`~pyTooling.Cartesian2D.Shapes.Path.SignedArea` is the enclosed area, positive if the path runs
-counterclockwise (y-axis up), negative if clockwise. Moving or mirroring a path moves or mirrors each joint once
-and the edges' other points; a mirrored arc reverses its direction. A copy shares its copied joints between its edges,
-like the original. The point, the direction and the normal at a fraction of the path's length are described with the
-:ref:`outlines <STRUCT/Cartesian2D/Outline>`.
+:attr:`~pyTooling.Cartesian2D.Shapes.Path.Length` sums the edges' lengths, an elliptical arc's and a Bezier curve's
+computed numerically. A closed path's :attr:`~pyTooling.Cartesian2D.Shapes.Path.SignedArea` is the enclosed area,
+positive if the path runs counterclockwise (y-axis up), negative if clockwise. Moving or mirroring a path moves or
+mirrors each joint once and the edges' other points; a mirrored arc reverses its direction. A copy shares its copied
+joints between its edges, like the original. The point, the direction and the normal at a fraction of the path's length
+are described with the :ref:`outlines <STRUCT/Cartesian2D/Outline>`.
 
 An open path grows at both ends: :meth:`~pyTooling.Cartesian2D.Shapes.Path.AppendSegment` takes a segment starting at
 the path's end point, :meth:`~pyTooling.Cartesian2D.Shapes.Path.PrependSegment` one ending at its start point. The path
@@ -2348,9 +2425,9 @@ and orientation depend on the shape; *counterclockwise* means with the y-axis po
 * annular sector - a closed path of the outer :class:`~pyTooling.Cartesian2D.ArcSegment2D`, a
   :class:`~pyTooling.Cartesian2D.LineSegment2D` inwards, the inner arc and a line segment outwards. It starts at the
   outer arc's start point and runs counterclockwise, the inner arc clockwise;
-* elliptical sector - a closed path of a line segment, :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D` per
-  piece of the arc of at most 90 degrees, and a line segment. It starts at the center and runs counterclockwise. The
-  curves pass the arc's end points and deviate from the ellipse by at most 0.03 % of the larger radius;
+* elliptical sector - a closed path of a :class:`~pyTooling.Cartesian2D.LineSegment2D`, an
+  :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and a :class:`~pyTooling.Cartesian2D.LineSegment2D`. It
+  starts at the center and runs counterclockwise: along the first line, the arc and the second line;
 * annulus - the outer circle, like a circle's outline; the hole is no part of it;
 * circular segment - a closed path of an :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a
   :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the arc's start point and runs counterclockwise: along
@@ -2369,10 +2446,10 @@ A position along a path is a fraction of its length, from 0 at the start point t
 Unlike :meth:`BezierSegment2D.PointAt() <pyTooling.Cartesian2D.BezierSegment2D.PointAt>`, which takes the curve
 parameter, the fraction is measured along the path's length. At a joint, the direction is the one of the segment
 starting there; at fraction 1, the one of the last segment. Segments without length are skipped. The lengths of line
-segments and arcs are exact; a Bezier curve's length is integrated by adaptive Gauss-Legendre quadrature, and the
-position on the curve is found by Newton's method: a point's distance along the curve differs from the exact one by
-less than 1e-9 of the curve's length. A fraction out of range 0..1 raises :exc:`ValueError`, a path without length
-:exc:`~pyTooling.Exceptions.InvalidOperationError`.
+segments and circular arcs are exact; an elliptical arc's length is integrated by Gauss-Legendre quadrature, a Bezier
+curve's by adaptive Gauss-Legendre quadrature, and the position on the curve is found by Newton's method: a point's
+distance along the curve differs from the exact one by less than 1e-9 of the curve's length. A fraction out of range
+0..1 raises :exc:`ValueError`, a path without length :exc:`~pyTooling.Exceptions.InvalidOperationError`.
 
 .. code-block:: Python
 

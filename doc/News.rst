@@ -229,13 +229,19 @@ Version 10.x (2026)
      long edges and edges between aligned ports run straight;
      :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
+   * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` from a start to an end
+     point on an ellipse of a center, radii and direction, counterclockwise or clockwise, or created by
+     :meth:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles` from parametric angles; with its parametric
+     angles, numerical length and exact bounding box, as an edge of a :class:`~pyTooling.Cartesian2D.Shapes.Path`.
+     Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG elliptical ``A``, a TikZ elliptical ``arc``
+     and a matplotlib path patch.
    * :mod:`pyTooling.Cartesian2D.Shapes`: an :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector` of an ellipse's
      center, radii and direction and parametric start and sweep angles (:class:`~pyTooling.Cartesian2D.Angle`), with
-     its exact area, numerical arc length and perimeter, exact bounding box, chord and centroid; its outline
-     approximates the arc by cubic Bezier curves, as there is no elliptical arc segment. The abstract
-     :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` holds the ellipse and the angles. Drawable in
-     :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc`` and
-     a matplotlib path patch.
+     its exact area, numerical arc length and perimeter, exact bounding box, and its arc, chord and centroid as derived
+     elements; its outline is a line, the :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and a line. The
+     abstract :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` holds the ellipse and the angles. Drawable
+     in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc``
+     and a matplotlib path patch.
 
    .. rubric:: Changes
 
