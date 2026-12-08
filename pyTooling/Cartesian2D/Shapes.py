@@ -5771,6 +5771,470 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 
 
 @export
+class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedElementsMixin, Generic[Coordinate]):
+	"""
+	An annular sector is the part of an annulus between two radii: a ring with an opening, a "C shape".
+
+	It is bounded by an outer arc, a radial line, an inner arc and a second radial line. Both arcs run counterclockwise
+	around the :attr:`~EllipticalGeometry2D.Center` from the :attr:`~ArcAnglesMixin.StartAngle` by the
+	:attr:`~ArcAnglesMixin.SweepAngle` (:class:`ArcAnglesMixin`). Its arcs and its centroid are derived elements
+	(:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror and rotate with the sector.
+	"""
+	_INNER_ARC: ClassVar[int] = 0  #: Index of the inner arc.
+	_OUTER_ARC: ClassVar[int] = 1  #: Index of the outer arc.
+	_CENTROID:  ClassVar[int] = 2  #: Index of the centroid.
+
+	_innerRadius: Coordinate  #: Radius of the inner arc.
+	_outerRadius: Coordinate  #: Radius of the outer arc.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		innerRadius:   Coordinate,
+		outerRadius:   Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an annular sector by its center, its inner and outer radius, its start angle and its sweep angle.
+
+		The sector owns its center. A referenced center (``copyPoints=False``) must not be owned by another element.
+
+		:param center:              Center point of both arcs.
+		:param innerRadius:         Radius of the inner arc.
+		:param outerRadius:         Radius of the outer arc.
+		:param startAngle:          Angle of the first radial line, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radial line, counterclockwise.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'innerRadius' is None.
+		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'innerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' is None.
+		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'outerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+		DerivedElementsMixin.__init__(self)
+		ArcAnglesMixin.__init__(self, startAngle, sweepAngle)
+
+		for name, radius in (
+			("innerRadius", innerRadius),
+			("outerRadius", outerRadius)
+		):
+			if radius is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(radius, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+				raise ex
+			elif radius <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{radius}'.")
+				raise ex
+
+		if outerRadius <= innerRadius:
+			ex = ValueError("Parameter 'outerRadius' isn't larger than parameter 'innerRadius'.")
+			ex.add_note(f"Got inner radius '{innerRadius}' and outer radius '{outerRadius}'.")
+			raise ex
+
+		self._innerRadius = innerRadius
+		self._outerRadius = outerRadius
+		self._center._SetOwner(self)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new annular sector as a copy of this sector.
+
+		The copy holds a copy of the center point. It references the same :attr:`Value` and holds a shallow copy of the
+		key-value-pairs.
+
+		:returns: Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this annular sector for :func:`copy.copy`.
+
+		:returns: Copy of this sector.
+		"""
+		return self.Copy()
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this annular sector for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	@readonly
+	def InnerRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the radius of the inner arc (:attr:`_innerRadius`).
+
+		:returns: Radius of the inner arc.
+		"""
+		return self._innerRadius
+
+	@readonly
+	def OuterRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the radius of the outer arc (:attr:`_outerRadius`).
+
+		:returns: Radius of the outer arc.
+		"""
+		return self._outerRadius
+
+	@readonly
+	def Width(self) -> Coordinate:
+		"""
+		Read-only property to return the width of the ring, the :attr:`OuterRadius` minus the :attr:`InnerRadius`.
+
+		It is the length of each radial line.
+
+		:returns: Width of the annular sector.
+		"""
+		return self._outerRadius - self._innerRadius
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the sector's area, the outer circular sector's minus the inner one's.
+
+		:returns: Area of the annular sector.
+		"""
+		return (self._outerRadius ** 2 - self._innerRadius ** 2) * radians(self._sweepAngle) / 2
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the sector's perimeter, the lengths of both arcs and both radial lines.
+
+		:returns: Perimeter of the annular sector.
+		"""
+		return (self._outerRadius + self._innerRadius) * radians(self._sweepAngle) + 2 * self.Width
+
+	@readonly
+	def InnerArc(self) -> ArcSegment2D[float]:
+		"""
+		Read-only property to return the inner arc, counterclockwise from the :attr:`~ArcAnglesMixin.StartAngle` to the
+		:attr:`~ArcAnglesMixin.EndAngle`.
+
+		The arc is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access and
+		kept, later accesses return the same arc, which moves, mirrors and rotates with the sector; mirrored, it runs
+		clockwise from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: An arc segment without parent.
+		"""
+		if (arc := self._GetDerivedElement(self._INNER_ARC)) is not None:
+			return arc
+
+		arc = self._Arc(self._innerRadius)
+		self._AddDerivedElement(self._INNER_ARC, arc)
+
+		return arc
+
+	@readonly
+	def OuterArc(self) -> ArcSegment2D[float]:
+		"""
+		Read-only property to return the outer arc, counterclockwise from the :attr:`~ArcAnglesMixin.StartAngle` to the
+		:attr:`~ArcAnglesMixin.EndAngle`.
+
+		The arc is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access and
+		kept, later accesses return the same arc, which moves, mirrors and rotates with the sector; mirrored, it runs
+		clockwise from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: An arc segment without parent.
+		"""
+		if (arc := self._GetDerivedElement(self._OUTER_ARC)) is not None:
+			return arc
+
+		arc = self._Arc(self._outerRadius)
+		self._AddDerivedElement(self._OUTER_ARC, arc)
+
+		return arc
+
+	def _Arc(self, radius: Coordinate) -> ArcSegment2D[float]:
+		"""
+		Create the arc of a radius around the center, counterclockwise from the start angle by the sweep angle.
+
+		:param radius: Radius of the arc.
+		:returns:      A new arc segment without parent.
+		"""
+		return ArcSegment2D(
+			self._PointAt(radius, self._startAngle),
+			self._PointAt(radius, self._startAngle + self._sweepAngle),
+			center=self._center,
+			direction=SweepDirection.Counterclockwise,
+			copyPoints=False
+		)
+
+	def _PointAt(self, radius: Coordinate, angle: float) -> Point2D[float]:
+		"""
+		Compute the point at a radius and an angle from the center.
+
+		:param radius: Distance from the center.
+		:param angle:  The angle in degrees, counterclockwise with the y-axis up.
+		:returns:      A new 2D-point without owner.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		center =       self._center
+		return Point2D(center._x + radius * cosine, center._y + radius * sine)
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the annular sector.
+
+		It lies on the bisector, ``4 * sin(a / 2) * (R ** 3 - r ** 3) / (3 * a * (R ** 2 - r ** 2))`` from the center, with
+		the outer radius ``R``, the inner radius ``r`` and the sweep angle ``a`` in radians: the outer circular sector's
+		centroid and the inner one's, weighted by their areas.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the sector. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		outerRadius =  self._outerRadius
+		innerRadius =  self._innerRadius
+		halfSine, _ =  toSineAndCosine(self._sweepAngle / 2)
+		distance =     (
+			4 * halfSine * (outerRadius ** 3 - innerRadius ** 3) /
+			(3 * radians(self._sweepAngle) * (outerRadius ** 2 - innerRadius ** 2))
+		)
+		sine, cosine = toSineAndCosine(self._startAngle + self._sweepAngle / 2)
+		center =       self._center
+		centroid =     DerivedPoint2D(center._x + distance * cosine, center._y + distance * sine)
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the annular sector.
+
+		The box encloses the end points of both arcs and each point of the outer circle with the smallest or largest x- or
+		y-coordinate, which the outer arc passes.
+
+		:returns: A new bounding box.
+		"""
+		return self._BoundingBoxOf(self._center, self._startAngle)
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the annular sector rotated about its frame's origin.
+
+		The rotated sector has the rotated center and start angle, and the same radii and sweep angle.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the sector's frame.
+		"""
+		return self._BoundingBoxOf(self._center._Rotated(sine, cosine), self._startAngle + degrees(atan2(sine, cosine)))
+
+	def _BoundingBoxOf(self, center: Point2D[Coordinate], startAngle: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing an annular sector of this sector's radii and sweep angle.
+
+		:param center:     Center of the sector.
+		:param startAngle: Angle of the first radial line in degrees.
+		:returns:          A new bounding box.
+		"""
+		outerRadius = self._outerRadius
+		sweepAngle =  self._sweepAngle
+		points =      []
+		for angle in (startAngle, startAngle + sweepAngle):
+			sine, cosine = toSineAndCosine(angle)
+			for radius in (self._innerRadius, outerRadius):
+				points.append(Point2D(center._x + radius * cosine, center._y + radius * sine))
+
+		for angle, x, y in (
+			(0,   outerRadius,  0),
+			(90,  0,            outerRadius),
+			(180, -outerRadius, 0),
+			(270, 0,            -outerRadius)
+		):
+			if (angle - startAngle) % 360 <= sweepAngle:
+				points.append(Point2D(center._x + x, center._y + y))
+
+		return BoundingBox2D.FromPoints(points)
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of the outer arc, a radial line, the inner arc and a radial line,
+		tracing the sector's outline.
+
+		The path starts at the outer arc's start point and runs counterclockwise (y-axis up): along the outer arc, inwards
+		along the second radial line, back along the inner arc - clockwise - and outwards along the first radial line.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		center =     self._center
+		endAngle =   self._startAngle + self._sweepAngle
+		outerStart = self._PointAt(self._outerRadius, self._startAngle)
+		outerEnd =   self._PointAt(self._outerRadius, endAngle)
+		innerStart = self._PointAt(self._innerRadius, self._startAngle)
+		innerEnd =   self._PointAt(self._innerRadius, endAngle)
+		return Path(
+			(
+				ArcSegment2D(outerStart, outerEnd, center=center, direction=SweepDirection.Counterclockwise),
+				LineSegment2D(outerEnd, innerEnd),
+				ArcSegment2D(innerEnd, innerStart, center=center, direction=SweepDirection.Clockwise),
+				LineSegment2D(innerStart, outerStart)
+			),
+			closed=True
+		)
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the annular sector by moving its center and its derived elements (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		super()._Move(offset)
+		self._MoveDerivedElements(offset)
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the annular sector at a vertical axis by mirroring its center, its angles and its derived elements
+		(inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		super()._MirrorX(twiceAxis)
+		self._MirrorAngles(90)
+		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the annular sector at a horizontal axis by mirroring its center, its angles and its derived elements
+		(inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		self._MirrorAngles(0)
+		self._MirrorDerivedElementsY(twiceAxis)
+
+	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the annular sector at a line by mirroring its center, its angles and its derived elements (inplace).
+
+		The line's direction is the normal turned by +90 degrees.
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		super()._MirrorAt(normal, distance)
+		self._MirrorAngles(degrees(atan2(normal._yOffset, normal._xOffset)) + 90)
+		self._MirrorDerivedElementsAt(normal, distance)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the annular sector about its frame's origin by rotating its center, its angles, its ports and its derived
+		elements (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		super()._Rotate(angle)
+		self._RotateAngles(angle)
+		self._RotateDerivedElements(angle)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the annular sector's string representation.
+
+		:returns: The string representation of the sector.
+		"""
+		return (
+			f"AnnularSector({self._center}, {self._innerRadius}, {self._outerRadius}, {self.StartAngle!r}, "
+			f"{self.SweepAngle!r})"
+		)
+
+	def __str__(self) -> str:
+		"""
+		Returns the annular sector's string equivalent.
+
+		:returns: The string equivalent of the sector.
+		"""
+		return (
+			f"({self._center}, r={self._innerRadius}..{self._outerRadius}, "
+			f"start={self.StartAngle}, sweep={self.SweepAngle})"
+		)
+
+
+@export
 class Path(Shape[Coordinate], Generic[Coordinate]):
 	"""
 	A path is a chain of connected segments: line segments, arcs and Bezier curves.

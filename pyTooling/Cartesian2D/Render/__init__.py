@@ -55,7 +55,7 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, Lin
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           Path as DrawablePath, Polyline, Text
 
 
@@ -112,6 +112,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		CircularSector:           "_RenderCircularSector",
 		CircularSegment:          "_RenderCircularSegment",
 		Annulus:                  "_RenderAnnulus",
+		AnnularSector:            "_RenderAnnularSector",
 		DrawablePath:             "_RenderPath",
 		Polyline:                 "_RenderPath",
 		Text:                     "_RenderText",
@@ -501,6 +502,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param annulus: The annulus.
 		:returns:       The parts the annulus is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderAnnularSector(self, sector: AnnularSector) -> Iterator[_Item]:
+		"""
+		Render a drawable annular sector.
+
+		:param sector: The annular sector.
+		:returns:      The parts the sector is rendered to.
 		"""
 
 	@abstractmethod

@@ -63,7 +63,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
@@ -496,6 +496,26 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			annulus._outerRadius,
 			annulus._outerRadius - annulus._innerRadius,
 			**self._Style(annulus._stroke, annulus._fill)
+		)
+
+	def _RenderAnnularSector(self, sector: AnnularSector) -> Iterator[Artist]:
+		"""
+		Render a drawable annular sector as a wedge patch with a width, its angles turned by its frame's rotation.
+
+		:param sector: The annular sector.
+		:returns:      The element's patch.
+		"""
+		from matplotlib.patches import Wedge
+
+		center =     sector._center
+		startAngle = sector._startAngle + self._AbsoluteRotation(sector)
+		yield Wedge(
+			tuple(self._FrameTransform(sector).transform_point((center._x, center._y)).tolist()),
+			sector._outerRadius,
+			startAngle,
+			startAngle + sector._sweepAngle,
+			width=sector._outerRadius - sector._innerRadius,
+			**self._Style(sector._stroke, sector._fill)
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Artist]:

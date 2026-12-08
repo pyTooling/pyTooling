@@ -219,6 +219,12 @@ Version 10.x (2026)
      :meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
      :meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>` take the stroke and
      the fill, like :meth:`~pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter`.
+   * :mod:`pyTooling.Cartesian2D.Shapes`: an :class:`~pyTooling.Cartesian2D.Shapes.AnnularSector`, a ring with an
+     opening, of a center, an inner and an outer radius, a start angle and a sweep angle
+     (:class:`~pyTooling.Cartesian2D.Angle`), with its area, perimeter, exact bounding box and outline (outer arc,
+     radial line, inner arc, radial line), and its arcs and centroid as derived elements. Drawable in
+     :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path, a TikZ path of two arcs and a matplotlib wedge with
+     a width.
 
    .. rubric:: Changes
 
