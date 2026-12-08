@@ -405,8 +405,10 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
    are the smallest in total (network simplex of Gansner et al.); an edge between two points of a long edge weighs
    most, so long edges run straight. Parameter ``nodePlacement`` chooses
    :attr:`~pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepf` (vertices aligned with median neighbours into
-   straight blocks, compacted and balanced) instead. Both measure an edge between its ports, so an edge between two
-   vertices above each other runs straight.
+   straight blocks, compacted and balanced) or
+   :attr:`~pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted` (the same, narrowed to at most 1.5 times
+   the widest rank by cutting the blocks on the widest paths) instead. All measure an edge between its ports, so an edge
+   between two vertices above each other runs straight.
 7. **Edge routes:** by default, orthogonal routes (Sander): between two ranks, an edge runs vertically from its upper
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
