@@ -56,6 +56,8 @@ forwards in an order of the nodes (cycles broken).
    Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
    `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
 """
+from typing                import ClassVar
+
 from pyTooling.Decorators  import export
 from pyTooling.MetaClasses import ExtendedType
 
@@ -69,6 +71,8 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 	no rank is empty. :meth:`_NetworkSimplex` solves the general problem behind the network simplex ranking: ranks for
 	edges of any weight and minimal length.
 	"""
+
+	_SEARCH_SIZE: ClassVar[int] = 30  #: Number of negative cut values compared for the leaving edge (network simplex).
 
 	@staticmethod
 	def _AssignRanksLongestPath(count: int, sequence: list[int], oriented: list[tuple[int, int]]) -> list[int]:
@@ -143,7 +147,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			heads.append(bottom)
 			weight.append(multiplicity)
 
-		rank = cls._NetworkSimplex(count, sequence, tails, heads, weight, [1] * len(tails))
+		rank = cls._NetworkSimplex(count, sequence, tails, heads, weight, [1] * len(tails), [0] * count)
 
 		# Balance: a node with as many inbound as outbound edges goes to the possible rank with the fewest nodes.
 		least =     min(rank)
@@ -181,26 +185,31 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		compact = {value: number for number, value in enumerate(used)}
 		return [compact[value] for value in rank]
 
-	@staticmethod
+	@classmethod
 	def _NetworkSimplex(
+		cls,
 		count:    int,
 		sequence: list[int],
 		tails:    list[int],
 		heads:    list[int],
 		weights:  list[float],
-		lengths:  list[float]
+		lengths:  list[float],
+		initial:  list[float]
 	) -> list[float]:
 		"""
 		Return ranks of the nodes, which minimize the weighted lengths of the edges (network simplex).
 
 		The algorithm of Gansner, Koutsofios, North and Vo finds ranks, so that each edge is at least as long as its minimal
 		length (its head's rank minus its tail's rank), and the sum of the edges' lengths times their weights is the
-		smallest. It starts with each node at the smallest rank its inbound edges allow, and builds a spanning tree of edges
-		of their minimal length (tight edges), moving parts of the tree, until every node is in it. Then it exchanges a tree
-		edge, whose cut value is negative (moving the nodes on its one side would shorten the edges), with the non-tree edge
-		of the least slack across the same cut, until no cut value is negative. A tree numbered in postorder (``low`` and
-		``lim``) tells, which side of a tree edge a node is on; an exchange updates the cut values on the tree path between
-		the entering edge's ends, and the numbers below their nearest common ancestor.
+		smallest. It starts with each node at its initial rank, raised to the smallest rank its inbound edges allow, and
+		builds a spanning tree of edges of their minimal length (tight edges), moving parts of the tree, until every node is
+		in it. Then it exchanges a tree edge, whose cut value is negative (moving the nodes on its one side would shorten
+		the edges), with the non-tree edge of the least slack across the same cut, until no cut value is negative. Like
+		Graphviz, it takes the most negative of the next :attr:`_SEARCH_SIZE` negative cut values, searching on from the
+		previous exchange, and ends the search for the entering edge at an edge of slack ``0``. A tree numbered in postorder
+		(``low`` and ``lim``) tells, which side of a tree edge a node is on; an exchange updates the cut values on the tree
+		path between the entering edge's ends, and the numbers below their nearest common ancestor, except for subtrees,
+		which keep their edge to their parent and their smallest number.
 
 		:param count:    Number of nodes, which the edges connect to one component.
 		:param sequence: The nodes in an order, in which every edge points forwards.
@@ -208,6 +217,7 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		:param heads:    The head of each edge.
 		:param weights:  The weight of each edge, ``0`` or more.
 		:param lengths:  The minimal length of each edge; it may be negative.
+		:param initial:  The rank of each node to start with.
 		:returns:        The rank of each node.
 		"""
 		edgeCount = len(tails)
@@ -216,11 +226,11 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			incident[tails[edge]].append(edge)
 			incident[heads[edge]].append(edge)
 
-		rank: list[float] = [0] * count
+		rank = list(initial)
 		for node in sequence:
-			inbound = [rank[tails[edge]] + lengths[edge] for edge in incident[node] if heads[edge] == node]
-			if len(inbound) > 0:
-				rank[node] = max(inbound)
+			for edge in incident[node]:
+				if heads[edge] == node and rank[tails[edge]] + lengths[edge] > rank[node]:
+					rank[node] = rank[tails[edge]] + lengths[edge]
 
 		# Feasible tree: grow a tree of tight edges from the first node; while nodes are missing, move the tree towards
 		# the nearest node outside of it, so the edge to that node becomes tight.
@@ -263,53 +273,61 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			grow()
 
 		treeAdjacent: list[list[int]] = [[] for _ in range(count)]
+		treeEdges:    list[int]       = []
+		treeIndex:    list[int]       = [-1] * edgeCount
 		for edge in range(edgeCount):
 			if treeEdge[edge]:
 				treeAdjacent[tails[edge]].append(edge)
 				treeAdjacent[heads[edge]].append(edge)
+				treeIndex[edge] = len(treeEdges)
+				treeEdges.append(edge)
+
+		outbound: list[list[int]] = [[] for _ in range(count)]
+		inbound:  list[list[int]] = [[] for _ in range(count)]
+		for edge in range(edgeCount):
+			outbound[tails[edge]].append(edge)
+			inbound[heads[edge]].append(edge)
 
 		parentEdge = [-1] * count
 		low =        [0] * count
 		lim =        [0] * count
 		byLim =      [0] * (count + 1)
-		position =   [0] * count
 		cut: list[float] = [0] * edgeCount
 
-		def numberSubtree(start: int) -> list[int]:
+		def numberSubtree(start: int) -> None:
 			"""
 			Nested function numbering the subtree below a node in postorder, from the node's smallest number on.
 
+			A subtree, whose edge to its parent and smallest number are unchanged, keeps its numbers.
+
 			:param start: The subtree's root; its edge to its parent is kept.
-			:returns:     The subtree's nodes, each after its parent.
 			"""
-			preorder =        [start]
-			stack =           [start]
-			nextLim =         low[start]
-			position[start] = 0
+			nextLim = low[start]
+			stack =   [(start, parentEdge[start], iter(treeAdjacent[start]))]
 			while len(stack) > 0:
-				node =     stack[-1]
-				adjacent = treeAdjacent[node]
-				if position[node] < len(adjacent):
-					edge =           adjacent[position[node]]
-					position[node] += 1
-					if edge != parentEdge[node]:
-						child =             heads[edge] if tails[edge] == node else tails[edge]
+				node, parent, edges = stack[-1]
+				for edge in edges:
+					if edge != parent:
+						child = tails[edge] + heads[edge] - node
+						if parentEdge[child] == edge and low[child] == nextLim:
+							nextLim = lim[child] + 1
+							continue
+
 						parentEdge[child] = edge
-						position[child] =   0
 						low[child] =        nextLim
-						preorder.append(child)
-						stack.append(child)
+						stack.append((child, edge, iter(treeAdjacent[child])))
+						break
 				else:
 					lim[node] =      nextLim
 					byLim[nextLim] = node
 					nextLim +=       1
 					stack.pop()
 
-			return preorder
-
-		# Cut value of a tree edge: weight of the edges from its tail's side to its head's side, minus the opposite ones.
+		# Cut value of a tree edge: weight of the edges from its tail's side to its head's side, minus the opposite ones;
+		# in postorder, each node after the nodes below it.
 		low[root] = 1
-		for child in reversed(numberSubtree(root)[1:]):
+		numberSubtree(root)
+		for child in byLim[1:count]:
 			edge =        parentEdge[child]
 			childIsTail = tails[edge] == child
 			value =       weights[edge]
@@ -330,6 +348,8 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 			"""
 			Nested function adding a cut value to the tree edges from a node upwards, until the other node is below.
 
+			The nodes on the way, which get a new subtree, are marked for renumbering.
+
 			:param node:      The node to start at.
 			:param other:     The node, whose ancestor ends the walk.
 			:param value:     The cut value of the leaving edge.
@@ -343,23 +363,34 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 				else:
 					cut[edge] -= value
 
-				node = tails[edge] if lim[tails[edge]] > lim[heads[edge]] else heads[edge]
+				low[node] = -1
+				node =      tails[edge] if lim[tails[edge]] > lim[heads[edge]] else heads[edge]
 
 			return node
 
-		start = 0
+		treeCount = len(treeEdges)
+		start =     0
 		while True:
+			# Leaving edge: the most negative cut value among the next ones found, searching on from the last exchange.
 			leaving = -1
-			for step in range(edgeCount):
-				edge = (start + step) % edgeCount
-				if treeEdge[edge] and cut[edge] < -1e-9:
-					leaving = edge
-					start =   edge
-					break
-			else:
+			found =   0
+			for step in range(treeCount):
+				edge = treeEdges[(start + step) % treeCount]
+				if cut[edge] < -1e-9:
+					if leaving < 0 or cut[edge] < cut[leaving]:
+						leaving = edge
+
+					found += 1
+					if found == cls._SEARCH_SIZE:
+						break
+
+			if leaving < 0:
 				break
 
-			# The side of the leaving edge, which is a subtree, decides the direction of the entering edge.
+			start = (start + step) % treeCount
+
+			# The side of the leaving edge, which is a subtree, decides the direction of the entering edge; an entering edge
+			# of slack 0 ends the search.
 			if lim[tails[leaving]] > lim[heads[leaving]]:
 				subtree = heads[leaving]
 				flip =    True
@@ -369,28 +400,34 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 
 			first =         low[subtree]
 			last =          lim[subtree]
+			crossing =      outbound if flip else inbound
+			outer =         heads if flip else tails
 			entering =      -1
 			enteringSlack = 0.0
 			for index in range(first, last + 1):
-				for edge in incident[byLim[index]]:
-					if (first <= lim[tails[edge]] <= last) is flip and (first <= lim[heads[edge]] <= last) is not flip:
+				for edge in crossing[byLim[index]]:
+					if not first <= lim[outer[edge]] <= last:
 						slack = rank[heads[edge]] - rank[tails[edge]] - lengths[edge]
 						if entering < 0 or slack < enteringSlack:
 							entering =      edge
 							enteringSlack = slack
 
+				if entering >= 0 and enteringSlack < 1e-9:
+					break
+
 			# Move the subtree, so the entering edge becomes tight, then exchange the edges.
-			delta = enteringSlack if flip else -enteringSlack
-			for index in range(first, last + 1):
-				rank[byLim[index]] += delta
+			if enteringSlack != 0:
+				delta = enteringSlack if flip else -enteringSlack
+				for index in range(first, last + 1):
+					rank[byLim[index]] += delta
 
 			value =    cut[leaving]
 			ancestor = update(tails[entering], heads[entering], value, True)
 			update(heads[entering], tails[entering], value, False)
-			cut[entering] =      -value
-			cut[leaving] =       0
-			treeEdge[leaving] =  False
-			treeEdge[entering] = True
+			cut[entering] =                  -value
+			cut[leaving] =                   0
+			treeIndex[entering] =            treeIndex[leaving]
+			treeEdges[treeIndex[entering]] = entering
 			treeAdjacent[tails[leaving]].remove(leaving)
 			treeAdjacent[heads[leaving]].remove(leaving)
 			treeAdjacent[tails[entering]].append(entering)

@@ -99,7 +99,7 @@ class Ports(Testcase):
 				self.assertEqual(message, str(context.exception))
 
 
-class Placement(Testcase):
+class VertexPlacements(Testcase):
 	def test_Placement(self) -> None:
 		graph =     Graph()
 		vertex =    Vertex(vertexID="A", graph=graph)

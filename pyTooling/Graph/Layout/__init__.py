@@ -33,7 +33,8 @@ The result of a graph layout: where each vertex' box is placed and along which p
 
 A layout algorithm like :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` computes a :class:`GraphLayout` from a
 :class:`~pyTooling.Graph.Graph` or a part of it. The layout holds a :class:`VertexPlacement` per vertex and an
-:class:`EdgeRoute` per edge, and knows nothing about colors or line widths: a drawer turns it into a drawing.
+:class:`EdgeRoute` per edge, and knows nothing about colors or line widths: a drawer turns it into a drawing, e.g.
+:class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` into a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 The coordinates are screen coordinates: x grows to the right, y grows downwards, and the layout's bounding box starts at
 ``(0, 0)``.
@@ -42,6 +43,8 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
 
    :mod:`pyTooling.Graph.Layout.Layered`
       |rarr| A layered (Sugiyama-style) layout of a directed graph.
+   :mod:`pyTooling.Graph.Layout.Drawing`
+      |rarr| Drawing a layout on a canvas.
    :mod:`pyTooling.Graph.GraphViz`
       |rarr| Writing a graph for Graphviz, which lays it out itself.
 """
