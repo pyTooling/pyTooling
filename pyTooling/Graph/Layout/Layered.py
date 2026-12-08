@@ -49,7 +49,7 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    the caller.
 6. **Coordinate assignment:** the coordinates, for which the edges' weighted horizontal extents are the smallest in
    total (network simplex of Gansner et al.), or the vertices align with median neighbours into straight blocks, which
-   are compacted and balanced (Brandes and Koepf), see :class:`NodePlacement`.
+   are compacted and balanced (Brandes and Koepf [#Brandes2001]_), see :class:`NodePlacement`.
 7. **Edge routes:** orthogonal routes on tracks in the channels between the ranks, or polylines, see
    :class:`EdgeRouting`.
 
@@ -88,6 +88,9 @@ gives equal output: every decision is made in the order of the graph's vertices 
 .. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
    Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
    `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
+.. [#Brandes2001] U. Brandes, B. Koepf: *Fast and Simple Horizontal Coordinate Assignment*. Graph Drawing (GD 2001),
+   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44,
+   `doi:10.1007/3-540-45848-4_3 <https://doi.org/10.1007/3-540-45848-4_3>`__.
 """
 from __future__                       import annotations
 
@@ -118,7 +121,11 @@ the class body binds.
 
 @export
 class Ranking(Enum):
-	"""Algorithm assigning the vertices of a layered layout to ranks."""
+	"""
+	Algorithm assigning the vertices of a layered layout to ranks.
+
+	:mod:`pyTooling.Graph.Layout.Ranking` explains the algorithms and cites their papers.
+	"""
 
 	LongestPath =    0  #: The rank after the deepest predecessor; then vertices move, while that shortens their edges.
 	NetworkSimplex = 1  #: The ranks, for which the edges span as few ranks as possible in total.
@@ -160,7 +167,11 @@ _AbstractPort = tuple[PortSide, tuple[float, float]]
 
 @export
 class NodePlacement(Enum):
-	"""Algorithm assigning the vertices of a layered layout their coordinates along their rank."""
+	"""
+	Algorithm assigning the vertices of a layered layout their coordinates along their rank.
+
+	:mod:`pyTooling.Graph.Layout.Placement` explains the algorithms and cites their papers.
+	"""
 
 	BrandesKoepf =   0  #: Vertices align with median neighbours into straight blocks, which are compacted and balanced.
 	NetworkSimplex = 1  #: The coordinates, for which the edges' weighted horizontal extents are the smallest in total.
