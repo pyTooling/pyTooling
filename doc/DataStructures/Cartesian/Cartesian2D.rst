@@ -2173,14 +2173,14 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
    from pyTooling.Cartesian2D        import Angle, Point2D, Vector2D
    from pyTooling.Cartesian2D.Shapes import EllipticalSector
 
-   quarter = Angle.FromDegrees(90)
-   pie =     EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), quarter)
+   quarter = Angle(degrees=90)
+   pie =     EllipticalSector(Point2D(0, 0), 4, 2, Angle(degrees=0), quarter)
    pie.Area                           # 6.283..., 4 * 2 * pi / 2 / 2
    pie.ArcLength                      # 4.844...
    pie.BoundingBox                    # BoundingBox2D(0, 0, 4, 2)
    pie.Centroid                       # DerivedPoint2D(1.697..., 0.848...)
 
-   back = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), quarter, direction=Vector2D(-1, 0))
+   back = EllipticalSector(Point2D(0, 0), 4, 2, Angle(degrees=0), quarter, direction=Vector2D(-1, 0))
    back.Direction                     # (1, 0), normalized
    back.StartAngle                    # Angle(degrees=180), so the arc still starts at (-4, 0)
 
