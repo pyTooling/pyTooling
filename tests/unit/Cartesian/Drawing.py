@@ -860,6 +860,58 @@ class Drawables(Testcase):
 		self.assertTupleEqual((2, 3), circle.Center.ToTuple())
 		self.assertIs(STROKE, circle.Stroke)
 
+	def test_Circle_FromPoints(self) -> None:
+		"""The classmethod creates a drawable circle without styles by default."""
+		circle = Circle.FromPoints((Point2D(0, 0), Point2D(2, 0), Point2D(1, 1)))
+
+		self.assertIs(Circle, type(circle))
+		self.assertIsNone(circle.Stroke)
+		self.assertIsNone(circle.Fill)
+
+	def test_Circle_FromPoints_Styles(self) -> None:
+		group =  Group2D()
+		circle = Circle.FromPoints((Point2D(0, 0), Point2D(2, 0), Point2D(1, 1)), stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(Circle, type(circle))
+		self.assertIs(STROKE, circle.Stroke)
+		self.assertIs(FILL, circle.Fill)
+		self.assertIs(group, circle.Parent)
+		self.assertTupleEqual((1.0, 0.0), circle.Center.ToTuple())
+		self.assertEqual(1.0, circle.Radius)
+
+	def test_Circle_FromPoints_Collinear(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Circle.FromPoints((Point2D(0, 0), Point2D(1, 1), Point2D(3, 3)), stroke=STROKE)
+
+		self.assertEqual("The first three points of parameter 'points' are on one line.", str(context.exception))
+		self.assertListEqual(["Got points (0, 0), (1, 1) and (3, 3)."], context.exception.__notes__)
+
+	def test_Circle_FromChord(self) -> None:
+		"""The classmethod creates a drawable circle without styles by default."""
+		circle = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1)
+
+		self.assertIs(Circle, type(circle))
+		self.assertIsNone(circle.Stroke)
+		self.assertIsNone(circle.Fill)
+
+	def test_Circle_FromChord_Styles(self) -> None:
+		group =  Group2D()
+		circle = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(Circle, type(circle))
+		self.assertIs(STROKE, circle.Stroke)
+		self.assertIs(FILL, circle.Fill)
+		self.assertIs(group, circle.Parent)
+		self.assertTupleEqual((2.0, -1.5), circle.Center.ToTuple())
+		self.assertEqual(2.5, circle.Radius)
+
+	def test_Circle_FromChord_ChordPositionRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1, 1.5, stroke=STROKE)
+
+		self.assertEqual("Parameter 'chordPosition' is out of range 0..1.", str(context.exception))
+		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
+
 	def test_Ellipse(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, stroke=STROKE, fill=FILL)
 
@@ -2191,6 +2243,36 @@ class ArcShapes(Testcase):
 		self.assertTupleEqual((), group.Children)
 		self.assertIsNone(center.Parent)
 
+	def test_CircularSector_FromPoints(self) -> None:
+		"""The classmethod creates a drawable circular sector without styles by default."""
+		sector = CircularSector.FromPoints(Point2D(1, 2), Point2D(1, 4), Point2D(3, 2))
+
+		self.assertIs(CircularSector, type(sector))
+		self.assertIsNone(sector.Stroke)
+		self.assertIsNone(sector.Fill)
+
+	def test_CircularSector_FromPoints_Styles(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+		sector = CircularSector.FromPoints(center, Point2D(1, 4), Point2D(3, 2), stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(CircularSector, type(sector))
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+		self.assertIs(group, sector.Parent)
+		self.assertIsNot(center, sector.Center)
+		self.assertTupleEqual((1, 2), sector.Center.ToTuple())
+		self.assertEqual(2.0, sector.Radius)
+		self.assertEqual(Angle.FromDegrees(90.0), sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(270.0), sector.SweepAngle)
+
+	def test_CircularSector_FromPoints_StartAtCenter(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSector.FromPoints(Point2D(1, 2), Point2D(1, 2), Point2D(3, 2), fill=FILL)
+
+		self.assertEqual("Parameter 'start' is at the position of parameter 'center'.", str(context.exception))
+		self.assertListEqual(["Got point (1, 2)."], context.exception.__notes__)
+
 	def test_CircularSegment(self) -> None:
 		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
 
@@ -2226,6 +2308,69 @@ class ArcShapes(Testcase):
 		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
 		self.assertTupleEqual((), group.Children)
 		self.assertIsNone(center.Parent)
+
+	def test_CircularSegment_FromCircle(self) -> None:
+		"""The classmethod creates a drawable circular segment without styles by default, also from a drawable circle."""
+		circle =  Circle(Point2D(1, 2), 2, stroke=STROKE)
+		segment = CircularSegment.FromCircle(circle, GeometricLineSegment2D(Point2D(3, 2), Point2D(1, 4)))
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIsNone(segment.Stroke)
+		self.assertIsNone(segment.Fill)
+
+	def test_CircularSegment_FromCircle_Styles(self) -> None:
+		group =   Group2D()
+		circle =  Shapes.Circle(Point2D(1, 2), 2)
+		chord =   GeometricLineSegment2D(Point2D(3, 2), Point2D(1, 4))
+		segment = CircularSegment.FromCircle(circle, chord, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+		self.assertIs(group, segment.Parent)
+		self.assertIsNot(circle.Center, segment.Center)
+		self.assertTupleEqual((1, 2), segment.Center.ToTuple())
+		self.assertEqual(2, segment.Radius)
+		self.assertEqual(Angle.FromDegrees(0.0), segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90.0), segment.SweepAngle)
+
+	def test_CircularSegment_FromCircle_CircleEllipse(self) -> None:
+		chord = GeometricLineSegment2D(Point2D(3, 2), Point2D(1, 4))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSegment.FromCircle(Shapes.Ellipse(Point2D(1, 2), 2, 2), chord, stroke=STROKE)
+
+		self.assertEqual("Parameter 'circle' is not of type 'Circle'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.Ellipse'."], context.exception.__notes__)
+
+	def test_CircularSegment_FromChord(self) -> None:
+		"""The classmethod creates a drawable circular segment without styles by default."""
+		segment = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), 2)
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIsNone(segment.Stroke)
+		self.assertIsNone(segment.Fill)
+
+	def test_CircularSegment_FromChord_Styles(self) -> None:
+		"""A positive height is on the left of the chord: the upper half circle."""
+		group =   Group2D()
+		segment = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), 2, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+		self.assertIs(group, segment.Parent)
+		self.assertTupleEqual((0.0, 0.0), segment.Center.ToTuple())
+		self.assertEqual(2.0, segment.Radius)
+		self.assertEqual(Angle(degrees=0), segment.StartAngle)
+		self.assertEqual(Angle(degrees=180), segment.SweepAngle)
+
+	def test_CircularSegment_FromChord_EndAtStart(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSegment.FromChord(Point2D(2, 0), Point2D(2, 0), 2, fill=FILL)
+
+		self.assertEqual("Parameter 'end' is at the position of parameter 'start'.", str(context.exception))
+		self.assertListEqual(["Got point (2, 0)."], context.exception.__notes__)
 
 	def test_Annulus(self) -> None:
 		annulus = Annulus(Point2D(1, 2), 1, 3, stroke=STROKE, fill=FILL)
