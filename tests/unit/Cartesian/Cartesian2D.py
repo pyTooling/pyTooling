@@ -5586,7 +5586,8 @@ class EllipticalArcInstantiation(Testcase):
 		self.assertTupleEqual((1, 4), arc.End.ToTuple())
 		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
 		self.assertTupleEqual((4, 2), (arc.FirstRadius, arc.SecondRadius))
-		self.assertTupleEqual((1, 0), arc.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), arc.AxisDirection.ToTuple())
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 		self.assertEqual(Angle(degrees=0), arc.StartAngle)
 		self.assertEqual(Angle(degrees=90), arc.EndAngle)
 		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
@@ -5599,27 +5600,28 @@ class EllipticalArcInstantiation(Testcase):
 			Point2D(1, 2),
 			4,
 			2,
-			sweepDirection=SweepDirection.Clockwise
+			direction=SweepDirection.Clockwise
 		)
 
+		self.assertIs(SweepDirection.Clockwise, arc.Direction)
 		self.assertEqual(Angle(degrees=0), arc.StartAngle)
 		self.assertEqual(Angle(degrees=90), arc.EndAngle)
 		self.assertEqual(Angle(degrees=-270), arc.SweepAngle)
 
-	def test_Direction(self) -> None:
+	def test_AxisDirection(self) -> None:
 		"""The direction is normalized to length 1; the parametric angles are relative to it."""
-		arc = EllipticalArcSegment2D(Point2D(0, 4), Point2D(-2, 0), Point2D(0, 0), 4, 2, direction=Offset2D(0, 3))
+		arc = EllipticalArcSegment2D(Point2D(0, 4), Point2D(-2, 0), Point2D(0, 0), 4, 2, axisDirection=Offset2D(0, 3))
 
-		self.assertIs(Vector2D, type(arc.Direction))
-		self.assertTupleEqual((0.0, 1.0), arc.Direction.ToTuple())
+		self.assertIs(Vector2D, type(arc.AxisDirection))
+		self.assertTupleEqual((0.0, 1.0), arc.AxisDirection.ToTuple())
 		self.assertEqual(Angle(degrees=0), arc.StartAngle)
 		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
 
-	def test_Direction_Reversed(self) -> None:
+	def test_AxisDirection_Reversed(self) -> None:
 		"""A reversed direction describes the same ellipse: it is normalized, and the angles turn by 180 degrees."""
-		arc = EllipticalArcSegment2D(Point2D(-4, 0), Point2D(0, -2), Point2D(0, 0), 4, 2, direction=Vector2D(-1, 0))
+		arc = EllipticalArcSegment2D(Point2D(-4, 0), Point2D(0, -2), Point2D(0, 0), 4, 2, axisDirection=Vector2D(-1, 0))
 
-		self.assertTupleEqual((1, 0), arc.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), arc.AxisDirection.ToTuple())
 		self.assertEqual(Angle(degrees=180), arc.StartAngle)
 		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
 
@@ -5744,34 +5746,34 @@ class EllipticalArcInstantiation(Testcase):
 		self.assertEqual("Parameter 'secondRadius' isn't positive.", str(context.exception))
 		self.assertListEqual(["Got value '-2'."], context.exception.__notes__)
 
-	def test_DirectionTuple(self) -> None:
+	def test_AxisDirectionTuple(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, direction=(1, 0))
+			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, axisDirection=(1, 0))
 
-		self.assertEqual("Parameter 'direction' is not of type 'BaseVector2D'.", str(context.exception))
+		self.assertEqual("Parameter 'axisDirection' is not of type 'BaseVector2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
-	def test_DirectionZero(self) -> None:
+	def test_AxisDirectionZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, direction=Vector2D(0, 0))
+			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, axisDirection=Vector2D(0, 0))
 
-		self.assertEqual("Parameter 'direction' is a zero vector.", str(context.exception))
+		self.assertEqual("Parameter 'axisDirection' is a zero vector.", str(context.exception))
 		self.assertListEqual(
 			["Got vector (0, 0).", "An ellipse needs a direction of its first axis."],
 			context.exception.__notes__
 		)
 
-	def test_SweepDirectionNone(self) -> None:
+	def test_DirectionNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, sweepDirection=None)
+			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, direction=None)
 
-		self.assertEqual("Parameter 'sweepDirection' is None.", str(context.exception))
+		self.assertEqual("Parameter 'direction' is None.", str(context.exception))
 
-	def test_SweepDirectionBool(self) -> None:
+	def test_DirectionBool(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, sweepDirection=True)
+			_ = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, direction=True)
 
-		self.assertEqual("Parameter 'sweepDirection' is not of type 'SweepDirection'.", str(context.exception))
+		self.assertEqual("Parameter 'direction' is not of type 'SweepDirection'.", str(context.exception))
 		self.assertListEqual(["Got type 'bool'."], context.exception.__notes__)
 
 	def test_CopyPointsNone(self) -> None:
@@ -5813,7 +5815,7 @@ class EllipticalArcFromAngles(Testcase):
 		self.assertTupleEqual((1, 4), arc.End.ToTuple())
 		self.assertIs(arc, arc.Start.Parent)
 		self.assertIs(arc, arc.End.Parent)
-		self.assertIs(SweepDirection.Counterclockwise, arc._sweepDirection)
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
 
 	def test_Clockwise(self) -> None:
@@ -5822,11 +5824,11 @@ class EllipticalArcFromAngles(Testcase):
 
 		self.assertTupleEqual((1, 4), arc.Start.ToTuple())
 		self.assertTupleEqual((1, 0), arc.End.ToTuple())
-		self.assertIs(SweepDirection.Clockwise, arc._sweepDirection)
+		self.assertIs(SweepDirection.Clockwise, arc.Direction)
 		self.assertEqual(Angle(degrees=-180), arc.SweepAngle)
 		self.assertEqual(BoundingBox2D(1, 0, 5, 4), arc.BoundingBox)
 
-	def test_Direction(self) -> None:
+	def test_AxisDirection(self) -> None:
 		"""The angles are parametric angles relative to the first axis."""
 		arc = EllipticalArcSegment2D.FromAngles(
 			Point2D(0, 0),
@@ -5834,7 +5836,7 @@ class EllipticalArcFromAngles(Testcase):
 			2,
 			Angle(degrees=30),
 			Angle(degrees=120),
-			direction=Vector2D(1, 1)
+			axisDirection=Vector2D(1, 1)
 		)
 
 		self.assertTrue(Angle(degrees=30).IsClose(arc.StartAngle))
@@ -5842,7 +5844,7 @@ class EllipticalArcFromAngles(Testcase):
 		self.assertAlmostEqual(sqrt(2) * (4 * sqrt(3) / 2 - 1) / 2, arc.Start.X)
 		self.assertAlmostEqual(sqrt(2) * (4 * sqrt(3) / 2 + 1) / 2, arc.Start.Y)
 
-	def test_Direction_Reversed(self) -> None:
+	def test_AxisDirection_Reversed(self) -> None:
 		"""A reversed direction is normalized: the arc stays where it is, its angles turn by 180 degrees."""
 		arc = EllipticalArcSegment2D.FromAngles(
 			Point2D(0, 0),
@@ -5850,11 +5852,11 @@ class EllipticalArcFromAngles(Testcase):
 			2,
 			Angle(degrees=0),
 			Angle(degrees=90),
-			direction=Vector2D(-2, 0)
+			axisDirection=Vector2D(-2, 0)
 		)
 
 		self.assertTupleEqual((-4, 0), arc.Start.ToTuple())
-		self.assertTupleEqual((1, 0), arc.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), arc.AxisDirection.ToTuple())
 		self.assertEqual(Angle(degrees=180), arc.StartAngle)
 
 	def test_Parent(self) -> None:
@@ -5970,7 +5972,7 @@ class EllipticalArcFromAngles(Testcase):
 
 		self.assertEqual("Parameter 'sweepAngle' is 0 degrees.", str(context.exception))
 
-	def test_DirectionTuple(self) -> None:
+	def test_AxisDirectionTuple(self) -> None:
 		with self.assertRaises(TypeError) as context:
 			_ = EllipticalArcSegment2D.FromAngles(
 				Point2D(0, 0),
@@ -5978,13 +5980,13 @@ class EllipticalArcFromAngles(Testcase):
 				2,
 				Angle(degrees=0),
 				Angle(degrees=90),
-				direction=(1, 0)
+				axisDirection=(1, 0)
 			)
 
-		self.assertEqual("Parameter 'direction' is not of type 'BaseVector2D'.", str(context.exception))
+		self.assertEqual("Parameter 'axisDirection' is not of type 'BaseVector2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
-	def test_DirectionZero(self) -> None:
+	def test_AxisDirectionZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = EllipticalArcSegment2D.FromAngles(
 				Point2D(0, 0),
@@ -5992,10 +5994,10 @@ class EllipticalArcFromAngles(Testcase):
 				2,
 				Angle(degrees=0),
 				Angle(degrees=90),
-				direction=Offset2D(0, 0)
+				axisDirection=Offset2D(0, 0)
 			)
 
-		self.assertEqual("Parameter 'direction' is a zero vector.", str(context.exception))
+		self.assertEqual("Parameter 'axisDirection' is a zero vector.", str(context.exception))
 		self.assertListEqual(
 			["Got vector (0, 0).", "An ellipse needs a direction of its first axis."],
 			context.exception.__notes__
@@ -6028,7 +6030,7 @@ class EllipticalArcGeometry(Testcase):
 
 	def test_Angles_Tilted(self) -> None:
 		"""Points on a tilted ellipse: the angles are relative to its first axis."""
-		arc = EllipticalArcSegment2D(Point2D(0, 4), Point2D(2, 0), Point2D(0, 0), 4, 2, direction=Vector2D(0, 1))
+		arc = EllipticalArcSegment2D(Point2D(0, 4), Point2D(2, 0), Point2D(0, 0), 4, 2, axisDirection=Vector2D(0, 1))
 
 		self.assertEqual(Angle(degrees=0), arc.StartAngle)
 		self.assertEqual(Angle(degrees=270), arc.EndAngle)
@@ -6038,7 +6040,8 @@ class EllipticalArcGeometry(Testcase):
 		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
 
 		for name in (
-			"Center", "FirstRadius", "SecondRadius", "Direction", "StartAngle", "EndAngle", "SweepAngle", "Length"
+			"Center", "FirstRadius", "SecondRadius", "AxisDirection", "Direction", "StartAngle", "EndAngle", "SweepAngle",
+			"Length"
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(AttributeError):
@@ -6060,7 +6063,7 @@ class EllipticalArcBounds(Testcase):
 			Point2D(1, 2),
 			4,
 			2,
-			sweepDirection=SweepDirection.Clockwise
+			direction=SweepDirection.Clockwise
 		)
 
 		self.assertEqual(BoundingBox2D(-3, 0, 5, 4), arc.BoundingBox)
@@ -6073,7 +6076,7 @@ class EllipticalArcBounds(Testcase):
 			2,
 			Angle(degrees=0),
 			Angle(degrees=359),
-			direction=Vector2D(1, 1)
+			axisDirection=Vector2D(1, 1)
 		)
 		ellipse = Ellipse(Point2D(0, 0), 4, 2, direction=Vector2D(1, 1))
 
@@ -6092,7 +6095,7 @@ class EllipticalArcBounds(Testcase):
 			2,
 			Angle(degrees=200),
 			Angle(degrees=-170),
-			direction=Vector2D(3, 4)
+			axisDirection=Vector2D(3, 4)
 		)
 		path =   Path((arc, ))
 		points = [path.PointAtFraction(index / 400) for index in range(401)]
@@ -6315,8 +6318,8 @@ class EllipticalArcCopy(Testcase):
 			Point2D(0, 0),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
 			value="a"
 		)
 
@@ -6326,7 +6329,7 @@ class EllipticalArcCopy(Testcase):
 		self.assertIs(EllipticalArcSegment2D, type(newArc))
 		self.assertIsNot(arc.Start, newArc.Start)
 		self.assertIs(newArc, newArc.Start.Parent)
-		self.assertTupleEqual((0, 1), newArc.Direction.ToTuple())
+		self.assertTupleEqual((0, 1), newArc.AxisDirection.ToTuple())
 		self.assertEqual(Angle(degrees=-90), newArc.SweepAngle)
 		self.assertEqual("a", newArc.Value)
 		self.assertTupleEqual((0, 0), arc.Center.ToTuple())
@@ -6394,7 +6397,8 @@ class EllipticalArcMirroring(Testcase):
 		self.assertTupleEqual((-4, 0), arc.Start.ToTuple())
 		self.assertTupleEqual((0, 2), arc.End.ToTuple())
 		self.assertTupleEqual((0, 0), arc.Center.ToTuple())
-		self.assertTupleEqual((1, 0), arc.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), arc.AxisDirection.ToTuple())
+		self.assertIs(SweepDirection.Clockwise, arc.Direction)
 		self.assertEqual(Angle(degrees=180), arc.StartAngle)
 		self.assertEqual(Angle(degrees=-90), arc.SweepAngle)
 		self.assertEqual(BoundingBox2D(-4, 0, 0, 2), arc.BoundingBox)
@@ -6415,8 +6419,8 @@ class EllipticalArcMirroring(Testcase):
 
 		arc.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
 
-		self.assertAlmostEqual(0, arc.Direction.XOffset)
-		self.assertAlmostEqual(1, arc.Direction.YOffset)
+		self.assertAlmostEqual(0, arc.AxisDirection.XOffset)
+		self.assertAlmostEqual(1, arc.AxisDirection.YOffset)
 		self.assertTrue(Angle(degrees=-90).IsClose(arc.SweepAngle))
 		self.assertTupleEqual((0, 0, 2, 4), tuple(round(value, 9) + 0 for value in arc.BoundingBox.ToTuple()))
 
@@ -6428,7 +6432,7 @@ class EllipticalArcMirroring(Testcase):
 			2,
 			Angle(degrees=30),
 			Angle(degrees=200),
-			direction=Vector2D(3, 4)
+			axisDirection=Vector2D(3, 4)
 		)
 		length = arc.Length
 		axis =   arc.BoundingBox.MaxX
@@ -6437,8 +6441,8 @@ class EllipticalArcMirroring(Testcase):
 		arc.MirrorX(Alignment2D.MaxX)
 		mirrored = Path((arc, )).PointAtFraction(0.5)
 
-		self.assertAlmostEqual(0.6, arc.Direction.XOffset)
-		self.assertAlmostEqual(-0.8, arc.Direction.YOffset)
+		self.assertAlmostEqual(0.6, arc.AxisDirection.XOffset)
+		self.assertAlmostEqual(-0.8, arc.AxisDirection.YOffset)
 		self.assertAlmostEqual(length, arc.Length)
 		self.assertTrue(Angle(degrees=-200).IsClose(arc.SweepAngle))
 		self.assertAlmostEqual(2 * axis - middle.X, mirrored.X)
@@ -6450,6 +6454,7 @@ class EllipticalArcMirroring(Testcase):
 		arc.MirrorX()
 		arc.MirrorX()
 
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
 		self.assertEqual(BoundingBox2D(0, 0, 4, 2), arc.BoundingBox)
 
@@ -6524,19 +6529,19 @@ class EllipticalArcRepresentation(Testcase):
 			Point2D(0, 0),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise
 		)
 
 		self.assertEqual(
-			"EllipticalArcSegment2D((0, 4), (2, 0), (0, 0), 4, 2, direction=(0, 1), sweepDirection=SweepDirection.Clockwise)",
+			"EllipticalArcSegment2D((0, 4), (2, 0), (0, 0), 4, 2, axisDirection=(0, 1), direction=SweepDirection.Clockwise)",
 			repr(arc)
 		)
 
 	def test_str(self) -> None:
 		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
 
-		self.assertEqual("((4, 0) → (0, 2), center (0, 0), r1=4, r2=2, direction=(1, 0), sweep=90.0°)", str(arc))
+		self.assertEqual("((4, 0) → (0, 2), center (0, 0), r1=4, r2=2, axisDirection=(1, 0), sweep=90.0°)", str(arc))
 
 
 class BezierInstantiation(Testcase):

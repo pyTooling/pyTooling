@@ -294,7 +294,7 @@ class SVGRenderer(Renderer[str, Element]):
 			return self._EllipticalArcCommand(
 				segment._firstRadius,
 				segment._secondRadius,
-				segment._direction,
+				segment._axisDirection,
 				sweepAngle,
 				segment._end
 			)
@@ -441,7 +441,7 @@ class SVGRenderer(Renderer[str, Element]):
 		center =     ellipse._center
 		x =          number(center._x)
 		y =          number(self._yFactor * center._y)
-		direction =  ellipse._direction
+		direction =  ellipse._axisDirection
 		angle =      number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
 		attributes = {
 			"cx": x,
@@ -547,7 +547,7 @@ class SVGRenderer(Renderer[str, Element]):
 		arc =        self._EllipticalArcCommand(
 			sector._firstRadius,
 			sector._secondRadius,
-			sector._direction,
+			sector._axisDirection,
 			sector._sweepAngle,
 			sector._ArcPoint(sector._startAngle + sector._sweepAngle)
 		)

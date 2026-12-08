@@ -230,15 +230,16 @@ Version 10.x (2026)
      :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
    * :mod:`pyTooling.Cartesian2D`: an :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` from a start to an end
-     point on an ellipse of a center, radii and direction, counterclockwise or clockwise, or created by
+     point on an ellipse of a center, radii and the direction of its first axis (``axisDirection``), counterclockwise or
+     clockwise (``direction``, a :class:`~pyTooling.Cartesian2D.SweepDirection`), or created by
      :meth:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles` from parametric angles; with its parametric
      angles, numerical length and exact bounding box, as an edge of a :class:`~pyTooling.Cartesian2D.Shapes.Path`.
      Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG elliptical ``A``, a TikZ elliptical ``arc``
      and a matplotlib path patch.
    * :mod:`pyTooling.Cartesian2D.Shapes`: an :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector` of an ellipse's
-     center, radii and direction and parametric start and sweep angles (:class:`~pyTooling.Cartesian2D.Angle`), with
-     its exact area, numerical arc length and perimeter, exact bounding box, and its arc, chord and centroid as derived
-     elements; its outline is a line, the :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and a line. The
+     center, radii and axis direction and parametric start and sweep angles (:class:`~pyTooling.Cartesian2D.Angle`),
+     with its exact area, numerical arc length and perimeter, exact bounding box, and its arc, chord and centroid as
+     derived elements; its outline is a line, the :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and a line. The
      abstract :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` holds the ellipse and the angles. Drawable
      in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc``
      and a matplotlib path patch.
@@ -257,6 +258,10 @@ Version 10.x (2026)
      are regular polygons (:class:`~pyTooling.Cartesian2D.Shapes.RegularPolygonMixin`): their edges are checked by
      :class:`~pyTooling.Cartesian2D.Shapes.EquilateralMixin`, which reports all edges' lengths, and their incircle and
      circumcircle are the regular polygon's.
+   * :mod:`pyTooling.Cartesian2D.Shapes`:
+     :attr:`Ellipse.AxisDirection <pyTooling.Cartesian2D.Shapes.Ellipse.AxisDirection>` returns the direction of the
+     ellipse's first axis, named like the elliptical shapes' and the elliptical arc segment's.
+     :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated; it is removed in v11.
    * :mod:`pyTooling.TerminalUI`: :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast:
      the colors of a stream are filled into the message formats once, when the routing is set up, instead of into
      every line.

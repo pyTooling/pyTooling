@@ -927,15 +927,15 @@ class Drawables(Testcase):
 		"""A drawable ellipse takes the direction of its first axis."""
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(0, 2), stroke=STROKE)
 
-		self.assertTupleEqual((0.0, 1.0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0.0, 1.0), ellipse.AxisDirection.ToTuple())
 		self.assertIs(STROKE, ellipse.Stroke)
 		self.assertEqual(BoundingBox2D(-1, -1, 3, 5), ellipse.BoundingBox)
 
 	def test_Ellipse_DirectionVector(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Vector2D(0, 2), stroke=STROKE)
 
-		self.assertIs(Vector2D, type(ellipse.Direction))
-		self.assertTupleEqual((0.0, 1.0), ellipse.Direction.ToTuple())
+		self.assertIs(Vector2D, type(ellipse.AxisDirection))
+		self.assertTupleEqual((0.0, 1.0), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_DirectionZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -1023,8 +1023,8 @@ class Drawables(Testcase):
 			Point2D(0, 0),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
 			stroke=STROKE
 		)
 
@@ -1032,7 +1032,7 @@ class Drawables(Testcase):
 		self.assertIsInstance(arc, StrokeMixin)
 		self.assertNotIsInstance(arc, StyleMixin)
 		self.assertIs(STROKE, arc.Stroke)
-		self.assertTupleEqual((0, 1), arc.Direction.ToTuple())
+		self.assertTupleEqual((0, 1), arc.AxisDirection.ToTuple())
 		self.assertEqual(Angle(degrees=-90), arc.SweepAngle)
 
 	def test_EllipticalArcSegment_Default(self) -> None:
@@ -1872,15 +1872,15 @@ class Copies(Testcase):
 			Point2D(0, 0),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
 			stroke=STROKE
 		)
 
 		for newArc in (arc.Copy(), copy(arc)):
 			self.assertIs(EllipticalArcSegment2D, type(newArc))
 			self.assertIsNot(arc.Start, newArc.Start)
-			self.assertTupleEqual((0, 1), newArc.Direction.ToTuple())
+			self.assertTupleEqual((0, 1), newArc.AxisDirection.ToTuple())
 			self.assertEqual(Angle(degrees=-90), newArc.SweepAngle)
 			self.assertIs(STROKE, newArc.Stroke)
 
@@ -2220,8 +2220,8 @@ class Copies(Testcase):
 
 		newEllipse = ellipse.Copy()
 
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertEqual(ellipse.Direction, newEllipse.Direction)
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertEqual(ellipse.AxisDirection, newEllipse.AxisDirection)
 		self.assertIs(STROKE, newEllipse.Stroke)
 
 	def test_Ellipse_copy(self) -> None:
@@ -2252,8 +2252,8 @@ class Copies(Testcase):
 		self.assertIs(newEllipse, newEllipse.Center.Parent)
 		self.assertEqual(3, newEllipse.FirstRadius)
 		self.assertEqual(2, newEllipse.SecondRadius)
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertTupleEqual((0.6, 0.8), newEllipse.Direction.ToTuple())
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertTupleEqual((0.6, 0.8), newEllipse.AxisDirection.ToTuple())
 		self.assertIs(STROKE, newEllipse.Stroke)
 		self.assertIs(FILL, newEllipse.Fill)
 		self.assertIsNot(ellipse.Value, newEllipse.Value)
@@ -2563,7 +2563,7 @@ class ArcShapes(Testcase):
 			2,
 			Angle.FromDegrees(30),
 			Angle.FromDegrees(90),
-			direction=Vector2D(0, 1),
+			axisDirection=Vector2D(0, 1),
 			stroke=STROKE,
 			fill=FILL
 		)
@@ -2572,7 +2572,7 @@ class ArcShapes(Testcase):
 		self.assertIsInstance(sector, StyleMixin)
 		self.assertIs(STROKE, sector.Stroke)
 		self.assertIs(FILL, sector.Fill)
-		self.assertTupleEqual((0, 1), sector.Direction.ToTuple())
+		self.assertTupleEqual((0, 1), sector.AxisDirection.ToTuple())
 
 	def test_EllipticalSector_Copy(self) -> None:
 		sector = EllipticalSector(
@@ -2581,7 +2581,7 @@ class ArcShapes(Testcase):
 			2,
 			Angle.FromDegrees(30),
 			Angle.FromDegrees(90),
-			direction=Vector2D(0, 1),
+			axisDirection=Vector2D(0, 1),
 			stroke=STROKE,
 			fill=FILL
 		)
@@ -2590,7 +2590,7 @@ class ArcShapes(Testcase):
 			self.assertIsInstance(sectorCopy, EllipticalSector)
 			self.assertIs(STROKE, sectorCopy.Stroke)
 			self.assertIs(FILL, sectorCopy.Fill)
-			self.assertTupleEqual((0, 1), sectorCopy.Direction.ToTuple())
+			self.assertTupleEqual((0, 1), sectorCopy.AxisDirection.ToTuple())
 			self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
 
 	def test_EllipticalSector_FailingStyle(self) -> None:

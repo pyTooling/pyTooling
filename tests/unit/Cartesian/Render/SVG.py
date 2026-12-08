@@ -202,8 +202,8 @@ class Elements(Testcase):
 			Point2D(0, 0),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
 			stroke=BLACK
 		)
 		path = _Child(arc)
@@ -348,7 +348,7 @@ class Elements(Testcase):
 			2,
 			Angle.FromDegrees(0),
 			Angle.FromDegrees(90),
-			direction=Vector2D(0, 1),
+			axisDirection=Vector2D(0, 1),
 			stroke=BLACK
 		)
 		path =   _Child(sector)
@@ -362,7 +362,7 @@ class Elements(Testcase):
 			2,
 			Angle.FromDegrees(0),
 			Angle.FromDegrees(270),
-			direction=Vector2D(0, 1),
+			axisDirection=Vector2D(0, 1),
 			stroke=BLACK
 		)
 		path =   _Child(sector, direction=YAxisDirection.Up)

@@ -194,8 +194,8 @@ class Elements(Testcase):
 			Point2D(0, 0),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
 			stroke=BLACK
 		)
 
@@ -306,7 +306,7 @@ class Elements(Testcase):
 		"""A tilted first axis rotates the arc in a scope inside the path; the arc starts at its start point."""
 		quarter = Angle.FromDegrees(90)
 		fill =    Fill(CurrentColor())
-		line =    _Child(EllipticalSector(Point2D(5, 6), 4, 2, quarter, quarter, direction=Vector2D(0, 1), fill=fill))
+		line =    _Child(EllipticalSector(Point2D(5, 6), 4, 2, quarter, quarter, axisDirection=Vector2D(0, 1), fill=fill))
 
 		self.assertEqual(
 			"\\path[fill] (5,6) -- (3,6) {[rotate=90] arc[start angle=90, delta angle=90, x radius=4, y radius=2]} "
@@ -316,7 +316,7 @@ class Elements(Testcase):
 
 	def test_EllipticalSector_RotatedDown(self) -> None:
 		line = _Child(
-			EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), direction=Vector2D(0, 1)),
+			EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), axisDirection=Vector2D(0, 1)),
 			direction=YAxisDirection.Down
 		)
 

@@ -5413,11 +5413,11 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	An implementation of a 2D cartesian elliptical arc segment.
 
 	The arc is a piece of an ellipse from a start point to an end point, which both lie on the ellipse. The ellipse has a
-	center, a first radius along its first axis in the :attr:`Direction`, and a second radius along its second axis,
+	center, a first radius along its first axis in the :attr:`AxisDirection`, and a second radius along its second axis,
 	turned by +90 degrees (counterclockwise). The arc runs from the start point to the end point, counterclockwise or
-	clockwise. Its angles are parametric angles (eccentric anomalies) ``t`` relative to the first axis: the ellipse's
-	point at ``t`` is ``center + cos(t) * FirstRadius * u + sin(t) * SecondRadius * v`` for the unit directions ``u`` and
-	``v`` of both axes, as for TikZ's elliptical ``arc``. For equal radii, the arc is a circular arc.
+	clockwise (:attr:`Direction`). Its angles are parametric angles (eccentric anomalies) ``t`` relative to the first
+	axis: the ellipse's point at ``t`` is ``center + cos(t) * FirstRadius * u + sin(t) * SecondRadius * v`` for the unit
+	directions ``u`` and ``v`` of both axes, as for TikZ's elliptical ``arc``. For equal radii, the arc is a circular arc.
 
 	The arc stores its ellipse and its sweep direction. Its angles are computed from its end points on each access.
 	An end point moved in place, like ``point += offset``, isn't checked: moved off the ellipse, the arc's angles are
@@ -5427,8 +5427,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	_center:         Point2D[float]   #: Center point of the arc's ellipse, owned by no element.
 	_firstRadius:    Coordinate       #: Radius of the ellipse along its first axis.
 	_secondRadius:   Coordinate       #: Radius of the ellipse along its second axis.
-	_direction:      Vector2D[float]  #: Unit direction of the first axis, first non-zero component positive.
-	_sweepDirection: SweepDirection   #: Direction, in which the arc sweeps from its start point to its end point.
+	_axisDirection:  Vector2D[float]  #: Unit direction of the first axis, first non-zero component positive.
+	_direction:      SweepDirection   #: Direction, in which the arc sweeps from its start point to its end point.
 
 	def __init__(
 		self,
@@ -5438,8 +5438,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		firstRadius:    Coordinate,
 		secondRadius:   Coordinate,
 		*,
-		direction:      Nullable[BaseVector2D[Coordinate]] = None,
-		sweepDirection: SweepDirection = SweepDirection.Counterclockwise,
+		axisDirection:  Nullable[BaseVector2D[Coordinate]] = None,
+		direction:      SweepDirection = SweepDirection.Counterclockwise,
 		copyPoints:     bool = True,
 		value:          Any = None,
 		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
@@ -5457,8 +5457,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param center:               Center point of the arc's ellipse.
 		:param firstRadius:          Radius of the ellipse along its first axis.
 		:param secondRadius:         Radius of the ellipse along its second axis.
-		:param direction:            Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param sweepDirection:       Optional, direction, in which the arc sweeps from its start point to its end point.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param direction:            Optional, direction, in which the arc sweeps from its start point to its end point.
 		                             Default: ``SweepDirection.Counterclockwise``.
 		:param copyPoints:           Optional, if ``True``, the given start and end point are copied instead of
 		                             referenced. Default: ``True``.
@@ -5493,11 +5493,11 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:raises ValueError:          If parameter 'secondRadius' is None.
 		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:          If parameter 'secondRadius' isn't positive.
-		:raises TypeError:           If parameter 'direction' is not of type :class:`BaseVector2D`.
-		:raises ValueError:          If parameter 'direction' is a zero vector. |br|
+		:raises TypeError:           If parameter 'axisDirection' is not of type :class:`BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
 		                             An ellipse needs a direction of its first axis.
-		:raises ValueError:          If parameter 'sweepDirection' is None.
-		:raises TypeError:           If parameter 'sweepDirection' is not of type :class:`SweepDirection`.
+		:raises ValueError:          If parameter 'direction' is None.
+		:raises TypeError:           If parameter 'direction' is not of type :class:`SweepDirection`.
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
@@ -5549,27 +5549,27 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 					ex.add_note(f"Got value '{radius}'.")
 					raise ex
 
-			if direction is None:
+			if axisDirection is None:
 				directionX = 1
 				directionY = 0
-			elif not isinstance(direction, BaseVector2D):
-				ex = TypeError("Parameter 'direction' is not of type 'BaseVector2D'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+			elif not isinstance(axisDirection, BaseVector2D):
+				ex = TypeError("Parameter 'axisDirection' is not of type 'BaseVector2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(axisDirection)}'.")
 				raise ex
-			elif direction._xOffset == 0 and direction._yOffset == 0:
-				ex = ValueError("Parameter 'direction' is a zero vector.")
-				ex.add_note(f"Got vector {direction}.")
+			elif axisDirection._xOffset == 0 and axisDirection._yOffset == 0:
+				ex = ValueError("Parameter 'axisDirection' is a zero vector.")
+				ex.add_note(f"Got vector {axisDirection}.")
 				ex.add_note("An ellipse needs a direction of its first axis.")
 				raise ex
 			else:
-				directionX = direction._xOffset
-				directionY = direction._yOffset
+				directionX = axisDirection._xOffset
+				directionY = axisDirection._yOffset
 
-			if sweepDirection is None:
-				raise ValueError("Parameter 'sweepDirection' is None.")
-			elif not isinstance(sweepDirection, SweepDirection):
-				ex = TypeError("Parameter 'sweepDirection' is not of type 'SweepDirection'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(sweepDirection)}'.")
+			if direction is None:
+				raise ValueError("Parameter 'direction' is None.")
+			elif not isinstance(direction, SweepDirection):
+				ex = TypeError("Parameter 'direction' is not of type 'SweepDirection'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
 				raise ex
 
 			if not isclose(squaredLength := directionX ** 2 + directionY ** 2, 1):
@@ -5577,11 +5577,11 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 				directionX = directionX / length
 				directionY = directionY / length
 
-			self._center =         Point2D(center._x, center._y)
-			self._firstRadius =    firstRadius
-			self._secondRadius =   secondRadius
-			self._direction, _ =   self._AxisDirection(directionX, directionY)
-			self._sweepDirection = sweepDirection
+			self._center =           Point2D(center._x, center._y)
+			self._firstRadius =      firstRadius
+			self._secondRadius =     secondRadius
+			self._axisDirection, _ = self._NormalizedAxisDirection(directionX, directionY)
+			self._direction =        direction
 
 			for name, point in (
 				("start", start),
@@ -5611,7 +5611,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		startAngle:    Angle,
 		sweepAngle:    Angle,
 		*,
-		direction:     Nullable[BaseVector2D[Coordinate]] = None,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5627,7 +5627,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param secondRadius:  Radius of the ellipse along its second axis.
 		:param startAngle:    Parametric angle of the arc's start point, relative to the first axis.
 		:param sweepAngle:    Parametric angle the arc sweeps, positive counterclockwise, negative clockwise.
-		:param direction:     Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param axisDirection: Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
 		:param value:         Optional, value of the arc. Default: ``None``.
 		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:        Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
@@ -5646,8 +5646,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:raises TypeError:    If parameter 'sweepAngle' is not of type :class:`Angle`.
 		:raises ValueError:   If parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.
 		:raises ValueError:   If parameter 'sweepAngle' is 0 degrees.
-		:raises TypeError:    If parameter 'direction' is not of type :class:`BaseVector2D`.
-		:raises ValueError:   If parameter 'direction' is a zero vector. |br|
+		:raises TypeError:    If parameter 'axisDirection' is not of type :class:`BaseVector2D`.
+		:raises ValueError:   If parameter 'axisDirection' is a zero vector. |br|
 		                      An ellipse needs a direction of its first axis.
 		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
@@ -5695,28 +5695,28 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		elif sweepAngle.Degrees == 0:
 			raise ValueError("Parameter 'sweepAngle' is 0 degrees.")
 
-		if direction is None:
-			direction = Vector2D(1, 0)
-		elif not isinstance(direction, BaseVector2D):
-			ex = TypeError("Parameter 'direction' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+		if axisDirection is None:
+			axisDirection = Vector2D(1, 0)
+		elif not isinstance(axisDirection, BaseVector2D):
+			ex = TypeError("Parameter 'axisDirection' is not of type 'BaseVector2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axisDirection)}'.")
 			raise ex
-		elif direction._xOffset == 0 and direction._yOffset == 0:
-			ex = ValueError("Parameter 'direction' is a zero vector.")
-			ex.add_note(f"Got vector {direction}.")
+		elif axisDirection._xOffset == 0 and axisDirection._yOffset == 0:
+			ex = ValueError("Parameter 'axisDirection' is a zero vector.")
+			ex.add_note(f"Got vector {axisDirection}.")
 			ex.add_note("An ellipse needs a direction of its first axis.")
 			raise ex
-		elif not isclose(direction._xOffset ** 2 + direction._yOffset ** 2, 1):
-			direction = direction.Normalized()
+		elif not isclose(axisDirection._xOffset ** 2 + axisDirection._yOffset ** 2, 1):
+			axisDirection = axisDirection.Normalized()
 
 		return cls(
-			cls._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle.Degrees),
-			cls._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle.Degrees + sweepAngle.Degrees),
+			cls._EllipsePoint(center, axisDirection, firstRadius, secondRadius, startAngle.Degrees),
+			cls._EllipsePoint(center, axisDirection, firstRadius, secondRadius, startAngle.Degrees + sweepAngle.Degrees),
 			center,
 			firstRadius,
 			secondRadius,
-			direction=direction,
-			sweepDirection=SweepDirection.Counterclockwise if sweepAngle.Degrees > 0 else SweepDirection.Clockwise,
+			axisDirection=axisDirection,
+			direction=SweepDirection.Counterclockwise if sweepAngle.Degrees > 0 else SweepDirection.Clockwise,
 			copyPoints=False,
 			value=value,
 			keyValuePairs=keyValuePairs,
@@ -5843,14 +5843,26 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		return self._secondRadius
 
 	@readonly
-	def Direction(self) -> Vector2D[float]:
+	def AxisDirection(self) -> Vector2D[float]:
 		"""
-		Read-only property to access the direction of the ellipse's first axis (:attr:`_direction`).
+		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).
 
 		Mirroring or rotating the arc turns it; the arc keeps it normalized like an
 		:class:`~pyTooling.Cartesian2D.Shapes.Ellipse`'s direction.
 
 		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
+		"""
+		return self._axisDirection
+
+	@readonly
+	def Direction(self) -> SweepDirection:
+		"""
+		Read-only property to access the direction, in which the arc sweeps from its start point to its end point
+		(:attr:`_direction`).
+
+		Mirroring the arc reverses it.
+
+		:returns: The arc's sweep direction.
 		"""
 		return self._direction
 
@@ -5915,7 +5927,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._end,
 			*self._ExtremePoints(
 				self._center,
-				self._direction,
+				self._axisDirection,
 				self._firstRadius,
 				self._secondRadius,
 				startAngle,
@@ -5939,7 +5951,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._end._Rotated(sine, cosine),
 			*self._ExtremePoints(
 				self._center._Rotated(sine, cosine),
-				self._direction._Rotated(sine, cosine),
+				self._axisDirection._Rotated(sine, cosine),
 				self._firstRadius,
 				self._secondRadius,
 				startAngle,
@@ -5959,7 +5971,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		offsetX =   point._x - self._center._x
 		offsetY =   point._y - self._center._y
-		direction = self._direction
+		direction = self._axisDirection
 		return (
 			(offsetX * direction._xOffset + offsetY * direction._yOffset) / self._firstRadius,
 			(offsetY * direction._xOffset - offsetX * direction._yOffset) / self._secondRadius
@@ -5987,7 +5999,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		startAngle = self._ParametricAngle(self._start)
 		endAngle =   self._ParametricAngle(self._end)
-		if self._sweepDirection is SweepDirection.Counterclockwise:
+		if self._direction is SweepDirection.Counterclockwise:
 			return startAngle, (endAngle - startAngle) % 360
 		else:
 			return startAngle, -((startAngle - endAngle) % 360)
@@ -6032,7 +6044,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		angle =        startAngle + sign * offset
 		sine, cosine = toSineAndCosine(angle)
-		direction =    self._direction
+		direction =    self._axisDirection
 		first =        -sign * firstRadius * sine
 		second =       sign * secondRadius * cosine
 		x =            first * direction._xOffset - second * direction._yOffset
@@ -6133,7 +6145,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		return points
 
 	@staticmethod
-	def _AxisDirection(directionX: float, directionY: float) -> tuple[Vector2D[float], bool]:
+	def _NormalizedAxisDirection(directionX: float, directionY: float) -> tuple[Vector2D[float], bool]:
 		"""
 		Create the direction of an ellipse's first axis from a unit direction, reversed if its first non-zero component is
 		negative.
@@ -6164,13 +6176,13 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
-		direction =          self._direction
+		direction =          self._axisDirection
 		self._center._x =    twiceAxis - self._center._x
-		self._direction, _ = self._AxisDirection(-direction._xOffset, direction._yOffset)
-		if self._sweepDirection is SweepDirection.Counterclockwise:
-			self._sweepDirection = SweepDirection.Clockwise
+		self._axisDirection, _ = self._NormalizedAxisDirection(-direction._xOffset, direction._yOffset)
+		if self._direction is SweepDirection.Counterclockwise:
+			self._direction = SweepDirection.Clockwise
 		else:
-			self._sweepDirection = SweepDirection.Counterclockwise
+			self._direction = SweepDirection.Counterclockwise
 
 	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -6179,13 +6191,13 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
-		direction =          self._direction
+		direction =          self._axisDirection
 		self._center._y =    twiceAxis - self._center._y
-		self._direction, _ = self._AxisDirection(direction._xOffset, -direction._yOffset)
-		if self._sweepDirection is SweepDirection.Counterclockwise:
-			self._sweepDirection = SweepDirection.Clockwise
+		self._axisDirection, _ = self._NormalizedAxisDirection(direction._xOffset, -direction._yOffset)
+		if self._direction is SweepDirection.Counterclockwise:
+			self._direction = SweepDirection.Clockwise
 		else:
-			self._sweepDirection = SweepDirection.Counterclockwise
+			self._direction = SweepDirection.Counterclockwise
 
 	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -6196,17 +6208,17 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
-		direction = self._direction
+		direction = self._axisDirection
 		factor =    2 * normal.ScalarProduct(direction)
 		self._center._MirrorAt(normal, distance)
-		self._direction, _ = self._AxisDirection(
+		self._axisDirection, _ = self._NormalizedAxisDirection(
 			direction._xOffset - factor * normal._xOffset,
 			direction._yOffset - factor * normal._yOffset
 		)
-		if self._sweepDirection is SweepDirection.Counterclockwise:
-			self._sweepDirection = SweepDirection.Clockwise
+		if self._direction is SweepDirection.Counterclockwise:
+			self._direction = SweepDirection.Clockwise
 		else:
-			self._sweepDirection = SweepDirection.Counterclockwise
+			self._direction = SweepDirection.Counterclockwise
 
 	def _RotateInner(self, sine: float, cosine: float) -> None:
 		"""
@@ -6215,9 +6227,9 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		"""
-		direction = self._direction._Rotated(sine, cosine)
+		direction = self._axisDirection._Rotated(sine, cosine)
 		self._center._RotateBy(sine, cosine)
-		self._direction, _ = self._AxisDirection(direction._xOffset, direction._yOffset)
+		self._axisDirection, _ = self._NormalizedAxisDirection(direction._xOffset, direction._yOffset)
 
 	def Copy(self) -> Self:
 		"""
@@ -6234,8 +6246,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
+			axisDirection=self._axisDirection,
 			direction=self._direction,
-			sweepDirection=self._sweepDirection,
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -6258,8 +6270,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
+			axisDirection=self._axisDirection,
 			direction=self._direction,
-			sweepDirection=self._sweepDirection,
 			copyPoints=False,
 			value=self._value,
 			keyValuePairs=self._dict,
@@ -6282,8 +6294,8 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
+			axisDirection=self._axisDirection,
 			direction=self._direction,
-			sweepDirection=self._sweepDirection,
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -6292,17 +6304,17 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		Returns the 2D elliptical arc segment's string representation.
 
-		The direction is given, if it isn't the default direction ``(1, 0)``, the sweep direction, if it is clockwise.
+		The axis direction is given, if it isn't the default direction ``(1, 0)``, the sweep direction, if it is clockwise.
 
 		:returns: The string representation of the 2D elliptical arc segment.
 		"""
 		arguments = f"{self._start}, {self._end}, {self._center}, {self._firstRadius}, {self._secondRadius}"
-		direction = self._direction
+		direction = self._axisDirection
 		if direction._xOffset != 1 or direction._yOffset != 0:
-			arguments += f", direction={direction}"
+			arguments += f", axisDirection={direction}"
 
-		if self._sweepDirection is SweepDirection.Clockwise:
-			arguments += ", sweepDirection=SweepDirection.Clockwise"
+		if self._direction is SweepDirection.Clockwise:
+			arguments += ", direction=SweepDirection.Clockwise"
 
 		return f"EllipticalArcSegment2D({arguments})"
 
@@ -6314,7 +6326,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		return (
 			f"({self._start} → {self._end}, center {self._center}, r1={self._firstRadius}, r2={self._secondRadius}, "
-			f"direction={self._direction}, sweep={self.SweepAngle})"
+			f"axisDirection={self._axisDirection}, sweep={self.SweepAngle})"
 		)
 
 

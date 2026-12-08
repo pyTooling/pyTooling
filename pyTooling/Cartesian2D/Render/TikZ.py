@@ -328,7 +328,7 @@ class TikZRenderer(Renderer[str, str]):
 			return self._EllipticalArcOperation(
 				segment._firstRadius,
 				segment._secondRadius,
-				segment._direction,
+				segment._axisDirection,
 				startAngle,
 				sweepAngle
 			)
@@ -475,7 +475,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		number =    self._FormatNumber
-		direction = ellipse._direction
+		direction = ellipse._axisDirection
 		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
 		rotation =  "" if angle == "0" else f", rotate={angle}"
 		yield (
@@ -561,7 +561,7 @@ class TikZRenderer(Renderer[str, str]):
 		arc = self._EllipticalArcOperation(
 			sector._firstRadius,
 			sector._secondRadius,
-			sector._direction,
+			sector._axisDirection,
 			sector._startAngle,
 			sector._sweepAngle
 		)

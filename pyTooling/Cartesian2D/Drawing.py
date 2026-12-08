@@ -1177,8 +1177,8 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 		firstRadius:    Coordinate,
 		secondRadius:   Coordinate,
 		*,
-		direction:      Nullable[BaseVector2D[Coordinate]] = None,
-		sweepDirection: SweepDirection = SweepDirection.Counterclockwise,
+		axisDirection:  Nullable[BaseVector2D[Coordinate]] = None,
+		direction:      SweepDirection = SweepDirection.Counterclockwise,
 		copyPoints:     bool = True,
 		stroke:         Nullable[Stroke] = None,
 		value:          Any = None,
@@ -1195,8 +1195,8 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 		:param center:               Center point of the arc's ellipse.
 		:param firstRadius:          Radius of the ellipse along its first axis.
 		:param secondRadius:         Radius of the ellipse along its second axis.
-		:param direction:            Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param sweepDirection:       Optional, direction, in which the arc sweeps from its start point to its end point.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param direction:            Optional, direction, in which the arc sweeps from its start point to its end point.
 		                             Default: ``SweepDirection.Counterclockwise``.
 		:param copyPoints:           Optional, if ``True``, the given start and end point are copied instead of
 		                             referenced. Default: ``True``.
@@ -1228,11 +1228,12 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 		:raises ValueError:          If parameter 'secondRadius' is None.
 		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:          If parameter 'secondRadius' isn't positive.
-		:raises TypeError:           If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:          If parameter 'direction' is a zero vector. |br|
+		:raises TypeError:           If parameter 'axisDirection' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
 		                             An ellipse needs a direction of its first axis.
-		:raises ValueError:          If parameter 'sweepDirection' is None.
-		:raises TypeError:           If parameter 'sweepDirection' is not of type
+		:raises ValueError:          If parameter 'direction' is None.
+		:raises TypeError:           If parameter 'direction' is not of type
 		                             :class:`~pyTooling.Cartesian2D.SweepDirection`.
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
@@ -1247,8 +1248,8 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 			center,
 			firstRadius,
 			secondRadius,
+			axisDirection=axisDirection,
 			direction=direction,
-			sweepDirection=sweepDirection,
 			copyPoints=copyPoints,
 			value=value,
 			keyValuePairs=keyValuePairs,
@@ -1274,7 +1275,7 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 		startAngle:    Angle,
 		sweepAngle:    Angle,
 		*,
-		direction:     Nullable[BaseVector2D[Coordinate]] = None,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		stroke:        Nullable[Stroke] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
@@ -1292,7 +1293,7 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 		:param secondRadius:  Radius of the ellipse along its second axis.
 		:param startAngle:    Parametric angle of the arc's start point, relative to the first axis.
 		:param sweepAngle:    Parametric angle the arc sweeps, positive counterclockwise, negative clockwise.
-		:param direction:     Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param axisDirection: Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
 		:param stroke:        Optional, style of the line. Default: ``None``, no line.
 		:param value:         Optional, value of the arc. Default: ``None``.
 		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
@@ -1312,8 +1313,8 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 		:raises TypeError:    If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:   If parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.
 		:raises ValueError:   If parameter 'sweepAngle' is 0 degrees.
-		:raises TypeError:    If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:   If parameter 'direction' is a zero vector. |br|
+		:raises TypeError:    If parameter 'axisDirection' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:   If parameter 'axisDirection' is a zero vector. |br|
 		                      An ellipse needs a direction of its first axis.
 		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
@@ -1326,7 +1327,7 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 			secondRadius,
 			startAngle,
 			sweepAngle,
-			direction=direction,
+			axisDirection=axisDirection,
 			value=value,
 			keyValuePairs=keyValuePairs
 		)
@@ -1350,8 +1351,8 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
+			axisDirection=self._axisDirection,
 			direction=self._direction,
-			sweepDirection=self._sweepDirection,
 			stroke=self._stroke,
 			value=self._value,
 			keyValuePairs=self._dict
@@ -1373,8 +1374,8 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
+			axisDirection=self._axisDirection,
 			direction=self._direction,
-			sweepDirection=self._sweepDirection,
 			stroke=self._stroke,
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
@@ -3324,7 +3325,7 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._CopyPorts(),
@@ -3346,7 +3347,7 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),
@@ -4054,7 +4055,7 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		startAngle:    Angle,
 		sweepAngle:    Angle,
 		*,
-		direction:     Nullable[BaseVector2D[Coordinate]] = None,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
@@ -4064,14 +4065,15 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a drawable elliptical sector by its center, its radii, its angles, its direction and its styles.
+		Initializes a drawable elliptical sector by its center, its radii, its angles, the direction of its first axis and
+		its styles.
 
 		:param center:              Center point of the sector's ellipse.
 		:param firstRadius:         Radius of the ellipse along its first axis.
 		:param secondRadius:        Radius of the ellipse along its second axis.
 		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
 		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
-		:param direction:           Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
@@ -4095,8 +4097,9 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		:raises ValueError:         If parameter 'sweepAngle' is None.
 		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
 		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:         If parameter 'direction' is a zero vector. |br|
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
 		                            An ellipse needs a direction of its first axis.
 		:raises ValueError:         If parameter 'copyPoints' is None.
 		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
@@ -4118,7 +4121,7 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 			secondRadius,
 			startAngle,
 			sweepAngle,
-			direction=direction,
+			axisDirection=axisDirection,
 			copyPoints=copyPoints,
 			ports=ports,
 			value=value,
@@ -4150,7 +4153,7 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 			self._secondRadius,
 			self.StartAngle,
 			self.SweepAngle,
-			direction=self._direction,
+			axisDirection=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._CopyPorts(),
@@ -4174,7 +4177,7 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 			self._secondRadius,
 			self.StartAngle,
 			self.SweepAngle,
-			direction=self._direction,
+			axisDirection=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),

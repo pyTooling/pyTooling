@@ -316,8 +316,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			return vertices, [MatplotlibPath.CURVE4] * len(vertices)
 		elif isinstance(segment, Cartesian2D.EllipticalArcSegment2D):
 			center =                 segment._center
-			directionX =             segment._direction._xOffset
-			directionY =             segment._direction._yOffset
+			directionX =             segment._axisDirection._xOffset
+			directionY =             segment._axisDirection._yOffset
 			firstRadius =            segment._firstRadius
 			secondRadius =           segment._secondRadius
 			startAngle, sweepAngle = segment._Angles()
@@ -475,7 +475,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		from matplotlib.patches import Ellipse as EllipsePatch
 
 		center =    ellipse._center
-		direction = ellipse._direction
+		direction = ellipse._axisDirection
 		yield EllipsePatch(
 			tuple(self._FrameTransform(ellipse).transform_point((center._x, center._y)).tolist()),
 			2 * ellipse._firstRadius,

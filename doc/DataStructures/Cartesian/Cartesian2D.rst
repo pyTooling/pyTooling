@@ -968,10 +968,12 @@ SVG's elliptical ``A`` command or TikZ' ``arc`` with an ``x radius`` and a ``y r
 :ref:`ellipse <STRUCT/Cartesian2D/Ellipse>`: a center, a
 :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FirstRadius` along the first axis, a
 :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.SecondRadius` along the second axis, and the keyword-only
-``direction`` of the first axis, normalized to :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Direction`. The
-constructor takes the start and the end point first, like every segment; both must lie on the ellipse, compared with
-:func:`math.isclose`. The keyword-only ``sweepDirection``, a :class:`~pyTooling.Cartesian2D.SweepDirection`, selects
-the way from the start to the end point; it is ``Counterclockwise`` by default. Only the center's coordinates are used:
+``axisDirection`` of the first axis, normalized to
+:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.AxisDirection`. The constructor takes the start and the end point
+first, like every segment; both must lie on the ellipse, compared with :func:`math.isclose`. The keyword-only
+``direction``, a :class:`~pyTooling.Cartesian2D.SweepDirection` like an :ref:`arc's <STRUCT/Cartesian2D/ArcSegment2D>`,
+selects the way from the start to the end point; it is ``Counterclockwise`` by default and read back by
+:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Direction`. Only the center's coordinates are used:
 :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Center` returns a new point on each access.
 
 :meth:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles` creates the arc from its ellipse and two
@@ -1003,14 +1005,15 @@ points on each access:
 
    # The lower half of the same ellipse, clockwise from (4, 0) to (-4, 0):
    lower = EllipticalArcSegment2D(
-     Point2D(4, 0), Point2D(-4, 0), Point2D(0, 0), 4, 2, sweepDirection=SweepDirection.Clockwise
+     Point2D(4, 0), Point2D(-4, 0), Point2D(0, 0), 4, 2, direction=SweepDirection.Clockwise
    )
    lower.SweepAngle                   # Angle(degrees=-180.0)
+   lower.Direction                    # SweepDirection.Clockwise
 
    tilted = EllipticalArcSegment2D.FromAngles(
-     Point2D(0, 0), 4, 2, Angle(degrees=30), Angle(degrees=120), direction=Vector2D(1, 1)
+     Point2D(0, 0), 4, 2, Angle(degrees=30), Angle(degrees=120), axisDirection=Vector2D(1, 1)
    )
-   tilted.Direction                   # (0.7071..., 0.7071...)
+   tilted.AxisDirection               # (0.7071..., 0.7071...)
 
 A point assigned to :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Start` or
 :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.End` must lie on the ellipse too: the arc then starts or ends
@@ -1862,10 +1865,11 @@ ellipse is axis-aligned, like SVG's ``<ellipse>`` with ``rx`` and ``ry``. The ce
 
 Three read-only properties describe its axes:
 
-* :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.Direction` - the direction of the first axis, an immutable
+* :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.AxisDirection` - the direction of the first axis, an immutable
   :class:`~pyTooling.Cartesian2D.Vector2D` of length 1, its first non-zero component positive. A given direction is
   normalized, unless its length is 1 already: ``(0, 1)`` stays an integer vector. As ``d`` and ``-d`` describe the same
-  ellipse, ``(-3, 4)`` is stored as ``(0.6, -0.8)``;
+  ellipse, ``(-3, 4)`` is stored as ``(0.6, -0.8)``. :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.Direction` is its
+  deprecated former name, removed in v11;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.FirstAxis` - a new vector from the center to the end of the first axis,
   the direction scaled by the first radius;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.SecondAxis` - a new vector from the center to the end of the second
@@ -1893,7 +1897,7 @@ ellipse: with the semi-axes ``u`` and ``v``, it reaches ``sqrt(ux ** 2 + vx ** 2
    egg.Perimeter                      # 15.865...
 
    tilted = Ellipse(Point2D(0, 0), 3, 2, direction=Offset2D(3, 4))
-   tilted.Direction                   # (0.6, 0.8)
+   tilted.AxisDirection               # (0.6, 0.8)
    tilted.FirstAxis                   # (1.8, 2.4), up to rounding
    tilted.SecondAxis                  # (-1.6, 1.2)
    tilted.BoundingBox                 # BoundingBox2D(-2.408..., -2.683..., 2.408..., 2.683...)
@@ -1907,7 +1911,7 @@ before stays as it was.
 .. code-block:: Python
 
    tilted.MirrorX()
-   tilted.Direction                   # (0.6, -0.8)
+   tilted.AxisDirection               # (0.6, -0.8)
 
 A center that isn't a :class:`~pyTooling.Cartesian2D.Point2D`, a radius that isn't a number or a direction that isn't
 a vector raises :exc:`TypeError`; a radius of 0 or below or a direction ``(0, 0)``
@@ -2201,8 +2205,8 @@ EllipticalArcGeometry2D
 by an arc of an ellipse, like an :ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>`. Its ellipse is given
 like an :ref:`ellipse <STRUCT/Cartesian2D/Ellipse>`: a center, a
 :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.FirstRadius`, a
-:attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.SecondRadius` and the keyword-only ``direction`` of the
-first axis, normalized to :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Direction`. It isn't an
+:attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.SecondRadius` and the keyword-only ``axisDirection`` of
+the first axis, normalized to :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.AxisDirection`. It isn't an
 ellipse, so it derives from :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, beside it.
 
 The angles (:class:`~pyTooling.Cartesian2D.Shapes.ArcAnglesMixin`) are plain :ref:`angles <STRUCT/Cartesian2D/Angle>`,
@@ -2257,8 +2261,8 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
    pie.Centroid                       # DerivedPoint2D(1.697..., 0.848...)
    pie.Arc                            # EllipticalArcSegment2D((4, 0), (0, 2), (0, 0), 4, 2)
 
-   back = EllipticalSector(Point2D(0, 0), 4, 2, Angle(degrees=0), quarter, direction=Vector2D(-1, 0))
-   back.Direction                     # (1, 0), normalized
+   back = EllipticalSector(Point2D(0, 0), 4, 2, Angle(degrees=0), quarter, axisDirection=Vector2D(-1, 0))
+   back.AxisDirection                 # (1, 0), normalized
    back.StartAngle                    # Angle(degrees=180), so the arc still starts at (-4, 0)
 
 .. seealso::

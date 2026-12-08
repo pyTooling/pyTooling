@@ -351,7 +351,7 @@ class BoundingBoxes(Testcase):
 			2,
 			Angle.FromDegrees(0),
 			Angle.FromDegrees(180),
-			direction=Vector2D(cos(radians(30)), sin(radians(30)))
+			axisDirection=Vector2D(cos(radians(30)), sin(radians(30)))
 		)
 
 		self.assertTupleEqual(_Rounded(rotated.BoundingBox.ToTuple()), _Rounded(box.ToTuple()))
@@ -666,7 +666,7 @@ class Rotating(Testcase):
 		ellipse.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual((0, 2), ellipse.Center.ToTuple())
-		self.assertTupleEqual((0, 1), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0, 1), ellipse.AxisDirection.ToTuple())
 
 	def test_EllipticalArc(self) -> None:
 		"""The ellipse turns with the end points; the parametric angles stay."""
@@ -675,7 +675,7 @@ class Rotating(Testcase):
 		arc.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual(((0, 4), (-2, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
-		self.assertTupleEqual((0, 1), arc.Direction.ToTuple())
+		self.assertTupleEqual((0, 1), arc.AxisDirection.ToTuple())
 		self.assertEqual(Angle.FromDegrees(0), arc.StartAngle)
 		self.assertEqual(Angle.FromDegrees(90), arc.SweepAngle)
 		self.assertEqual(BoundingBox2D(-2, 0, 0, 4), arc.BoundingBox)
@@ -688,7 +688,7 @@ class Rotating(Testcase):
 
 		self.assertTupleEqual(((-4, 0), (-1, -2)), (arc.Start.ToTuple(), arc.End.ToTuple()))
 		self.assertTupleEqual((-1, 0), arc.Center.ToTuple())
-		self.assertTupleEqual((1, 0), arc.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), arc.AxisDirection.ToTuple())
 		self.assertEqual(Angle.FromDegrees(180), arc.StartAngle)
 		self.assertEqual(Angle.FromDegrees(90), arc.SweepAngle)
 

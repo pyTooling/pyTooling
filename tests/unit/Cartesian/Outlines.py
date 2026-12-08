@@ -249,7 +249,7 @@ class Outlines(Testcase):
 		self.assertIs(LineSegment2D, type(first))
 		self.assertIs(EllipticalArcSegment2D, type(arc))
 		self.assertIs(LineSegment2D, type(second))
-		self.assertIs(SweepDirection.Counterclockwise, arc._sweepDirection)
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
 		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
 		self.assertTupleEqual((4, 2), (arc.FirstRadius, arc.SecondRadius))
 		self.assertTupleEqual((1, 2), outline.Points[0].ToTuple())
@@ -265,11 +265,11 @@ class Outlines(Testcase):
 			2,
 			Angle.FromDegrees(10),
 			Angle.FromDegrees(300),
-			direction=Vector2D(1, 1)
+			axisDirection=Vector2D(1, 1)
 		)
 		arc =    sector.Outline.Segments[1]
 
-		self.assertTupleEqual(sector.Direction.ToTuple(), arc.Direction.ToTuple())
+		self.assertTupleEqual(sector.AxisDirection.ToTuple(), arc.AxisDirection.ToTuple())
 		self.assertTrue(sector.StartAngle.IsClose(arc.StartAngle))
 		self.assertTrue(sector.SweepAngle.IsClose(arc.SweepAngle))
 		self.assertAlmostEqual(sector.ArcLength, arc.Length)
@@ -282,7 +282,7 @@ class Outlines(Testcase):
 			2,
 			Angle.FromDegrees(10),
 			Angle.FromDegrees(300),
-			direction=Vector2D(1, 1)
+			axisDirection=Vector2D(1, 1)
 		).Outline
 
 		for fraction in (0.2, 0.35, 0.5, 0.65, 0.8):
@@ -514,7 +514,7 @@ class PathPositions(Testcase):
 			1,
 			Angle.FromDegrees(-90),
 			Angle.FromDegrees(180),
-			direction=Vector2D(0, 1)
+			axisDirection=Vector2D(0, 1)
 		)
 		path =      Path((arc, ))
 		point =     path.PointAtFraction(0.5)
@@ -585,7 +585,7 @@ class PathPositions(Testcase):
 			ArcSegment2D(Point2D(4, 0), Point2D(4, 4), center=Point2D(4, 2), direction=SweepDirection.Counterclockwise),
 			QuadraticBezierSegment2D(Point2D(4, 4), Point2D(2, 6), Point2D(0, 4)),
 			CubicBezierSegment2D(Point2D(0, 4), Point2D(-0.5, 4), Point2D(-1, 3), Point2D(-1, 2)),
-			EllipticalArcSegment2D(Point2D(-1, 2), Point2D(0, 0), Point2D(0, 2), 2, 1, direction=Vector2D(0, 1))
+			EllipticalArcSegment2D(Point2D(-1, 2), Point2D(0, 0), Point2D(0, 2), 2, 1, axisDirection=Vector2D(0, 1))
 		), closed=True)
 
 		for index in range(20):
@@ -731,7 +731,7 @@ class SignedAreas(Testcase):
 			Point2D(1, 2),
 			4,
 			2,
-			sweepDirection=SweepDirection.Clockwise
+			direction=SweepDirection.Clockwise
 		)
 		path = Path((arc, LineSegment2D(Point2D(-3, 2), Point2D(5, 2))), closed=True)
 
@@ -745,7 +745,7 @@ class SignedAreas(Testcase):
 			2,
 			Angle.FromDegrees(30),
 			Angle.FromDegrees(270),
-			direction=Vector2D(3, 4)
+			axisDirection=Vector2D(3, 4)
 		)
 
 		self.assertAlmostEqual(6 * pi, sector.Outline.SignedArea)

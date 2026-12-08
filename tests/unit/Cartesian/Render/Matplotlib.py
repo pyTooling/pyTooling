@@ -263,8 +263,8 @@ class Artists(Testcase):
 			Point2D(1, 2),
 			4,
 			2,
-			direction=Vector2D(0, 1),
-			sweepDirection=SweepDirection.Clockwise,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
 			stroke=BLACK
 		)
 		path =     self._Artists(arc)[0].get_path()
