@@ -56,13 +56,14 @@ from xml.etree.ElementTree         import Element, SubElement, indent, tostring
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D, SweepDirection
+from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D, SweepDirection
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
+                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -276,9 +277,10 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		Write the command of path data drawing a segment from its start point.
 
-		:param segment:    The line segment, arc segment or Bezier segment.
+		:param segment:    The line segment, arc segment, elliptical arc segment or Bezier segment.
 		:returns:          The command and its parameters.
-		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
+		:raises TypeError: If parameter 'segment' is not a line segment, arc segment, elliptical arc segment or Bezier
+		                   segment.
 		"""
 		if isinstance(segment, Cartesian2D.LineSegment2D):
 			return f"L {self._Point(segment._end)}"
@@ -287,6 +289,15 @@ class SVGRenderer(Renderer[str, Element]):
 			large =  1 if abs(segment.SweepAngle) > pi else 0
 			sweep =  1 if (segment.Direction is SweepDirection.Counterclockwise) is (self._yFactor > 0) else 0
 			return f"A {radius},{radius} 0 {large},{sweep} {self._Point(segment._end)}"
+		elif isinstance(segment, Cartesian2D.EllipticalArcSegment2D):
+			_, sweepAngle = segment._Angles()
+			return self._EllipticalArcCommand(
+				segment._firstRadius,
+				segment._secondRadius,
+				segment._direction,
+				sweepAngle,
+				segment._end
+			)
 		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
 			return f"Q {self._Point(segment._controlPoints[0])} {self._Point(segment._end)}"
 		elif isinstance(segment, Cartesian2D.CubicBezierSegment2D):
@@ -296,6 +307,31 @@ class SVGRenderer(Renderer[str, Element]):
 		ex = TypeError(f"Segment is not supported by '{self.__class__.__name__}'.")
 		ex.add_note(f"Got type '{getFullyQualifiedName(segment)}'.")
 		raise ex
+
+	def _EllipticalArcCommand(
+		self,
+		firstRadius:  float,
+		secondRadius: float,
+		direction:    BaseVector2D,
+		sweepAngle:   float,
+		end:          Point2D
+	) -> str:
+		"""
+		Write the command ``A`` of path data drawing an elliptical arc from its start point, with both radii and the angle
+		of the first axis.
+
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param direction:    Unit direction of the ellipse's first axis.
+		:param sweepAngle:   Parametric angle the arc sweeps in degrees, positive counterclockwise, negative clockwise.
+		:param end:          End point of the arc.
+		:returns:            The command and its parameters.
+		"""
+		number = self._FormatNumber
+		angle =  number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		large =  1 if abs(sweepAngle) > 180 else 0
+		sweep =  1 if (sweepAngle > 0) is (self._yFactor > 0) else 0
+		return f"A {number(firstRadius)},{number(secondRadius)} {angle} {large},{sweep} {self._Point(end)}"
 
 	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[Element]:
 		"""
@@ -321,6 +357,17 @@ class SVGRenderer(Renderer[str, Element]):
 		Render a drawable arc segment as ``<path>``.
 
 		:param segment: The arc segment.
+		:returns:       The element.
+		"""
+		attributes = {"d": f"M {self._Point(segment._start)} {self._SegmentCommand(segment)}"}
+		attributes.update(self._Style(segment._stroke, None))
+		yield Element("path", attributes)
+
+	def _RenderEllipticalArcSegment(self, segment: EllipticalArcSegment2D) -> Iterator[Element]:
+		"""
+		Render a drawable elliptical arc segment as ``<path>``.
+
+		:param segment: The elliptical arc segment.
 		:returns:       The element.
 		"""
 		attributes = {"d": f"M {self._Point(segment._start)} {self._SegmentCommand(segment)}"}
@@ -496,15 +543,15 @@ class SVGRenderer(Renderer[str, Element]):
 		:param sector: The elliptical sector.
 		:returns:      The element.
 		"""
-		number =     self._FormatNumber
-		direction =  sector._direction
-		angle =      number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
-		radii =      f"{number(sector._firstRadius)},{number(sector._secondRadius)}"
-		large =      1 if sector._sweepAngle > 180 else 0
-		sweep =      1 if self._yFactor > 0 else 0
 		start =      self._Point(sector._ArcPoint(sector._startAngle))
-		end =        self._Point(sector._ArcPoint(sector._startAngle + sector._sweepAngle))
-		attributes = {"d": f"M {self._Point(sector._center)} L {start} A {radii} {angle} {large},{sweep} {end} Z"}
+		arc =        self._EllipticalArcCommand(
+			sector._firstRadius,
+			sector._secondRadius,
+			sector._direction,
+			sector._sweepAngle,
+			sector._ArcPoint(sector._startAngle + sector._sweepAngle)
+		)
+		attributes = {"d": f"M {self._Point(sector._center)} L {start} {arc} Z"}
 		attributes.update(self._Style(sector._stroke, sector._fill))
 		yield Element("path", attributes)
 

@@ -38,16 +38,17 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Si
                                           SweepDirection, Line2D, Shapes, AlreadyOwnedError, \
                                           LineSegment2D as GeometricLineSegment2D, \
                                           ArcSegment2D as GeometricArcSegment2D, \
+                                          EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                           CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineStyle, Color, RGBAColor, CurrentColor, \
                                           Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
-                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                          Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, \
-                                          Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, Path, Polyline, Text
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
+                                          Kite, RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
+                                          Annulus, AnnularSector, EllipticalSector, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -1015,6 +1016,69 @@ class Drawables(Testcase):
 		self.assertIsNone(arc.Stroke)
 		self.assertTrue(isclose(1, arc.Height))
 
+	def test_EllipticalArcSegment(self) -> None:
+		arc = EllipticalArcSegment2D(
+			Point2D(0, 4),
+			Point2D(2, 0),
+			Point2D(0, 0),
+			4,
+			2,
+			direction=Vector2D(0, 1),
+			sweepDirection=SweepDirection.Clockwise,
+			stroke=STROKE
+		)
+
+		self.assertIsInstance(arc, GeometricEllipticalArcSegment2D)
+		self.assertIsInstance(arc, StrokeMixin)
+		self.assertNotIsInstance(arc, StyleMixin)
+		self.assertIs(STROKE, arc.Stroke)
+		self.assertTupleEqual((0, 1), arc.Direction.ToTuple())
+		self.assertEqual(Angle(degrees=-90), arc.SweepAngle)
+
+	def test_EllipticalArcSegment_Default(self) -> None:
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
+
+		self.assertIsNone(arc.Stroke)
+		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
+
+	def test_EllipticalArcSegment_FromAngles(self) -> None:
+		"""The drawable classmethod takes the style and the parent."""
+		group = Group2D()
+
+		arc = EllipticalArcSegment2D.FromAngles(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle(degrees=0),
+			Angle(degrees=-90),
+			stroke=STROKE,
+			value=1,
+			parent=group
+		)
+
+		self.assertIs(EllipticalArcSegment2D, type(arc))
+		self.assertIs(STROKE, arc.Stroke)
+		self.assertIs(group, arc.Parent)
+		self.assertEqual(1, arc.Value)
+		self.assertTupleEqual(((5, 2), (1, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+
+	def test_EllipticalArcSegment_FromAngles_Stroke(self) -> None:
+		group = Group2D()
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalArcSegment2D.FromAngles(
+				Point2D(1, 2),
+				4,
+				2,
+				Angle(degrees=0),
+				Angle(degrees=90),
+				stroke=FILL,
+				parent=group
+			)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+
 	def test_QuadraticBezierSegment(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0), stroke=STROKE)
 
@@ -1050,6 +1114,7 @@ class Drawables(Testcase):
 
 		self.assertTupleEqual(("_stroke", ), LineSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", ), ArcSegment2D.__slots__)
+		self.assertTupleEqual(("_stroke", ), EllipticalArcSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", ), CubicBezierSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", "_fill"), Polygon.__slots__)
 
@@ -1345,6 +1410,26 @@ class Parents(Testcase):
 		self.assertIs(group, arc.Parent)
 		self.assertTupleEqual((arc, ), group.Children)
 
+	def test_EllipticalArcSegment(self) -> None:
+		group = Group2D()
+		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=STROKE, parent=group)
+
+		self.assertIs(group, arc.Parent)
+		self.assertTupleEqual((arc, ), group.Children)
+
+	def test_EllipticalArcSegment_Int(self) -> None:
+		"""A wrong parent leaves the given points free."""
+		start = Point2D(4, 0)
+		end =   Point2D(0, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalArcSegment2D(start, end, Point2D(0, 0), 4, 2, copyPoints=False, parent=1)
+
+		self.assertEqual("Parameter 'parent' is not of type 'Group2D' or 'Canvas2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertIsNone(start.Parent)
+		self.assertIsNone(end.Parent)
+
 	def test_ArcSegment_Int(self) -> None:
 		"""A wrong parent leaves the given points free."""
 		start = Point2D(0, 0)
@@ -1558,6 +1643,20 @@ class Parents(Testcase):
 		self.assertIsNone(start.Parent)
 		self.assertIsNone(end.Parent)
 
+	def test_FailingStyle_EllipticalArcSegment(self) -> None:
+		group = Group2D()
+		start = Point2D(4, 0)
+		end =   Point2D(0, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalArcSegment2D(start, end, Point2D(0, 0), 4, 2, copyPoints=False, stroke=1, parent=group)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(start.Parent)
+		self.assertIsNone(end.Parent)
+
 	def test_FailingStyle_QuadraticBezierSegment(self) -> None:
 		"""A failing style check leaves the control point free too."""
 		group =  Group2D()
@@ -1761,6 +1860,37 @@ class Copies(Testcase):
 		newArc = deepcopy(arc)
 
 		self.assertIs(ArcSegment2D, type(newArc))
+		self.assertIsNot(arc.Start, newArc.Start)
+		self.assertIsNot(value, newArc.Value)
+		self.assertListEqual(value, newArc.Value)
+		self.assertIs(STROKE, newArc.Stroke)
+
+	def test_EllipticalArcSegment(self) -> None:
+		arc = EllipticalArcSegment2D(
+			Point2D(0, 4),
+			Point2D(2, 0),
+			Point2D(0, 0),
+			4,
+			2,
+			direction=Vector2D(0, 1),
+			sweepDirection=SweepDirection.Clockwise,
+			stroke=STROKE
+		)
+
+		for newArc in (arc.Copy(), copy(arc)):
+			self.assertIs(EllipticalArcSegment2D, type(newArc))
+			self.assertIsNot(arc.Start, newArc.Start)
+			self.assertTupleEqual((0, 1), newArc.Direction.ToTuple())
+			self.assertEqual(Angle(degrees=-90), newArc.SweepAngle)
+			self.assertIs(STROKE, newArc.Stroke)
+
+	def test_EllipticalArcSegment_deepcopy(self) -> None:
+		value = [1, 2]
+		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=STROKE, value=value)
+
+		newArc = deepcopy(arc)
+
+		self.assertIs(EllipticalArcSegment2D, type(newArc))
 		self.assertIsNot(arc.Start, newArc.Start)
 		self.assertIsNot(value, newArc.Value)
 		self.assertListEqual(value, newArc.Value)
@@ -2513,6 +2643,21 @@ class PathEdges(Testcase):
 		self.assertListEqual(
 			[
 				"Got type 'pyTooling.Cartesian2D.Drawing.ArcSegment2D'.",
+				"Build the path from geometric segments and draw it as a Drawing.Path."
+			],
+			context.exception.__notes__
+		)
+
+	def test_DrawingPath_DrawableEllipticalArc(self) -> None:
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=STROKE)
+
+		with self.assertRaises(TypeError) as context:
+			Path((arc, ), stroke=STROKE)
+
+		self.assertEqual("An element of parameter 'segments' can't be an edge of a path.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got type 'pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D'.",
 				"Build the path from geometric segments and draw it as a Drawing.Path."
 			],
 			context.exception.__notes__

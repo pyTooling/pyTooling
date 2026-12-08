@@ -32,7 +32,7 @@
 from __future__            import annotations
 
 from copy                  import deepcopy
-from math                  import atan2, cos, degrees, isclose, pi, radians, sin, sqrt, tan
+from math                  import atan2, cos, degrees, isclose, pi, radians, sin, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
 
@@ -41,10 +41,11 @@ from pyTooling.Exceptions  import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, Offset2D, \
-                                  BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
-                                  CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
-                                  DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, \
-                                  Angle, chordPoint, circumcenter, toSineAndCosine
+                                  BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, \
+                                  EllipticalArcSegment2D, BezierSegment2D, CubicBezierSegment2D, SweepDirection, \
+                                  AlreadyOwnedError, DuplicatePointError, DuplicatePortError, NotEnoughCornersError, \
+                                  CrossingEdgesError, NotInSameFrameError, Angle, chordPoint, circumcenter, \
+                                  toSineAndCosine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -6252,12 +6253,12 @@ class EllipticalArcGeometry2D(
 	``center + cos(t) * FirstAxis + sin(t) * SecondAxis``, as for TikZ's elliptical ``arc``. For equal radii, they are
 	the angles of a circular arc relative to the first axis.
 
-	An :class:`~pyTooling.Cartesian2D.ArcSegment2D` is circular, so the arc is no derived element; the :attr:`Outline`
-	approximates it by cubic Bezier curves. The chord is a derived element (:class:`DerivedElementsMixin`): created on
-	the first access and kept, it moves, mirrors and rotates with the shape. A derived class numbers its derived
-	elements after it.
+	Its arc, an :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D`, and its chord are derived elements
+	(:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror and rotate with the shape. A
+	derived class numbers its derived elements after these.
 	"""
-	_CHORD: ClassVar[int] = 0  #: Index of the chord.
+	_ARC:   ClassVar[int] = 0  #: Index of the arc.
+	_CHORD: ClassVar[int] = 1  #: Index of the chord.
 
 	_direction:    Vector2D[Coordinate]  #: Unit direction of the first axis, first non-zero component positive.
 	_firstRadius:  Coordinate            #: Radius of the ellipse along its first axis.
@@ -6388,11 +6389,7 @@ class EllipticalArcGeometry2D(
 		:param directionY: Y-component of the direction.
 		:returns:          ``True``, if the direction was reversed, so the parametric angles turn by 180 degrees.
 		"""
-		if isReversed := directionX < 0 or (directionX == 0 and directionY < 0):
-			directionX = -directionX
-			directionY = -directionY
-
-		self._direction = Vector2D(directionX + 0, directionY + 0)
+		self._direction, isReversed = EllipticalArcSegment2D._AxisDirection(directionX, directionY)
 		return isReversed
 
 	def Copy(self) -> Self:
@@ -6478,25 +6475,45 @@ class EllipticalArcGeometry2D(
 		"""
 		Read-only property to return the length of the arc, computed numerically.
 
-		An elliptical arc's length has no closed form; it is integrated by 5-point Gauss-Legendre quadrature on pieces of
-		at most 5 degrees. It is exact for equal radii; its relative error stays below ``1e-9`` for a ratio of the radii up
-		to 10, and grows for flatter ellipses, to about ``3e-4`` at a ratio of 100.
+		An elliptical arc's length has no closed form; it is integrated numerically like the
+		:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length` of an elliptical arc segment. It is exact for equal
+		radii; its relative error stays below ``1e-9`` for a ratio of the radii up to 10, and grows for flatter ellipses, to
+		about ``3e-4`` at a ratio of 100.
 
 		:returns: Length of the arc.
 		"""
-		firstRadius =  self._firstRadius
-		secondRadius = self._secondRadius
-		count =        int(self._sweepAngle // 5) + 1
-		width =        radians(self._sweepAngle) / count
-		start =        radians(self._startAngle)
-		length =       0.0
-		for piece in range(count):
-			middle = start + (piece + 0.5) * width
-			for node, weight in BezierSegment2D._GAUSS_LEGENDRE:
-				angle =  middle + node * width / 2
-				length += weight * sqrt((firstRadius * sin(angle)) ** 2 + (secondRadius * cos(angle)) ** 2)
+		return EllipticalArcSegment2D._ArcLength(self._firstRadius, self._secondRadius, self._startAngle, self._sweepAngle)
 
-		return length * width / 2
+	@readonly
+	def Arc(self) -> EllipticalArcSegment2D[float]:
+		"""
+		Read-only property to return the arc bounding the shape.
+
+		The arc runs counterclockwise on the shape's ellipse from the point at the :attr:`~ArcAnglesMixin.StartAngle` to
+		the point at the :attr:`~ArcAnglesMixin.EndAngle`.
+
+		The arc is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access and
+		kept, later accesses return the same arc, which moves, mirrors and rotates with the shape; mirrored, it runs
+		clockwise from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: An elliptical arc segment without parent.
+		"""
+		if (arc := self._GetDerivedElement(self._ARC)) is not None:
+			return arc
+
+		arc = EllipticalArcSegment2D(
+			self._ArcPoint(self._startAngle),
+			self._ArcPoint(self._startAngle + self._sweepAngle),
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			direction=self._direction,
+			copyPoints=False
+		)
+		self._AddDerivedElement(self._ARC, arc)
+
+		return arc
 
 	@readonly
 	def Chord(self) -> LineSegment2D[float]:
@@ -6529,54 +6546,13 @@ class EllipticalArcGeometry2D(
 		:param angle: The parametric angle in degrees, relative to the first axis.
 		:returns:     A new 2D-point without owner.
 		"""
-		return self._EllipsePoint(self._center, self._direction, angle)
-
-	def _EllipsePoint(self, center: Point2D[Coordinate], direction: Vector2D[float], angle: float) -> Point2D[float]:
-		"""
-		Compute the point at a parametric angle of an ellipse of this shape's radii.
-
-		:param center:    Center of the ellipse.
-		:param direction: Unit direction of the ellipse's first axis.
-		:param angle:     The parametric angle in degrees, relative to the first axis.
-		:returns:         A new 2D-point without owner.
-		"""
-		sine, cosine = toSineAndCosine(angle)
-		first =        self._firstRadius * cosine
-		second =       self._secondRadius * sine
-		return Point2D(
-			center._x + first * direction._xOffset - second * direction._yOffset,
-			center._y + first * direction._yOffset + second * direction._xOffset
+		return EllipticalArcSegment2D._EllipsePoint(
+			self._center,
+			self._direction,
+			self._firstRadius,
+			self._secondRadius,
+			angle
 		)
-
-	def _ArcCurves(self) -> list[CubicBezierSegment2D[float]]:
-		"""
-		Create cubic Bezier curves approximating the arc, one per piece of at most 90 degrees.
-
-		Each curve is the image of the cubic Bezier curve approximating a circular arc, with its control points at
-		``4 / 3 * tan(h / 4)`` of the tangents from its end points for the piece's angle ``h``. It passes the arc's points
-		at the ends of each piece and deviates from the ellipse by at most 0.03 % of the larger radius.
-
-		:returns: A list of new curves without parent, from the arc's start point to its end point.
-		"""
-		count =     int(-(-self._sweepAngle // 90))
-		width =     self._sweepAngle / count
-		factor =    4 / 3 * tan(radians(width) / 4)
-		center =    self._center
-		direction = self._direction
-		angles =    [self._startAngle + piece * width for piece in range(count + 1)]
-		points =    [self._ArcPoint(angle) for angle in angles]
-		curves =    []
-		for start, end, startAngle, endAngle in zip(points, points[1:], angles, angles[1:]):
-			startTangent = self._EllipsePoint(center, direction, startAngle + 90)
-			endTangent =   self._EllipsePoint(center, direction, endAngle + 90)
-			curves.append(CubicBezierSegment2D(
-				start,
-				Point2D(start._x + factor * (startTangent._x - center._x), start._y + factor * (startTangent._y - center._y)),
-				Point2D(end._x - factor * (endTangent._x - center._x), end._y - factor * (endTangent._y - center._y)),
-				end
-			))
-
-		return curves
 
 	def _ArcExtremePoints(
 		self,
@@ -6588,9 +6564,7 @@ class EllipticalArcGeometry2D(
 		Compute the points, which bound an arc of this shape's radii and sweep angle.
 
 		These are the arc's start and end point, and each point of the ellipse with the smallest or largest x- or
-		y-coordinate, which the arc passes. With the semi-axes ``u`` and ``v``, the x-coordinate is extreme at the
-		parametric angle ``atan2(vx, ux)`` and 180 degrees further, the y-coordinate at ``atan2(vy, uy)`` and 180 degrees
-		further.
+		y-coordinate, which the arc passes, computed like an elliptical arc segment's.
 
 		:param center:     Center of the ellipse.
 		:param direction:  Unit direction of the ellipse's first axis.
@@ -6600,19 +6574,11 @@ class EllipticalArcGeometry2D(
 		firstRadius =  self._firstRadius
 		secondRadius = self._secondRadius
 		sweepAngle =   self._sweepAngle
-		points =       [
-			self._EllipsePoint(center, direction, startAngle),
-			self._EllipsePoint(center, direction, startAngle + sweepAngle)
+		return [
+			EllipticalArcSegment2D._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle),
+			EllipticalArcSegment2D._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle + sweepAngle),
+			*EllipticalArcSegment2D._ExtremePoints(center, direction, firstRadius, secondRadius, startAngle, sweepAngle)
 		]
-		for extremeAngle in (
-			degrees(atan2(-secondRadius * direction._yOffset, firstRadius * direction._xOffset)),
-			degrees(atan2(secondRadius * direction._xOffset, firstRadius * direction._yOffset))
-		):
-			for angle in (extremeAngle, extremeAngle + 180):
-				if (angle - startAngle) % 360 <= sweepAngle:
-					points.append(self._EllipsePoint(center, direction, angle))
-
-		return points
 
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -6722,9 +6688,10 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 	An elliptical sector is the part of an ellipse between two lines from its center and the arc connecting their ends.
 
 	Its outline runs from the :attr:`~EllipticalGeometry2D.Center` along the first line, along the arc counterclockwise
-	and back along the second line. Its centroid is a derived point (:class:`DerivedElementsMixin`), like the chord.
+	and back along the second line. Its centroid is a derived point (:class:`DerivedElementsMixin`), like the arc and the
+	chord.
 	"""
-	_CENTROID: ClassVar[int] = 1  #: Index of the centroid.
+	_CENTROID: ClassVar[int] = 2  #: Index of the centroid.
 
 	def __init__(
 		self,
@@ -6895,18 +6862,23 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 	@readonly
 	def Outline(self) -> Path[Coordinate]:
 		"""
-		Read-only property to return a closed path of a line, cubic Bezier curves approximating the arc and a line, tracing
-		the sector's outline.
+		Read-only property to return a closed path of the first line, the elliptical arc and the second line, tracing the
+		sector's outline.
 
-		The path starts at the :attr:`~EllipticalGeometry2D.Center` and runs counterclockwise (y-axis up): to the arc's
-		start point, along the arc (:meth:`~EllipticalArcGeometry2D._ArcCurves`) and back to the center.
+		The path starts at the :attr:`~EllipticalGeometry2D.Center` and runs counterclockwise (y-axis up): along the first
+		line to the arc's start point, along the arc to its end point, and along the second line back to the center.
 
 		:returns: A new closed geometric path without parent, ports and values.
 		"""
-		curves = self._ArcCurves()
 		center = self._center
+		start =  self._ArcPoint(self._startAngle)
+		end =    self._ArcPoint(self._startAngle + self._sweepAngle)
 		return Path(
-			(LineSegment2D(center, curves[0]._start), *curves, LineSegment2D(curves[-1]._end, center)),
+			(
+				LineSegment2D(center, start),
+				EllipticalArcSegment2D(start, end, center, self._firstRadius, self._secondRadius, direction=self._direction),
+				LineSegment2D(end, center)
+			),
 			closed=True
 		)
 
@@ -6914,7 +6886,7 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 @export
 class Path(Shape[Coordinate], Generic[Coordinate]):
 	"""
-	A path is a chain of connected segments: line segments, arcs and Bezier curves.
+	A path is a chain of connected segments: line segments, circular and elliptical arcs and Bezier curves.
 
 	Each segment starts at the end point of the previous segment, and both share that point (joint). A closed path ends at
 	the start point of its first segment.
@@ -7074,7 +7046,9 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the length of the path, the sum of its segments' lengths.
 
-		The length of a Bezier curve is computed numerically (:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`).
+		The length of an elliptical arc or a Bezier curve is computed numerically
+		(:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length`,
+		:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`).
 
 		:returns: Length of the path.
 		"""
@@ -7152,10 +7126,12 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the point of the path at a fraction of its length.
 
-		The path starts at fraction ``0`` and ends at fraction ``1``. The length of a line segment or an arc is exact, the
-		length of a Bezier curve is computed numerically (:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`). The curve
-		parameter at a distance along a Bezier curve is found by Newton's method: the distance to the point differs from the
-		exact one by less than ``1e-9`` of the curve's length.
+		The path starts at fraction ``0`` and ends at fraction ``1``. The length of a line segment or a circular arc is
+		exact, the length of an elliptical arc or a Bezier curve is computed numerically
+		(:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length`,
+		:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`). The parametric angle or the curve parameter at a distance
+		along an elliptical arc or a Bezier curve is found by Newton's method: the distance to the point differs from the
+		exact one by less than ``1e-9`` of the segment's length.
 
 		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
 		:returns:                      A new 2D-point without owner.
@@ -7189,7 +7165,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		Compute the direction of the path at a fraction of its length, the unit tangent pointing along the path.
 
 		At a joint, it is the direction of the segment starting there; at fraction ``1``, the direction of the last segment.
-		The position on a Bezier curve is found as described for :meth:`PointAtFraction`.
+		The position on an elliptical arc or a Bezier curve is found as described for :meth:`PointAtFraction`.
 
 		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
 		:returns:                      A new 2D-vector of length 1.
@@ -7256,7 +7232,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 	def _SegmentLengths(self) -> tuple[float, ...]:
 		"""
-		Compute the lengths of the path's segments, numerically for a Bezier curve.
+		Compute the lengths of the path's segments, numerically for an elliptical arc or a Bezier curve.
 
 		:returns: Tuple of the segments' lengths, in drawing order.
 		"""
@@ -7315,6 +7291,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 				Point2D(center._x + radius * cos(angle), center._y + radius * sin(angle)),
 				Vector2D(-sign * sin(angle) + 0, sign * cos(angle) + 0)
 			)
+		elif isinstance(segment, EllipticalArcSegment2D):
+			return segment._PointAndDirectionAt(distance)
 
 		t =    segment._ParameterAt(distance, length)
 		x, y = segment._DerivativeAt(t)
@@ -7328,8 +7306,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the area enclosed by the closed path, positive if it runs counterclockwise (y-axis up).
 
-		Each segment adds the integral of ``(x * dy - y * dx) / 2`` along it: exact for line segments and arcs, and exact by
-		Gauss-Legendre quadrature for the polynomials of a Bezier curve.
+		Each segment adds the integral of ``(x * dy - y * dx) / 2`` along it: exact for line segments and circular arcs,
+		exact for an elliptical arc as ``(c x (e - s) + a * b * w) / 2`` for its center ``c``, end points ``s`` and ``e``,
+		radii ``a`` and ``b`` and sweep angle ``w`` in radians, and exact by Gauss-Legendre quadrature for the polynomials
+		of a Bezier curve.
 
 		:returns: The signed area.
 		"""
@@ -7342,6 +7322,13 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 					point = segment._PointAt((node + 1) / 2)
 					x, y =  segment._DerivativeAt((node + 1) / 2)
 					twiceArea += weight / 2 * (point._x * y - point._y * x)
+			elif isinstance(segment, EllipticalArcSegment2D):
+				center =        segment._center
+				_, sweepAngle = segment._Angles()
+				twiceArea += (
+					center._x * (end._y - start._y) - center._y * (end._x - start._x) +
+					segment._firstRadius * segment._secondRadius * radians(sweepAngle)
+				)
 			else:
 				twiceArea += start._x * end._y - end._x * start._y
 				if isinstance(segment, ArcSegment2D):

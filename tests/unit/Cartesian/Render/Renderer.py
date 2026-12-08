@@ -39,10 +39,11 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Offset2D, Size2D, Cart
                                           LineSegment2D as GeometricLineSegment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, Stroke, Font, LineSegment2D, \
-                                          ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
-                                          Circle, Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, Path as DrawablePath, Polyline, Text
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Trapezium, Parallelogram, Rectangle, Square, \
+                                          Rhombus, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          Path as DrawablePath, Polyline, Text
 from pyTooling.Common              import StringEnum
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -84,6 +85,9 @@ class NameRenderer(Renderer[str, str]):
 
 	def _RenderArcSegment(self, segment: ArcSegment2D) -> Iterator[str]:
 		yield "ArcSegment"
+
+	def _RenderEllipticalArcSegment(self, segment: EllipticalArcSegment2D) -> Iterator[str]:
+		yield "EllipticalArcSegment"
 
 	def _RenderQuadraticBezierSegment(self, segment: QuadraticBezierSegment2D) -> Iterator[str]:
 		yield "QuadraticBezierSegment"
@@ -269,11 +273,12 @@ class Dispatch(Testcase):
 		canvas = Canvas2D()
 		LineSegment2D(Point2D(0, 0), Point2D(1, 0), parent=canvas)
 		ArcSegment2D(Point2D(0, 0), Point2D(2, 0), arcPoint=Point2D(1, 1), parent=canvas)
+		EllipticalArcSegment2D(Point2D(2, 0), Point2D(0, 1), Point2D(0, 0), 2, 1, parent=canvas)
 		QuadraticBezierSegment2D(Point2D(0, 0), Point2D(1, 1), Point2D(2, 0), parent=canvas)
 		CubicBezierSegment2D(Point2D(0, 0), Point2D(1, 1), Point2D(2, 1), Point2D(3, 0), parent=canvas)
 
 		self.assertEqual(
-			"LineSegment\nArcSegment\nQuadraticBezierSegment\nCubicBezierSegment",
+			"LineSegment\nArcSegment\nEllipticalArcSegment\nQuadraticBezierSegment\nCubicBezierSegment",
 			NameRenderer(canvas).Render()
 		)
 

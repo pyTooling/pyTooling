@@ -60,9 +60,10 @@ from pyTooling.Cartesian2D         import Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
+                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -288,11 +289,13 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		Compute the vertices and codes of a matplotlib path drawing a segment from its start point.
 
-		An arc segment is approximated by cubic Bezier curves, as matplotlib does for every arc.
+		An arc segment is approximated by cubic Bezier curves, as matplotlib does for every arc. An elliptical arc segment
+		is approximated by the image of the curves of the circular arc with its parametric angles on the ellipse.
 
-		:param segment:    The line segment, arc segment or Bezier segment.
+		:param segment:    The line segment, arc segment, elliptical arc segment or Bezier segment.
 		:returns:          The vertices and codes, without the start point, in the segment's frame.
-		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
+		:raises TypeError: If parameter 'segment' is not a line segment, arc segment, elliptical arc segment or Bezier
+		                   segment.
 		"""
 		from matplotlib.path import Path as MatplotlibPath
 
@@ -310,6 +313,26 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 				arc = MatplotlibPath.arc(start + sweep, start).vertices[::-1]
 
 			vertices = [(center._x + radius * x, center._y + radius * y) for x, y in arc[1:]]
+			return vertices, [MatplotlibPath.CURVE4] * len(vertices)
+		elif isinstance(segment, Cartesian2D.EllipticalArcSegment2D):
+			center =                 segment._center
+			directionX =             segment._direction._xOffset
+			directionY =             segment._direction._yOffset
+			firstRadius =            segment._firstRadius
+			secondRadius =           segment._secondRadius
+			startAngle, sweepAngle = segment._Angles()
+			if sweepAngle > 0:
+				arc = MatplotlibPath.arc(startAngle, startAngle + sweepAngle).vertices
+			else:
+				arc = MatplotlibPath.arc(startAngle + sweepAngle, startAngle).vertices[::-1]
+
+			vertices = [
+				(
+					center._x + firstRadius * x * directionX - secondRadius * y * directionY,
+					center._y + firstRadius * x * directionY + secondRadius * y * directionX
+				)
+				for x, y in arc[1:]
+			]
 			return vertices, [MatplotlibPath.CURVE4] * len(vertices)
 		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
 			control = segment._controlPoints[0]
@@ -373,6 +396,15 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		Render a drawable arc segment as a path patch.
 
 		:param segment: The arc segment.
+		:returns:       The element's patch.
+		"""
+		yield self._PathPatch((segment, ), False, self._FrameTransform(segment), segment._stroke, None)
+
+	def _RenderEllipticalArcSegment(self, segment: EllipticalArcSegment2D) -> Iterator[Artist]:
+		"""
+		Render a drawable elliptical arc segment as a path patch.
+
+		:param segment: The elliptical arc segment.
 		:returns:       The element's patch.
 		"""
 		yield self._PathPatch((segment, ), False, self._FrameTransform(segment), segment._stroke, None)

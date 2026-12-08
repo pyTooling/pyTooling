@@ -52,9 +52,9 @@ from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Ca
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
-                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
+                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                           EllipticalSector, Path as DrawablePath, Polyline, Text
 
@@ -93,6 +93,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	_ELEMENT_METHODS: ClassVar[dict[type, str]] = {
 		LineSegment2D:            "_RenderLineSegment",
 		ArcSegment2D:             "_RenderArcSegment",
+		EllipticalArcSegment2D:   "_RenderEllipticalArcSegment",
 		QuadraticBezierSegment2D: "_RenderQuadraticBezierSegment",
 		CubicBezierSegment2D:     "_RenderCubicBezierSegment",
 		Polygon:                  "_RenderPolygon",
@@ -425,6 +426,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param segment: The arc segment.
 		:returns:       The parts the arc segment is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderEllipticalArcSegment(self, segment: EllipticalArcSegment2D) -> Iterator[_Item]:
+		"""
+		Render a drawable elliptical arc segment.
+
+		:param segment: The elliptical arc segment.
+		:returns:       The parts the elliptical arc segment is rendered to.
 		"""
 
 	@abstractmethod

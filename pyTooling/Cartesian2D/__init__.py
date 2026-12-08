@@ -5408,6 +5408,917 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
+	"""
+	An implementation of a 2D cartesian elliptical arc segment.
+
+	The arc is a piece of an ellipse from a start point to an end point, which both lie on the ellipse. The ellipse has a
+	center, a first radius along its first axis in the :attr:`Direction`, and a second radius along its second axis,
+	turned by +90 degrees (counterclockwise). The arc runs from the start point to the end point, counterclockwise or
+	clockwise. Its angles are parametric angles (eccentric anomalies) ``t`` relative to the first axis: the ellipse's
+	point at ``t`` is ``center + cos(t) * FirstRadius * u + sin(t) * SecondRadius * v`` for the unit directions ``u`` and
+	``v`` of both axes, as for TikZ's elliptical ``arc``. For equal radii, the arc is a circular arc.
+
+	The arc stores its ellipse and its sweep direction. Its angles are computed from its end points on each access.
+	An end point moved in place, like ``point += offset``, isn't checked: moved off the ellipse, the arc's angles are
+	those of the ellipse's points in the direction of the end points.
+	"""
+
+	_center:         Point2D[float]   #: Center point of the arc's ellipse, owned by no element.
+	_firstRadius:    Coordinate       #: Radius of the ellipse along its first axis.
+	_secondRadius:   Coordinate       #: Radius of the ellipse along its second axis.
+	_direction:      Vector2D[float]  #: Unit direction of the first axis, first non-zero component positive.
+	_sweepDirection: SweepDirection   #: Direction, in which the arc sweeps from its start point to its end point.
+
+	def __init__(
+		self,
+		start:          Point2D[Coordinate],
+		end:            Point2D[Coordinate],
+		center:         Point2D[Coordinate],
+		firstRadius:    Coordinate,
+		secondRadius:   Coordinate,
+		*,
+		direction:      Nullable[BaseVector2D[Coordinate]] = None,
+		sweepDirection: SweepDirection = SweepDirection.Counterclockwise,
+		copyPoints:     bool = True,
+		value:          Any = None,
+		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
+		parent:         Nullable[Union[Shape, Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a 2-dimensional elliptical arc segment from its start and end point and its ellipse.
+
+		Both points must lie on the ellipse, compared with :func:`math.isclose`. The direction is normalized like an
+		:class:`~pyTooling.Cartesian2D.Shapes.Ellipse`'s: to length 1, and reversed, if its first non-zero component is
+		negative. Only the center's coordinates are used. :meth:`FromAngles` creates an arc from parametric angles.
+
+		:param start:                Start point of the arc.
+		:param end:                  End point of the arc.
+		:param center:               Center point of the arc's ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param direction:            Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param sweepDirection:       Optional, direction, in which the arc sweeps from its start point to its end point.
+		                             Default: ``SweepDirection.Counterclockwise``.
+		:param copyPoints:           Optional, if ``True``, the given start and end point are copied instead of
+		                             referenced. Default: ``True``.
+		:param value:                Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the shape this arc is an edge of, or the group or canvas the arc is added
+		                             to. Default: ``None``.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'start' is owned by another element, while parameter 'parent' isn't a
+		                             shape and 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises NotOwnedError:       If parameter 'start' isn't owned by parameter 'parent'.
+		:raises ValueError:          If parameter 'start' isn't on the ellipse.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`Point2D`.
+		:raises DuplicatePointError: If parameter 'end' is the same point as parameter 'start', while parameter 'parent'
+		                             isn't a shape and 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the points.
+		:raises AlreadyOwnedError:   If parameter 'end' is owned by another element, while parameter 'parent' isn't a
+		                             shape and 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises NotOwnedError:       If parameter 'end' isn't owned by parameter 'parent'.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If parameter 'end' isn't on the ellipse.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`Point2D`.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises TypeError:           If parameter 'direction' is not of type :class:`BaseVector2D`.
+		:raises ValueError:          If parameter 'direction' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'sweepDirection' is None.
+		:raises TypeError:           If parameter 'sweepDirection' is not of type :class:`SweepDirection`.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Shape`,
+		                             :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If parameter 'parent' is a shape, while 'copyPoints' is ``True``. |br|
+		                             An edge references the points of its parent shape: use ``copyPoints=False``.
+		"""
+		from pyTooling.Cartesian2D.Groups import Container2DMixin
+
+		super().__init__(
+			start,
+			end,
+			copyPoints=copyPoints,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		start = self._start
+		end =   self._end
+		try:
+			if end._x == start._x and end._y == start._y:
+				ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+				ex.add_note(f"Got point {end}.")
+				ex.add_note("An arc needs a chord from the start point to the end point.")
+				raise ex
+
+			if center is None:
+				raise ValueError("Parameter 'center' is None.")
+			elif not isinstance(center, Point2D):
+				ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+				raise ex
+
+			for name, radius in (
+				("firstRadius",  firstRadius),
+				("secondRadius", secondRadius)
+			):
+				if radius is None:
+					raise ValueError(f"Parameter '{name}' is None.")
+				elif not isinstance(radius, (int, float)):
+					ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+					raise ex
+				elif radius <= 0:
+					ex = ValueError(f"Parameter '{name}' isn't positive.")
+					ex.add_note(f"Got value '{radius}'.")
+					raise ex
+
+			if direction is None:
+				directionX = 1
+				directionY = 0
+			elif not isinstance(direction, BaseVector2D):
+				ex = TypeError("Parameter 'direction' is not of type 'BaseVector2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+				raise ex
+			elif direction._xOffset == 0 and direction._yOffset == 0:
+				ex = ValueError("Parameter 'direction' is a zero vector.")
+				ex.add_note(f"Got vector {direction}.")
+				ex.add_note("An ellipse needs a direction of its first axis.")
+				raise ex
+			else:
+				directionX = direction._xOffset
+				directionY = direction._yOffset
+
+			if sweepDirection is None:
+				raise ValueError("Parameter 'sweepDirection' is None.")
+			elif not isinstance(sweepDirection, SweepDirection):
+				ex = TypeError("Parameter 'sweepDirection' is not of type 'SweepDirection'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(sweepDirection)}'.")
+				raise ex
+
+			if not isclose(squaredLength := directionX ** 2 + directionY ** 2, 1):
+				length =     sqrt(squaredLength)
+				directionX = directionX / length
+				directionY = directionY / length
+
+			self._center =         Point2D(center._x, center._y)
+			self._firstRadius =    firstRadius
+			self._secondRadius =   secondRadius
+			self._direction, _ =   self._AxisDirection(directionX, directionY)
+			self._sweepDirection = sweepDirection
+
+			for name, point in (
+				("start", start),
+				("end",   end)
+			):
+				x, y = self._EllipseCoordinates(point)
+				if not isclose(x ** 2 + y ** 2, 1):
+					ex = ValueError(f"Parameter '{name}' isn't on the ellipse.")
+					ex.add_note(f"Got point {point}.")
+					raise ex
+		except (ValueError, TypeError):
+			if self._parent is None:
+				start._parent = None
+				end._parent =   None
+
+			raise
+
+		if self._parent is None:
+			self.Parent = parent
+
+	@classmethod
+	def FromAngles(
+		cls,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		direction:     Nullable[BaseVector2D[Coordinate]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create an elliptical arc segment from its ellipse and its parametric start and sweep angle.
+
+		The start and end point are computed from the ellipse. A positive sweep angle runs counterclockwise, a negative one
+		clockwise. Only the center's coordinates are used.
+
+		:param center:        Center point of the arc's ellipse.
+		:param firstRadius:   Radius of the ellipse along its first axis.
+		:param secondRadius:  Radius of the ellipse along its second axis.
+		:param startAngle:    Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:    Parametric angle the arc sweeps, positive counterclockwise, negative clockwise.
+		:param direction:     Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param value:         Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
+		:returns:             A new elliptical arc segment.
+		:raises ValueError:   If parameter 'center' is None.
+		:raises TypeError:    If parameter 'center' is not of type :class:`Point2D`.
+		:raises ValueError:   If parameter 'firstRadius' is None.
+		:raises TypeError:    If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'firstRadius' isn't positive.
+		:raises ValueError:   If parameter 'secondRadius' is None.
+		:raises TypeError:    If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'secondRadius' isn't positive.
+		:raises ValueError:   If parameter 'startAngle' is None.
+		:raises TypeError:    If parameter 'startAngle' is not of type :class:`Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is None.
+		:raises TypeError:    If parameter 'sweepAngle' is not of type :class:`Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.
+		:raises ValueError:   If parameter 'sweepAngle' is 0 degrees.
+		:raises TypeError:    If parameter 'direction' is not of type :class:`BaseVector2D`.
+		:raises ValueError:   If parameter 'direction' is a zero vector. |br|
+		                      An ellipse needs a direction of its first axis.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if center is None:
+			raise ValueError("Parameter 'center' is None.")
+		elif not isinstance(center, Point2D):
+			ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+			raise ex
+
+		for name, radius in (
+			("firstRadius",  firstRadius),
+			("secondRadius", secondRadius)
+		):
+			if radius is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(radius, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+				raise ex
+			elif radius <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{radius}'.")
+				raise ex
+
+		if startAngle is None:
+			raise ValueError("Parameter 'startAngle' is None.")
+		elif not isinstance(startAngle, Angle):
+			ex = TypeError("Parameter 'startAngle' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(startAngle)}'.")
+			raise ex
+
+		if sweepAngle is None:
+			raise ValueError("Parameter 'sweepAngle' is None.")
+		elif not isinstance(sweepAngle, Angle):
+			ex = TypeError("Parameter 'sweepAngle' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sweepAngle)}'.")
+			raise ex
+		elif not -360 < sweepAngle.Degrees < 360:
+			ex = ValueError("Parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.")
+			ex.add_note(f"Got angle '{sweepAngle}'.")
+			raise ex
+		elif sweepAngle.Degrees == 0:
+			raise ValueError("Parameter 'sweepAngle' is 0 degrees.")
+
+		if direction is None:
+			direction = Vector2D(1, 0)
+		elif not isinstance(direction, BaseVector2D):
+			ex = TypeError("Parameter 'direction' is not of type 'BaseVector2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+			raise ex
+		elif direction._xOffset == 0 and direction._yOffset == 0:
+			ex = ValueError("Parameter 'direction' is a zero vector.")
+			ex.add_note(f"Got vector {direction}.")
+			ex.add_note("An ellipse needs a direction of its first axis.")
+			raise ex
+		elif not isclose(direction._xOffset ** 2 + direction._yOffset ** 2, 1):
+			direction = direction.Normalized()
+
+		return cls(
+			cls._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle.Degrees),
+			cls._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle.Degrees + sweepAngle.Degrees),
+			center,
+			firstRadius,
+			secondRadius,
+			direction=direction,
+			sweepDirection=SweepDirection.Counterclockwise if sweepAngle.Degrees > 0 else SweepDirection.Clockwise,
+			copyPoints=False,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+	@property
+	def Start(self) -> Point2D[Coordinate]:
+		"""
+		Property to access the arc's start point (:attr:`_start`).
+
+		An assigned point is referenced, not copied: the arc takes ownership of it and releases the previous start point.
+		The point must lie on the arc's ellipse, compared with :func:`math.isclose`; the arc then starts there and keeps its
+		ellipse, end point and sweep direction. A point at the position of the end point is rejected, because the arc would
+		have no chord. An edge of a shape doesn't own its points, so it can't replace them.
+
+		:returns:                    Start point of the arc.
+		:raises ValueError:          If ``None`` is assigned.
+		:raises TypeError:           If an assigned value is not of type :class:`Point2D`.
+		:raises ValueError:          If an assigned point is at the position of the arc's end point. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If an assigned point isn't on the arc's ellipse.
+		:raises NotOwnedError:       If the arc is an edge of a shape.
+		:raises DuplicatePointError: If an assigned point is the arc's end point.
+		:raises AlreadyOwnedError:   If an assigned point is owned by another element.
+		"""
+		return self._start
+
+	@Start.setter
+	def Start(self, start: Point2D[Coordinate]) -> None:
+		if start is None:
+			raise ValueError("Parameter 'start' is None.")
+		elif not isinstance(start, Point2D):
+			ex = TypeError("Parameter 'start' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(start)}'.")
+			raise ex
+		elif start is not self._end and start._x == self._end._x and start._y == self._end._y:
+			ex = ValueError("Parameter 'start' is at the position of the arc's end point.")
+			ex.add_note(f"Got point {start}.")
+			ex.add_note("An arc needs a chord from the start point to the end point.")
+			raise ex
+
+		x, y = self._EllipseCoordinates(start)
+		if not isclose(x ** 2 + y ** 2, 1):
+			ex = ValueError("Parameter 'start' isn't on the arc's ellipse.")
+			ex.add_note(f"Got point {start}.")
+			raise ex
+
+		Segment2D.Start.fset(self, start)
+
+	start = Start
+
+	@property
+	def End(self) -> Point2D[Coordinate]:
+		"""
+		Property to access the arc's end point (:attr:`_end`).
+
+		An assigned point is referenced, not copied: the arc takes ownership of it and releases the previous end point.
+		The point must lie on the arc's ellipse, compared with :func:`math.isclose`; the arc then ends there and keeps its
+		ellipse, start point and sweep direction. A point at the position of the start point is rejected, because the arc
+		would have no chord. An edge of a shape doesn't own its points, so it can't replace them.
+
+		:returns:                    End point of the arc.
+		:raises ValueError:          If ``None`` is assigned.
+		:raises TypeError:           If an assigned value is not of type :class:`Point2D`.
+		:raises ValueError:          If an assigned point is at the position of the arc's start point. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If an assigned point isn't on the arc's ellipse.
+		:raises NotOwnedError:       If the arc is an edge of a shape.
+		:raises DuplicatePointError: If an assigned point is the arc's start point.
+		:raises AlreadyOwnedError:   If an assigned point is owned by another element.
+		"""
+		return self._end
+
+	@End.setter
+	def End(self, end: Point2D[Coordinate]) -> None:
+		if end is None:
+			raise ValueError("Parameter 'end' is None.")
+		elif not isinstance(end, Point2D):
+			ex = TypeError("Parameter 'end' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(end)}'.")
+			raise ex
+		elif end is not self._start and end._x == self._start._x and end._y == self._start._y:
+			ex = ValueError("Parameter 'end' is at the position of the arc's start point.")
+			ex.add_note(f"Got point {end}.")
+			ex.add_note("An arc needs a chord from the start point to the end point.")
+			raise ex
+
+		x, y = self._EllipseCoordinates(end)
+		if not isclose(x ** 2 + y ** 2, 1):
+			ex = ValueError("Parameter 'end' isn't on the arc's ellipse.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+
+		Segment2D.End.fset(self, end)
+
+	end = End
+
+	@readonly
+	def Center(self) -> Point2D[float]:
+		"""
+		Read-only property to return the center point of the arc's ellipse (:attr:`_center`).
+
+		:returns: A new 2D-point without owner.
+		"""
+		return Point2D(self._center._x, self._center._y)
+
+	@readonly
+	def FirstRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the ellipse's radius along its first axis (:attr:`_firstRadius`).
+
+		:returns: Radius of the ellipse along its first axis.
+		"""
+		return self._firstRadius
+
+	@readonly
+	def SecondRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the ellipse's radius along its second axis (:attr:`_secondRadius`).
+
+		:returns: Radius of the ellipse along its second axis.
+		"""
+		return self._secondRadius
+
+	@readonly
+	def Direction(self) -> Vector2D[float]:
+		"""
+		Read-only property to access the direction of the ellipse's first axis (:attr:`_direction`).
+
+		Mirroring or rotating the arc turns it; the arc keeps it normalized like an
+		:class:`~pyTooling.Cartesian2D.Shapes.Ellipse`'s direction.
+
+		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
+		"""
+		return self._direction
+
+	@readonly
+	def StartAngle(self) -> Angle:
+		"""
+		Read-only property to return the parametric angle of the start point, relative to the first axis.
+
+		:returns: A new angle, from 0 to 360 degrees.
+		"""
+		return Angle(degrees=self._ParametricAngle(self._start))
+
+	@readonly
+	def EndAngle(self) -> Angle:
+		"""
+		Read-only property to return the parametric angle of the end point, relative to the first axis.
+
+		:returns: A new angle, from 0 to 360 degrees.
+		"""
+		return Angle(degrees=self._ParametricAngle(self._end))
+
+	@readonly
+	def SweepAngle(self) -> Angle:
+		"""
+		Read-only property to return the parametric angle the arc sweeps from its start point to its end point.
+
+		The angle is positive for a counterclockwise arc and negative for a clockwise arc, so :attr:`StartAngle` plus this
+		angle is :attr:`EndAngle`, up to a multiple of 360 degrees. Mirroring the arc reverses it.
+
+		:returns: A new angle, between 0 and 360 degrees (counterclockwise) or between -360 and 0 degrees (clockwise).
+		"""
+		_, sweepAngle = self._Angles()
+		return Angle(degrees=sweepAngle)
+
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to return the length of the arc, computed numerically.
+
+		An elliptical arc's length has no closed form; it is integrated by 5-point Gauss-Legendre quadrature on pieces of
+		at most 5 degrees. It is exact for equal radii; its relative error stays below ``1e-9`` for a ratio of the radii up
+		to 10, and grows for flatter ellipses, to about ``3e-4`` at a ratio of 100.
+
+		:returns: Length of the arc.
+		"""
+		startAngle, sweepAngle = self._Angles()
+		return abs(self._ArcLength(self._firstRadius, self._secondRadius, startAngle, sweepAngle))
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the arc.
+
+		The box encloses the start and end point, and each point of the ellipse with the smallest or largest x- or
+		y-coordinate, which the arc passes.
+
+		:returns: A new bounding box.
+		"""
+		startAngle, sweepAngle = self._Angles()
+		return BoundingBox2D.FromPoints((
+			self._start,
+			self._end,
+			*self._ExtremePoints(
+				self._center,
+				self._direction,
+				self._firstRadius,
+				self._secondRadius,
+				startAngle,
+				sweepAngle
+			)
+		))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the arc rotated about its frame's origin.
+
+		The rotated arc has the rotated end points, center and direction, and the same radii and parametric angles.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the arc's frame.
+		"""
+		startAngle, sweepAngle = self._Angles()
+		return BoundingBox2D.FromPoints((
+			self._start._Rotated(sine, cosine),
+			self._end._Rotated(sine, cosine),
+			*self._ExtremePoints(
+				self._center._Rotated(sine, cosine),
+				self._direction._Rotated(sine, cosine),
+				self._firstRadius,
+				self._secondRadius,
+				startAngle,
+				sweepAngle
+			)
+		))
+
+	def _EllipseCoordinates(self, point: Point2D[Coordinate]) -> tuple[float, float]:
+		"""
+		Compute the coordinates of a point along the ellipse's axes, in units of the radii.
+
+		A point of the ellipse at the parametric angle ``t`` has the coordinates ``(cos(t), sin(t))``.
+
+		:param point: The point.
+		:returns:     The coordinate along the first axis divided by the first radius, and the coordinate along the second
+		              axis divided by the second radius.
+		"""
+		offsetX =   point._x - self._center._x
+		offsetY =   point._y - self._center._y
+		direction = self._direction
+		return (
+			(offsetX * direction._xOffset + offsetY * direction._yOffset) / self._firstRadius,
+			(offsetY * direction._xOffset - offsetX * direction._yOffset) / self._secondRadius
+		)
+
+	def _ParametricAngle(self, point: Point2D[Coordinate]) -> float:
+		"""
+		Compute the parametric angle of the ellipse's point in the direction of a point, seen from the center.
+
+		:param point: The point.
+		:returns:     The parametric angle in degrees, from 0 up to, but not including, 360.
+		"""
+		x, y = self._EllipseCoordinates(point)
+		if (angle := toDegrees(atan2(y, x)) % 360) == 360:
+			angle = 0.0
+
+		return angle
+
+	def _Angles(self) -> tuple[float, float]:
+		"""
+		Compute the parametric start angle and the signed parametric sweep angle of the arc.
+
+		:returns: The start angle in degrees, from 0 to 360, and the sweep angle in degrees, positive counterclockwise and
+		          negative clockwise.
+		"""
+		startAngle = self._ParametricAngle(self._start)
+		endAngle =   self._ParametricAngle(self._end)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			return startAngle, (endAngle - startAngle) % 360
+		else:
+			return startAngle, -((startAngle - endAngle) % 360)
+
+	def _PointAndDirectionAt(self, distance: float) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the arc at a distance along the arc from its start point.
+
+		Newton's method finds the parametric angle, where the arc's length from its start point reaches the distance,
+		falling back to bisection, when a step leaves the interval known to hold it. The length to the parametric angle
+		differs from the distance by at most ``1e-12`` of the arc's length, besides the error of :attr:`Length`.
+
+		:param distance: The distance along the arc from its start point, from 0 to the arc's length.
+		:returns:        The new point and the new 2D-vector of length 1, pointing along the arc.
+		"""
+		firstRadius =            self._firstRadius
+		secondRadius =           self._secondRadius
+		startAngle, sweepAngle = self._Angles()
+		sign =                   1 if sweepAngle > 0 else -1
+		length =                 abs(self._ArcLength(firstRadius, secondRadius, startAngle, sweepAngle))
+		lower =                  0.0
+		upper =                  abs(sweepAngle)
+		if distance >= length:
+			offset = upper
+		else:
+			offset = distance / length * upper
+			for _ in range(100):
+				error = abs(self._ArcLength(firstRadius, secondRadius, startAngle, sign * offset)) - distance
+				if abs(error) <= 1e-12 * length or upper - lower <= 1e-12:
+					break
+				elif error < 0:
+					lower = offset
+				else:
+					upper = offset
+
+				sine, cosine = toSineAndCosine(startAngle + sign * offset)
+				speed =        sqrt((firstRadius * sine) ** 2 + (secondRadius * cosine) ** 2) * pi / 180
+				if not lower < (nextOffset := offset - error / speed) < upper:
+					nextOffset = (lower + upper) / 2
+
+				offset = nextOffset
+
+		angle =        startAngle + sign * offset
+		sine, cosine = toSineAndCosine(angle)
+		direction =    self._direction
+		first =        -sign * firstRadius * sine
+		second =       sign * secondRadius * cosine
+		x =            first * direction._xOffset - second * direction._yOffset
+		y =            first * direction._yOffset + second * direction._xOffset
+		speed =        sqrt(x ** 2 + y ** 2)
+		return (
+			self._EllipsePoint(self._center, direction, firstRadius, secondRadius, angle),
+			Vector2D(x / speed + 0, y / speed + 0)
+		)
+
+	@staticmethod
+	def _EllipsePoint(
+		center:       Point2D[Coordinate],
+		direction:    BaseVector2D[float],
+		firstRadius:  Coordinate,
+		secondRadius: Coordinate,
+		angle:        float
+	) -> Point2D[float]:
+		"""
+		Compute the point of an ellipse at a parametric angle.
+
+		:param center:       Center of the ellipse.
+		:param direction:    Unit direction of the ellipse's first axis.
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param angle:        The parametric angle in degrees, relative to the first axis.
+		:returns:            A new 2D-point without owner.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		first =        firstRadius * cosine
+		second =       secondRadius * sine
+		return Point2D(
+			center._x + first * direction._xOffset - second * direction._yOffset,
+			center._y + first * direction._yOffset + second * direction._xOffset
+		)
+
+	@staticmethod
+	def _ArcLength(firstRadius: Coordinate, secondRadius: Coordinate, startAngle: float, sweepAngle: float) -> float:
+		"""
+		Compute the length of an arc of an ellipse between two parametric angles, numerically.
+
+		The length is integrated by 5-point Gauss-Legendre quadrature on pieces of at most 5 degrees.
+
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param startAngle:   Parametric angle of the arc's start point in degrees.
+		:param sweepAngle:   Parametric angle the arc sweeps in degrees, positive counterclockwise.
+		:returns:            The length of the arc, negative for a negative sweep angle.
+		"""
+		count =  int(abs(sweepAngle) // 5) + 1
+		width =  radians(sweepAngle) / count
+		start =  radians(startAngle)
+		length = 0.0
+		for piece in range(count):
+			middle = start + (piece + 0.5) * width
+			for node, weight in BezierSegment2D._GAUSS_LEGENDRE:
+				angle =  middle + node * width / 2
+				length += weight * sqrt((firstRadius * sin(angle)) ** 2 + (secondRadius * cos(angle)) ** 2)
+
+		return length * width / 2
+
+	@staticmethod
+	def _ExtremePoints(
+		center:       Point2D[Coordinate],
+		direction:    BaseVector2D[float],
+		firstRadius:  Coordinate,
+		secondRadius: Coordinate,
+		startAngle:   float,
+		sweepAngle:   float
+	) -> list[Point2D[float]]:
+		"""
+		Compute each point of an ellipse with the smallest or largest x- or y-coordinate, which an arc of it passes.
+
+		With the semi-axes ``u`` and ``v``, the x-coordinate is extreme at the parametric angle ``atan2(vx, ux)`` and 180
+		degrees further, the y-coordinate at ``atan2(vy, uy)`` and 180 degrees further.
+
+		:param center:       Center of the ellipse.
+		:param direction:    Unit direction of the ellipse's first axis.
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param startAngle:   Parametric angle of the arc's start point in degrees.
+		:param sweepAngle:   Parametric angle the arc sweeps in degrees, positive counterclockwise, negative clockwise.
+		:returns:            A list of new 2D-points without owner.
+		"""
+		if sweepAngle < 0:
+			startAngle += sweepAngle
+			sweepAngle =  -sweepAngle
+
+		points = []
+		for extremeAngle in (
+			toDegrees(atan2(-secondRadius * direction._yOffset, firstRadius * direction._xOffset)),
+			toDegrees(atan2(secondRadius * direction._xOffset, firstRadius * direction._yOffset))
+		):
+			for angle in (extremeAngle, extremeAngle + 180):
+				if (angle - startAngle) % 360 <= sweepAngle:
+					points.append(EllipticalArcSegment2D._EllipsePoint(center, direction, firstRadius, secondRadius, angle))
+
+		return points
+
+	@staticmethod
+	def _AxisDirection(directionX: float, directionY: float) -> tuple[Vector2D[float], bool]:
+		"""
+		Create the direction of an ellipse's first axis from a unit direction, reversed if its first non-zero component is
+		negative.
+
+		:param directionX: X-component of the unit direction.
+		:param directionY: Y-component of the unit direction.
+		:returns:          The new direction, and ``True``, if it was reversed, so the parametric angles turn by 180
+		                   degrees.
+		"""
+		if isReversed := directionX < 0 or (directionX == 0 and directionY < 0):
+			directionX = -directionX
+			directionY = -directionY
+
+		return Vector2D(directionX + 0, directionY + 0), isReversed
+
+	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the center of the arc's ellipse (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		self._center += offset
+
+	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the arc's ellipse at a vertical axis and reverse the arc's sweep direction, as its end points are mirrored
+		(inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		direction =          self._direction
+		self._center._x =    twiceAxis - self._center._x
+		self._direction, _ = self._AxisDirection(-direction._xOffset, direction._yOffset)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
+		else:
+			self._sweepDirection = SweepDirection.Counterclockwise
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the arc's ellipse at a horizontal axis and reverse the arc's sweep direction, as its end points are mirrored
+		(inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		direction =          self._direction
+		self._center._y =    twiceAxis - self._center._y
+		self._direction, _ = self._AxisDirection(direction._xOffset, -direction._yOffset)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
+		else:
+			self._sweepDirection = SweepDirection.Counterclockwise
+
+	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the arc's ellipse at a line and reverse the arc's sweep direction, as its end points are mirrored (inplace).
+
+		The direction ``d`` becomes ``d - 2 * (nx * dx + ny * dy) * n``.
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		direction = self._direction
+		factor =    2 * normal.ScalarProduct(direction)
+		self._center._MirrorAt(normal, distance)
+		self._direction, _ = self._AxisDirection(
+			direction._xOffset - factor * normal._xOffset,
+			direction._yOffset - factor * normal._yOffset
+		)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
+		else:
+			self._sweepDirection = SweepDirection.Counterclockwise
+
+	def _RotateInner(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the arc's ellipse about its frame's origin, as its end points are rotated (inplace).
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+		direction = self._direction._Rotated(sine, cosine)
+		self._center._RotateBy(sine, cosine)
+		self._direction, _ = self._AxisDirection(direction._xOffset, direction._yOffset)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new 2D elliptical arc segment as a copy of this 2D elliptical arc segment.
+
+		The copy holds copies of the start and end point, and has the same ellipse and sweep direction. It references the
+		same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this 2D elliptical arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			direction=self._direction,
+			sweepDirection=self._sweepDirection,
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def _CopyAsEdge(self, start: Point2D[Coordinate], end: Point2D[Coordinate], shape: Shape) -> Self:
+		"""
+		Create a copy of this arc as an edge of a shape, between two of the shape's points.
+
+		The copy has the same ellipse and sweep direction. It references the same :attr:`Value` and holds a shallow copy of
+		the key-value-pairs.
+
+		:param start: The shape's point the edge starts at.
+		:param end:   The shape's point the edge ends at.
+		:param shape: The shape the edge belongs to.
+		:returns:     A new edge of the shape.
+		"""
+		return self.__class__(
+			start,
+			end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			direction=self._direction,
+			sweepDirection=self._sweepDirection,
+			copyPoints=False,
+			value=self._value,
+			keyValuePairs=self._dict,
+			parent=shape
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this 2D elliptical arc segment for :func:`copy.deepcopy`.
+
+		The copy holds copies of the start and end point, has the same ellipse and sweep direction, and deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this 2D elliptical arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			direction=self._direction,
+			sweepDirection=self._sweepDirection,
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the 2D elliptical arc segment's string representation.
+
+		The direction is given, if it isn't the default direction ``(1, 0)``, the sweep direction, if it is clockwise.
+
+		:returns: The string representation of the 2D elliptical arc segment.
+		"""
+		arguments = f"{self._start}, {self._end}, {self._center}, {self._firstRadius}, {self._secondRadius}"
+		direction = self._direction
+		if direction._xOffset != 1 or direction._yOffset != 0:
+			arguments += f", direction={direction}"
+
+		if self._sweepDirection is SweepDirection.Clockwise:
+			arguments += ", sweepDirection=SweepDirection.Clockwise"
+
+		return f"EllipticalArcSegment2D({arguments})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the 2D elliptical arc segment's string equivalent.
+
+		:returns: The string equivalent of the 2D elliptical arc segment.
+		"""
+		return (
+			f"({self._start} → {self._end}, center {self._center}, r1={self._firstRadius}, r2={self._secondRadius}, "
+			f"direction={self._direction}, sweep={self.SweepAngle})"
+		)
+
+
+@export
 @abstractclass
 class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	"""

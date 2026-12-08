@@ -37,9 +37,10 @@ from math                         import asin, asinh, cos, degrees, isclose, pi,
 from typing                       import ClassVar
 
 from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                         Alignment2D, SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
-                                         AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
+                                         LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                         QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, SweepDirection, \
+                                         Line2D, VerticalLine2D, HorizontalLine2D, AlreadyOwnedError, \
+                                         DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
@@ -3859,6 +3860,94 @@ class EllipticalSectors(Testcase):
 
 		self.assertAlmostEqual(2 * pi, sector.ArcLength)
 
+	def test_Arc(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		arc = sector.Arc
+
+		self.assertIsInstance(arc, EllipticalArcSegment2D)
+		self.assertIs(arc, sector.Arc)
+		self.assertIs(sector, arc.DerivedFrom)
+		self.assertIsNone(arc.Parent)
+		self.assertTupleEqual((5, 2), arc.Start.ToTuple())
+		self.assertTupleEqual((1, 4), arc.End.ToTuple())
+		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
+		self.assertTupleEqual((4, 2), (arc.FirstRadius, arc.SecondRadius))
+		self.assertEqual(sector.StartAngle, arc.StartAngle)
+		self.assertEqual(sector.SweepAngle, arc.SweepAngle)
+		self.assertAlmostEqual(sector.ArcLength, arc.Length)
+
+	def test_Arc_Tilted(self) -> None:
+		sector = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(250),
+			direction=Vector2D(3, 4)
+		)
+
+		arc = sector.Arc
+
+		self.assertTupleEqual(sector.Direction.ToTuple(), arc.Direction.ToTuple())
+		self.assertTrue(sector.StartAngle.IsClose(arc.StartAngle))
+		self.assertTrue(sector.SweepAngle.IsClose(arc.SweepAngle))
+		self.assertTupleEqual(sector.Chord.Start.ToTuple(), arc.Start.ToTuple())
+		self.assertTupleEqual(sector.Chord.End.ToTuple(), arc.End.ToTuple())
+
+	def test_Arc_MirrorX(self) -> None:
+		"""The arc mirrors with the sector: it runs clockwise from the mirrored start point to the mirrored end point."""
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		sector.MirrorX(Alignment2D.MinX)
+
+		self.assertIs(arc, sector.Arc)
+		self.assertTupleEqual(((-4, 0), (0, 2)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+		self.assertEqual(Angle.FromDegrees(-90), arc.SweepAngle)
+		self.assertEqual(BoundingBox2D(-4, 0, 0, 2), arc.BoundingBox)
+
+	def test_Arc_Rotate(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		sector.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(arc, sector.Arc)
+		self.assertTupleEqual(sector.Direction.ToTuple(), arc.Direction.ToTuple())
+		self.assertEqual(sector.StartAngle, arc.StartAngle)
+		self.assertTupleEqual(((0, 4), (-2, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+
+	def test_Arc_Move(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		sector.Move(Offset2D(1, 2))
+
+		self.assertIs(arc, sector.Arc)
+		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
+		self.assertTupleEqual(((5, 2), (1, 4)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+
+	def test_Arc_Disconnected(self) -> None:
+		"""Moved on its own, the arc disconnects, and the next access creates a new one."""
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		arc.Move(Offset2D(1, 0))
+
+		self.assertIsNone(arc.DerivedFrom)
+		self.assertIsNot(arc, sector.Arc)
+		self.assertTupleEqual((4, 0), sector.Arc.Start.ToTuple())
+
+	def test_DerivedElements(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		centroid = sector.Centroid
+		arc =      sector.Arc
+		chord =    sector.Chord
+
+		self.assertListEqual([arc, chord, centroid], sector._derivedElements)
+
 	def test_Chord(self) -> None:
 		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
 
@@ -3879,7 +3968,7 @@ class EllipticalSectors(Testcase):
 		self.assertIs(sector, centroid.DerivedFrom)
 		self.assertAlmostEqual(1 + 16 / (3 * pi), centroid.X)
 		self.assertAlmostEqual(2 + 8 / (3 * pi), centroid.Y)
-		self.assertListEqual([None, centroid], sector._derivedElements)
+		self.assertListEqual([None, None, centroid], sector._derivedElements)
 
 	def test_BoundingBox(self) -> None:
 		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
