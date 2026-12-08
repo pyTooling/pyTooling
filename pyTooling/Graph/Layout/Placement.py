@@ -37,9 +37,9 @@ its :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` setting:
 * **Brandes-Koepf** (Brandes and Koepf, 2001 [#Brandes2001]_): each node is aligned with a median neighbour in the
   previous rank, so chains of nodes form vertical blocks; an edge between two nodes of a block runs straight. Edges
   between points of long edges win over edges crossing them, so long edges run straight. The blocks are compacted
-  towards one side, keeping the smallest distances in each rank (a longest path in the graph of the blocks, like the
-  corrected compaction of Brandes, Walter and Zink, 2020 [#Brandes2020]_); four such layouts (aligned upwards or
-  downwards, compacted to the left or to the right) are balanced: each node gets the mean of its two median
+  towards one side, keeping the smallest distances in each rank: a longest path in the graph of the blocks, without the
+  paper's classes, whose shifts Brandes, Walter and Zink corrected in 2020 [#Brandes2020]_. Four such layouts (aligned
+  upwards or downwards, compacted to the left or to the right) are balanced: each node gets the mean of its two median
   coordinates. The alignment is port-aware: an edge is straight, if its ports, not its boxes' centers, are above each
   other.
 * **Compaction** of the Brandes-Koepf coordinates
