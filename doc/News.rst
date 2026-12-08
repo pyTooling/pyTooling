@@ -212,6 +212,13 @@ Version 10.x (2026)
      derived elements.
      Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered with the even-odd rule in SVG and TikZ, and as a
      matplotlib annulus.
+   * :mod:`pyTooling.Cartesian2D.Drawing`: the classmethods of the drawable shapes
+     :meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Drawing.Circle.FromPoints>`,
+     :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Drawing.Circle.FromChord>`,
+     :meth:`CircularSector.FromPoints() <pyTooling.Cartesian2D.Drawing.CircularSector.FromPoints>`,
+     :meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
+     :meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>` take the stroke and
+     the fill, like :meth:`~pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter`.
 
    .. rubric:: Changes
 

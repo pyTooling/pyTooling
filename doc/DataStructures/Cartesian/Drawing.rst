@@ -112,6 +112,14 @@ return a drawable shape of the same class with copied points, the same style obj
 the key-value-pairs. :func:`copy.deepcopy` keeps the same style objects too, and copies the value and the
 key-value-pairs deeply.
 
+The classmethods creating a drawable shape take ``stroke`` and ``fill`` too:
+:meth:`RegularPolygon.FromCenter() <pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter>`,
+:meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Drawing.Circle.FromPoints>`,
+:meth:`Circle.FromChord() <pyTooling.Cartesian2D.Drawing.Circle.FromChord>`,
+:meth:`CircularSector.FromPoints() <pyTooling.Cartesian2D.Drawing.CircularSector.FromPoints>`,
+:meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
+:meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>`.
+
 .. code-block:: Python
 
    from pyTooling.Cartesian2D         import Point2D

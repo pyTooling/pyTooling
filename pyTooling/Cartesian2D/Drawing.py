@@ -48,6 +48,7 @@ from __future__                   import annotations
 
 from copy                         import deepcopy
 from enum                         import Enum
+from math                         import atan2, isclose, sqrt
 from typing                       import Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                          Optional as Nullable, Self, Union
 
@@ -58,7 +59,7 @@ from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Exceptions         import InvalidOperationError
 from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
                                          Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine, \
-                                         Alignment2D, Line2D, Angle
+                                         Alignment2D, Line2D, Angle, NotInSameFrameError, chordPoint, circumcenter
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -2882,6 +2883,234 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		self.Parent = parent
 
+	@classmethod
+	def FromPoints(
+		cls,
+		points:        Iterable[Point2D[Coordinate]],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circle with its styles through three or more points.
+
+		The first three points define the circle; every further point must be on it, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.Circle.FromPoints`. Only the points' coordinates are used: the circle owns a new
+		center point.
+
+		:param points:              Points of the circle.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circle through the points.
+		:raises ValueError:         If parameter 'points' is None.
+		:raises TypeError:          If parameter 'points' is not iterable.
+		:raises ValueError:         If an element of parameter 'points' is None.
+		:raises TypeError:          If an element of parameter 'points' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'points' has fewer than 3 points.
+		:raises ValueError:         If two of the first three points of parameter 'points' are at the same position.
+		:raises ValueError:         If the first three points of parameter 'points' are on one line.
+		:raises ValueError:         If further points of parameter 'points' aren't on the circle through the first three
+		                            points.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if points is None:
+			raise ValueError("Parameter 'points' is None.")
+		elif not isinstance(points, Iterable):
+			ex = TypeError("Parameter 'points' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
+
+		pointList = []
+		for point in points:
+			if point is None:
+				raise ValueError("An element of parameter 'points' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError("An element of parameter 'points' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+			pointList.append(point)
+
+		if len(pointList) < 3:
+			ex = ValueError("Parameter 'points' has fewer than 3 points.")
+			ex.add_note(f"Got {len(pointList)} points.")
+			raise ex
+
+		for index, otherIndex in (
+			(0, 1),
+			(0, 2),
+			(1, 2)
+		):
+			point = pointList[index]
+			other = pointList[otherIndex]
+			if point._x == other._x and point._y == other._y:
+				ex = ValueError("Two of the first three points of parameter 'points' are at the same position.")
+				ex.add_note(f"Got point {point} at index {index} and {otherIndex}.")
+				raise ex
+
+		first =  pointList[0]
+		second = pointList[1]
+		third =  pointList[2]
+		if (second._x - first._x) * (third._y - first._y) - (second._y - first._y) * (third._x - first._x) == 0:
+			ex = ValueError("The first three points of parameter 'points' are on one line.")
+			ex.add_note(f"Got points {first}, {second} and {third}.")
+			raise ex
+
+		center = circumcenter(first, second, third)
+		radius = sqrt((first._x - center._x) ** 2 + (first._y - center._y) ** 2)
+		notes =  []
+		for index, point in enumerate(pointList[3:], start=3):
+			distance = sqrt((point._x - center._x) ** 2 + (point._y - center._y) ** 2)
+			if not isclose(distance, radius):
+				notes.append(
+					f"Got point {point} at index {index} with distance {distance} to the center, while the radius is {radius}."
+				)
+
+		if len(notes) > 0:
+			ex = ValueError("Parameter 'points' has points, which aren't on the circle through the first three points.")
+			for note in notes:
+				ex.add_note(note)
+			raise ex
+
+		return cls(
+			center,
+			radius,
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+	@classmethod
+	def FromChord(
+		cls,
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		height:        Coordinate,
+		chordPosition: float = 0.5,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circle with its styles through the end points of a chord and a point at a height over it.
+
+		The height is measured perpendicular to the chord at the root point at the fraction ``chordPosition`` of the chord
+		from the start point, as in :meth:`pyTooling.Cartesian2D.Shapes.Circle.FromChord`. Only the points' coordinates are
+		used: the circle owns a new center point.
+
+		:param start:               Start point of the chord.
+		:param end:                 End point of the chord.
+		:param height:              Signed distance of a point of the circle from the chord at the root point.
+		:param chordPosition:       Optional, the root point's position on the chord, as a fraction from 0 (start point) to
+		                            1 (end point). Default: ``0.5``, the chord's midpoint.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circle through both end points of the chord.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'height' is None.
+		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'height' is 0.
+		:raises ValueError:         If parameter 'chordPosition' is None.
+		:raises TypeError:          If parameter 'chordPosition' is not of type :class:`float`.
+		:raises ValueError:         If parameter 'chordPosition' is out of range 0..1.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		for name, point in (
+			("start", start),
+			("end",   end)
+		):
+			if point is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+		if end._x == start._x and end._y == start._y:
+			ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+
+		if height is None:
+			raise ValueError("Parameter 'height' is None.")
+		elif not isinstance(height, (int, float)):
+			ex = TypeError("Parameter 'height' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(height)}'.")
+			raise ex
+		elif height == 0:
+			raise ValueError("Parameter 'height' is 0.")
+
+		if chordPosition is None:
+			raise ValueError("Parameter 'chordPosition' is None.")
+		elif not isinstance(chordPosition, (int, float)):
+			ex = TypeError("Parameter 'chordPosition' is not of type 'float'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(chordPosition)}'.")
+			raise ex
+		elif not 0 <= chordPosition <= 1:
+			ex = ValueError("Parameter 'chordPosition' is out of range 0..1.")
+			ex.add_note(f"Got value '{chordPosition}'.")
+			raise ex
+
+		relativeHeight = height / sqrt((end._x - start._x) ** 2 + (end._y - start._y) ** 2)
+		arcPoint =       chordPoint(start, end, chordPosition, relativeHeight)
+		center =         circumcenter(start, arcPoint, end)
+		return cls(
+			center,
+			sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2),
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new drawable circle as a copy of this circle.
@@ -3133,6 +3362,100 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 
 		self.Parent = parent
 
+	@classmethod
+	def FromPoints(
+		cls,
+		center:        Point2D[Coordinate],
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circular sector from its center, the end points of its radii and its styles.
+
+		The sector runs counterclockwise from the radius to the start point to the radius to the end point. The start point
+		sets the radius and the start angle; the end point must have the start point's distance to the center, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.CircularSector.FromPoints`. Only the points' coordinates are used: the sector
+		owns a copy of the center.
+
+		:param center:              Center point of the sector's circle.
+		:param start:               End point of the first radius, where the arc starts.
+		:param end:                 End point of the second radius, where the arc ends.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circular sector.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'start' is at the position of parameter 'center'.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'end' has another distance to parameter 'center' than parameter 'start'.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		for name, point in (
+			("center", center),
+			("start",  start),
+			("end",    end)
+		):
+			if point is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+		if (radius := sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)) == 0:
+			ex = ValueError("Parameter 'start' is at the position of parameter 'center'.")
+			ex.add_note(f"Got point {start}.")
+			raise ex
+
+		if end._x == start._x and end._y == start._y:
+			ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+		elif not isclose(distance := sqrt((end._x - center._x) ** 2 + (end._y - center._y) ** 2), radius):
+			ex = ValueError("Parameter 'end' has another distance to parameter 'center' than parameter 'start'.")
+			ex.add_note(f"Got distance {distance}, while the radius is {radius}.")
+			raise ex
+
+		startAngle = Angle(radians=atan2(start._y - center._y, start._x - center._x))
+		endAngle =   Angle(radians=atan2(end._y - center._y, end._x - center._x))
+		return cls(
+			center,
+			radius,
+			startAngle,
+			(endAngle - startAngle).Normalized(),
+			stroke=stroke,
+			fill=fill,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new drawable circular sector as a copy of this sector.
@@ -3259,6 +3582,201 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 			raise
 
 		self.Parent = parent
+
+	@classmethod
+	def FromCircle(
+		cls,
+		circle:        Shapes.Circle[Coordinate],
+		chord:         Cartesian2D.LineSegment2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circular segment with its styles, which a chord cuts off a circle.
+
+		The chord's end points must be on the circle, their distances to the center compared with the radius by
+		:func:`math.isclose`. The segment's arc runs counterclockwise from the chord's start point to its end point, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.CircularSegment.FromCircle`. Only the coordinates are used: the segment owns a
+		copy of the circle's center.
+
+		:param circle:               The circle the segment is cut off.
+		:param chord:                The line segment cutting the circle, from the arc's start point to its end point.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable circular segment.
+		:raises ValueError:          If parameter 'circle' is None.
+		:raises TypeError:           If parameter 'circle' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Circle`.
+		:raises ValueError:          If parameter 'chord' is None.
+		:raises TypeError:           If parameter 'chord' is not of type :class:`~pyTooling.Cartesian2D.LineSegment2D`.
+		:raises NotInSameFrameError: If parameter 'chord' is in another frame than parameter 'circle'.
+		:raises ValueError:          If parameter 'chord' has length 0.
+		:raises ValueError:          If an end point of parameter 'chord' isn't on parameter 'circle'.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if circle is None:
+			raise ValueError("Parameter 'circle' is None.")
+		elif not isinstance(circle, Shapes.Circle):
+			ex = TypeError("Parameter 'circle' is not of type 'Circle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(circle)}'.")
+			raise ex
+
+		if chord is None:
+			raise ValueError("Parameter 'chord' is None.")
+		elif not isinstance(chord, Cartesian2D.LineSegment2D):
+			ex = TypeError("Parameter 'chord' is not of type 'LineSegment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(chord)}'.")
+			raise ex
+		elif chord.Frame is not circle.Frame:
+			ex = NotInSameFrameError("Circle and chord are in different frames.")
+			ex.add_note(f"Got circle {circle} and chord {chord}.")
+			raise ex from ValueError("Parameter 'chord' is in another frame than parameter 'circle'.")
+		elif (start := chord._start)._x == (end := chord._end)._x and start._y == end._y:
+			ex = ValueError("Parameter 'chord' has length 0.")
+			ex.add_note(f"Got line segment {chord}.")
+			raise ex
+
+		center = circle._center
+		radius = circle._radius
+		for point in (start, end):
+			if not isclose(distance := sqrt((point._x - center._x) ** 2 + (point._y - center._y) ** 2), radius):
+				ex = ValueError("An end point of parameter 'chord' isn't on parameter 'circle'.")
+				ex.add_note(f"Got point {point} with distance {distance} to the center, while the radius is {radius}.")
+				raise ex
+
+		startAngle = Angle(radians=atan2(start._y - center._y, start._x - center._x))
+		endAngle =   Angle(radians=atan2(end._y - center._y, end._x - center._x))
+		return cls(
+			center,
+			radius,
+			startAngle,
+			(endAngle - startAngle).Normalized(),
+			stroke=stroke,
+			fill=fill,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+	@classmethod
+	def FromChord(
+		cls,
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		height:        Coordinate,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circular segment of a chord, its height and its styles.
+
+		The height is the segment's sagitta: a positive height is on the left of the chord, seen from the start point, a
+		negative height on the right, as in :meth:`pyTooling.Cartesian2D.Shapes.CircularSegment.FromChord`; the segment is
+		on the side of its height. Only the points' coordinates are used: the segment owns a new center point.
+
+		:param start:               Start point of the chord.
+		:param end:                 End point of the chord.
+		:param height:              Signed distance of the arc from the chord's midpoint.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circular segment, whose chord runs between both points.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'height' is None.
+		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'height' is 0.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		for name, point in (
+			("start", start),
+			("end",   end)
+		):
+			if point is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(point, Point2D):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+				raise ex
+
+		if end._x == start._x and end._y == start._y:
+			ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+
+		if height is None:
+			raise ValueError("Parameter 'height' is None.")
+		elif not isinstance(height, (int, float)):
+			ex = TypeError("Parameter 'height' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(height)}'.")
+			raise ex
+		elif height == 0:
+			raise ValueError("Parameter 'height' is 0.")
+
+		relativeHeight = height / sqrt((end._x - start._x) ** 2 + (end._y - start._y) ** 2)
+		center =         circumcenter(start, chordPoint(start, end, 0.5, relativeHeight), end)
+		startAngle =     Angle(radians=atan2(start._y - center._y, start._x - center._x))
+		endAngle =       Angle(radians=atan2(end._y - center._y, end._x - center._x))
+		if height < 0:
+			firstAngle = startAngle
+			sweepAngle = (endAngle - startAngle).Normalized()
+		else:
+			firstAngle = endAngle
+			sweepAngle = (startAngle - endAngle).Normalized()
+
+		return cls(
+			center,
+			sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2),
+			firstAngle,
+			sweepAngle,
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 	def Copy(self) -> Self:
 		"""
