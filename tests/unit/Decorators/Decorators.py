@@ -739,7 +739,6 @@ class Deprecated(Testcase):
 
 		self.assertEqual(1, context.exception.value)
 
-	@skipIf(version_info < (3, 13), "'warnings.deprecated' needs Python 3.13.")
 	def test_DefaultCategory(self) -> None:
 		"""The warning is a 'Deprecation', pyTooling's root class of deprecations, which is a 'DeprecationWarning'."""
 		@deprecated("Function 'function' is deprecated.")
@@ -752,6 +751,7 @@ class Deprecated(Testcase):
 		self.assertIs(Deprecation, type(context.warning))
 		self.assertTrue(issubclass(Deprecation, DeprecationWarning))
 
+	@skipIf(version_info < (3, 13), "'warnings.deprecated' needs Python 3.13.")
 	def test_SameAsWarningsDeprecated(self) -> None:
 		"""pyTooling's decorator emits the same warnings as the one of the standard library."""
 		from warnings import deprecated as stdlibDeprecated
