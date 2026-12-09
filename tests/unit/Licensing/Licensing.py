@@ -210,8 +210,8 @@ class SPDXIndex(Testcase):
 
 	def test_LicensesWithoutAPythonName(self) -> None:
 		"""
-		PyPI has no classifier for the Creative Commons licenses, the FreeBSD license and the Python License 2.0.1, and the
-		Zope one names no version.
+		PyPI has no classifier for the Creative Commons licenses, the FreeBSD license, the Python License 2.0.1 and the HPND
+		sell variant, and the Zope and Library GPL ones name no version.
 
 		Any other license without a Python name is an entry that was forgotten.
 		"""
@@ -219,7 +219,7 @@ class SPDXIndex(Testcase):
 		self.assertEqual(
 			{
 				"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1",
-				"BSD-2-Clause-Views", "Python-2.0.1"
+				"BSD-2-Clause-Views", "Python-2.0.1", "HPND-sell-variant", "LGPL-2.0-only", "LGPL-2.0-or-later"
 			},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
@@ -401,6 +401,108 @@ class PythonLicense(Testcase):
 
 		self.assertIn(
 			Python_2_0_1_License,
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
+
+
+class HPNDLicense(Testcase):
+	"""The Historical Permission Notice and Disclaimer, published by Pillow up to 10.4.0 for its CMU License."""
+
+	def test_OSIAndFSFApproved(self) -> None:
+		from pyTooling.Licensing import HPND_License
+
+		self.assertIs(HPND_License, SPDX_INDEX["HPND"])
+		self.assertTrue(HPND_License.OSIApproved)
+		self.assertTrue(HPND_License.FSFApproved)
+		self.assertEqual("https://opensource.org/license/hpnd", HPND_License.OSIURL)
+		self.assertIsNone(HPND_License.URL)
+
+	def test_TheClassifierFindsIt(self) -> None:
+		from pyTooling.Licensing import HPND_License
+
+		classifier = "License :: OSI Approved :: Historical Permission Notice and Disclaimer (HPND)"
+
+		self.assertEqual(classifier, HPND_License.PythonClassifier)
+		self.assertEqual((HPND_License,), LICENSES_BY_CLASSIFIER[classifier])
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import HPND_License
+
+		self.assertIs(HPND_License, LicenseExpression.Parse("HPND").License)
+
+
+class HPNDSellVariant(Testcase):
+	"""The HPND sell variant, which kiwisolver's vendored Loki header comes closest to."""
+
+	def test_NotOSIApproved(self) -> None:
+		"""SPDX marks it neither OSI approved nor FSF libre, so it has no OSI page."""
+		from pyTooling.Licensing import HPND_sell_variant
+
+		self.assertIs(HPND_sell_variant, SPDX_INDEX["HPND-sell-variant"])
+		self.assertFalse(HPND_sell_variant.OSIApproved)
+		self.assertFalse(HPND_sell_variant.FSFApproved)
+		self.assertIsNone(HPND_sell_variant.OSIURL)
+
+	def test_NoClassifier(self) -> None:
+		"""PyPI's HPND classifier names the plain HPND, not this variant."""
+		from pyTooling.Licensing import HPND_License, HPND_sell_variant
+
+		with self.assertRaises(ValueError):
+			_ = HPND_sell_variant.PythonClassifier
+
+		self.assertNotIn(HPND_sell_variant, LICENSES_BY_CLASSIFIER[HPND_License.PythonClassifier])
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import HPND_sell_variant
+
+		expression = LicenseExpression.Parse("BSD-3-Clause AND HPND-sell-variant")
+
+		self.assertEqual(
+			[BSD_3_Clause_License, HPND_sell_variant],
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
+
+
+class LibraryGPL(Testcase):
+	"""The GNU Library General Public License v2, under which GNU libiconv up to 1.16 is published."""
+
+	def test_OSIApprovedButNotFSF(self) -> None:
+		"""SPDX marks both identifiers OSI approved; the FSF flag isn't set for either."""
+		from pyTooling.Licensing import LGPL_2_0_only, LGPL_2_0_or_later
+
+		for spdxLicense in (LGPL_2_0_only, LGPL_2_0_or_later):
+			with self.subTest(license=spdxLicense.SPDXIdentifier):
+				self.assertIs(spdxLicense, SPDX_INDEX[spdxLicense.SPDXIdentifier])
+				self.assertTrue(spdxLicense.OSIApproved)
+				self.assertFalse(spdxLicense.FSFApproved)
+				self.assertEqual("https://opensource.org/license/lgpl-2-0", spdxLicense.OSIURL)
+				self.assertEqual("https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html", spdxLicense.URL)
+				self.assertEqual({"txt": "https://www.gnu.org/licenses/old-licenses/lgpl-2.0.txt"}, spdxLicense.TextURLs)
+
+	def test_NoClassifier(self) -> None:
+		"""
+		PyPI's 'GNU Library or Lesser General Public License (LGPL)' names no version, and 'GNU Lesser General Public
+		License v2 (LGPLv2)' names the Lesser GPL, which is version 2.1.
+		"""
+		from pyTooling.Licensing import LGPL_2_0_only, LGPL_2_0_or_later, LGPL_2_1_only
+
+		for spdxLicense in (LGPL_2_0_only, LGPL_2_0_or_later):
+			with self.subTest(license=spdxLicense.SPDXIdentifier):
+				with self.assertRaises(ValueError):
+					_ = spdxLicense.PythonClassifier
+
+		self.assertEqual(
+			(LGPL_2_1_only,),
+			LICENSES_BY_CLASSIFIER["License :: OSI Approved :: GNU Lesser General Public License v2 (LGPLv2)"]
+		)
+
+	def test_AnExpressionNamesIt(self) -> None:
+		from pyTooling.Licensing import LGPL_2_0_or_later
+
+		expression = LicenseExpression.Parse("MIT AND Zlib AND LGPL-2.0-or-later")
+
+		self.assertIn(
+			LGPL_2_0_or_later,
 			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
 		)
 

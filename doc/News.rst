@@ -156,6 +156,12 @@ Version 10.x (2026)
      which docutils 0.21 publishes a module, and the FreeBSD license (:data:`~pyTooling.Licensing.BSD_2_Clause_Views`,
      ``BSD-2-Clause-Views``), and the Python License 2.0.1 (:data:`~pyTooling.Licensing.Python_2_0_1_License`) -
      CPython's LICENSE, under which typing-extensions is published. None has a Python classifier naming it.
+   * :mod:`pyTooling.Licensing`: the Historical Permission Notice and Disclaimer
+     (:data:`~pyTooling.Licensing.HPND_License`, ``HPND``), which Pillow published up to 10.4.0, its sell variant
+     (:data:`~pyTooling.Licensing.HPND_sell_variant`, ``HPND-sell-variant``) for a header kiwisolver compiles in, and
+     the GNU Library General Public License v2 (:data:`~pyTooling.Licensing.LGPL_2_0_only`,
+     :data:`~pyTooling.Licensing.LGPL_2_0_or_later`) of GNU libiconv up to 1.16, which lxml's binary wheels link. Only
+     ``HPND`` has a Python classifier naming it.
    * :mod:`pyTooling.Dependency.Python`: shared license overrides for the packages nearly every documentation build
      pulls in, maintained in :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`.
      :meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches
