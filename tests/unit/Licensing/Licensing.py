@@ -167,6 +167,11 @@ class SPDXIndex(Testcase):
 			with self.subTest(license=spdxLicense.SPDXIdentifier):
 				self.assertTrue(any(variable is spdxLicense for variable in exported))
 
+	def test_DeprecatedAliases(self) -> None:
+		"""A renamed license variable keeps its old name as an alias until v11."""
+		self.assertIs(Licensing.BSD_0_Clause_License, Licensing.Zero_Clause_BSD)
+		self.assertEqual("0BSD", Licensing.BSD_0_Clause_License.SPDXIdentifier)
+
 	def test_TheIndexIsKeyedByTheSPDXIdentifier(self) -> None:
 		for spdxIdentifier, spdxLicense in SPDX_INDEX.items():
 			with self.subTest(license=spdxIdentifier):

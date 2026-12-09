@@ -341,6 +341,11 @@ Version 10.x (2026)
        ellipse's first axis, named like the elliptical shapes' and the elliptical arc segment's.
        :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated; it is removed in v11.
 
+   * :mod:`pyTooling.Licensing`
+
+     * ``Zero_Clause_BSD`` is renamed :data:`~pyTooling.Licensing.BSD_0_Clause_License`, like the other BSD licenses.
+       The old name stays as an alias until v11.
+
    * :mod:`pyTooling.TerminalUI`
 
      * :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast: the colors of a stream are
@@ -374,6 +379,9 @@ Version 10.x (2026)
        licenses. Its classifier stays ``License :: OSI Approved :: Python Software Foundation License``, where PyPI
        files it: :attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>` holds PyPI's
        category; the classifier was built from the OSI flag before.
+     * :data:`~pyTooling.Licensing.BSD_0_Clause_License`, :data:`~pyTooling.Licensing.MIT_0_License` and
+       :data:`~pyTooling.Licensing.MIT_CMU_License` were missing from ``__all__``, so
+       ``from pyTooling.Licensing import *`` didn't provide them.
 
    * :mod:`pyTooling.MetaClasses`
 

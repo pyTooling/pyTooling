@@ -57,7 +57,7 @@ from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 __all__ = [
 	"PYTHON_LICENSE_NAMES",
 
-	"Zero_Clause_BSD",
+	"BSD_0_Clause_License",
 	"Apache_2_0_License",
 	"BSD_2_Clause_License",
 	"BSD_3_Clause_License",
@@ -654,7 +654,7 @@ class License(metaclass=ExtendedType, slots=True):
 		return self._name
 
 
-Zero_Clause_BSD =        License("0BSD",               "BSD Zero Clause License",                         True, False)
+BSD_0_Clause_License =   License("0BSD",               "BSD Zero Clause License",                         True, False)
 Apache_2_0_License =     License("Apache-2.0",         "Apache License 2.0",                              True, True)
 BSD_2_Clause_License =   License("BSD-2-Clause",       "BSD 2-Clause Simplified License",                 True, True)
 BSD_3_Clause_License =   License("BSD-3-Clause",       "BSD 3-Clause Revised License",                    True, True)
@@ -713,9 +713,18 @@ CC_BY_NC_ND_4_0 = License(
 	"CC-BY-NC-ND-4.0", "Creative Commons Attribution Non Commercial No Derivatives 4.0 International", False, False
 )
 
+Zero_Clause_BSD = BSD_0_Clause_License
+"""
+Deprecated alias of :data:`BSD_0_Clause_License`.
+
+.. deprecated:: 10.4.0
+
+   Use :data:`BSD_0_Clause_License`; removed in v11.
+"""
+
 
 LICENSES: tuple[License, ...] = (
-	Zero_Clause_BSD, Apache_2_0_License, BSD_2_Clause_License, BSD_3_Clause_License, BSD_2_Clause_Views,
+	BSD_0_Clause_License, Apache_2_0_License, BSD_2_Clause_License, BSD_3_Clause_License, BSD_2_Clause_Views,
 	MIT_License, MIT_0_License,
 	MIT_CMU_License, ISC_License, MPL_2_0_License,
 	BSL_1_0_License, Zlib_License, PSF_2_0_License, Python_2_0_1_License, ZPL_2_1_License,

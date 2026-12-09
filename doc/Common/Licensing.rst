@@ -56,14 +56,19 @@ Package variables of predefined licenses, grouped by family:
      - Weak copyleft
      - Strong copyleft
    * - | :data:`~pyTooling.Licensing.Apache_2_0_License`
+       | :data:`~pyTooling.Licensing.BSD_0_Clause_License`
        | :data:`~pyTooling.Licensing.BSD_2_Clause_License`
+       | :data:`~pyTooling.Licensing.BSD_2_Clause_Views`
        | :data:`~pyTooling.Licensing.BSD_3_Clause_License`
        | :data:`~pyTooling.Licensing.MIT_License`
+       | :data:`~pyTooling.Licensing.MIT_0_License`
+       | :data:`~pyTooling.Licensing.MIT_CMU_License`
        | :data:`~pyTooling.Licensing.ISC_License`
        | :data:`~pyTooling.Licensing.BSL_1_0_License`
        | :data:`~pyTooling.Licensing.Zlib_License`
        | :data:`~pyTooling.Licensing.PSF_2_0_License`
        | :data:`~pyTooling.Licensing.Python_2_0_1_License`
+       | :data:`~pyTooling.Licensing.ZPL_2_1_License`
        | :data:`~pyTooling.Licensing.HPND_License`
        | :data:`~pyTooling.Licensing.HPND_sell_variant`
        | :data:`~pyTooling.Licensing.FTL_License`
