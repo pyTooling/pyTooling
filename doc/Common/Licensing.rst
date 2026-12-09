@@ -64,9 +64,13 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.Zlib_License`
        | :data:`~pyTooling.Licensing.PSF_2_0_License`
        | :data:`~pyTooling.Licensing.Python_2_0_1_License`
+       | :data:`~pyTooling.Licensing.HPND_License`
+       | :data:`~pyTooling.Licensing.HPND_sell_variant`
      - | :data:`~pyTooling.Licensing.MPL_2_0_License`
        | :data:`~pyTooling.Licensing.EPL_1_0_License`
        | :data:`~pyTooling.Licensing.EPL_2_0_License`
+       | :data:`~pyTooling.Licensing.LGPL_2_0_only`
+       | :data:`~pyTooling.Licensing.LGPL_2_0_or_later`
        | :data:`~pyTooling.Licensing.LGPL_2_1_only`
        | :data:`~pyTooling.Licensing.LGPL_2_1_or_later`
        | :data:`~pyTooling.Licensing.LGPL_3_0_only`
@@ -294,9 +298,11 @@ names used by Python (setuptools). Each dictionary item contains a :class:`~pyTo
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of
-:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views`` and ``Python-2.0.1``,
-which have no classifier, and ``ZPL-2.1``, whose classifier ``License :: OSI Approved :: Zope Public License`` names no
-version and would be a guess.
+:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1`` and
+``HPND-sell-variant``, which have no classifier, ``ZPL-2.1``, whose classifier
+``License :: OSI Approved :: Zope Public License`` names no version and would be a guess, and ``LGPL-2.0-only`` and
+``LGPL-2.0-or-later``: ``License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)`` names no
+version either, and ``... GNU Lesser General Public License v2 (LGPLv2)`` names the Lesser GPL, version 2.1.
 :data:`~pyTooling.Licensing.LICENSES_BY_CLASSIFIER` is the inverse, from a Python classifier back to the licenses it
 can mean; it is one-to-one except for ``License :: OSI Approved :: BSD License``, which names either
 :data:`~pyTooling.Licensing.BSD_2_Clause_License` or :data:`~pyTooling.Licensing.BSD_3_Clause_License`.

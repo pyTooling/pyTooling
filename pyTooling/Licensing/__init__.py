@@ -69,6 +69,8 @@ __all__ = [
 	"PSF_2_0_License",
 	"Python_2_0_1_License",
 	"ZPL_2_1_License",
+	"HPND_License",
+	"HPND_sell_variant",
 	"Unlicense",
 	"CC0_1_0",
 	"CC_BY_4_0",
@@ -79,6 +81,8 @@ __all__ = [
 	"CC_BY_NC_ND_4_0",
 	"EPL_1_0_License",
 	"EPL_2_0_License",
+	"LGPL_2_0_only",
+	"LGPL_2_0_or_later",
 	"LGPL_2_1_only",
 	"LGPL_2_1_or_later",
 	"LGPL_3_0_only",
@@ -191,6 +195,7 @@ PYTHON_LICENSE_NAMES: dict[str, PythonLicenseName] = {
 	"MIT":               PythonLicenseName("MIT",               "MIT License"),
 	"MIT-0":             PythonLicenseName("MIT-0",             "MIT No Attribution License (MIT-0)"),
 	"MIT-CMU":           PythonLicenseName("MIT-CMU",           "CMU License (MIT-CMU)"),
+	"HPND":              PythonLicenseName("HPND",              "Historical Permission Notice and Disclaimer (HPND)"),
 	"ISC":               PythonLicenseName("ISC",               "ISC License (ISCL)"),
 	"MPL-2.0":           PythonLicenseName("MPL-2.0",           "Mozilla Public License 2.0 (MPL 2.0)"),
 	"BSL-1.0":           PythonLicenseName("BSL-1.0",           "Boost Software License 1.0 (BSL-1.0)"),
@@ -236,6 +241,8 @@ LICENSE_URLS: dict[str, str] = {
 	"EPL-2.0":            "https://www.eclipse.org/legal/epl-2.0/",
 	"GPL-2.0-only":       "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
 	"GPL-2.0-or-later":   "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
+	"LGPL-2.0-only":      "https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html",
+	"LGPL-2.0-or-later":  "https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html",
 	"LGPL-2.1-only":      "https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html",
 	"LGPL-2.1-or-later":  "https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html",
 	"GPL-3.0-only":       "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
@@ -277,6 +284,8 @@ LICENSE_TEXT_URLS: dict[str, dict[str, str]] = {
 		"md":  "https://www.gnu.org/licenses/old-licenses/gpl-2.0.md",
 		"tex": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.tex",
 	},
+	"LGPL-2.0-only":      {"txt": "https://www.gnu.org/licenses/old-licenses/lgpl-2.0.txt"},
+	"LGPL-2.0-or-later":  {"txt": "https://www.gnu.org/licenses/old-licenses/lgpl-2.0.txt"},
 	"LGPL-2.1-only":      {
 		"txt": "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt",
 		"md":  "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.md",
@@ -338,6 +347,7 @@ OSI_LICENSE_URLS: dict[str, str] = {
 	"BSD-3-Clause":      "https://opensource.org/license/bsd-3-clause",
 	"MIT-0":             "https://opensource.org/license/mit-0",
 	"MIT-CMU":           "https://opensource.org/license/cmu-license",
+	"HPND":              "https://opensource.org/license/hpnd",
 	"MIT":               "https://opensource.org/license/mit",
 	"ISC":               "https://opensource.org/license/isc",
 	"MPL-2.0":           "https://opensource.org/license/mpl-2.0",
@@ -348,6 +358,8 @@ OSI_LICENSE_URLS: dict[str, str] = {
 	"Unlicense":         "https://opensource.org/license/unlicense",
 	"EPL-1.0":           "https://opensource.org/license/epl-1.0",
 	"EPL-2.0":           "https://opensource.org/license/epl-2.0",
+	"LGPL-2.0-only":     "https://opensource.org/license/lgpl-2-0",
+	"LGPL-2.0-or-later": "https://opensource.org/license/lgpl-2-0",
 	"LGPL-2.1-only":     "https://opensource.org/license/lgpl-2-1",
 	"LGPL-2.1-or-later": "https://opensource.org/license/lgpl-2-1",
 	"LGPL-3.0-only":     "https://opensource.org/license/lgpl-3-0",
@@ -642,6 +654,8 @@ Unlicense =              License("Unlicense",          "The Unlicense",         
 CC0_1_0 =                License("CC0-1.0",            "Creative Commons Zero v1.0 Universal",            False, True)
 EPL_1_0_License =        License("EPL-1.0",            "Eclipse Public License 1.0",                      True, True)
 EPL_2_0_License =        License("EPL-2.0",            "Eclipse Public License 2.0",                      True, True)
+LGPL_2_0_only =          License("LGPL-2.0-only",      "GNU Library General Public License v2 only",      True, False)
+LGPL_2_0_or_later =      License("LGPL-2.0-or-later",  "GNU Library General Public License v2 or later",  True, False)
 LGPL_2_1_only =          License("LGPL-2.1-only",      "GNU Lesser General Public License v2.1 only",     True, True)
 LGPL_2_1_or_later =      License("LGPL-2.1-or-later",  "GNU Lesser General Public License v2.1 or later", True, True)
 LGPL_3_0_only =          License("LGPL-3.0-only",      "GNU Lesser General Public License v3.0 only",     True, True)
@@ -652,6 +666,11 @@ GPL_3_0_only =           License("GPL-3.0-only",       "GNU General Public Licen
 GPL_3_0_or_later =       License("GPL-3.0-or-later",   "GNU General Public License v3.0 or later",        True, True)
 AGPL_3_0_only =          License("AGPL-3.0-only",      "GNU Affero General Public License v3.0 only",     True, True)
 AGPL_3_0_or_later =      License("AGPL-3.0-or-later",  "GNU Affero General Public License v3.0 or later", True, True)
+
+HPND_License =      License("HPND", "Historical Permission Notice and Disclaimer", True, True)
+HPND_sell_variant = License(
+	"HPND-sell-variant", "Historical Permission Notice and Disclaimer - sell variant", False, False
+)
 
 CC_BY_4_0 =       License("CC-BY-4.0",    "Creative Commons Attribution 4.0 International",                False, True)
 CC_BY_SA_4_0 =    License("CC-BY-SA-4.0", "Creative Commons Attribution Share Alike 4.0 International",    False, True)
@@ -671,9 +690,11 @@ LICENSES: tuple[License, ...] = (
 	MIT_CMU_License, ISC_License, MPL_2_0_License,
 	BSL_1_0_License, Zlib_License, PSF_2_0_License, Python_2_0_1_License, ZPL_2_1_License,
 	Unlicense, CC0_1_0, EPL_1_0_License, EPL_2_0_License,
+	LGPL_2_0_only, LGPL_2_0_or_later,
 	LGPL_2_1_only, LGPL_2_1_or_later, LGPL_3_0_only, LGPL_3_0_or_later,
 	GPL_2_0_only, GPL_2_0_or_later, GPL_3_0_only, GPL_3_0_or_later,
 	AGPL_3_0_only, AGPL_3_0_or_later,
+	HPND_License, HPND_sell_variant,
 	CC_BY_4_0, CC_BY_SA_4_0, CC_BY_NC_4_0, CC_BY_ND_4_0, CC_BY_NC_SA_4_0, CC_BY_NC_ND_4_0,
 )
 """All predefined licenses, in the order they are defined above."""
