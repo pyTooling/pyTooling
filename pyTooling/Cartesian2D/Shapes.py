@@ -4072,7 +4072,10 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		return self._axisDirection
 
 	@readonly
-	@deprecated("Property 'Ellipse.Direction' is deprecated, use 'Ellipse.AxisDirection'. It's removed in pyTooling v11.")
+	@deprecated(
+		"Property 'Ellipse.Direction' is deprecated since pyTooling v10.4.0, use 'Ellipse.AxisDirection'. "
+		"It's removed in pyTooling v11."
+	)
 	def Direction(self) -> Vector2D[Coordinate]:
 		"""
 		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).

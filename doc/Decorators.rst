@@ -194,7 +194,7 @@ Deprecation
       *deprecated*, as :pep:`702` specifies. It behaves like :deco:`warnings.deprecated` (Python 3.13 and newer) on
       every Python version pyTooling supports:
 
-      * a function or method emits a :exc:`DeprecationWarning` on each call,
+      * a function or method emits a :exc:`~pyTooling.Decorators.Deprecation` on each call,
       * a class emits it, when it's instantiated and when a class is derived from it,
       * a property is deprecated by decorating its getter-method below :deco:`~pyTooling.Decorators.readonly` or
         :deco:`property`: each read emits the warning. A deprecated setter-method emits it on each assignment.
@@ -202,6 +202,10 @@ Deprecation
       The warning is attributed to the line using the deprecated entity, not to pyTooling. The message is stored in the
       field ``__deprecated__``. Static type checkers like mypy (error code ``deprecated``) and pyright
       (``reportDeprecated``) report each use as well.
+
+      The warning is a :exc:`~pyTooling.Decorators.Deprecation`, the root class of pyTooling's deprecations - beside the
+      trees of exceptions, warnings and critical warnings. It derives from :exc:`DeprecationWarning`, so every filter for
+      deprecations applies to it, and a filter naming it selects pyTooling's deprecations only.
 
       Parameter ``category`` selects another warning class, e.g. :exc:`FutureWarning`, which is shown by default.
       ``category=None`` emits no warning at runtime; type checkers still report the use.
@@ -260,6 +264,9 @@ Showing, silencing and escalating
          # Turn them into exceptions
          python -W error::DeprecationWarning app.py
          pytest -W error::DeprecationWarning tests/unit
+
+         # Only pyTooling's deprecations
+         python -W error::pyTooling.Decorators.Deprecation app.py
 
       .. code-block:: Python
 

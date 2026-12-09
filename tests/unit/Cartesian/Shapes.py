@@ -982,7 +982,8 @@ class Instantiation(Testcase):
 
 		self.assertIs(ellipse.AxisDirection, direction)
 		self.assertEqual(
-			"Property 'Ellipse.Direction' is deprecated, use 'Ellipse.AxisDirection'. It's removed in pyTooling v11.",
+			"Property 'Ellipse.Direction' is deprecated since pyTooling v10.4.0, use 'Ellipse.AxisDirection'. "
+			"It's removed in pyTooling v11.",
 			str(context.warning)
 		)
 		self.assertEqual(__file__, context.filename)

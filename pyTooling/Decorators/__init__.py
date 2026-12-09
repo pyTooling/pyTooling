@@ -183,6 +183,16 @@ def notimplemented(message: str) -> Callable[..., Any]:
 	return decorator
 
 
+@export
+class Deprecation(DeprecationWarning):
+	"""
+	Root class of pyTooling's deprecations, emitted by :deco:`deprecated`.
+
+	It derives from :exc:`DeprecationWarning`, so Python's warning filters treat it like any deprecation; a filter naming
+	this class selects pyTooling's deprecations only, e.g. ``-W error::pyTooling.Decorators.Deprecation``.
+	"""
+
+
 if TYPE_CHECKING:  # pragma: no cover - type checkers read the declaration of PEP 702
 	from typing_extensions import deprecated as deprecated
 else:
@@ -191,7 +201,7 @@ else:
 		message:    str,
 		/,
 		*,
-		category:   Nullable[type[Warning]] = DeprecationWarning,
+		category:   Nullable[type[Warning]] = Deprecation,
 		stacklevel: int = 1
 	) -> Callable[[T], T]:
 		"""
@@ -229,7 +239,7 @@ else:
 
 		:param message:     Text of the warning, which is stored in the field ``__deprecated__``.
 		:param category:    Optional, class of the warning emitted at runtime, or ``None`` to emit no warning at runtime.
-		                    Default: :exc:`DeprecationWarning`.
+		                    Default: :exc:`Deprecation`.
 		:param stacklevel:  Optional, stack frame the warning is attributed to: ``1`` is the code using the deprecated
 		                    entity, ``2`` that code's caller. Default: ``1``.
 		:returns:           Decorator function that replaces the deprecated entity.
