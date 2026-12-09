@@ -497,9 +497,9 @@ through the group, call :pycode:`super().__call__(entity)` to register the group
    class CsvFile:
       pass
 
-   assert CsvFile in Reads.GetClasses()
-   assert CsvFile in Writes.GetClasses()
-   assert CsvFile in ReadWriteFormat.GetClasses()
+   list(Reads.GetClasses())            # [CSVFile]
+   list(Writes.GetClasses())           # [CSVFile]
+   list(ReadWriteFormat.GetClasses())  # [CSVFile] - only because of super().__call__(entity)
 
 
 .. _ATTR/Details:
