@@ -32,6 +32,7 @@
 Unit tests for :mod:`pyTooling.Cartesian2D.Render.Matplotlib`.
 """
 from importlib.util                          import find_spec
+from math                                    import sqrt
 from pathlib                                 import Path
 from struct                                  import unpack
 from tempfile                                import TemporaryDirectory
@@ -41,14 +42,16 @@ from unittest.mock                           import patch
 from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, \
                                                     Shapes, LineSegment2D as GeometricLineSegment2D, \
                                                     ArcSegment2D as GeometricArcSegment2D, \
+                                                    EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
                                                     QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                                     CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                                    QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, \
-                                                    Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                                    Annulus, AnnularSector, Path as DrawablePath, Polyline, Text
+                                                    EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                                    CubicBezierSegment2D, Polygon, Rectangle, Circle, Ellipse, \
+                                                    CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                                    EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -239,6 +242,40 @@ class Artists(Testcase):
 		self.assertAlmostEqual(20, vertices[-1][0])
 		self.assertAlmostEqual(10, max(y for _, y in vertices))
 
+	def test_EllipticalArcSegment(self) -> None:
+		"""The arc is the image of matplotlib's curves of the circular arc with the same angles."""
+		arc =      EllipticalArcSegment2D(Point2D(5, 2), Point2D(1, 4), Point2D(1, 2), 4, 2, stroke=BLACK)
+		path =     self._Artists(arc)[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([5, 2], vertices[0])
+		self.assertAlmostEqual(1, vertices[-1][0])
+		self.assertAlmostEqual(4, vertices[-1][1])
+		self.assertAlmostEqual(1 + 4 * sqrt(2) / 2, vertices[3][0])
+		self.assertAlmostEqual(2 + 2 * sqrt(2) / 2, vertices[3][1])
+		self.assertEqual([path.MOVETO, *([path.CURVE4] * 6)], path.codes.tolist())
+
+	def test_EllipticalArcSegment_Clockwise(self) -> None:
+		"""A clockwise arc over three quarters of a tilted ellipse."""
+		arc =      EllipticalArcSegment2D(
+			Point2D(1, 6),
+			Point2D(-1, 2),
+			Point2D(1, 2),
+			4,
+			2,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
+			stroke=BLACK
+		)
+		path =     self._Artists(arc)[0].get_path()
+		vertices = path.vertices
+		box =      path.get_extents()
+
+		self.assertAlmostEqual(-1, vertices[-1][0])
+		self.assertAlmostEqual(2, vertices[-1][1])
+		self.assertAlmostEqual(3, box.x1, places=3)
+		self.assertAlmostEqual(-2, box.y0, places=3)
+
 	def test_QuadraticBezierSegment(self) -> None:
 		path = self._Artists(QuadraticBezierSegment2D(Point2D(0, 0), Point2D(5, 10), Point2D(10, 0)))[0].get_path()
 
@@ -316,6 +353,21 @@ class Artists(Testcase):
 		self.assertEqual((30, 120), (wedge.theta1, wedge.theta2))
 		self.assertEqual(1.5, wedge.width)
 
+	def test_EllipticalSector(self) -> None:
+		"""The outline's elliptical arc is the image of matplotlib's curves of the quarter circle."""
+		sector =   EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), stroke=BLACK)
+		path =     self._Artists(sector)[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([[5, 6], [9, 6]], vertices[:2])
+		self.assertAlmostEqual(5 + 4 * sqrt(2) / 2, vertices[4][0])
+		self.assertAlmostEqual(6 + 2 * sqrt(2) / 2, vertices[4][1])
+		self.assertEqual([5, 8], vertices[7])
+		self.assertEqual(
+			[path.MOVETO, path.LINETO, *([path.CURVE4] * 6), path.LINETO, path.CLOSEPOLY],
+			path.codes.tolist()
+		)
+
 	def test_Path(self) -> None:
 		segments = (
 			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
@@ -340,6 +392,23 @@ class Artists(Testcase):
 		self.assertAlmostEqual(10, vertices[-1][0])
 		self.assertAlmostEqual(10, vertices[-1][1])
 		self.assertAlmostEqual(5, min(x for x, _ in vertices[1:]))
+
+	def test_Path_EllipticalArc(self) -> None:
+		segments = (
+			GeometricLineSegment2D(Point2D(0, 0), Point2D(4, 0)),
+			GeometricEllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2),
+			GeometricLineSegment2D(Point2D(0, 2), Point2D(0, 0))
+		)
+		path =     self._Artists(DrawablePath(segments, closed=True, stroke=BLACK))[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([4, 0], vertices[1])
+		self.assertAlmostEqual(0, vertices[7][0])
+		self.assertAlmostEqual(2, vertices[7][1])
+		self.assertEqual(
+			[path.MOVETO, path.LINETO, *([path.CURVE4] * 6), path.LINETO, path.CLOSEPOLY],
+			path.codes.tolist()
+		)
 
 	def test_Polyline(self) -> None:
 		path = self._Artists(Polyline((Point2D(0, 0), Point2D(10, 0), Point2D(10, 5)), stroke=BLACK))[0].get_path()

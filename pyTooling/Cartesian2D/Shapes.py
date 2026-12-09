@@ -41,10 +41,11 @@ from pyTooling.Exceptions  import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, Offset2D, \
-                                  BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, BezierSegment2D, \
-                                  CubicBezierSegment2D, SweepDirection, AlreadyOwnedError, DuplicatePointError, \
-                                  DuplicatePortError, NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, \
-                                  Angle, chordPoint, circumcenter, toSineAndCosine
+                                  BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, \
+                                  EllipticalArcSegment2D, BezierSegment2D, CubicBezierSegment2D, SweepDirection, \
+                                  AlreadyOwnedError, DuplicatePointError, DuplicatePortError, NotEnoughCornersError, \
+                                  CrossingEdgesError, NotInSameFrameError, Angle, chordPoint, circumcenter, \
+                                  toSineAndCosine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
@@ -3889,17 +3890,18 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 	"""
 	An ellipse is a round shape, whose outline is stretched along two perpendicular axes by two radii.
 
-	The first axis points in the ellipse's :attr:`Direction`, the second axis is turned by +90 degrees (counterclockwise).
-	An ellipse with the default direction ``(1, 0)`` is axis-aligned. An ellipse with equal radii is a circle.
+	The first axis points in the ellipse's :attr:`AxisDirection`, the second axis is turned by +90 degrees
+	(counterclockwise). An ellipse with the default direction ``(1, 0)`` is axis-aligned. An ellipse with equal radii is a
+	circle.
 
 	Its foci are derived points (:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror
 	and rotate with the ellipse.
 	"""
 	_FOCUS: ClassVar[int] = 0  #: Index of the first focus; the second follows.
 
-	_direction:    Vector2D[Coordinate]  #: Unit direction of the first axis, first non-zero component positive.
-	_firstRadius:  Coordinate            #: Radius of the ellipse along its first axis.
-	_secondRadius: Coordinate            #: Radius of the ellipse along its second axis.
+	_axisDirection: Vector2D[Coordinate]  #: Unit direction of the first axis, first non-zero component positive.
+	_firstRadius:   Coordinate            #: Radius of the ellipse along its first axis.
+	_secondRadius:  Coordinate            #: Radius of the ellipse along its second axis.
 
 	def __init__(
 		self,
@@ -4006,9 +4008,9 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			directionX = -directionX
 			directionY = -directionY
 
-		self._direction =    Vector2D(directionX + 0, directionY + 0)
-		self._firstRadius =  firstRadius
-		self._secondRadius = secondRadius
+		self._axisDirection = Vector2D(directionX + 0, directionY + 0)
+		self._firstRadius =   firstRadius
+		self._secondRadius =  secondRadius
 		self._center._SetOwner(self)
 
 		self.Parent = parent
@@ -4026,7 +4028,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
@@ -4054,20 +4056,33 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
 
 	@readonly
-	def Direction(self) -> Vector2D[Coordinate]:
+	def AxisDirection(self) -> Vector2D[Coordinate]:
 		"""
-		Read-only property to access the direction of the ellipse's first axis (:attr:`_direction`).
+		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).
 
 		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
 		"""
-		return self._direction
+		return self._axisDirection
+
+	@readonly
+	def Direction(self) -> Vector2D[Coordinate]:
+		"""
+		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).
+
+		.. deprecated:: 10.4.0
+
+		   Use :attr:`AxisDirection`; removed in v11.
+
+		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
+		"""
+		return self._axisDirection
 
 	@readonly
 	def FirstRadius(self) -> Coordinate:
@@ -4090,11 +4105,11 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 	@readonly
 	def FirstAxis(self) -> Vector2D[Coordinate]:
 		"""
-		Read-only property to return the ellipse's first semi-axis, the :attr:`Direction` scaled by :attr:`FirstRadius`.
+		Read-only property to return the ellipse's first semi-axis, the :attr:`AxisDirection` scaled by :attr:`FirstRadius`.
 
 		:returns: A new 2D-vector from the center to the end of the first axis.
 		"""
-		direction = self._direction
+		direction = self._axisDirection
 		return Vector2D(direction._xOffset * self._firstRadius, direction._yOffset * self._firstRadius)
 
 	@readonly
@@ -4102,11 +4117,11 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		"""
 		Read-only property to return the ellipse's second semi-axis.
 
-		It is the :attr:`Direction` turned by +90 degrees (counterclockwise) and scaled by :attr:`SecondRadius`.
+		It is the :attr:`AxisDirection` turned by +90 degrees (counterclockwise) and scaled by :attr:`SecondRadius`.
 
 		:returns: A new 2D-vector from the center to the end of the second axis.
 		"""
-		direction = self._direction
+		direction = self._axisDirection
 		return Vector2D(-direction._yOffset * self._secondRadius, direction._xOffset * self._secondRadius)
 
 	@readonly
@@ -4130,7 +4145,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			return first, second
 
 		center =       self._center
-		direction =    self._direction
+		direction =    self._axisDirection
 		firstRadius =  self._firstRadius
 		secondRadius = self._secondRadius
 		if firstRadius >= secondRadius:
@@ -4211,19 +4226,19 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 
 		:returns: A new bounding box.
 		"""
-		return self._BoundingBoxOf(self._center, self._direction)
+		return self._BoundingBoxOf(self._center, self._axisDirection)
 
 	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
 		Compute the smallest axis-aligned bounding box enclosing the ellipse rotated about its frame's origin.
 
-		The rotated ellipse has the rotated :attr:`Center` and :attr:`Direction`, and the same radii.
+		The rotated ellipse has the rotated :attr:`Center` and :attr:`AxisDirection`, and the same radii.
 
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the ellipse's frame.
 		"""
-		return self._BoundingBoxOf(self._center._Rotated(sine, cosine), self._direction._Rotated(sine, cosine))
+		return self._BoundingBoxOf(self._center._Rotated(sine, cosine), self._axisDirection._Rotated(sine, cosine))
 
 	def _BoundingBoxOf(self, center: Point2D[Coordinate], direction: Vector2D[float]) -> BoundingBox2D[float]:
 		"""
@@ -4296,9 +4311,9 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		super()._MirrorX(twiceAxis)
-		direction = self._direction
+		direction = self._axisDirection
 		if direction._xOffset != 0:
-			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
+			self._axisDirection = Vector2D(direction._xOffset, -direction._yOffset + 0)
 
 		self._MirrorDerivedElementsX(twiceAxis)
 
@@ -4311,9 +4326,9 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		super()._MirrorY(twiceAxis)
-		direction = self._direction
+		direction = self._axisDirection
 		if direction._xOffset != 0:
-			self._direction = Vector2D(direction._xOffset, -direction._yOffset + 0)
+			self._axisDirection = Vector2D(direction._xOffset, -direction._yOffset + 0)
 
 		self._MirrorDerivedElementsY(twiceAxis)
 
@@ -4329,7 +4344,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		super()._MirrorAt(normal, distance)
-		direction =  self._direction
+		direction =  self._axisDirection
 		factor =     2 * normal.ScalarProduct(direction)
 		directionX = direction._xOffset - factor * normal._xOffset
 		directionY = direction._yOffset - factor * normal._yOffset
@@ -4337,7 +4352,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			directionX = -directionX
 			directionY = -directionY
 
-		self._direction = Vector2D(directionX + 0, directionY + 0)
+		self._axisDirection = Vector2D(directionX + 0, directionY + 0)
 		self._MirrorDerivedElementsAt(normal, distance)
 
 	def _Rotate(self, angle: float) -> None:
@@ -4350,14 +4365,14 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		super()._Rotate(angle)
-		direction =  self._direction._Rotated(*toSineAndCosine(angle))
+		direction =  self._axisDirection._Rotated(*toSineAndCosine(angle))
 		directionX = direction._xOffset
 		directionY = direction._yOffset
 		if directionX < 0 or (directionX == 0 and directionY < 0):
 			directionX = -directionX
 			directionY = -directionY
 
-		self._direction = Vector2D(directionX + 0, directionY + 0)
+		self._axisDirection = Vector2D(directionX + 0, directionY + 0)
 		self._RotateDerivedElements(angle)
 
 	def __repr__(self) -> str:
@@ -4368,7 +4383,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 
 		:returns: The string representation of the ellipse.
 		"""
-		direction = self._direction
+		direction = self._axisDirection
 		if direction._xOffset == 1 and direction._yOffset == 0:
 			return f"Ellipse({self._center}, {self._firstRadius}, {self._secondRadius})"
 
@@ -4382,7 +4397,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 
 		:returns: The string equivalent of the ellipse.
 		"""
-		direction = self._direction
+		direction = self._axisDirection
 		if direction._xOffset == 1 and direction._yOffset == 0:
 			return f"({self._center}, r1={self._firstRadius}, r2={self._secondRadius})"
 
@@ -4394,10 +4409,11 @@ class ArcAnglesMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class for shapes bounded by an arc between two angles: a start angle and a sweep angle.
 
-	The angles are :class:`~pyTooling.Cartesian2D.Angle` values, measured from the positive x-direction towards the
-	positive y-direction: counterclockwise with the y-axis up. The arc runs counterclockwise from the start angle by the
-	sweep angle. The mixin keeps both in degrees and returns new angles. The class using this mixin turns the angles,
-	when it is mirrored or rotated.
+	The angles are :class:`~pyTooling.Cartesian2D.Angle` values, counterclockwise with the y-axis up, from a reference
+	direction of the class using this mixin: the positive x-direction for a circular arc, the first axis for an
+	elliptical arc, where they are parametric angles. The arc runs counterclockwise from the start angle by the sweep
+	angle. The mixin keeps both in degrees and returns new angles. The class using this mixin turns the angles, when it
+	is mirrored or rotated.
 	"""
 
 	_startAngle: float  #: Angle of the arc's start point in degrees, from 0 to 360.
@@ -6235,9 +6251,665 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 
 
 @export
+@abstractclass
+class EllipticalArcGeometry2D(
+	EllipticalGeometry2D[Coordinate],
+	ArcAnglesMixin,
+	DerivedElementsMixin,
+	Generic[Coordinate]
+):
+	"""
+	Abstract base-class for closed shapes bounded by an arc of an ellipse, like an elliptical sector.
+
+	The ellipse has an :class:`Ellipse`'s center, radii and :attr:`AxisDirection` of the first axis. The arc runs
+	counterclockwise from the :attr:`~ArcAnglesMixin.StartAngle` by the :attr:`~ArcAnglesMixin.SweepAngle`: these are
+	parametric angles (eccentric anomalies) ``t`` relative to the first axis, the arc's point at ``t`` is
+	``center + cos(t) * FirstAxis + sin(t) * SecondAxis``, as for TikZ's elliptical ``arc``. For equal radii, they are
+	the angles of a circular arc relative to the first axis.
+
+	Its arc, an :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D`, and its chord are derived elements
+	(:class:`DerivedElementsMixin`): created on the first access and kept, they move, mirror and rotate with the shape. A
+	derived class numbers its derived elements after these.
+	"""
+	_ARC:   ClassVar[int] = 0  #: Index of the arc.
+	_CHORD: ClassVar[int] = 1  #: Index of the chord.
+
+	_axisDirection: Vector2D[Coordinate]  #: Unit direction of the first axis, first non-zero component positive.
+	_firstRadius:   Coordinate            #: Radius of the ellipse along its first axis.
+	_secondRadius:  Coordinate            #: Radius of the ellipse along its second axis.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a shape bounded by an elliptical arc by its center, radii, angles and the direction of its first axis.
+
+		The direction is normalized like an :class:`Ellipse`'s. A direction reversed by the normalization turns the start
+		angle by 180 degrees, so the shape stays where it is. The derived class takes ownership of the center and assigns
+		``parent`` to :attr:`Parent` as its last statements.
+
+		:param center:              Center point of the arc's ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param value:               Optional, value of the shape. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
+		                            ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+		DerivedElementsMixin.__init__(self)
+		ArcAnglesMixin.__init__(self, startAngle, sweepAngle)
+
+		for name, radius in (
+			("firstRadius",  firstRadius),
+			("secondRadius", secondRadius)
+		):
+			if radius is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(radius, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+				raise ex
+			elif radius <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{radius}'.")
+				raise ex
+
+		if axisDirection is None:
+			directionX = 1
+			directionY = 0
+		elif not isinstance(axisDirection, BaseVector2D):
+			ex = TypeError("Parameter 'axisDirection' is not of type 'BaseVector2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axisDirection)}'.")
+			raise ex
+		elif axisDirection._xOffset == 0 and axisDirection._yOffset == 0:
+			ex = ValueError("Parameter 'axisDirection' is a zero vector.")
+			ex.add_note(f"Got vector {axisDirection}.")
+			ex.add_note("An ellipse needs a direction of its first axis.")
+			raise ex
+		else:
+			directionX = axisDirection._xOffset
+			directionY = axisDirection._yOffset
+
+		if not isclose(squaredLength := directionX ** 2 + directionY ** 2, 1):
+			length =     sqrt(squaredLength)
+			directionX = directionX / length
+			directionY = directionY / length
+
+		self._firstRadius =  firstRadius
+		self._secondRadius = secondRadius
+		if self._StoreDirection(directionX, directionY):
+			self._RotateAngles(180)
+
+	def _StoreDirection(self, directionX: float, directionY: float) -> bool:
+		"""
+		Store a unit direction of the first axis, reversed if its first non-zero component is negative.
+
+		:param directionX: X-component of the direction.
+		:param directionY: Y-component of the direction.
+		:returns:          ``True``, if the direction was reversed, so the parametric angles turn by 180 degrees.
+		"""
+		self._axisDirection, isReversed = EllipticalArcSegment2D._NormalizedAxisDirection(directionX, directionY)
+		return isReversed
+
+	def Copy(self) -> Self:
+		"""
+		Create a new shape as a copy of this shape, of the same class.
+
+		The copy holds a copy of the center point and of the direction. It references the same :attr:`Value` and holds a
+		shallow copy of the key-value-pairs.
+
+		:returns: Copy of this shape.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this shape for :func:`copy.copy`.
+
+		:returns: Copy of this shape.
+		"""
+		return self.Copy()
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this shape for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point and of the direction, and deep copies of the :attr:`Value` and the
+		key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this shape.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	@readonly
+	def AxisDirection(self) -> Vector2D[Coordinate]:
+		"""
+		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).
+
+		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
+		"""
+		return self._axisDirection
+
+	@readonly
+	def FirstRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the ellipse's radius along its first axis (:attr:`_firstRadius`).
+
+		:returns: Radius of the ellipse along its first axis.
+		"""
+		return self._firstRadius
+
+	@readonly
+	def SecondRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the ellipse's radius along its second axis (:attr:`_secondRadius`).
+
+		:returns: Radius of the ellipse along its second axis.
+		"""
+		return self._secondRadius
+
+	@readonly
+	def ArcLength(self) -> float:
+		"""
+		Read-only property to return the length of the arc, computed numerically.
+
+		An elliptical arc's length has no closed form; it is integrated numerically like the
+		:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length` of an elliptical arc segment. It is exact for equal
+		radii; its relative error stays below ``1e-9`` for a ratio of the radii up to 10, and grows for flatter ellipses, to
+		about ``3e-4`` at a ratio of 100.
+
+		:returns: Length of the arc.
+		"""
+		return EllipticalArcSegment2D._ArcLength(self._firstRadius, self._secondRadius, self._startAngle, self._sweepAngle)
+
+	@readonly
+	def Arc(self) -> EllipticalArcSegment2D[float]:
+		"""
+		Read-only property to return the arc bounding the shape.
+
+		The arc runs counterclockwise on the shape's ellipse from the point at the :attr:`~ArcAnglesMixin.StartAngle` to
+		the point at the :attr:`~ArcAnglesMixin.EndAngle`.
+
+		The arc is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access and
+		kept, later accesses return the same arc, which moves, mirrors and rotates with the shape; mirrored, it runs
+		clockwise from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: An elliptical arc segment without parent.
+		"""
+		if (arc := self._GetDerivedElement(self._ARC)) is not None:
+			return arc
+
+		arc = EllipticalArcSegment2D(
+			self._ArcPoint(self._startAngle),
+			self._ArcPoint(self._startAngle + self._sweepAngle),
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			copyPoints=False
+		)
+		self._AddDerivedElement(self._ARC, arc)
+
+		return arc
+
+	@readonly
+	def Chord(self) -> LineSegment2D[float]:
+		"""
+		Read-only property to return the chord, the line segment from the arc's start point to its end point.
+
+		The chord is a derived element (:attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`): created on the first access
+		and kept, later accesses return the same line segment, which moves, mirrors and rotates with the shape; mirrored, it
+		runs from the end point to the start point. Moved, mirrored or rotated on its own, or added to a group, it
+		disconnects, and the next access creates a new one.
+
+		:returns: A line segment without parent.
+		"""
+		if (chord := self._GetDerivedElement(self._CHORD)) is not None:
+			return chord
+
+		chord = LineSegment2D(
+			self._ArcPoint(self._startAngle),
+			self._ArcPoint(self._startAngle + self._sweepAngle),
+			copyPoints=False
+		)
+		self._AddDerivedElement(self._CHORD, chord)
+
+		return chord
+
+	def _ArcPoint(self, angle: float) -> Point2D[float]:
+		"""
+		Compute the point of the arc's ellipse at a parametric angle.
+
+		:param angle: The parametric angle in degrees, relative to the first axis.
+		:returns:     A new 2D-point without owner.
+		"""
+		return EllipticalArcSegment2D._EllipsePoint(
+			self._center,
+			self._axisDirection,
+			self._firstRadius,
+			self._secondRadius,
+			angle
+		)
+
+	def _ArcExtremePoints(
+		self,
+		center:     Point2D[Coordinate],
+		direction:  Vector2D[float],
+		startAngle: float
+	) -> list[Point2D[float]]:
+		"""
+		Compute the points, which bound an arc of this shape's radii and sweep angle.
+
+		These are the arc's start and end point, and each point of the ellipse with the smallest or largest x- or
+		y-coordinate, which the arc passes, computed like an elliptical arc segment's.
+
+		:param center:     Center of the ellipse.
+		:param direction:  Unit direction of the ellipse's first axis.
+		:param startAngle: Parametric angle of the arc's start point in degrees.
+		:returns:          A list of new 2D-points without owner.
+		"""
+		firstRadius =  self._firstRadius
+		secondRadius = self._secondRadius
+		sweepAngle =   self._sweepAngle
+		return [
+			EllipticalArcSegment2D._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle),
+			EllipticalArcSegment2D._EllipsePoint(center, direction, firstRadius, secondRadius, startAngle + sweepAngle),
+			*EllipticalArcSegment2D._ExtremePoints(center, direction, firstRadius, secondRadius, startAngle, sweepAngle)
+		]
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the shape by moving its center and its derived elements (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		super()._Move(offset)
+		self._MoveDerivedElements(offset)
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a vertical axis by mirroring its center, its direction, its angles and its derived elements
+		(inplace).
+
+		The parametric angles are mirrored at the first axis, or at the second axis, if the mirrored direction is reversed.
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		super()._MirrorX(twiceAxis)
+		direction = self._axisDirection
+		self._MirrorAngles(90 if self._StoreDirection(-direction._xOffset, direction._yOffset) else 0)
+		self._MirrorDerivedElementsX(twiceAxis)
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the shape at a horizontal axis by mirroring its center, its direction, its angles and its derived elements
+		(inplace).
+
+		The parametric angles are mirrored at the first axis, or at the second axis, if the mirrored direction is reversed.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		super()._MirrorY(twiceAxis)
+		direction = self._axisDirection
+		self._MirrorAngles(90 if self._StoreDirection(direction._xOffset, -direction._yOffset) else 0)
+		self._MirrorDerivedElementsY(twiceAxis)
+
+	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the shape at a line by mirroring its center, its direction, its angles and its derived elements (inplace).
+
+		The direction ``d`` becomes ``d - 2 * (nx * dx + ny * dy) * n``. The parametric angles are mirrored at the first
+		axis, or at the second axis, if the mirrored direction is reversed.
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		super()._MirrorAt(normal, distance)
+		direction =  self._axisDirection
+		factor =     2 * normal.ScalarProduct(direction)
+		isReversed = self._StoreDirection(
+			direction._xOffset - factor * normal._xOffset,
+			direction._yOffset - factor * normal._yOffset
+		)
+		self._MirrorAngles(90 if isReversed else 0)
+		self._MirrorDerivedElementsAt(normal, distance)
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the shape about its frame's origin by rotating its center, its direction, its ports and its derived elements
+		(inplace).
+
+		The parametric angles stay, unless the rotated direction is reversed: then they turn by 180 degrees.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		super()._Rotate(angle)
+		direction = self._axisDirection._Rotated(*toSineAndCosine(angle))
+		if self._StoreDirection(direction._xOffset, direction._yOffset):
+			self._RotateAngles(180)
+
+		self._RotateDerivedElements(angle)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the shape's string representation.
+
+		The axis direction is given, if it isn't the default direction ``(1, 0)``.
+
+		:returns: The string representation of the shape.
+		"""
+		arguments = (
+			f"{self._center}, {self._firstRadius}, {self._secondRadius}, {self.StartAngle!r}, {self.SweepAngle!r}"
+		)
+		direction = self._axisDirection
+		if direction._xOffset == 1 and direction._yOffset == 0:
+			return f"{self.__class__.__name__}({arguments})"
+
+		return f"{self.__class__.__name__}({arguments}, axisDirection={direction})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the shape's string equivalent.
+
+		:returns: The string equivalent of the shape.
+		"""
+		return (
+			f"({self._center}, r1={self._firstRadius}, r2={self._secondRadius}, start={self.StartAngle}, "
+			f"sweep={self.SweepAngle}, axisDirection={self._axisDirection})"
+		)
+
+
+@export
+class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]):
+	"""
+	An elliptical sector is the part of an ellipse between two lines from its center and the arc connecting their ends.
+
+	Its outline runs from the :attr:`~EllipticalGeometry2D.Center` along the first line, along the arc counterclockwise
+	and back along the second line. Its centroid is a derived point (:class:`DerivedElementsMixin`), like the arc and the
+	chord.
+	"""
+	_CENTROID: ClassVar[int] = 2  #: Index of the centroid.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an elliptical sector by its center, its radii, its parametric angles and the direction of its first
+		axis.
+
+		The sector owns its center. A referenced center (``copyPoints=False``) must not be owned by another element.
+
+		:param center:              Center point of the sector's ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+		self._center._SetOwner(self)
+
+		self.Parent = parent
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the sector's area, the product of the radii times half the sweep angle in radians.
+
+		:returns: Area of the sector.
+		"""
+		return self._firstRadius * self._secondRadius * radians(self._sweepAngle) / 2
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the sector's perimeter, the length of the arc plus both lines from the center.
+
+		The arc's length is computed numerically (:attr:`~EllipticalArcGeometry2D.ArcLength`).
+
+		:returns: Perimeter of the sector.
+		"""
+		center = self._center
+		start =  self._ArcPoint(self._startAngle)
+		end =    self._ArcPoint(self._startAngle + self._sweepAngle)
+		return (
+			self.ArcLength +
+			sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2) +
+			sqrt((end._x - center._x) ** 2 + (end._y - center._y) ** 2)
+		)
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the sector.
+
+		The sector is the image of a circular sector of radius 1 and the same angles under the map onto the ellipse, which
+		keeps centroids. So the centroid is the arc's point at the parametric angle of the bisector, scaled by
+		``4 * sin(a / 2) / (3 * a)`` towards the center, with the sweep angle ``a`` in radians.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the sector. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		halfSine, _ = toSineAndCosine(self._sweepAngle / 2)
+		factor =      4 * halfSine / (3 * radians(self._sweepAngle))
+		center =      self._center
+		bisector =    self._ArcPoint(self._startAngle + self._sweepAngle / 2)
+		centroid =    DerivedPoint2D(
+			center._x + factor * (bisector._x - center._x),
+			center._y + factor * (bisector._y - center._y)
+		)
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the sector.
+
+		The box encloses the center, the arc's end points and each point of the ellipse with the smallest or largest x- or
+		y-coordinate, which the arc passes.
+
+		:returns: A new bounding box.
+		"""
+		center = self._center
+		return BoundingBox2D.FromPoints((center, *self._ArcExtremePoints(center, self._axisDirection, self._startAngle)))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the sector rotated about its frame's origin.
+
+		The rotated sector has the rotated center and direction, and the same radii and parametric angles.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the sector's frame.
+		"""
+		center = self._center._Rotated(sine, cosine)
+		return BoundingBox2D.FromPoints(
+			(center, *self._ArcExtremePoints(center, self._axisDirection._Rotated(sine, cosine), self._startAngle))
+		)
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of the first line, the elliptical arc and the second line, tracing the
+		sector's outline.
+
+		The path starts at the :attr:`~EllipticalGeometry2D.Center` and runs counterclockwise (y-axis up): along the first
+		line to the arc's start point, along the arc to its end point, and along the second line back to the center.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		center = self._center
+		start =  self._ArcPoint(self._startAngle)
+		end =    self._ArcPoint(self._startAngle + self._sweepAngle)
+		return Path(
+			(
+				LineSegment2D(center, start),
+				EllipticalArcSegment2D(
+					start,
+					end,
+					center,
+					self._firstRadius,
+					self._secondRadius,
+					axisDirection=self._axisDirection
+				),
+				LineSegment2D(end, center)
+			),
+			closed=True
+		)
+
+
+@export
 class Path(Shape[Coordinate], Generic[Coordinate]):
 	"""
-	A path is a chain of connected segments: line segments, arcs and Bezier curves.
+	A path is a chain of connected segments: line segments, circular and elliptical arcs and Bezier curves.
 
 	Each segment starts at the end point of the previous segment, and both share that point (joint). A closed path ends at
 	the start point of its first segment.
@@ -6397,7 +7069,9 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the length of the path, the sum of its segments' lengths.
 
-		The length of a Bezier curve is computed numerically (:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`).
+		The length of an elliptical arc or a Bezier curve is computed numerically
+		(:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length`,
+		:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`).
 
 		:returns: Length of the path.
 		"""
@@ -6475,10 +7149,12 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the point of the path at a fraction of its length.
 
-		The path starts at fraction ``0`` and ends at fraction ``1``. The length of a line segment or an arc is exact, the
-		length of a Bezier curve is computed numerically (:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`). The curve
-		parameter at a distance along a Bezier curve is found by Newton's method: the distance to the point differs from the
-		exact one by less than ``1e-9`` of the curve's length.
+		The path starts at fraction ``0`` and ends at fraction ``1``. The length of a line segment or a circular arc is
+		exact, the length of an elliptical arc or a Bezier curve is computed numerically
+		(:attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Length`,
+		:attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length`). The parametric angle or the curve parameter at a distance
+		along an elliptical arc or a Bezier curve is found by Newton's method: the distance to the point differs from the
+		exact one by less than ``1e-9`` of the segment's length.
 
 		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
 		:returns:                      A new 2D-point without owner.
@@ -6512,7 +7188,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		Compute the direction of the path at a fraction of its length, the unit tangent pointing along the path.
 
 		At a joint, it is the direction of the segment starting there; at fraction ``1``, the direction of the last segment.
-		The position on a Bezier curve is found as described for :meth:`PointAtFraction`.
+		The position on an elliptical arc or a Bezier curve is found as described for :meth:`PointAtFraction`.
 
 		:param fraction:               Position on the path, as a fraction of its length from 0 to 1.
 		:returns:                      A new 2D-vector of length 1.
@@ -6579,7 +7255,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 	def _SegmentLengths(self) -> tuple[float, ...]:
 		"""
-		Compute the lengths of the path's segments, numerically for a Bezier curve.
+		Compute the lengths of the path's segments, numerically for an elliptical arc or a Bezier curve.
 
 		:returns: Tuple of the segments' lengths, in drawing order.
 		"""
@@ -6638,6 +7314,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 				Point2D(center._x + radius * cos(angle), center._y + radius * sin(angle)),
 				Vector2D(-sign * sin(angle) + 0, sign * cos(angle) + 0)
 			)
+		elif isinstance(segment, EllipticalArcSegment2D):
+			return segment._PointAndDirectionAt(distance)
 
 		t =    segment._ParameterAt(distance, length)
 		x, y = segment._DerivativeAt(t)
@@ -6651,8 +7329,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the area enclosed by the closed path, positive if it runs counterclockwise (y-axis up).
 
-		Each segment adds the integral of ``(x * dy - y * dx) / 2`` along it: exact for line segments and arcs, and exact by
-		Gauss-Legendre quadrature for the polynomials of a Bezier curve.
+		Each segment adds the integral of ``(x * dy - y * dx) / 2`` along it: exact for line segments and circular arcs,
+		exact for an elliptical arc as ``(c x (e - s) + a * b * w) / 2`` for its center ``c``, end points ``s`` and ``e``,
+		radii ``a`` and ``b`` and sweep angle ``w`` in radians, and exact by Gauss-Legendre quadrature for the polynomials
+		of a Bezier curve.
 
 		:returns: The signed area.
 		"""
@@ -6665,6 +7345,13 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 					point = segment._PointAt((node + 1) / 2)
 					x, y =  segment._DerivativeAt((node + 1) / 2)
 					twiceArea += weight / 2 * (point._x * y - point._y * x)
+			elif isinstance(segment, EllipticalArcSegment2D):
+				center =        segment._center
+				_, sweepAngle = segment._Angles()
+				twiceArea += (
+					center._x * (end._y - start._y) - center._y * (end._x - start._x) +
+					segment._firstRadius * segment._secondRadius * radians(sweepAngle)
+				)
 			else:
 				twiceArea += start._x * end._y - end._x * start._y
 				if isinstance(segment, ArcSegment2D):

@@ -1459,7 +1459,7 @@ class Mirroring(Testcase):
 		self.assertTupleEqual((-1, 2), ellipse.Center.ToTuple())
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 		self.assertEqual(BoundingBox2D(2, 20, 8, 24), group.BoundingBox)
 
 	def test_MirrorX(self) -> None:
@@ -1706,10 +1706,10 @@ class Mirroring(Testcase):
 		self.assertAlmostEqual(-12, outer.Offset.YOffset)
 		self.assertAlmostEqual(free.Center.X, ellipse.Center.Absolute.X)
 		self.assertAlmostEqual(free.Center.Y, ellipse.Center.Absolute.Y)
-		self.assertAlmostEqual(free.Direction.XOffset, ellipse.Direction.XOffset)
-		self.assertAlmostEqual(free.Direction.YOffset, ellipse.Direction.YOffset)
-		self.assertAlmostEqual(0.28, ellipse.Direction.XOffset)
-		self.assertAlmostEqual(-0.96, ellipse.Direction.YOffset)
+		self.assertAlmostEqual(free.AxisDirection.XOffset, ellipse.AxisDirection.XOffset)
+		self.assertAlmostEqual(free.AxisDirection.YOffset, ellipse.AxisDirection.YOffset)
+		self.assertAlmostEqual(0.28, ellipse.AxisDirection.XOffset)
+		self.assertAlmostEqual(-0.96, ellipse.AxisDirection.YOffset)
 		self.assertAlmostEqual(-1.64, circle.Center.X)
 		self.assertAlmostEqual(-1.52, circle.Center.Y)
 
@@ -1722,7 +1722,7 @@ class Mirroring(Testcase):
 
 		self.assertTupleEqual((30.0, 20), group.Offset.ToTuple())
 		self.assertTupleEqual((-5, 6), ellipse.Center.ToTuple())
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 
 	def test_FromElement_Empty(self) -> None:
 		with self.assertRaises(EmptyGroupError) as context:

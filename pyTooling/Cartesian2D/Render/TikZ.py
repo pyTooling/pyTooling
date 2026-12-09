@@ -54,15 +54,16 @@ from typing                        import ClassVar, Iterator, Mapping, Optional 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Element2D, Segment2D
+from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
-                                          LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                          Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
+                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -309,9 +310,10 @@ class TikZRenderer(Renderer[str, str]):
 		A quadratic Bezier segment is written as the cubic one with the same curve, as TikZ's ``.. controls (c) ..`` uses
 		one control point twice.
 
-		:param segment:    The line segment, arc segment or Bezier segment.
+		:param segment:    The line segment, arc segment, elliptical arc segment or Bezier segment.
 		:returns:          The operation and its target.
-		:raises TypeError: If parameter 'segment' is not a line segment, arc segment or Bezier segment.
+		:raises TypeError: If parameter 'segment' is not a line segment, arc segment, elliptical arc segment or Bezier
+		                   segment.
 		"""
 		if isinstance(segment, Cartesian2D.LineSegment2D):
 			return f"-- {self._Point(segment._end)}"
@@ -320,6 +322,15 @@ class TikZRenderer(Renderer[str, str]):
 			return (
 				f"arc[start angle={number(self._yFactor * degrees(segment.StartAngle))}, "
 				f"delta angle={number(self._yFactor * degrees(segment.SweepAngle))}, radius={number(segment.Radius)}]"
+			)
+		elif isinstance(segment, Cartesian2D.EllipticalArcSegment2D):
+			startAngle, sweepAngle = segment._Angles()
+			return self._EllipticalArcOperation(
+				segment._firstRadius,
+				segment._secondRadius,
+				segment._axisDirection,
+				startAngle,
+				sweepAngle
 			)
 		elif isinstance(segment, Cartesian2D.QuadraticBezierSegment2D):
 			start =   segment._start
@@ -339,6 +350,35 @@ class TikZRenderer(Renderer[str, str]):
 		ex.add_note(f"Got type '{getFullyQualifiedName(segment)}'.")
 		raise ex
 
+	def _EllipticalArcOperation(
+		self,
+		firstRadius:  float,
+		secondRadius: float,
+		direction:    BaseVector2D,
+		startAngle:   float,
+		sweepAngle:   float
+	) -> str:
+		"""
+		Write the path operation drawing an elliptical arc from its start point: an ``arc`` with both radii.
+
+		An arc with a tilted first axis is written in a scope inside the path, ``{[rotate=...] arc[...]}``: the rotation
+		turns the arc's axes, while it starts at the current point.
+
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param direction:    Unit direction of the ellipse's first axis.
+		:param startAngle:   Parametric angle of the arc's start point in degrees.
+		:param sweepAngle:   Parametric angle the arc sweeps in degrees, positive counterclockwise, negative clockwise.
+		:returns:            The operation.
+		"""
+		number = self._FormatNumber
+		angle =  number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
+		arc =    (
+			f"arc[start angle={number(self._yFactor * startAngle)}, delta angle={number(self._yFactor * sweepAngle)}, "
+			f"x radius={number(firstRadius)}, y radius={number(secondRadius)}]"
+		)
+		return arc if angle == "0" else f"{{[rotate={angle}] {arc}}}"
+
 	def _RenderLineSegment(self, segment: LineSegment2D) -> Iterator[str]:
 		"""
 		Render a drawable line segment as a path of one line.
@@ -356,6 +396,18 @@ class TikZRenderer(Renderer[str, str]):
 		Render a drawable arc segment as a path of one arc.
 
 		:param segment: The arc segment.
+		:returns:       The element's line.
+		"""
+		yield (
+			f"\\path{self._Options(segment._stroke, None)} {self._Point(segment._start)} "
+			f"{self._SegmentOperation(segment)};"
+		)
+
+	def _RenderEllipticalArcSegment(self, segment: EllipticalArcSegment2D) -> Iterator[str]:
+		"""
+		Render a drawable elliptical arc segment as a path of one elliptical arc.
+
+		:param segment: The elliptical arc segment.
 		:returns:       The element's line.
 		"""
 		yield (
@@ -423,7 +475,7 @@ class TikZRenderer(Renderer[str, str]):
 		:returns:       The element's line.
 		"""
 		number =    self._FormatNumber
-		direction = ellipse._direction
+		direction = ellipse._axisDirection
 		angle =     number(degrees(atan2(self._yFactor * direction._yOffset, direction._xOffset)))
 		rotation =  "" if angle == "0" else f", rotate={angle}"
 		yield (
@@ -494,6 +546,28 @@ class TikZRenderer(Renderer[str, str]):
 			f"radius={number(sector._outerRadius)}] -- {self._Point(sector._PointAt(sector._innerRadius, endAngle))} "
 			f"arc[start angle={number(self._yFactor * endAngle)}, delta angle={number(-self._yFactor * sector._sweepAngle)}, "
 			f"radius={number(sector._innerRadius)}] -- cycle;"
+		)
+
+	def _RenderEllipticalSector(self, sector: EllipticalSector) -> Iterator[str]:
+		"""
+		Render a drawable elliptical sector as a closed path: a line from the center and an elliptical ``arc`` operation.
+
+		The ``arc``'s angles are the sector's parametric angles; a sector with a tilted first axis rotates the ``arc`` in a
+		scope inside the path.
+
+		:param sector: The elliptical sector.
+		:returns:      The element's line.
+		"""
+		arc = self._EllipticalArcOperation(
+			sector._firstRadius,
+			sector._secondRadius,
+			sector._axisDirection,
+			sector._startAngle,
+			sector._sweepAngle
+		)
+		yield (
+			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} -- "
+			f"{self._Point(sector._ArcPoint(sector._startAngle))} {arc} -- cycle;"
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:

@@ -37,16 +37,17 @@ from math                         import asin, asinh, cos, degrees, isclose, pi,
 from typing                       import ClassVar
 
 from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                         Alignment2D, SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
-                                         AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
+                                         LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                         QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, SweepDirection, \
+                                         Line2D, VerticalLine2D, HorizontalLine2D, AlreadyOwnedError, \
+                                         DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                          Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
                                          EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, \
                                          CircularArcGeometry2D, CircularSector, CircularSegment, Annulus, \
-                                         AnnularSector, Path
+                                         AnnularSector, EllipticalArcGeometry2D, EllipticalSector, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
@@ -940,10 +941,10 @@ class Instantiation(Testcase):
 		"""Without a direction, the first axis points in x-direction; integer radii give integer axes."""
 		ellipse = Ellipse(Point2D(1, 2), 3, 2)
 
-		self.assertIs(Vector2D, type(ellipse.Direction))
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
-		self.assertIs(int, type(ellipse.Direction.XOffset))
-		self.assertIs(int, type(ellipse.Direction.YOffset))
+		self.assertIs(Vector2D, type(ellipse.AxisDirection))
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
+		self.assertIs(int, type(ellipse.AxisDirection.XOffset))
+		self.assertIs(int, type(ellipse.AxisDirection.YOffset))
 		self.assertIs(Vector2D, type(ellipse.FirstAxis))
 		self.assertIs(Vector2D, type(ellipse.SecondAxis))
 		self.assertTupleEqual((3, 0), ellipse.FirstAxis.ToTuple())
@@ -954,7 +955,7 @@ class Instantiation(Testcase):
 	def test_Ellipse_DirectionNone(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=None)
 
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_Direction(self) -> None:
 		"""A direction of another length than 1 is normalized; the given offset isn't referenced."""
@@ -962,9 +963,9 @@ class Instantiation(Testcase):
 
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=direction)
 
-		self.assertIsNot(direction, ellipse.Direction)
+		self.assertIsNot(direction, ellipse.AxisDirection)
 		self.assertTupleEqual((3, 4), direction.ToTuple())
-		self.assertTupleEqual((0.6, 0.8), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0.6, 0.8), ellipse.AxisDirection.ToTuple())
 		self.assertAlmostEqual(1.8, ellipse.FirstAxis.XOffset)
 		self.assertAlmostEqual(2.4, ellipse.FirstAxis.YOffset)
 		self.assertAlmostEqual(-1.6, ellipse.SecondAxis.XOffset)
@@ -972,15 +973,29 @@ class Instantiation(Testcase):
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
 
+	def test_Ellipse_Direction_Deprecated(self) -> None:
+		"""The deprecated property Direction returns the AxisDirection, also after the ellipse is turned."""
+		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(3, 4))
+
+		self.assertIs(ellipse.AxisDirection, ellipse.Direction)
+
+		ellipse.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(ellipse.AxisDirection, ellipse.Direction)
+		self.assertTupleEqual((0.8, -0.6), tuple(round(value, 9) + 0 for value in ellipse.Direction.ToTuple()))
+
+		with self.assertRaises(AttributeError):
+			ellipse.Direction = Offset2D(1, 0)
+
 	def test_Ellipse_DirectionUnit(self) -> None:
 		"""A direction of length 1 keeps its values, but is copied."""
 		direction = Offset2D(0, 1)
 
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=direction)
 
-		self.assertIsNot(direction, ellipse.Direction)
-		self.assertTupleEqual((0, 1), ellipse.Direction.ToTuple())
-		self.assertIs(int, type(ellipse.Direction.YOffset))
+		self.assertIsNot(direction, ellipse.AxisDirection)
+		self.assertTupleEqual((0, 1), ellipse.AxisDirection.ToTuple())
+		self.assertIs(int, type(ellipse.AxisDirection.YOffset))
 		self.assertTupleEqual((0, 3), ellipse.FirstAxis.ToTuple())
 		self.assertTupleEqual((-2, 0), ellipse.SecondAxis.ToTuple())
 
@@ -990,12 +1005,12 @@ class Instantiation(Testcase):
 		ellipse2 = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(-3, 4))
 		ellipse3 = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(-2, 0))
 
-		self.assertTupleEqual((0, 1), ellipse1.Direction.ToTuple())
-		self.assertIs(int, type(ellipse1.Direction.XOffset))
-		self.assertIs(int, type(ellipse1.Direction.YOffset))
-		self.assertTupleEqual((0.6, -0.8), ellipse2.Direction.ToTuple())
-		self.assertTupleEqual((1.0, 0.0), ellipse3.Direction.ToTuple())
-		self.assertEqual("0.0", str(ellipse3.Direction.YOffset))
+		self.assertTupleEqual((0, 1), ellipse1.AxisDirection.ToTuple())
+		self.assertIs(int, type(ellipse1.AxisDirection.XOffset))
+		self.assertIs(int, type(ellipse1.AxisDirection.YOffset))
+		self.assertTupleEqual((0.6, -0.8), ellipse2.AxisDirection.ToTuple())
+		self.assertTupleEqual((1.0, 0.0), ellipse3.AxisDirection.ToTuple())
+		self.assertEqual("0.0", str(ellipse3.AxisDirection.YOffset))
 
 	def test_Ellipse_DirectionTuple(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -3737,6 +3752,375 @@ class AnnularSectors(Testcase):
 		self.assertEqual("((1, 2), r=1..3, start=30°, sweep=90°)", str(sector))
 
 
+class EllipticalSectors(Testcase):
+	def test_EllipticalSector(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
+
+		self.assertIsInstance(sector, EllipticalArcGeometry2D)
+		self.assertIsInstance(sector, EllipticalGeometry2D)
+		self.assertIsInstance(sector, ArcAnglesMixin)
+		self.assertNotIsInstance(sector, Ellipse)
+		self.assertTupleEqual((1, 2), sector.Center.ToTuple())
+		self.assertIs(sector, sector.Center.Parent)
+		self.assertTupleEqual((4, 2), (sector.FirstRadius, sector.SecondRadius))
+		self.assertTupleEqual((1, 0), sector.AxisDirection.ToTuple())
+		self.assertTupleEqual(
+			(Angle.FromDegrees(30), Angle.FromDegrees(90), Angle.FromDegrees(120)),
+			(sector.StartAngle, sector.SweepAngle, sector.EndAngle)
+		)
+
+	def test_EllipticalArcGeometry2D(self) -> None:
+		with self.assertRaises(AbstractClassError) as context:
+			_ = EllipticalArcGeometry2D(Point2D(1, 2), 4, 2, 0, 90)
+
+		self.assertEqual(
+			"Class 'EllipticalArcGeometry2D' is abstract. The following methods: 'BoundingBox', 'Outline', 'Area', "
+			"'Perimeter' need to be overridden in a derived class.",
+			str(context.exception)
+		)
+
+	def test_AxisDirection(self) -> None:
+		sector = EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			axisDirection=Offset2D(0, 3)
+		)
+
+		self.assertIs(Vector2D, type(sector.AxisDirection))
+		self.assertTupleEqual((0.0, 1.0), sector.AxisDirection.ToTuple())
+		self.assertEqual(BoundingBox2D(-2.0, 0, 0, 4.0), sector.BoundingBox)
+
+	def test_AxisDirection_Reversed(self) -> None:
+		"""A reversed direction turns the start angle by 180 degrees, so the sector stays where it is."""
+		sector = EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(-1, 0)
+		)
+
+		self.assertTupleEqual((1, 0), sector.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(180), sector.StartAngle)
+		self.assertTupleEqual((-4, 0), sector.Chord.Start.ToTuple())
+
+	def test_AxisDirectionZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = EllipticalSector(
+				Point2D(0, 0),
+				4,
+				2,
+				Angle.FromDegrees(0),
+				Angle.FromDegrees(90),
+				axisDirection=Vector2D(0, 0)
+			)
+
+		self.assertEqual("Parameter 'axisDirection' is a zero vector.", str(context.exception))
+		self.assertListEqual(
+			["Got vector (0, 0).", "An ellipse needs a direction of its first axis."],
+			context.exception.__notes__
+		)
+
+	def test_AxisDirectionTuple(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSector(
+				Point2D(0, 0),
+				4,
+				2,
+				Angle.FromDegrees(0),
+				Angle.FromDegrees(90),
+				axisDirection=(1, 0)
+			)
+
+		self.assertEqual("Parameter 'axisDirection' is not of type 'BaseVector2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_SecondRadiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = EllipticalSector(Point2D(0, 0), 4, 0, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		self.assertEqual("Parameter 'secondRadius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_SweepAngleOutOfRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(400))
+
+		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
+		self.assertListEqual(["Got angle '400°'."], context.exception.__notes__)
+
+	def test_Measurements(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		self.assertAlmostEqual(2 * pi, sector.Area)
+		self.assertAlmostEqual(sector.ArcLength + 6, sector.Perimeter)
+
+	def test_ArcLength(self) -> None:
+		"""The quadrature matches a fine midpoint sum of the speed along the arc."""
+		sector = EllipticalSector(Point2D(1, 2), 4, 1, Angle.FromDegrees(20), Angle.FromDegrees(250))
+		count =  100000
+		width =  radians(250) / count
+		length = 0.0
+		for step in range(count):
+			angle =  radians(20) + (step + 0.5) * width
+			length += sqrt((4 * sin(angle)) ** 2 + cos(angle) ** 2) * width
+
+		self.assertAlmostEqual(length, sector.ArcLength, places=6)
+
+	def test_ArcLength_Flat(self) -> None:
+		"""Near the end of the longer axis of a flat ellipse, the speed along the arc changes fast."""
+		sector = EllipticalSector(Point2D(0, 0), 10, 1, Angle.FromDegrees(-5), Angle.FromDegrees(10))
+		count =  200000
+		width =  radians(10) / count
+		length = 0.0
+		for step in range(count):
+			angle =  radians(-5) + (step + 0.5) * width
+			length += sqrt((10 * sin(angle)) ** 2 + cos(angle) ** 2) * width
+
+		self.assertLess(abs(length - sector.ArcLength), 1e-8 * length)
+
+	def test_ArcLength_Circle(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 3, 3, Angle.FromDegrees(10), Angle.FromDegrees(120))
+
+		self.assertAlmostEqual(2 * pi, sector.ArcLength)
+
+	def test_Arc(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		arc = sector.Arc
+
+		self.assertIsInstance(arc, EllipticalArcSegment2D)
+		self.assertIs(arc, sector.Arc)
+		self.assertIs(sector, arc.DerivedFrom)
+		self.assertIsNone(arc.Parent)
+		self.assertTupleEqual((5, 2), arc.Start.ToTuple())
+		self.assertTupleEqual((1, 4), arc.End.ToTuple())
+		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
+		self.assertTupleEqual((4, 2), (arc.FirstRadius, arc.SecondRadius))
+		self.assertEqual(sector.StartAngle, arc.StartAngle)
+		self.assertEqual(sector.SweepAngle, arc.SweepAngle)
+		self.assertAlmostEqual(sector.ArcLength, arc.Length)
+
+	def test_Arc_Tilted(self) -> None:
+		sector = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(250),
+			axisDirection=Vector2D(3, 4)
+		)
+
+		arc = sector.Arc
+
+		self.assertTupleEqual(sector.AxisDirection.ToTuple(), arc.AxisDirection.ToTuple())
+		self.assertTrue(sector.StartAngle.IsClose(arc.StartAngle))
+		self.assertTrue(sector.SweepAngle.IsClose(arc.SweepAngle))
+		self.assertTupleEqual(sector.Chord.Start.ToTuple(), arc.Start.ToTuple())
+		self.assertTupleEqual(sector.Chord.End.ToTuple(), arc.End.ToTuple())
+
+	def test_Arc_MirrorX(self) -> None:
+		"""The arc mirrors with the sector: it runs clockwise from the mirrored start point to the mirrored end point."""
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		sector.MirrorX(Alignment2D.MinX)
+
+		self.assertIs(arc, sector.Arc)
+		self.assertTupleEqual(((-4, 0), (0, 2)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+		self.assertEqual(Angle.FromDegrees(-90), arc.SweepAngle)
+		self.assertEqual(BoundingBox2D(-4, 0, 0, 2), arc.BoundingBox)
+
+	def test_Arc_Rotate(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		sector.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(arc, sector.Arc)
+		self.assertTupleEqual(sector.AxisDirection.ToTuple(), arc.AxisDirection.ToTuple())
+		self.assertEqual(sector.StartAngle, arc.StartAngle)
+		self.assertTupleEqual(((0, 4), (-2, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+
+	def test_Arc_Move(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		sector.Move(Offset2D(1, 2))
+
+		self.assertIs(arc, sector.Arc)
+		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
+		self.assertTupleEqual(((5, 2), (1, 4)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+
+	def test_Arc_Disconnected(self) -> None:
+		"""Moved on its own, the arc disconnects, and the next access creates a new one."""
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =    sector.Arc
+
+		arc.Move(Offset2D(1, 0))
+
+		self.assertIsNone(arc.DerivedFrom)
+		self.assertIsNot(arc, sector.Arc)
+		self.assertTupleEqual((4, 0), sector.Arc.Start.ToTuple())
+
+	def test_DerivedElements(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		centroid = sector.Centroid
+		arc =      sector.Arc
+		chord =    sector.Chord
+
+		self.assertListEqual([arc, chord, centroid], sector._derivedElements)
+
+	def test_Chord(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		chord = sector.Chord
+
+		self.assertIsInstance(chord, LineSegment2D)
+		self.assertIs(chord, sector.Chord)
+		self.assertIs(sector, chord.DerivedFrom)
+		self.assertTupleEqual(((5, 2), (1, 4)), (chord.Start.ToTuple(), chord.End.ToTuple()))
+
+	def test_Centroid(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		centroid = sector.Centroid
+
+		self.assertIsInstance(centroid, DerivedPoint2D)
+		self.assertIs(centroid, sector.Centroid)
+		self.assertIs(sector, centroid.DerivedFrom)
+		self.assertAlmostEqual(1 + 16 / (3 * pi), centroid.X)
+		self.assertAlmostEqual(2 + 8 / (3 * pi), centroid.Y)
+		self.assertListEqual([None, None, centroid], sector._derivedElements)
+
+	def test_BoundingBox(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		self.assertEqual(BoundingBox2D(1, 2, 5, 4), sector.BoundingBox)
+
+	def test_BoundingBox_Rotated(self) -> None:
+		"""Along a tilted first axis, the extreme points are found at their parametric angles."""
+		sector =  EllipticalSector(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(359),
+			axisDirection=Vector2D(1, 1)
+		)
+		ellipse = Ellipse(Point2D(0, 0), 4, 2, direction=Vector2D(1, 1))
+
+		box =      sector.BoundingBox
+		expected = ellipse.BoundingBox
+
+		self.assertAlmostEqual(expected.MinX, box.MinX)
+		self.assertAlmostEqual(expected.MaxY, box.MaxY)
+
+	def test_MirrorX(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		chord =  sector.Chord
+
+		sector.MirrorX(Alignment2D.MinX)
+
+		self.assertTupleEqual((1, 0), sector.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(90), sector.StartAngle)
+		self.assertEqual(BoundingBox2D(-4, 0, 0, 2), sector.BoundingBox)
+		self.assertTupleEqual(((-4, 0), (0, 2)), (chord.Start.ToTuple(), chord.End.ToTuple()))
+
+	def test_MirrorY(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		sector.MirrorY(Alignment2D.MinY)
+
+		self.assertEqual(Angle.FromDegrees(270), sector.StartAngle)
+		self.assertEqual(BoundingBox2D(0, -2, 4, 0), sector.BoundingBox)
+
+	def test_MirrorAt(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		sector.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+		box = sector.BoundingBox
+
+		self.assertAlmostEqual(0, sector.AxisDirection.XOffset)
+		self.assertAlmostEqual(1, sector.AxisDirection.YOffset)
+		self.assertTupleEqual((0, 0, 2, 4), tuple(round(value, 9) + 0 for value in box.ToTuple()))
+
+	def test_Rotate(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		sector.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((0, 1), sector.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(0), sector.StartAngle)
+		self.assertEqual(BoundingBox2D(-2, 0, 0, 4), sector.BoundingBox)
+
+	def test_Rotate_Reversed(self) -> None:
+		"""Rotated by 180 degrees, the direction is reversed back, so the start angle turns by 180 degrees."""
+		sector =   EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		centroid = sector.Centroid
+		x =        centroid.X
+
+		sector.Rotate(180, Point2D(0, 0))
+
+		self.assertTupleEqual((1, 0), sector.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(180), sector.StartAngle)
+		self.assertEqual(BoundingBox2D(-4, -2, 0, 0), sector.BoundingBox)
+		self.assertAlmostEqual(-x, centroid.X)
+
+	def test_Copy(self) -> None:
+		sector = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			value="e"
+		)
+		_ =      sector.Chord
+
+		sectorCopy = sector.Copy()
+
+		self.assertIsInstance(sectorCopy, EllipticalSector)
+		self.assertIsNot(sector.Center, sectorCopy.Center)
+		self.assertTupleEqual((0, 1), sectorCopy.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
+		self.assertEqual("e", sectorCopy.Value)
+		self.assertIsNone(sectorCopy._derivedElements)
+
+	def test_DeepCopy(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90), value=["e"])
+
+		self.assertIs(sector.Value, copy(sector).Value)
+		self.assertIsNot(sector.Value, deepcopy(sector).Value)
+
+	def test_Representation(self) -> None:
+		sector = EllipticalSector(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
+		tilted = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1)
+		)
+
+		self.assertEqual("EllipticalSector((1, 2), 4, 2, Angle(degrees=30), Angle(degrees=90))", repr(sector))
+		self.assertEqual(
+			"EllipticalSector((1, 2), 4, 2, Angle(degrees=30), Angle(degrees=90), axisDirection=(0, 1))",
+			repr(tilted)
+		)
+		self.assertEqual(
+			"((1, 2), r1=4, r2=2, start=30°, sweep=90°, axisDirection=(1, 0))",
+			str(sector)
+		)
+
+
 class Slots(Testcase):
 	"""A class derived from a shape with ``slots=True`` gets its own slots and no instance dictionary."""
 
@@ -3752,7 +4136,7 @@ class Slots(Testcase):
 		"""The center is a slot of the base-class, the radii and the direction are slots of the derived classes."""
 		self.assertTupleEqual(("_center", ), EllipticalGeometry2D.__slots__)
 		self.assertTupleEqual(("_radius", ), Circle.__slots__)
-		self.assertTupleEqual(("_direction", "_firstRadius", "_secondRadius", "_derivedElements"), Ellipse.__slots__)
+		self.assertTupleEqual(("_axisDirection", "_firstRadius", "_secondRadius", "_derivedElements"), Ellipse.__slots__)
 
 	def test_Polygon(self) -> None:
 		class LabeledPolygon(Polygon, metaclass=ExtendedType, slots=True):
@@ -4181,10 +4565,10 @@ class Properties(Testcase):
 	def test_Ellipse_Direction(self) -> None:
 		"""The direction is the stored offset; the axes are new offsets."""
 		ellipse =   Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(3, 4))
-		direction = ellipse.Direction
+		direction = ellipse.AxisDirection
 
 		with self.assertRaises(AttributeError):
-			ellipse.Direction = Offset2D(1, 0)
+			ellipse.AxisDirection = Offset2D(1, 0)
 
 		with self.assertRaises(AttributeError):
 			ellipse.FirstAxis = Offset2D(1, 0)
@@ -4192,10 +4576,10 @@ class Properties(Testcase):
 		with self.assertRaises(AttributeError):
 			ellipse.SecondAxis = Offset2D(0, 1)
 
-		self.assertIs(direction, ellipse.Direction)
+		self.assertIs(direction, ellipse.AxisDirection)
 		self.assertIsNot(ellipse.FirstAxis, ellipse.FirstAxis)
 		self.assertIsNot(ellipse.SecondAxis, ellipse.SecondAxis)
-		self.assertTupleEqual((0.6, 0.8), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0.6, 0.8), ellipse.AxisDirection.ToTuple())
 
 
 class Aliases(Testcase):
@@ -4783,7 +5167,7 @@ class Moving(Testcase):
 		self.assertTupleEqual((3, 0), ellipse.Center.ToTuple())
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_None(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2)
@@ -5033,7 +5417,7 @@ class Mirroring(Testcase):
 		self.assertTupleEqual((9, 2), ellipse.Center.ToTuple())
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_MirrorX_Rotated(self) -> None:
 		"""Mirrored at its right edge, a rotated ellipse starts there and negates the direction's y-component."""
@@ -5044,7 +5428,7 @@ class Mirroring(Testcase):
 
 		self.assertAlmostEqual(maxX, ellipse.BoundingBox.MinX)
 		self.assertAlmostEqual(2, ellipse.Center.Y)
-		self.assertTupleEqual((0.6, -0.8), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0.6, -0.8), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_MirrorX_MinX(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2)
@@ -5070,7 +5454,7 @@ class Mirroring(Testcase):
 		self.assertTupleEqual((1, 6), ellipse.Center.ToTuple())
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_MirrorY_Rotated(self) -> None:
 		"""Mirrored at its center, a rotated ellipse keeps its center and negates the direction's y-component."""
@@ -5080,7 +5464,7 @@ class Mirroring(Testcase):
 
 		self.assertAlmostEqual(1, ellipse.Center.X)
 		self.assertAlmostEqual(2, ellipse.Center.Y)
-		self.assertTupleEqual((0.6, -0.8), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0.6, -0.8), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_MirrorY_Default(self) -> None:
 		"""An ellipse mirrored at its center stays in place."""
@@ -5105,58 +5489,58 @@ class EllipseVectors(Testcase):
 	def test_Direction_Vector(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Vector2D(3, 4))
 
-		self.assertIs(Vector2D, type(ellipse.Direction))
-		self.assertEqual(Vector2D(0.6, 0.8), ellipse.Direction)
+		self.assertIs(Vector2D, type(ellipse.AxisDirection))
+		self.assertEqual(Vector2D(0.6, 0.8), ellipse.AxisDirection)
 
 	def test_Direction_ReadOnly(self) -> None:
 		"""The direction can't be changed, so it keeps length 1 and its sign rule."""
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(0, 1))
 
 		with self.assertRaises(AttributeError):
-			ellipse.Direction.YOffset = -1
+			ellipse.AxisDirection.YOffset = -1
 
-		self.assertEqual(Vector2D(0, 1), ellipse.Direction)
+		self.assertEqual(Vector2D(0, 1), ellipse.AxisDirection)
 
 	def test_MirrorX_NewDirection(self) -> None:
 		"""Mirroring replaces the direction; a direction taken before stays unchanged."""
 		ellipse =   Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(3, 4))
-		direction = ellipse.Direction
+		direction = ellipse.AxisDirection
 
 		ellipse.MirrorX()
 
-		self.assertIsNot(direction, ellipse.Direction)
-		self.assertIs(Vector2D, type(ellipse.Direction))
+		self.assertIsNot(direction, ellipse.AxisDirection)
+		self.assertIs(Vector2D, type(ellipse.AxisDirection))
 		self.assertEqual(Vector2D(0.6, 0.8), direction)
-		self.assertEqual(Vector2D(0.6, -0.8), ellipse.Direction)
+		self.assertEqual(Vector2D(0.6, -0.8), ellipse.AxisDirection)
 
 	def test_MirrorY_NewDirection(self) -> None:
 		ellipse =   Ellipse(Point2D(1, 2), 3, 2, direction=Vector2D(3, 4))
-		direction = ellipse.Direction
+		direction = ellipse.AxisDirection
 
 		ellipse.MirrorY()
 
-		self.assertIsNot(direction, ellipse.Direction)
+		self.assertIsNot(direction, ellipse.AxisDirection)
 		self.assertEqual(Vector2D(0.6, 0.8), direction)
-		self.assertEqual(Vector2D(0.6, -0.8), ellipse.Direction)
+		self.assertEqual(Vector2D(0.6, -0.8), ellipse.AxisDirection)
 
 	def test_MirrorAt_NewDirection(self) -> None:
 		ellipse =   Ellipse(Point2D(1, 2), 3, 2)
-		direction = ellipse.Direction
+		direction = ellipse.AxisDirection
 
 		ellipse.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
 
-		self.assertIsNot(direction, ellipse.Direction)
-		self.assertIs(Vector2D, type(ellipse.Direction))
+		self.assertIsNot(direction, ellipse.AxisDirection)
+		self.assertIs(Vector2D, type(ellipse.AxisDirection))
 		self.assertEqual(Vector2D(1, 0), direction)
-		self.assertTrue(isclose(0, ellipse.Direction.XOffset, abs_tol=1e-15))
-		self.assertTrue(isclose(1, ellipse.Direction.YOffset))
+		self.assertTrue(isclose(0, ellipse.AxisDirection.XOffset, abs_tol=1e-15))
+		self.assertTrue(isclose(1, ellipse.AxisDirection.YOffset))
 
 	def test_Copy_SharesDirection(self) -> None:
 		"""An immutable direction can be shared by a copy."""
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Vector2D(0, 1))
 
 		for newEllipse in (ellipse.Copy(), copy(ellipse), deepcopy(ellipse)):
-			self.assertEqual(ellipse.Direction, newEllipse.Direction)
+			self.assertEqual(ellipse.AxisDirection, newEllipse.AxisDirection)
 
 
 class Ownership(Testcase):
@@ -6040,8 +6424,8 @@ class Copy(Testcase):
 		self.assertEqual(2, newEllipse.SecondRadius)
 		self.assertTupleEqual((1, 2), ellipse.Center.ToTuple())
 		self.assertTupleEqual((2, 3), newEllipse.Center.ToTuple())
-		self.assertTupleEqual((1, 0), newEllipse.Direction.ToTuple())
-		self.assertIs(int, type(newEllipse.Direction.XOffset))
+		self.assertTupleEqual((1, 0), newEllipse.AxisDirection.ToTuple())
+		self.assertIs(int, type(newEllipse.AxisDirection.XOffset))
 
 	def test_Ellipse_Direction(self) -> None:
 		"""The copy holds a copy of the direction with the same values."""
@@ -6049,8 +6433,8 @@ class Copy(Testcase):
 
 		newEllipse = ellipse.Copy()
 
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertEqual(ellipse.Direction, newEllipse.Direction)
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertEqual(ellipse.AxisDirection, newEllipse.AxisDirection)
 
 	def test_Ellipse_copy(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2)
@@ -6068,8 +6452,8 @@ class Copy(Testcase):
 
 		newEllipse = copy(ellipse)
 
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertEqual(ellipse.Direction, newEllipse.Direction)
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertEqual(ellipse.AxisDirection, newEllipse.AxisDirection)
 
 	def test_Ellipse_deepcopy(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2)
@@ -6087,8 +6471,8 @@ class Copy(Testcase):
 
 		newEllipse = deepcopy(ellipse)
 
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertEqual(ellipse.Direction, newEllipse.Direction)
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertEqual(ellipse.AxisDirection, newEllipse.AxisDirection)
 
 	def test_Ellipse_deepcopy_Group(self) -> None:
 		"""A deep copy owns its center and isn't in the group of the original."""
@@ -7195,8 +7579,8 @@ class ObliqueMirroring(Testcase):
 
 		self.assertAlmostEqual(2, ellipse.Center.X)
 		self.assertAlmostEqual(1, ellipse.Center.Y)
-		self.assertAlmostEqual(0, ellipse.Direction.XOffset)
-		self.assertAlmostEqual(1, ellipse.Direction.YOffset)
+		self.assertAlmostEqual(0, ellipse.AxisDirection.XOffset)
+		self.assertAlmostEqual(1, ellipse.AxisDirection.YOffset)
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
 		for value, expected in zip(ellipse.BoundingBox.ToTuple(), swapped.BoundingBox.ToTuple()):
@@ -7210,9 +7594,9 @@ class ObliqueMirroring(Testcase):
 
 		self.assertAlmostEqual(0.76, ellipse.Center.X)
 		self.assertAlmostEqual(1.68, ellipse.Center.Y)
-		self.assertAlmostEqual(0.28, ellipse.Direction.XOffset)
-		self.assertAlmostEqual(-0.96, ellipse.Direction.YOffset)
-		self.assertAlmostEqual(1, ellipse.Direction.Length)
+		self.assertAlmostEqual(0.28, ellipse.AxisDirection.XOffset)
+		self.assertAlmostEqual(-0.96, ellipse.AxisDirection.YOffset)
+		self.assertAlmostEqual(1, ellipse.AxisDirection.Length)
 		self.assertEqual(3, ellipse.FirstRadius)
 		self.assertEqual(2, ellipse.SecondRadius)
 
@@ -7224,7 +7608,7 @@ class ObliqueMirroring(Testcase):
 		ellipse.MirrorAt(Line2D.FromPoints(Point2D(4, 0), Point2D(4, 1)))
 
 		self.assertTupleEqual((7.0, 8.0), ellipse.Center.ToTuple())
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 		self.assertEqual(3, ellipse.FirstRadius)
 
 	def test_Ellipse_MirrorAtHook(self) -> None:
@@ -7235,14 +7619,14 @@ class ObliqueMirroring(Testcase):
 		ellipse._MirrorAt(Offset2D(0, 1), -1)
 
 		self.assertTupleEqual((7, -4), ellipse.Center.ToTuple())
-		self.assertTupleEqual((1, 0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((1, 0), ellipse.AxisDirection.ToTuple())
 
 		ellipse._MirrorAt(Offset2D(0.6, 0.8), 2.0)
 
 		self.assertAlmostEqual(8.2, ellipse.Center.X)
 		self.assertAlmostEqual(-2.4, ellipse.Center.Y)
-		self.assertAlmostEqual(0.28, ellipse.Direction.XOffset)
-		self.assertAlmostEqual(-0.96, ellipse.Direction.YOffset)
+		self.assertAlmostEqual(0.28, ellipse.AxisDirection.XOffset)
+		self.assertAlmostEqual(-0.96, ellipse.AxisDirection.YOffset)
 
 	def test_Path(self) -> None:
 		"""Each joint is mirrored once; the arc reverses its direction, the control point is mirrored."""

@@ -37,10 +37,10 @@ from math                          import cos, radians, sin, sqrt
 
 from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
                                           Line2D, VerticalLine2D, HorizontalLine2D, LineSegment2D, ArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, SweepDirection, \
-                                          toSineAndCosine
+                                          EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                          SweepDirection, toSineAndCosine
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse, CircularSector, CircularSegment, \
-                                          Annulus, AnnularSector, Path, Triangle
+                                          Annulus, AnnularSector, EllipticalSector, Path, Triangle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Font, Text, TextAlignment
 from pyTooling.Testing             import Testcase
@@ -322,11 +322,39 @@ class BoundingBoxes(Testcase):
 
 		self.assertTupleEqual(_Rounded((-sqrt(2), sqrt(2) / 2, sqrt(2), 2)), _Rounded(group.BoundingBox.ToTuple()))
 
+	def test_EllipticalSector(self) -> None:
+		sector = EllipticalSector(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		group =  Group2D(children=(sector, ), rotation=90)
+
+		self.assertTupleEqual((-2, 0, 0, 4), _Rounded(group.BoundingBox.ToTuple()))
+
 	def test_ArcSegment(self) -> None:
 		arc =   ArcSegment2D(Point2D(1, 0), Point2D(-1, 0), center=Point2D(0, 0), direction=SweepDirection.Counterclockwise)
 		group = Group2D(children=(arc, ), rotation=90)
 
 		self.assertTupleEqual((-1, -1, 0, 1), _Rounded(group.BoundingBox.ToTuple()))
+
+	def test_EllipticalArcSegment(self) -> None:
+		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(-4, 0), Point2D(0, 0), 4, 2)
+		group = Group2D(children=(arc, ), rotation=90)
+
+		self.assertTupleEqual((-2, -4, 0, 4), _Rounded(group.BoundingBox.ToTuple()))
+
+	def test_EllipticalArcSegment_30(self) -> None:
+		"""Turned by 30 degrees, the half ellipse's box is the one of its rotated extreme points."""
+		arc =     EllipticalArcSegment2D(Point2D(4, 0), Point2D(-4, 0), Point2D(0, 0), 4, 2)
+		group =   Group2D(children=(arc, ), rotation=30)
+		box =     group.BoundingBox
+		rotated = EllipticalArcSegment2D.FromAngles(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(180),
+			axisDirection=Vector2D(cos(radians(30)), sin(radians(30)))
+		)
+
+		self.assertTupleEqual(_Rounded(rotated.BoundingBox.ToTuple()), _Rounded(box.ToTuple()))
 
 	def test_QuadraticBezierSegment(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(1, 2), Point2D(2, 0))
@@ -638,7 +666,31 @@ class Rotating(Testcase):
 		ellipse.Rotate(90, Point2D(0, 0))
 
 		self.assertTupleEqual((0, 2), ellipse.Center.ToTuple())
-		self.assertTupleEqual((0, 1), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0, 1), ellipse.AxisDirection.ToTuple())
+
+	def test_EllipticalArc(self) -> None:
+		"""The ellipse turns with the end points; the parametric angles stay."""
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
+
+		arc.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual(((0, 4), (-2, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+		self.assertTupleEqual((0, 1), arc.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(0), arc.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), arc.SweepAngle)
+		self.assertEqual(BoundingBox2D(-2, 0, 0, 4), arc.BoundingBox)
+
+	def test_EllipticalArc_Reversed(self) -> None:
+		"""Rotated by 180 degrees, the direction is normalized back: the parametric angles turn by 180 degrees."""
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(1, 2), Point2D(1, 0), 3, 2)
+
+		arc.Rotate(180, Point2D(0, 0))
+
+		self.assertTupleEqual(((-4, 0), (-1, -2)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+		self.assertTupleEqual((-1, 0), arc.Center.ToTuple())
+		self.assertTupleEqual((1, 0), arc.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(180), arc.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), arc.SweepAngle)
 
 	def test_Bezier(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(1, 1), Point2D(2, 0))

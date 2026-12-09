@@ -38,15 +38,16 @@ from xml.etree.ElementTree            import Element, fromstring
 from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
                                              LineSegment2D as GeometricLineSegment2D, \
                                              ArcSegment2D as GeometricArcSegment2D, \
+                                             EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
                                              QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                              CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                             QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, RightTriangle, \
-                                             Rectangle, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
-                                             CircularSegment, Annulus, AnnularSector, Path as DrawablePath, Polyline, \
-                                             Text
+                                             EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                             Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, Circle, Ellipse, \
+                                             CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                             EllipticalSector, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -179,6 +180,42 @@ class Elements(Testcase):
 
 		self.assertRegex(path.get("d"), r"^M 0,0 A [0-9.]+,[0-9.]+ 0 1,[01] 20,0$")
 
+	def test_EllipticalArcSegment(self) -> None:
+		path = _Child(EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=BLACK))
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 4,0 A 4,2 0 0,1 0,2", path.get("d"))
+
+	def test_EllipticalArcSegment_Up(self) -> None:
+		path = _Child(
+			EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=BLACK),
+			direction=YAxisDirection.Up
+		)
+
+		self.assertEqual("M 4,0 A 4,2 0 0,0 0,-2", path.get("d"))
+
+	def test_EllipticalArcSegment_Tilted(self) -> None:
+		"""The arc command takes the angle of the first axis; a clockwise arc has the other sweep flag."""
+		arc =  EllipticalArcSegment2D(
+			Point2D(0, 4),
+			Point2D(2, 0),
+			Point2D(0, 0),
+			4,
+			2,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
+			stroke=BLACK
+		)
+		path = _Child(arc)
+
+		self.assertEqual("M 0,4 A 4,2 90 0,0 2,0", path.get("d"))
+
+	def test_EllipticalArcSegment_Large(self) -> None:
+		arc =  EllipticalArcSegment2D.FromAngles(Point2D(0, 0), 4, 2, Angle(degrees=0), Angle(degrees=270), stroke=BLACK)
+		path = _Child(arc)
+
+		self.assertEqual("M 4,0 A 4,2 0 1,1 0,-2", path.get("d"))
+
 	def test_QuadraticBezierSegment(self) -> None:
 		path = _Child(QuadraticBezierSegment2D(Point2D(0, 0), Point2D(5, 10), Point2D(10, 0), stroke=BLACK))
 
@@ -298,6 +335,40 @@ class Elements(Testcase):
 
 		self.assertEqual("M 7,-6 A 2,2 0 1,0 5,-4 L 5,-5 A 1,1 0 1,1 6,-6 Z", path.get("d"))
 
+	def test_EllipticalSector(self) -> None:
+		path = _Child(EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), stroke=BLACK))
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 5,6 L 9,6 A 4,2 0 0,1 5,8 Z", path.get("d"))
+
+	def test_EllipticalSector_Rotated(self) -> None:
+		sector = EllipticalSector(
+			Point2D(5, 6),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=BLACK
+		)
+		path =   _Child(sector)
+
+		self.assertEqual("M 5,6 L 5,10 A 4,2 90 0,1 3,6 Z", path.get("d"))
+
+	def test_EllipticalSector_RotatedUp(self) -> None:
+		sector = EllipticalSector(
+			Point2D(5, 6),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(270),
+			axisDirection=Vector2D(0, 1),
+			stroke=BLACK
+		)
+		path =   _Child(sector, direction=YAxisDirection.Up)
+
+		self.assertEqual("M 5,-6 L 5,-10 A 4,2 -90 1,0 7,-6 Z", path.get("d"))
+
 	def test_Path(self) -> None:
 		segments = (
 			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
@@ -308,6 +379,16 @@ class Elements(Testcase):
 		path = _Child(DrawablePath(segments, closed=True, stroke=BLACK))
 
 		self.assertEqual("M 0,0 L 10,0 A 5,5 0 0,0 10,10 Q 5,15 0,10 C -5,8 -5,2 0,0 Z", path.get("d"))
+
+	def test_Path_EllipticalArc(self) -> None:
+		segments = (
+			GeometricLineSegment2D(Point2D(0, 0), Point2D(4, 0)),
+			GeometricEllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2),
+			GeometricLineSegment2D(Point2D(0, 2), Point2D(0, 0))
+		)
+		path = _Child(DrawablePath(segments, closed=True, stroke=BLACK))
+
+		self.assertEqual("M 0,0 L 4,0 A 4,2 0 0,1 0,2 L 0,0 Z", path.get("d"))
 
 	def test_Polyline(self) -> None:
 		path = _Child(Polyline((Point2D(0, 0), Point2D(10, 0), Point2D(10, 5)), stroke=BLACK))

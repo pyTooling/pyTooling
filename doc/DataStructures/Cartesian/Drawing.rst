@@ -93,9 +93,10 @@ checked, measured, moved, mirrored and grouped like one. :mod:`~pyTooling.Cartes
 :class:`~pyTooling.Cartesian2D.Drawing.Circle`, :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`,
 :class:`~pyTooling.Cartesian2D.Drawing.CircularSector`, :class:`~pyTooling.Cartesian2D.Drawing.CircularSegment`,
 :class:`~pyTooling.Cartesian2D.Drawing.Annulus`, :class:`~pyTooling.Cartesian2D.Drawing.AnnularSector`,
-:class:`~pyTooling.Cartesian2D.Drawing.Path` and
+:class:`~pyTooling.Cartesian2D.Drawing.EllipticalSector`, :class:`~pyTooling.Cartesian2D.Drawing.Path` and
 :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, and the drawable
 segments :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D`, :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
+:class:`~pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D`,
 :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D` and
 :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`.
 
@@ -119,7 +120,9 @@ The classmethods creating a drawable shape take ``stroke`` and ``fill`` too:
 :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Drawing.Circle.FromChord>`,
 :meth:`CircularSector.FromPoints() <pyTooling.Cartesian2D.Drawing.CircularSector.FromPoints>`,
 :meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
-:meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>`.
+:meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>`. A segment's classmethod,
+:meth:`EllipticalArcSegment2D.FromAngles() <pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D.FromAngles>`, takes
+``stroke``.
 
 .. code-block:: Python
 

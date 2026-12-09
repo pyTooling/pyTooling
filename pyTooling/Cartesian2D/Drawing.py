@@ -1161,6 +1161,231 @@ ArcSegment2D._PARENT_TYPE = (Group2D, Canvas2D)
 
 
 @export
+class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], StrokeMixin, Generic[Coordinate]):
+	"""
+	A drawable elliptical arc segment: a :class:`pyTooling.Cartesian2D.EllipticalArcSegment2D` drawn with a
+	:class:`Stroke`.
+
+	An arc has no area, so it has no fill.
+	"""
+
+	def __init__(
+		self,
+		start:          Point2D[Coordinate],
+		end:            Point2D[Coordinate],
+		center:         Point2D[Coordinate],
+		firstRadius:    Coordinate,
+		secondRadius:   Coordinate,
+		*,
+		axisDirection:  Nullable[BaseVector2D[Coordinate]] = None,
+		direction:      SweepDirection = SweepDirection.Counterclockwise,
+		copyPoints:     bool = True,
+		stroke:         Nullable[Stroke] = None,
+		value:          Any = None,
+		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
+		parent:         Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable elliptical arc segment from its start and end point, its ellipse and its style.
+
+		Both points must lie on the ellipse, as for a :class:`pyTooling.Cartesian2D.EllipticalArcSegment2D`.
+
+		:param start:                Start point of the arc.
+		:param end:                  End point of the arc.
+		:param center:               Center point of the arc's ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param direction:            Optional, direction, in which the arc sweeps from its start point to its end point.
+		                             Default: ``SweepDirection.Counterclockwise``.
+		:param copyPoints:           Optional, if ``True``, the given start and end point are copied instead of
+		                             referenced. Default: ``True``.
+		:param stroke:               Optional, style of the line. Default: ``None``, no line.
+		:param value:                Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'start' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'start' isn't on the ellipse.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises DuplicatePointError: If parameter 'end' is the same point as parameter 'start', while 'copyPoints' is
+		                             ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the points.
+		:raises AlreadyOwnedError:   If parameter 'end' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If parameter 'end' isn't on the ellipse.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises TypeError:           If parameter 'axisDirection' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'direction' is None.
+		:raises TypeError:           If parameter 'direction' is not of type
+		                             :class:`~pyTooling.Cartesian2D.SweepDirection`.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			start,
+			end,
+			center,
+			firstRadius,
+			secondRadius,
+			axisDirection=axisDirection,
+			direction=direction,
+			copyPoints=copyPoints,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StrokeMixin.__init__(self, stroke=stroke)
+		except TypeError:
+			self._start._parent = None
+			self._end._parent =   None
+
+			raise
+
+		self.Parent = parent
+
+	@classmethod
+	def FromAngles(
+		cls,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		stroke:        Nullable[Stroke] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable elliptical arc segment from its ellipse, its parametric start and sweep angle and its style.
+
+		The start and end point are computed from the ellipse, as in
+		:meth:`pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles`. A positive sweep angle runs counterclockwise, a
+		negative one clockwise.
+
+		:param center:        Center point of the arc's ellipse.
+		:param firstRadius:   Radius of the ellipse along its first axis.
+		:param secondRadius:  Radius of the ellipse along its second axis.
+		:param startAngle:    Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:    Parametric angle the arc sweeps, positive counterclockwise, negative clockwise.
+		:param axisDirection: Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param stroke:        Optional, style of the line. Default: ``None``, no line.
+		:param value:         Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
+		:returns:             A new drawable elliptical arc segment.
+		:raises ValueError:   If parameter 'center' is None.
+		:raises TypeError:    If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:   If parameter 'firstRadius' is None.
+		:raises TypeError:    If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'firstRadius' isn't positive.
+		:raises ValueError:   If parameter 'secondRadius' is None.
+		:raises TypeError:    If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'secondRadius' isn't positive.
+		:raises ValueError:   If parameter 'startAngle' is None.
+		:raises TypeError:    If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is None.
+		:raises TypeError:    If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.
+		:raises ValueError:   If parameter 'sweepAngle' is 0 degrees.
+		:raises TypeError:    If parameter 'axisDirection' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:   If parameter 'axisDirection' is a zero vector. |br|
+		                      An ellipse needs a direction of its first axis.
+		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		segment = super().FromAngles(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			value=value,
+			keyValuePairs=keyValuePairs
+		)
+		StrokeMixin.__init__(segment, stroke=stroke)
+		segment.Parent = parent
+
+		return segment
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable elliptical arc segment as a copy of this arc segment.
+
+		The copy holds copies of the start and end point, has the same ellipse and sweep direction, and the same stroke. It
+		references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			stroke=self._stroke,
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this drawable elliptical arc segment for :func:`copy.deepcopy`.
+
+		The copy holds copies of the start and end point, has the same ellipse, sweep direction and stroke, and deep copies
+		of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			stroke=self._stroke,
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+EllipticalArcSegment2D._PARENT_TYPE = (Group2D, Canvas2D)
+
+
+@export
 class QuadraticBezierSegment2D(Cartesian2D.QuadraticBezierSegment2D[Coordinate], StrokeMixin, Generic[Coordinate]):
 	"""
 	A drawable quadratic Bezier curve segment: a :class:`pyTooling.Cartesian2D.QuadraticBezierSegment2D` drawn with a
@@ -3100,7 +3325,7 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._CopyPorts(),
@@ -3122,7 +3347,7 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),
@@ -3807,6 +4032,152 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 			self._outerRadius,
 			self.StartAngle,
 			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable elliptical sector: a :class:`pyTooling.Cartesian2D.Shapes.EllipticalSector` drawn with an outline and a
+	fill.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable elliptical sector by its center, its radii, its angles, the direction of its first axis and
+		its styles.
+
+		:param center:              Center point of the sector's ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable elliptical sector as a copy of this sector.
+
+		The copy holds a copy of the center point and of the direction, and the same stroke and fill. It references the same
+		:attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this elliptical sector for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point and of the direction, and the same stroke and fill. It holds deep copies
+		of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
 			ports=self._DeepCopyPorts(memo),

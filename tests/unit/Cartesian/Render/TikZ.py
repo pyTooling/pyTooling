@@ -37,14 +37,16 @@ from tempfile                          import TemporaryDirectory
 from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
                                               LineSegment2D as GeometricLineSegment2D, \
                                               ArcSegment2D as GeometricArcSegment2D, \
+                                              EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
                                               QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                               CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
-                                              QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Rectangle, \
-                                              Circle, Ellipse, CircularSector, CircularSegment, Annulus, \
-                                              AnnularSector, Path as DrawablePath, Polyline, Text
+                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                              Polygon, Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
+                                              Annulus, AnnularSector, EllipticalSector, Path as DrawablePath, \
+                                              Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -171,6 +173,38 @@ class Elements(Testcase):
 			_Child(arc, direction=YAxisDirection.Down)
 		)
 
+	def test_EllipticalArcSegment(self) -> None:
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
+
+		self.assertEqual("\\path (4,0) arc[start angle=0, delta angle=90, x radius=4, y radius=2];", _Child(arc))
+
+	def test_EllipticalArcSegment_Down(self) -> None:
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
+
+		self.assertEqual(
+			"\\path (4,0) arc[start angle=0, delta angle=-90, x radius=4, y radius=2];",
+			_Child(arc, direction=YAxisDirection.Down)
+		)
+
+	def test_EllipticalArcSegment_Tilted(self) -> None:
+		"""A tilted first axis rotates the arc in a scope inside the path."""
+		arc = EllipticalArcSegment2D(
+			Point2D(0, 4),
+			Point2D(2, 0),
+			Point2D(0, 0),
+			4,
+			2,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
+			stroke=BLACK
+		)
+
+		self.assertEqual(
+			"\\path[draw={rgb,255:red,0;green,0;blue,0}, line width=1pt] (0,4) "
+			"{[rotate=90] arc[start angle=0, delta angle=-90, x radius=4, y radius=2]};",
+			_Child(arc)
+		)
+
 	def test_QuadraticBezierSegment(self) -> None:
 		line = _Child(QuadraticBezierSegment2D(Point2D(0, 0), Point2D(6, 9), Point2D(12, 0)))
 
@@ -260,6 +294,37 @@ class Elements(Testcase):
 			line
 		)
 
+	def test_EllipticalSector(self) -> None:
+		line = _Child(EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90)))
+
+		self.assertEqual(
+			"\\path (5,6) -- (9,6) arc[start angle=0, delta angle=90, x radius=4, y radius=2] -- cycle;",
+			line
+		)
+
+	def test_EllipticalSector_Rotated(self) -> None:
+		"""A tilted first axis rotates the arc in a scope inside the path; the arc starts at its start point."""
+		quarter = Angle.FromDegrees(90)
+		fill =    Fill(CurrentColor())
+		line =    _Child(EllipticalSector(Point2D(5, 6), 4, 2, quarter, quarter, axisDirection=Vector2D(0, 1), fill=fill))
+
+		self.assertEqual(
+			"\\path[fill] (5,6) -- (3,6) {[rotate=90] arc[start angle=90, delta angle=90, x radius=4, y radius=2]} "
+			"-- cycle;",
+			line
+		)
+
+	def test_EllipticalSector_RotatedDown(self) -> None:
+		line = _Child(
+			EllipticalSector(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), axisDirection=Vector2D(0, 1)),
+			direction=YAxisDirection.Down
+		)
+
+		self.assertEqual(
+			"\\path (5,-6) -- (5,-10) {[rotate=-90] arc[start angle=0, delta angle=-90, x radius=4, y radius=2]} -- cycle;",
+			line
+		)
+
 	def test_Path(self) -> None:
 		segments = (
 			GeometricLineSegment2D(Point2D(0, 0), Point2D(10, 0)),
@@ -272,6 +337,19 @@ class Elements(Testcase):
 		self.assertEqual(
 			"\\path (0,0) -- (10,0) arc[start angle=-90, delta angle=-180, radius=5] .. controls (6,10) and (3,10) .. (1,10) "
 			".. controls (-5,8) and (-5,2) .. (0,0) -- cycle;",
+			line
+		)
+
+	def test_Path_EllipticalArc(self) -> None:
+		segments = (
+			GeometricLineSegment2D(Point2D(0, 0), Point2D(4, 0)),
+			GeometricEllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2),
+			GeometricLineSegment2D(Point2D(0, 2), Point2D(0, 0))
+		)
+		line = _Child(DrawablePath(segments, closed=True))
+
+		self.assertEqual(
+			"\\path (0,0) -- (4,0) arc[start angle=0, delta angle=90, x radius=4, y radius=2] -- (0,0) -- cycle;",
 			line
 		)
 
