@@ -185,6 +185,12 @@ Version 10.x (2026)
        Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ
        elliptical ``arc`` and a matplotlib path patch.
 
+   * :mod:`pyTooling.Decorators`
+
+     * :deco:`~pyTooling.Decorators.deprecated` marks a class, function, method or property as deprecated: using it
+       emits a :exc:`DeprecationWarning` attributed to the caller, and type checkers report it, as :pep:`702` specifies.
+       It behaves like :deco:`warnings.deprecated` of Python 3.13 on every supported Python version.
+
    * :mod:`pyTooling.Dependency.Python`
 
      * Shared license overrides for the packages nearly every documentation build pulls in, maintained in
@@ -346,7 +352,8 @@ Version 10.x (2026)
        circumcircle are the regular polygon's.
      * :attr:`Ellipse.AxisDirection <pyTooling.Cartesian2D.Shapes.Ellipse.AxisDirection>` returns the direction of the
        ellipse's first axis, named like the elliptical shapes' and the elliptical arc segment's.
-       :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated; it is removed in v11.
+       :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated, reading it emits a
+       :exc:`DeprecationWarning`; it is removed in v11.
 
    * :mod:`pyTooling.Licensing`
 

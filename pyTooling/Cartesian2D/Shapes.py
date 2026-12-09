@@ -36,7 +36,7 @@ from math                  import atan2, cos, degrees, isclose, pi, radians, sin
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
 
-from pyTooling.Decorators  import export, readonly
+from pyTooling.Decorators  import export, readonly, deprecated
 from pyTooling.Exceptions  import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common      import getFullyQualifiedName
@@ -4072,13 +4072,17 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		return self._axisDirection
 
 	@readonly
+	@deprecated(
+		"Property 'Ellipse.Direction' is deprecated since pyTooling v10.4.0, use 'Ellipse.AxisDirection'. "
+		"It's removed in pyTooling v11."
+	)
 	def Direction(self) -> Vector2D[Coordinate]:
 		"""
 		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).
 
 		.. deprecated:: 10.4.0
 
-		   Use :attr:`AxisDirection`; removed in v11.
+		   Use :attr:`AxisDirection`; removed in v11. Reading this property emits a :exc:`DeprecationWarning`.
 
 		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
 		"""
