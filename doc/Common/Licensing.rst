@@ -227,6 +227,18 @@ can be an operand like any other license. It is constructed where something alre
    A proprietary license that has a name of its own is a reference with that name -
    ``LicenseReference("AcmeEULA-1.0")`` renders as ``LicenseRef-AcmeEULA-1.0``.
 
+**A work in the public domain** is under no license at all, and SPDX has no identifier for that statement either: CC0
+and the Unlicense are dedications *to* the public domain and have identifiers of their own, a file saying "this is in
+the public domain" has none. :class:`~pyTooling.Licensing.PublicDomain` is the same escape hatch with a fixed name:
+
+.. code-block:: python
+
+   str(PublicDomain())   # 'LicenseRef-Public-Domain'
+
+:mod:`pyTooling.Dependency` builds one from PyPI's ``License :: Public Domain`` classifier. Parsing
+``LicenseRef-Public-Domain`` back gives a plain :class:`~pyTooling.Licensing.LicenseReference`, for the same reason as
+above.
+
 .. _LICENSING/URLs:
 
 Where a license is published

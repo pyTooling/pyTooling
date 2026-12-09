@@ -914,7 +914,8 @@ class LicenseExpression(metaclass=ExtendedType, slots=True):
 
 		:meth:`Parse` fills it in. A node **built** in code carries it when the caller knows what was stated and the
 		expression can't be parsed from it - an :class:`UnknownLicense` standing for a license that didn't resolve
-		keeps the text that didn't, and a :class:`ProprietaryLicense` keeps the classifier it was built from.
+		keeps the text that didn't, and a :class:`ProprietaryLicense` or :class:`PublicDomain` keeps the classifier it was
+		built from.
 
 		:returns: The text this expression stands for, or an empty string if there is none.
 		"""
@@ -995,7 +996,7 @@ class BaseLicense(LicenseExpression):
 	"""
 	Base-class of every expression node that names a license the work is under.
 
-	Four nodes are one:
+	Five nodes are one:
 
 	:class:`SPDXLicense`
 	  |rarr| a license on the SPDX License List, named by its identifier.
@@ -1003,6 +1004,8 @@ class BaseLicense(LicenseExpression):
 	  |rarr| a license that is not on that list, written as ``LicenseRef-<id>``.
 	:class:`ProprietaryLicense`
 	  |rarr| a license that isn't published at all; a :class:`LicenseReference` with a fixed identifier.
+	:class:`PublicDomain`
+	  |rarr| a work in the public domain, under no license; a :class:`LicenseReference` with a fixed identifier.
 	:class:`UnknownLicense`
 	  |rarr| SPDX's ``NONE`` or ``NOASSERTION`` - no license is named.
 
@@ -1267,6 +1270,51 @@ class ProprietaryLicense(LicenseReference):
 
 
 @export
+class PublicDomain(LicenseReference):
+	"""
+	A work in the public domain - its author waived all rights or never held them, so no license applies.
+
+	SPDX has no identifier for it. Its list is a list of licenses, and the public domain isn't one: CC0 and the
+	Unlicense are dedications *to* the public domain with an identifier of their own, a bare statement like "this file is
+	in the public domain" has none. So this renders as ``LicenseRef-Public-Domain`` and **is** a
+	:class:`LicenseReference`, because that is what it writes.
+
+	.. code-block:: python
+
+	   str(PublicDomain())   # 'LicenseRef-Public-Domain'
+
+	Like :class:`ProprietaryLicense`, the round-trip is one-way: parsing ``LicenseRef-Public-Domain`` back gives a plain
+	:class:`LicenseReference`, because SPDX defines no convention that makes that identifier mean *public domain*. This
+	class is constructed where something else already knows - :mod:`pyTooling.Dependency` builds one from PyPI's
+	``License :: Public Domain`` classifier.
+	"""
+
+	#: The identifier a work in the public domain is written with, following ``LicenseRef-``.
+	IDENTIFIER: ClassVar[str] = "Public-Domain"
+
+	def __init__(self, parent: Nullable[Operator] = None, originalText: str = "") -> None:
+		"""
+		Initialize a public domain statement.
+
+		:param parent:       Optional, the operator this node becomes an operand of.
+		:param originalText: Optional, what stated this - a classifier, say - since it can't have been parsed.
+		:raises TypeError:   If parameter 'parent' is not of type :class:`Operator`.
+		"""
+		super().__init__(self.IDENTIFIER, None, parent)
+
+		self._originalText = originalText
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to return a readable name for the public domain.
+
+		:returns: ``Public Domain``.
+		"""
+		return "Public Domain"
+
+
+@export
 class UnknownLicense(BaseLicense):
 	"""
 	SPDX's statement that no license is named: ``NONE`` or ``NOASSERTION``.
@@ -1288,6 +1336,8 @@ class UnknownLicense(BaseLicense):
 
 	   :class:`ProprietaryLicense`
 	      |rarr| For a license that exists but isn't published - which is a different statement from this one.
+	   :class:`PublicDomain`
+	      |rarr| For a work in the public domain - no license applies, and that is stated.
 	"""
 
 	_absence: LicenseAbsence  #: Which of SPDX's two absences this node states.

@@ -36,7 +36,7 @@ from unittest            import skipUnless
 from pyTooling           import Licensing
 from pyTooling.Licensing import Apache_2_0_License, LICENSES, PYTHON_LICENSE_NAMES, SPDX_INDEX, License, CC0_1_0, \
                                 GPL_2_0_only, GPL_2_0_or_later, OSI_LICENSE_URLS, PSF_2_0_License, LicenseAbsence, \
-                                ProprietaryLicense, UnknownLicense, BSD_3_Clause_License, GPL_3_0_only, \
+                                ProprietaryLicense, PublicDomain, UnknownLicense, BSD_3_Clause_License, GPL_3_0_only, \
                                 GPL_3_0_or_later, LICENSE_TEXT_URLS, LICENSE_URLS, AndOperator, BinaryOperator, \
                                 LicenseException, LicenseExpression, ISC_License, LicenseExpressionError, \
                                 LicenseReference, LicensingError, MIT_License, CC_BY_4_0, CC_BY_NC_4_0, \
@@ -1262,3 +1262,34 @@ class ProprietaryLicenses(Testcase):
 		expression = AndOperator(SPDXLicense(MIT_License), ProprietaryLicense())
 
 		self.assertEqual("MIT AND LicenseRef-Proprietary", str(expression))
+
+
+class PublicDomainStatements(Testcase):
+	"""A work in the public domain, which SPDX has no identifier for."""
+
+	def test_ItRendersAsALicenseRef(self) -> None:
+		self.assertEqual("LicenseRef-Public-Domain", str(PublicDomain()))
+		self.assertEqual("LicenseRef-Public-Domain", PublicDomain().Identifier)
+		self.assertEqual("Public Domain", PublicDomain().Name)
+
+	def test_ItIsALicenseReference(self) -> None:
+		"""Which is what it writes, so it is what it is."""
+		publicDomain = PublicDomain()
+
+		self.assertIsInstance(publicDomain, LicenseReference)
+		self.assertIsInstance(publicDomain, BaseLicense)
+		self.assertEqual("Public-Domain", publicDomain.LicenseIdentifier)
+		self.assertIsNone(publicDomain.DocumentIdentifier)
+
+	def test_ParsingItBackGivesAPlainReference(self) -> None:
+		"""Deliberate: SPDX defines no convention making that identifier mean *public domain*."""
+		parsed = LicenseExpression.Parse("LicenseRef-Public-Domain")
+
+		self.assertIsInstance(parsed, LicenseReference)
+		self.assertNotIsInstance(parsed, PublicDomain)
+
+	def test_ItCanBeAnOperand(self) -> None:
+		"""Some files of a work are in the public domain, the rest under a license."""
+		expression = AndOperator(SPDXLicense(MIT_License), PublicDomain())
+
+		self.assertEqual("MIT AND LicenseRef-Public-Domain", str(expression))

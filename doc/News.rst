@@ -204,6 +204,8 @@ Version 10.x (2026)
        (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
        release date of the statements as calendar version ``YYYY.MM.DD``
        (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
+     * PyPI's ``License :: Public Domain`` classifier resolves to a :class:`~pyTooling.Licensing.PublicDomain`, as
+       ``License :: Other/Proprietary License`` does to a :class:`~pyTooling.Licensing.ProprietaryLicense`.
 
    * :mod:`pyTooling.Exceptions`
 
@@ -250,6 +252,9 @@ Version 10.x (2026)
        (:data:`~pyTooling.Licensing.MIT_Modern_Variant`), the X libraries' MIT Open Group variant
        (:data:`~pyTooling.Licensing.MIT_open_group`) and X11 License (:data:`~pyTooling.Licensing.X11_License`), and the
        Tcl/Tk License (:data:`~pyTooling.Licensing.TCL_License`). None has a Python classifier naming it.
+     * :class:`~pyTooling.Licensing.PublicDomain` states a work in the public domain, which SPDX has no identifier for,
+       as ``LicenseRef-Public-Domain`` - like :class:`~pyTooling.Licensing.ProprietaryLicense`, a
+       :class:`~pyTooling.Licensing.LicenseReference` with a fixed identifier.
 
    * :mod:`pyTooling.Locking`
 
