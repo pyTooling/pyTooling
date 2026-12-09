@@ -48,7 +48,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
                                           EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
                                           Kite, RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
-                                          Annulus, AnnularSector, EllipticalSector, Path, Polyline, Text
+                                          Annulus, AnnularSector, EllipticalSector, EllipticalSegment, Path, Polyline, \
+                                          Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -2612,6 +2613,41 @@ class ArcShapes(Testcase):
 		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
 		self.assertTupleEqual((), group.Children)
 		self.assertIsNone(center.Parent)
+
+	def test_EllipticalSegment(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=STROKE,
+			fill=FILL
+		)
+
+		self.assertIsInstance(segment, Shapes.EllipticalSegment)
+		self.assertIsInstance(segment, StyleMixin)
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+
+	def test_EllipticalSegment_Copy(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=STROKE,
+			fill=FILL
+		)
+
+		for segmentCopy in (segment.Copy(), copy(segment), deepcopy(segment)):
+			self.assertIsInstance(segmentCopy, EllipticalSegment)
+			self.assertIs(STROKE, segmentCopy.Stroke)
+			self.assertIs(FILL, segmentCopy.Fill)
+			self.assertTupleEqual((0, 1), segmentCopy.AxisDirection.ToTuple())
 
 
 class PathEdges(Testcase):

@@ -6907,6 +6907,213 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 
 
 @export
+class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]):
+	"""
+	An elliptical segment is the part of an ellipse between a chord and the arc connecting the chord's end points.
+
+	Its outline runs along the arc counterclockwise and back along the chord. The :attr:`~EllipticalGeometry2D.Center` is
+	the center of the arc's ellipse. Its centroid is a derived point (:class:`DerivedElementsMixin`), like the arc and the
+	chord.
+	"""
+	_CENTROID: ClassVar[int] = 2  #: Index of the centroid.
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		copyPoints:    bool = True,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an elliptical segment by the center and the radii of its ellipse, its parametric angles and the
+		direction of its first axis.
+
+		The segment owns the center of its ellipse. A referenced center (``copyPoints=False``) must not be owned by another
+		element.
+
+		:param center:              Center point of the segment's ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+		self._center._SetOwner(self)
+
+		self.Parent = parent
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the segment's area.
+
+		It is ``a * b * (w - sin(w)) / 2``, with the radii ``a`` and ``b`` and the sweep angle ``w`` in radians: the
+		elliptical sector's area minus the triangle's of the center and the chord, plus it above 180 degrees.
+
+		:returns: Area of the segment.
+		"""
+		sine, _ = toSineAndCosine(self._sweepAngle)
+		return self._firstRadius * self._secondRadius * (radians(self._sweepAngle) - sine) / 2
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the segment's perimeter, the length of the arc plus the chord's.
+
+		The arc's length is computed numerically (:attr:`~EllipticalArcGeometry2D.ArcLength`).
+
+		:returns: Perimeter of the segment.
+		"""
+		start = self._ArcPoint(self._startAngle)
+		end =   self._ArcPoint(self._startAngle + self._sweepAngle)
+		return self.ArcLength + sqrt((end._x - start._x) ** 2 + (end._y - start._y) ** 2)
+
+	@readonly
+	def Centroid(self) -> DerivedPoint2D[float]:
+		"""
+		Read-only property to return the centroid, the center of mass of the area enclosed by the segment.
+
+		The segment is the image of a circular segment of radius 1 and the same angles under the map onto the ellipse,
+		which keeps centroids. So the centroid is the arc's point at the parametric angle of the bisector, scaled by
+		``4 * sin(a / 2) ** 3 / (3 * (a - sin(a)))`` towards the center, with the sweep angle ``a`` in radians.
+
+		The centroid is a derived point (:class:`~pyTooling.Cartesian2D.DerivedPoint2D`): created on the first access and
+		kept, later accesses return the same point, which moves, mirrors and rotates with the segment. Changed on its own,
+		it disconnects, and the next access creates a new one.
+
+		:returns: A point without owner.
+		"""
+		if (centroid := self._GetDerivedElement(self._CENTROID)) is not None:
+			return centroid
+
+		halfSine, _ = toSineAndCosine(self._sweepAngle / 2)
+		fullSine, _ = toSineAndCosine(self._sweepAngle)
+		factor =      4 * halfSine ** 3 / (3 * (radians(self._sweepAngle) - fullSine))
+		center =      self._center
+		bisector =    self._ArcPoint(self._startAngle + self._sweepAngle / 2)
+		centroid =    DerivedPoint2D(
+			center._x + factor * (bisector._x - center._x),
+			center._y + factor * (bisector._y - center._y)
+		)
+		self._AddDerivedElement(self._CENTROID, centroid)
+
+		return centroid
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the segment.
+
+		The box encloses the arc's end points, which the chord connects, and each point of the ellipse with the smallest or
+		largest x- or y-coordinate, which the arc passes.
+
+		:returns: A new bounding box.
+		"""
+		return BoundingBox2D.FromPoints(self._ArcExtremePoints(self._center, self._axisDirection, self._startAngle))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the segment rotated about its frame's origin.
+
+		The rotated segment has the rotated center and direction, and the same radii and parametric angles.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the segment's frame.
+		"""
+		return BoundingBox2D.FromPoints(self._ArcExtremePoints(
+			self._center._Rotated(sine, cosine),
+			self._axisDirection._Rotated(sine, cosine),
+			self._startAngle
+		))
+
+	@readonly
+	def Outline(self) -> Path[Coordinate]:
+		"""
+		Read-only property to return a closed path of the elliptical arc and the chord, tracing the segment's outline.
+
+		The path starts at the arc's start point and runs counterclockwise (y-axis up): along the arc to its end point and
+		back along the chord.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		start = self._ArcPoint(self._startAngle)
+		end =   self._ArcPoint(self._startAngle + self._sweepAngle)
+		return Path(
+			(
+				EllipticalArcSegment2D(
+					start,
+					end,
+					self._center,
+					self._firstRadius,
+					self._secondRadius,
+					axisDirection=self._axisDirection
+				),
+				LineSegment2D(end, start)
+			),
+			closed=True
+		)
+
+
+@export
 class Path(Shape[Coordinate], Generic[Coordinate]):
 	"""
 	A path is a chain of connected segments: line segments, circular and elliptical arcs and Bezier curves.

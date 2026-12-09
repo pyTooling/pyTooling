@@ -47,7 +47,7 @@ from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, Line
                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                              Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, Circle, Ellipse, \
                                              CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                             EllipticalSector, Path as DrawablePath, Polyline, Text
+                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -368,6 +368,28 @@ class Elements(Testcase):
 		path =   _Child(sector, direction=YAxisDirection.Up)
 
 		self.assertEqual("M 5,-6 L 5,-10 A 4,2 -90 1,0 7,-6 Z", path.get("d"))
+
+	def test_EllipticalSegment(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(5, 6),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=BLACK
+		)
+		path = _Child(segment)
+
+		self.assertEqual(f"{NS}path", path.tag)
+		self.assertEqual("M 5,10 A 4,2 90 0,1 3,6 Z", path.get("d"))
+
+	def test_EllipticalSegment_Large(self) -> None:
+		"""A sweep of more than 180 degrees across 0 degrees sets the large-arc flag."""
+		segment = EllipticalSegment(Point2D(0, 0), 4, 2, Angle.FromDegrees(300), Angle.FromDegrees(200), stroke=BLACK)
+		path =    _Child(segment)
+
+		self.assertEqual("M 2,-1.732 A 4,2 0 1,1 -3.064,1.286 Z", path.get("d"))
 
 	def test_Path(self) -> None:
 		segments = (

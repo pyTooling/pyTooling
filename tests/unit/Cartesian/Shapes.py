@@ -47,7 +47,8 @@ from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D
                                          Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
                                          EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, \
                                          CircularArcGeometry2D, CircularSector, CircularSegment, Annulus, \
-                                         AnnularSector, EllipticalArcGeometry2D, EllipticalSector, Path
+                                         AnnularSector, EllipticalArcGeometry2D, EllipticalSector, EllipticalSegment, \
+                                         Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
@@ -4119,6 +4120,136 @@ class EllipticalSectors(Testcase):
 			"((1, 2), r1=4, r2=2, start=30°, sweep=90°, axisDirection=(1, 0))",
 			str(sector)
 		)
+
+
+class EllipticalSegments(Testcase):
+	def test_EllipticalSegment(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1)
+		)
+
+		self.assertIsInstance(segment, EllipticalArcGeometry2D)
+		self.assertNotIsInstance(segment, EllipticalSector)
+		self.assertIs(segment, segment.Center.Parent)
+		self.assertTupleEqual((4, 2), (segment.FirstRadius, segment.SecondRadius))
+		self.assertTupleEqual((0, 1), segment.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(30), segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90), segment.SweepAngle)
+
+	def test_FirstRadiusStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSegment(Point2D(1, 2), "4", 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
+
+		self.assertEqual("Parameter 'firstRadius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Measurements(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		self.assertAlmostEqual(2 * pi - 4, segment.Area)
+		self.assertAlmostEqual(segment.ArcLength + 2 * sqrt(5), segment.Perimeter)
+
+	def test_Measurements_Large(self) -> None:
+		"""Above 180 degrees, the triangle of the center and the chord is added to the elliptical sector's area."""
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(270))
+
+		self.assertAlmostEqual(6 * pi + 4, segment.Area)
+
+	def test_Centroid(self) -> None:
+		segment =  EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		distance = 4 * (sqrt(2) / 2) ** 3 / (3 * (pi / 2 - 1)) * sqrt(2) / 2
+
+		centroid = segment.Centroid
+
+		self.assertIsInstance(centroid, DerivedPoint2D)
+		self.assertIs(centroid, segment.Centroid)
+		self.assertIs(segment, centroid.DerivedFrom)
+		self.assertAlmostEqual(1 + 4 * distance, centroid.X)
+		self.assertAlmostEqual(2 + 2 * distance, centroid.Y)
+
+	def test_Arc(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		arc = segment.Arc
+
+		self.assertIsInstance(arc, EllipticalArcSegment2D)
+		self.assertIs(arc, segment.Arc)
+		self.assertIs(segment, arc.DerivedFrom)
+		self.assertTupleEqual(((5, 2), (1, 4)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+		self.assertEqual(Angle.FromDegrees(90), arc.SweepAngle)
+		self.assertAlmostEqual(segment.ArcLength, arc.Length)
+
+	def test_Arc_Rotate(self) -> None:
+		segment = EllipticalSegment(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		arc =     segment.Arc
+
+		segment.Rotate(90, Point2D(0, 0))
+
+		self.assertIs(arc, segment.Arc)
+		self.assertTupleEqual(((0, 4), (-2, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+		self.assertTupleEqual(segment.AxisDirection.ToTuple(), arc.AxisDirection.ToTuple())
+
+	def test_DerivedElements(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		centroid = segment.Centroid
+		arc =      segment.Arc
+		chord =    segment.Chord
+
+		self.assertListEqual([arc, chord, centroid], segment._derivedElements)
+
+	def test_Chord(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		chord = segment.Chord
+
+		self.assertIs(segment, chord.DerivedFrom)
+		self.assertTupleEqual(((5, 2), (1, 4)), (chord.Start.ToTuple(), chord.End.ToTuple()))
+
+	def test_BoundingBox(self) -> None:
+		"""The center isn't part of a segment of at most 180 degrees."""
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		self.assertEqual(BoundingBox2D(1, 2, 5, 4), segment.BoundingBox)
+
+	def test_MirrorX(self) -> None:
+		segment =  EllipticalSegment(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		centroid = segment.Centroid
+		x =        centroid.X
+
+		segment.MirrorX(Alignment2D.MinX)
+
+		self.assertEqual(Angle.FromDegrees(90), segment.StartAngle)
+		self.assertEqual(BoundingBox2D(-4, 0, 0, 2), segment.BoundingBox)
+		self.assertAlmostEqual(-x, centroid.X)
+
+	def test_Rotate(self) -> None:
+		segment = EllipticalSegment(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+
+		segment.Rotate(-90, Point2D(0, 0))
+
+		self.assertTupleEqual((0, 1), segment.AxisDirection.ToTuple())
+		self.assertEqual(Angle.FromDegrees(180), segment.StartAngle)
+		self.assertEqual(BoundingBox2D(0, -4, 2, 0), segment.BoundingBox)
+
+	def test_Copy(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90), value="e")
+
+		segmentCopy = segment.Copy()
+
+		self.assertIsInstance(segmentCopy, EllipticalSegment)
+		self.assertIsNot(segment.Center, segmentCopy.Center)
+		self.assertEqual("e", segmentCopy.Value)
+
+	def test_Representation(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
+
+		self.assertEqual("EllipticalSegment((1, 2), 4, 2, Angle(degrees=30), Angle(degrees=90))", repr(segment))
 
 
 class Slots(Testcase):

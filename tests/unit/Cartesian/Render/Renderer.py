@@ -43,7 +43,7 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, 
                                           CubicBezierSegment2D, Polygon, Trapezium, Parallelogram, Rectangle, Square, \
                                           Rhombus, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
                                           CircularSegment, Annulus, AnnularSector, EllipticalSector, \
-                                          Path as DrawablePath, Polyline, Text
+                                          EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Common              import StringEnum
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -118,6 +118,9 @@ class NameRenderer(Renderer[str, str]):
 
 	def _RenderEllipticalSector(self, sector: EllipticalSector) -> Iterator[str]:
 		yield "EllipticalSector"
+
+	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[str]:
+		yield "EllipticalSegment"
 
 	def _RenderPath(self, path: DrawablePath) -> Iterator[str]:
 		yield "Path"
@@ -319,9 +322,10 @@ class Dispatch(Testcase):
 		Annulus(Point2D(0, 0), 1, 2, parent=canvas)
 		AnnularSector(Point2D(0, 0), 1, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
 		EllipticalSector(Point2D(0, 0), 2, 1, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
+		EllipticalSegment(Point2D(0, 0), 2, 1, Angle.FromDegrees(0), Angle.FromDegrees(90), parent=canvas)
 
 		self.assertEqual(
-			"CircularSector\nCircularSegment\nAnnulus\nAnnularSector\nEllipticalSector",
+			"CircularSector\nCircularSegment\nAnnulus\nAnnularSector\nEllipticalSector\nEllipticalSegment",
 			NameRenderer(canvas).Render()
 		)
 

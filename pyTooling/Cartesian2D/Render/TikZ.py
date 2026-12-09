@@ -63,7 +63,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -568,6 +568,28 @@ class TikZRenderer(Renderer[str, str]):
 		yield (
 			f"\\path{self._Options(sector._stroke, sector._fill)} {self._Point(sector._center)} -- "
 			f"{self._Point(sector._ArcPoint(sector._startAngle))} {arc} -- cycle;"
+		)
+
+	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[str]:
+		"""
+		Render a drawable elliptical segment as a closed path: an elliptical ``arc`` operation and the chord back.
+
+		The ``arc``'s angles are the segment's parametric angles; a segment with a tilted first axis rotates the ``arc`` in
+		a scope inside the path.
+
+		:param segment: The elliptical segment.
+		:returns:       The element's line.
+		"""
+		arc = self._EllipticalArcOperation(
+			segment._firstRadius,
+			segment._secondRadius,
+			segment._axisDirection,
+			segment._startAngle,
+			segment._sweepAngle
+		)
+		yield (
+			f"\\path{self._Options(segment._stroke, segment._fill)} "
+			f"{self._Point(segment._ArcPoint(segment._startAngle))} {arc} -- cycle;"
 		)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[str]:

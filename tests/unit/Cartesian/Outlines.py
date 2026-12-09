@@ -37,7 +37,8 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Li
                                           EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           SweepDirection, DuplicatePortError
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Square, Circle, Ellipse, CircularSector, \
-                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, Path, Polyline
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D
 from pyTooling.Cartesian2D.Drawing import Circle as DrawableCircle, Path as DrawablePath
 from pyTooling.Exceptions          import InvalidOperationError
@@ -287,6 +288,70 @@ class Outlines(Testcase):
 
 		for fraction in (0.2, 0.35, 0.5, 0.65, 0.8):
 			point = outline.PointAtFraction(fraction)
+			u =     (point.X + point.Y) / sqrt(2)
+			v =     (point.Y - point.X) / sqrt(2)
+			scale = sqrt((u / 4) ** 2 + (v / 2) ** 2)
+			self.assertAlmostEqual(1, scale, places=12)
+
+	def test_EllipticalSegment(self) -> None:
+		"""The outline is the elliptical arc and the chord: its area and length are the segment's."""
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(270))
+		outline = segment.Outline
+		arc, chord = outline.Segments
+
+		self.assertTrue(outline.IsClosed)
+		self.assertIs(EllipticalArcSegment2D, type(arc))
+		self.assertIs(LineSegment2D, type(chord))
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
+		self.assertTupleEqual((1, 2), arc.Center.ToTuple())
+		self.assertTupleEqual((4, 2), (arc.FirstRadius, arc.SecondRadius))
+		self.assertTupleEqual((5, 2), outline.Points[0].ToTuple())
+		self.assertTupleEqual((1, 0), outline.Points[1].ToTuple())
+		self.assertAlmostEqual(segment.Area, outline.SignedArea)
+		self.assertAlmostEqual(segment.Perimeter, outline.Length)
+
+	def test_EllipticalSegment_Small(self) -> None:
+		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(60))
+		outline = segment.Outline
+
+		self.assertAlmostEqual(segment.Area, outline.SignedArea)
+		self.assertAlmostEqual(segment.Perimeter, outline.Length)
+
+	def test_EllipticalSegment_Tilted(self) -> None:
+		"""A tilted first axis and a sweep across 0 degrees: the outline's arc has the segment's ellipse and angles."""
+		segment = EllipticalSegment(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(300),
+			Angle.FromDegrees(200),
+			axisDirection=Vector2D(3, 4)
+		)
+		outline = segment.Outline
+		arc =     outline.Segments[0]
+
+		self.assertTupleEqual(segment.AxisDirection.ToTuple(), arc.AxisDirection.ToTuple())
+		self.assertTrue(segment.StartAngle.IsClose(arc.StartAngle))
+		self.assertTrue(segment.SweepAngle.IsClose(arc.SweepAngle))
+		self.assertAlmostEqual(segment.Area, outline.SignedArea)
+		self.assertAlmostEqual(segment.Perimeter, outline.Length)
+		self.assertEqual(segment.BoundingBox, outline.BoundingBox)
+
+	def test_EllipticalSegment_OnEllipse(self) -> None:
+		"""The points along the outline's arc are on the ellipse."""
+		segment = EllipticalSegment(
+			Point2D(0, 0),
+			4,
+			2,
+			Angle.FromDegrees(-60),
+			Angle.FromDegrees(120),
+			axisDirection=Vector2D(1, 1)
+		)
+		outline = segment.Outline
+		share =   segment.ArcLength / segment.Perimeter
+
+		for index in range(1, 10):
+			point = outline.PointAtFraction(index / 10 * share)
 			u =     (point.X + point.Y) / sqrt(2)
 			v =     (point.Y - point.X) / sqrt(2)
 			scale = sqrt((u / 4) ** 2 + (v / 2) ** 2)

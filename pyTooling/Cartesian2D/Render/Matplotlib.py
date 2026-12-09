@@ -65,7 +65,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -559,6 +559,16 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		"""
 		outline = sector.Outline
 		yield self._PathPatch(outline._segments, True, self._FrameTransform(sector), sector._stroke, sector._fill)
+
+	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[Artist]:
+		"""
+		Render a drawable elliptical segment as a path patch of its outline; matplotlib has no patch of a segment.
+
+		:param segment: The elliptical segment.
+		:returns:       The element's patch.
+		"""
+		outline = segment.Outline
+		yield self._PathPatch(outline._segments, True, self._FrameTransform(segment), segment._stroke, segment._fill)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Artist]:
 		"""

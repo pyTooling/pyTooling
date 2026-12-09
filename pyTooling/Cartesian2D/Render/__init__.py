@@ -56,7 +56,7 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, Lin
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -115,6 +115,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Annulus:                  "_RenderAnnulus",
 		AnnularSector:            "_RenderAnnularSector",
 		EllipticalSector:         "_RenderEllipticalSector",
+		EllipticalSegment:        "_RenderEllipticalSegment",
 		DrawablePath:             "_RenderPath",
 		Polyline:                 "_RenderPath",
 		Text:                     "_RenderText",
@@ -531,6 +532,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param sector: The elliptical sector.
 		:returns:      The parts the sector is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[_Item]:
+		"""
+		Render a drawable elliptical segment.
+
+		:param segment: The elliptical segment.
+		:returns:       The parts the segment is rendered to.
 		"""
 
 	@abstractmethod
