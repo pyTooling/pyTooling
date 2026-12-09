@@ -719,7 +719,7 @@ Mirroring at the diagonal ``x = y`` swaps the coordinates, up to rounding:
    axle.MirrorAt(diagonal)            # axle.Offset is (20, 10), wheel.Center is (2, 1)
 
    egg = Ellipse(Point2D(1, 2), 3, 2)
-   egg.MirrorAt(diagonal)             # egg.Center is (2, 1), egg.Direction is (0, 1)
+   egg.MirrorAt(diagonal)             # egg.Center is (2, 1), egg.AxisDirection is (0, 1)
 
 Like a :ref:`style <STRUCT/Cartesian2D/Drawing>`, a line is a **value**: its properties are read-only, it compares
 with ``==`` and ``!=`` and is hashable. Equality is geometric - two lines are equal, if their normals and distances
@@ -1869,7 +1869,8 @@ Three read-only properties describe its axes:
   :class:`~pyTooling.Cartesian2D.Vector2D` of length 1, its first non-zero component positive. A given direction is
   normalized, unless its length is 1 already: ``(0, 1)`` stays an integer vector. As ``d`` and ``-d`` describe the same
   ellipse, ``(-3, 4)`` is stored as ``(0.6, -0.8)``. :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.Direction` is its
-  deprecated former name, removed in v11;
+  deprecated former name, removed in v11: reading it emits a :exc:`DeprecationWarning`
+  (:ref:`@deprecated <DECO/deprecated>`);
 * :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.FirstAxis` - a new vector from the center to the end of the first axis,
   the direction scaled by the first radius;
 * :attr:`~pyTooling.Cartesian2D.Shapes.Ellipse.SecondAxis` - a new vector from the center to the end of the second

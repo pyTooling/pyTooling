@@ -328,7 +328,8 @@ Version 10.x (2026)
        circumcircle are the regular polygon's.
      * :attr:`Ellipse.AxisDirection <pyTooling.Cartesian2D.Shapes.Ellipse.AxisDirection>` returns the direction of the
        ellipse's first axis, named like the elliptical shapes' and the elliptical arc segment's.
-       :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated; it is removed in v11.
+       :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated, reading it emits a
+       :exc:`DeprecationWarning`; it is removed in v11.
 
    * :mod:`pyTooling.TerminalUI`
 

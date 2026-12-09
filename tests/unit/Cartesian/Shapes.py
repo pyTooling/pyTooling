@@ -974,15 +974,27 @@ class Instantiation(Testcase):
 		self.assertEqual(2, ellipse.SecondRadius)
 
 	def test_Ellipse_Direction_Deprecated(self) -> None:
-		"""The deprecated property Direction returns the AxisDirection, also after the ellipse is turned."""
+		"""The deprecated property Direction warns and returns the AxisDirection, also after the ellipse is turned."""
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(3, 4))
 
-		self.assertIs(ellipse.AxisDirection, ellipse.Direction)
+		with self.assertWarns(DeprecationWarning) as context:
+			direction = ellipse.Direction
+
+		self.assertIs(ellipse.AxisDirection, direction)
+		self.assertEqual(
+			"Property 'Ellipse.Direction' is deprecated, use 'Ellipse.AxisDirection'. It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(str(context.warning), Ellipse.Direction.fget.__deprecated__)
 
 		ellipse.Rotate(90, Point2D(0, 0))
 
-		self.assertIs(ellipse.AxisDirection, ellipse.Direction)
-		self.assertTupleEqual((0.8, -0.6), tuple(round(value, 9) + 0 for value in ellipse.Direction.ToTuple()))
+		with self.assertWarns(DeprecationWarning):
+			direction = ellipse.Direction
+
+		self.assertIs(ellipse.AxisDirection, direction)
+		self.assertTupleEqual((0.8, -0.6), tuple(round(value, 9) + 0 for value in direction.ToTuple()))
 
 		with self.assertRaises(AttributeError):
 			ellipse.Direction = Offset2D(1, 0)
