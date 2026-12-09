@@ -255,6 +255,8 @@ Version 10.x (2026)
      * :class:`~pyTooling.Licensing.PublicDomain` states a work in the public domain, which SPDX has no identifier for,
        as ``LicenseRef-Public-Domain`` - like :class:`~pyTooling.Licensing.ProprietaryLicense`, a
        :class:`~pyTooling.Licensing.LicenseReference` with a fixed identifier.
+     * The ISC License's Veillard variant (:data:`~pyTooling.Licensing.ISC_Veillard_License`, ``ISC-Veillard``) of
+       libxml2's ``dict.c``, ``list.c`` and ``hash.c``, which lxml's binary wheels link.
 
    * :mod:`pyTooling.Locking`
 

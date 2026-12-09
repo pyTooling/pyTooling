@@ -84,6 +84,7 @@ __all__ = [
 	"MIT_open_group",
 	"X11_License",
 	"TCL_License",
+	"ISC_Veillard_License",
 	"Unlicense",
 	"CC0_1_0",
 	"CC_BY_4_0",
@@ -701,6 +702,7 @@ MIT_Modern_Variant =   License("MIT-Modern-Variant", "MIT License Modern Variant
 MIT_open_group =       License("MIT-open-group",     "MIT Open Group variant",            False, False)
 X11_License =          License("X11",                "X11 License",                       False, True)
 TCL_License =          License("TCL",                "TCL/TK License",                    False, False)
+ISC_Veillard_License = License("ISC-Veillard",       "ISC Veillard variant",              False, False)
 
 CC_BY_4_0 =       License("CC-BY-4.0",    "Creative Commons Attribution 4.0 International",                False, True)
 CC_BY_SA_4_0 =    License("CC-BY-SA-4.0", "Creative Commons Attribution Share Alike 4.0 International",    False, True)
@@ -735,7 +737,7 @@ LICENSES: tuple[License, ...] = (
 	AGPL_3_0_only, AGPL_3_0_or_later,
 	HPND_License, HPND_sell_variant,
 	FTL_License, IJG_License, libpng_2_0_License, libtiff_License, bzip2_1_0_6_License, BSD_4_3TAHOE_License,
-	MIT_Modern_Variant, MIT_open_group, X11_License, TCL_License,
+	MIT_Modern_Variant, MIT_open_group, X11_License, TCL_License, ISC_Veillard_License,
 	CC_BY_4_0, CC_BY_SA_4_0, CC_BY_NC_4_0, CC_BY_ND_4_0, CC_BY_NC_SA_4_0, CC_BY_NC_ND_4_0,
 )
 """All predefined licenses, in the order they are defined above."""

@@ -235,7 +235,8 @@ class SPDXIndex(Testcase):
 			{
 				"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1",
 				"BSD-2-Clause-Views", "Python-2.0.1", "HPND-sell-variant", "LGPL-2.0-only", "LGPL-2.0-or-later", "FTL", "IJG",
-				"libpng-2.0", "libtiff", "bzip2-1.0.6", "BSD-4.3TAHOE", "MIT-Modern-Variant", "MIT-open-group", "X11", "TCL"
+				"libpng-2.0", "libtiff", "bzip2-1.0.6", "BSD-4.3TAHOE", "MIT-Modern-Variant", "MIT-open-group", "X11", "TCL",
+				"ISC-Veillard"
 			},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
@@ -524,10 +525,10 @@ class LibraryGPL(Testcase):
 
 
 class NativeLibraryLicenses(Testcase):
-	"""The licenses of native libraries Pillow's binary wheels bundle, e.g. FreeType's and libtiff's."""
+	"""The licenses of native libraries Pillow's and lxml's binary wheels bundle, e.g. FreeType's and libxml2's."""
 
 	_FSF_LIBRE =  ("FTL", "IJG", "X11")
-	_UNAPPROVED = ("libpng-2.0", "libtiff", "bzip2-1.0.6", "BSD-4.3TAHOE", "MIT-open-group", "TCL")
+	_UNAPPROVED = ("libpng-2.0", "libtiff", "bzip2-1.0.6", "BSD-4.3TAHOE", "MIT-open-group", "TCL", "ISC-Veillard")
 
 	def test_EveryOneIsIndexed(self) -> None:
 		for spdxIdentifier in self._FSF_LIBRE + self._UNAPPROVED + ("MIT-Modern-Variant",):
@@ -580,7 +581,7 @@ class NativeLibraryLicenses(Testcase):
 
 	def test_NoLicensorPage(self) -> None:
 		"""No licensor publishes these on a page of its own; the identifiers stay without URL."""
-		for spdxIdentifier in ("IJG", "BSD-4.3TAHOE", "MIT-Modern-Variant", "MIT-open-group", "X11"):
+		for spdxIdentifier in ("IJG", "BSD-4.3TAHOE", "MIT-Modern-Variant", "MIT-open-group", "X11", "ISC-Veillard"):
 			with self.subTest(license=spdxIdentifier):
 				self.assertIsNone(SPDX_INDEX[spdxIdentifier].URL)
 

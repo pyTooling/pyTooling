@@ -81,6 +81,7 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.MIT_open_group`
        | :data:`~pyTooling.Licensing.X11_License`
        | :data:`~pyTooling.Licensing.TCL_License`
+       | :data:`~pyTooling.Licensing.ISC_Veillard_License`
      - | :data:`~pyTooling.Licensing.MPL_2_0_License`
        | :data:`~pyTooling.Licensing.EPL_1_0_License`
        | :data:`~pyTooling.Licensing.EPL_2_0_License`
