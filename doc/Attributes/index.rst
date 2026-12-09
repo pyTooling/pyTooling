@@ -471,32 +471,35 @@ callable, its :pycode:`__call__` is free to attach more than itself, and
 :meth:`~pyTooling.Attributes.Attribute._AppendAttribute` is what attaches one attribute to an entity without going
 through the decorator syntax.
 
-The group attribute stays a normal attribute: it is registered on the entity like the ones it applies, so the entity
-can afterwards be found through the group **or** through any of its members.
+Calling :pycode:`_AppendAttribute` registers only the attribute passed to it. If the entity should also be found
+through the group, call :pycode:`super().__call__(entity)` to register the group itself.
 
 .. code-block:: Python
 
-   from pyTooling.Attributes import Attribute, SimpleAttribute
+   from pyTooling.Attributes import Attribute, Entity, SimpleAttribute
 
-   class GroupAttribute(Attribute):
-      _id: str
+   class Reads(SimpleAttribute):
+      pass
 
-      def __init__(self, id: str):
-         self._id = id
+   class Writes(SimpleAttribute):
+      pass
+
+   class ReadWriteFormat(Attribute):
+      def __init__(self, extension: str):
+         self._extension = extension
 
       def __call__(self, entity: Entity) -> Entity:
-         self._AppendAttribute(entity, SimpleAttribute(3, 4, id=self._id, name="attr1"))
-         self._AppendAttribute(entity, SimpleAttribute(5, 6, id=self._id, name="attr2"))
+         self._AppendAttribute(entity, Reads(self._extension))
+         self._AppendAttribute(entity, Writes(self._extension))
+         return super().__call__(entity)
 
-         return entity
+   @ReadWriteFormat(".csv")
+   class CsvFile:
+      pass
 
-
-   class Grouped(TestCase):
-      def test_Group_Simple(self) -> None:
-         @SimpleAttribute(1, 2, id="my", name="Class1")
-         @GroupAttribute("grp")
-         class MyClass1:
-            pass
+   assert CsvFile in Reads.GetClasses()
+   assert CsvFile in Writes.GetClasses()
+   assert CsvFile in ReadWriteFormat.GetClasses()
 
 
 .. _ATTR/Details:
