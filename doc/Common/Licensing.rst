@@ -56,34 +56,33 @@ Package variables of predefined licenses, grouped by family:
      - Weak copyleft
      - Strong copyleft
    * - | :data:`~pyTooling.Licensing.Apache_2_0_License`
-       | :data:`~pyTooling.Licensing.BSD_0_Clause_License`
        | :data:`~pyTooling.Licensing.BSD_2_Clause_License`
        | :data:`~pyTooling.Licensing.BSD_2_Clause_Views`
        | :data:`~pyTooling.Licensing.BSD_3_Clause_License`
-       | :data:`~pyTooling.Licensing.MIT_License`
-       | :data:`~pyTooling.Licensing.MIT_0_License`
-       | :data:`~pyTooling.Licensing.MIT_CMU_License`
-       | :data:`~pyTooling.Licensing.ISC_License`
+       | :data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`
+       | :data:`~pyTooling.Licensing.BSD_Zero_Clause_License`
        | :data:`~pyTooling.Licensing.BSL_1_0_License`
-       | :data:`~pyTooling.Licensing.Zlib_License`
-       | :data:`~pyTooling.Licensing.PSF_2_0_License`
-       | :data:`~pyTooling.Licensing.Python_2_0_1_License`
-       | :data:`~pyTooling.Licensing.ZPL_2_1_License`
+       | :data:`~pyTooling.Licensing.bzip2_1_0_6_License`
+       | :data:`~pyTooling.Licensing.FTL_License`
        | :data:`~pyTooling.Licensing.HPND_License`
        | :data:`~pyTooling.Licensing.HPND_sell_variant`
-       | :data:`~pyTooling.Licensing.FTL_License`
        | :data:`~pyTooling.Licensing.IJG_License`
+       | :data:`~pyTooling.Licensing.ISC_License`
+       | :data:`~pyTooling.Licensing.ISC_Veillard_License`
        | :data:`~pyTooling.Licensing.libpng_2_0_License`
        | :data:`~pyTooling.Licensing.libtiff_License`
-       | :data:`~pyTooling.Licensing.bzip2_1_0_6_License`
-       | :data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`
+       | :data:`~pyTooling.Licensing.MIT_0_License`
+       | :data:`~pyTooling.Licensing.MIT_CMU_License`
+       | :data:`~pyTooling.Licensing.MIT_License`
        | :data:`~pyTooling.Licensing.MIT_Modern_Variant`
        | :data:`~pyTooling.Licensing.MIT_open_group`
-       | :data:`~pyTooling.Licensing.X11_License`
+       | :data:`~pyTooling.Licensing.PSF_2_0_License`
+       | :data:`~pyTooling.Licensing.Python_2_0_1_License`
        | :data:`~pyTooling.Licensing.TCL_License`
-       | :data:`~pyTooling.Licensing.ISC_Veillard_License`
-     - | :data:`~pyTooling.Licensing.MPL_2_0_License`
-       | :data:`~pyTooling.Licensing.EPL_1_0_License`
+       | :data:`~pyTooling.Licensing.X11_License`
+       | :data:`~pyTooling.Licensing.Zlib_License`
+       | :data:`~pyTooling.Licensing.ZPL_2_1_License`
+     - | :data:`~pyTooling.Licensing.EPL_1_0_License`
        | :data:`~pyTooling.Licensing.EPL_2_0_License`
        | :data:`~pyTooling.Licensing.LGPL_2_0_only`
        | :data:`~pyTooling.Licensing.LGPL_2_0_or_later`
@@ -91,12 +90,13 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.LGPL_2_1_or_later`
        | :data:`~pyTooling.Licensing.LGPL_3_0_only`
        | :data:`~pyTooling.Licensing.LGPL_3_0_or_later`
-     - | :data:`~pyTooling.Licensing.GPL_2_0_only`
+       | :data:`~pyTooling.Licensing.MPL_2_0_License`
+     - | :data:`~pyTooling.Licensing.AGPL_3_0_only`
+       | :data:`~pyTooling.Licensing.AGPL_3_0_or_later`
+       | :data:`~pyTooling.Licensing.GPL_2_0_only`
        | :data:`~pyTooling.Licensing.GPL_2_0_or_later`
        | :data:`~pyTooling.Licensing.GPL_3_0_only`
        | :data:`~pyTooling.Licensing.GPL_3_0_or_later`
-       | :data:`~pyTooling.Licensing.AGPL_3_0_only`
-       | :data:`~pyTooling.Licensing.AGPL_3_0_or_later`
 
 Public domain dedications and waivers: :data:`~pyTooling.Licensing.Unlicense` and
 :data:`~pyTooling.Licensing.CC0_1_0`.
@@ -221,7 +221,7 @@ can be an operand like any other license. It is constructed where something alre
 
 .. note::
 
-   Parsing ``LicenseRef-Proprietary`` back gives a plain :class:`~pyTooling.Licensing.LicenseReference`, not a
+   Parsing ``LicenseRef-Proprietary`` yields a plain :class:`~pyTooling.Licensing.LicenseReference`, not a
    :class:`~pyTooling.Licensing.ProprietaryLicense`. SPDX defines no convention that makes that identifier *mean*
    proprietary rather than being one project's choice of words, so reading it as such would be a guess.
 
@@ -237,7 +237,7 @@ the public domain" has none. :class:`~pyTooling.Licensing.PublicDomain` is the s
    str(PublicDomain())   # 'LicenseRef-Public-Domain'
 
 :mod:`pyTooling.Dependency` builds one from PyPI's ``License :: Public Domain`` classifier. Parsing
-``LicenseRef-Public-Domain`` back gives a plain :class:`~pyTooling.Licensing.LicenseReference`, for the same reason as
+``LicenseRef-Public-Domain`` yields a plain :class:`~pyTooling.Licensing.LicenseReference`, for the same reason as
 above.
 
 .. _LICENSING/URLs:

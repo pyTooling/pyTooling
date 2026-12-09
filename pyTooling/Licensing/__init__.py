@@ -57,7 +57,7 @@ from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 __all__ = [
 	"PYTHON_LICENSE_NAMES",
 
-	"BSD_0_Clause_License",
+	"BSD_Zero_Clause_License",
 	"Apache_2_0_License",
 	"BSD_2_Clause_License",
 	"BSD_3_Clause_License",
@@ -655,37 +655,37 @@ class License(metaclass=ExtendedType, slots=True):
 		return self._name
 
 
-BSD_0_Clause_License =   License("0BSD",               "BSD Zero Clause License",                         True, False)
-Apache_2_0_License =     License("Apache-2.0",         "Apache License 2.0",                              True, True)
-BSD_2_Clause_License =   License("BSD-2-Clause",       "BSD 2-Clause Simplified License",                 True, True)
-BSD_3_Clause_License =   License("BSD-3-Clause",       "BSD 3-Clause Revised License",                    True, True)
-BSD_2_Clause_Views =     License("BSD-2-Clause-Views", "BSD 2-Clause with views sentence",                False, False)
-MIT_License =            License("MIT",                "MIT License",                                     True, True)
-MIT_0_License =          License("MIT-0",              "MIT No Attribution",                              True, False)
-MIT_CMU_License =        License("MIT-CMU",            "CMU License",                                     True, False)
-ISC_License =            License("ISC",                "ISC License",                                     True, True)
-MPL_2_0_License =        License("MPL-2.0",            "Mozilla Public License 2.0",                      True, True)
-BSL_1_0_License =        License("BSL-1.0",            "Boost Software License 1.0",                      True, True)
-Zlib_License =           License("Zlib",               "zlib License",                                    True, True)
-PSF_2_0_License =        License("PSF-2.0",            "Python Software Foundation License 2.0",          False, False)
-Python_2_0_1_License =   License("Python-2.0.1",       "Python License 2.0.1",                            True, False)
-ZPL_2_1_License =        License("ZPL-2.1",            "Zope Public License 2.1",                         True, True)
-Unlicense =              License("Unlicense",          "The Unlicense",                                   True, True)
-CC0_1_0 =                License("CC0-1.0",            "Creative Commons Zero v1.0 Universal",            False, True)
-EPL_1_0_License =        License("EPL-1.0",            "Eclipse Public License 1.0",                      True, True)
-EPL_2_0_License =        License("EPL-2.0",            "Eclipse Public License 2.0",                      True, True)
-LGPL_2_0_only =          License("LGPL-2.0-only",      "GNU Library General Public License v2 only",      True, False)
-LGPL_2_0_or_later =      License("LGPL-2.0-or-later",  "GNU Library General Public License v2 or later",  True, False)
-LGPL_2_1_only =          License("LGPL-2.1-only",      "GNU Lesser General Public License v2.1 only",     True, True)
-LGPL_2_1_or_later =      License("LGPL-2.1-or-later",  "GNU Lesser General Public License v2.1 or later", True, True)
-LGPL_3_0_only =          License("LGPL-3.0-only",      "GNU Lesser General Public License v3.0 only",     True, True)
-LGPL_3_0_or_later =      License("LGPL-3.0-or-later",  "GNU Lesser General Public License v3.0 or later", True, True)
-GPL_2_0_only =           License("GPL-2.0-only",       "GNU General Public License v2.0 only",            True, True)
-GPL_2_0_or_later =       License("GPL-2.0-or-later",   "GNU General Public License v2.0 or later",        True, True)
-GPL_3_0_only =           License("GPL-3.0-only",       "GNU General Public License v3.0 only",            True, True)
-GPL_3_0_or_later =       License("GPL-3.0-or-later",   "GNU General Public License v3.0 or later",        True, True)
-AGPL_3_0_only =          License("AGPL-3.0-only",      "GNU Affero General Public License v3.0 only",     True, True)
-AGPL_3_0_or_later =      License("AGPL-3.0-or-later",  "GNU Affero General Public License v3.0 or later", True, True)
+BSD_Zero_Clause_License = License("0BSD",               "BSD Zero Clause License",                         True, False)
+Apache_2_0_License =      License("Apache-2.0",         "Apache License 2.0",                              True, True)
+BSD_2_Clause_License =    License("BSD-2-Clause",       "BSD 2-Clause Simplified License",                 True, True)
+BSD_3_Clause_License =    License("BSD-3-Clause",       "BSD 3-Clause Revised License",                    True, True)
+BSD_2_Clause_Views =      License("BSD-2-Clause-Views", "BSD 2-Clause with views sentence",                False, False)
+MIT_License =             License("MIT",                "MIT License",                                     True, True)
+MIT_0_License =           License("MIT-0",              "MIT No Attribution",                              True, False)
+MIT_CMU_License =         License("MIT-CMU",            "CMU License",                                     True, False)
+ISC_License =             License("ISC",                "ISC License",                                     True, True)
+MPL_2_0_License =         License("MPL-2.0",            "Mozilla Public License 2.0",                      True, True)
+BSL_1_0_License =         License("BSL-1.0",            "Boost Software License 1.0",                      True, True)
+Zlib_License =            License("Zlib",               "zlib License",                                    True, True)
+PSF_2_0_License =         License("PSF-2.0",            "Python Software Foundation License 2.0",          False, False)
+Python_2_0_1_License =    License("Python-2.0.1",       "Python License 2.0.1",                            True, False)
+ZPL_2_1_License =         License("ZPL-2.1",            "Zope Public License 2.1",                         True, True)
+Unlicense =               License("Unlicense",          "The Unlicense",                                   True, True)
+CC0_1_0 =                 License("CC0-1.0",            "Creative Commons Zero v1.0 Universal",            False, True)
+EPL_1_0_License =         License("EPL-1.0",            "Eclipse Public License 1.0",                      True, True)
+EPL_2_0_License =         License("EPL-2.0",            "Eclipse Public License 2.0",                      True, True)
+LGPL_2_0_only =           License("LGPL-2.0-only",      "GNU Library General Public License v2 only",      True, False)
+LGPL_2_0_or_later =       License("LGPL-2.0-or-later",  "GNU Library General Public License v2 or later",  True, False)
+LGPL_2_1_only =           License("LGPL-2.1-only",      "GNU Lesser General Public License v2.1 only",     True, True)
+LGPL_2_1_or_later =       License("LGPL-2.1-or-later",  "GNU Lesser General Public License v2.1 or later", True, True)
+LGPL_3_0_only =           License("LGPL-3.0-only",      "GNU Lesser General Public License v3.0 only",     True, True)
+LGPL_3_0_or_later =       License("LGPL-3.0-or-later",  "GNU Lesser General Public License v3.0 or later", True, True)
+GPL_2_0_only =            License("GPL-2.0-only",       "GNU General Public License v2.0 only",            True, True)
+GPL_2_0_or_later =        License("GPL-2.0-or-later",   "GNU General Public License v2.0 or later",        True, True)
+GPL_3_0_only =            License("GPL-3.0-only",       "GNU General Public License v3.0 only",            True, True)
+GPL_3_0_or_later =        License("GPL-3.0-or-later",   "GNU General Public License v3.0 or later",        True, True)
+AGPL_3_0_only =           License("AGPL-3.0-only",      "GNU Affero General Public License v3.0 only",     True, True)
+AGPL_3_0_or_later =       License("AGPL-3.0-or-later",  "GNU Affero General Public License v3.0 or later", True, True)
 
 HPND_License =      License("HPND", "Historical Permission Notice and Disclaimer", True, True)
 HPND_sell_variant = License(
@@ -715,18 +715,18 @@ CC_BY_NC_ND_4_0 = License(
 	"CC-BY-NC-ND-4.0", "Creative Commons Attribution Non Commercial No Derivatives 4.0 International", False, False
 )
 
-Zero_Clause_BSD = BSD_0_Clause_License
+Zero_Clause_BSD = BSD_Zero_Clause_License
 """
-Deprecated alias of :data:`BSD_0_Clause_License`.
+Deprecated alias of :data:`BSD_Zero_Clause_License`.
 
 .. deprecated:: 10.4.0
 
-   Use :data:`BSD_0_Clause_License`; removed in v11.
+   Use :data:`BSD_Zero_Clause_License`; removed in v11.
 """
 
 
 LICENSES: tuple[License, ...] = (
-	BSD_0_Clause_License, Apache_2_0_License, BSD_2_Clause_License, BSD_3_Clause_License, BSD_2_Clause_Views,
+	BSD_Zero_Clause_License, Apache_2_0_License, BSD_2_Clause_License, BSD_3_Clause_License, BSD_2_Clause_Views,
 	MIT_License, MIT_0_License,
 	MIT_CMU_License, ISC_License, MPL_2_0_License,
 	BSL_1_0_License, Zlib_License, PSF_2_0_License, Python_2_0_1_License, ZPL_2_1_License,
@@ -1237,7 +1237,7 @@ class ProprietaryLicense(LicenseReference):
 
 	   str(ProprietaryLicense())   # 'LicenseRef-Proprietary'
 
-	The round-trip is deliberately one-way: parsing ``LicenseRef-Proprietary`` back gives a plain
+	The round-trip is deliberately one-way: parsing ``LicenseRef-Proprietary`` yields a plain
 	:class:`LicenseReference`, because SPDX defines no convention that makes that identifier mean *proprietary*
 	rather than being one project's choice of words. This class is constructed where something else already knows -
 	:mod:`pyTooling.Dependency` builds one from PyPI's ``License :: Other/Proprietary License`` classifier.
@@ -1285,7 +1285,7 @@ class PublicDomain(LicenseReference):
 
 	   str(PublicDomain())   # 'LicenseRef-Public-Domain'
 
-	Like :class:`ProprietaryLicense`, the round-trip is one-way: parsing ``LicenseRef-Public-Domain`` back gives a plain
+	Like :class:`ProprietaryLicense`, the round-trip is one-way: parsing ``LicenseRef-Public-Domain`` yields a plain
 	:class:`LicenseReference`, because SPDX defines no convention that makes that identifier mean *public domain*. This
 	class is constructed where something else already knows - :mod:`pyTooling.Dependency` builds one from PyPI's
 	``License :: Public Domain`` classifier.
