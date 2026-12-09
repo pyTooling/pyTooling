@@ -40,8 +40,7 @@ from unittest              import skipIf
 from unittest.mock         import patch
 from warnings              import catch_warnings, simplefilter
 
-from pyTooling.Decorators  import export, InheritDocString, DocStringMergeStrategy, readonly, deprecated, \
-                                  Deprecation
+from pyTooling.Decorators  import export, InheritDocString, DocStringMergeStrategy, readonly, deprecated
 from pyTooling.MetaClasses import ExtendedType
 from pyTooling.Testing     import Testcase
 
@@ -740,16 +739,15 @@ class Deprecated(Testcase):
 		self.assertEqual(1, context.exception.value)
 
 	def test_DefaultCategory(self) -> None:
-		"""The warning is a 'Deprecation', pyTooling's root class of deprecations, which is a 'DeprecationWarning'."""
+		"""The warning is a 'DeprecationWarning' by default, as of 'warnings.deprecated'."""
 		@deprecated("Function 'function' is deprecated.")
 		def function() -> int:
 			return 1
 
-		with self.assertWarns(Deprecation) as context:
+		with self.assertWarns(DeprecationWarning) as context:
 			function()
 
-		self.assertIs(Deprecation, type(context.warning))
-		self.assertTrue(issubclass(Deprecation, DeprecationWarning))
+		self.assertIs(DeprecationWarning, type(context.warning))
 
 	@skipIf(version_info < (3, 13), "'warnings.deprecated' needs Python 3.13.")
 	def test_SameAsWarningsDeprecated(self) -> None:
@@ -785,7 +783,7 @@ class Deprecated(Testcase):
 
 			return [(type(w.message), str(w.message), w.filename, w.lineno) for w in warnings]
 
-		expected = useDeprecatedEntities(lambda message: stdlibDeprecated(message, category=Deprecation))
+		expected = useDeprecatedEntities(stdlibDeprecated)
 		actual =   useDeprecatedEntities(deprecated)
 
 		self.assertEqual(4, len(actual))

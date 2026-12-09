@@ -181,9 +181,8 @@ Version 10.x (2026)
    * :mod:`pyTooling.Decorators`
 
      * :deco:`~pyTooling.Decorators.deprecated` marks a class, function, method or property as deprecated: using it
-       emits a :exc:`~pyTooling.Decorators.Deprecation` - pyTooling's root class of deprecations, a
-       :exc:`DeprecationWarning` - attributed to the caller, and type checkers report it, as :pep:`702` specifies. It
-       behaves like :deco:`warnings.deprecated` of Python 3.13 on every supported Python version.
+       emits a :exc:`DeprecationWarning` attributed to the caller, and type checkers report it, as :pep:`702` specifies.
+       It behaves like :deco:`warnings.deprecated` of Python 3.13 on every supported Python version.
 
    * :mod:`pyTooling.Dependency.Python`
 
