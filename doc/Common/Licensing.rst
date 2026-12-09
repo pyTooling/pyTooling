@@ -66,6 +66,16 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.Python_2_0_1_License`
        | :data:`~pyTooling.Licensing.HPND_License`
        | :data:`~pyTooling.Licensing.HPND_sell_variant`
+       | :data:`~pyTooling.Licensing.FTL_License`
+       | :data:`~pyTooling.Licensing.IJG_License`
+       | :data:`~pyTooling.Licensing.libpng_2_0_License`
+       | :data:`~pyTooling.Licensing.libtiff_License`
+       | :data:`~pyTooling.Licensing.bzip2_1_0_6_License`
+       | :data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`
+       | :data:`~pyTooling.Licensing.MIT_Modern_Variant`
+       | :data:`~pyTooling.Licensing.MIT_open_group`
+       | :data:`~pyTooling.Licensing.X11_License`
+       | :data:`~pyTooling.Licensing.TCL_License`
      - | :data:`~pyTooling.Licensing.MPL_2_0_License`
        | :data:`~pyTooling.Licensing.EPL_1_0_License`
        | :data:`~pyTooling.Licensing.EPL_2_0_License`
@@ -239,7 +249,8 @@ per identifier at a fixed address. :attr:`~pyTooling.Licensing.License.OSIURL` i
    table and not a rule.
 
    :attr:`~pyTooling.Licensing.License.OSIURL` is ``None`` exactly when
-   :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False``.
+   :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False`` - except for ``MIT-Modern-Variant``, which SPDX marks
+   OSI approved, while OSI's license list has no page for it.
 
 A license has **four** URLs, and they answer four different questions:
 
@@ -298,8 +309,9 @@ names used by Python (setuptools). Each dictionary item contains a :class:`~pyTo
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of
-:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1`` and
-``HPND-sell-variant``, which have no classifier, ``ZPL-2.1``, whose classifier
+:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1``,
+``HPND-sell-variant`` and the licenses of native libraries like ``FTL`` or ``libtiff``, which have no classifier,
+``ZPL-2.1``, whose classifier
 ``License :: OSI Approved :: Zope Public License`` names no version and would be a guess, and ``LGPL-2.0-only`` and
 ``LGPL-2.0-or-later``: ``License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)`` names no
 version either, and ``... GNU Lesser General Public License v2 (LGPLv2)`` names the Lesser GPL, version 2.1.

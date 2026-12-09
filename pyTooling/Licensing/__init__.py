@@ -71,6 +71,16 @@ __all__ = [
 	"ZPL_2_1_License",
 	"HPND_License",
 	"HPND_sell_variant",
+	"FTL_License",
+	"IJG_License",
+	"libpng_2_0_License",
+	"libtiff_License",
+	"bzip2_1_0_6_License",
+	"BSD_4_3TAHOE_License",
+	"MIT_Modern_Variant",
+	"MIT_open_group",
+	"X11_License",
+	"TCL_License",
 	"Unlicense",
 	"CC0_1_0",
 	"CC_BY_4_0",
@@ -228,6 +238,9 @@ LICENSE_URLS: dict[str, str] = {
 	"BSL-1.0":            "https://www.boost.org/doc/user-guide/bsl.html",
 	"BSD-2-Clause-Views": "https://www.freebsd.org/copyright/freebsd-license/",
 	"Zlib":               "https://zlib.net/zlib_license.html",
+	"FTL":                "https://freetype.org/license.html",
+	"libtiff":            "https://libtiff.gitlab.io/libtiff/project/license.html",
+	"TCL":                "https://www.tcl-lang.org/software/tcltk/license.html",
 	"PSF-2.0":            "https://docs.python.org/3/license.html",
 	"Unlicense":          "https://unlicense.org/",
 	"CC0-1.0":            "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -265,6 +278,9 @@ LICENSE_TEXT_URLS: dict[str, dict[str, str]] = {
 	"Apache-2.0":        {"txt": "https://www.apache.org/licenses/LICENSE-2.0.txt"},
 	"MPL-2.0":           {"txt": "https://www.mozilla.org/media/MPL/2.0/index.txt"},
 	"BSL-1.0":           {"txt": "https://www.boost.org/LICENSE_1_0.txt"},
+	"FTL":               {"txt": "https://gitlab.freedesktop.org/freetype/freetype/-/raw/master/docs/FTL.TXT"},
+	"libpng-2.0":        {"txt": "https://www.libpng.org/pub/png/src/libpng-LICENSE.txt"},
+	"bzip2-1.0.6":       {"txt": "https://sourceware.org/git/?p=bzip2.git;a=blob_plain;f=LICENSE;hb=bzip2-1.0.6"},
 	"Unlicense":         {"txt": "https://unlicense.org/UNLICENSE"},
 	"CC0-1.0":           {"txt": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt"},
 	"CC-BY-4.0":         {"txt": "https://creativecommons.org/licenses/by/4.0/legalcode.txt"},
@@ -672,6 +688,17 @@ HPND_sell_variant = License(
 	"HPND-sell-variant", "Historical Permission Notice and Disclaimer - sell variant", False, False
 )
 
+FTL_License =          License("FTL",                "Freetype Project License",          False, True)
+IJG_License =          License("IJG",                "Independent JPEG Group License",    False, True)
+libpng_2_0_License =   License("libpng-2.0",         "PNG Reference Library version 2",   False, False)
+libtiff_License =      License("libtiff",            "libtiff License",                   False, False)
+bzip2_1_0_6_License =  License("bzip2-1.0.6",        "bzip2 and libbzip2 License v1.0.6", False, False)
+BSD_4_3TAHOE_License = License("BSD-4.3TAHOE",       "BSD 4.3 TAHOE License",             False, False)
+MIT_Modern_Variant =   License("MIT-Modern-Variant", "MIT License Modern Variant",        True, False)
+MIT_open_group =       License("MIT-open-group",     "MIT Open Group variant",            False, False)
+X11_License =          License("X11",                "X11 License",                       False, True)
+TCL_License =          License("TCL",                "TCL/TK License",                    False, False)
+
 CC_BY_4_0 =       License("CC-BY-4.0",    "Creative Commons Attribution 4.0 International",                False, True)
 CC_BY_SA_4_0 =    License("CC-BY-SA-4.0", "Creative Commons Attribution Share Alike 4.0 International",    False, True)
 CC_BY_NC_4_0 =    License("CC-BY-NC-4.0", "Creative Commons Attribution Non Commercial 4.0 International", False, False)
@@ -695,6 +722,8 @@ LICENSES: tuple[License, ...] = (
 	GPL_2_0_only, GPL_2_0_or_later, GPL_3_0_only, GPL_3_0_or_later,
 	AGPL_3_0_only, AGPL_3_0_or_later,
 	HPND_License, HPND_sell_variant,
+	FTL_License, IJG_License, libpng_2_0_License, libtiff_License, bzip2_1_0_6_License, BSD_4_3TAHOE_License,
+	MIT_Modern_Variant, MIT_open_group, X11_License, TCL_License,
 	CC_BY_4_0, CC_BY_SA_4_0, CC_BY_NC_4_0, CC_BY_ND_4_0, CC_BY_NC_SA_4_0, CC_BY_NC_ND_4_0,
 )
 """All predefined licenses, in the order they are defined above."""

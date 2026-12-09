@@ -240,6 +240,16 @@ Version 10.x (2026)
        ``HPND-sell-variant``) for a header kiwisolver compiles in, and the GNU Library General Public License v2
        (:data:`~pyTooling.Licensing.LGPL_2_0_only`, :data:`~pyTooling.Licensing.LGPL_2_0_or_later`) of GNU libiconv up
        to 1.16, which lxml's binary wheels link. Only ``HPND`` has a Python classifier naming it.
+     * The licenses of the native libraries Pillow's binary wheels bundle - the FreeType Project License
+       (:data:`~pyTooling.Licensing.FTL_License`, ``FTL``), the Independent JPEG Group License
+       (:data:`~pyTooling.Licensing.IJG_License`), the PNG Reference Library License version 2
+       (:data:`~pyTooling.Licensing.libpng_2_0_License`), the libtiff License
+       (:data:`~pyTooling.Licensing.libtiff_License`), the bzip2 License
+       (:data:`~pyTooling.Licensing.bzip2_1_0_6_License`), the BSD 4.3 TAHOE License
+       (:data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`) of libtiff's LZW code, HarfBuzz' MIT License Modern Variant
+       (:data:`~pyTooling.Licensing.MIT_Modern_Variant`), the X libraries' MIT Open Group variant
+       (:data:`~pyTooling.Licensing.MIT_open_group`) and X11 License (:data:`~pyTooling.Licensing.X11_License`), and the
+       Tcl/Tk License (:data:`~pyTooling.Licensing.TCL_License`). None has a Python classifier naming it.
 
    * :mod:`pyTooling.Locking`
 
