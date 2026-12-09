@@ -2293,13 +2293,23 @@ and it is the image of a circular segment of radius 1 under the map onto the ell
 .. code-block:: Python
 
    from pyTooling.Cartesian2D        import Angle, Point2D
-   from pyTooling.Cartesian2D.Shapes import EllipticalSegment
+   from pyTooling.Cartesian2D.Shapes import Ellipse, EllipticalSegment
 
    cap = EllipticalSegment(Point2D(0, 0), 4, 2, Angle(degrees=0), Angle(degrees=90))
    cap.Area                           # 2.283..., 2 pi - 4
    cap.BoundingBox                    # BoundingBox2D(0, 0, 4, 2)
    cap.Centroid                       # DerivedPoint2D(2.336..., 1.168...)
    cap.Arc                            # EllipticalArcSegment2D((4, 0), (0, 2), (0, 0), 4, 2)
+
+:meth:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment.FromEllipse` creates the segment of an
+:ref:`ellipse <STRUCT/Cartesian2D/Ellipse>` between two parametric angles: the segment takes the ellipse's center, radii
+and direction of the first axis, and owns a copy of the center.
+
+.. code-block:: Python
+
+   egg = Ellipse(Point2D(0, 0), 4, 2)
+   cap = EllipticalSegment.FromEllipse(egg, Angle(degrees=0), Angle(degrees=90))
+   cap.Area                           # 2.283..., 2 pi - 4
 
 Its outline is the :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Arc`, an
 :ref:`elliptical arc segment <STRUCT/Cartesian2D/EllipticalArcSegment2D>`, and the chord back, from the arc's start

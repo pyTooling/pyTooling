@@ -7000,6 +7000,69 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 
 		self.Parent = parent
 
+	@classmethod
+	def FromEllipse(
+		cls,
+		ellipse:       Ellipse[Coordinate],
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create the elliptical segment of an ellipse between the parametric angles of its arc.
+
+		The segment's ellipse has the ellipse's center, radii and direction of the first axis. Only the coordinates are
+		used: the segment owns a copy of the ellipse's center.
+
+		:param ellipse:             The ellipse the segment is cut off.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the ellipse's first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                   A new elliptical segment.
+		:raises ValueError:         If parameter 'ellipse' is None.
+		:raises TypeError:          If parameter 'ellipse' is not of type :class:`Ellipse`.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if ellipse is None:
+			raise ValueError("Parameter 'ellipse' is None.")
+		elif not isinstance(ellipse, Ellipse):
+			ex = TypeError("Parameter 'ellipse' is not of type 'Ellipse'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ellipse)}'.")
+			raise ex
+
+		return cls(
+			ellipse._center,
+			ellipse._firstRadius,
+			ellipse._secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=ellipse._axisDirection,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
 	@readonly
 	def Area(self) -> float:
 		"""

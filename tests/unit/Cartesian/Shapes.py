@@ -4246,6 +4246,40 @@ class EllipticalSegments(Testcase):
 		self.assertIsNot(segment.Center, segmentCopy.Center)
 		self.assertEqual("e", segmentCopy.Value)
 
+	def test_FromEllipse(self) -> None:
+		ellipse = Ellipse(Point2D(1, 2), 4, 2, direction=Vector2D(0, 1))
+
+		segment = EllipticalSegment.FromEllipse(ellipse, Angle(degrees=30), Angle(degrees=90), value="cap")
+
+		self.assertIsInstance(segment, EllipticalSegment)
+		self.assertIsNot(ellipse.Center, segment.Center)
+		self.assertTupleEqual((1, 2), segment.Center.ToTuple())
+		self.assertEqual(4, segment.FirstRadius)
+		self.assertEqual(2, segment.SecondRadius)
+		self.assertTupleEqual((0, 1), segment.AxisDirection.ToTuple())
+		self.assertEqual(Angle(degrees=30), segment.StartAngle)
+		self.assertEqual(Angle(degrees=90), segment.SweepAngle)
+		self.assertEqual("cap", segment.Value)
+
+	def test_FromEllipse_EllipseNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = EllipticalSegment.FromEllipse(None, Angle(degrees=30), Angle(degrees=90))
+
+		self.assertEqual("Parameter 'ellipse' is None.", str(context.exception))
+
+	def test_FromEllipse_EllipseCircle(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSegment.FromEllipse(Circle(Point2D(1, 2), 2), Angle(degrees=30), Angle(degrees=90))
+
+		self.assertEqual("Parameter 'ellipse' is not of type 'Ellipse'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.Circle'."], context.exception.__notes__)
+
+	def test_FromEllipse_SweepAngleRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = EllipticalSegment.FromEllipse(Ellipse(Point2D(1, 2), 4, 2), Angle(degrees=30), Angle(degrees=360))
+
+		self.assertEqual("Parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.", str(context.exception))
+
 	def test_Representation(self) -> None:
 		segment = EllipticalSegment(Point2D(1, 2), 4, 2, Angle.FromDegrees(30), Angle.FromDegrees(90))
 

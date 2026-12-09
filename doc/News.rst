@@ -180,9 +180,10 @@ Version 10.x (2026)
      * An :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment`, the part of an ellipse between a chord and its arc,
        given like an elliptical sector (angles as :class:`~pyTooling.Cartesian2D.Angle`), with its exact area, numerical
        perimeter, exact bounding box, and its arc, chord and centroid as derived elements; its outline is the
-       :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and the chord. Drawable in
-       :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc``
-       and a matplotlib path patch.
+       :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and the chord.
+       :meth:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment.FromEllipse` creates it from an ellipse and two angles.
+       Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ
+       elliptical ``arc`` and a matplotlib path patch.
 
    * :mod:`pyTooling.Dependency.Python`
 

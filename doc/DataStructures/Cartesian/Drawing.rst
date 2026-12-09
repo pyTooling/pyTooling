@@ -120,8 +120,10 @@ The classmethods creating a drawable shape take ``stroke`` and ``fill`` too:
 :meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Drawing.Circle.FromPoints>`,
 :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Drawing.Circle.FromChord>`,
 :meth:`CircularSector.FromPoints() <pyTooling.Cartesian2D.Drawing.CircularSector.FromPoints>`,
-:meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
-:meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>`. A segment's classmethod,
+:meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>`,
+:meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>` and
+:meth:`EllipticalSegment.FromEllipse() <pyTooling.Cartesian2D.Drawing.EllipticalSegment.FromEllipse>`. A segment's
+classmethod,
 :meth:`EllipticalArcSegment2D.FromAngles() <pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D.FromAngles>`, takes
 ``stroke``.
 

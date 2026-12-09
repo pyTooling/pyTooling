@@ -2631,6 +2631,43 @@ class ArcShapes(Testcase):
 		self.assertIs(STROKE, segment.Stroke)
 		self.assertIs(FILL, segment.Fill)
 
+	def test_EllipticalSegment_FromEllipse(self) -> None:
+		"""The classmethod creates a drawable elliptical segment without styles by default, also from a drawable ellipse."""
+		ellipse = Ellipse(Point2D(1, 2), 4, 2, stroke=STROKE)
+		segment = EllipticalSegment.FromEllipse(ellipse, Angle(degrees=30), Angle(degrees=90))
+
+		self.assertIs(EllipticalSegment, type(segment))
+		self.assertIsNone(segment.Stroke)
+		self.assertIsNone(segment.Fill)
+
+	def test_EllipticalSegment_FromEllipse_Styles(self) -> None:
+		group =   Group2D()
+		ellipse = Shapes.Ellipse(Point2D(1, 2), 4, 2, direction=Vector2D(0, 1))
+		segment = EllipticalSegment.FromEllipse(
+			ellipse,
+			Angle(degrees=30),
+			Angle(degrees=90),
+			stroke=STROKE,
+			fill=FILL,
+			parent=group
+		)
+
+		self.assertIs(EllipticalSegment, type(segment))
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+		self.assertIs(group, segment.Parent)
+		self.assertIsNot(ellipse.Center, segment.Center)
+		self.assertTupleEqual((0, 1), segment.AxisDirection.ToTuple())
+		self.assertEqual(Angle(degrees=30), segment.StartAngle)
+		self.assertEqual(Angle(degrees=90), segment.SweepAngle)
+
+	def test_EllipticalSegment_FromEllipse_EllipseCircle(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSegment.FromEllipse(Shapes.Circle(Point2D(1, 2), 2), Angle(degrees=30), Angle(degrees=90))
+
+		self.assertEqual("Parameter 'ellipse' is not of type 'Ellipse'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.Circle'."], context.exception.__notes__)
+
 	def test_EllipticalSegment_Copy(self) -> None:
 		segment = EllipticalSegment(
 			Point2D(1, 2),
