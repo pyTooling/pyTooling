@@ -40,7 +40,7 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Si
                                           EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           SweepDirection, toSineAndCosine
 from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Polyline, Circle, Ellipse, CircularSector, CircularSegment, \
-                                          Annulus, AnnularSector, EllipticalSector, Path, Triangle
+                                          Annulus, AnnularSector, EllipticalSector, EllipticalSegment, Path, Triangle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Font, Text, TextAlignment
 from pyTooling.Testing             import Testcase
@@ -327,6 +327,12 @@ class BoundingBoxes(Testcase):
 		group =  Group2D(children=(sector, ), rotation=90)
 
 		self.assertTupleEqual((-2, 0, 0, 4), _Rounded(group.BoundingBox.ToTuple()))
+
+	def test_EllipticalSegment(self) -> None:
+		segment = EllipticalSegment(Point2D(0, 0), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90))
+		group =   Group2D(children=(segment, ), rotation=-90)
+
+		self.assertTupleEqual((0, -4, 2, 0), _Rounded(group.BoundingBox.ToTuple()))
 
 	def test_ArcSegment(self) -> None:
 		arc =   ArcSegment2D(Point2D(1, 0), Point2D(-1, 0), center=Point2D(0, 0), direction=SweepDirection.Counterclockwise)

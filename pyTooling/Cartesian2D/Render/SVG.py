@@ -65,7 +65,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, Path as DrawablePath, Polyline, Text
+                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -553,6 +553,27 @@ class SVGRenderer(Renderer[str, Element]):
 		)
 		attributes = {"d": f"M {self._Point(sector._center)} L {start} {arc} Z"}
 		attributes.update(self._Style(sector._stroke, sector._fill))
+		yield Element("path", attributes)
+
+	def _RenderEllipticalSegment(self, segment: EllipticalSegment) -> Iterator[Element]:
+		"""
+		Render a drawable elliptical segment as ``<path>``: an elliptical arc command ``A`` and ``Z`` along the chord.
+
+		The arc command takes both radii and the angle of the first axis.
+
+		:param segment: The elliptical segment.
+		:returns:       The element.
+		"""
+		start =      self._Point(segment._ArcPoint(segment._startAngle))
+		arc =        self._EllipticalArcCommand(
+			segment._firstRadius,
+			segment._secondRadius,
+			segment._axisDirection,
+			segment._sweepAngle,
+			segment._ArcPoint(segment._startAngle + segment._sweepAngle)
+		)
+		attributes = {"d": f"M {start} {arc} Z"}
+		attributes.update(self._Style(segment._stroke, segment._fill))
 		yield Element("path", attributes)
 
 	def _RenderPath(self, path: Union[DrawablePath, Polyline]) -> Iterator[Element]:

@@ -56,7 +56,7 @@ Features
   :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment` between a chord and its arc, an
   :class:`~pyTooling.Cartesian2D.Shapes.Annulus` (ring) with a hole, an
   :class:`~pyTooling.Cartesian2D.Shapes.AnnularSector`, a ring with an opening, and an
-  :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector`.
+  :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector` and :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment`.
 * **Closed shapes measured** - every :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`, like a polygon or a circle,
   reports the area it encloses and its perimeter, an ellipse an approximate one; a circle its diameter too.
 * **Derived elements** - segments, circles and points computed from a shape, like a triangle's altitudes or a polygon's
@@ -1121,7 +1121,7 @@ Shapes
 The shapes live in :mod:`pyTooling.Cartesian2D.Shapes`. The four-cornered shapes form a chain in which **each class
 is the one above it with one more constraint**. The constraint is checked in the constructor, so an object that exists
 is an object of that shape. A polygon and the round shapes - a circle, an ellipse, a circular sector and segment, an
-annulus, an annular sector and an elliptical sector - stand beside that chain. The closed shapes derive from
+annulus, an annular sector and an elliptical sector and segment - stand beside that chain. The closed shapes derive from
 :ref:`Geometry2D <STRUCT/Cartesian2D/Geometry2D>`, the round ones through
 :ref:`EllipticalGeometry2D <STRUCT/Cartesian2D/EllipticalGeometry2D>`, which holds their center; a
 :ref:`path <STRUCT/Cartesian2D/Path>` and a :ref:`polyline <STRUCT/Cartesian2D/Polyline>`, a path of line segments, are
@@ -1748,6 +1748,7 @@ EllipticalGeometry2D
              - :class:`~pyTooling.Cartesian2D.Shapes.AnnularSector`           | + ArcAnglesMixin, DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
                - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector`
+               - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment`
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D` is the abstract base-class of the round
 :ref:`geometries <STRUCT/Cartesian2D/Geometry2D>`, the closed shapes around a center they own: a
@@ -2200,9 +2201,11 @@ EllipticalArcGeometry2D
    - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
      - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
        - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector`
+       - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment`
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` is the abstract base-class of the closed shapes bounded
-by an arc of an ellipse, like an :ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>`. Its ellipse is given
+by an arc of an ellipse: an :ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>` and an
+:ref:`elliptical segment <STRUCT/Cartesian2D/EllipticalSegment>`. Its ellipse is given
 like an :ref:`ellipse <STRUCT/Cartesian2D/Ellipse>`: a center, a
 :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.FirstRadius`, a
 :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.SecondRadius` and the keyword-only ``axisDirection`` of
@@ -2271,6 +2274,53 @@ same angles under the map onto the ellipse, which multiplies areas by the produc
       |rarr| Its base-class, holding the ellipse, the angles, the arc and the chord.
    :ref:`STRUCT/Cartesian2D/CircularSector`
       |rarr| The pie slice of a circle.
+
+
+.. _STRUCT/Cartesian2D/EllipticalSegment:
+
+EllipticalSegment
+=================
+
+An :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment` is the part of an ellipse between a chord and the arc
+connecting the chord's end points. It is given like an :ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>`,
+and it is the image of a circular segment of radius 1 under the map onto the ellipse:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment.Area` - ``a * b * (w - sin(w)) / 2``, exact;
+* :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment.Centroid` - a derived point, the image of the circular
+  segment's centroid;
+* :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment.Perimeter` - the numerical arc length plus the chord.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Angle, Point2D
+   from pyTooling.Cartesian2D.Shapes import Ellipse, EllipticalSegment
+
+   cap = EllipticalSegment(Point2D(0, 0), 4, 2, Angle(degrees=0), Angle(degrees=90))
+   cap.Area                           # 2.283..., 2 pi - 4
+   cap.BoundingBox                    # BoundingBox2D(0, 0, 4, 2)
+   cap.Centroid                       # DerivedPoint2D(2.336..., 1.168...)
+   cap.Arc                            # EllipticalArcSegment2D((4, 0), (0, 2), (0, 0), 4, 2)
+
+:meth:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment.FromEllipse` creates the segment of an
+:ref:`ellipse <STRUCT/Cartesian2D/Ellipse>` between two parametric angles: the segment takes the ellipse's center, radii
+and direction of the first axis, and owns a copy of the center.
+
+.. code-block:: Python
+
+   egg = Ellipse(Point2D(0, 0), 4, 2)
+   cap = EllipticalSegment.FromEllipse(egg, Angle(degrees=0), Angle(degrees=90))
+   cap.Area                           # 2.283..., 2 pi - 4
+
+Its outline is the :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.Arc`, an
+:ref:`elliptical arc segment <STRUCT/Cartesian2D/EllipticalArcSegment2D>`, and the chord back, from the arc's start
+point.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/EllipticalArcGeometry2D`
+      |rarr| Its base-class, holding the ellipse, the angles, the arc and the chord.
+   :ref:`STRUCT/Cartesian2D/CircularSegment`
+      |rarr| The segment of a circle.
 
 
 .. _STRUCT/Cartesian2D/Path:
@@ -2432,6 +2482,9 @@ and orientation depend on the shape; *counterclockwise* means with the y-axis po
 * elliptical sector - a closed path of a :class:`~pyTooling.Cartesian2D.LineSegment2D`, an
   :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and a :class:`~pyTooling.Cartesian2D.LineSegment2D`. It
   starts at the center and runs counterclockwise: along the first line, the arc and the second line;
+* elliptical segment - a closed path of an :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` and a
+  :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the arc's start point and runs counterclockwise: along
+  the arc and back along the chord;
 * annulus - the outer circle, like a circle's outline; the hole is no part of it;
 * circular segment - a closed path of an :class:`~pyTooling.Cartesian2D.ArcSegment2D` and a
   :class:`~pyTooling.Cartesian2D.LineSegment2D`. It starts at the arc's start point and runs counterclockwise: along

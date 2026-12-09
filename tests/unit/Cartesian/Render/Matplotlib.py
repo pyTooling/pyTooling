@@ -51,7 +51,8 @@ from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAncho
                                                     EllipticalArcSegment2D, QuadraticBezierSegment2D, \
                                                     CubicBezierSegment2D, Polygon, Rectangle, Circle, Ellipse, \
                                                     CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                                    EllipticalSector, Path as DrawablePath, Polyline, Text
+                                                    EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                                    Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -365,6 +366,20 @@ class Artists(Testcase):
 		self.assertEqual([5, 8], vertices[7])
 		self.assertEqual(
 			[path.MOVETO, path.LINETO, *([path.CURVE4] * 6), path.LINETO, path.CLOSEPOLY],
+			path.codes.tolist()
+		)
+
+	def test_EllipticalSegment(self) -> None:
+		segment =  EllipticalSegment(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90), stroke=BLACK)
+		path =     self._Artists(segment)[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([9, 6], vertices[0])
+		self.assertAlmostEqual(5 + 4 * sqrt(2) / 2, vertices[3][0])
+		self.assertAlmostEqual(6 + 2 * sqrt(2) / 2, vertices[3][1])
+		self.assertEqual([5, 8], vertices[6])
+		self.assertEqual(
+			[path.MOVETO, *([path.CURVE4] * 6), path.LINETO, path.CLOSEPOLY],
 			path.codes.tolist()
 		)
 

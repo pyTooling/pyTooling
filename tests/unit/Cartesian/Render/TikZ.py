@@ -45,8 +45,8 @@ from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, Lin
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                               EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                               Polygon, Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                              Annulus, AnnularSector, EllipticalSector, Path as DrawablePath, \
-                                              Polyline, Text
+                                              Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
+                                              Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -322,6 +322,44 @@ class Elements(Testcase):
 
 		self.assertEqual(
 			"\\path (5,-6) -- (5,-10) {[rotate=-90] arc[start angle=0, delta angle=-90, x radius=4, y radius=2]} -- cycle;",
+			line
+		)
+
+	def test_EllipticalSegment(self) -> None:
+		line = _Child(EllipticalSegment(Point2D(5, 6), 4, 2, Angle.FromDegrees(0), Angle.FromDegrees(90)))
+
+		self.assertEqual("\\path (9,6) arc[start angle=0, delta angle=90, x radius=4, y radius=2] -- cycle;", line)
+
+	def test_EllipticalSegment_Rotated(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(5, 6),
+			4,
+			2,
+			Angle.FromDegrees(0),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1)
+		)
+		line = _Child(segment)
+
+		self.assertEqual(
+			"\\path (5,10) {[rotate=90] arc[start angle=0, delta angle=90, x radius=4, y radius=2]} -- cycle;",
+			line
+		)
+
+	def test_EllipticalSegment_RotatedDown(self) -> None:
+		"""With the y-axis pointing down, the angles and the rotation are negated."""
+		segment = EllipticalSegment(
+			Point2D(5, 6),
+			4,
+			2,
+			Angle.FromDegrees(300),
+			Angle.FromDegrees(200),
+			axisDirection=Vector2D(0, 1)
+		)
+		line =    _Child(segment, direction=YAxisDirection.Down)
+
+		self.assertEqual(
+			"\\path (6.732,-8) {[rotate=-90] arc[start angle=-300, delta angle=-200, x radius=4, y radius=2]} -- cycle;",
 			line
 		)
 
