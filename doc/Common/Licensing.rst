@@ -57,17 +57,32 @@ Package variables of predefined licenses, grouped by family:
      - Strong copyleft
    * - | :data:`~pyTooling.Licensing.Apache_2_0_License`
        | :data:`~pyTooling.Licensing.BSD_2_Clause_License`
+       | :data:`~pyTooling.Licensing.BSD_2_Clause_Views`
        | :data:`~pyTooling.Licensing.BSD_3_Clause_License`
-       | :data:`~pyTooling.Licensing.MIT_License`
-       | :data:`~pyTooling.Licensing.ISC_License`
+       | :data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`
+       | :data:`~pyTooling.Licensing.BSD_Zero_Clause_License`
        | :data:`~pyTooling.Licensing.BSL_1_0_License`
-       | :data:`~pyTooling.Licensing.Zlib_License`
-       | :data:`~pyTooling.Licensing.PSF_2_0_License`
-       | :data:`~pyTooling.Licensing.Python_2_0_1_License`
+       | :data:`~pyTooling.Licensing.bzip2_1_0_6_License`
+       | :data:`~pyTooling.Licensing.FTL_License`
        | :data:`~pyTooling.Licensing.HPND_License`
        | :data:`~pyTooling.Licensing.HPND_sell_variant`
-     - | :data:`~pyTooling.Licensing.MPL_2_0_License`
-       | :data:`~pyTooling.Licensing.EPL_1_0_License`
+       | :data:`~pyTooling.Licensing.IJG_License`
+       | :data:`~pyTooling.Licensing.ISC_License`
+       | :data:`~pyTooling.Licensing.ISC_Veillard_License`
+       | :data:`~pyTooling.Licensing.libpng_2_0_License`
+       | :data:`~pyTooling.Licensing.libtiff_License`
+       | :data:`~pyTooling.Licensing.MIT_0_License`
+       | :data:`~pyTooling.Licensing.MIT_CMU_License`
+       | :data:`~pyTooling.Licensing.MIT_License`
+       | :data:`~pyTooling.Licensing.MIT_Modern_Variant`
+       | :data:`~pyTooling.Licensing.MIT_open_group`
+       | :data:`~pyTooling.Licensing.PSF_2_0_License`
+       | :data:`~pyTooling.Licensing.Python_2_0_1_License`
+       | :data:`~pyTooling.Licensing.TCL_License`
+       | :data:`~pyTooling.Licensing.X11_License`
+       | :data:`~pyTooling.Licensing.Zlib_License`
+       | :data:`~pyTooling.Licensing.ZPL_2_1_License`
+     - | :data:`~pyTooling.Licensing.EPL_1_0_License`
        | :data:`~pyTooling.Licensing.EPL_2_0_License`
        | :data:`~pyTooling.Licensing.LGPL_2_0_only`
        | :data:`~pyTooling.Licensing.LGPL_2_0_or_later`
@@ -75,12 +90,13 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.LGPL_2_1_or_later`
        | :data:`~pyTooling.Licensing.LGPL_3_0_only`
        | :data:`~pyTooling.Licensing.LGPL_3_0_or_later`
-     - | :data:`~pyTooling.Licensing.GPL_2_0_only`
+       | :data:`~pyTooling.Licensing.MPL_2_0_License`
+     - | :data:`~pyTooling.Licensing.AGPL_3_0_only`
+       | :data:`~pyTooling.Licensing.AGPL_3_0_or_later`
+       | :data:`~pyTooling.Licensing.GPL_2_0_only`
        | :data:`~pyTooling.Licensing.GPL_2_0_or_later`
        | :data:`~pyTooling.Licensing.GPL_3_0_only`
        | :data:`~pyTooling.Licensing.GPL_3_0_or_later`
-       | :data:`~pyTooling.Licensing.AGPL_3_0_only`
-       | :data:`~pyTooling.Licensing.AGPL_3_0_or_later`
 
 Public domain dedications and waivers: :data:`~pyTooling.Licensing.Unlicense` and
 :data:`~pyTooling.Licensing.CC0_1_0`.
@@ -205,12 +221,24 @@ can be an operand like any other license. It is constructed where something alre
 
 .. note::
 
-   Parsing ``LicenseRef-Proprietary`` back gives a plain :class:`~pyTooling.Licensing.LicenseReference`, not a
+   Parsing ``LicenseRef-Proprietary`` yields a plain :class:`~pyTooling.Licensing.LicenseReference`, not a
    :class:`~pyTooling.Licensing.ProprietaryLicense`. SPDX defines no convention that makes that identifier *mean*
    proprietary rather than being one project's choice of words, so reading it as such would be a guess.
 
    A proprietary license that has a name of its own is a reference with that name -
    ``LicenseReference("AcmeEULA-1.0")`` renders as ``LicenseRef-AcmeEULA-1.0``.
+
+**A work in the public domain** is under no license at all, and SPDX has no identifier for that statement either: CC0
+and the Unlicense are dedications *to* the public domain and have identifiers of their own, a file saying "this is in
+the public domain" has none. :class:`~pyTooling.Licensing.PublicDomain` is the same escape hatch with a fixed name:
+
+.. code-block:: python
+
+   str(PublicDomain())   # 'LicenseRef-Public-Domain'
+
+:mod:`pyTooling.Dependency` builds one from PyPI's ``License :: Public Domain`` classifier. Parsing
+``LicenseRef-Public-Domain`` yields a plain :class:`~pyTooling.Licensing.LicenseReference`, for the same reason as
+above.
 
 .. _LICENSING/URLs:
 
@@ -239,7 +267,8 @@ per identifier at a fixed address. :attr:`~pyTooling.Licensing.License.OSIURL` i
    table and not a rule.
 
    :attr:`~pyTooling.Licensing.License.OSIURL` is ``None`` exactly when
-   :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False``.
+   :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False`` - except for ``MIT-Modern-Variant``, which SPDX marks
+   OSI approved, while OSI's license list has no page for it.
 
 A license has **four** URLs, and they answer four different questions:
 
@@ -298,8 +327,9 @@ names used by Python (setuptools). Each dictionary item contains a :class:`~pyTo
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of
-:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1`` and
-``HPND-sell-variant``, which have no classifier, ``ZPL-2.1``, whose classifier
+:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1``,
+``HPND-sell-variant`` and the licenses of native libraries like ``FTL`` or ``libtiff``, which have no classifier,
+``ZPL-2.1``, whose classifier
 ``License :: OSI Approved :: Zope Public License`` names no version and would be a guess, and ``LGPL-2.0-only`` and
 ``LGPL-2.0-or-later``: ``License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)`` names no
 version either, and ``... GNU Lesser General Public License v2 (LGPLv2)`` names the Lesser GPL, version 2.1.

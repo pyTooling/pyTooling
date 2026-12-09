@@ -204,6 +204,8 @@ Version 10.x (2026)
        (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
        release date of the statements as calendar version ``YYYY.MM.DD``
        (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
+     * PyPI's ``License :: Public Domain`` classifier resolves to a :class:`~pyTooling.Licensing.PublicDomain`, as
+       ``License :: Other/Proprietary License`` does to a :class:`~pyTooling.Licensing.ProprietaryLicense`.
 
    * :mod:`pyTooling.Exceptions`
 
@@ -240,6 +242,21 @@ Version 10.x (2026)
        ``HPND-sell-variant``) for a header kiwisolver compiles in, and the GNU Library General Public License v2
        (:data:`~pyTooling.Licensing.LGPL_2_0_only`, :data:`~pyTooling.Licensing.LGPL_2_0_or_later`) of GNU libiconv up
        to 1.16, which lxml's binary wheels link. Only ``HPND`` has a Python classifier naming it.
+     * The licenses of the native libraries Pillow's binary wheels bundle - the FreeType Project License
+       (:data:`~pyTooling.Licensing.FTL_License`, ``FTL``), the Independent JPEG Group License
+       (:data:`~pyTooling.Licensing.IJG_License`), the PNG Reference Library License version 2
+       (:data:`~pyTooling.Licensing.libpng_2_0_License`), the libtiff License
+       (:data:`~pyTooling.Licensing.libtiff_License`), the bzip2 License
+       (:data:`~pyTooling.Licensing.bzip2_1_0_6_License`), the BSD 4.3 TAHOE License
+       (:data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`) of libtiff's LZW code, HarfBuzz' MIT License Modern Variant
+       (:data:`~pyTooling.Licensing.MIT_Modern_Variant`), the X libraries' MIT Open Group variant
+       (:data:`~pyTooling.Licensing.MIT_open_group`) and X11 License (:data:`~pyTooling.Licensing.X11_License`), and the
+       Tcl/Tk License (:data:`~pyTooling.Licensing.TCL_License`). None has a Python classifier naming it.
+     * :class:`~pyTooling.Licensing.PublicDomain` states a work in the public domain, which SPDX has no identifier for,
+       as ``LicenseRef-Public-Domain`` - like :class:`~pyTooling.Licensing.ProprietaryLicense`, a
+       :class:`~pyTooling.Licensing.LicenseReference` with a fixed identifier.
+     * The ISC License's Veillard variant (:data:`~pyTooling.Licensing.ISC_Veillard_License`, ``ISC-Veillard``) of
+       libxml2's ``dict.c``, ``list.c`` and ``hash.c``, which lxml's binary wheels link.
 
    * :mod:`pyTooling.Locking`
 
@@ -331,6 +348,11 @@ Version 10.x (2026)
        ellipse's first axis, named like the elliptical shapes' and the elliptical arc segment's.
        :attr:`Ellipse.Direction <pyTooling.Cartesian2D.Shapes.Ellipse.Direction>` is deprecated; it is removed in v11.
 
+   * :mod:`pyTooling.Licensing`
+
+     * ``Zero_Clause_BSD`` is renamed :data:`~pyTooling.Licensing.BSD_Zero_Clause_License`, like the other BSD licenses.
+       The old name stays as an alias until v11.
+
    * :mod:`pyTooling.TerminalUI`
 
      * :meth:`~pyTooling.TerminalUI.TerminalApplication.WriteLine` is about twice as fast: the colors of a stream are
@@ -364,6 +386,9 @@ Version 10.x (2026)
        licenses. Its classifier stays ``License :: OSI Approved :: Python Software Foundation License``, where PyPI
        files it: :attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>` holds PyPI's
        category; the classifier was built from the OSI flag before.
+     * :data:`~pyTooling.Licensing.BSD_Zero_Clause_License`, :data:`~pyTooling.Licensing.MIT_0_License` and
+       :data:`~pyTooling.Licensing.MIT_CMU_License` were missing from ``__all__``, so
+       ``from pyTooling.Licensing import *`` didn't provide them.
 
    * :mod:`pyTooling.MetaClasses`
 

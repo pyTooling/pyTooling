@@ -95,7 +95,7 @@ from pyTooling.Dependency     import Package, PackageStorage, PackageVersion, Pa
                                      AlreadyInRequirementsTreeError, UnparsableURLWarning, PyProjectFileError, \
                                      PyProjectFileNotFoundError, PackageOverridesFetchWarning
 from pyTooling.Licensing      import LicenseExpression, LicenseExpressionError, LICENSES_BY_CLASSIFIER, \
-                                     LicenseAbsence, ProprietaryLicense, UnknownLicense
+                                     LicenseAbsence, ProprietaryLicense, PublicDomain, UnknownLicense
 from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
 from pyTooling.URI            import URL, URLError
@@ -123,6 +123,12 @@ _PROPRIETARY_CLASSIFIER =    "License :: Other/Proprietary License"
 """
 PyPI's classifier for a license that isn't open source. SPDX can't name one, so it becomes a
 :class:`~pyTooling.Licensing.ProprietaryLicense` rather than an expression to parse.
+"""
+
+_PUBLIC_DOMAIN_CLASSIFIER =  "License :: Public Domain"
+"""
+PyPI's classifier for a work in the public domain. SPDX can't name it, so it becomes a
+:class:`~pyTooling.Licensing.PublicDomain` rather than an expression to parse.
 """
 
 _REPOSITORY_URL_ALIASES =    ("source code", "source", "code", "repository", "github", "gitlab")
@@ -2143,10 +2149,10 @@ class Release(PackageVersion, LazyLoadableMixin):
 		An override that resolves brings its finding along (:meth:`LicenseOverrides.FindingOf`), kept in
 		:attr:`~pyTooling.Dependency.PackageVersion.Finding`.
 
-		``License :: Other/Proprietary License`` is the classifier that resolves without parsing anything: SPDX has
-		no identifier for a license that isn't published, so it becomes a
-		:class:`~pyTooling.Licensing.ProprietaryLicense` and the classifier itself is what
-		:attr:`~pyTooling.Dependency.PackageVersion.PublishedLicense` reports.
+		``License :: Other/Proprietary License`` and ``License :: Public Domain`` are the classifiers that resolve
+		without parsing anything: SPDX has no identifier for a license that isn't published, nor for the public domain,
+		so they become a :class:`~pyTooling.Licensing.ProprietaryLicense` or a :class:`~pyTooling.Licensing.PublicDomain`,
+		and the classifier itself is what :attr:`~pyTooling.Dependency.PackageVersion.PublishedLicense` reports.
 
 		Whatever was found is parsed into a :class:`~pyTooling.Licensing.LicenseExpression` and kept verbatim in
 		:attr:`~pyTooling.Dependency.PackageVersion.PublishedLicense`, even when it doesn't parse. A release whose
@@ -2160,10 +2166,11 @@ class Release(PackageVersion, LazyLoadableMixin):
 		:param infoNode: The ``info`` node of the JSON document describing this release.
 		"""
 		index: PythonPackageIndex = self._package._storage
-		overrides = index._licenseOverrides
-		published = []
-		candidates = []
-		proprietaryClassifier = None
+		overrides =              index._licenseOverrides
+		published =              []
+		candidates =             []
+		proprietaryClassifier =  None
+		publicDomainClassifier = None
 
 		overrideRejected = False
 		if (override := overrides.LicenseOf(self._package._name, self._version)) is not None:
@@ -2183,6 +2190,8 @@ class Release(PackageVersion, LazyLoadableMixin):
 				published.append(f"classifier: {classifier}")
 				if classifier == _PROPRIETARY_CLASSIFIER:
 					proprietaryClassifier = classifier
+				elif classifier == _PUBLIC_DOMAIN_CLASSIFIER:
+					publicDomainClassifier = classifier
 				elif len(matches := LICENSES_BY_CLASSIFIER.get(classifier, ())) == 1:
 					candidates.append(matches[0].SPDXIdentifier)
 
@@ -2203,6 +2212,9 @@ class Release(PackageVersion, LazyLoadableMixin):
 				# SPDX has no identifier for a proprietary license, so there is nothing to parse - the node is built,
 				# and it carries the classifier it was built from.
 				self._licenseExpression = ProprietaryLicense(originalText=proprietaryClassifier)
+			elif publicDomainClassifier is not None:
+				# Neither has the public domain an identifier: the node is built and carries its classifier.
+				self._licenseExpression = PublicDomain(originalText=publicDomainClassifier)
 			else:
 				# Nothing resolved. 'NOASSERTION' is what SPDX says for that, and the node keeps what was published.
 				self._licenseExpression = UnknownLicense(

@@ -61,8 +61,8 @@ from pyTooling.Configuration      import Dictionary
 from pyTooling.Exceptions         import ConfigurationError
 from pyTooling.Configuration.YAML import Configuration as YAMLConfiguration
 from pyTooling.URI                import URL
-from pyTooling.Licensing          import LicenseAbsence, LicenseReference, ProprietaryLicense, SPDXLicense, \
-                                         UnknownLicense, WithOperator
+from pyTooling.Licensing          import LicenseAbsence, LicenseReference, ProprietaryLicense, PublicDomain, \
+                                         SPDXLicense, UnknownLicense, WithOperator
 from pyTooling.Stopwatch          import Duration
 from pyTooling.Versioning         import PythonVersion, SemanticVersion, YearMonthDayVersion
 from pyTooling.Warning            import CriticalWarning, UnhandledCriticalWarningError, WarningCollector
@@ -1049,6 +1049,16 @@ class Licenses(Testcase):
 
 		self.assertEqual("License :: Other/Proprietary License", release.LicenseExpression.OriginalText)
 		self.assertEqual("License :: Other/Proprietary License", release.PublishedLicense)
+
+	def test_PublicDomainClassifier(self) -> None:
+		"""SPDX has no identifier for the public domain, so the classifier builds a node instead of parsing one."""
+		release =  self._release()
+		warnings = self._resolve(release, self._json(classifiers=["License :: Public Domain"]))
+
+		self.assertEqual([], warnings)
+		self.assertIsInstance(release.LicenseExpression, PublicDomain)
+		self.assertEqual(["LicenseRef-Public-Domain"], [lic.Identifier for lic in release.Licenses])
+		self.assertEqual("License :: Public Domain", release.PublishedLicense)
 
 	def test_NoAssertionResolvesButStillWarns(self) -> None:
 		"""The *statement* resolved; the license is still unknown, which is what the warning lists."""
