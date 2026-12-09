@@ -57,11 +57,14 @@ from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 __all__ = [
 	"PYTHON_LICENSE_NAMES",
 
+	"Zero_Clause_BSD",
 	"Apache_2_0_License",
 	"BSD_2_Clause_License",
 	"BSD_3_Clause_License",
 	"BSD_2_Clause_Views",
 	"MIT_License",
+	"MIT_0_License",
+	"MIT_CMU_License",
 	"ISC_License",
 	"MPL_2_0_License",
 	"BSL_1_0_License",

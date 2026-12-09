@@ -33,6 +33,7 @@ Unit tests for :mod:`pyTooling.Licensing`: the license data class and the SPDX l
 """
 from unittest            import skipUnless
 
+from pyTooling           import Licensing
 from pyTooling.Licensing import Apache_2_0_License, LICENSES, PYTHON_LICENSE_NAMES, SPDX_INDEX, License, CC0_1_0, \
                                 GPL_2_0_only, GPL_2_0_or_later, OSI_LICENSE_URLS, PSF_2_0_License, LicenseAbsence, \
                                 ProprietaryLicense, UnknownLicense, BSD_3_Clause_License, GPL_3_0_only, \
@@ -157,6 +158,14 @@ class SPDXIndex(Testcase):
 
 		self.assertEqual(len(LICENSES), len(SPDX_INDEX), "A license is listed twice under the same identifier.")
 		self.assertSetEqual(set(LICENSES), set(SPDX_INDEX.values()))
+
+	def test_EveryLicenseIsExported(self) -> None:
+		"""Every predefined license is a module variable listed in '__all__'."""
+		exported = [getattr(Licensing, name) for name in Licensing.__all__]
+
+		for spdxLicense in LICENSES:
+			with self.subTest(license=spdxLicense.SPDXIdentifier):
+				self.assertTrue(any(variable is spdxLicense for variable in exported))
 
 	def test_TheIndexIsKeyedByTheSPDXIdentifier(self) -> None:
 		for spdxIdentifier, spdxLicense in SPDX_INDEX.items():
