@@ -30,10 +30,19 @@
 #
 """
 Unit tests for :mod:`pyTooling.Decorators`: :deco:`~pyTooling.Decorators.export`,
-:deco:`~pyTooling.Decorators.readonly` and :deco:`~pyTooling.Decorators.InheritDocString`.
+:deco:`~pyTooling.Decorators.readonly`, :deco:`~pyTooling.Decorators.deprecated` and
+:deco:`~pyTooling.Decorators.InheritDocString`.
 """
-from pyTooling.Decorators import export, InheritDocString, DocStringMergeStrategy, readonly
-from pyTooling.Testing    import Testcase
+from inspect               import currentframe, iscoroutinefunction
+from sys                   import version_info
+from typing                import Any, Callable
+from unittest              import skipIf
+from unittest.mock         import patch
+from warnings              import catch_warnings, simplefilter
+
+from pyTooling.Decorators  import export, InheritDocString, DocStringMergeStrategy, readonly, deprecated
+from pyTooling.MetaClasses import ExtendedType
+from pyTooling.Testing     import Testcase
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -456,3 +465,384 @@ class InheritSummaryOnly(Testcase):
 				""":param caseNode: The node this variant takes first."""
 
 		self.assertIn(":param value:", Derived.method.__doc__)
+
+
+class Deprecated(Testcase):
+	def test_Function(self) -> None:
+		@deprecated("Function 'function' is deprecated.")
+		def function(value: int) -> int:
+			"""Doubles the value."""
+			return 2 * value
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line =   currentframe().f_lineno + 1
+			result = function(2)
+
+		self.assertEqual(4, result)
+		self.assertEqual("Function 'function' is deprecated.", str(context.warning))
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(line, context.lineno)
+		self.assertEqual("function", function.__name__)
+		self.assertEqual("Doubles the value.", function.__doc__)
+		self.assertEqual("Function 'function' is deprecated.", function.__deprecated__)
+		self.assertEqual("Function 'function' is deprecated.", function.__wrapped__.__deprecated__)
+
+	def test_Method(self) -> None:
+		class Data:
+			@deprecated("Method 'Data.Method' is deprecated.")
+			def Method(self, value: int) -> int:
+				return 2 * value
+
+		data = Data()
+		with self.assertWarns(DeprecationWarning) as context:
+			line =   currentframe().f_lineno + 1
+			result = data.Method(3)
+
+		self.assertEqual(6, result)
+		self.assertEqual("Method 'Data.Method' is deprecated.", str(context.warning))
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(line, context.lineno)
+		self.assertEqual("Method 'Data.Method' is deprecated.", Data.Method.__deprecated__)
+
+	def test_ClassMethod(self) -> None:
+		class Data:
+			@classmethod
+			@deprecated("Method 'Data.Create' is deprecated.")
+			def Create(cls) -> "Data":
+				return cls()
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line =   currentframe().f_lineno + 1
+			result = Data.Create()
+
+		self.assertIsInstance(result, Data)
+		self.assertEqual("Method 'Data.Create' is deprecated.", str(context.warning))
+		self.assertEqual(line, context.lineno)
+
+	def test_ReadOnlyProperty(self) -> None:
+		class Data:
+			@readonly
+			@deprecated("Property 'Data.Size' is deprecated.")
+			def Size(self) -> int:
+				"""Read-only property to return the size."""
+				return 2
+
+		data = Data()
+		with self.assertWarns(DeprecationWarning) as context:
+			line =   currentframe().f_lineno + 1
+			result = data.Size
+
+		self.assertEqual(2, result)
+		self.assertEqual("Property 'Data.Size' is deprecated.", str(context.warning))
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(line, context.lineno)
+		self.assertIsInstance(Data.Size, readonly)
+		self.assertEqual("Read-only property to return the size.", Data.Size.__doc__)
+		self.assertEqual("Property 'Data.Size' is deprecated.", Data.Size.fget.__deprecated__)
+
+	def test_PropertySetter(self) -> None:
+		class Data:
+			_size: int
+
+			def __init__(self) -> None:
+				self._size = 2
+
+			@property
+			def Size(self) -> int:
+				return self._size
+
+			@Size.setter
+			@deprecated("Assigning property 'Data.Size' is deprecated.")
+			def Size(self, value: int) -> None:
+				self._size = value
+
+		data = Data()
+		with catch_warnings(record=True) as warnings:
+			simplefilter("always")
+			result = data.Size
+
+		self.assertEqual(2, result)
+		self.assertEqual(0, len(warnings))
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line =      currentframe().f_lineno + 1
+			data.Size = 3
+
+		self.assertEqual(3, data.Size)
+		self.assertEqual("Assigning property 'Data.Size' is deprecated.", str(context.warning))
+		self.assertEqual(line, context.lineno)
+
+	def test_Class(self) -> None:
+		@deprecated("Class 'Data' is deprecated.")
+		class Data:
+			_value: int
+
+			def __init__(self, value: int) -> None:
+				self._value = value
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line = currentframe().f_lineno + 1
+			data = Data(5)
+
+		self.assertEqual(5, data._value)
+		self.assertEqual("Class 'Data' is deprecated.", str(context.warning))
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(line, context.lineno)
+		self.assertEqual("Class 'Data' is deprecated.", Data.__deprecated__)
+
+	def test_Class_Derived(self) -> None:
+		"""Deriving from a deprecated class warns; instantiating the derived class doesn't."""
+		@deprecated("Class 'Data' is deprecated.")
+		class Data:
+			pass
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line = currentframe().f_lineno + 1
+			class Derived(Data):
+				pass
+
+		self.assertEqual("Class 'Data' is deprecated.", str(context.warning))
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(line, context.lineno)
+
+		with catch_warnings(record=True) as warnings:
+			simplefilter("always")
+			Derived()
+
+		self.assertEqual(0, len(warnings))
+
+	def test_Class_InitSubclass(self) -> None:
+		"""A deprecated class' own ``__init_subclass__`` still receives the class keywords."""
+		@deprecated("Class 'Base' is deprecated.")
+		class Base:
+			_kind: str
+
+			def __init_subclass__(cls, kind: str = "none", **kwargs) -> None:
+				super().__init_subclass__(**kwargs)
+				cls._kind = kind
+
+		with self.assertWarns(DeprecationWarning):
+			class Derived(Base, kind="special"):
+				pass
+
+		self.assertEqual("special", Derived._kind)
+
+	def test_Class_NoArguments(self) -> None:
+		"""A class taking no parameters still rejects them."""
+		@deprecated("Class 'Data' is deprecated.")
+		class Data:
+			pass
+
+		with self.assertWarns(DeprecationWarning):
+			Data()
+
+		with self.assertWarns(DeprecationWarning), self.assertRaises(TypeError) as context:
+			Data(1)
+
+		self.assertEqual("Data() takes no arguments", str(context.exception))
+
+	def test_Class_ExtendedType(self) -> None:
+		@deprecated("Class 'Data' is deprecated.")
+		class Data(metaclass=ExtendedType, slots=True):
+			_value: int
+
+			def __init__(self, value: int) -> None:
+				self._value = value
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line = currentframe().f_lineno + 1
+			data = Data(5)
+
+		self.assertEqual(5, data._value)
+		self.assertEqual(line, context.lineno)
+		self.assertEqual("Class 'Data' is deprecated.", Data.__deprecated__)
+
+		with self.assertWarns(DeprecationWarning):
+			class Derived(Data):
+				pass
+
+		self.assertEqual(7, Derived(7)._value)
+
+	def test_StackLevel(self) -> None:
+		"""Stack level 2 attributes the warning to the caller of the function using the deprecated entity."""
+		@deprecated("Function 'function' is deprecated.", stacklevel=2)
+		def function() -> int:
+			return 1
+
+		def user() -> int:
+			return function()
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line =   currentframe().f_lineno + 1
+			result = user()
+
+		self.assertEqual(1, result)
+		self.assertEqual(line, context.lineno)
+
+	def test_Category(self) -> None:
+		@deprecated("Function 'function' is deprecated.", category=FutureWarning)
+		def function() -> int:
+			return 1
+
+		with self.assertWarns(FutureWarning) as context:
+			function()
+
+		self.assertIs(FutureWarning, type(context.warning))
+
+	def test_CategoryNone(self) -> None:
+		"""Without a category, only ``__deprecated__`` is set: the entity isn't replaced and emits no warning."""
+		def original() -> int:
+			return 1
+
+		function = deprecated("Function 'function' is deprecated.", category=None)(original)
+
+		with catch_warnings(record=True) as warnings:
+			simplefilter("always")
+			result = function()
+
+		self.assertEqual(1, result)
+		self.assertEqual(0, len(warnings))
+		self.assertIs(original, function)
+		self.assertEqual("Function 'function' is deprecated.", function.__deprecated__)
+
+	def test_Coroutine(self) -> None:
+		@deprecated("Coroutine 'function' is deprecated.")
+		async def function() -> int:
+			return 1
+
+		if version_info >= (3, 12):
+			self.assertTrue(iscoroutinefunction(function))
+
+		with self.assertWarns(DeprecationWarning):
+			coroutine = function()
+
+		with self.assertRaises(StopIteration) as context:
+			coroutine.send(None)
+
+		self.assertEqual(1, context.exception.value)
+
+	def test_Coroutine_Python311(self) -> None:
+		"""Python 3.11 has no :func:`inspect.markcoroutinefunction`: the replacement is a plain function there."""
+		with patch("pyTooling.Decorators.version_info", (3, 11, 0)):
+			@deprecated("Coroutine 'function' is deprecated.")
+			async def function() -> int:
+				return 1
+
+		self.assertFalse(iscoroutinefunction(function))
+
+		with self.assertWarns(DeprecationWarning):
+			coroutine = function()
+
+		with self.assertRaises(StopIteration) as context:
+			coroutine.send(None)
+
+		self.assertEqual(1, context.exception.value)
+
+	@skipIf(version_info < (3, 13), "'warnings.deprecated' needs Python 3.13.")
+	def test_SameAsWarningsDeprecated(self) -> None:
+		"""pyTooling's decorator emits the same warnings as the one of the standard library."""
+		from warnings import deprecated as stdlibDeprecated
+
+		def useDeprecatedEntities(decorator: Callable[[str], Callable[[Any], Any]]) -> list[tuple[type, str, str, int]]:
+			"""Nested function declaring and using a deprecated function, property and class, returning the warnings."""
+			@decorator("Function 'function' is deprecated.")
+			def function() -> int:
+				return 1
+
+			class Data:
+				@readonly
+				@decorator("Property 'Data.Size' is deprecated.")
+				def Size(self) -> int:
+					return 2
+
+			@decorator("Class 'Base' is deprecated.")
+			class Base:
+				pass
+
+			with catch_warnings(record=True) as warnings:
+				simplefilter("always")
+				function()
+				Data().Size
+				Base()
+
+				class Derived(Base):
+					pass
+
+				Derived()
+
+			return [(type(w.message), str(w.message), w.filename, w.lineno) for w in warnings]
+
+		expected = useDeprecatedEntities(stdlibDeprecated)
+		actual =   useDeprecatedEntities(deprecated)
+
+		self.assertEqual(4, len(actual))
+		self.assertListEqual(expected, actual)
+
+	def test_Message_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			deprecated(None)
+
+		self.assertEqual("Parameter 'message' is None.", str(context.exception))
+
+	def test_Message_Type(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			deprecated(42)
+
+		self.assertEqual("Parameter 'message' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_Message_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			deprecated("")
+
+		self.assertEqual("Parameter 'message' is empty.", str(context.exception))
+
+	def test_Category_Type(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			deprecated("Function 'function' is deprecated.", category="DeprecationWarning")
+
+		self.assertEqual("Parameter 'category' is not a subclass of 'Warning'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Category_NoWarning(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			deprecated("Function 'function' is deprecated.", category=int)
+
+		self.assertEqual("Parameter 'category' is not a subclass of 'Warning'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_StackLevel_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			deprecated("Function 'function' is deprecated.", stacklevel=None)
+
+		self.assertEqual("Parameter 'stacklevel' is None.", str(context.exception))
+
+	def test_StackLevel_Type(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			deprecated("Function 'function' is deprecated.", stacklevel=1.0)
+
+		self.assertEqual("Parameter 'stacklevel' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_StackLevel_Range(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			deprecated("Function 'function' is deprecated.", stacklevel=0)
+
+		self.assertEqual("Parameter 'stacklevel' is less than 1.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_Entity_Type(self) -> None:
+		"""A property can't be deprecated as a whole: the getter-method below it is."""
+		decorator = deprecated("Property 'Data.Size' is deprecated.")
+
+		with self.assertRaises(TypeError) as context:
+			decorator(property(lambda self: 2))
+
+		self.assertEqual("Parameter 'entity' is neither a class nor callable.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got type 'property'.",
+				"Apply '@deprecated' to the getter-method below '@property' or '@readonly'."
+			],
+			context.exception.__notes__
+		)

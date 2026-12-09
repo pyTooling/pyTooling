@@ -6,6 +6,7 @@ Overview
 The :mod:`pyTooling.Decorators` package provides decorators to:
 
 * mark functions or methods as *not implemented*.
+* mark classes, functions, methods or properties as *deprecated*.
 * control the visibility of classes and functions defined in a module.
 * help with copying doc-strings from base-classes.
 
@@ -172,6 +173,104 @@ Data Access
       :columns: 6
 
       .. attention:: Class properties are currently broken in Python.
+
+
+.. _DECO/Deprecation:
+
+Deprecation
+###########
+
+.. _DECO/deprecated:
+
+@deprecated
+***********
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      The :deco:`~pyTooling.Decorators.deprecated` decorator marks a class, function, method or property as
+      *deprecated*, as :pep:`702` specifies. It behaves like :deco:`warnings.deprecated` (Python 3.13 and newer) on
+      every Python version pyTooling supports:
+
+      * a function or method emits a :exc:`DeprecationWarning` on each call,
+      * a class emits it, when it's instantiated and when a class is derived from it,
+      * a property is deprecated by decorating its getter-method below :deco:`~pyTooling.Decorators.readonly` or
+        :deco:`property`: each read emits the warning. A deprecated setter-method emits it on each assignment.
+
+      The warning is attributed to the line using the deprecated entity, not to pyTooling. The message is stored in the
+      field ``__deprecated__``. Static type checkers like mypy (error code ``deprecated``) and pyright
+      (``reportDeprecated``) report each use as well.
+
+      Parameter ``category`` selects another warning class, e.g. :exc:`FutureWarning`, which is shown by default.
+      ``category=None`` emits no warning at runtime; type checkers still report the use.
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: Python
+
+         from pyTooling.Decorators import deprecated, readonly
+
+         class Data:
+           @readonly
+           def Length(self) -> int:
+             return 2
+
+           @readonly
+           @deprecated("Property 'Data.Size' is deprecated, use 'Data.Length'.")
+           def Size(self) -> int:
+             return 2
+
+         @deprecated("Function 'size' is deprecated, use 'Data.Length'.")
+         def size(data: Data) -> int:
+           return data.Length
+
+.. _DECO/deprecated/Visibility:
+
+Showing, silencing and escalating
+=================================
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      Python's default warning filters show a :exc:`DeprecationWarning` only, if it's attributed to code in
+      ``__main__`` - a script using the deprecated entity directly. A use in any other module is ignored. Test runners
+      show all of them: pytest lists them in its warnings summary, unittest's runner prints them.
+
+      A user changes this with the warning filters: command line option ``-W``, environment variable
+      :envvar:`PYTHONWARNINGS`, :func:`warnings.filterwarnings`, or pytest's ``filterwarnings`` setting.
+
+      .. attention::
+
+         A filter's ``module`` is the module the warning is attributed to - the code using the deprecated entity, not
+         pyTooling. To silence one deprecation, filter by its message.
+
+   .. grid-item::
+      :columns: 6
+
+      .. code-block:: Bash
+
+         # Show all deprecation warnings
+         python -W default::DeprecationWarning app.py
+
+         # Turn them into exceptions
+         python -W error::DeprecationWarning app.py
+         pytest -W error::DeprecationWarning tests/unit
+
+      .. code-block:: Python
+
+         import warnings
+
+         # Silence one deprecation
+         warnings.filterwarnings(
+           "ignore",
+           message=r"Property 'Data\.Size' is deprecated",
+           category=DeprecationWarning
+         )
 
 
 .. _DECO/Documentation:

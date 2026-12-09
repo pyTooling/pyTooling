@@ -178,6 +178,12 @@ Version 10.x (2026)
        :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc``
        and a matplotlib path patch.
 
+   * :mod:`pyTooling.Decorators`
+
+     * :deco:`~pyTooling.Decorators.deprecated` marks a class, function, method or property as deprecated: using it
+       emits a :exc:`DeprecationWarning` attributed to the caller, and type checkers report it, as :pep:`702` specifies.
+       It behaves like :deco:`warnings.deprecated` of Python 3.13 on every supported Python version.
+
    * :mod:`pyTooling.Dependency.Python`
 
      * Shared license overrides for the packages nearly every documentation build pulls in, maintained in
