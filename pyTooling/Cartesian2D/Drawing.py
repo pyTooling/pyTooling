@@ -1352,7 +1352,7 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 			self._firstRadius,
 			self._secondRadius,
 			axisDirection=self._axisDirection,
-			direction=self._direction,
+			direction=self._sweepDirection,
 			stroke=self._stroke,
 			value=self._value,
 			keyValuePairs=self._dict
@@ -1375,7 +1375,7 @@ class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], Str
 			self._firstRadius,
 			self._secondRadius,
 			axisDirection=self._axisDirection,
-			direction=self._direction,
+			direction=self._sweepDirection,
 			stroke=self._stroke,
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)

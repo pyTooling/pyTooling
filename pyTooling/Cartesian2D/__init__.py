@@ -5428,7 +5428,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	_firstRadius:    Coordinate       #: Radius of the ellipse along its first axis.
 	_secondRadius:   Coordinate       #: Radius of the ellipse along its second axis.
 	_axisDirection:  Vector2D[float]  #: Unit direction of the first axis, first non-zero component positive.
-	_direction:      SweepDirection   #: Direction, in which the arc sweeps from its start point to its end point.
+	_sweepDirection: SweepDirection   #: Direction, in which the arc sweeps from its start point to its end point.
 
 	def __init__(
 		self,
@@ -5581,7 +5581,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._firstRadius =      firstRadius
 			self._secondRadius =     secondRadius
 			self._axisDirection, _ = self._NormalizedAxisDirection(directionX, directionY)
-			self._direction =        direction
+			self._sweepDirection =   direction
 
 			for name, point in (
 				("start", start),
@@ -5858,13 +5858,13 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	def Direction(self) -> SweepDirection:
 		"""
 		Read-only property to access the direction, in which the arc sweeps from its start point to its end point
-		(:attr:`_direction`).
+		(:attr:`_sweepDirection`).
 
 		Mirroring the arc reverses it.
 
 		:returns: The arc's sweep direction.
 		"""
-		return self._direction
+		return self._sweepDirection
 
 	@readonly
 	def StartAngle(self) -> Angle:
@@ -5999,7 +5999,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		startAngle = self._ParametricAngle(self._start)
 		endAngle =   self._ParametricAngle(self._end)
-		if self._direction is SweepDirection.Counterclockwise:
+		if self._sweepDirection is SweepDirection.Counterclockwise:
 			return startAngle, (endAngle - startAngle) % 360
 		else:
 			return startAngle, -((startAngle - endAngle) % 360)
@@ -6179,10 +6179,10 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		direction =          self._axisDirection
 		self._center._x =    twiceAxis - self._center._x
 		self._axisDirection, _ = self._NormalizedAxisDirection(-direction._xOffset, direction._yOffset)
-		if self._direction is SweepDirection.Counterclockwise:
-			self._direction = SweepDirection.Clockwise
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
 		else:
-			self._direction = SweepDirection.Counterclockwise
+			self._sweepDirection = SweepDirection.Counterclockwise
 
 	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -6194,10 +6194,10 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		direction =          self._axisDirection
 		self._center._y =    twiceAxis - self._center._y
 		self._axisDirection, _ = self._NormalizedAxisDirection(direction._xOffset, -direction._yOffset)
-		if self._direction is SweepDirection.Counterclockwise:
-			self._direction = SweepDirection.Clockwise
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
 		else:
-			self._direction = SweepDirection.Counterclockwise
+			self._sweepDirection = SweepDirection.Counterclockwise
 
 	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -6215,10 +6215,10 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			direction._xOffset - factor * normal._xOffset,
 			direction._yOffset - factor * normal._yOffset
 		)
-		if self._direction is SweepDirection.Counterclockwise:
-			self._direction = SweepDirection.Clockwise
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
 		else:
-			self._direction = SweepDirection.Counterclockwise
+			self._sweepDirection = SweepDirection.Counterclockwise
 
 	def _RotateInner(self, sine: float, cosine: float) -> None:
 		"""
@@ -6247,7 +6247,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._firstRadius,
 			self._secondRadius,
 			axisDirection=self._axisDirection,
-			direction=self._direction,
+			direction=self._sweepDirection,
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -6271,7 +6271,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._firstRadius,
 			self._secondRadius,
 			axisDirection=self._axisDirection,
-			direction=self._direction,
+			direction=self._sweepDirection,
 			copyPoints=False,
 			value=self._value,
 			keyValuePairs=self._dict,
@@ -6295,7 +6295,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			self._firstRadius,
 			self._secondRadius,
 			axisDirection=self._axisDirection,
-			direction=self._direction,
+			direction=self._sweepDirection,
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -6313,7 +6313,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		if direction._xOffset != 1 or direction._yOffset != 0:
 			arguments += f", axisDirection={direction}"
 
-		if self._direction is SweepDirection.Clockwise:
+		if self._sweepDirection is SweepDirection.Clockwise:
 			arguments += ", direction=SweepDirection.Clockwise"
 
 		return f"EllipticalArcSegment2D({arguments})"
