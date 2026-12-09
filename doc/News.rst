@@ -14,40 +14,15 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
-   * :mod:`pyTooling.Versioning`
-
-     * :func:`~pyTooling.Versioning.PartsValidator`, a validator factory requiring or forbidding parts of a version
-       number and bounding its minor and micro number by a range - e.g. a complete date ``YYYY.MM.DD`` for a
-       :class:`~pyTooling.Versioning.YearMonthDayVersion`, which accepts ``2026.12`` with day 0 otherwise.
-       :class:`~pyTooling.Dependency.Python.LicenseOverrides` checks a file's ``release`` with it.
-
    * :mod:`pyTooling.Attributes.ArgParse`
 
      * :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses a given argument list (new first parameter
        ``argv``) or :data:`sys.argv`; ``enableAutoComplete`` is passed by name, a positional :class:`bool` is still
        accepted. ``allowUnknownArguments=False`` makes arguments no parser knows an error
        (:exc:`~argparse.ArgumentError`); by default they are passed to the handler method as ``args.unknown``.
-
-   * :mod:`pyTooling.Exceptions`
-
-     * :exc:`~pyTooling.Exceptions.InternalError` for a state a program's design rules out, instead of an ``assert``
-       statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an invariant the program
-       maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and :mod:`pyTooling.LinkedList`
-       derive from it.
-
-   * :mod:`pyTooling.URI`
-
-     * A :class:`~pyTooling.URI.DOI` (Digital Object Identifier) of prefix and suffix, read from the DOI name and its
-       ``doi:``, ``urn:doi:`` and ``https://doi.org/`` forms; equal regardless of the case of ``A`` to ``Z``, as the DOI
-       Handbook specifies; :attr:`~pyTooling.URI.DOI.URL` is the percent-encoded URL resolving it.
-
-   * :mod:`pyTooling.Locking`
-
-     * A :class:`~pyTooling.Locking.FileLock` holds an exclusive lock on a lock file while its ``with`` block runs,
-       waiting at most a timeout for another process before it raises :exc:`~pyTooling.Locking.FileLockError`. Locking a
-       lock file held by the same process again raises :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is
-       counted as nested, if the outermost file lock is ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS
-       and :func:`msvcrt.locking` on Windows.
+     * :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` declares a set of command line arguments once, to
+       decorate several handler methods with it. It takes factories creating the argument attributes, so each method
+       gets its own instances, and it may contain other compositions.
 
    * :mod:`pyTooling.Attributes.ArgParse.ValuedFlagList`
 
@@ -57,52 +32,80 @@ Version 10.x (2026)
        :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.LongValuedFlagList` pass the values as a list in command
        line order to the handler method, an empty list if the option isn't given.
 
-   * :mod:`pyTooling.Table`
+   * :mod:`pyTooling.Cartesian2D`
 
-     * A table data structure: a :class:`~pyTooling.Table.Row` and a :class:`~pyTooling.Table.Column` share their cells
-       (:class:`~pyTooling.Table.Cell`), which hold values of any type. Rows and columns are grouped into headers,
-       bodies and footers (:class:`~pyTooling.Table.RowGroup`, :class:`~pyTooling.Table.ColumnGroup`). A
-       :class:`~pyTooling.Table.Table` holds its groups in order and looks rows and columns up by their ID. Rows and
-       columns are added at the end, at an index, or before or after another one, each with its cells. Rows, columns and
-       groups are removed - keeping their cells - or deleted. A cell spans several columns and rows; the covered
-       positions hold a :class:`~pyTooling.Table.SpannedCell`. A :class:`~pyTooling.Table.Visitor` walks a table;
-       :mod:`pyTooling.Table.Markdown` renders it as a GitHub pipe table, :mod:`pyTooling.Table.ReST` as a
-       reStructuredText grid table. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader` makes the first row the header
-       row a pipe table needs, :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` the last row a footer row.
-     * Cells, rows, columns and tables have a horizontal and a vertical alignment
-       (:class:`~pyTooling.Table.HorizontalAlignment`, :class:`~pyTooling.Table.VerticalAlignment`). A cell without one
-       takes its row's, else its column's, else its table's. The Markdown renderer writes the column alignments into the
-       delimiter row and pads the cells by their alignment; the reStructuredText renderer pads the cells and places the
-       text of a cell spanning several rows by its vertical alignment.
-
-   * :mod:`pyTooling.Table.ReST`
-
-     * The renderer writes a grid table, a simple table or a ``list-table`` directive, chosen by a
-       :class:`~pyTooling.Table.ReST.ReSTTableStyle`, or ``Auto``: a simple table, if the table fits, else a grid table.
-       A table the style can't express, e.g. a cell spanning several rows as a simple table, raises a
-       :exc:`~pyTooling.Table.ReST.ReSTTableError`.
-
-   * :mod:`pyTooling.Table.Markdown`
-
-     * The renderer writes a pipe table of GitHub Flavored Markdown or a grid table of Pandoc's Markdown - with header
-       and footer rows, spans and a caption -, chosen by a :class:`~pyTooling.Table.Markdown.MarkdownTableStyle`.
-
-   * :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` declares a set of command line arguments once, to decorate
-     several handler methods with it. It takes factories creating the argument attributes, so each method gets its own
-     instances, and it may contain other compositions.
-
-   * :mod:`pyTooling.Table.Text`
-
-     * A :class:`~pyTooling.Table.Text.TextRenderer` writes a table as plain text for command line output: aligned
-       columns joined by a separator, no escape sequences, no trailing blanks, a rule below the header rows.
-       :meth:`TerminalApplication.WriteTable() <pyTooling.TerminalUI.TerminalApplication.WriteTable>` writes a table
-       with it.
+     * :meth:`Element2D.Rotate(angle, center) <pyTooling.Cartesian2D.Element2D.Rotate>` turns an element in place about
+       a point - by default the center of its bounding box - and returns it; a group turns its offset and its rotation.
+       Multiples of 90 degrees are exact, also when ``MoveTo()`` converts between rotated frames.
+     * Derived elements - a triangle's altitudes, incircle and circumcircle are created on the first access and kept
+       (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with the triangle, reference
+       it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or mirrored on their own
+       or added to a group.
+     * :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses an element and its decorations, like port
+       markers (SVG 2's decorated bounding box); the renderers draw its area.
+     * An :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by :pycode:`Angle(degrees=90)`,
+       :pycode:`Angle(radians=pi / 2)`, :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or
+       :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or
+       :attr:`~pyTooling.Cartesian2D.Angle.Radians`. Stored in degrees, multiples of 90 degrees stay exact, also their
+       :attr:`~pyTooling.Cartesian2D.Angle.Sine` and :attr:`~pyTooling.Cartesian2D.Angle.Cosine`. Angles add, subtract,
+       scale, divide and compare with angles only - ``==`` exactly, :meth:`~pyTooling.Cartesian2D.Angle.IsClose` with a
+       tolerance, which :pycode:`bool(angle)` uses too; an angle isn't a number, so :func:`math.sin` raises
+       :exc:`TypeError`. :pycode:`str(angle)` writes the degree sign.
+     * An :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` from a start to an end point on an ellipse of a center,
+       radii and the direction of its first axis (``axisDirection``), counterclockwise or clockwise (``direction``, a
+       :class:`~pyTooling.Cartesian2D.SweepDirection`), or created by
+       :meth:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles` from parametric angles; with its parametric
+       angles, numerical length and exact bounding box, as an edge of a :class:`~pyTooling.Cartesian2D.Shapes.Path`.
+       Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG elliptical ``A``, a TikZ elliptical ``arc``
+       and a matplotlib path patch.
 
    * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
 
      * :meth:`BoundingBox2D.FromBoxes() <pyTooling.Cartesian2D.BoundingBox2D.FromBoxes>` encloses any number of bounding
        boxes with one new box; ``|`` unites two bounding boxes like ``Union()``, ``|=`` in place. The bounding box of a
        group, canvas or path unites its parts in place: 32 children 38 -> 22 us (Python 3.15), one child as before.
+
+   * :mod:`pyTooling.Cartesian2D.Drawing`
+
+     * :attr:`Text.Rotation <pyTooling.Cartesian2D.Drawing.Text.Rotation>` turns the glyphs about the position
+       (parameter ``rotation``); ``Rotate()`` adds to it, ``MoveTo()`` keeps the glyphs' absolute direction. A text, or
+       a group holding one, can't be mirrored any more (``InvalidOperationError``): ``FlipX()`` and ``FlipY()`` mirror a
+       text's position, negate the rotation and keep the glyphs readable. The bounding box encloses the turned estimate,
+       and the SVG, TikZ and matplotlib renderers draw the turned text.
+     * :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color of the medium a drawing is rendered
+       to, like ``currentColor`` in CSS and SVG.
+     * The classmethods of the drawable shapes
+       :meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Drawing.Circle.FromPoints>`,
+       :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Drawing.Circle.FromChord>`,
+       :meth:`CircularSector.FromPoints() <pyTooling.Cartesian2D.Drawing.CircularSector.FromPoints>`,
+       :meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
+       :meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>` take the stroke and
+       the fill, like :meth:`~pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter`.
+
+   * :mod:`pyTooling.Cartesian2D.Groups`
+
+     * A :class:`~pyTooling.Cartesian2D.Groups.Group2D` rotates its children by
+       :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` about its origin (``rotation`` in degrees,
+       counterclockwise with the y-axis up, stored from 0 to less than 360; multiples of 90 are exact). Absolute
+       positions, bounding boxes (the exact box of the rotated geometry), mirroring (negates the rotation),
+       :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers follow it;
+       :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction. A
+       :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
+       :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
+       sine and cosine of an angle in degrees, exact for multiples of 90.
+
+   * :mod:`pyTooling.Cartesian2D.Render`
+
+     * Renderers draw a canvas, a group or a single drawable element, with the canvas' top on top, at one point per
+       unit, in the area of the canvas' size or the drawing's bounding box plus a margin.
+       :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image without a third-party package, a
+       group as ``<g>`` and texts as text.
+     * :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture for LaTeX without a third-party
+       package, a group as ``scope``, with the font families mapped to LaTeX font commands.
+     * :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` writes a PNG, PDF or SVG image
+       (:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`) with matplotlib (extra
+       ``pyTooling[diagram]``, imported when a drawing is rendered), with a resolution and a background color or a
+       transparent background. The file formats of every renderer are a :class:`~pyTooling.Common.StringEnum`.
 
    * :mod:`pyTooling.Cartesian2D.Shapes`
 
@@ -175,110 +178,6 @@ Version 10.x (2026)
        :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ elliptical ``arc``
        and a matplotlib path patch.
 
-   * :mod:`pyTooling.Cartesian2D`
-
-     * :meth:`Element2D.Rotate(angle, center) <pyTooling.Cartesian2D.Element2D.Rotate>` turns an element in place about
-       a point - by default the center of its bounding box - and returns it; a group turns its offset and its rotation.
-       Multiples of 90 degrees are exact, also when ``MoveTo()`` converts between rotated frames.
-     * Derived elements - a triangle's altitudes, incircle and circumcircle are created on the first access and kept
-       (:class:`~pyTooling.Cartesian2D.Shapes.DerivedElementsMixin`); they move and mirror with the triangle, reference
-       it as :attr:`~pyTooling.Cartesian2D.Element2D.DerivedFrom`, and disconnect, when moved or mirrored on their own
-       or added to a group.
-     * :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses an element and its decorations, like port
-       markers (SVG 2's decorated bounding box); the renderers draw its area.
-     * An :class:`~pyTooling.Cartesian2D.Angle` is an immutable angle, created by :pycode:`Angle(degrees=90)`,
-       :pycode:`Angle(radians=pi / 2)`, :meth:`~pyTooling.Cartesian2D.Angle.FromDegrees` or
-       :meth:`~pyTooling.Cartesian2D.Angle.FromRadians` and read as :attr:`~pyTooling.Cartesian2D.Angle.Degrees` or
-       :attr:`~pyTooling.Cartesian2D.Angle.Radians`. Stored in degrees, multiples of 90 degrees stay exact, also their
-       :attr:`~pyTooling.Cartesian2D.Angle.Sine` and :attr:`~pyTooling.Cartesian2D.Angle.Cosine`. Angles add, subtract,
-       scale, divide and compare with angles only - ``==`` exactly, :meth:`~pyTooling.Cartesian2D.Angle.IsClose` with a
-       tolerance, which :pycode:`bool(angle)` uses too; an angle isn't a number, so :func:`math.sin` raises
-       :exc:`TypeError`. :pycode:`str(angle)` writes the degree sign.
-     * An :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D` from a start to an end point on an ellipse of a center,
-       radii and the direction of its first axis (``axisDirection``), counterclockwise or clockwise (``direction``, a
-       :class:`~pyTooling.Cartesian2D.SweepDirection`), or created by
-       :meth:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles` from parametric angles; with its parametric
-       angles, numerical length and exact bounding box, as an edge of a :class:`~pyTooling.Cartesian2D.Shapes.Path`.
-       Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG elliptical ``A``, a TikZ elliptical ``arc``
-       and a matplotlib path patch.
-
-   * :mod:`pyTooling.Cartesian2D.Drawing`
-
-     * :attr:`Text.Rotation <pyTooling.Cartesian2D.Drawing.Text.Rotation>` turns the glyphs about the position
-       (parameter ``rotation``); ``Rotate()`` adds to it, ``MoveTo()`` keeps the glyphs' absolute direction. A text, or
-       a group holding one, can't be mirrored any more (``InvalidOperationError``): ``FlipX()`` and ``FlipY()`` mirror a
-       text's position, negate the rotation and keep the glyphs readable. The bounding box encloses the turned estimate,
-       and the SVG, TikZ and matplotlib renderers draw the turned text.
-     * :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor` is the foreground color of the medium a drawing is rendered
-       to, like ``currentColor`` in CSS and SVG.
-     * The classmethods of the drawable shapes
-       :meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Drawing.Circle.FromPoints>`,
-       :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Drawing.Circle.FromChord>`,
-       :meth:`CircularSector.FromPoints() <pyTooling.Cartesian2D.Drawing.CircularSector.FromPoints>`,
-       :meth:`CircularSegment.FromCircle() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromCircle>` and
-       :meth:`CircularSegment.FromChord() <pyTooling.Cartesian2D.Drawing.CircularSegment.FromChord>` take the stroke and
-       the fill, like :meth:`~pyTooling.Cartesian2D.Drawing.RegularPolygon.FromCenter`.
-
-   * :mod:`pyTooling.Cartesian2D.Render`
-
-     * Renderers draw a canvas, a group or a single drawable element, with the canvas' top on top, at one point per
-       unit, in the area of the canvas' size or the drawing's bounding box plus a margin.
-       :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes an SVG 1.1 image without a third-party package, a
-       group as ``<g>`` and texts as text.
-     * :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` writes a TikZ picture for LaTeX without a third-party
-       package, a group as ``scope``, with the font families mapped to LaTeX font commands.
-     * :class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibRenderer` writes a PNG, PDF or SVG image
-       (:class:`~pyTooling.Cartesian2D.Render.Matplotlib.MatplotlibFormat`) with matplotlib (extra
-       ``pyTooling[diagram]``, imported when a drawing is rendered), with a resolution and a background color or a
-       transparent background. The file formats of every renderer are a :class:`~pyTooling.Common.StringEnum`.
-
-   * :mod:`pyTooling.TerminalUI`
-
-     * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` ends an application quietly with
-       :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141), when the reader of ``STDOUT``
-       closed the pipe, e.g. ``| head``.
-
-   * :mod:`pyTooling.Graph.Layout`
-
-     * A layered layout of a directed graph, or of a part of it, without an external tool:
-       :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` breaks cycles and assigns ranks (network simplex or
-       longest path), in four directions, and returns a :class:`~pyTooling.Graph.Layout.GraphLayout` of vertex
-       placements, sized for their labels. :class:`~pyTooling.Graph.Layout.Port` requests a connection point on a side
-       of a vertex' box.
-     * The layered layout routes the edges (:class:`~pyTooling.Graph.Layout.EdgeRoute`) orthogonally on tracks between
-       the ranks, or as polylines, reversed edges, self-loops and parallel edges included, reduces their crossings, and
-       connects them to ports on the boxes' sides, which a caller may fix or name per vertex
-       (:class:`~pyTooling.Graph.Layout.PortPlacement`); edges sharing a port can be merged into a bus.
-       :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a
-       vertex.
-     * The layered layout assigns the coordinates (network simplex or Brandes-Koepf), so long edges and edges between
-       aligned ports run straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
-       :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
-
-   * :mod:`pyTooling.Cartesian2D.Groups`
-
-     * A :class:`~pyTooling.Cartesian2D.Groups.Group2D` rotates its children by
-       :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` about its origin (``rotation`` in degrees,
-       counterclockwise with the y-axis up, stored from 0 to less than 360; multiples of 90 are exact). Absolute
-       positions, bounding boxes (the exact box of the rotated geometry), mirroring (negates the rotation),
-       :meth:`~pyTooling.Cartesian2D.Element2D.MoveTo`, copies and the SVG, TikZ and matplotlib renderers follow it;
-       :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteDirection` rotates a port's direction. A
-       :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` rotates the whole drawing by its
-       :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation`. :func:`~pyTooling.Cartesian2D.toSineAndCosine` returns
-       sine and cosine of an angle in degrees, exact for multiples of 90.
-
-   * :mod:`pyTooling.Licensing`
-
-     * The Zope Public License 2.1 (:data:`~pyTooling.Licensing.ZPL_2_1_License`), under which docutils 0.21 publishes a
-       module, and the FreeBSD license (:data:`~pyTooling.Licensing.BSD_2_Clause_Views`, ``BSD-2-Clause-Views``), and
-       the Python License 2.0.1 (:data:`~pyTooling.Licensing.Python_2_0_1_License`) - CPython's LICENSE, under which
-       typing-extensions is published. None has a Python classifier naming it.
-     * The Historical Permission Notice and Disclaimer (:data:`~pyTooling.Licensing.HPND_License`, ``HPND``), which
-       Pillow published up to 10.4.0, its sell variant (:data:`~pyTooling.Licensing.HPND_sell_variant`,
-       ``HPND-sell-variant``) for a header kiwisolver compiles in, and the GNU Library General Public License v2
-       (:data:`~pyTooling.Licensing.LGPL_2_0_only`, :data:`~pyTooling.Licensing.LGPL_2_0_or_later`) of GNU libiconv up
-       to 1.16, which lxml's binary wheels link. Only ``HPND`` has a Python classifier naming it.
-
    * :mod:`pyTooling.Dependency.Python`
 
      * Shared license overrides for the packages nearly every documentation build pulls in, maintained in
@@ -298,6 +197,106 @@ Version 10.x (2026)
        (:ref:`schema <SCHEMAS/PackageOverrides-v0.2>`) renames ``version`` to ``format`` and adds ``release``, the
        release date of the statements as calendar version ``YYYY.MM.DD``
        (:attr:`~pyTooling.Dependency.Python.LicenseOverrides.Release`); structure 0.1 is still read.
+
+   * :mod:`pyTooling.Exceptions`
+
+     * :exc:`~pyTooling.Exceptions.InternalError` for a state a program's design rules out, instead of an ``assert``
+       statement, and :exc:`~pyTooling.Exceptions.DataInconsistencyError` for data violating an invariant the program
+       maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and :mod:`pyTooling.LinkedList`
+       derive from it.
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * A layered layout of a directed graph, or of a part of it, without an external tool:
+       :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` breaks cycles and assigns ranks (network simplex or
+       longest path), in four directions, and returns a :class:`~pyTooling.Graph.Layout.GraphLayout` of vertex
+       placements, sized for their labels. :class:`~pyTooling.Graph.Layout.Port` requests a connection point on a side
+       of a vertex' box.
+     * The layered layout routes the edges (:class:`~pyTooling.Graph.Layout.EdgeRoute`) orthogonally on tracks between
+       the ranks, or as polylines, reversed edges, self-loops and parallel edges included, reduces their crossings, and
+       connects them to ports on the boxes' sides, which a caller may fix or name per vertex
+       (:class:`~pyTooling.Graph.Layout.PortPlacement`); edges sharing a port can be merged into a bus.
+       :func:`~pyTooling.Graph.Layout.collectNeighbourhood` selects the vertices up to a number of edges around a
+       vertex.
+     * The layered layout assigns the coordinates (network simplex or Brandes-Koepf), so long edges and edges between
+       aligned ports run straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
+       :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
+
+   * :mod:`pyTooling.Licensing`
+
+     * The Zope Public License 2.1 (:data:`~pyTooling.Licensing.ZPL_2_1_License`), under which docutils 0.21 publishes a
+       module, and the FreeBSD license (:data:`~pyTooling.Licensing.BSD_2_Clause_Views`, ``BSD-2-Clause-Views``), and
+       the Python License 2.0.1 (:data:`~pyTooling.Licensing.Python_2_0_1_License`) - CPython's LICENSE, under which
+       typing-extensions is published. None has a Python classifier naming it.
+     * The Historical Permission Notice and Disclaimer (:data:`~pyTooling.Licensing.HPND_License`, ``HPND``), which
+       Pillow published up to 10.4.0, its sell variant (:data:`~pyTooling.Licensing.HPND_sell_variant`,
+       ``HPND-sell-variant``) for a header kiwisolver compiles in, and the GNU Library General Public License v2
+       (:data:`~pyTooling.Licensing.LGPL_2_0_only`, :data:`~pyTooling.Licensing.LGPL_2_0_or_later`) of GNU libiconv up
+       to 1.16, which lxml's binary wheels link. Only ``HPND`` has a Python classifier naming it.
+
+   * :mod:`pyTooling.Locking`
+
+     * A :class:`~pyTooling.Locking.FileLock` holds an exclusive lock on a lock file while its ``with`` block runs,
+       waiting at most a timeout for another process before it raises :exc:`~pyTooling.Locking.FileLockError`. Locking a
+       lock file held by the same process again raises :exc:`~pyTooling.Locking.FileLockUsageError` at once, or is
+       counted as nested, if the outermost file lock is ``reentrant``. It uses :func:`fcntl.flock` on Linux and macOS
+       and :func:`msvcrt.locking` on Windows.
+
+   * :mod:`pyTooling.Table`
+
+     * A table data structure: a :class:`~pyTooling.Table.Row` and a :class:`~pyTooling.Table.Column` share their cells
+       (:class:`~pyTooling.Table.Cell`), which hold values of any type. Rows and columns are grouped into headers,
+       bodies and footers (:class:`~pyTooling.Table.RowGroup`, :class:`~pyTooling.Table.ColumnGroup`). A
+       :class:`~pyTooling.Table.Table` holds its groups in order and looks rows and columns up by their ID. Rows and
+       columns are added at the end, at an index, or before or after another one, each with its cells. Rows, columns and
+       groups are removed - keeping their cells - or deleted. A cell spans several columns and rows; the covered
+       positions hold a :class:`~pyTooling.Table.SpannedCell`. A :class:`~pyTooling.Table.Visitor` walks a table;
+       :mod:`pyTooling.Table.Markdown` renders it as a GitHub pipe table, :mod:`pyTooling.Table.ReST` as a
+       reStructuredText grid table. :meth:`~pyTooling.Table.Table.MoveFirstRowToHeader` makes the first row the header
+       row a pipe table needs, :meth:`~pyTooling.Table.Table.MoveLastRowToFooter` the last row a footer row.
+     * Cells, rows, columns and tables have a horizontal and a vertical alignment
+       (:class:`~pyTooling.Table.HorizontalAlignment`, :class:`~pyTooling.Table.VerticalAlignment`). A cell without one
+       takes its row's, else its column's, else its table's. The Markdown renderer writes the column alignments into the
+       delimiter row and pads the cells by their alignment; the reStructuredText renderer pads the cells and places the
+       text of a cell spanning several rows by its vertical alignment.
+
+   * :mod:`pyTooling.Table.Markdown`
+
+     * The renderer writes a pipe table of GitHub Flavored Markdown or a grid table of Pandoc's Markdown - with header
+       and footer rows, spans and a caption -, chosen by a :class:`~pyTooling.Table.Markdown.MarkdownTableStyle`.
+
+   * :mod:`pyTooling.Table.ReST`
+
+     * The renderer writes a grid table, a simple table or a ``list-table`` directive, chosen by a
+       :class:`~pyTooling.Table.ReST.ReSTTableStyle`, or ``Auto``: a simple table, if the table fits, else a grid table.
+       A table the style can't express, e.g. a cell spanning several rows as a simple table, raises a
+       :exc:`~pyTooling.Table.ReST.ReSTTableError`.
+
+   * :mod:`pyTooling.Table.Text`
+
+     * A :class:`~pyTooling.Table.Text.TextRenderer` writes a table as plain text for command line output: aligned
+       columns joined by a separator, no escape sequences, no trailing blanks, a rule below the header rows.
+       :meth:`TerminalApplication.WriteTable() <pyTooling.TerminalUI.TerminalApplication.WriteTable>` writes a table
+       with it.
+
+   * :mod:`pyTooling.TerminalUI`
+
+     * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.ExitOnBrokenPipe` ends an application quietly with
+       :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE` (141), when the reader of ``STDOUT``
+       closed the pipe, e.g. ``| head``.
+
+   * :mod:`pyTooling.URI`
+
+     * A :class:`~pyTooling.URI.DOI` (Digital Object Identifier) of prefix and suffix, read from the DOI name and its
+       ``doi:``, ``urn:doi:`` and ``https://doi.org/`` forms; equal regardless of the case of ``A`` to ``Z``, as the DOI
+       Handbook specifies; :attr:`~pyTooling.URI.DOI.URL` is the percent-encoded URL resolving it.
+
+   * :mod:`pyTooling.Versioning`
+
+     * :func:`~pyTooling.Versioning.PartsValidator`, a validator factory requiring or forbidding parts of a version
+       number and bounding its minor and micro number by a range - e.g. a complete date ``YYYY.MM.DD`` for a
+       :class:`~pyTooling.Versioning.YearMonthDayVersion`, which accepts ``2026.12`` with day 0 otherwise.
+       :class:`~pyTooling.Dependency.Python.LicenseOverrides` checks a file's ``release`` with it.
 
    .. rubric:: Changes
 
@@ -332,14 +331,6 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
-   * :mod:`pyTooling.Licensing`
-
-     * :data:`~pyTooling.Licensing.PSF_2_0_License` was marked OSI- and FSF-approved, with OSI's ``Python-2.0`` page as
-       its OSI URL. SPDX marks ``PSF-2.0`` neither, and OSI has no page for it; OSI approved the stack of Python
-       licenses. Its classifier stays ``License :: OSI Approved :: Python Software Foundation License``, where PyPI
-       files it: :attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>` holds PyPI's
-       category; the classifier was built from the OSI flag before.
-
    * :mod:`pyTooling.Attributes.ArgParse`
 
      * The parsers of the commands ended the program on an error in a command's own arguments - a missing required
@@ -351,6 +342,28 @@ Version 10.x (2026)
        unbuffered program with exit code 0, and the help page bypassed the application's ``STDOUT`` stream. argparse
        formats the help page now, and :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.WriteToStdOut` writes it
        (#805).
+
+   * :mod:`pyTooling.Cartesian2D`
+
+     * :attr:`CubicBezierSegment2D.BoundingBox <pyTooling.Cartesian2D.CubicBezierSegment2D.BoundingBox>` could miss an
+       extreme of the curve: the textbook root formula loses a root by cancellation, when the derivative's quadratic
+       coefficient is tiny relative to the others, e.g. rounding noise of a computed control point. A numerically stable
+       root formula is used now.
+
+   * :mod:`pyTooling.Licensing`
+
+     * :data:`~pyTooling.Licensing.PSF_2_0_License` was marked OSI- and FSF-approved, with OSI's ``Python-2.0`` page as
+       its OSI URL. SPDX marks ``PSF-2.0`` neither, and OSI has no page for it; OSI approved the stack of Python
+       licenses. Its classifier stays ``License :: OSI Approved :: Python Software Foundation License``, where PyPI
+       files it: :attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>` holds PyPI's
+       category; the classifier was built from the OSI flag before.
+
+   * :mod:`pyTooling.MetaClasses`
+
+     * An override of a method marked with :deco:`~pyTooling.MetaClasses.expects` couldn't call the overridden method
+       with ``super()``: the call raised :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class
+       provides the expected members. The replacement checks the instance's class now and calls the original method
+       (#806).
 
    * :mod:`pyTooling.TerminalUI`
 
@@ -372,80 +385,21 @@ Version 10.x (2026)
        :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` didn't report notes and ended lines with
        tabs. Both share one report now.
 
-   * :mod:`pyTooling.MetaClasses`
-
-     * An override of a method marked with :deco:`~pyTooling.MetaClasses.expects` couldn't call the overridden method
-       with ``super()``: the call raised :exc:`~pyTooling.MetaClasses.UnfulfilledExpectationError`, although the class
-       provides the expected members. The replacement checks the instance's class now and calls the original method
-       (#806).
-
-   * :mod:`pyTooling.Cartesian2D`
-
-     * :attr:`CubicBezierSegment2D.BoundingBox <pyTooling.Cartesian2D.CubicBezierSegment2D.BoundingBox>` could miss an
-       extreme of the curve: the textbook root formula loses a root by cancellation, when the derivative's quadratic
-       coefficient is tiny relative to the others, e.g. rounding noise of a computed control point. A numerically stable
-       root formula is used now.
-
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 
    .. rubric:: New Features
 
-   * :exc:`~pyTooling.Exceptions.MissingDependencyError` names the package providing the extra with the keyword-only
-     parameter ``package`` (default ``pyTooling``), so a package building on pyTooling offers its own extra, e.g.
-     ``VHDLDomain[diagram]``, in the note and in :attr:`~pyTooling.Exceptions.MissingDependencyError.InstallCommands`.
+   * :mod:`pyTooling.Exceptions`
+
+     * :exc:`~pyTooling.Exceptions.MissingDependencyError` names the package providing the extra with the keyword-only
+       parameter ``package`` (default ``pyTooling``), so a package building on pyTooling offers its own extra, e.g.
+       ``VHDLDomain[diagram]``, in the note and in :attr:`~pyTooling.Exceptions.MissingDependencyError.InstallCommands`.
 
 
 .. topic:: :gh:`v10.2.0 - 09.11.2026 <pyTooling/pyTooling/releases/v10.2.0>`
 
    .. rubric:: New Features
-
-   * :mod:`pyTooling.Cartesian2D.Shapes`
-
-     * A :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with three or more corners, whose edges don't cross
-       (:exc:`~pyTooling.Cartesian2D.CrossingEdgesError`), and a :class:`~pyTooling.Cartesian2D.Shapes.Circle` by center
-       and radius, measuring its diameter, perimeter and area.
-     * Closed shapes derive from the abstract :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D` and report their
-       ``Area`` and ``Perimeter``; a polygon and a trapezium compute both from their corners.
-     * A :class:`~pyTooling.Cartesian2D.Shapes.Polyline` is a path of line segments, built from two or more points, open
-       or closed.
-     * An :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` by center, two radii and the direction of its first axis (an
-       immutable :class:`~pyTooling.Cartesian2D.Vector2D`; default ``(1, 0)``, axis-aligned), a
-       :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D` with its area, its perimeter (Ramanujan's approximation) and
-       the bounding box of the rotated ellipse.
-     * A circle and an ellipse derive from the abstract :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`,
-       which owns, moves and mirrors their center; neither derives from the other.
-     * Conversions without approximation: :meth:`Path.ToPolyline() <pyTooling.Cartesian2D.Shapes.Path.ToPolyline>` and
-       :meth:`Path.ToPolygon() <pyTooling.Cartesian2D.Shapes.Path.ToPolygon>` for a path of line segments (a polyline
-       too), :meth:`Polygon.ToPolyline() <pyTooling.Cartesian2D.Shapes.Polygon.ToPolyline>` for a polygon and its
-       derived shapes.
-     * :meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Shapes.Circle.FromPoints>` creates the circle through three or
-       more points, :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Shapes.Circle.FromChord>` the circle through a
-       chord's end points and a point at a height over the chord.
-     * A :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or closed;
-       consecutive edges share their joint. An open path grows at both ends with
-       :meth:`~pyTooling.Cartesian2D.Shapes.Path.AppendSegment` and
-       :meth:`~pyTooling.Cartesian2D.Shapes.Path.PrependSegment`.
-
-   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
-
-     * Points, offsets, sizes, segments and shapes support :func:`copy.copy` and :func:`copy.deepcopy`, and segments and
-       shapes have a ``Copy()`` method. A copy shares no point with the original.
-     * An immutable, hashable :class:`~pyTooling.Cartesian2D.Vector2D` (a value: direction, normal) beside the mutable
-       :class:`~pyTooling.Cartesian2D.Offset2D` (a displacement), both derived from the abstract
-       :class:`~pyTooling.Cartesian2D.BaseVector2D`; :class:`~pyTooling.Cartesian3D.Vector3D` and
-       :class:`~pyTooling.Cartesian3D.Offset3D` in 3D. Vector operations:
-       :attr:`~pyTooling.Cartesian2D.BaseVector2D.Length`, :meth:`~pyTooling.Cartesian2D.BaseVector2D.ScalarProduct`
-       (dot product), :meth:`~pyTooling.Cartesian2D.BaseVector2D.VectorProduct` (cross product; a number in 2D, a new
-       vector in 3D), :meth:`~pyTooling.Cartesian2D.BaseVector2D.Normalized` and multiplication by a number
-       (``vector * 2``, ``2 * vector``, ``offset *= 2``). An operator returns a vector of its left operand's class; a
-       vector and an offset with equal components are equal. Points, bounding boxes and ``Move()`` take either;
-       ``point - vector`` is a new point. :meth:`~pyTooling.Cartesian2D.LineSegment2D.ToVector` beside
-       :meth:`~pyTooling.Cartesian2D.LineSegment2D.ToOffset`.
-     * Every element mirrors at an oblique line or plane with :meth:`~pyTooling.Cartesian2D.Element2D.MirrorAt`
-       (reflection in Hesse normal form; a group mirrors its offset and its children). An
-       :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` mirrors its center and its direction, so an oblique line rotates
-       it.
 
    * :mod:`pyTooling.Cartesian2D`
 
@@ -481,6 +435,45 @@ Version 10.x (2026)
        :class:`~pyTooling.Cartesian2D.HorizontalLine2D`, the classmethods return that class with the coordinate as
        given.
 
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
+
+     * Points, offsets, sizes, segments and shapes support :func:`copy.copy` and :func:`copy.deepcopy`, and segments and
+       shapes have a ``Copy()`` method. A copy shares no point with the original.
+     * An immutable, hashable :class:`~pyTooling.Cartesian2D.Vector2D` (a value: direction, normal) beside the mutable
+       :class:`~pyTooling.Cartesian2D.Offset2D` (a displacement), both derived from the abstract
+       :class:`~pyTooling.Cartesian2D.BaseVector2D`; :class:`~pyTooling.Cartesian3D.Vector3D` and
+       :class:`~pyTooling.Cartesian3D.Offset3D` in 3D. Vector operations:
+       :attr:`~pyTooling.Cartesian2D.BaseVector2D.Length`, :meth:`~pyTooling.Cartesian2D.BaseVector2D.ScalarProduct`
+       (dot product), :meth:`~pyTooling.Cartesian2D.BaseVector2D.VectorProduct` (cross product; a number in 2D, a new
+       vector in 3D), :meth:`~pyTooling.Cartesian2D.BaseVector2D.Normalized` and multiplication by a number
+       (``vector * 2``, ``2 * vector``, ``offset *= 2``). An operator returns a vector of its left operand's class; a
+       vector and an offset with equal components are equal. Points, bounding boxes and ``Move()`` take either;
+       ``point - vector`` is a new point. :meth:`~pyTooling.Cartesian2D.LineSegment2D.ToVector` beside
+       :meth:`~pyTooling.Cartesian2D.LineSegment2D.ToOffset`.
+     * Every element mirrors at an oblique line or plane with :meth:`~pyTooling.Cartesian2D.Element2D.MirrorAt`
+       (reflection in Hesse normal form; a group mirrors its offset and its children). An
+       :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` mirrors its center and its direction, so an oblique line rotates
+       it.
+
+   * :mod:`pyTooling.Cartesian2D.Drawing`
+
+     * Drawing styles as values - colors derived from the abstract :class:`~pyTooling.Cartesian2D.Drawing.Color`,
+       converting to RGBA by ``ToRGBA()``, as :class:`~pyTooling.Cartesian2D.Drawing.RGBAColor` (RGB and opacity, parsed
+       from ``#rrggbb``/``#rrggbbaa``), :class:`~pyTooling.Cartesian2D.Drawing.Stroke`,
+       :class:`~pyTooling.Cartesian2D.Drawing.Fill` and :class:`~pyTooling.Cartesian2D.Drawing.Font` (bold, small caps
+       and a :class:`~pyTooling.Cartesian2D.Drawing.FontStyle`: upright, italic or slanted).
+     * Drawable shapes with the names of their geometry classes (``Polygon``, ``Trapezium``, ``Rectangle``, ``Square``,
+       ``Circle``, ``LineSegment2D``), drawn with a ``Stroke`` and a ``Fill``.
+     * A drawable :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`, :class:`~pyTooling.Cartesian2D.Drawing.Path` and
+       :class:`~pyTooling.Cartesian2D.Drawing.Polyline`; an open path or polyline has a stroke only, a closed one a fill
+       too.
+     * Drawable segments :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
+       :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D` and
+       :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`, drawn with a ``Stroke``.
+     * A :class:`~pyTooling.Cartesian2D.Drawing.Text` of one or more lines, aligned horizontally and anchored vertically
+       at its position, with an estimated bounding box. Its content, font, alignment, anchor and line height are
+       assignable; its glyphs are black by default.
+
    * :mod:`pyTooling.Cartesian2D.Groups`
 
      * A :class:`~pyTooling.Cartesian2D.Groups.Group2D` holds shapes, segments and groups at an offset, with coordinates
@@ -490,6 +483,33 @@ Version 10.x (2026)
        and an optional size. :meth:`~pyTooling.Cartesian2D.Groups.Canvas2D.Mirror` flips a drawing to the other
        direction. Every element mirrors at an axis through an edge or the center of its bounding box with
        ``MirrorX(axis, offset)`` and ``MirrorY(axis, offset)``.
+
+   * :mod:`pyTooling.Cartesian2D.Shapes`
+
+     * A :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with three or more corners, whose edges don't cross
+       (:exc:`~pyTooling.Cartesian2D.CrossingEdgesError`), and a :class:`~pyTooling.Cartesian2D.Shapes.Circle` by center
+       and radius, measuring its diameter, perimeter and area.
+     * Closed shapes derive from the abstract :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D` and report their
+       ``Area`` and ``Perimeter``; a polygon and a trapezium compute both from their corners.
+     * A :class:`~pyTooling.Cartesian2D.Shapes.Polyline` is a path of line segments, built from two or more points, open
+       or closed.
+     * An :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` by center, two radii and the direction of its first axis (an
+       immutable :class:`~pyTooling.Cartesian2D.Vector2D`; default ``(1, 0)``, axis-aligned), a
+       :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D` with its area, its perimeter (Ramanujan's approximation) and
+       the bounding box of the rotated ellipse.
+     * A circle and an ellipse derive from the abstract :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`,
+       which owns, moves and mirrors their center; neither derives from the other.
+     * Conversions without approximation: :meth:`Path.ToPolyline() <pyTooling.Cartesian2D.Shapes.Path.ToPolyline>` and
+       :meth:`Path.ToPolygon() <pyTooling.Cartesian2D.Shapes.Path.ToPolygon>` for a path of line segments (a polyline
+       too), :meth:`Polygon.ToPolyline() <pyTooling.Cartesian2D.Shapes.Polygon.ToPolyline>` for a polygon and its
+       derived shapes.
+     * :meth:`Circle.FromPoints() <pyTooling.Cartesian2D.Shapes.Circle.FromPoints>` creates the circle through three or
+       more points, :meth:`Circle.FromChord() <pyTooling.Cartesian2D.Shapes.Circle.FromChord>` the circle through a
+       chord's end points and a point at a height over the chord.
+     * A :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or closed;
+       consecutive edges share their joint. An open path grows at both ends with
+       :meth:`~pyTooling.Cartesian2D.Shapes.Path.AppendSegment` and
+       :meth:`~pyTooling.Cartesian2D.Shapes.Path.PrependSegment`.
 
    * :mod:`pyTooling.Cartesian3D`
 
@@ -522,25 +542,6 @@ Version 10.x (2026)
        relative to the group. Elements report absolute positions and bounding boxes, move between groups keeping their
        position, align to each other at an :class:`~pyTooling.Cartesian3D.Alignment3D` and are distributed along an
        axis.
-
-   * :mod:`pyTooling.Cartesian2D.Drawing`
-
-     * Drawing styles as values - colors derived from the abstract :class:`~pyTooling.Cartesian2D.Drawing.Color`,
-       converting to RGBA by ``ToRGBA()``, as :class:`~pyTooling.Cartesian2D.Drawing.RGBAColor` (RGB and opacity, parsed
-       from ``#rrggbb``/``#rrggbbaa``), :class:`~pyTooling.Cartesian2D.Drawing.Stroke`,
-       :class:`~pyTooling.Cartesian2D.Drawing.Fill` and :class:`~pyTooling.Cartesian2D.Drawing.Font` (bold, small caps
-       and a :class:`~pyTooling.Cartesian2D.Drawing.FontStyle`: upright, italic or slanted).
-     * Drawable shapes with the names of their geometry classes (``Polygon``, ``Trapezium``, ``Rectangle``, ``Square``,
-       ``Circle``, ``LineSegment2D``), drawn with a ``Stroke`` and a ``Fill``.
-     * A drawable :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`, :class:`~pyTooling.Cartesian2D.Drawing.Path` and
-       :class:`~pyTooling.Cartesian2D.Drawing.Polyline`; an open path or polyline has a stroke only, a closed one a fill
-       too.
-     * Drawable segments :class:`~pyTooling.Cartesian2D.Drawing.ArcSegment2D`,
-       :class:`~pyTooling.Cartesian2D.Drawing.QuadraticBezierSegment2D` and
-       :class:`~pyTooling.Cartesian2D.Drawing.CubicBezierSegment2D`, drawn with a ``Stroke``.
-     * A :class:`~pyTooling.Cartesian2D.Drawing.Text` of one or more lines, aligned horizontally and anchored vertically
-       at its position, with an estimated bounding box. Its content, font, alignment, anchor and line height are
-       assignable; its glyphs are black by default.
 
    * :mod:`pyTooling.Exceptions`
 
@@ -582,6 +583,12 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
+
+     * Adding an offset or a tuple to an origin (``Origin2D() + Offset2D(1, 1)``) raised :exc:`TypeError`, as the new
+       point was created as an origin. It creates a
+       :class:`~pyTooling.Cartesian2D.Point2D`/:class:`~pyTooling.Cartesian3D.Point3D` now, like ``origin - offset``.
+
    * :mod:`pyTooling.Cartesian2D.Shapes`
 
      * A trapezium with crossing edges, or with two consecutive corners at the same point, was accepted. It raises
@@ -591,12 +598,6 @@ Version 10.x (2026)
    * :mod:`pyTooling.Tracing`
 
      * An OTLP timestamp in the hour repeated at the end of daylight saving time was read back one hour early.
-
-   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
-
-     * Adding an offset or a tuple to an origin (``Origin2D() + Offset2D(1, 1)``) raised :exc:`TypeError`, as the new
-       point was created as an origin. It creates a
-       :class:`~pyTooling.Cartesian2D.Point2D`/:class:`~pyTooling.Cartesian3D.Point3D` now, like ``origin - offset``.
 
 
 .. topic:: :gh:`v10.1.1 - 29.10.2026 <pyTooling/pyTooling/releases/v10.1.1>`
