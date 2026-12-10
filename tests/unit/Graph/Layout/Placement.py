@@ -83,6 +83,18 @@ def chainGraph() -> Graph:
 	return graph
 
 
+def width(along: list[float], leftExtent: list[float], rightExtent: list[float]) -> float:
+	"""
+	Return the width of a placement.
+
+	:param along:       The coordinate of each node's center.
+	:param leftExtent:  Size of each node from its center to its left.
+	:param rightExtent: Size of each node from its center to its right.
+	:returns:           The width.
+	"""
+	return max(a + r for a, r in zip(along, rightExtent)) - min(a - l for a, l in zip(along, leftExtent))
+
+
 def overlapping(layout: GraphLayout) -> int:
 	"""
 	Return the number of overlapping pairs of boxes.
@@ -107,6 +119,10 @@ class Placements(Testcase):
 	def test_Default(self) -> None:
 		self.assertIs(NodePlacement.NetworkSimplex, LayeredLayout().NodePlacement)
 		self.assertIs(NodePlacement.BrandesKoepf, LayeredLayout(nodePlacement=NodePlacement.BrandesKoepf).NodePlacement)
+		self.assertIs(
+			NodePlacement.BrandesKoepfCompacted,
+			LayeredLayout(nodePlacement=NodePlacement.BrandesKoepfCompacted).NodePlacement
+		)
 
 	def test_NoOverlap(self) -> None:
 		graph = randomGraph(60, 60)
@@ -117,7 +133,7 @@ class Placements(Testcase):
 
 	def test_StraightChain(self) -> None:
 		"""A chain of boxes of different widths: their ports align, every edge is one vertical line."""
-		for placement in (NodePlacement.BrandesKoepf, NodePlacement.NetworkSimplex):
+		for placement in NodePlacement:
 			with self.subTest(placement=placement.name):
 				layout = LayeredLayout(nodePlacement=placement).Compute(chainGraph())
 				for route in layout.Routes:
@@ -131,7 +147,7 @@ class Placements(Testcase):
 			source.EdgeToVertex(destination)
 		long = vertices[0].EdgeToVertex(vertices[4])
 
-		for placement in (NodePlacement.BrandesKoepf, NodePlacement.NetworkSimplex):
+		for placement in NodePlacement:
 			with self.subTest(placement=placement.name):
 				route = LayeredLayout(nodePlacement=placement).Compute(graph).GetRoute(long)
 				xs =    {round(point.X, 6) for point in route.Points[1:-1]}
@@ -173,6 +189,48 @@ class BrandesKoepf(Testcase):
 
 		self.assertGreaterEqual(along[1] - along[0], 10 + 20 + 15 - 1e-6)
 		self.assertTrue(along[0] - 1e-6 <= along[2] <= along[1] + 1e-6)
+
+
+class Compaction(Testcase):
+	def test_Staircase(self) -> None:
+		"""A straight long edge with three boxes left of it in the upper rank and three right of it in the lower rank."""
+		ranks =       [[0, 1, 2, 6], [7], [8, 3, 4, 5]]
+		segments =    [(6, 7, 0.0, 0.0), (7, 8, 0.0, 0.0)]
+		leftExtent =  [10.0] * 6 + [0.0] * 3
+		rightExtent = [10.0] * 6 + [0.0] * 3
+		layout =      LayeredLayout(vertexSpacing=20, edgeSpacing=10)
+		straight =    layout._AssignCoordinatesBrandesKoepf(ranks, segments, 6, leftExtent, rightExtent)
+		along =       layout._CompactCoordinates(straight, ranks, segments, 6, leftExtent, rightExtent)
+		widest =      10 + 40 + 40 + 20
+
+		self.assertAlmostEqual(straight[6], straight[8])
+		self.assertGreater(width(straight, leftExtent, rightExtent), layout._COMPACTION_RATIO * widest)
+		self.assertLessEqual(width(along, leftExtent, rightExtent), layout._COMPACTION_RATIO * widest + 1e-6)
+		self.assertNotAlmostEqual(along[6], along[7])
+		self.assertAlmostEqual(along[7], along[8])
+		for rank in ranks:
+			for left, right in zip(rank, rank[1:]):
+				gap = 20 if left < 6 and right < 6 else 10
+				self.assertGreaterEqual(along[right] - along[left], rightExtent[left] + gap + leftExtent[right] - 1e-6)
+
+	def test_KeepStraight(self) -> None:
+		"""Two boxes above each other and one beside: the drawing is narrow enough, the edge stays straight."""
+		layout = LayeredLayout(vertexSpacing=20)
+		along =  layout._CompactCoordinates(
+			[0.0, 50.0, 0.0], [[0, 1], [2]], [(0, 2, 0.0, 0.0)], 3, [10.0, 10.0, 10.0], [10.0, 10.0, 10.0]
+		)
+
+		self.assertAlmostEqual(along[0], along[2])
+		self.assertAlmostEqual(along[1] - along[0], 10 + 20 + 10)
+
+	def test_NotWider(self) -> None:
+		"""The compacted placement is not wider than Brandes-Koepf's and keeps the separations."""
+		graph =        randomGraph(80, 80)
+		compacted =    LayeredLayout(nodePlacement=NodePlacement.BrandesKoepfCompacted).Compute(graph)
+		brandesKoepf = LayeredLayout(nodePlacement=NodePlacement.BrandesKoepf).Compute(graph)
+
+		self.assertLessEqual(compacted.BoundingBox.Width, brandesKoepf.BoundingBox.Width)
+		self.assertEqual(0, overlapping(compacted))
 
 
 class NetworkSimplex(Testcase):

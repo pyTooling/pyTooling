@@ -49,7 +49,8 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    the caller.
 6. **Coordinate assignment:** the coordinates, for which the edges' weighted horizontal extents are the smallest in
    total (network simplex of Gansner et al.), or the vertices align with median neighbours into straight blocks, which
-   are compacted and balanced (Brandes and Koepf [#Brandes2001]_), see :class:`NodePlacement`.
+   are compacted and balanced (Brandes and Koepf [#Brandes2001]_), optionally narrowed by cutting the blocks on the
+   widest paths, see :class:`NodePlacement`.
 7. **Edge routes:** orthogonal routes on tracks in the channels between the ranks, or polylines, see
    :class:`EdgeRouting`.
 
@@ -177,8 +178,9 @@ class NodePlacement(Enum):
 	algorithms and cites their papers.
 	"""
 
-	BrandesKoepf =   0  #: Vertices align with median neighbours into straight blocks, which are compacted and balanced.
-	NetworkSimplex = 1  #: The coordinates, for which the edges' weighted horizontal extents are the smallest in total.
+	BrandesKoepf =          0  #: Vertices align with median neighbours into straight blocks, compacted and balanced.
+	NetworkSimplex =        1  #: Coordinates with the smallest total of the edges' weighted horizontal extents.
+	BrandesKoepfCompacted = 2  #: Brandes-Koepf, then narrowed by cutting the blocks on the widest path.
 
 
 _NodePlacement = NodePlacement
@@ -944,6 +946,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		if self._nodePlacement is NodePlacement.BrandesKoepf:
 			along = self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent)
+		elif self._nodePlacement is NodePlacement.BrandesKoepfCompacted:
+			along = self._CompactCoordinates(
+				self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent),
+				ranks, segments, count, leftExtent, rightExtent
+			)
 		else:
 			along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent)
 

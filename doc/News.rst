@@ -236,6 +236,9 @@ Version 10.x (2026)
      * The layered layout assigns the coordinates (network simplex or Brandes-Koepf), so long edges and edges between
        aligned ports run straight; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a layout on a
        :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, junctions of buses as dots.
+     * :attr:`NodePlacement.BrandesKoepfCompacted <pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted>`
+       narrows the Brandes-Koepf coordinates to at most 1.5 times the widest rank: blocks of straight edges move as a
+       whole, blocks on the widest paths are cut.
 
    * :mod:`pyTooling.Licensing`
 
