@@ -424,6 +424,12 @@ Version 10.x (2026)
        :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintExceptionBase` didn't report notes and ended lines with
        tabs. Both share one report now.
 
+   .. rubric:: Documentation
+
+   * :ref:`ATTR/Grouping`: the example registered only the member attributes, so the decorated class wasn't found
+     through the group. It calls :pycode:`super().__call__(entity)` now, as does the hint of
+     :meth:`~pyTooling.Attributes.Attribute._AppendAttribute` (#867).
+
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 

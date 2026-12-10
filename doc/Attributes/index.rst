@@ -485,7 +485,10 @@ through the group, call :pycode:`super().__call__(entity)` to register the group
       pass
 
    class ReadWriteFormat(Attribute):
-      def __init__(self, extension: str):
+      _extension: str
+
+      def __init__(self, extension: str) -> None:
+         super().__init__()
          self._extension = extension
 
       def __call__(self, entity: Entity) -> Entity:
@@ -494,7 +497,7 @@ through the group, call :pycode:`super().__call__(entity)` to register the group
          return super().__call__(entity)
 
    @ReadWriteFormat(".csv")
-   class CsvFile:
+   class CSVFile:
       pass
 
    list(Reads.GetClasses())            # [CSVFile]
