@@ -239,6 +239,8 @@ Version 10.x (2026)
      * :attr:`NodePlacement.BrandesKoepfCompacted <pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted>`
        narrows the Brandes-Koepf coordinates to at most 1.5 times the widest rank: blocks of straight edges move as a
        whole, blocks on the widest paths are cut.
+     * The layered layout draws groups of vertices, e.g. libraries, in nested frames
+       (:class:`~pyTooling.Graph.Layout.GroupPlacement`), laid out recursively; edges cross a group's border straight.
 
    * :mod:`pyTooling.Licensing`
 
