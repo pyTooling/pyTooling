@@ -47,7 +47,7 @@ from math                  import atan2, copysign, cos, degrees as toDegrees, is
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
-from pyTooling.Decorators  import readonly, export
+from pyTooling.Decorators  import readonly, export, deprecated
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Exceptions  import ToolingException, AlreadyInHierarchyError, CycleError, DuplicateElementError, \
                                   InvalidOperationError, NotAChildError, NotInSameHierarchyError
@@ -459,7 +459,8 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		Property to access the x-direction coordinate (:attr:`_x`).
 
-		``x`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``x`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``x`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The x-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -478,14 +479,24 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 
 		self._x = x
 
-	x = X
+	x = property(
+		deprecated(
+			"Property 'Point2D.x' is deprecated since pyTooling v10.2.0, use 'Point2D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fget),
+		deprecated(
+			"Property 'Point2D.x' is deprecated since pyTooling v10.2.0, use 'Point2D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fset)
+	)
 
 	@property
 	def Y(self) -> Coordinate:
 		"""
 		Property to access the y-direction coordinate (:attr:`_y`).
 
-		``y`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``y`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``y`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The y-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -504,7 +515,16 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 
 		self._y = y
 
-	y = Y
+	y = property(
+		deprecated(
+			"Property 'Point2D.y' is deprecated since pyTooling v10.2.0, use 'Point2D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fget),
+		deprecated(
+			"Property 'Point2D.y' is deprecated since pyTooling v10.2.0, use 'Point2D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fset)
+	)
 
 	@readonly
 	def Absolute(self) -> Point2D[Coordinate]:
@@ -837,7 +857,7 @@ class DerivedPoint2D(Point2D[Coordinate], Generic[Coordinate]):
 		Property to access the x-direction coordinate (:attr:`_x`).
 
 		Assigning a coordinate disconnects the point from its source shape (:attr:`DerivedFrom`). ``x`` is a deprecated
-		alias of this property; it is removed in v11.0.0.
+		alias of this property; it is removed in v11.0.0. Reading or assigning ``x`` emits a :exc:`DeprecationWarning`.
 
 		:returns:           The x-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -852,7 +872,16 @@ class DerivedPoint2D(Point2D[Coordinate], Generic[Coordinate]):
 		if self._derivedFrom is not None:
 			self._derivedFrom._DisconnectDerivedElement(self)
 
-	x = X
+	x = property(
+		deprecated(
+			"Property 'DerivedPoint2D.x' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fget),
+		deprecated(
+			"Property 'DerivedPoint2D.x' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fset)
+	)
 
 	@property
 	def Y(self) -> Coordinate:
@@ -860,7 +889,7 @@ class DerivedPoint2D(Point2D[Coordinate], Generic[Coordinate]):
 		Property to access the y-direction coordinate (:attr:`_y`).
 
 		Assigning a coordinate disconnects the point from its source shape (:attr:`DerivedFrom`). ``y`` is a deprecated
-		alias of this property; it is removed in v11.0.0.
+		alias of this property; it is removed in v11.0.0. Reading or assigning ``y`` emits a :exc:`DeprecationWarning`.
 
 		:returns:           The y-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -875,7 +904,16 @@ class DerivedPoint2D(Point2D[Coordinate], Generic[Coordinate]):
 		if self._derivedFrom is not None:
 			self._derivedFrom._DisconnectDerivedElement(self)
 
-	y = Y
+	y = property(
+		deprecated(
+			"Property 'DerivedPoint2D.y' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fget),
+		deprecated(
+			"Property 'DerivedPoint2D.y' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fset)
+	)
 
 	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
 		"""
@@ -1934,7 +1972,8 @@ class Offset2D(BaseVector2D[Coordinate], Generic[Coordinate]):
 		"""
 		Property to access the x-direction offset (:attr:`_xOffset`).
 
-		``xOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``xOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``xOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The x-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1953,14 +1992,24 @@ class Offset2D(BaseVector2D[Coordinate], Generic[Coordinate]):
 
 		self._xOffset = xOffset
 
-	xOffset = XOffset
+	xOffset = property(
+		deprecated(
+			"Property 'Offset2D.xOffset' is deprecated since pyTooling v10.2.0, use 'Offset2D.XOffset'. "
+			"It's removed in pyTooling v11."
+		)(XOffset.fget),
+		deprecated(
+			"Property 'Offset2D.xOffset' is deprecated since pyTooling v10.2.0, use 'Offset2D.XOffset'. "
+			"It's removed in pyTooling v11."
+		)(XOffset.fset)
+	)
 
 	@property
 	def YOffset(self) -> Coordinate:
 		"""
 		Property to access the y-direction offset (:attr:`_yOffset`).
 
-		``yOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``yOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``yOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The y-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1979,7 +2028,16 @@ class Offset2D(BaseVector2D[Coordinate], Generic[Coordinate]):
 
 		self._yOffset = yOffset
 
-	yOffset = YOffset
+	yOffset = property(
+		deprecated(
+			"Property 'Offset2D.yOffset' is deprecated since pyTooling v10.2.0, use 'Offset2D.YOffset'. "
+			"It's removed in pyTooling v11."
+		)(YOffset.fget),
+		deprecated(
+			"Property 'Offset2D.yOffset' is deprecated since pyTooling v10.2.0, use 'Offset2D.YOffset'. "
+			"It's removed in pyTooling v11."
+		)(YOffset.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -2573,7 +2631,8 @@ class Size2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Property to access the width in x-direction (:attr:`_width`).
 
-		``width`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``width`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``width`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The width in x-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -2592,14 +2651,24 @@ class Size2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._width = width
 
-	width = Width
+	width = property(
+		deprecated(
+			"Property 'Size2D.width' is deprecated since pyTooling v10.2.0, use 'Size2D.Width'. "
+			"It's removed in pyTooling v11."
+		)(Width.fget),
+		deprecated(
+			"Property 'Size2D.width' is deprecated since pyTooling v10.2.0, use 'Size2D.Width'. "
+			"It's removed in pyTooling v11."
+		)(Width.fset)
+	)
 
 	@property
 	def Height(self) -> Coordinate:
 		"""
 		Property to access the height in y-direction (:attr:`_height`).
 
-		``height`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``height`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``height`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The height in y-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -2618,7 +2687,16 @@ class Size2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._height = height
 
-	height = Height
+	height = property(
+		deprecated(
+			"Property 'Size2D.height' is deprecated since pyTooling v10.2.0, use 'Size2D.Height'. "
+			"It's removed in pyTooling v11."
+		)(Height.fget),
+		deprecated(
+			"Property 'Size2D.height' is deprecated since pyTooling v10.2.0, use 'Size2D.Height'. "
+			"It's removed in pyTooling v11."
+		)(Height.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -4424,7 +4502,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the segment takes ownership of it and releases the previous start
 		point. An edge of a shape doesn't own its points, so it can't replace them.
 
-		``start`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``start`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``start`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    Start point of the segment.
 		:raises ValueError:          If ``None`` is assigned.
@@ -4462,7 +4541,16 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._parent = None
 		self._start =         start
 
-	start = Start
+	start = property(
+		deprecated(
+			"Property 'Segment2D.start' is deprecated since pyTooling v10.2.0, use 'Segment2D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fget),
+		deprecated(
+			"Property 'Segment2D.start' is deprecated since pyTooling v10.2.0, use 'Segment2D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fset)
+	)
 
 	@property
 	def End(self) -> Point2D[Coordinate]:
@@ -4472,7 +4560,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the segment takes ownership of it and releases the previous end
 		point. An edge of a shape doesn't own its points, so it can't replace them.
 
-		``end`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``end`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``end`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    End point of the segment.
 		:raises ValueError:          If ``None`` is assigned.
@@ -4510,7 +4599,16 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._end._parent = None
 		self._end =         end
 
-	end = End
+	end = property(
+		deprecated(
+			"Property 'Segment2D.end' is deprecated since pyTooling v10.2.0, use 'Segment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fget),
+		deprecated(
+			"Property 'Segment2D.end' is deprecated since pyTooling v10.2.0, use 'Segment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fset)
+	)
 
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -5046,7 +5144,8 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		A point at the position of the end point is rejected, because the arc would have no chord. An edge of a shape
 		doesn't own its points, so it can't replace them.
 
-		``start`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``start`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``start`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    Start point of the arc.
 		:raises ValueError:          If ``None`` is assigned.
@@ -5075,7 +5174,16 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		Segment2D.Start.fset(self, start)
 
-	start = Start
+	start = property(
+		deprecated(
+			"Property 'ArcSegment2D.start' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fget),
+		deprecated(
+			"Property 'ArcSegment2D.start' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fset)
+	)
 
 	@property
 	def End(self) -> Point2D[Coordinate]:
@@ -5086,7 +5194,8 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		point at the position of the start point is rejected, because the arc would have no chord. An edge of a shape
 		doesn't own its points, so it can't replace them.
 
-		``end`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``end`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``end`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    End point of the arc.
 		:raises ValueError:          If ``None`` is assigned.
@@ -5115,7 +5224,16 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		Segment2D.End.fset(self, end)
 
-	end = End
+	end = property(
+		deprecated(
+			"Property 'ArcSegment2D.end' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fget),
+		deprecated(
+			"Property 'ArcSegment2D.end' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fset)
+	)
 
 	@readonly
 	def ChordPosition(self) -> float:
@@ -5733,6 +5851,9 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		ellipse, end point and sweep direction. A point at the position of the end point is rejected, because the arc would
 		have no chord. An edge of a shape doesn't own its points, so it can't replace them.
 
+		``start`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``start`` emits a
+		:exc:`DeprecationWarning`.
+
 		:returns:                    Start point of the arc.
 		:raises ValueError:          If ``None`` is assigned.
 		:raises TypeError:           If an assigned value is not of type :class:`Point2D`.
@@ -5767,7 +5888,16 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		Segment2D.Start.fset(self, start)
 
-	start = Start
+	start = property(
+		deprecated(
+			"Property 'EllipticalArcSegment2D.start' is deprecated since pyTooling v10.4.0, "
+			"use 'EllipticalArcSegment2D.Start'. It's removed in pyTooling v11."
+		)(Start.fget),
+		deprecated(
+			"Property 'EllipticalArcSegment2D.start' is deprecated since pyTooling v10.4.0, "
+			"use 'EllipticalArcSegment2D.Start'. It's removed in pyTooling v11."
+		)(Start.fset)
+	)
 
 	@property
 	def End(self) -> Point2D[Coordinate]:
@@ -5778,6 +5908,9 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		The point must lie on the arc's ellipse, compared with :func:`math.isclose`; the arc then ends there and keeps its
 		ellipse, start point and sweep direction. A point at the position of the start point is rejected, because the arc
 		would have no chord. An edge of a shape doesn't own its points, so it can't replace them.
+
+		``end`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``end`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    End point of the arc.
 		:raises ValueError:          If ``None`` is assigned.
@@ -5813,7 +5946,16 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		Segment2D.End.fset(self, end)
 
-	end = End
+	end = property(
+		deprecated(
+			"Property 'EllipticalArcSegment2D.end' is deprecated since pyTooling v10.4.0, use 'EllipticalArcSegment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fget),
+		deprecated(
+			"Property 'EllipticalArcSegment2D.end' is deprecated since pyTooling v10.4.0, use 'EllipticalArcSegment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fset)
+	)
 
 	@readonly
 	def Center(self) -> Point2D[float]:
@@ -6358,7 +6500,8 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the curve takes ownership of it and releases the previous start
 		point. An edge of a shape doesn't own its points, so it can't replace them.
 
-		``start`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``start`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``start`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    Start point of the curve.
 		:raises ValueError:          If ``None`` is assigned.
@@ -6385,7 +6528,16 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		Segment2D.Start.fset(self, start)
 
-	start = Start
+	start = property(
+		deprecated(
+			"Property 'BezierSegment2D.start' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fget),
+		deprecated(
+			"Property 'BezierSegment2D.start' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fset)
+	)
 
 	@property
 	def End(self) -> Point2D[Coordinate]:
@@ -6395,7 +6547,8 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the curve takes ownership of it and releases the previous end point.
 		An edge of a shape doesn't own its points, so it can't replace them.
 
-		``end`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``end`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``end`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    End point of the curve.
 		:raises ValueError:          If ``None`` is assigned.
@@ -6422,7 +6575,16 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		Segment2D.End.fset(self, end)
 
-	end = End
+	end = property(
+		deprecated(
+			"Property 'BezierSegment2D.end' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fget),
+		deprecated(
+			"Property 'BezierSegment2D.end' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fset)
+	)
 
 	@readonly
 	def ControlPoints(self) -> tuple[Point2D[Coordinate], ...]:

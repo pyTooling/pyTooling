@@ -48,7 +48,7 @@ from math                  import atan2, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
 
-from pyTooling.Decorators  import readonly, export
+from pyTooling.Decorators  import readonly, export, deprecated
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Exceptions  import InvalidOperationError
 from pyTooling.Common      import getFullyQualifiedName
@@ -236,7 +236,8 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 		"""
 		Property to access the x-direction coordinate (:attr:`_x`).
 
-		``x`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``x`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``x`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The x-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -255,14 +256,24 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 		self._x = x
 
-	x = X
+	x = property(
+		deprecated(
+			"Property 'Point3D.x' is deprecated since pyTooling v10.2.0, use 'Point3D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fget),
+		deprecated(
+			"Property 'Point3D.x' is deprecated since pyTooling v10.2.0, use 'Point3D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fset)
+	)
 
 	@property
 	def Y(self) -> Coordinate:
 		"""
 		Property to access the y-direction coordinate (:attr:`_y`).
 
-		``y`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``y`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``y`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The y-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -281,14 +292,24 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 		self._y = y
 
-	y = Y
+	y = property(
+		deprecated(
+			"Property 'Point3D.y' is deprecated since pyTooling v10.2.0, use 'Point3D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fget),
+		deprecated(
+			"Property 'Point3D.y' is deprecated since pyTooling v10.2.0, use 'Point3D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fset)
+	)
 
 	@property
 	def Z(self) -> Coordinate:
 		"""
 		Property to access the z-direction coordinate (:attr:`_z`).
 
-		``z`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``z`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``z`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The z-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -307,7 +328,16 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 		self._z = z
 
-	z = Z
+	z = property(
+		deprecated(
+			"Property 'Point3D.z' is deprecated since pyTooling v10.2.0, use 'Point3D.Z'. "
+			"It's removed in pyTooling v11."
+		)(Z.fget),
+		deprecated(
+			"Property 'Point3D.z' is deprecated since pyTooling v10.2.0, use 'Point3D.Z'. "
+			"It's removed in pyTooling v11."
+		)(Z.fset)
+	)
 
 	@readonly
 	def Absolute(self) -> Point3D[Coordinate]:
@@ -1401,7 +1431,8 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 		"""
 		Property to access the x-direction offset (:attr:`_xOffset`).
 
-		``xOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``xOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``xOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The x-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1420,14 +1451,24 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 
 		self._xOffset = xOffset
 
-	xOffset = XOffset
+	xOffset = property(
+		deprecated(
+			"Property 'Offset3D.xOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.XOffset'. "
+			"It's removed in pyTooling v11."
+		)(XOffset.fget),
+		deprecated(
+			"Property 'Offset3D.xOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.XOffset'. "
+			"It's removed in pyTooling v11."
+		)(XOffset.fset)
+	)
 
 	@property
 	def YOffset(self) -> Coordinate:
 		"""
 		Property to access the y-direction offset (:attr:`_yOffset`).
 
-		``yOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``yOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``yOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The y-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1446,14 +1487,24 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 
 		self._yOffset = yOffset
 
-	yOffset = YOffset
+	yOffset = property(
+		deprecated(
+			"Property 'Offset3D.yOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.YOffset'. "
+			"It's removed in pyTooling v11."
+		)(YOffset.fget),
+		deprecated(
+			"Property 'Offset3D.yOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.YOffset'. "
+			"It's removed in pyTooling v11."
+		)(YOffset.fset)
+	)
 
 	@property
 	def ZOffset(self) -> Coordinate:
 		"""
 		Property to access the z-direction offset (:attr:`_zOffset`).
 
-		``zOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``zOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``zOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The z-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1472,7 +1523,16 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 
 		self._zOffset = zOffset
 
-	zOffset = ZOffset
+	zOffset = property(
+		deprecated(
+			"Property 'Offset3D.zOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.ZOffset'. "
+			"It's removed in pyTooling v11."
+		)(ZOffset.fget),
+		deprecated(
+			"Property 'Offset3D.zOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.ZOffset'. "
+			"It's removed in pyTooling v11."
+		)(ZOffset.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -1627,7 +1687,8 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Property to access the width in x-direction (:attr:`_width`).
 
-		``width`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``width`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``width`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The width in x-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -1646,14 +1707,24 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._width = width
 
-	width = Width
+	width = property(
+		deprecated(
+			"Property 'Size3D.width' is deprecated since pyTooling v10.2.0, use 'Size3D.Width'. "
+			"It's removed in pyTooling v11."
+		)(Width.fget),
+		deprecated(
+			"Property 'Size3D.width' is deprecated since pyTooling v10.2.0, use 'Size3D.Width'. "
+			"It's removed in pyTooling v11."
+		)(Width.fset)
+	)
 
 	@property
 	def Height(self) -> Coordinate:
 		"""
 		Property to access the height in y-direction (:attr:`_height`).
 
-		``height`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``height`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``height`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The height in y-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -1672,14 +1743,24 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._height = height
 
-	height = Height
+	height = property(
+		deprecated(
+			"Property 'Size3D.height' is deprecated since pyTooling v10.2.0, use 'Size3D.Height'. "
+			"It's removed in pyTooling v11."
+		)(Height.fget),
+		deprecated(
+			"Property 'Size3D.height' is deprecated since pyTooling v10.2.0, use 'Size3D.Height'. "
+			"It's removed in pyTooling v11."
+		)(Height.fset)
+	)
 
 	@property
 	def Depth(self) -> Coordinate:
 		"""
 		Property to access the depth in z-direction (:attr:`_depth`).
 
-		``depth`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``depth`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``depth`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The depth in z-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -1698,7 +1779,16 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._depth = depth
 
-	depth = Depth
+	depth = property(
+		deprecated(
+			"Property 'Size3D.depth' is deprecated since pyTooling v10.2.0, use 'Size3D.Depth'. "
+			"It's removed in pyTooling v11."
+		)(Depth.fget),
+		deprecated(
+			"Property 'Size3D.depth' is deprecated since pyTooling v10.2.0, use 'Size3D.Depth'. "
+			"It's removed in pyTooling v11."
+		)(Depth.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -3895,7 +3985,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the segment takes ownership of it and releases the previous start
 		point.
 
-		``start`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``start`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``start`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    Start point of the segment.
 		:raises ValueError:          If ``None`` is assigned.
@@ -3928,7 +4019,16 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		start._parent =       self
 		self._start =         start
 
-	start = Start
+	start = property(
+		deprecated(
+			"Property 'Segment3D.start' is deprecated since pyTooling v10.2.0, use 'Segment3D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fget),
+		deprecated(
+			"Property 'Segment3D.start' is deprecated since pyTooling v10.2.0, use 'Segment3D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fset)
+	)
 
 	@property
 	def End(self) -> Point3D[Coordinate]:
@@ -3938,7 +4038,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the segment takes ownership of it and releases the previous end
 		point.
 
-		``end`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``end`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``end`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    End point of the segment.
 		:raises ValueError:          If ``None`` is assigned.
@@ -3971,7 +4072,16 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		end._parent =       self
 		self._end =         end
 
-	end = End
+	end = property(
+		deprecated(
+			"Property 'Segment3D.end' is deprecated since pyTooling v10.2.0, use 'Segment3D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fget),
+		deprecated(
+			"Property 'Segment3D.end' is deprecated since pyTooling v10.2.0, use 'Segment3D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fset)
+	)
 
 	@readonly
 	def BoundingBox(self) -> BoundingBox3D[Coordinate]:

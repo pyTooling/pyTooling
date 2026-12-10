@@ -584,65 +584,136 @@ class Properties(Testcase):
 
 class Aliases(Testcase):
 	def test_Point(self) -> None:
+		"""The deprecated aliases ``x``, ``y`` and ``z`` warn, when read or assigned."""
 		point = Point3D(1, 2, 3)
 
-		self.assertIs(Point3D.X, Point3D.x)
-		self.assertIs(Point3D.Y, Point3D.y)
-		self.assertIs(Point3D.Z, Point3D.z)
+		for alias in ("x", "y", "z"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'Point3D.{alias}' is deprecated since pyTooling v10.2.0, use 'Point3D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
 
-		point.x = 7.5
-		point.y = 8.5
-		point.z = 9.5
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(point, alias, 7.5)
 
-		self.assertEqual(7.5, point.X)
-		self.assertEqual(8.5, point.Y)
-		self.assertEqual(9.5, point.Z)
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(point, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(point, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(Point3D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(Point3D, alias).fset.__deprecated__)
 
 	def test_Offset(self) -> None:
+		"""The deprecated aliases ``xOffset``, ``yOffset`` and ``zOffset`` warn, when read or assigned."""
 		offset = Offset3D(1, 2, 3)
 
-		self.assertIs(Offset3D.XOffset, Offset3D.xOffset)
-		self.assertIs(Offset3D.YOffset, Offset3D.yOffset)
-		self.assertIs(Offset3D.ZOffset, Offset3D.zOffset)
+		for alias in ("xOffset", "yOffset", "zOffset"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'Offset3D.{alias}' is deprecated since pyTooling v10.2.0, use 'Offset3D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
 
-		offset.xOffset = 7.5
-		offset.yOffset = 8.5
-		offset.zOffset = 9.5
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(offset, alias, 7.5)
 
-		self.assertEqual(7.5, offset.XOffset)
-		self.assertEqual(8.5, offset.YOffset)
-		self.assertEqual(9.5, offset.ZOffset)
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(offset, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(offset, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(Offset3D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(Offset3D, alias).fset.__deprecated__)
 
 	def test_Size(self) -> None:
+		"""The deprecated aliases ``width``, ``height`` and ``depth`` warn, when read or assigned."""
 		size = Size3D(1, 2, 3)
 
-		self.assertIs(Size3D.Width, Size3D.width)
-		self.assertIs(Size3D.Height, Size3D.height)
-		self.assertIs(Size3D.Depth, Size3D.depth)
+		for alias in ("width", "height", "depth"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'Size3D.{alias}' is deprecated since pyTooling v10.2.0, use 'Size3D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
 
-		size.width = 7.5
-		size.height = 8.5
-		size.depth = 9.5
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(size, alias, 7.5)
 
-		self.assertEqual(7.5, size.Width)
-		self.assertEqual(8.5, size.Height)
-		self.assertEqual(9.5, size.Depth)
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(size, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(size, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(Size3D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(Size3D, alias).fset.__deprecated__)
 
 	def test_LineSegment(self) -> None:
+		"""The deprecated aliases ``start`` and ``end`` warn, when read or assigned."""
 		line =  LineSegment3D(Point3D(1, 2, 3), Point3D(2, 3, 4))
 		start = Point3D(4, 5, 6)
 		end =   Point3D(7, 8, 9)
 
-		self.assertIs(Segment3D.Start, Segment3D.start)
-		self.assertIs(Segment3D.End, Segment3D.end)
+		with self.assertWarns(DeprecationWarning) as context:
+			line.start = start
 
-		line.start = start
-		line.end =   end
-
+		self.assertEqual(
+			"Property 'Segment3D.start' is deprecated since pyTooling v10.2.0, use 'Segment3D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(start, line.Start)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = line.start
+
+		self.assertEqual(
+			"Property 'Segment3D.start' is deprecated since pyTooling v10.2.0, use 'Segment3D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(start, value)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line.end = end
+
+		self.assertEqual(
+			"Property 'Segment3D.end' is deprecated since pyTooling v10.2.0, use 'Segment3D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(end, line.End)
-		self.assertIs(start, line.start)
-		self.assertIs(end, line.end)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = line.end
+
+		self.assertEqual(
+			"Property 'Segment3D.end' is deprecated since pyTooling v10.2.0, use 'Segment3D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(end, value)
 
 
 class LineSegment(Testcase):

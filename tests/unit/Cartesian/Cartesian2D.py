@@ -453,56 +453,164 @@ class Properties(Testcase):
 
 class Aliases(Testcase):
 	def test_Point(self) -> None:
+		"""The deprecated aliases ``x`` and ``y`` warn, when read or assigned."""
 		point = Point2D(1, 2)
 
-		self.assertIs(Point2D.X, Point2D.x)
-		self.assertIs(Point2D.Y, Point2D.y)
+		for alias in ("x", "y"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'Point2D.{alias}' is deprecated since pyTooling v10.2.0, use 'Point2D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
 
-		point.x = 7.5
-		point.y = 8.5
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(point, alias, 7.5)
 
-		self.assertEqual(7.5, point.X)
-		self.assertEqual(8.5, point.Y)
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(point, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(point, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(Point2D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(Point2D, alias).fset.__deprecated__)
+
+	def test_DerivedPoint(self) -> None:
+		"""The deprecated aliases ``x`` and ``y`` of a derived point warn, when read or assigned."""
+		point = DerivedPoint2D(1, 2)
+
+		for alias in ("x", "y"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'DerivedPoint2D.{alias}' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
+
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(point, alias, 7.5)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(point, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(point, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(DerivedPoint2D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(DerivedPoint2D, alias).fset.__deprecated__)
 
 	def test_Offset(self) -> None:
+		"""The deprecated aliases ``xOffset`` and ``yOffset`` warn, when read or assigned."""
 		offset = Offset2D(1, 2)
 
-		self.assertIs(Offset2D.XOffset, Offset2D.xOffset)
-		self.assertIs(Offset2D.YOffset, Offset2D.yOffset)
+		for alias in ("xOffset", "yOffset"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'Offset2D.{alias}' is deprecated since pyTooling v10.2.0, use 'Offset2D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
 
-		offset.xOffset = 7.5
-		offset.yOffset = 8.5
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(offset, alias, 7.5)
 
-		self.assertEqual(7.5, offset.XOffset)
-		self.assertEqual(8.5, offset.YOffset)
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(offset, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(offset, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(Offset2D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(Offset2D, alias).fset.__deprecated__)
 
 	def test_Size(self) -> None:
+		"""The deprecated aliases ``width`` and ``height`` warn, when read or assigned."""
 		size = Size2D(1, 2)
 
-		self.assertIs(Size2D.Width, Size2D.width)
-		self.assertIs(Size2D.Height, Size2D.height)
+		for alias in ("width", "height"):
+			name =    alias[0].upper() + alias[1:]
+			message = (
+				f"Property 'Size2D.{alias}' is deprecated since pyTooling v10.2.0, use 'Size2D.{name}'. "
+				"It's removed in pyTooling v11."
+			)
 
-		size.width = 7.5
-		size.height = 8.5
+			with self.subTest(alias=alias):
+				with self.assertWarns(DeprecationWarning) as context:
+					setattr(size, alias, 7.5)
 
-		self.assertEqual(7.5, size.Width)
-		self.assertEqual(8.5, size.Height)
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, getattr(size, name))
+
+				with self.assertWarns(DeprecationWarning) as context:
+					value = getattr(size, alias)
+
+				self.assertEqual(message, str(context.warning))
+				self.assertEqual(__file__, context.filename)
+				self.assertEqual(7.5, value)
+				self.assertEqual(message, getattr(Size2D, alias).fget.__deprecated__)
+				self.assertEqual(message, getattr(Size2D, alias).fset.__deprecated__)
 
 	def test_LineSegment(self) -> None:
+		"""The deprecated aliases ``start`` and ``end`` warn, when read or assigned."""
 		line =  LineSegment2D(Point2D(1, 2), Point2D(2, 3))
 		start = Point2D(4, 5)
 		end =   Point2D(7, 8)
 
-		self.assertIs(Segment2D.Start, Segment2D.start)
-		self.assertIs(Segment2D.End, Segment2D.end)
+		with self.assertWarns(DeprecationWarning) as context:
+			line.start = start
 
-		line.start = start
-		line.end =   end
-
+		self.assertEqual(
+			"Property 'Segment2D.start' is deprecated since pyTooling v10.2.0, use 'Segment2D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(start, line.Start)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = line.start
+
+		self.assertEqual(
+			"Property 'Segment2D.start' is deprecated since pyTooling v10.2.0, use 'Segment2D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(start, value)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			line.end = end
+
+		self.assertEqual(
+			"Property 'Segment2D.end' is deprecated since pyTooling v10.2.0, use 'Segment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(end, line.End)
-		self.assertIs(start, line.start)
-		self.assertIs(end, line.end)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = line.end
+
+		self.assertEqual(
+			"Property 'Segment2D.end' is deprecated since pyTooling v10.2.0, use 'Segment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(end, value)
 
 
 class GeometryFunctions(Testcase):
@@ -4262,9 +4370,23 @@ class DerivedPoints(Testcase):
 		centroid = polygon.Centroid
 		midpoint = polygon.EdgeMidpoint(polygon.Segments[0])
 
-		centroid.x = 5
-		midpoint.y = 5
+		with self.assertWarns(DeprecationWarning) as context:
+			centroid.x = 5
 
+		self.assertEqual(
+			"Property 'DerivedPoint2D.x' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.X'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			midpoint.y = 5
+
+		self.assertEqual(
+			"Property 'DerivedPoint2D.y' is deprecated since pyTooling v10.4.0, use 'DerivedPoint2D.Y'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
 		self.assertIsNone(centroid.DerivedFrom)
 		self.assertIsNone(midpoint.DerivedFrom)
 
@@ -5263,12 +5385,30 @@ class ArcEndPoints(Testcase):
 		self.assertTupleEqual((1.0, 0.0), arc.Center.ToTuple())
 
 	def test_Start_Alias(self) -> None:
+		"""The deprecated alias ``start`` warns, when read or assigned, and assigns through the arc's checks."""
 		arc =   ArcSegment2D(Point2D(0, 0), Point2D(2, 0), height=1)
 		point = Point2D(-2, 0)
 
-		arc.start = point
+		with self.assertWarns(DeprecationWarning) as context:
+			arc.start = point
 
+		self.assertEqual(
+			"Property 'ArcSegment2D.start' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(point, arc.Start)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = arc.start
+
+		self.assertEqual(
+			"Property 'ArcSegment2D.start' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(point, value)
 
 	def test_End(self) -> None:
 		"""The arc turns with its chord: the end point above the start point puts the bulge on the left."""
@@ -5321,12 +5461,30 @@ class ArcEndPoints(Testcase):
 		self.assertEqual("Parameter 'end' is at the position of the arc's start point.", str(context.exception))
 
 	def test_End_Alias(self) -> None:
+		"""The deprecated alias ``end`` warns, when read or assigned, and assigns through the arc's checks."""
 		arc =   ArcSegment2D(Point2D(0, 0), Point2D(2, 0), height=1)
 		point = Point2D(0, 2)
 
-		arc.end = point
+		with self.assertWarns(DeprecationWarning) as context:
+			arc.end = point
 
+		self.assertEqual(
+			"Property 'ArcSegment2D.end' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(point, arc.End)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = arc.end
+
+		self.assertEqual(
+			"Property 'ArcSegment2D.end' is deprecated since pyTooling v10.2.0, use 'ArcSegment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(point, value)
 
 	def test_Center_ReadOnly(self) -> None:
 		arc = ArcSegment2D(Point2D(1, 0), Point2D(0, 1), center=Point2D(0, 0), direction=SweepDirection.Counterclockwise)
@@ -6184,12 +6342,30 @@ class EllipticalArcEndPoints(Testcase):
 		self.assertEqual("Point is given twice.", str(context.exception))
 
 	def test_Start_Alias(self) -> None:
+		"""The deprecated alias ``start`` warns, when read or assigned, and assigns through the arc's checks."""
 		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
 		point = Point2D(0, -2)
 
-		arc.start = point
+		with self.assertWarns(DeprecationWarning) as context:
+			arc.start = point
 
+		self.assertEqual(
+			"Property 'EllipticalArcSegment2D.start' is deprecated since pyTooling v10.4.0, "
+			"use 'EllipticalArcSegment2D.Start'. It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(point, arc.Start)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = arc.start
+
+		self.assertEqual(
+			"Property 'EllipticalArcSegment2D.start' is deprecated since pyTooling v10.4.0, "
+			"use 'EllipticalArcSegment2D.Start'. It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(point, value)
 
 	def test_End(self) -> None:
 		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
@@ -6232,12 +6408,30 @@ class EllipticalArcEndPoints(Testcase):
 		self.assertEqual("Point is given twice.", str(context.exception))
 
 	def test_End_Alias(self) -> None:
+		"""The deprecated alias ``end`` warns, when read or assigned, and assigns through the arc's checks."""
 		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
 		point = Point2D(0, -2)
 
-		arc.end = point
+		with self.assertWarns(DeprecationWarning) as context:
+			arc.end = point
 
+		self.assertEqual(
+			"Property 'EllipticalArcSegment2D.end' is deprecated since pyTooling v10.4.0, use 'EllipticalArcSegment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
 		self.assertIs(point, arc.End)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = arc.end
+
+		self.assertEqual(
+			"Property 'EllipticalArcSegment2D.end' is deprecated since pyTooling v10.4.0, use 'EllipticalArcSegment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(point, value)
 
 	def test_End_None(self) -> None:
 		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
@@ -6859,9 +7053,61 @@ class BezierOwnership(Testcase):
 		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 4), Point2D(4, 4), Point2D(4, 0))
 
 		with self.assertRaises(DuplicatePointError) as context:
-			curve.end = curve.ControlPoint2
+			curve.End = curve.ControlPoint2
 
 		self.assertEqual("Parameter 'end' is a control point of the curve.", str(context.exception.__cause__))
+
+	def test_Start_Alias(self) -> None:
+		"""The deprecated alias ``start`` warns, when read or assigned."""
+		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0))
+		point = Point2D(-1, -1)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			curve.start = point
+
+		self.assertEqual(
+			"Property 'BezierSegment2D.start' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
+		self.assertIs(point, curve.Start)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = curve.start
+
+		self.assertEqual(
+			"Property 'BezierSegment2D.start' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.Start'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(point, value)
+
+	def test_End_Alias(self) -> None:
+		"""The deprecated alias ``end`` warns, when read or assigned, and assigns through the curve's checks."""
+		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 4), Point2D(4, 4), Point2D(4, 0))
+		end =   curve.End
+
+		with self.assertWarns(DeprecationWarning) as warningCapture, self.assertRaises(DuplicatePointError) as context:
+			curve.end = curve.ControlPoint2
+
+		self.assertEqual(
+			"Property 'BezierSegment2D.end' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(warningCapture.warning)
+		)
+		self.assertEqual(__file__, warningCapture.filename)
+		self.assertEqual("Parameter 'end' is a control point of the curve.", str(context.exception.__cause__))
+
+		with self.assertWarns(DeprecationWarning) as context:
+			value = curve.end
+
+		self.assertEqual(
+			"Property 'BezierSegment2D.end' is deprecated since pyTooling v10.2.0, use 'BezierSegment2D.End'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertIs(end, value)
 
 	def test_End_None(self) -> None:
 		curve = CubicBezierSegment2D(Point2D(0, 0), Point2D(0, 4), Point2D(4, 4), Point2D(4, 0))

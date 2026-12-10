@@ -359,6 +359,8 @@ Version 10.x (2026)
      * ``Move`` and the ``Mirror`` methods (``MirrorX``, ``MirrorY``, ``MirrorZ``, ``MirrorAt``,
        :meth:`Canvas2D.Mirror() <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>`) return the element instead of ``None``,
        so calls can be chained.
+     * The deprecated lower-case aliases of properties, like ``Point2D.x`` or ``Trapezium.points``, emit a
+       :exc:`DeprecationWarning`, when read or assigned; they are removed in v11.
 
    * :mod:`pyTooling.Cartesian2D.Shapes`
 
