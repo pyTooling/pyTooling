@@ -36,19 +36,22 @@ real graphs read from edge lists in :file:`tests/data/Graph/Layout`, and random 
 the layout settings each one needs. The metric functions measure a :class:`~pyTooling.Graph.Layout.GraphLayout`; its
 width, height and reversed edges are read from the layout itself (``BoundingBox``, ``ReversedEdgeCount``).
 
+The corpus' invariants are tested here: each graph is laid out with every node placement and edge routing.
 """
-from functools                     import partial
-from math                          import hypot
-from pathlib                       import Path
-from random                        import Random
-from typing                        import Any, Callable, Hashable, Iterable, Mapping, NamedTuple, Optional as Nullable
+from functools                      import partial
+from math                           import hypot
+from pathlib                        import Path
+from random                         import Random
+from typing                         import Any, Callable, ClassVar, Hashable, Iterable, Mapping, NamedTuple, \
+                                           Optional as Nullable
 
-from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
-from pyTooling.Cartesian2D.Drawing import Font
-from pyTooling.Graph               import Graph, Vertex, Edge
-from pyTooling.Graph.Layout        import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
-                                          GraphLayout
-from pyTooling.Testing             import Testcase
+from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D.Drawing  import Font
+from pyTooling.Graph                import Graph, Vertex, Edge
+from pyTooling.Graph.Layout         import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
+                                           GraphLayout
+from pyTooling.Graph.Layout.Layered import NodePlacement, EdgeRouting, LayeredLayout
+from pyTooling.Testing              import Testcase
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -1106,3 +1109,60 @@ class Metrics(Testcase):
 
 		self.assertEqual(1, len(found))
 		self.assertIn("'off'", found[0])
+
+
+class Invariants(Testcase):
+	"""Each graph of the corpus, laid out with every node placement and edge routing."""
+
+	_OVERLAPPING: ClassVar[frozenset[str]] = frozenset(("K3,3", "K5,5", "CliquesInChain"))  #: Orthogonal routes overlap.
+
+	def _Check(self, group: str) -> None:
+		"""
+		Lay out each graph of a group of the corpus and check the invariants of a layout.
+
+		:param group: The group.
+		"""
+		graphs = [graph for graph in corpus() if graph.Group == group]
+		self.assertGreater(len(graphs), 0)
+		for corpusGraph in graphs:
+			graph = corpusGraph.Build()
+			for placement in NodePlacement:
+				for routing in EdgeRouting:
+					with self.subTest(graph=corpusGraph.Name, placement=placement.name, routing=routing.name):
+						layout = LayeredLayout(nodePlacement=placement, edgeRouting=routing, **corpusGraph.Settings).Compute(graph)
+						again =  LayeredLayout(nodePlacement=placement, edgeRouting=routing, **corpusGraph.Settings).Compute(graph)
+
+						self.assertEqual(graph.VertexCount, layout.PlacementCount)
+						self.assertEqual(graph.EdgeCount, layout.RouteCount)
+						self.assertEqual([], boxOverlaps(layout))
+						self.assertEqual([], routesThroughBoxes(layout))
+						self.assertEqual([], endsOffBorders(layout))
+						self.assertEqual([], portsOffSides(layout))
+						if not corpusGraph.Settings.get("mergeEdges", False) and not (
+							routing is EdgeRouting.Orthogonal and corpusGraph.Name in self._OVERLAPPING
+						):
+							self.assertEqual([], routeOverlaps(layout))
+
+						self.assertEqual(
+							[(placement.BoundingBox.MinX, placement.BoundingBox.MinY) for placement in layout.Placements],
+							[(placement.BoundingBox.MinX, placement.BoundingBox.MinY) for placement in again.Placements]
+						)
+						self.assertEqual(
+							[[(point.X, point.Y) for point in route.Points] for route in layout.Routes],
+							[[(point.X, point.Y) for point in route.Points] for route in again.Routes]
+						)
+
+	def test_Corner(self) -> None:
+		self._Check("corner")
+
+	def test_Ports(self) -> None:
+		self._Check("ports")
+
+	def test_StateMachines(self) -> None:
+		self._Check("fsm")
+
+	def test_Real(self) -> None:
+		self._Check("real")
+
+	def test_Random(self) -> None:
+		self._Check("random")
