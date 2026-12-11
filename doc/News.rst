@@ -239,6 +239,9 @@ Version 10.x (2026)
      * :attr:`NodePlacement.BrandesKoepfCompacted <pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted>`
        narrows the Brandes-Koepf coordinates to at most 1.5 times the widest rank: blocks of straight edges move as a
        whole, blocks on the widest paths are cut.
+     * The crossing reduction of the layered layout sorts the vertices by the positions of their neighbours' ports
+       (Schulze, Spoenemann and von Hanxleden), so the edges of a block diagram's pins follow the pins' order; ports,
+       whose order the layout chooses, are sorted by their other end's port, so their lines don't cross beside a box.
 
    * :mod:`pyTooling.Licensing`
 

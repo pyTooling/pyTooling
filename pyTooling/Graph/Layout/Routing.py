@@ -37,10 +37,14 @@ edges to the boxes and route them through the channels between the ranks:
 * **Ports:** each end of an edge gets a connection point on a side of its box. Without a named port or a
   :class:`~pyTooling.Graph.Layout.Port` requested by the caller, an edge leaves its box on the side facing the later
   ranks and enters it on the side facing the earlier ranks; a reversed edge leaves on the side facing its
-  destination. The ports of a side are spread evenly, sorted by the position of their other end; a box grows, if its
-  ports need more room. Edges using one named port share its connection point; a named port, which no edge uses, takes
-  room on its side, too. A port on a side facing along the rank, or on the side facing away from the edge's other end,
-  is connected through a lane beside the box.
+  destination. The ports of a side are spread evenly; a box grows, if its ports need more room. Ports, whose order isn't
+  given, are sorted by the position of their other end, its port included, so that their lines meet the channel in that
+  order (Schulze, Spoenemann and von Hanxleden, 2014). Edges using one named port share its connection point; a named
+  port, which no edge uses, takes room on its side, too. A port on a side facing along the rank, or on the side facing
+  away from the edge's other end, is connected through a lane beside the box.
+* **Port ranks:** for the crossing reduction, the ends of the edges at a vertex are ranked in the order, in which their
+  lines meet the channel in a walk around the box, by their sides, lanes, given orders and offsets; ports, whose order
+  the layout chooses, share a rank.
 * **Orthogonal routes** (Sander, 2003): between two ranks, a route runs down from its upper end, horizontally on a
   track of the channel, and down into its lower end. Two horizontal lines, which overlap, get different tracks; for each
   such pair, the order causing fewer crossings with the vertical lines is chosen, cycles are broken, and the tracks are
@@ -70,6 +74,19 @@ from pyTooling.Decorators    import export
 from pyTooling.MetaClasses   import ExtendedType
 from pyTooling.Graph         import Vertex, Edge
 from pyTooling.Graph.Layout  import LayoutDirection, LayoutError, PortSide, Port
+
+
+_Connections = tuple[
+	list[PortSide], list[Hashable], list[Hashable], dict[Hashable, list[int]], dict[Hashable, list[int]],
+	dict[tuple[int, PortSide], list[Hashable]], dict[Hashable, PortSide], dict[Hashable, int],
+	list[dict[Hashable, Hashable]]
+]
+"""
+The connections of the chains' ends to the boxes: for each end, its abstract side, the key of its line leaving the box
+and the key of its connection point; the ends of each connection point and of each line; the lines of each side of a
+node; the side of the lane of each line on the west or east side; the node at the other end of each line; and for each
+vertex, the keys of its named ports by name.
+"""
 
 
 @export
@@ -115,6 +132,16 @@ class RoutingMixin(
 			PortSide.West:  PortSide.South
 		}
 	}  #: The abstract side of each side of a box, by layout direction.
+	_WALK:          ClassVar[dict[tuple[bool, PortSide], int]] = {
+		(True, PortSide.North):  -1,
+		(True, PortSide.West):   1,
+		(True, PortSide.South):  1,
+		(True, PortSide.East):   -1,
+		(False, PortSide.South): -1,
+		(False, PortSide.West):  -1,
+		(False, PortSide.North): 1,
+		(False, PortSide.East):  1
+	}  #: Walk direction around a box, by line direction (``True``: downwards) and side; ``1`` from the first corner.
 	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
 
 	def _NamedPorts(self, vertex: Vertex) -> Nullable[dict[Hashable, Port]]:
@@ -226,85 +253,44 @@ class RoutingMixin(
 
 		return along + (size / 2 if side is PortSide.East else -size / 2), across + position
 
-	def _AssignPorts(
+	def _ConnectPorts(
 		self,
 		chains:   list[list[int]],
 		requests: list[Nullable[Port]],
 		names:    list[Hashable],
 		sources:  list[bool],
-		named:    list[Nullable[dict[Hashable, Port]]],
-		ranks:    list[list[int]],
-		rankOf:   list[int],
-		position: list[int],
-		sizes:    list[float],
-		depths:   list[float],
-		loops:    list[int]
-	) -> tuple[
-		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
-		list[dict[Hashable, tuple[PortSide, float]]]
-	]:
+		named:    list[Nullable[dict[Hashable, Port]]]
+	) -> _Connections:
 		"""
-		Assign each end of a chain a port on a side of its box, and place the named ports.
+		Connect each end of a chain to a connection point on a side of its box, and to a line leaving the box there.
 
 		The ends of chain ``n`` are numbered ``2 * n`` (at its first node, leaving towards the later ranks) and
-		``2 * n + 1`` (at its last node, entering from the earlier ranks). A box grows, if the ports of a side need more
-		room than it has; a port on the west or east side, or on the side facing away from the chain, gets a lane beside the
-		box, which reserves room along the rank. A named port is one connection point, shared by all ends using it; without
-		merging, each of them leaves it on its own line; with merging, only the ends of one direction share a line: of the
-		same edge direction (leaving or entering the vertex) and the same chain direction (towards the later or from the
-		earlier ranks). A named port, which no end uses, takes room on its side, too.
+		``2 * n + 1`` (at its last node, entering from the earlier ranks). A key names a connection point: a named port is
+		one connection point, shared by all ends using it, as are the ends of merged edges. A line leaves the box at a
+		connection point: without merging, each end of a named port leaves it on its own line; with merging, only the ends
+		of one direction share a line: of the same edge direction (leaving or entering the vertex) and the same chain
+		direction (towards the later or from the earlier ranks). A named port, which no end uses, is a connection point
+		without ends.
 
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param requests: The port the caller requests for each end, or ``None``.
 		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
 		:param named:    For each vertex, its named ports by name, or ``None``.
-		:param ranks:    The nodes of each rank, in order.
-		:param rankOf:   The rank of each node.
-		:param position: The index of each node in its rank.
-		:param sizes:    The size of each vertex' box along its rank, grown in place.
-		:param depths:   The size of each vertex' box across the ranks, grown in place.
-		:param loops:    The number of self-loops of each vertex, drawn on its east side.
-		:returns:        For each end: its abstract side, its position relative to the box' center (along the rank on the
-		                 north and south side, across the ranks on the west and east side), the offset along the rank,
-		                 at which the route meets the channel, relative to the box' center, the distance of the line
-		                 leading around the box from the box' border (``0`` for others), and the key of its line leaving
-		                 the box; for each vertex: the room its lanes need on its west and on its east side, and the
-		                 abstract side and position of each named port.
+		:returns:        The connections of the ends to the boxes, see ``_Connections``.
 		"""
-		toAbstract =  self._ABSTRACT_SIDES[self._direction]
-		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
-		vertexCount = len(sizes)
-		endCount =    2 * len(chains)
+		toAbstract = self._ABSTRACT_SIDES[self._direction]
+		endCount =   2 * len(chains)
 
-		endSide:     list[PortSide] = [PortSide.South] * endCount
-		endKey:      list[Hashable] = [None] * endCount
-		endPosition: list[float]    = [0.0] * endCount
-		endEntry:    list[float]    = [0.0] * endCount
-		endAround:   list[float]    = [0.0] * endCount
-		lowRoom:     list[float]    = [0.0] * vertexCount
-		highRoom:    list[float]    = [0.0] * vertexCount
-
-		def relative(node: int) -> float:
-			"""
-			Nested function returning the position of a node in its rank, from ``0`` (first) to ``1`` (last).
-
-			:param node: The node.
-			:returns:    The relative position.
-			"""
-			rank = ranks[rankOf[node]]
-			return position[node] / (len(rank) - 1) if len(rank) > 1 else 0.5
-
-		# Sides, keys, lines and lanes: a key names a connection point, shared by merged edges and by the ends using a named
-		# port; a line leaves the box at a connection point, shared by merged edges, but one per end of a named port without
-		# merging, and one per direction of a named port with merging.
+		endSide:   list[PortSide]                             = [PortSide.South] * endCount
+		endKey:    list[Hashable]                             = [None] * endCount
+		endPoint:  list[Hashable]                             = [None] * endCount
 		points:    dict[Hashable, list[int]]                  = {}
 		slots:     dict[Hashable, list[int]]                  = {}
 		lines:     dict[tuple[int, PortSide], list[Hashable]] = {}
 		lane:      dict[Hashable, PortSide]                   = {}
 		other:     dict[Hashable, int]                        = {}
 		namedKeys: list[dict[Hashable, Hashable]]             = []
-		keyValue:  dict[Hashable, float]                      = {}
 		for node, ports in enumerate(named):
 			keys = {}
 			if ports is not None:
@@ -342,19 +328,204 @@ class RoutingMixin(
 				else:
 					line = (key, end)
 
-				endSide[end] = side
-				endKey[end] =  line
+				endSide[end] =  side
+				endKey[end] =   line
+				endPoint[end] = key
 				if line not in other:
 					slots[line] = []
 					lines.setdefault((node, side), []).append(line)
 					other[line] = chain[1] if atTop else chain[-2]
-					if (atTop and side is PortSide.North) or (not atTop and side is PortSide.South):
-						lane[line] = PortSide.West if relative(other[line]) < relative(node) else PortSide.East
-					elif side is PortSide.West or side is PortSide.East:
+					if side is PortSide.West or side is PortSide.East:
 						lane[line] = side
 
 				points.setdefault(key, []).append(end)
 				slots[line].append(end)
+
+		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys
+
+	def _SideLength(self, spreadCount: int, offsets: list[float], length: float) -> float:
+		"""
+		Return the length of a side of a box, which its connection points need.
+
+		:param spreadCount: Number of connection points spread evenly on the side.
+		:param offsets:     Offsets of the connection points at a given position.
+		:param length:      Length of the side before.
+		:returns:           The length of the side, grown, if its connection points need more room.
+		"""
+		return max([length, (spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
+
+	def _RankPorts(
+		self,
+		chains:      list[list[int]],
+		connections: _Connections,
+		sizes:       list[float],
+		depths:      list[float]
+	) -> tuple[list[float], list[float]]:
+		"""
+		Rank the ends of each node by the order, in which their lines meet the channel, for the crossing reduction.
+
+		The lines leaving a box towards the later ranks meet the channel below it in the order of a walk counterclockwise
+		around the box, which starts in the middle of its north side: the lines leading around the box on the west, the
+		west side from top to bottom, the south side from west to east, the east side from bottom to top, and the lines
+		leading around the box on the east. The lines entering a box from the earlier ranks meet the channel above it in
+		the order of a clockwise walk, which starts in the middle of its south side. A connection point's position on its
+		side follows from its given order or offset; connection points, which the layout orders, share their mean position.
+		An end, whose line leads around the box, gets a rank on each side, as its lane is chosen after the crossing
+		reduction.
+
+		The rank of an end is a fraction of the node's position in its rank, between ``-0.5`` (first) and ``0.5`` (last),
+		``0`` for a node, whose ends all have the same rank (node-relative rank of Schulze, Spoenemann and von Hanxleden).
+
+		:param chains:      The nodes of each chain, from its first to its last rank.
+		:param connections: The connections of the chains' ends to the boxes.
+		:param sizes:       The size of each vertex' box along its rank.
+		:param depths:      The size of each vertex' box across the ranks.
+		:returns:           For each end, its rank, if its line leads around the box on the west, and if it leads around the
+		                    box on the east; both are the same for other lines.
+		"""
+		endSide, _, endPoint, points, _, _, _, _, _ = connections
+		flipped =  self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
+		endCount = len(endSide)
+
+		# Positions of the connection points on their sides, as far as the layout doesn't choose them.
+		sides: dict[tuple[int, PortSide], list[Hashable]] = {}
+		for key in points:
+			sides.setdefault((key[0], key[1]), []).append(key)
+
+		estimate: dict[Hashable, float] = {}
+		for (node, side), keys in sides.items():
+			alongRank = side is PortSide.North or side is PortSide.South
+			ordered =   []
+			for key in keys:
+				order = key[2]
+				if order is not None and flipped and not alongRank:
+					order = -order
+
+				group = 1 if alongRank or len(points[key]) == 0 or points[key][0] % 2 == 0 else 0
+				ordered.append(((group, 0 if order is not None else 1, order if order is not None else 0), key))
+
+			ordered.sort(key=lambda item: item[0])
+			spread = [item for item in ordered if item[1][3] is None]
+			fixed =  [key for _, key in ordered if key[3] is not None]
+			length = self._SideLength(len(spread), [key[3] for key in fixed], sizes[node] if alongRank else depths[node])
+
+			start = 0
+			while start < len(spread):
+				stop = start + 1
+				if spread[start][1][2] is None:
+					while stop < len(spread) and spread[stop][1][2] is None and spread[stop][0][0] == spread[start][0][0]:
+						stop += 1
+
+				value = -length / 2 + length * (start + stop + 1) / 2 / (len(spread) + 1)
+				for _, key in spread[start:stop]:
+					estimate[key] = value
+
+				start = stop
+
+			for key in fixed:
+				estimate[key] = length / 2 - key[3] if flipped and not alongRank else -length / 2 + key[3]
+
+		# Ranks: the order of a walk around the box, the lines around the box on the west first, on the east last.
+		ends: dict[tuple[int, bool], list[int]] = {}
+		for end in range(endCount):
+			atTop = end % 2 == 0
+			ends.setdefault((chains[end // 2][0] if atTop else chains[end // 2][-1], atTop), []).append(end)
+
+		westRanks: list[float] = [0.0] * endCount
+		eastRanks: list[float] = [0.0] * endCount
+		for (node, atTop), nodeEnds in ends.items():
+			away =  PortSide.North if atTop else PortSide.South
+			walks = {}
+			for end in nodeEnds:
+				side =  endSide[end]
+				value = self._WALK[(atTop, side)] * estimate[endPoint[end]]
+				if side is away:
+					walks[end] = ((0, value), (4, value))
+				elif side is PortSide.West:
+					walks[end] = ((1, value), (1, value))
+				elif side is PortSide.East:
+					walks[end] = ((3, value), (3, value))
+				else:
+					walks[end] = ((2, value), (2, value))
+
+			ranked = sorted({walk for pair in walks.values() for walk in pair})
+			number = {walk: (index + 1) / (len(ranked) + 1) - 0.5 for index, walk in enumerate(ranked)}
+			for end, (west, east) in walks.items():
+				westRanks[end] = number[west]
+				eastRanks[end] = number[east]
+
+		return westRanks, eastRanks
+
+	def _AssignPorts(
+		self,
+		connections: _Connections,
+		westRanks:   list[float],
+		eastRanks:   list[float],
+		ranks:       list[list[int]],
+		rankOf:      list[int],
+		position:    list[int],
+		sizes:       list[float],
+		depths:      list[float],
+		loops:       list[int]
+	) -> tuple[
+		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
+		list[dict[Hashable, tuple[PortSide, float]]]
+	]:
+		"""
+		Place the connection points of the chains' ends on the sides of their boxes, and the named ports.
+
+		A box grows, if the ports of a side need more room than it has; a port on the west or east side, or on the side
+		facing away from the chain, gets a lane beside the box, which reserves room along the rank. A named port, which no
+		end uses, takes room on its side, too. The connection points, whose order isn't given, are sorted by the position
+		of their line's other end, its port included, in the order, in which their lines meet the channel.
+
+		:param connections: The connections of the chains' ends to the boxes.
+		:param westRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the west.
+		:param eastRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the east.
+		:param ranks:       The nodes of each rank, in order.
+		:param rankOf:      The rank of each node.
+		:param position:    The index of each node in its rank.
+		:param sizes:       The size of each vertex' box along its rank, grown in place.
+		:param depths:      The size of each vertex' box across the ranks, grown in place.
+		:param loops:       The number of self-loops of each vertex, drawn on its east side.
+		:returns:           For each end: its abstract side, its position relative to the box' center (along the rank on
+		                    the north and south side, across the ranks on the west and east side), the offset along the
+		                    rank, at which the route meets the channel, relative to the box' center, the distance of the
+		                    line leading around the box from the box' border (``0`` for others), and the key of its line
+		                    leaving the box; for each vertex: the room its lanes need on its west and on its east side, and
+		                    the abstract side and position of each named port.
+		"""
+		endSide, endKey, _, points, slots, lines, lane, other, namedKeys = connections
+		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
+		vertexCount = len(sizes)
+		endCount =    len(endSide)
+
+		endPosition: list[float]           = [0.0] * endCount
+		endEntry:    list[float]           = [0.0] * endCount
+		endAround:   list[float]           = [0.0] * endCount
+		lowRoom:     list[float]           = [0.0] * vertexCount
+		highRoom:    list[float]           = [0.0] * vertexCount
+		keyValue:    dict[Hashable, float] = {}
+
+		def relative(node: int, portRank: float = 0.0) -> float:
+			"""
+			Nested function returning the position of a node in its rank, from ``0`` (first) to ``1`` (last).
+
+			:param node:     The node.
+			:param portRank: Optional, the rank of a port among the node's ends, added to the node's position. Default:
+			                 ``0.0``.
+			:returns:        The relative position.
+			"""
+			rank = ranks[rankOf[node]]
+			return (position[node] + portRank) / (len(rank) - 1) if len(rank) > 1 else 0.5 + portRank
+
+		# Lanes of the lines leading around the box: on the side of the line's other end.
+		lane = dict(lane)
+		for (node, side), nodeLines in lines.items():
+			if side is PortSide.North or side is PortSide.South:
+				for line in nodeLines:
+					if (slots[line][0] % 2 == 0) is (side is PortSide.North):
+						lane[line] = PortSide.West if relative(other[line]) < relative(node) else PortSide.East
 
 		# Order the connection points of each side: on the north and south side, those with a lane on the west first, those
 		# with a lane on the east last; on the west and east side, those towards the earlier ranks first.
@@ -382,20 +553,26 @@ class RoutingMixin(
 			else:
 				group = 1
 
-			nearby = relative(other[line]) if line in other else 0.5
+			if line in other:
+				opposite = end ^ 1
+				portRank = 0.0
+				if other[line] < vertexCount:
+					portRank = eastRanks[opposite] if lane.get(endKey[opposite], None) is PortSide.East else westRanks[opposite]
+
+				nearby = self._WALK[(end % 2 == 0, side)] * relative(other[line], portRank)
+			else:
+				nearby = 0.5
+
 			return group, 0 if order is not None else 1, order if order is not None else 0, nearby, end
 
 		for (node, side), keys in sides.items():
 			keys.sort(key=sortKey)
 			spread = [key for key in keys if key[3] is None]
 			fixed =  [key for key in keys if key[3] is not None]
-			least =  max([(len(spread) + 1) * self._portSpacing if len(spread) > 1 else 0.0] + [key[3] for key in fixed])
 			if side is PortSide.North or side is PortSide.South:
-				sizes[node] = max(sizes[node], least)
-				length =      sizes[node]
+				sizes[node] = length = self._SideLength(len(spread), [key[3] for key in fixed], sizes[node])
 			else:
-				depths[node] = max(depths[node], least)
-				length =       depths[node]
+				depths[node] = length = self._SideLength(len(spread), [key[3] for key in fixed], depths[node])
 
 			for number, key in enumerate(spread, start=1):
 				keyValue[key] = value = -length / 2 + length * number / (len(spread) + 1)

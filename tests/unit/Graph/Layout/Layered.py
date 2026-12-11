@@ -39,7 +39,7 @@ from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
 from pyTooling.Graph.Layout.Layered import Ranking, NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -525,10 +525,18 @@ class Crossings(Testcase):
 		self.assertEqual(0, segmentCrossings(LayeredLayout().Compute(graph)))
 
 	def test_CountCrossings(self) -> None:
-		lower =    [[2, 3], [2, 3], [], []]
-		position = [0, 1, 0, 1]
+		lowerEnds = [[1, 3], [5, 7], [], []]
+		endAt =     [0, 0, 0, 1, 1, 0, 1, 1]
 
-		self.assertEqual(1, LayeredLayout._CountCrossings([[0, 1], [2, 3]], lower, position))
+		self.assertEqual(1, LayeredLayout._CountCrossings([[0, 1], [2, 3]], lowerEnds, endAt))
+
+	def test_CountCrossings_Ports(self) -> None:
+		"""Two edges into different ports of one node cross, if their ports are in the other order than their sources."""
+		lowerEnds = [[1], [3], []]
+
+		self.assertEqual(0, LayeredLayout._CountCrossings([[0, 1], [2]], lowerEnds, [0, 0, 1, 0]))
+		self.assertEqual(0, LayeredLayout._CountCrossings([[0, 1], [2]], lowerEnds, [0, -0.25, 1, 0.25]))
+		self.assertEqual(1, LayeredLayout._CountCrossings([[0, 1], [2]], lowerEnds, [0, 0.25, 1, -0.25]))
 
 	def test_SweepsReduce(self) -> None:
 		graph = randomGraph(80, 80, 0)
@@ -537,6 +545,66 @@ class Crossings(Testcase):
 		sorted =   segmentCrossings(LayeredLayout().Compute(graph))
 
 		self.assertLessEqual(sorted, unsorted)
+
+	def test_PortOrder(self) -> None:
+		"""A block's outputs feed blocks in the graph's reverse order: the blocks follow the outputs' order."""
+		graph =  Graph()
+		block =  Vertex(vertexID="A", graph=graph)
+		others = [Vertex(vertexID=name, graph=graph) for name in "BCD"]
+		for number, other in enumerate(reversed(others)):
+			block.EdgeToVertex(other)["pin"] = f"o{number}"
+
+		pins = {f"o{number}": Port(PortSide.East, order=number) for number in range(3)}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					ports=lambda vertex: pins if vertex is block else None,
+					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
+				).Compute(graph)
+
+				self.assertEqual(0, segmentCrossings(layout))
+
+	def test_PortOrder_Inputs(self) -> None:
+		"""Blocks in the graph's order feed a block's inputs in reverse: the blocks follow the inputs' order."""
+		graph =  Graph()
+		block =  Vertex(vertexID="A", graph=graph)
+		others = [Vertex(vertexID=name, graph=graph) for name in "BCD"]
+		for number, other in enumerate(reversed(others)):
+			other.EdgeToVertex(block)["pin"] = f"i{number}"
+
+		pins = {f"i{number}": Port(PortSide.West, order=number) for number in range(3)}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					ports=lambda vertex: pins if vertex is block else None,
+					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
+				).Compute(graph)
+
+				self.assertEqual(0, segmentCrossings(layout))
+
+	def test_SidePorts(self) -> None:
+		"""The ports on one side of a box, which the layout orders, are sorted, so their lines don't cross."""
+		for outbound in (True, False):
+			graph =  Graph()
+			center = Vertex(vertexID="c", graph=graph)
+			for number in range(4):
+				other = Vertex(vertexID=number, graph=graph)
+				if outbound:
+					center.EdgeToVertex(other)
+				else:
+					other.EdgeToVertex(center)
+
+			for side in PortSide:
+				for direction in LayoutDirection:
+					with self.subTest(outbound=outbound, side=side.name, direction=direction.name):
+						layout = LayeredLayout(
+							direction=direction,
+							port=lambda vertex, edge: Port(side) if vertex is center else None
+						).Compute(graph)
+
+						self.assertEqual(0, segmentCrossings(layout))
 
 
 class Special(Testcase):
