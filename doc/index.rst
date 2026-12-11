@@ -1146,7 +1146,7 @@ License
    DataStructures/Cartesian/index
    DataStructures/ControlFlow
    DataStructures/DataModel
-   DataStructures/Graph
+   DataStructures/Graph/index
    DataStructures/Path/index
    DataStructures/StateMachine
    DataStructures/Table
