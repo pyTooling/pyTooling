@@ -33,7 +33,7 @@ Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
 :mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line and its arrowhead, and a group per vertex with its
-box and its label. A renderer then writes the canvas in a picture format.
+box, its label and its ports. A renderer then writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -53,16 +53,18 @@ box and its label. A renderer then writes the canvas in a picture format.
 from __future__                    import annotations
 
 from math                          import hypot
-from typing                        import Optional as Nullable
+from typing                        import Hashable, Iterable, Optional as Nullable, Union
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D
+from pyTooling.Cartesian2D.Shapes  import Shape, Port
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text, \
                                           TextAlignment, VerticalAnchor
-from pyTooling.Graph.Layout        import LayoutError, GraphLayout, VertexPlacement, EdgeRoute
+from pyTooling.Graph               import Vertex
+from pyTooling.Graph.Layout        import LayoutError, PortSide, GraphLayout, VertexPlacement, EdgeRoute
 
 
 @export
@@ -74,16 +76,21 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	each side. The edges come first in the canvas' children, so a renderer drawing in this order puts the boxes on top
 	of them.
 
-	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D`, whose value is the edge, holding a
-	  :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon`,
-	  and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus.
+	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
+	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
+	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle` per
+	  junction, where the edge branches off its bus. The line starts at the source's port and the arrowhead's tip is at
+	  the destination's port: both are copies of the ports' absolute positions.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` at the box' top left corner, whose value is the
 	  vertex, holding a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
-	  :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font. The group has a
+	  :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on the box, pointing out of its side: first
+	  the named ports, by their name, then the ends of edges at no named port, by the tuple ``(edge, "source")`` or
+	  ``(edge, "destination")``.
 
 	The styles of a box, a label and an edge are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`,
 	:meth:`_LabelFill` and :meth:`_EdgeStroke`, which a derived class overrides to style each element, e.g. by a vertex'
-	key-value-pairs.
+	key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`.
 	"""
 
 	_margin:       float           #: Distance between the layout and the canvas' border.
@@ -298,32 +305,74 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		xOffset = self._margin - box._minX
 		yOffset = self._margin - box._minY
 
+		routeEnds: list[tuple[EdgeRoute, Hashable, Hashable]]                    = []
+		edgeEnds:  dict[Vertex, list[tuple[Hashable, PortSide, Point2D[float]]]] = {}
 		for route in layout._routes.values():
-			canvas.AddChild(self._DrawEdge(route, xOffset, yOffset))
+			edge = route._edge
+			if route._sourcePort is None:
+				sourceID: Hashable = (edge, "source")
+				edgeEnds.setdefault(edge._source, []).append((sourceID, route._sourceSide, route._points[0]))
+			else:
+				sourceID = route._sourcePort._name
 
-		for placement in layout._placements.values():
-			canvas.AddChild(self._DrawVertex(placement, layout, xOffset, yOffset))
+			if route._destinationPort is None:
+				destinationID: Hashable = (edge, "destination")
+				edgeEnds.setdefault(edge._destination, []).append((destinationID, route._destinationSide, route._points[-1]))
+			else:
+				destinationID = route._destinationPort._name
+
+			routeEnds.append((route, sourceID, destinationID))
+
+		vertexGroups = {
+			vertex: self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
+			for vertex, placement in layout._placements.items()
+		}
+
+		for route, sourceID, destinationID in routeEnds:
+			edge = route._edge
+			canvas.AddChild(self._DrawEdge(
+				route,
+				vertexGroups[edge._source]._ports[sourceID].AbsolutePosition,
+				vertexGroups[edge._destination]._ports[destinationID].AbsolutePosition,
+				xOffset,
+				yOffset
+			))
+
+		for group in vertexGroups.values():
+			canvas.AddChild(group)
 
 		return canvas
 
-	def _DrawEdge(self, route: EdgeRoute, xOffset: float, yOffset: float) -> Group2D[float]:
+	def _DrawEdge(
+		self,
+		route:   EdgeRoute,
+		start:   Point2D[float],
+		end:     Point2D[float],
+		xOffset: float,
+		yOffset: float
+	) -> Group2D[float]:
 		"""
 		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
 
-		The line stops at the base of the arrowhead, so a wide line doesn't stick out of the arrowhead's tip.
+		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
+		out of the arrowhead's tip.
 
 		:param route:        The edge's route.
+		:param start:        Absolute position of the source's port, where the line starts.
+		:param end:          Absolute position of the destination's port, where the arrowhead's tip is.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
 		:returns:            The group, whose value is the edge.
 		:raises LayoutError: If all points of the route are the same point.
 		"""
-		stroke = self._EdgeStroke(route)
-		points = route._points
-		tip =    points[-1]
-		for last in reversed(points[:-1]):
-			dx =     tip._x - last._x
-			dy =     tip._y - last._y
+		stroke =     self._EdgeStroke(route)
+		linePoints = [start]
+		for point in route._points[1:-1]:
+			linePoints.append(Point2D(point._x + xOffset, point._y + yOffset))
+
+		for last in reversed(linePoints):
+			dx =     end._x - last._x
+			dy =     end._y - last._y
 			length = hypot(dx, dy)
 			if length > 0:
 				break
@@ -335,16 +384,15 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		arrowLength = min(self._arrowLength, length)
 		ux =          dx / length
 		uy =          dy / length
-		baseX =       tip._x - ux * arrowLength
-		baseY =       tip._y - uy * arrowLength
+		baseX =       end._x - ux * arrowLength
+		baseY =       end._y - uy * arrowLength
 		halfWidth =   self._arrowWidth / 2
 
-		linePoints = [Point2D(point._x, point._y) for point in points[:-1]]
 		linePoints.append(Point2D(baseX, baseY))
 		line = Polyline(linePoints, copyPoints=False, stroke=stroke)
 		arrowhead = Polygon(
 			(
-				Point2D(tip._x, tip._y),
+				end,
 				Point2D(baseX - uy * halfWidth, baseY + ux * halfWidth),
 				Point2D(baseX + uy * halfWidth, baseY - ux * halfWidth)
 			),
@@ -354,23 +402,30 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		)
 
 		dots = [
-			Circle(Point2D(junction._x, junction._y), self._junctionSize / 2, copyPoints=False, fill=Fill(stroke.Color))
+			Circle(
+				Point2D(junction._x + xOffset, junction._y + yOffset),
+				self._junctionSize / 2,
+				copyPoints=False,
+				fill=Fill(stroke.Color)
+			)
 			for junction in route._junctions
 		]
 
-		return Group2D(Offset2D(xOffset, yOffset), (line, arrowhead, *dots), value=route._edge)
+		return Group2D(None, (line, arrowhead, *dots), value=route._edge)
 
 	def _DrawVertex(
 		self,
 		placement: VertexPlacement,
+		edgeEnds:  Iterable[tuple[Hashable, PortSide, Point2D[float]]],
 		layout:    GraphLayout,
 		xOffset:   float,
 		yOffset:   float
 	) -> Group2D[float]:
 		"""
-		Return the group a vertex' placement becomes: its box and its label, centered in the box.
+		Return the group a vertex' placement becomes: its box, its label, centered in the box, and its ports.
 
 		:param placement: The vertex' placement.
+		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
 		:param layout:    The layout, whose font the label is written in.
 		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
@@ -394,7 +449,53 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			fill=self._LabelFill(placement)
 		)
 
-		return Group2D(Offset2D(xOffset + box._minX, yOffset + box._minY), (rectangle, text), value=placement._vertex)
+		ports = []
+		if placement._ports is not None:
+			for port in placement._ports.values():
+				ports.append(self._DrawPort(placement, port._name, port._side, port._position))
+
+		for portID, side, position in edgeEnds:
+			ports.append(self._DrawPort(placement, portID, side, position))
+
+		return Group2D(
+			Offset2D(xOffset + box._minX, yOffset + box._minY),
+			(rectangle, text),
+			ports=ports,
+			value=placement._vertex
+		)
+
+	def _DrawPort(
+		self,
+		placement: VertexPlacement,
+		portID:    Hashable,
+		side:      PortSide,
+		position:  Point2D[float]
+	) -> Port[float]:
+		"""
+		Return the port of a vertex' group at a position on the box' border, pointing out of the box' side.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port.
+		:param side:      The side of the box, the port is on.
+		:param position:  Position of the port in the layout's coordinates.
+		:returns:         The port, relative to the box' top left corner, with the marker of :meth:`_PortMarker`.
+		"""
+		if side is PortSide.North:
+			direction = Vector2D(0, -1)
+		elif side is PortSide.East:
+			direction = Vector2D(1, 0)
+		elif side is PortSide.South:
+			direction = Vector2D(0, 1)
+		else:
+			direction = Vector2D(-1, 0)
+
+		box = placement._boundingBox
+		return Port(
+			portID,
+			Offset2D(position._x - box._minX, position._y - box._minY),
+			direction=direction,
+			marker=self._PortMarker(placement, portID, side)
+		)
 
 	def _VertexStroke(self, placement: VertexPlacement) -> Stroke:
 		"""
@@ -428,6 +529,25 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The fill, :attr:`LabelFill` by default.
 		"""
 		return self._labelFill
+
+	def _PortMarker(
+		self,
+		placement: VertexPlacement,
+		portID:    Hashable,
+		side:      PortSide
+	) -> Nullable[Union[Shape[float], Group2D[float]]]:
+		"""
+		Return the marker drawn at a port of a vertex' box.
+
+		A derived class overrides this method to draw pins, e.g. a small square at each named port. A marker belongs to one
+		port, so each call returns a new shape or group. Its coordinates are relative to the port's position.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
+		:param side:      The side of the box, the port is on.
+		:returns:         The marker, ``None`` by default for no marker.
+		"""
+		return None
 
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
