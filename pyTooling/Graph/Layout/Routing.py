@@ -47,7 +47,8 @@ edges to the boxes and route them through the channels between the ranks:
   numbered by the longest path. A channel is as high as its tracks need. A long edge runs vertically through each rank
   at its own point.
 * **Polyline routes:** a route runs straight from its upper end to its lower end, and vertically through each rank it
-  passes.
+  passes; it leaves or enters a box vertically up to the rank's border, where a straight line would cross a thicker box
+  or a label beside it.
 * **Buses:** merged edges, which share a port, share the line from it to the track and the track itself; the points,
   where a route branches off its bus, are its junctions. Without merging, each edge leaves a shared named port on its
   own line to its own track, through its own lane, if the port needs one.
@@ -636,7 +637,8 @@ class RoutingMixin(
 		bandStart:   list[float],
 		thickness:   list[float],
 		tracks:      Nullable[list[float]],
-		junctions:   Nullable[list[list[float]]]
+		junctions:   Nullable[list[list[float]]],
+		obstacles:   Nullable[list[list[tuple[int, float, float, float, float]]]]
 	) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
 		"""
 		Return the points of a chain's route, from its first to its last node, and the junctions on it.
@@ -658,6 +660,8 @@ class RoutingMixin(
 		                    passes; ``None`` for a polyline.
 		:param junctions:   For an orthogonal route, the coordinates along the rank of the junctions of each channel the
 		                    chain passes; ``None`` for a polyline.
+		:param obstacles:   For a polyline, the boxes and labels of each rank: node, smallest and largest coordinate along
+		                    the rank and across the ranks; ``None`` for an orthogonal route.
 		:returns:           The points and the junctions, in abstract coordinates.
 		"""
 		ends = []
@@ -689,17 +693,68 @@ class RoutingMixin(
 		dots: list[tuple[float, float]] = []
 		last = len(chain) - 1
 		if tracks is None:
-			if not startDirect:
-				band = rankOf[chain[0]]
-				points.append((startEntry, bandStart[band] + thickness[band]))
+			def crosses(start: tuple[float, float], end: tuple[float, float], node: int) -> bool:
+				"""
+				Nested function checking, if a line crosses a box or a label of a node's rank, other than the node's box.
 
+				:param start: The first point of the line.
+				:param end:   The last point of the line.
+				:param node:  The node, whose rank is checked.
+				:returns:     ``True``, if the line crosses the inside of a box or a label.
+				"""
+				for other, alongLow, alongHigh, acrossLow, acrossHigh in obstacles[rankOf[node]]:
+					if other == node:
+						continue
+
+					low =  0.0
+					high = 1.0
+					for delta, distance in (
+						(start[0] - end[0], start[0] - alongLow - 1e-6),
+						(end[0] - start[0], alongHigh - 1e-6 - start[0]),
+						(start[1] - end[1], start[1] - acrossLow - 1e-6),
+						(end[1] - start[1], acrossHigh - 1e-6 - start[1])
+					):
+						if delta == 0:
+							if distance < 0:
+								high = -1.0
+						elif delta < 0:
+							low = max(low, distance / delta)
+						else:
+							high = min(high, distance / delta)
+
+					if low < high:
+						return True
+
+				return False
+
+			startBand =   rankOf[chain[0]]
+			endBand =     rankOf[chain[-1]]
+			startBorder = (startEntry, bandStart[startBand] + thickness[startBand])
+			endBorder =   (endEntryAlong, bandStart[endBand])
+			startStub =   not startDirect
+			endStub =     not endDirect
+			passing =     []
 			for dummy in chain[1:-1]:
 				band = rankOf[dummy]
-				points.append((along[dummy], bandStart[band]))
-				points.append((along[dummy], bandStart[band] + thickness[band]))
+				passing.append((along[dummy], bandStart[band]))
+				passing.append((along[dummy], bandStart[band] + thickness[band]))
 
-			if not endDirect:
-				points.append((endEntryAlong, bandStart[rankOf[chain[-1]]]))
+			# A stub at one end changes the line at the other end of a chain without dummy nodes: check both twice.
+			for _ in range(2):
+				following = passing[0] if len(passing) > 0 else (endBorder if endStub else endPath[0])
+				if not startStub and crosses(startPath[-1], following, chain[0]):
+					startStub = True
+
+				preceding = passing[-1] if len(passing) > 0 else (startBorder if startStub else startPath[-1])
+				if not endStub and crosses(preceding, endPath[0], chain[-1]):
+					endStub = True
+
+			if startStub:
+				points.append(startBorder)
+
+			points.extend(passing)
+			if endStub:
+				points.append(endBorder)
 		else:
 			for step in range(last):
 				top =    startEntry if step == 0 else along[chain[step]]

@@ -98,6 +98,41 @@ def throughBoxes(layout: GraphLayout) -> list[str]:
 	return found
 
 
+def crossedBoxes(layout: GraphLayout) -> list[str]:
+	"""
+	Return the routes, which have a line through the inside of a box; a line may be diagonal.
+
+	:param layout: The layout.
+	:returns:      Descriptions of the offending routes.
+	"""
+	found = []
+	for route in layout.Routes:
+		points = route.Points
+		for start, end in zip(points, points[1:]):
+			for placement in layout.Placements:
+				box =  placement.BoundingBox
+				low =  0.0
+				high = 1.0
+				for delta, distance in (
+					(start.X - end.X, start.X - box.MinX - 1e-6),
+					(end.X - start.X, box.MaxX - 1e-6 - start.X),
+					(start.Y - end.Y, start.Y - box.MinY - 1e-6),
+					(end.Y - start.Y, box.MaxY - 1e-6 - start.Y)
+				):
+					if delta == 0:
+						if distance < 0:
+							high = -1.0
+					elif delta < 0:
+						low = max(low, distance / delta)
+					else:
+						high = min(high, distance / delta)
+
+				if low < high:
+					found.append(f"{route!r} through {placement!r}")
+
+	return found
+
+
 def overlaps(layout: GraphLayout) -> list[str]:
 	"""
 	Return the pairs of routes, which share a part of a line.
@@ -225,6 +260,23 @@ class Polyline(Testcase):
 			self.assertEqual(2, len(route.Points))
 			self.assertIs(PortSide.South, route.SourceSide)
 			self.assertIs(PortSide.North, route.DestinationSide)
+
+	def test_Polyline_ThickerNeighbours(self) -> None:
+		for direction in (LayoutDirection.TopToBottom, LayoutDirection.LeftToRight, LayoutDirection.RightToLeft):
+			with self.subTest(direction=direction.name):
+				graph, center, others = fan(100)
+				layout = LayeredLayout(direction=direction, edgeRouting=EdgeRouting.Polyline).Compute(graph)
+
+				self.assertEqual([], crossedBoxes(layout))
+
+				graph, center, others = fan(40)
+				layout = LayeredLayout(
+					direction=direction,
+					edgeRouting=EdgeRouting.Polyline,
+					label=lambda vertex: vertex.ID if vertex.ID in ("c", "v0", "v39") else f"{vertex.ID}\n\n"
+				).Compute(graph)
+
+				self.assertEqual([], crossedBoxes(layout))
 
 
 class Ports(Testcase):
