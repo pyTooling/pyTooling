@@ -562,6 +562,17 @@ Version 10.x (2026)
      * :meth:`LayeredLayout._CountCrossings() <pyTooling.Graph.Layout.Layered.LayeredLayout._CountCrossings>` cites the
        bilayer cross counting of Barth, Mutzel and Jünger and Fenwick's binary indexed tree.
 
+   .. rubric:: Unit Tests
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * An example graph corpus for the layered layout: corner cases, a block diagram with named ports, a state machine,
+       a control flow graph, the StopWatch design's graphs as edge lists, and random graphs of 5 to 3000 vertices. Each
+       graph is laid out with every node placement and edge routing, checking that no boxes overlap, no route passes
+       through a box or ends off its box, and that a layout is deterministic. The metrics (crossings, bends, edge
+       lengths, tracks, overlaps) have one definition each; ``tools/LayoutMetrics.py`` prints them for the corpus as a
+       Markdown table.
+
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 
