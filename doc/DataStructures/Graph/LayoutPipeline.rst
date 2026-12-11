@@ -458,10 +458,13 @@ The space between two ranks is a channel.
   next port vertically. :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignTracks` gives overlapping horizontal
   lines different tracks: for each overlapping pair, the order crossing fewer vertical lines wins, an order in which two
   vertical lines would overlap or run close is avoided, cycles of this relation are broken as in
-  :ref:`STRUCT/Graph/Layout/Pipeline/Cycles`, and the tracks are numbered by the longest path. A channel is
-  ``2 * channelMargin`` plus ``edgeSpacing`` per further track high, plus ``arrowLength`` at each side, where an edge
-  enters a box: the nearest track keeps ``channelMargin`` from the arrowhead's base. A route leading around a box to
-  enter it from the far side starts behind the arrowhead too. A long edge passes each rank vertically at its own point.
+  :ref:`STRUCT/Graph/Layout/Pipeline/Cycles`, and the tracks are numbered by the longest path. Two horizontal lines,
+  whose vertical lines mirror each other (one from x1 to x2, the other from x2 to x1), overlap in either order: one of
+  them, if it is a net of one route, gets a dogleg - it is split in a gap between the channel's vertical lines into two
+  tracks, one above and one below the other line, joined by a vertical line. A channel is ``2 * channelMargin`` plus
+  ``edgeSpacing`` per further track high, plus ``arrowLength`` at each side, where an edge enters a box: the nearest
+  track keeps ``channelMargin`` from the arrowhead's base. A route leading around a box to enter it from the far side
+  starts behind the arrowhead too. A long edge passes each rank vertically at its own point.
 * :attr:`EdgeRouting.Polyline <pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline>`: a straight line from port to
   port across a channel ``rankSpacing`` high (at least ``arrowLength``), and a vertical line through each rank a long
   edge passes.

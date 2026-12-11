@@ -86,7 +86,9 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
    channelMargin`` for one track). Where an edge enters a box from a channel, the channel reserves the room of an
    arrowhead (``arrowLength``) in addition, so the nearest track keeps ``channelMargin`` from the arrowhead's base; a
-   reversed edge enters its box from the channel's other side. A long edge runs vertically through each rank it passes.
+   reversed edge enters its box from the channel's other side. Two edges, whose ends mirror each other in a channel,
+   overlap in either order: one of them gets a dogleg, a vertical line, on which it changes its track. A long edge runs
+   vertically through each rank it passes.
    :attr:`~pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline` draws straight lines between the ranks instead.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
