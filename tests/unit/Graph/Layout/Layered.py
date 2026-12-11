@@ -39,9 +39,11 @@ from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError
 from pyTooling.Graph.Layout.Layered import Ranking, NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
+
+from tests.unit.Graph.Layout.Corpus import crossings, boxOverlaps, endsOffBorders
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -93,38 +95,6 @@ def randomGraph(count: int, extraEdges: int, backEdges: int, seed: int = 4711) -
 			vertices[source].EdgeToVertex(vertices[destination])
 
 	return graph
-
-
-def segmentCrossings(layout: GraphLayout) -> int:
-	"""
-	Count the crossings of the routes' line segments, without the points shared by segments.
-
-	:param layout: The layout.
-	:returns:      The number of proper crossings.
-	"""
-	segments = []
-	for route in layout.Routes:
-		points = route.Points
-		for start, end in zip(points, points[1:]):
-			segments.append((route, start.X, start.Y, end.X, end.Y))
-
-	def orientation(ax: float, ay: float, bx: float, by: float, cx: float, cy: float) -> float:
-		return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
-
-	crossings = 0
-	for number, (route1, x1, y1, x2, y2) in enumerate(segments):
-		for route2, x3, y3, x4, y4 in segments[number + 1:]:
-			if route1 is route2:
-				continue
-
-			d1 = orientation(x3, y3, x4, y4, x1, y1)
-			d2 = orientation(x3, y3, x4, y4, x2, y2)
-			d3 = orientation(x1, y1, x2, y2, x3, y3)
-			d4 = orientation(x1, y1, x2, y2, x4, y4)
-			if d1 * d2 < -1e-9 and d3 * d4 < -1e-9:
-				crossings += 1
-
-	return crossings
 
 
 class Settings(Testcase):
@@ -410,15 +380,7 @@ class Geometry(Testcase):
 				("random",  randomGraph(80, 80, 10))
 			):
 				with self.subTest(direction=direction.name, graph=name):
-					layout = LayeredLayout(direction=direction).Compute(graph)
-					boxes =  [placement.BoundingBox for placement in layout.Placements]
-					for number, first in enumerate(boxes):
-						for second in boxes[number + 1:]:
-							overlap = (
-								min(first.MaxX, second.MaxX) - max(first.MinX, second.MinX) > 1e-6 and
-								min(first.MaxY, second.MaxY) - max(first.MinY, second.MinY) > 1e-6
-							)
-							self.assertFalse(overlap, f"{first!r} overlaps {second!r}")
+					self.assertEqual([], boxOverlaps(LayeredLayout(direction=direction).Compute(graph)))
 
 	def test_BoundingBox(self) -> None:
 		layout = LayeredLayout().Compute(exampleGraph())
@@ -428,17 +390,7 @@ class Geometry(Testcase):
 		self.assertAlmostEqual(0, box.MinY)
 
 	def test_Endpoints(self) -> None:
-		layout = LayeredLayout().Compute(exampleGraph())
-		for route in layout.Routes:
-			with self.subTest(route=repr(route)):
-				source =      layout.GetPlacement(route.Edge.Source).BoundingBox
-				destination = layout.GetPlacement(route.Edge.Destination).BoundingBox
-				for point, box in ((route.Start, source), (route.End, destination)):
-					self.assertTrue(box.MinX - 1e-6 <= point.X <= box.MaxX + 1e-6)
-					self.assertTrue(box.MinY - 1e-6 <= point.Y <= box.MaxY + 1e-6)
-					xDistance = min(abs(point.X - box.MinX), abs(point.X - box.MaxX))
-					yDistance = min(abs(point.Y - box.MinY), abs(point.Y - box.MaxY))
-					self.assertLess(min(xDistance, yDistance), 1e-6)
+		self.assertEqual([], endsOffBorders(LayeredLayout().Compute(exampleGraph())))
 
 	def test_LongEdgeStraight(self) -> None:
 		graph =    Graph()
@@ -491,7 +443,7 @@ class Crossings(Testcase):
 		for number in range(1, 15):
 			vertices[(number - 1) // 2].EdgeToVertex(vertices[number])
 
-		self.assertEqual(0, segmentCrossings(LayeredLayout().Compute(graph)))
+		self.assertEqual(0, crossings(LayeredLayout().Compute(graph)))
 
 	def test_Untangle(self) -> None:
 		graph = Graph()
@@ -502,7 +454,7 @@ class Crossings(Testcase):
 
 		layout = LayeredLayout().Compute(graph)
 
-		self.assertEqual(0, segmentCrossings(layout))
+		self.assertEqual(0, crossings(layout))
 
 	def test_CompleteBipartite(self) -> None:
 		graph = Graph()
@@ -512,8 +464,8 @@ class Crossings(Testcase):
 			for destination in lower:
 				source.EdgeToVertex(destination)
 
-		self.assertEqual(9, segmentCrossings(LayeredLayout(edgeRouting=EdgeRouting.Polyline).Compute(graph)))
-		self.assertLessEqual(segmentCrossings(LayeredLayout().Compute(graph)), 9)
+		self.assertEqual(9, crossings(LayeredLayout(edgeRouting=EdgeRouting.Polyline).Compute(graph)))
+		self.assertLessEqual(crossings(LayeredLayout().Compute(graph)), 9)
 
 	def test_Ladder(self) -> None:
 		graph =    Graph()
@@ -522,7 +474,7 @@ class Crossings(Testcase):
 			vertices[number].EdgeToVertex(vertices[number + 3])
 			vertices[number + 1].EdgeToVertex(vertices[number + 2])
 
-		self.assertEqual(0, segmentCrossings(LayeredLayout().Compute(graph)))
+		self.assertEqual(0, crossings(LayeredLayout().Compute(graph)))
 
 	def test_CountCrossings(self) -> None:
 		lower =    [[2, 3], [2, 3], [], []]
@@ -533,8 +485,8 @@ class Crossings(Testcase):
 	def test_SweepsReduce(self) -> None:
 		graph = randomGraph(80, 80, 0)
 
-		unsorted = segmentCrossings(LayeredLayout(sweeps=0).Compute(graph))
-		sorted =   segmentCrossings(LayeredLayout().Compute(graph))
+		unsorted = crossings(LayeredLayout(sweeps=0).Compute(graph))
+		sorted =   crossings(LayeredLayout().Compute(graph))
 
 		self.assertLessEqual(sorted, unsorted)
 
@@ -582,7 +534,7 @@ class Special(Testcase):
 		self.assertEqual(3, layout.RouteCount)
 		self.assertEqual(2, len(starts))
 		self.assertTrue(layout.GetRoute(back).IsReversed)
-		self.assertEqual(0, segmentCrossings(layout))
+		self.assertEqual(0, crossings(layout))
 
 	def test_Components(self) -> None:
 		graph =  Graph()

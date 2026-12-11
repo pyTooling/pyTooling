@@ -34,9 +34,11 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Routing`: ports and edge routes of t
 from random                         import Random
 
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port
 from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
+
+from tests.unit.Graph.Layout.Corpus import routesThroughBoxes, routeOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -74,57 +76,6 @@ def randomGraph(count: int, extraEdges: int, backEdges: int, seed: int = 4711) -
 			vertices[source].EdgeToVertex(vertices[destination])
 
 	return graph
-
-
-def throughBoxes(layout: GraphLayout) -> list[str]:
-	"""
-	Return the routes, which have a line through the inside of a box.
-
-	:param layout: The layout.
-	:returns:      Descriptions of the offending routes.
-	"""
-	found = []
-	boxes = [placement.BoundingBox for placement in layout.Placements]
-	for route in layout.Routes:
-		points = route.Points
-		for start, end in zip(points, points[1:]):
-			for box in boxes:
-				if (
-					min(start.X, end.X) < box.MaxX - 1e-6 and max(start.X, end.X) > box.MinX + 1e-6 and
-					min(start.Y, end.Y) < box.MaxY - 1e-6 and max(start.Y, end.Y) > box.MinY + 1e-6
-				):
-					found.append(f"{route!r} through {box!r}")
-
-	return found
-
-
-def overlaps(layout: GraphLayout) -> list[str]:
-	"""
-	Return the pairs of routes, which share a part of a line.
-
-	:param layout: The layout.
-	:returns:      Descriptions of the overlapping pairs.
-	"""
-	lines = []
-	for route in layout.Routes:
-		points = route.Points
-		for start, end in zip(points, points[1:]):
-			lines.append((route, start.X, start.Y, end.X, end.Y))
-
-	found = []
-	for number, (route, x1, y1, x2, y2) in enumerate(lines):
-		for other, x3, y3, x4, y4 in lines[number + 1:]:
-			if other is route:
-				continue
-
-			if abs(y1 - y2) < 1e-6 and abs(y3 - y4) < 1e-6 and abs(y1 - y3) < 1e-6:
-				if min(max(x1, x2), max(x3, x4)) - max(min(x1, x2), min(x3, x4)) > 1e-6:
-					found.append(f"{route!r} and {other!r} at y={y1}")
-			elif abs(x1 - x2) < 1e-6 and abs(x3 - x4) < 1e-6 and abs(x1 - x3) < 1e-6:
-				if min(max(y1, y2), max(y3, y4)) - max(min(y1, y2), min(y3, y4)) > 1e-6:
-					found.append(f"{route!r} and {other!r} at x={x1}")
-
-	return found
 
 
 def fan(count: int, outbound: bool = True) -> tuple[Graph, Vertex, list[Vertex]]:
@@ -183,11 +134,11 @@ class Orthogonal(Testcase):
 		graph = randomGraph(60, 60, 8)
 		for direction in LayoutDirection:
 			with self.subTest(direction=direction.name):
-				self.assertEqual([], throughBoxes(LayeredLayout(direction=direction).Compute(graph)))
+				self.assertEqual([], routesThroughBoxes(LayeredLayout(direction=direction).Compute(graph)))
 
 	def test_NoOverlap(self) -> None:
 		graph = randomGraph(60, 60, 8)
-		self.assertEqual([], overlaps(LayeredLayout().Compute(graph)))
+		self.assertEqual([], routeOverlaps(LayeredLayout().Compute(graph)))
 
 	def test_ChannelGrows(self) -> None:
 		graph, center, others = fan(12)
@@ -257,7 +208,7 @@ class Ports(Testcase):
 					self.assertAlmostEqual(box.MinX if side is PortSide.West else box.MaxX, route.Start.X)
 					self.assertTrue(box.MinY < route.Start.Y < box.MaxY)
 
-				self.assertEqual([], throughBoxes(layout))
+				self.assertEqual([], routesThroughBoxes(layout))
 
 	def test_AroundBox(self) -> None:
 		"""An edge leaving its box on the side facing away from its destination leads around the box."""
@@ -271,8 +222,8 @@ class Ports(Testcase):
 			self.assertAlmostEqual(box.MinY, route.Start.Y)
 			self.assertLess(route.Points[1].Y, box.MinY)
 
-		self.assertEqual([], throughBoxes(layout))
-		self.assertEqual([], overlaps(layout))
+		self.assertEqual([], routesThroughBoxes(layout))
+		self.assertEqual([], routeOverlaps(layout))
 
 	def test_LeftToRight(self) -> None:
 		"""A block diagram: inputs on the west side, outputs on the east side."""
