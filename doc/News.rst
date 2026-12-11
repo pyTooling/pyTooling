@@ -242,6 +242,8 @@ Version 10.x (2026)
      * The crossing reduction of the layered layout sorts the vertices by the positions of their neighbours' ports
        (Schulze, Spoenemann and von Hanxleden), so the edges of a block diagram's pins follow the pins' order; ports,
        whose order the layout chooses, are sorted by their other end's port, so their lines don't cross beside a box.
+     * Orthogonal routes of the layered layout don't overlap, where two edges' ends mirror each other in a channel: one
+       of them changes its track on a dogleg.
 
    * :mod:`pyTooling.Licensing`
 
