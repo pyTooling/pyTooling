@@ -8,6 +8,10 @@ Currently, the following data structures are implemented:
 * :ref:`STRUCT/CallGraph`
 * :ref:`STRUCT/ControlFlow`
 * :ref:`STRUCT/DataModel`
+* :ref:`Graph layout and drawing <STRUCT/Graph/Layout>`
+
+  * :ref:`STRUCT/Graph/Layout/Pipeline`
+
 * :ref:`STRUCT/Path/Generic`
 
   * :ref:`STRUCT/Path/URL`
