@@ -519,7 +519,7 @@ class RoutingMixin(
 
 					weights.append(1 + abs(netAbove - secondAbove))
 
-		sequence = cls._BreakCycles(len(bent), above, weights)
+		sequence = cls._BreakCycles(len(bent), above, weights, [])
 		position = [0] * len(bent)
 		for number, node in enumerate(sequence):
 			position[node] = number
