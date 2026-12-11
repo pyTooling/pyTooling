@@ -42,11 +42,13 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
    :class:`Ranking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends.
-4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of their neighbours, sweeping
-   down and up, and neighbours in a rank are swapped, while it reduces the crossings. The order with the fewest
+4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of the ports, at which their edges
+   end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
+   crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which
+   their lines meet the channel (Schulze, Spoenemann and von Hanxleden [#Schulze2014]_). The order with the fewest
    crossings wins.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, chosen by the layout or requested by
-   the caller.
+   the caller. Ports, whose order isn't given, are sorted by the position of the edge's other end.
 6. **Coordinate assignment:** the coordinates, for which the edges' weighted horizontal extents are the smallest in
    total (network simplex of Gansner et al.), or the vertices align with median neighbours into straight blocks, which
    are compacted and balanced (Brandes and Koepf [#Brandes2001]_), optionally narrowed by cutting the blocks on the
@@ -92,6 +94,9 @@ gives equal output: every decision is made in the order of the graph's vertices 
 .. [#Brandes2001] U. Brandes, B. Koepf: *Fast and Simple Horizontal Coordinate Assignment*. Graph Drawing (GD 2001),
    Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44,
    `doi:10.1007/3-540-45848-4_3 <https://doi.org/10.1007/3-540-45848-4_3>`__.
+.. [#Schulze2014] C. D. Schulze, M. Spoenemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
+   Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106,
+   `doi:10.1016/j.jvlc.2013.11.005 <https://doi.org/10.1016/j.jvlc.2013.11.005>`__.
 """
 from __future__                       import annotations
 
@@ -852,8 +857,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			rank = self._AssignRanksLongestPath(count, sequence, oriented)
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain.
-		upper:         list[list[int]]      = [[] for _ in range(count)]
-		lower:         list[list[int]]      = [[] for _ in range(count)]
 		chains:        list[list[int]]      = []
 		chainEdges:    list[list[Edge]]     = []
 		chainReversed: list[bool]           = []
@@ -886,15 +889,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			for dummyRank in range(rank[top] + 1, rank[bottom]):
 				dummy = len(rank)
 				rank.append(dummyRank)
-				upper.append([])
-				lower.append([])
 				chain.append(dummy)
 
 			chain.append(bottom)
-			for first, second in zip(chain, chain[1:]):
-				lower[first].append(second)
-				upper[second].append(first)
-
 			chains.append(chain)
 			chainEdges.append([edge])
 			chainReversed.append(isReversed)
@@ -910,19 +907,47 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		for node, nodeRank in enumerate(rank):
 			ranks[nodeRank].append(node)
 
-		ranks =    self._OrderRanks(ranks, upper, lower, self._sweeps)
+		# Ports: each end of a chain gets a connection point; its rank among the ends of its node guides the crossing
+		# reduction. The chains' edges between two ranks are numbered: edge n has the ends 2 * n (upper) and 2 * n + 1.
+		sizes =       [alongSizes[node] for node in nodes]
+		depths =      [acrossSizes[node] for node in nodes]
+		loops =       [len(selfLoops[number]) for number in range(count)]
+		connections = self._ConnectPorts(chains, requests, names, sources, [namedPorts[node] for node in nodes])
+		westRanks, eastRanks = self._RankPorts(chains, connections, sizes, depths)
+
+		upperEnds: list[list[int]]                          = [[] for _ in rank]
+		lowerEnds: list[list[int]]                          = [[] for _ in rank]
+		portRanks: list[float]                              = []
+		around:    list[tuple[int, int, int, float, float]] = []
+		for number, chain in enumerate(chains):
+			last = len(chain) - 1
+			for step in range(last):
+				first =  chain[step]
+				second = chain[step + 1]
+				lowerEnds[first].append(len(portRanks) + 1)
+				upperEnds[second].append(len(portRanks))
+				for end, atVertex, node, otherNode in (
+					(2 * number,     step == 0,        first,  second),
+					(2 * number + 1, step + 1 == last, second, first)
+				):
+					if not atVertex:
+						portRanks.append(0.0)
+						continue
+
+					if westRanks[end] != eastRanks[end]:
+						around.append((len(portRanks), node, otherNode, westRanks[end], eastRanks[end]))
+
+					portRanks.append(westRanks[end])
+
+		ranks =    self._OrderRanks(ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps)
 		position = [0] * len(rank)
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
 				position[node] = order
 
-		# Ports: each end of a chain gets a connection point; boxes grow, if their ports need more room.
-		sizes =  [alongSizes[node] for node in nodes]
-		depths = [acrossSizes[node] for node in nodes]
-		loops =  [len(selfLoops[number]) for number in range(count)]
+		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
-			chains, requests, names, sources, [namedPorts[node] for node in nodes], ranks, rank, position, sizes, depths,
-			loops
+			connections, westRanks, eastRanks, ranks, rank, position, sizes, depths, loops
 		)
 		for number, node in enumerate(nodes):
 			alongSizes[node] =  sizes[number]
@@ -1134,48 +1159,80 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	@classmethod
 	def _OrderRanks(
 		cls,
-		ranks:  list[list[int]],
-		upper:  list[list[int]],
-		lower:  list[list[int]],
-		sweeps: int
+		ranks:     list[list[int]],
+		upperEnds: list[list[int]],
+		lowerEnds: list[list[int]],
+		portRanks: list[float],
+		around:    list[tuple[int, int, int, float, float]],
+		sweeps:    int
 	) -> list[list[int]]:
 		"""
 		Order the nodes of each rank, so that few edges cross.
 
-		Each sweep sorts the ranks by the mean position of the nodes' neighbours in the previous rank - downwards in even
-		sweeps, upwards in odd sweeps - and then swaps neighbours in a rank, while that reduces crossings. The order with
-		the fewest crossings is returned.
+		Each sweep sorts the ranks by the mean position of the ports, at which the nodes' edges end in the previous rank -
+		downwards in even sweeps, upwards in odd sweeps - and then swaps neighbours in a rank, while that reduces
+		crossings. A port's position is its node's position plus the port's rank among the node's ends (Schulze,
+		Spoenemann and von Hanxleden). The order with the fewest crossings is returned; edges at different ports of a node
+		can cross.
 
-		:param ranks:  The nodes of each rank, in their initial order.
-		:param upper:  Neighbours of each node in the rank above, one per edge.
-		:param lower:  Neighbours of each node in the rank below, one per edge.
-		:param sweeps: Number of sweeps.
-		:returns:      The nodes of each rank, in the best order found.
+		The edges between neighbouring ranks are numbered: edge ``n`` has the ends ``2 * n`` (upper) and ``2 * n + 1``
+		(lower). A line leading around a box takes the lane on the side of the edge's other end, so the rank of its end
+		follows the positions of both nodes.
+
+		:param ranks:     The nodes of each rank, in their initial order.
+		:param upperEnds: For each node, the number of each edge's end at its neighbour in the rank above.
+		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below.
+		:param portRanks: The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``; changed in place
+		                  for the ends of lines leading around a box.
+		:param around:    Per end of a line leading around a box: its number, its node, the node at the edge's other end,
+		                  and its rank, if the line leads around the box on the west, and on the east.
+		:param sweeps:    Number of sweeps.
+		:returns:         The nodes of each rank, in the best order found.
 		"""
-		position = [0] * len(upper)
+		position = [0] * len(upperEnds)
+		size =     [0] * len(upperEnds)
+		endAt =    list(portRanks)
+		for rank in ranks:
+			for node in rank:
+				size[node] = len(rank)
 
 		def number(rank: list[int]) -> None:
 			"""
-			Nested function storing the position of each node of a rank.
+			Nested function storing the position of each node of a rank, and of its edges' ends.
 
 			:param rank: The nodes of the rank, in order.
 			"""
 			for order, node in enumerate(rank):
 				position[node] = order
+				for end in upperEnds[node]:
+					endAt[end + 1] = order + portRanks[end + 1]
 
-		def sort(rank: list[int], neighbours: list[list[int]]) -> None:
+				for end in lowerEnds[node]:
+					endAt[end - 1] = order + portRanks[end - 1]
+
+		def follow() -> None:
 			"""
-			Nested function sorting a rank by the mean position of its nodes' neighbours; a node without neighbours keeps
-			its position.
+			Nested function choosing the lane of each line leading around a box, as the ports do, and so its end's rank.
+			"""
+			for end, node, otherNode, westRank, eastRank in around:
+				otherAt =        position[otherNode] / (size[otherNode] - 1) if size[otherNode] > 1 else 0.5
+				nodeAt =         position[node] / (size[node] - 1) if size[node] > 1 else 0.5
+				portRanks[end] = westRank if otherAt < nodeAt else eastRank
+				endAt[end] =     position[node] + portRanks[end]
 
-			:param rank:       The nodes of the rank, sorted in place.
-			:param neighbours: Neighbours of each node in the reference rank.
+		def sort(rank: list[int], ends: list[list[int]]) -> None:
+			"""
+			Nested function sorting a rank by the mean position of the ends of its nodes' edges in the reference rank; a
+			node without edges to it keeps its position.
+
+			:param rank: The nodes of the rank, sorted in place.
+			:param ends: For each node, the number of each edge's end in the reference rank.
 			"""
 			keys = {}
 			for node in rank:
-				nodeNeighbours = neighbours[node]
-				if len(nodeNeighbours) > 0:
-					keys[node] = sum(position[neighbour] for neighbour in nodeNeighbours) / len(nodeNeighbours)
+				nodeEnds = ends[node]
+				if len(nodeEnds) > 0:
+					keys[node] = sum(endAt[end] for end in nodeEnds) / len(nodeEnds)
 				else:
 					keys[node] = position[node]
 
@@ -1186,24 +1243,27 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			number(rank)
 
 		# Initial order: one downward sweep from the graph's order.
+		follow()
 		for rank in ranks[1:]:
-			sort(rank, upper)
+			sort(rank, upperEnds)
 
+		follow()
 		best =          [list(rank) for rank in ranks]
-		bestCrossings = cls._CountCrossings(ranks, lower, position)
+		bestCrossings = cls._CountCrossings(ranks, lowerEnds, endAt)
 		for sweep in range(sweeps):
 			if bestCrossings == 0:
 				break
 
 			if sweep % 2 == 0:
 				for rank in ranks[1:]:
-					sort(rank, upper)
+					sort(rank, upperEnds)
 			else:
 				for rank in reversed(ranks[:-1]):
-					sort(rank, lower)
+					sort(rank, lowerEnds)
 
-			cls._Transpose(ranks, upper, lower, position)
-			crossings = cls._CountCrossings(ranks, lower, position)
+			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks)
+			follow()
+			crossings = cls._CountCrossings(ranks, lowerEnds, endAt)
 			if crossings < bestCrossings:
 				best =          [list(rank) for rank in ranks]
 				bestCrossings = crossings
@@ -1211,32 +1271,36 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		return best
 
 	@staticmethod
-	def _CountCrossings(ranks: list[list[int]], lower: list[list[int]], position: list[int]) -> int:
+	def _CountCrossings(ranks: list[list[int]], lowerEnds: list[list[int]], endAt: list[float]) -> int:
 		"""
 		Count the crossings of the edges between all neighbouring ranks.
 
 		The edges between two ranks, sorted by their upper and then by their lower end, cross as often as their lower ends
-		are out of order; these inversions are counted with a binary indexed tree.
+		are out of order; these inversions are counted with a binary indexed tree. Edges ending at the same port don't
+		cross.
 
-		:param ranks:    The nodes of each rank, in order.
-		:param lower:    Neighbours of each node in the rank below, one per edge.
-		:param position: Position of each node in its rank.
-		:returns:        The number of crossings.
+		:param ranks:     The nodes of each rank, in order.
+		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below; the edge's end
+		                  at the node has the number before.
+		:param endAt:     The position of each end: its node's position in its rank, plus the end's rank among the node's
+		                  ends.
+		:returns:         The number of crossings.
 		"""
 		crossings = 0
-		for upperRank, lowerRank in zip(ranks, ranks[1:]):
-			ends = sorted((position[node], position[neighbour]) for node in upperRank for neighbour in lower[node])
-			size = len(lowerRank)
-			tree = [0] * (size + 1)
+		for upperRank in ranks[:-1]:
+			ends =  sorted((endAt[end - 1], endAt[end]) for node in upperRank for end in lowerEnds[node])
+			slots = {value: slot for slot, value in enumerate(sorted({end for _, end in ends}), start=1)}
+			size =  len(slots)
+			tree =  [0] * (size + 1)
 			for seen, (_, end) in enumerate(ends):
 				counted = 0
-				slot =    end + 1
+				slot =    slots[end]
 				while slot > 0:
 					counted += tree[slot]
 					slot -= slot & -slot
 
 				crossings += seen - counted
-				slot = end + 1
+				slot = slots[end]
 				while slot <= size:
 					tree[slot] += 1
 					slot += slot & -slot
@@ -1246,18 +1310,23 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	@classmethod
 	def _Transpose(
 		cls,
-		ranks:    list[list[int]],
-		upper:    list[list[int]],
-		lower:    list[list[int]],
-		position: list[int]
+		ranks:     list[list[int]],
+		upperEnds: list[list[int]],
+		lowerEnds: list[list[int]],
+		position:  list[int],
+		endAt:     list[float],
+		portRanks: list[float]
 	) -> None:
 		"""
 		Swap neighbouring nodes of a rank, while that reduces the crossings of their edges.
 
-		:param ranks:    The nodes of each rank, changed in place.
-		:param upper:    Neighbours of each node in the rank above, one per edge.
-		:param lower:    Neighbours of each node in the rank below, one per edge.
-		:param position: Position of each node in its rank, changed in place.
+		:param ranks:     The nodes of each rank, changed in place.
+		:param upperEnds: For each node, the number of each edge's end at its neighbour in the rank above.
+		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below.
+		:param position:  Position of each node in its rank, changed in place.
+		:param endAt:     The position of each end: its node's position in its rank, plus the end's rank among the node's
+		                  ends; changed in place.
+		:param portRanks: The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``.
 		"""
 		def crossings(left: int, right: int) -> tuple[int, int]:
 			"""
@@ -1269,10 +1338,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			"""
 			current = 0
 			swapped = 0
-			for neighbours in (upper, lower):
-				rightEnds = [position[neighbour] for neighbour in neighbours[right]]
-				for neighbour in neighbours[left]:
-					leftEnd = position[neighbour]
+			for ends in (upperEnds, lowerEnds):
+				rightEnds = [endAt[end] for end in ends[right]]
+				for end in ends[left]:
+					leftEnd = endAt[end]
 					for rightEnd in rightEnds:
 						if leftEnd > rightEnd:
 							current += 1
@@ -1291,9 +1360,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 					if swapped < current:
 						rank[order] =     right
 						rank[order + 1] = left
-						position[right] = order
-						position[left] =  order + 1
 						improved =        True
+						for node, nodeOrder in ((right, order), (left, order + 1)):
+							position[node] = nodeOrder
+							for end in upperEnds[node]:
+								endAt[end + 1] = nodeOrder + portRanks[end + 1]
+
+							for end in lowerEnds[node]:
+								endAt[end - 1] = nodeOrder + portRanks[end - 1]
 
 			if not improved:
 				break

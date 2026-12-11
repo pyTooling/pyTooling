@@ -398,8 +398,12 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
    instead: a vertex goes into the rank after its deepest predecessor, then moves between its predecessors and
    successors, while that shortens its edges in total.
 3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own.
-4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours, sweeping down and up, and
-   neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins.
+4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours' ports, sweeping down and up,
+   and neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins. A port's
+   position is its vertex' position plus the port's rank among the vertex' ports, in the order, in which their lines
+   meet the channel (Schulze, Spoenemann and von Hanxleden); ports, whose order the layout chooses, share a rank. So
+   the edges of a block diagram's pins are sorted by the pins' order, and edges at different pins of one vertex can
+   cross.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, see :ref:`STRUCT/Graph/Layout/Ports`.
 6. **Coordinate assignment:** by default, the coordinates, for which the edges' horizontal extents, weighted by kind,
    are the smallest in total (network simplex of Gansner et al.); an edge between two points of a long edge weighs
@@ -454,9 +458,9 @@ its port in one of three ways; the first one giving a port wins:
 
 A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and optionally its order among the ports of the side, or
 its offset from the side's first corner. The ports of a side are spread evenly, sorted by their order or by the position
-of their other end, and a box grows, if its ports need more room than ``portSpacing`` between two of them. A port on a
-side facing along the rank, or on the side facing away from the edge's other end, is connected through a lane beside
-the box.
+of their other end, its port included, and a box grows, if its ports need more room than ``portSpacing`` between two of
+them. A port on a side facing along the rank, or on the side facing away from the edge's other end, is connected
+through a lane beside the box; the ports of a side are sorted, so that their lines don't cross beside the box.
 
 .. code-block:: python
 
