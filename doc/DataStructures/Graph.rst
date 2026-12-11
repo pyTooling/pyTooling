@@ -579,12 +579,39 @@ vertex a group of a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a cent
 :class:`~pyTooling.Cartesian2D.Drawing.Text`. The edges come first, so the boxes are drawn on top of them; each group's
 value is its edge or vertex.
 
-The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``:
+A vertex' group has a :ref:`port <STRUCT/Cartesian2D/Port>` (:class:`~pyTooling.Cartesian2D.Shapes.Port`) per port the
+layout placed on its box, at the position relative to the box' top left corner and with the outward normal of its side
+as :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction`:
+
+* a named port by its name, also if no edge uses it, and
+* an end of an edge at no named port by the tuple ``(edge, "source")`` or ``(edge, "destination")``.
+
+An edge's line starts at its source's port and its arrowhead's tip is at its destination's port: the edge's group is in
+the canvas' coordinates, and both points are copies of the ports'
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition`. So a drawer adding its own lines finds the connection
+points of a vertex at its group:
 
 .. code-block:: python
 
-   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor
+   groups = {group.Value: group for group in canvas.Children if isinstance(group.Value, Vertex)}
+
+   for route in layout.Routes:
+     if route.SourcePort is None:
+       port = groups[route.Edge.Source].Ports[(route.Edge, "source")]
+     else:
+       port = groups[route.Edge.Source].Ports[route.SourcePort.Name]
+
+     print(port.AbsolutePosition, port.Direction)
+
+The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``, and draws a
+marker at a port, like a pin, by overriding ``_PortMarker()``, which returns a new shape per port, or ``None`` (the
+default) for no marker:
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor, Square
 
    class KindBuilder(CanvasBuilder):
      def _VertexFill(self, placement: VertexPlacement) -> Fill:
@@ -592,6 +619,12 @@ each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill(
          return Fill(RGBAColor(210, 230, 255))
 
        return Fill(RGBAColor(220, 255, 220))
+
+     def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Square]:
+       if placement.Ports is None or portID not in placement.Ports:
+         return None
+
+       return Square(Point2D(-2, -2), Point2D(2, -2), Point2D(2, 2), Point2D(-2, 2), fill=Fill(RGBAColor(0, 0, 0)))
 
 
 .. _STRUCT/Graph/Competitors:
