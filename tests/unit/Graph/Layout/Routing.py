@@ -31,71 +31,18 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Routing`: ports and edge routes of the layered layout.
 """
-from random                         import Random
-
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port
 from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
-from tests.unit.Graph.Layout.Corpus import routesThroughBoxes, routeOverlaps
+from tests.unit.Graph.Layout.Corpus import longSkipEdge, fan, randomGraph, routesThroughBoxes, routeOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
 	print("ERROR: you called a testcase declaration file as an executable module.")
 	print("Use: 'python -m unittest <testcase module>'")
 	exit(1)
-
-
-def randomGraph(count: int, extraEdges: int, backEdges: int, seed: int = 4711) -> Graph:
-	"""
-	Return a connected random graph: a random tree, plus forward edges and edges closing cycles.
-
-	:param count:      Number of vertices.
-	:param extraEdges: Number of tries to add a forward edge.
-	:param backEdges:  Number of tries to add an edge closing a cycle.
-	:param seed:       Seed of the random numbers.
-	:returns:          The graph.
-	"""
-	random =   Random(seed)
-	graph =    Graph()
-	vertices = [Vertex(vertexID=f"v{number}", graph=graph) for number in range(count)]
-	for number in range(1, count):
-		vertices[random.randrange(max(0, number - 20), number)].EdgeToVertex(vertices[number])
-
-	for _ in range(extraEdges):
-		source =      random.randrange(count)
-		destination = random.randrange(count)
-		if source < destination:
-			vertices[source].EdgeToVertex(vertices[destination])
-
-	for _ in range(backEdges):
-		source =      random.randrange(count)
-		destination = random.randrange(count)
-		if source > destination:
-			vertices[source].EdgeToVertex(vertices[destination])
-
-	return graph
-
-
-def fan(count: int, outbound: bool = True) -> tuple[Graph, Vertex, list[Vertex]]:
-	"""
-	Return a vertex with edges to (or from) a number of other vertices.
-
-	:param count:    Number of other vertices.
-	:param outbound: If ``True``, the edges leave the vertex, else they enter it.
-	:returns:        The graph, the vertex and the other vertices.
-	"""
-	graph =  Graph()
-	center = Vertex(vertexID="c", graph=graph)
-	others = [Vertex(vertexID=f"v{number}", graph=graph) for number in range(count)]
-	for other in others:
-		if outbound:
-			center.EdgeToVertex(other)
-		else:
-			other.EdgeToVertex(center)
-
-	return graph, center, others
 
 
 class Orthogonal(Testcase):
@@ -151,11 +98,8 @@ class Orthogonal(Testcase):
 		self.assertAlmostEqual(2 * 10 + (len(tracks) - 1) * 4, lower.MinY - upper.MaxY)
 
 	def test_LongEdge(self) -> None:
-		graph =    Graph()
-		vertices = [Vertex(vertexID=number, graph=graph) for number in range(5)]
-		for source, destination in zip(vertices, vertices[1:]):
-			source.EdgeToVertex(destination)
-		long = vertices[0].EdgeToVertex(vertices[4])
+		graph = longSkipEdge(5)
+		long =  graph.GetVertexByID(0).OutboundEdges[-1]
 
 		layout = LayeredLayout().Compute(graph)
 		route =  layout.GetRoute(long)

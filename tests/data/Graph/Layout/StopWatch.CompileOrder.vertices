@@ -1,0 +1,12 @@
+Utilities.pkg.vhdl
+Utilities.ctx.vhdl
+Counter.vhdl
+sync_Bits.vhdl
+Debouncer.vhdl
+StopWatch.pkg.vhdl
+StopWatch.ctx.vhdl
+seg7_Encoder.vhdl
+seg7_Display.vhdl
+seg7_Display.cfg.vhdl
+StopWatch.vhdl
+toplevel.vhdl

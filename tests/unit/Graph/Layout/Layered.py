@@ -31,7 +31,6 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Layered`: the layered layout of a directed graph.
 """
-from random                         import Random
 from sys                            import gettrace
 from time                           import perf_counter
 
@@ -43,58 +42,14 @@ from pyTooling.Graph.Layout         import LayoutDirection, LayoutError
 from pyTooling.Graph.Layout.Layered import Ranking, NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
-from tests.unit.Graph.Layout.Corpus import crossings, boxOverlaps, endsOffBorders
+from tests.unit.Graph.Layout.Corpus import chain, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
+                                           ladder, exampleGraph, randomGraph, crossings, boxOverlaps, endsOffBorders
 
 
 if __name__ == "__main__":  # pragma: no cover
 	print("ERROR: you called a testcase declaration file as an executable module.")
 	print("Use: 'python -m unittest <testcase module>'")
 	exit(1)
-
-
-def exampleGraph() -> Graph:
-	"""
-	Return the example graph of :mod:`pyTooling.Graph`'s documentation, with three cycles.
-
-	:returns: A graph of 9 vertices and 13 edges.
-	"""
-	graph = Graph()
-	vertices = {name: Vertex(vertexID=name, graph=graph) for name in "ABCDEFGHI"}
-	for source, destination in ("AB", "BE", "GF", "AC", "CG", "GH", "HD", "DA", "DB", "FB", "IE", "EF", "FD"):
-		vertices[source].EdgeToVertex(vertices[destination])
-
-	return graph
-
-
-def randomGraph(count: int, extraEdges: int, backEdges: int, seed: int = 4711) -> Graph:
-	"""
-	Return a connected random graph: a random tree, plus forward edges and edges closing cycles.
-
-	:param count:      Number of vertices.
-	:param extraEdges: Number of tries to add a forward edge.
-	:param backEdges:  Number of tries to add an edge closing a cycle.
-	:param seed:       Seed of the random numbers.
-	:returns:          The graph.
-	"""
-	random = Random(seed)
-	graph = Graph()
-	vertices = [Vertex(vertexID=f"v{number}", graph=graph) for number in range(count)]
-	for number in range(1, count):
-		vertices[random.randrange(max(0, number - 20), number)].EdgeToVertex(vertices[number])
-
-	for _ in range(extraEdges):
-		source =      random.randrange(count)
-		destination = random.randrange(count)
-		if source < destination:
-			vertices[source].EdgeToVertex(vertices[destination])
-
-	for _ in range(backEdges):
-		source =      random.randrange(count)
-		destination = random.randrange(count)
-		if source > destination:
-			vertices[source].EdgeToVertex(vertices[destination])
-
-	return graph
 
 
 class Settings(Testcase):
@@ -299,10 +254,8 @@ class Ranks(Testcase):
 		self.assertEqual(1, layout.GetPlacement(second).Rank)
 
 	def test_Chain(self) -> None:
-		graph =    Graph()
-		vertices = [Vertex(vertexID=number, graph=graph) for number in range(4)]
-		for source, destination in zip(vertices, vertices[1:]):
-			source.EdgeToVertex(destination)
+		graph =    chain(4)
+		vertices = list(graph.IterateVertices())
 
 		layout = LayeredLayout().Compute(graph)
 
@@ -393,11 +346,8 @@ class Geometry(Testcase):
 		self.assertEqual([], endsOffBorders(LayeredLayout().Compute(exampleGraph())))
 
 	def test_LongEdgeStraight(self) -> None:
-		graph =    Graph()
-		vertices = [Vertex(vertexID=number, graph=graph) for number in range(5)]
-		for source, destination in zip(vertices, vertices[1:]):
-			source.EdgeToVertex(destination)
-		long = vertices[0].EdgeToVertex(vertices[4])
+		graph = longSkipEdge(5)
+		long =  graph.GetVertexByID(0).OutboundEdges[-1]
 
 		layout = LayeredLayout(edgeRouting=EdgeRouting.Polyline).Compute(graph)
 		route =  layout.GetRoute(long)
@@ -438,43 +388,19 @@ class Directions(Testcase):
 
 class Crossings(Testcase):
 	def test_Tree(self) -> None:
-		graph =    Graph()
-		vertices = [Vertex(vertexID=number, graph=graph) for number in range(15)]
-		for number in range(1, 15):
-			vertices[(number - 1) // 2].EdgeToVertex(vertices[number])
-
-		self.assertEqual(0, crossings(LayeredLayout().Compute(graph)))
+		self.assertEqual(0, crossings(LayeredLayout().Compute(binaryTree(15))))
 
 	def test_Untangle(self) -> None:
-		graph = Graph()
-		upper = [Vertex(vertexID=f"u{number}", graph=graph) for number in range(4)]
-		lower = [Vertex(vertexID=f"l{number}", graph=graph) for number in range(4)]
-		for number in range(4):
-			upper[number].EdgeToVertex(lower[3 - number])
-
-		layout = LayeredLayout().Compute(graph)
-
-		self.assertEqual(0, crossings(layout))
+		self.assertEqual(0, crossings(LayeredLayout().Compute(crossedMatching(4))))
 
 	def test_CompleteBipartite(self) -> None:
-		graph = Graph()
-		upper = [Vertex(vertexID=f"u{number}", graph=graph) for number in range(3)]
-		lower = [Vertex(vertexID=f"l{number}", graph=graph) for number in range(3)]
-		for source in upper:
-			for destination in lower:
-				source.EdgeToVertex(destination)
+		graph = completeBipartite(3, 3)
 
 		self.assertEqual(9, crossings(LayeredLayout(edgeRouting=EdgeRouting.Polyline).Compute(graph)))
 		self.assertLessEqual(crossings(LayeredLayout().Compute(graph)), 9)
 
 	def test_Ladder(self) -> None:
-		graph =    Graph()
-		vertices = [Vertex(vertexID=number, graph=graph) for number in range(12)]
-		for number in range(0, 10, 2):
-			vertices[number].EdgeToVertex(vertices[number + 3])
-			vertices[number + 1].EdgeToVertex(vertices[number + 2])
-
-		self.assertEqual(0, crossings(LayeredLayout().Compute(graph)))
+		self.assertEqual(0, crossings(LayeredLayout().Compute(ladder(5))))
 
 	def test_CountCrossings(self) -> None:
 		lower =    [[2, 3], [2, 3], [], []]
