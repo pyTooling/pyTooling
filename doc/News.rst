@@ -433,6 +433,14 @@ Version 10.x (2026)
      through the group. It calls :pycode:`super().__call__(entity)` now, as does the hint of
      :meth:`~pyTooling.Attributes.Attribute._AppendAttribute` (#867).
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The graph documentation is a directory of pages: :ref:`STRUCT/Graph`, :ref:`STRUCT/Graph/Layout` and
+       :ref:`STRUCT/Graph/Layout/Pipeline` - the steps from a graph to a picture, the algorithms of each step and
+       their alternatives, and how a layout is measured. The Data Structures overview links them.
+     * :meth:`LayeredLayout._CountCrossings() <pyTooling.Graph.Layout.Layered.LayeredLayout._CountCrossings>` cites the
+       bilayer cross counting of Barth, Mutzel and Jünger and Fenwick's binary indexed tree.
+
 
 .. topic:: :gh:`v10.3.0 - 15.11.2026 <pyTooling/pyTooling/releases/v10.3.0>`
 
