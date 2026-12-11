@@ -347,6 +347,12 @@ Version 10.x (2026)
        so the nearest track keeps ``channelMargin`` from the arrowhead's base, and beside a box for its innermost
        self-loop and lane; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the arrowheads as long as the
        layout reserved (:attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`), or shorter.
+     * Edge labels: parameter ``edgeLabel`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives an edge's
+       label, e.g. a transition's event. The layout reserves the label's room beside the edge's route in the middle rank
+       between its ends - an edge with a label spans at least two ranks - or beside a self-loop, and returns it as
+       :attr:`EdgeRoute.Label <pyTooling.Graph.Layout.EdgeRoute.Label>` and
+       :attr:`EdgeRoute.LabelBoundingBox <pyTooling.Graph.Layout.EdgeRoute.LabelBoundingBox>`;
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it.
 
    * :mod:`pyTooling.Licensing`
 

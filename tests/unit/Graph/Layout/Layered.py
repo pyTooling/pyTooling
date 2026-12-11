@@ -39,7 +39,7 @@ from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.ControlFlow          import ControlFlowGraph, BasicBlock, Edge, BlockKind, EdgeKind
-from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
+from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge as GraphEdge, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
                                            LayeredLayout
@@ -47,7 +47,7 @@ from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import chain, ring, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
                                            ladder, exampleGraph, stateMachine, controlFlow, randomGraph, crossings, \
-                                           boxOverlaps, endsOffBorders
+                                           boxOverlaps, endsOffBorders, labelOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -95,6 +95,16 @@ def layoutGeometry(
 		],
 		[[(point.X, point.Y) for point in route.Points] for route in layout.Routes]
 	)
+
+
+def eventLabel(edge: GraphEdge) -> str:
+	"""
+	Return an edge's value as its label.
+
+	:param edge: The edge.
+	:returns:    The value as text.
+	"""
+	return str(edge.Value)
 
 
 class Settings(Testcase):
@@ -157,6 +167,7 @@ class Settings(Testcase):
 			({"mergeEdges": None},       ValueError, "Parameter 'mergeEdges' is None."),
 			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
+			({"edgeLabel": "event"},     TypeError,  "Parameter 'edgeLabel' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
 			({"ports": "West"},          TypeError,  "Parameter 'ports' is not callable."),
 			({"edgePort": "out"},        TypeError,  "Parameter 'edgePort' is not callable."),
@@ -272,6 +283,192 @@ class Labels(Testcase):
 		self.assertAlmostEqual(10 + 6, first.Height)
 		self.assertAlmostEqual(10 * 5 + 6, second.Width)
 		self.assertAlmostEqual(10 + 12 + 6, second.Height)
+
+
+class EdgeLabels(Testcase):
+	def test_Default(self) -> None:
+		layout = LayeredLayout().Compute(stateMachine())
+
+		for route in layout.Routes:
+			self.assertIsNone(route.Label)
+			self.assertIsNone(route.LabelBoundingBox)
+
+	def test_Label(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edge =  a.EdgeToVertex(b, edgeValue="go")
+
+		settings = LayeredLayout(edgeLabel=eventLabel)
+		layout =   settings.Compute(graph)
+		route =    layout.GetRoute(edge)
+		box =      route.LabelBoundingBox
+
+		self.assertEqual("go", route.Label)
+		self.assertEqual(0, layout.GetPlacement(a).Rank)
+		self.assertEqual(2, layout.GetPlacement(b).Rank)
+		self.assertEqual(2, len(route.Points))
+		self.assertAlmostEqual(route.Start.X + settings.Padding, box.MinX)
+		self.assertAlmostEqual(2 * layout.Font.CharacterWidth * layout.Font.Size, box.Width)
+		self.assertAlmostEqual(layout.Font.Size, box.Height)
+		self.assertLess(route.Start.Y, box.MinY)
+		self.assertLess(box.MaxY, route.End.Y)
+		self.assertEqual(layout.BoundingBox, layout.BoundingBox.Union(box))
+
+	def test_Label_MultiLine(self) -> None:
+		graph = Graph()
+		edge =  Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go\nnow")
+
+		layout = LayeredLayout(edgeLabel=eventLabel).Compute(graph)
+		box =    layout.GetRoute(edge).LabelBoundingBox
+
+		self.assertAlmostEqual(3 * layout.Font.CharacterWidth * layout.Font.Size, box.Width)
+		self.assertAlmostEqual(layout.Font.Size * 2.2, box.Height)
+
+	def test_Label_Empty(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edge =  a.EdgeToVertex(b)
+
+		for text in (None, ""):
+			with self.subTest(text=text):
+				layout = LayeredLayout(edgeLabel=lambda edge: text).Compute(graph)
+
+				self.assertIsNone(layout.GetRoute(edge).Label)
+				self.assertEqual(1, layout.GetPlacement(b).Rank)
+
+	def test_Label_NoString(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(edgeLabel=lambda edge: 1).Compute(graph)
+		self.assertEqual("Edge label function returned neither None nor a 'str'.", str(context.exception))
+
+	def test_LongEdge(self) -> None:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(5)]
+		for source, destination in zip(vertices, vertices[1:]):
+			source.EdgeToVertex(destination)
+
+		edge = vertices[0].EdgeToVertex(vertices[-1], edgeValue="skip")
+
+		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
+		box =    layout.GetRoute(edge).LabelBoundingBox
+
+		self.assertEqual(4, layout.GetPlacement(vertices[-1]).Rank)
+		self.assertTrue(layout.GetPlacement(vertices[1]).BoundingBox.MaxY < box.MinY)
+		self.assertTrue(box.MaxY < layout.GetPlacement(vertices[3]).BoundingBox.MinY)
+		self.assertEqual([], labelOverlaps(layout))
+
+	def test_Ranking(self) -> None:
+		for ranking in Ranking:
+			with self.subTest(ranking=ranking.name):
+				graph = Graph()
+				a =     Vertex(vertexID="A", graph=graph)
+				b =     Vertex(vertexID="B", graph=graph)
+				c =     Vertex(vertexID="C", graph=graph)
+				a.EdgeToVertex(b, edgeValue="x")
+				b.EdgeToVertex(c)
+
+				layout = LayeredLayout(ranking=ranking, edgeLabel=lambda edge: edge.Value).Compute(graph)
+
+				self.assertEqual([0, 2, 3], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c)])
+
+	def test_Reversed(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		a.EdgeToVertex(b, edgeValue="there")
+		back =  b.EdgeToVertex(a, edgeValue="back")
+
+		layout = LayeredLayout(edgeLabel=eventLabel).Compute(graph)
+		route =  layout.GetRoute(back)
+
+		self.assertTrue(route.IsReversed)
+		self.assertEqual("back", route.Label)
+		self.assertEqual([], labelOverlaps(layout))
+
+	def test_SelfLoop(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(vertexID="A", graph=graph)
+		inner =  vertex.EdgeToVertex(vertex, edgeValue="tick")
+		middle = vertex.EdgeToVertex(vertex)
+		outer =  vertex.EdgeToVertex(vertex, edgeValue="two\nlines")
+
+		settings =    LayeredLayout(edgeLabel=lambda edge: edge.Value)
+		layout =      settings.Compute(graph)
+		box =         layout.GetPlacement(vertex).BoundingBox
+		innerRoute =  layout.GetRoute(inner)
+		middleRoute = layout.GetRoute(middle)
+		outerRoute =  layout.GetRoute(outer)
+
+		self.assertIsNone(middleRoute.Label)
+		self.assertAlmostEqual(innerRoute.BoundingBox.MaxX + settings.Padding, innerRoute.LabelBoundingBox.MinX)
+		self.assertAlmostEqual(outerRoute.BoundingBox.MaxX + settings.Padding, outerRoute.LabelBoundingBox.MinX)
+		self.assertLess(innerRoute.LabelBoundingBox.MaxX, middleRoute.BoundingBox.MaxX)
+		self.assertLess(middleRoute.BoundingBox.MinY, innerRoute.LabelBoundingBox.MinY)
+		self.assertLess(innerRoute.LabelBoundingBox.MaxY, middleRoute.BoundingBox.MaxY)
+		self.assertLessEqual(box.MinY, outerRoute.LabelBoundingBox.MinY)
+		self.assertLessEqual(outerRoute.LabelBoundingBox.MaxY, box.MaxY)
+		self.assertEqual([], labelOverlaps(layout))
+
+	def test_MergeEdges(self) -> None:
+		graph =    Graph()
+		a =        Vertex(vertexID="A", graph=graph)
+		b =        Vertex(vertexID="B", graph=graph)
+		first =    a.EdgeToVertex(b)
+		second =   a.EdgeToVertex(b)
+		labelled = a.EdgeToVertex(b, edgeValue="x")
+
+		layout = LayeredLayout(mergeEdges=True, edgeLabel=lambda edge: edge.Value).Compute(graph)
+		points = {
+			edge: [(point.X, point.Y) for point in layout.GetRoute(edge).Points] for edge in (first, second, labelled)
+		}
+
+		self.assertEqual(points[first], points[second])
+		self.assertNotEqual(points[first], points[labelled])
+		self.assertEqual("x", layout.GetRoute(labelled).Label)
+		self.assertEqual([], labelOverlaps(layout))
+
+	def test_StateMachine(self) -> None:
+		for routing in EdgeRouting:
+			for direction in LayoutDirection:
+				with self.subTest(routing=routing.name, direction=direction.name):
+					settings = LayeredLayout(direction=direction, edgeRouting=routing, edgeLabel=eventLabel)
+					layout =   settings.Compute(stateMachine())
+
+					self.assertEqual(14, sum(1 for route in layout.Routes if route.Label == str(route.Edge.Value)))
+					self.assertEqual([], labelOverlaps(layout))
+
+	def test_NoOverlap(self) -> None:
+		graph = randomGraph(40, 40, 6)
+		for vertex in list(graph.IterateVertices())[::5]:
+			vertex.EdgeToVertex(vertex)
+
+		def label(edge: GraphEdge) -> str:
+			number = int(edge.Source.ID[1:]) + int(edge.Destination.ID[1:])
+			return "\n".join(["x" * (1 + number % 7)] * (1 + number % 3)) if number % 4 != 0 else None
+
+		for routing in EdgeRouting:
+			for placement in NodePlacement:
+				for mergeEdges in (False, True):
+					with self.subTest(routing=routing.name, placement=placement.name, mergeEdges=mergeEdges):
+						layout = LayeredLayout(
+							nodePlacement=placement, edgeRouting=routing, mergeEdges=mergeEdges, edgeLabel=label
+						).Compute(graph)
+
+						self.assertEqual([], labelOverlaps(layout))
+
+	def test_Deterministic(self) -> None:
+		first =  LayeredLayout(edgeLabel=eventLabel).Compute(stateMachine())
+		second = LayeredLayout(edgeLabel=eventLabel).Compute(stateMachine())
+
+		self.assertEqual(
+			[(route.Label, route.LabelBoundingBox) for route in first.Routes],
+			[(route.Label, route.LabelBoundingBox) for route in second.Routes]
+		)
 
 
 class Ranks(Testcase):

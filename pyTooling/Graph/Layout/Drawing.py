@@ -32,8 +32,8 @@
 Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
-:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line and its arrowhead, and a rectangle per vertex with
-its label and its ports. A renderer then writes the canvas in a picture format.
+:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, its arrowhead and its label, and a rectangle per
+vertex with its label and its ports. A renderer then writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -61,7 +61,8 @@ from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text
+from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text, \
+                                          TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute
 
@@ -79,9 +80,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
 	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
 	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
-	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus. The line starts
-	  at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports' absolute
-	  positions.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus, and for an edge
+	  with a label a :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font, centered in the label's box. The
+	  line starts at the source's port and the arrowhead's tip is at the destination's port: both are copies of the
+	  ports' absolute positions.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose value is
 	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
 	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
@@ -89,9 +91,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
 	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
-	The styles of a box, a label and an edge are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`,
-	:meth:`_LabelFill` and :meth:`_EdgeStroke`, which a derived class overrides to style each element, e.g. by a vertex'
-	key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`.
+	The styles of a box, a label, an edge and an edge's label are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`,
+	:meth:`_LabelFill`, :meth:`_EdgeStroke` and :meth:`_EdgeLabelFill`, which a derived class overrides to style each
+	element, e.g. by a vertex' key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding
+	:meth:`_PortMarker`.
 	"""
 
 	_margin:       float           #: Distance between the layout and the canvas' border.
@@ -356,6 +359,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				vertexShapes[edge._source]._ports[sourceID].AbsolutePosition,
 				vertexShapes[edge._destination]._ports[destinationID].AbsolutePosition,
 				arrowLength,
+				layout,
 				xOffset,
 				yOffset
 			))
@@ -371,11 +375,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		start:       Point2D[float],
 		end:         Point2D[float],
 		arrowLength: float,
+		layout:      GraphLayout,
 		xOffset:     float,
 		yOffset:     float
 	) -> Group2D[float]:
 		"""
-		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
+		Return the group an edge's route becomes: a line, an arrowhead at its end, a dot per junction, and its label.
 
 		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
 		out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the route's point
@@ -385,6 +390,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param start:        Absolute position of the source's port, where the line starts.
 		:param end:          Absolute position of the destination's port, where the arrowhead's tip is.
 		:param arrowLength:  Length of the arrowhead along the edge.
+		:param layout:       The layout, whose font the label is written in.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
 		:returns:            The group, whose value is the edge.
@@ -440,17 +446,28 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			fill=Fill(stroke.Color)
 		)
 
-		dots = [
-			Circle(
+		shapes = [line, arrowhead]
+		for junction in route._junctions:
+			shapes.append(Circle(
 				Point2D(junction._x + xOffset, junction._y + yOffset),
 				self._junctionSize / 2,
 				copyPoints=False,
 				fill=Fill(stroke.Color)
-			)
-			for junction in route._junctions
-		]
+			))
 
-		return Group2D(None, (line, arrowhead, *dots), value=route._edge)
+		if route._label is not None:
+			box = route._labelBoundingBox
+			shapes.append(Text(
+				Point2D((box._minX + box._maxX) / 2 + xOffset, (box._minY + box._maxY) / 2 + yOffset),
+				route._label,
+				copyPoints=False,
+				font=layout._font,
+				alignment=TextAlignment.Center,
+				anchor=VerticalAnchor.Middle,
+				fill=self._EdgeLabelFill(route)
+			))
+
+		return Group2D(None, shapes, value=route._edge)
 
 	def _DrawVertex(
 		self,
@@ -605,3 +622,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:     The stroke, :attr:`EdgeStroke` by default.
 		"""
 		return self._edgeStroke
+
+	def _EdgeLabelFill(self, route: EdgeRoute) -> Fill:
+		"""
+		Return the glyphs of an edge's label.
+
+		A derived class overrides this method to style each edge's label, e.g. by the edge's key-value-pairs.
+
+		:param route: The edge's route.
+		:returns:     The fill, :attr:`LabelFill` by default.
+		"""
+		return self._labelFill

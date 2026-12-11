@@ -64,7 +64,8 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
    :attr:`~pyTooling.Graph.Layout.Layered.ExitPointRanking.Last`, the graph's
    :ref:`exit points <STRUCT/Graph/EntryPoints>` without outbound edges after the cycle breaking go to the last rank,
    like Graphviz' ``rank=sink``; an exit point with outbound edges keeps its rank.
-3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own.
+3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own. An edge with
+   a label passes the middle rank at a point as wide as the label, see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours' ports, sweeping down and up,
    and neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins. A port's
    position is its vertex' position plus the port's rank among the vertex' ports, in the order, in which their lines
@@ -100,6 +101,8 @@ reduction sweeps.
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
 * A box is as wide as the label's longest line times the font's
   :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides.
+* An edge has a label, if parameter ``edgeLabel`` gives a function returning the text, e.g.
+  ``edgeLabel=lambda edge: edge.Value``; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
 * A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
@@ -182,6 +185,46 @@ as :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Gr
 starts or ends at the port's position, takes the port's side, and belongs to the layout of the port's placement.
 
 
+.. _STRUCT/Graph/Layout/EdgeLabels:
+
+Edge Labels
+***********
+
+A transition of a state machine names its event, a call graph's edge its number of calls: parameter ``edgeLabel`` gives
+a function, which returns the label of an edge, or ``None`` or an empty text for an edge without label. A label may have
+several lines; its box is as large as its text in the layout's font.
+
+.. code-block:: python
+
+   graph = Graph()
+   idle =  Vertex(vertexID="Idle", graph=graph)
+   check = Vertex(vertexID="Check", graph=graph)
+   retry = Vertex(vertexID="Retry", graph=graph)
+   idle.EdgeToVertex(check, edgeValue="start")
+   check.EdgeToVertex(retry, edgeValue="busy")
+   retry.EdgeToVertex(check, edgeValue="again")
+   check.EdgeToVertex(check, edgeValue="wait")
+
+   layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
+   for route in layout.Routes:
+     print(route.Label, route.LabelBoundingBox)
+
+The layout reserves the label's room like Graphviz' dot: an edge with a label passes the rank in the middle between its
+ends at a point, which is as wide as the label, and the label's box is beside the edge's line there, ``padding`` away
+from it. Crossing reduction, coordinate assignment and routing treat this point like the other points of long edges, so
+the label overlaps no box, no line and no other label. An edge with a label spans at least two ranks: an edge between
+neighbouring ranks pushes its destination one rank further, which makes a graph, whose edges all have labels, up to
+about twice as high. An edge without label may still span a single rank.
+
+* A self-loop's label is beside its loop, inside the next loop of the vertex; the box grows across the ranks, so the
+  labels fit between the loops.
+* A reversed edge's label is beside its route like any other.
+* With ``mergeEdges=True``, an edge with a label isn't merged with its parallel edges: it keeps its route and its label.
+  It still shares a bus at a shared port.
+* A polyline leaves or enters a box vertically up to the rank's border, where its straight line would cross a thicker
+  box or a label beside it.
+
+
 .. _STRUCT/Graph/Layout/Model:
 
 Layout Data Model
@@ -190,8 +233,9 @@ Layout Data Model
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
 label, bounding box, rank, order in the rank and named ports - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
 edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
-ports, its named ports, and its junctions. The coordinates are screen coordinates: x grows to the right, y downwards,
-starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+ports, its named ports, its junctions, and its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Label` with its
+:attr:`~pyTooling.Graph.Layout.EdgeRoute.LabelBoundingBox`. The coordinates are screen coordinates: x grows to the
+right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
 
 .. code-block:: python
 
@@ -249,7 +293,8 @@ Drawing on a Canvas
 :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis
 points down, as large as the layout plus a margin. Each edge becomes a group of a
 :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` and a
-dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each vertex a
+dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, and its label as a
+:class:`~pyTooling.Cartesian2D.Drawing.Text` centered in the label's box; each vertex a
 :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its :ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The
 edges come first, so the boxes are drawn on top of them; each group's or rectangle's value is its edge or vertex. All of
 them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift. An arrowhead is as long as the
@@ -286,9 +331,9 @@ rectangle:
      print(port.AbsolutePosition, port.Direction)
 
 The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``, and draws a
-marker at a port, like a pin, by overriding ``_PortMarker()``, which returns a new shape per port, or ``None`` (the
-default) for no marker:
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()`` or
+``_EdgeLabelFill()``, and draws a marker at a port, like a pin, by overriding ``_PortMarker()``, which returns a new
+shape per port, or ``None`` (the default) for no marker:
 
 .. code-block:: python
 

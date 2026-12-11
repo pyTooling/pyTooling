@@ -36,7 +36,7 @@ from typing                         import Hashable, Iterable, Optional as Nulla
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, \
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, Text, \
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
@@ -238,6 +238,25 @@ class Build(Testcase):
 				tip =     arrowhead.Points[0]
 				lineEnd = line.Points[-1]
 				self.assertAlmostEqual(length, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
+
+	def test_EdgeLabel(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go")
+
+		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
+		route =  layout.Routes[0]
+		group =  CanvasBuilder(margin=5).Build(layout).Children[0]
+
+		line, arrowhead, text = group.Children
+		box = route.LabelBoundingBox
+		self.assertIsInstance(text, Text)
+		self.assertEqual("go", text.Content)
+		self.assertIs(layout.Font, text.Font)
+		self.assertIs(TextAlignment.Center, text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, text.Anchor)
+		self.assertAlmostEqual((box.MinX + box.MaxX) / 2 + 5, text.Position.X)
+		self.assertAlmostEqual((box.MinY + box.MaxY) / 2 + 5, text.Position.Y)
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), text.Fill)
 
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
@@ -514,16 +533,20 @@ class Styling(Testcase):
 			def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 				return Stroke(3, RED)
 
+			def _EdgeLabelFill(self, route: EdgeRoute) -> Fill:
+				return Fill(RGBAColor(0, 255, 0))
+
 		graph = Graph()
 		a =     Vertex(vertexID="A", graph=graph, keyValuePairs={"kind": "red"})
 		b =     Vertex(vertexID="B", graph=graph, keyValuePairs={"kind": "blue"})
-		a.EdgeToVertex(b)
+		a.EdgeToVertex(b, edgeValue="go")
 
-		children = KindBuilder().Build(LayeredLayout().Compute(graph)).Children
+		children = KindBuilder().Build(LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)).Children
 
-		line, arrowhead = children[0].Children
+		line, arrowhead, text = children[0].Children
 		self.assertEqual(Stroke(3, RED), line.Stroke)
 		self.assertEqual(Fill(RED), arrowhead.Fill)
+		self.assertEqual(Fill(RGBAColor(0, 255, 0)), text.Fill)
 		self.assertEqual(Fill(RED), children[1].Fill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Fill)
 		self.assertEqual(Stroke(2, RED), children[1].Stroke)
