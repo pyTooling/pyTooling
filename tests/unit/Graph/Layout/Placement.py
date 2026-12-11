@@ -31,44 +31,18 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Placement`: the coordinate assignments of the layered layout.
 """
-from random                         import Random
-
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection
 from pyTooling.Graph.Layout.Layered import NodePlacement, LayeredLayout
 from pyTooling.Testing              import Testcase
 
-from tests.unit.Graph.Layout.Corpus import boxOverlaps
+from tests.unit.Graph.Layout.Corpus import longSkipEdge, randomGraph, boxOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
 	print("ERROR: you called a testcase declaration file as an executable module.")
 	print("Use: 'python -m unittest <testcase module>'")
 	exit(1)
-
-
-def randomGraph(count: int, extraEdges: int, seed: int = 4711) -> Graph:
-	"""
-	Return a connected random directed acyclic graph: a random tree, plus forward edges.
-
-	:param count:      Number of vertices.
-	:param extraEdges: Number of tries to add a forward edge.
-	:param seed:       Seed of the random numbers.
-	:returns:          The graph.
-	"""
-	random =   Random(seed)
-	graph =    Graph()
-	vertices = [Vertex(vertexID=number, value="x" * random.randrange(1, 12), graph=graph) for number in range(count)]
-	for number in range(1, count):
-		vertices[random.randrange(max(0, number - 10), number)].EdgeToVertex(vertices[number])
-
-	for _ in range(extraEdges):
-		source =      random.randrange(count)
-		destination = random.randrange(count)
-		if source < destination:
-			vertices[source].EdgeToVertex(vertices[destination])
-
-	return graph
 
 
 def chainGraph() -> Graph:
@@ -107,7 +81,7 @@ class Placements(Testcase):
 		)
 
 	def test_NoOverlap(self) -> None:
-		graph = randomGraph(60, 60)
+		graph = randomGraph(60, 60, 0, window=10, labelLength=11)
 		for placement in NodePlacement:
 			for direction in LayoutDirection:
 				with self.subTest(placement=placement.name, direction=direction.name):
@@ -123,11 +97,8 @@ class Placements(Testcase):
 					self.assertAlmostEqual(route.Start.X, route.End.X)
 
 	def test_LongEdgeStraight(self) -> None:
-		graph =    Graph()
-		vertices = [Vertex(vertexID=number, graph=graph) for number in range(5)]
-		for source, destination in zip(vertices, vertices[1:]):
-			source.EdgeToVertex(destination)
-		long = vertices[0].EdgeToVertex(vertices[4])
+		graph = longSkipEdge(5)
+		long =  graph.GetVertexByID(0).OutboundEdges[-1]
 
 		for placement in NodePlacement:
 			with self.subTest(placement=placement.name):
@@ -138,14 +109,14 @@ class Placements(Testcase):
 
 	def test_Narrower(self) -> None:
 		"""The network simplex placement is not wider than Brandes-Koepf's."""
-		graph =        randomGraph(80, 80)
+		graph =        randomGraph(80, 80, 0, window=10, labelLength=11)
 		simplex =      LayeredLayout(nodePlacement=NodePlacement.NetworkSimplex).Compute(graph).BoundingBox
 		brandesKoepf = LayeredLayout(nodePlacement=NodePlacement.BrandesKoepf).Compute(graph).BoundingBox
 
 		self.assertLessEqual(simplex.Width, brandesKoepf.Width)
 
 	def test_Deterministic(self) -> None:
-		graph = randomGraph(40, 40)
+		graph = randomGraph(40, 40, 0, window=10, labelLength=11)
 		for placement in NodePlacement:
 			with self.subTest(placement=placement.name):
 				first =  LayeredLayout(nodePlacement=placement).Compute(graph)
@@ -207,7 +178,7 @@ class Compaction(Testcase):
 
 	def test_NotWider(self) -> None:
 		"""The compacted placement is not wider than Brandes-Koepf's and keeps the separations."""
-		graph =        randomGraph(80, 80)
+		graph =        randomGraph(80, 80, 0, window=10, labelLength=11)
 		compacted =    LayeredLayout(nodePlacement=NodePlacement.BrandesKoepfCompacted).Compute(graph)
 		brandesKoepf = LayeredLayout(nodePlacement=NodePlacement.BrandesKoepf).Compute(graph)
 

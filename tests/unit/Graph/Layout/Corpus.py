@@ -29,17 +29,24 @@
 # ==================================================================================================================== #
 #
 """
-Layout metrics for the layout tests.
+Example graphs for the layout tests, and the metrics measured on their layouts.
 
-The metric functions measure a :class:`~pyTooling.Graph.Layout.GraphLayout`; its width, height and reversed edges are
-read from the layout itself (``BoundingBox``, ``ReversedEdgeCount``).
+The generators build the corpus: corner cases, a block diagram with named ports, a state machine, a control flow graph,
+real graphs read from edge lists in :file:`tests/data/Graph/Layout`, and random graphs. :func:`corpus` lists them with
+the layout settings each one needs. The metric functions measure a :class:`~pyTooling.Graph.Layout.GraphLayout`; its
+width, height and reversed edges are read from the layout itself (``BoundingBox``, ``ReversedEdgeCount``).
+
 """
+from functools                     import partial
 from math                          import hypot
+from pathlib                       import Path
+from random                        import Random
+from typing                        import Any, Callable, Hashable, Iterable, Mapping, NamedTuple, Optional as Nullable
 
 from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
-from pyTooling.Graph               import Graph, Vertex
-from pyTooling.Graph.Layout        import LayoutDirection, PortSide, VertexPlacement, PortPlacement, EdgeRoute, \
+from pyTooling.Graph               import Graph, Vertex, Edge
+from pyTooling.Graph.Layout        import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
                                           GraphLayout
 from pyTooling.Testing             import Testcase
 
@@ -50,8 +57,582 @@ if __name__ == "__main__":  # pragma: no cover
 	exit(1)
 
 
+DATA_DIRECTORY = Path("tests/data/Graph/Layout")
+"""Directory of the real graphs' vertex and edge lists, relative to the repository."""
+
+REAL_GRAPHS = ("StopWatch.Hierarchy", "StopWatch.CompileOrder", "StopWatch.Units", "StopWatch.Dependency")
+"""Names of the real graphs in :data:`DATA_DIRECTORY`."""
+
+RANDOM_DENSITIES = (1.0, 1.5, 3.0)
+"""Edges per vertex of the random graphs."""
+
 EPSILON = 1e-6
 """Distance below which two coordinates are equal."""
+
+
+def chain(count: int) -> Graph:
+	"""
+	Return a chain of vertices: each vertex has an edge to the next one.
+
+	:param count: Number of vertices.
+	:returns:     The graph. The vertices' IDs are their numbers.
+	"""
+	graph =    Graph()
+	vertices = [Vertex(vertexID=number, graph=graph) for number in range(count)]
+	for source, destination in zip(vertices, vertices[1:]):
+		source.EdgeToVertex(destination)
+
+	return graph
+
+
+def ring(count: int) -> Graph:
+	"""
+	Return a chain of vertices, whose last vertex has an edge back to the first one.
+
+	:param count: Number of vertices.
+	:returns:     The graph. The vertices' IDs are their numbers.
+	"""
+	graph = chain(count)
+	graph.GetVertexByID(count - 1).EdgeToVertex(graph.GetVertexByID(0))
+
+	return graph
+
+
+def longSkipEdge(count: int) -> Graph:
+	"""
+	Return a chain of vertices and an edge from the first to the last vertex, spanning all ranks.
+
+	:param count: Number of vertices.
+	:returns:     The graph. The vertices' IDs are their numbers; the long edge is vertex ``0``'s last outbound edge.
+	"""
+	graph = chain(count)
+	graph.GetVertexByID(0).EdgeToVertex(graph.GetVertexByID(count - 1))
+
+	return graph
+
+
+def twoCycle() -> Graph:
+	"""
+	Return two vertices with an edge in each direction.
+
+	:returns: The graph.
+	"""
+	graph = Graph()
+	a =     Vertex(vertexID="A", graph=graph)
+	b =     Vertex(vertexID="B", graph=graph)
+	a.EdgeToVertex(b)
+	b.EdgeToVertex(a)
+
+	return graph
+
+
+def multiEdges() -> Graph:
+	"""
+	Return three vertices in a row, with two parallel edges between the first two and two self-loops at the middle one.
+
+	:returns: The graph.
+	"""
+	graph = Graph()
+	a =     Vertex(vertexID="A", graph=graph)
+	b =     Vertex(vertexID="B", graph=graph)
+	c =     Vertex(vertexID="C", graph=graph)
+	a.EdgeToVertex(b)
+	a.EdgeToVertex(b)
+	b.EdgeToVertex(b)
+	b.EdgeToVertex(b)
+	b.EdgeToVertex(c)
+
+	return graph
+
+
+def singleVertex(selfLoop: bool) -> Graph:
+	"""
+	Return a graph of one vertex.
+
+	:param selfLoop: If ``True``, the vertex has an edge to itself.
+	:returns:        The graph.
+	"""
+	graph =  Graph()
+	vertex = Vertex(vertexID="A", graph=graph)
+	if selfLoop:
+		vertex.EdgeToVertex(vertex)
+
+	return graph
+
+
+def fan(count: int, outbound: bool = True) -> tuple[Graph, Vertex, list[Vertex]]:
+	"""
+	Return a vertex with edges to (or from) a number of other vertices.
+
+	:param count:    Number of other vertices.
+	:param outbound: Optional, if ``True``, the edges leave the vertex, else they enter it. Default: ``True``.
+	:returns:        The graph, the vertex and the other vertices.
+	"""
+	graph =  Graph()
+	center = Vertex(vertexID="c", graph=graph)
+	others = [Vertex(vertexID=f"v{number}", graph=graph) for number in range(count)]
+	for other in others:
+		if outbound:
+			center.EdgeToVertex(other)
+		else:
+			other.EdgeToVertex(center)
+
+	return graph, center, others
+
+
+def completeBipartite(upperCount: int, lowerCount: int) -> Graph:
+	"""
+	Return a complete bipartite graph: every upper vertex has an edge to every lower vertex.
+
+	:param upperCount: Number of upper vertices.
+	:param lowerCount: Number of lower vertices.
+	:returns:          The graph. The vertices' IDs are ``u<number>`` and ``l<number>``.
+	"""
+	graph = Graph()
+	upper = [Vertex(vertexID=f"u{number}", graph=graph) for number in range(upperCount)]
+	lower = [Vertex(vertexID=f"l{number}", graph=graph) for number in range(lowerCount)]
+	for source in upper:
+		for destination in lower:
+			source.EdgeToVertex(destination)
+
+	return graph
+
+
+def crossedMatching(count: int) -> Graph:
+	"""
+	Return two rows of vertices, each upper vertex with an edge to the lower vertex in the mirrored position.
+
+	In the order of the vertices, every two edges cross; ordered well, none does.
+
+	:param count: Number of vertices per row.
+	:returns:     The graph. The vertices' IDs are ``u<number>`` and ``l<number>``.
+	"""
+	graph = Graph()
+	upper = [Vertex(vertexID=f"u{number}", graph=graph) for number in range(count)]
+	lower = [Vertex(vertexID=f"l{number}", graph=graph) for number in range(count)]
+	for number in range(count):
+		upper[number].EdgeToVertex(lower[count - 1 - number])
+
+	return graph
+
+
+def completeDAG(count: int) -> Graph:
+	"""
+	Return a complete directed acyclic graph: every vertex has an edge to every later vertex.
+
+	:param count: Number of vertices.
+	:returns:     The graph. The vertices' IDs are their numbers.
+	"""
+	graph =    Graph()
+	vertices = [Vertex(vertexID=number, graph=graph) for number in range(count)]
+	for number, source in enumerate(vertices):
+		for destination in vertices[number + 1:]:
+			source.EdgeToVertex(destination)
+
+	return graph
+
+
+def cliquesInChain(cliqueCount: int, cliqueSize: int, linkLength: int) -> Graph:
+	"""
+	Return a chain, in which complete directed acyclic graphs alternate with short chains.
+
+	The chain starts and ends with a short chain. A clique's first vertex follows the chain before it, the chain after it
+	follows the clique's last vertex.
+
+	:param cliqueCount: Number of cliques.
+	:param cliqueSize:  Number of vertices per clique.
+	:param linkLength:  Number of vertices per short chain.
+	:returns:           The graph. The vertices' IDs are their numbers.
+	"""
+	graph =    Graph()
+	vertices = []
+	previous = None
+	for part in range(2 * cliqueCount + 1):
+		size =  cliqueSize if part % 2 == 1 else linkLength
+		start = len(vertices)
+		vertices.extend(Vertex(vertexID=start + number, graph=graph) for number in range(size))
+		if part % 2 == 1:
+			for number in range(start, start + size):
+				for later in range(number + 1, start + size):
+					vertices[number].EdgeToVertex(vertices[later])
+		else:
+			for number in range(start, start + size - 1):
+				vertices[number].EdgeToVertex(vertices[number + 1])
+
+		if previous is not None:
+			previous.EdgeToVertex(vertices[start])
+
+		previous = vertices[-1]
+
+	return graph
+
+
+def components(count: int, size: int) -> Graph:
+	"""
+	Return a graph of several chains, which aren't connected to each other.
+
+	:param count: Number of chains.
+	:param size:  Number of vertices per chain.
+	:returns:     The graph. The vertices' IDs are ``<chain>.<number>``.
+	"""
+	graph = Graph()
+	for component in range(count):
+		vertices = [Vertex(vertexID=f"{component}.{number}", graph=graph) for number in range(size)]
+		for source, destination in zip(vertices, vertices[1:]):
+			source.EdgeToVertex(destination)
+
+	return graph
+
+
+def binaryTree(count: int) -> Graph:
+	"""
+	Return a binary tree: vertex ``n`` has edges to the vertices ``2n + 1`` and ``2n + 2``.
+
+	:param count: Number of vertices.
+	:returns:     The graph. The vertices' IDs are their numbers.
+	"""
+	graph =    Graph()
+	vertices = [Vertex(vertexID=number, graph=graph) for number in range(count)]
+	for number in range(1, count):
+		vertices[(number - 1) // 2].EdgeToVertex(vertices[number])
+
+	return graph
+
+
+def diamondLattice(size: int) -> Graph:
+	"""
+	Return a square grid of vertices with edges to the right and downwards neighbour: a lattice of diamonds, if ranked.
+
+	:param size: Number of vertices per row and column.
+	:returns:    The graph. The vertices' IDs are ``<row>.<column>``.
+	"""
+	graph =    Graph()
+	vertices = [[Vertex(vertexID=f"{row}.{column}", graph=graph) for column in range(size)] for row in range(size)]
+	for row in range(size):
+		for column in range(size):
+			if row + 1 < size:
+				vertices[row][column].EdgeToVertex(vertices[row + 1][column])
+
+			if column + 1 < size:
+				vertices[row][column].EdgeToVertex(vertices[row][column + 1])
+
+	return graph
+
+
+def ladder(steps: int) -> Graph:
+	"""
+	Return two crossing edges per step: a ladder, whose rungs are crossed, if the vertices stay in their order.
+
+	Step ``n`` has the edges ``2n`` to ``2n + 3`` and ``2n + 1`` to ``2n + 2``.
+
+	:param steps: Number of steps.
+	:returns:     The graph of ``2 * steps + 2`` vertices. The vertices' IDs are their numbers.
+	"""
+	graph =    Graph()
+	vertices = [Vertex(vertexID=number, graph=graph) for number in range(2 * steps + 2)]
+	for number in range(0, 2 * steps, 2):
+		vertices[number].EdgeToVertex(vertices[number + 3])
+		vertices[number + 1].EdgeToVertex(vertices[number + 2])
+
+	return graph
+
+
+def exampleGraph() -> Graph:
+	"""
+	Return the example graph of :mod:`pyTooling.Graph`'s documentation, with three cycles.
+
+	:returns: A graph of 9 vertices and 13 edges.
+	"""
+	graph =    Graph()
+	vertices = {name: Vertex(vertexID=name, graph=graph) for name in "ABCDEFGHI"}
+	for source, destination in ("AB", "BE", "GF", "AC", "CG", "GH", "HD", "DA", "DB", "FB", "IE", "EF", "FD"):
+		vertices[source].EdgeToVertex(vertices[destination])
+
+	return graph
+
+
+def stateMachine() -> Graph:
+	"""
+	Return the state machine of :mod:`pyTooling.StateMachine`'s documentation.
+
+	:returns: A graph of 9 states and 14 transitions; the start state is ``Idle``.
+	"""
+	graph =  Graph()
+	states = {
+		name: Vertex(vertexID=name, graph=graph)
+		for name in ("Idle", "Check", "Prepare", "Read", "Finished", "Write", "Retry", "WriteWait", "ReadWait")
+	}
+	for source, destination in (
+		("Idle",      "Check"),
+		("Check",     "Prepare"),
+		("Prepare",   "Write"),
+		("Write",     "WriteWait"),
+		("WriteWait", "Finished"),
+		("Check",     "Retry"),
+		("Retry",     "Check"),
+		("Retry",     "Idle"),
+		("Idle",      "Prepare"),
+		("Read",      "Idle"),
+		("Prepare",   "Read"),
+		("Read",      "ReadWait"),
+		("ReadWait",  "Finished"),
+		("Finished",  "Idle")
+	):
+		states[source].EdgeToVertex(states[destination])
+
+	return graph
+
+
+def controlFlow() -> Graph:
+	"""
+	Return the control flow graph of a loop containing an if-statement.
+
+	``entry`` leads to block ``3``, the loop's head; the loop's body ``4`` branches to ``5`` and ``6``, both join in
+	``7``, which jumps back to ``3``. The loop exits through ``8`` to ``exit``.
+
+	:returns: A graph of 9 blocks and 10 edges; the entry is ``entry``.
+	"""
+	graph =  Graph()
+	blocks = {name: Vertex(vertexID=name, graph=graph) for name in ("entry", "2", "3", "4", "5", "6", "7", "8", "exit")}
+	for source, destination in (
+		("entry", "2"),
+		("2",     "3"),
+		("3",     "4"),
+		("4",     "5"),
+		("4",     "6"),
+		("5",     "7"),
+		("6",     "7"),
+		("7",     "3"),
+		("3",     "8"),
+		("8",     "exit")
+	):
+		blocks[source].EdgeToVertex(blocks[destination])
+
+	return graph
+
+
+def blockDiagram() -> Graph:
+	"""
+	Return a block diagram: blocks with named ports, connected by signals.
+
+	Each vertex has a key ``ports``: its named ports, inputs on the west side, outputs on the east side. Each edge has
+	the keys ``sourcePort`` and ``destinationPort``, the names of the ports it connects. The diagram has ports of fixed
+	order and fixed position, unconnected ports, a feedback signal, and a mirrored block (input east, output west). Lay
+	it out with :func:`namedPorts` and :func:`edgePort`.
+
+	:returns: A graph of 8 blocks and 9 signals.
+	"""
+	graph =  Graph()
+	blocks = {
+		"button":   {"o": Port(PortSide.East)},
+		"mirror":   {"i": Port(PortSide.East), "o": Port(PortSide.West)},
+		"sync":     {"d": Port(PortSide.West), "q": Port(PortSide.East)},
+		"debounce": {"i": Port(PortSide.West), "o": Port(PortSide.East)},
+		"control":  {
+			"start":    Port(PortSide.West, order=0),
+			"overflow": Port(PortSide.West, order=1),
+			"enable":   Port(PortSide.East, order=0),
+			"reset":    Port(PortSide.East, order=1)
+		},
+		"counter":  {
+			"enable":   Port(PortSide.West, order=0),
+			"reset":    Port(PortSide.West, order=1),
+			"load":     Port(PortSide.West, order=2),
+			"value":    Port(PortSide.East),
+			"overflow": Port(PortSide.East)
+		},
+		"encoder":  {
+			"bcd":      Port(PortSide.West),
+			"segments": Port(PortSide.East, offset=6),
+			"dot":      Port(PortSide.East, offset=14)
+		},
+		"display":  {"segments": Port(PortSide.West, offset=6), "anodes": Port(PortSide.South)}
+	}
+	vertices = {}
+	for name, ports in blocks.items():
+		vertex =          Vertex(vertexID=name, graph=graph)
+		vertex["ports"] = ports
+		vertices[name] =  vertex
+
+	for source, sourcePort, destination, destinationPort in (
+		("button",   "o",        "mirror",   "i"),
+		("mirror",   "o",        "sync",     "d"),
+		("sync",     "q",        "debounce", "i"),
+		("debounce", "o",        "control",  "start"),
+		("control",  "enable",   "counter",  "enable"),
+		("control",  "reset",    "counter",  "reset"),
+		("counter",  "overflow", "control",  "overflow"),
+		("counter",  "value",    "encoder",  "bcd"),
+		("encoder",  "segments", "display",  "segments")
+	):
+		edge =                    vertices[source].EdgeToVertex(vertices[destination])
+		edge["sourcePort"] =      sourcePort
+		edge["destinationPort"] = destinationPort
+
+	return graph
+
+
+def namedPorts(vertex: Vertex) -> Nullable[Mapping[Hashable, Port]]:
+	"""
+	Return a vertex' named ports, as :func:`blockDiagram` stores them; a ports function of the layout.
+
+	:param vertex: The vertex.
+	:returns:      The named ports, or ``None``.
+	"""
+	return vertex.get("ports", None)
+
+
+def edgePort(vertex: Vertex, edge: Edge) -> Nullable[Hashable]:
+	"""
+	Return the name of the port an edge uses at a vertex, as :func:`blockDiagram` stores it; an edge port function.
+
+	:param vertex: The vertex: the edge's source or destination.
+	:param edge:   The edge.
+	:returns:      The port's name, or ``None``.
+	"""
+	return edge.get("sourcePort", None) if vertex is edge.Source else edge.get("destinationPort", None)
+
+
+def randomGraph(
+	count: int,
+	extraEdges: int,
+	backEdges: int,
+	*,
+	window: int = 20,
+	labelLength: int = 0,
+	seed: int = 4711
+) -> Graph:
+	"""
+	Return a connected random graph: a random tree, plus forward edges and edges closing cycles.
+
+	:param count:       Number of vertices.
+	:param extraEdges:  Number of tries to add a forward edge.
+	:param backEdges:   Number of tries to add an edge closing a cycle.
+	:param window:      Optional, number of vertices before a vertex, which can be its parent in the tree. Default:
+	                    ``20``.
+	:param labelLength: Optional, longest label: each vertex gets a label of 1 to this many characters as its value.
+	                    Default: ``0``, no labels; a vertex is labelled by its ID ``v<number>``.
+	:param seed:        Optional, seed of the random numbers. Default: ``4711``.
+	:returns:           The graph.
+	"""
+	random = Random(seed)
+	graph =  Graph()
+	if labelLength == 0:
+		vertices = [Vertex(vertexID=f"v{number}", graph=graph) for number in range(count)]
+	else:
+		vertices = [
+			Vertex(vertexID=f"v{number}", value="x" * random.randrange(1, labelLength + 1), graph=graph)
+			for number in range(count)
+		]
+
+	for number in range(1, count):
+		vertices[random.randrange(max(0, number - window), number)].EdgeToVertex(vertices[number])
+
+	for _ in range(extraEdges):
+		source =      random.randrange(count)
+		destination = random.randrange(count)
+		if source < destination:
+			vertices[source].EdgeToVertex(vertices[destination])
+
+	for _ in range(backEdges):
+		source =      random.randrange(count)
+		destination = random.randrange(count)
+		if source > destination:
+			vertices[source].EdgeToVertex(vertices[destination])
+
+	return graph
+
+
+def randomCorpusGraph(count: int, density: float) -> Graph:
+	"""
+	Return a random graph of the corpus: a random tree, forward edges up to about a density, and a few back edges.
+
+	Half of the tries to add an edge succeed; the tree has ``count - 1`` edges.
+
+	:param count:   Number of vertices.
+	:param density: Edges per vertex, about.
+	:returns:       The graph.
+	"""
+	return randomGraph(count, round(2 * (density - 1) * count), max(2, count // 15))
+
+
+def loadEdgeList(name: str) -> Graph:
+	"""
+	Return a graph read from a vertex list and an edge list in :data:`DATA_DIRECTORY`.
+
+	:file:`<name>.vertices` holds a vertex ID per line, in the graph's order. :file:`<name>.edgelist` holds an edge per
+	line: the numbers of its source and destination vertex in the vertex list, and its weight, separated by a space.
+
+	:param name: The graph's name.
+	:returns:    The graph.
+	"""
+	graph =    Graph(name=name)
+	names =    (DATA_DIRECTORY / f"{name}.vertices").read_text(encoding="utf-8").splitlines()
+	vertices = [Vertex(vertexID=vertexID, graph=graph) for vertexID in names]
+	for line in (DATA_DIRECTORY / f"{name}.edgelist").read_text(encoding="utf-8").splitlines():
+		source, destination, weight = line.split(" ")
+		vertices[int(source)].EdgeToVertex(vertices[int(destination)], edgeWeight=int(weight))
+
+	return graph
+
+
+class CorpusGraph(NamedTuple):
+	"""A graph of the corpus: its name and group, a function building it, and the layout settings it needs."""
+
+	Name:     str                      #: Name of the graph, unique in the corpus.
+	Group:    str                      #: Group of the graph: ``corner``, ``ports``, ``fsm``, ``real`` or ``random``.
+	Build:    Callable[[], Graph]      #: Function building the graph.
+	Settings: Mapping[str, Any]        #: Keyword arguments of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`.
+
+
+def corpus(randomSizes: Iterable[int] = (5, 30)) -> list[CorpusGraph]:
+	"""
+	Return the graphs of the corpus.
+
+	:param randomSizes: Optional, vertex counts of the random graphs; each is built with every density of
+	                    :data:`RANDOM_DENSITIES`. Default: ``(5, 30)``.
+	:returns:           The graphs, by group.
+	"""
+	blocks = {"direction": LayoutDirection.LeftToRight, "ports": namedPorts, "edgePort": edgePort}
+	graphs = [
+		CorpusGraph("Empty",             "corner", Graph,                             {}),
+		CorpusGraph("Single",            "corner", partial(singleVertex, False),      {}),
+		CorpusGraph("SelfLoop",          "corner", partial(singleVertex, True),       {}),
+		CorpusGraph("Chain5",            "corner", partial(chain, 5),                 {}),
+		CorpusGraph("Chain100",          "corner", partial(chain, 100),               {}),
+		CorpusGraph("Ring3",             "corner", partial(ring, 3),                  {}),
+		CorpusGraph("Ring10",            "corner", partial(ring, 10),                 {}),
+		CorpusGraph("TwoCycle",          "corner", twoCycle,                          {}),
+		CorpusGraph("MultiEdges",        "corner", multiEdges,                        {}),
+		CorpusGraph("MultiEdges.Merged", "corner", multiEdges,                        {"mergeEdges": True}),
+		CorpusGraph("FanOut100",         "corner", lambda: fan(100)[0],               {}),
+		CorpusGraph("FanIn100",          "corner", lambda: fan(100, False)[0],        {}),
+		CorpusGraph("FanOut10.Merged",   "corner", lambda: fan(10)[0],                {"mergeEdges": True}),
+		CorpusGraph("K3,3",              "corner", partial(completeBipartite, 3, 3),  {}),
+		CorpusGraph("K5,5",              "corner", partial(completeBipartite, 5, 5),  {}),
+		CorpusGraph("CliquesInChain",    "corner", partial(cliquesInChain, 2, 5, 3),  {}),
+		CorpusGraph("K10",               "corner", partial(completeDAG, 10),          {}),
+		CorpusGraph("K20",               "corner", partial(completeDAG, 20),          {}),
+		CorpusGraph("LongSkipEdge20",    "corner", partial(longSkipEdge, 20),         {}),
+		CorpusGraph("Components5x4",     "corner", partial(components, 5, 4),         {}),
+		CorpusGraph("Tree15",            "corner", partial(binaryTree, 15),           {}),
+		CorpusGraph("Tree255",           "corner", partial(binaryTree, 255),          {}),
+		CorpusGraph("Lattice6",          "corner", partial(diamondLattice, 6),        {}),
+		CorpusGraph("Ladder5",           "corner", partial(ladder, 5),                {}),
+		CorpusGraph("CrossedMatching4",  "corner", partial(crossedMatching, 4),       {}),
+		CorpusGraph("Example",           "corner", exampleGraph,                      {}),
+		CorpusGraph("BlockDiagram",      "ports",  blockDiagram,                      blocks),
+		CorpusGraph("StateMachine",      "fsm",    stateMachine,                      {}),
+		CorpusGraph("ControlFlow",       "fsm",    controlFlow,                       {})
+	]
+	for name in REAL_GRAPHS:
+		graphs.append(CorpusGraph(name, "real", partial(loadEdgeList, name), {}))
+
+	for count in randomSizes:
+		for density in RANDOM_DENSITIES:
+			graphs.append(CorpusGraph(f"Random{count}x{density}", "random", partial(randomCorpusGraph, count, density), {}))
+
+	return graphs
 
 
 def routeSegments(layout: GraphLayout) -> list[tuple[EdgeRoute, float, float, float, float]]:
@@ -338,6 +919,92 @@ def portsOffSides(layout: GraphLayout) -> list[str]:
 				found.append(f"{port!r} off its side of {box!r}")
 
 	return found
+
+
+class Generators(Testcase):
+	def test_Sizes(self) -> None:
+		sizes = {graph.Name: graph.Build() for graph in corpus()}
+		for name, vertexCount, edgeCount in (
+			("Empty",                   0,   0),
+			("Single",                  1,   0),
+			("SelfLoop",                1,   1),
+			("Chain5",                  5,   4),
+			("Chain100",              100,  99),
+			("Ring3",                   3,   3),
+			("Ring10",                 10,  10),
+			("TwoCycle",                2,   2),
+			("MultiEdges",              3,   5),
+			("MultiEdges.Merged",       3,   5),
+			("FanOut100",             101, 100),
+			("FanIn100",              101, 100),
+			("FanOut10.Merged",        11,  10),
+			("K3,3",                    6,   9),
+			("K5,5",                   10,  25),
+			("CliquesInChain",         19,  30),
+			("K10",                    10,  45),
+			("K20",                    20, 190),
+			("LongSkipEdge20",         20,  20),
+			("Components5x4",          20,  15),
+			("Tree15",                 15,  14),
+			("Tree255",               255, 254),
+			("Lattice6",               36,  60),
+			("Ladder5",                12,  10),
+			("CrossedMatching4",        8,   4),
+			("Example",                 9,  13),
+			("BlockDiagram",            8,   9),
+			("StateMachine",            9,  14),
+			("ControlFlow",             9,  10),
+			("StopWatch.Hierarchy",    15,  14),
+			("StopWatch.CompileOrder", 12,  19),
+			("StopWatch.Units",        23,  45),
+			("StopWatch.Dependency",   65, 218),
+			("Random5x1.0",             5,   4),
+			("Random5x1.5",             5,   6),
+			("Random5x3.0",             5,  13),
+			("Random30x1.0",           30,  31),
+			("Random30x1.5",           30,  45),
+			("Random30x3.0",           30,  83)
+		):
+			with self.subTest(graph=name):
+				self.assertEqual(vertexCount, sizes[name].VertexCount)
+				self.assertEqual(edgeCount, sizes[name].EdgeCount)
+
+		self.assertEqual(39, len(sizes))
+
+	def test_RandomGraph_Seed(self) -> None:
+		first =  randomGraph(40, 40, 4)
+		second = randomGraph(40, 40, 4)
+		other =  randomGraph(40, 40, 4, seed=42)
+
+		self.assertEqual(
+			[(edge.Source.ID, edge.Destination.ID) for edge in first.IterateEdges()],
+			[(edge.Source.ID, edge.Destination.ID) for edge in second.IterateEdges()]
+		)
+		self.assertNotEqual(
+			[(edge.Source.ID, edge.Destination.ID) for edge in first.IterateEdges()],
+			[(edge.Source.ID, edge.Destination.ID) for edge in other.IterateEdges()]
+		)
+
+	def test_RandomGraph_Labels(self) -> None:
+		graph = randomGraph(20, 0, 0, labelLength=5)
+
+		for vertex in graph.IterateVertices():
+			self.assertTrue(1 <= len(vertex.Value) <= 5)
+
+	def test_LoadEdgeList(self) -> None:
+		graph = loadEdgeList("StopWatch.Hierarchy")
+
+		self.assertEqual("StopWatch.Hierarchy", graph.Name)
+		self.assertEqual("lib_utilities.counter", next(graph.IterateVertices()).ID)
+
+	def test_BlockDiagram(self) -> None:
+		graph = blockDiagram()
+
+		for edge in graph.IterateEdges():
+			self.assertIn(edge["sourcePort"], namedPorts(edge.Source))
+			self.assertIn(edge["destinationPort"], namedPorts(edge.Destination))
+			self.assertEqual(edge["sourcePort"], edgePort(edge.Source, edge))
+			self.assertEqual(edge["destinationPort"], edgePort(edge.Destination, edge))
 
 
 class Metrics(Testcase):
