@@ -362,7 +362,12 @@ crossings (Gansner et al. [#Gansner1993]_). :meth:`~pyTooling.Graph.Layout.Layer
 the crossings between two ranks as inversions of the edges' lower ends, with a binary indexed tree; the order with the
 fewest crossings wins, and a crossing-free order ends the sweeps early.
 
-The crossing reduction counts crossings of straight lines between node centers; it doesn't know the ports yet.
+The positions are those of the edges' ends, not of the nodes (Schulze et al. [#Schulze2014]_): before the sweeps,
+:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._ConnectPorts` gives each end its side and line, and
+:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._RankPorts` ranks the ends of a node in the order, in which their
+lines meet the channel. An end's position is its node's position plus that rank, so the edges of a block diagram's pins
+are sorted by the pins' order. Ports, whose order the layout chooses, share a rank: a graph without requested or named
+ports is ordered by the positions of the nodes alone.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Ports:
@@ -372,7 +377,7 @@ Ports of a Vertex
 
 Each end of an edge gets a port: a side of its box (:class:`~pyTooling.Graph.Layout.PortSide`) and a position on it,
 where the route leaves or enters the box perpendicular to the side.
-:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignPorts` takes, in this order of precedence:
+:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._ConnectPorts` takes, in this order of precedence:
 
 1. a **named port**: parameter ``ports`` returns a vertex' ports by name (like the pins of a symbol, connected or
    not), parameter ``edgePort`` the name an edge's end uses
@@ -382,7 +387,8 @@ where the route leaves or enters the box perpendicular to the side.
 3. the **layout's choice**: an edge leaves on the side facing the later ranks and enters on the side facing the earlier
    ranks; a reversed edge leaves on the side facing its destination.
 
-The ports of a side are spread evenly and sorted by the position of their other end, unless their order or offset is
+After the crossing reduction, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignPorts` spreads the ports of
+a side evenly and sorts them by the position of their other end, its port included, unless their order or offset is
 given. A box grows, if its ports need more than ``portSpacing`` each. A port on a side facing along the rank, or on the
 side facing away from the other end, is connected through a lane beside the box, for which the box reserves room. The
 result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
@@ -529,9 +535,9 @@ form, so each step has several heuristics. Healy and Nikolov survey them [#Healy
        ELK: ``NETWORK_SIMPLEX`` (default), ``LONGEST_PATH``, ``COFFMAN_GRAHAM``, ``MIN_WIDTH``; OGDF:
        ``LongestPathRanking`` (default).
    * - Crossing reduction
-     - barycenter sweeps [#Sugiyama1981]_, transpose [#Gansner1993]_
+     - barycenter sweeps [#Sugiyama1981]_, transpose [#Gansner1993]_, both with port positions [#Schulze2014]_
      - median heuristic [#Eades1994]_; sifting [#Matuszewski1999]_; exact two-layer crossing minimization by integer
-       programming [#Juenger1997]_; sweeps aware of port positions [#Schulze2014]_; random restarts (OGDF ``runs``).
+       programming [#Juenger1997]_; random restarts (OGDF ``runs``).
    * - Ports
      - free, fixed side, fixed order, fixed position; named ports
      - ELK's port constraints, which also take part in the crossing reduction [#Schulze2014]_; ports on a shape's
