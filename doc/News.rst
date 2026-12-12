@@ -239,6 +239,11 @@ Version 10.x (2026)
      * :attr:`NodePlacement.BrandesKoepfCompacted <pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted>`
        narrows the Brandes-Koepf coordinates to at most 1.5 times the widest rank: blocks of straight edges move as a
        whole, blocks on the widest paths are cut.
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` gives each vertex' group a
+       :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on its box - a named port by its name, an
+       edge's end at no named port by ``(edge, "source")`` or ``(edge, "destination")`` - pointing out of its side. An
+       edge's line starts and its arrowhead ends exactly at the ports' positions; a derived builder draws pins by
+       overriding ``_PortMarker()``.
 
    * :mod:`pyTooling.Licensing`
 

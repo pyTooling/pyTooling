@@ -31,12 +31,16 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on a canvas.
 """
-from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
-from pyTooling.Cartesian2D.Groups   import Group2D, YAxisDirection
+from typing                         import Hashable, Optional as Nullable
+
+from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
+from pyTooling.Cartesian2D.Shapes   import Port as CartesianPort
+from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, Text, \
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, VertexPlacement, EdgeRoute, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, VertexPlacement, EdgeRoute, \
+                                           GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -49,6 +53,13 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 RED = RGBAColor(255, 0, 0)
+
+DIRECTIONS = {
+	PortSide.North: Vector2D(0, -1),
+	PortSide.East:  Vector2D(1, 0),
+	PortSide.South: Vector2D(0, 1),
+	PortSide.West:  Vector2D(-1, 0)
+}
 
 
 class Settings(Testcase):
@@ -155,14 +166,15 @@ class Build(Testcase):
 		line, arrowhead = group.Children
 		self.assertIsInstance(line, Polyline)
 		self.assertIsInstance(arrowhead, Polygon)
-		self.assertAlmostEqual(5, group.Offset.XOffset)
-		self.assertAlmostEqual(5, group.Offset.YOffset)
+		self.assertEqual(0, group.Offset.XOffset)
+		self.assertEqual(0, group.Offset.YOffset)
 
+		box = layout.BoundingBox
 		tip = arrowhead.Points[0]
-		self.assertAlmostEqual(route.End.X, tip.X)
-		self.assertAlmostEqual(route.End.Y, tip.Y)
-		self.assertAlmostEqual(route.Start.X, line.Points[0].X)
-		self.assertAlmostEqual(route.Start.Y, line.Points[0].Y)
+		self.assertAlmostEqual(route.End.X - box.MinX + 5, tip.X)
+		self.assertAlmostEqual(route.End.Y - box.MinY + 5, tip.Y)
+		self.assertAlmostEqual(route.Start.X - box.MinX + 5, line.Points[0].X)
+		self.assertAlmostEqual(route.Start.Y - box.MinY + 5, line.Points[0].Y)
 
 		lineEnd = line.Points[-1]
 		self.assertAlmostEqual(8, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
@@ -216,6 +228,165 @@ class Build(Testcase):
 		self.assertEqual("Route of an edge has no length.", str(context.exception))
 
 
+class Ports(Testcase):
+	def _Groups(self, canvas: Canvas2D, layout: GraphLayout) -> dict[Vertex, Group2D]:
+		return {group.Value: group for group in canvas.Children[layout.RouteCount:]}
+
+	def assertAtPorts(self, layout: GraphLayout, canvas: Canvas2D) -> None:
+		"""Assert, each line starts exactly at its source's port and each arrowhead's tip is at its destination's port."""
+		groups = self._Groups(canvas, layout)
+		for route, group in zip(layout.Routes, canvas.Children):
+			edge =          route.Edge
+			sourceID =      (edge, "source") if route.SourcePort is None else route.SourcePort.Name
+			destinationID = (edge, "destination") if route.DestinationPort is None else route.DestinationPort.Name
+			source =        groups[edge.Source].Ports[sourceID].AbsolutePosition
+			destination =   groups[edge.Destination].Ports[destinationID].AbsolutePosition
+			start =         group.Children[0].Points[0].Absolute
+			tip =           group.Children[1].Points[0].Absolute
+
+			self.assertEqual((source.X, source.Y), (start.X, start.Y))
+			self.assertEqual((destination.X, destination.Y), (tip.X, tip.Y))
+
+	def assertOnBorder(self, layout: GraphLayout, canvas: Canvas2D) -> None:
+		"""Assert, each port is exactly on the border of its rectangle, at the side its direction points out of."""
+		for vertex, group in self._Groups(canvas, layout).items():
+			rectangle = group.Children[0]
+			low =       rectangle.Points[0].Absolute
+			high =      rectangle.Points[2].Absolute
+			for port in group.Ports.values():
+				position = port.AbsolutePosition
+				if port.Direction == DIRECTIONS[PortSide.North]:
+					self.assertEqual(low.Y, position.Y)
+				elif port.Direction == DIRECTIONS[PortSide.East]:
+					self.assertEqual(high.X, position.X)
+				elif port.Direction == DIRECTIONS[PortSide.South]:
+					self.assertEqual(high.Y, position.Y)
+				else:
+					self.assertEqual(DIRECTIONS[PortSide.West], port.Direction)
+					self.assertEqual(low.X, position.X)
+
+	def test_EdgeEnds(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edge =  a.EdgeToVertex(b)
+
+		layout = LayeredLayout().Compute(graph)
+		route =  layout.GetRoute(edge)
+		canvas = CanvasBuilder().Build(layout)
+		groups = self._Groups(canvas, layout)
+
+		self.assertEqual([(edge, "source")], list(groups[a].Ports))
+		self.assertEqual([(edge, "destination")], list(groups[b].Ports))
+
+		source =      groups[a].Ports[(edge, "source")]
+		destination = groups[b].Ports[(edge, "destination")]
+		self.assertIsInstance(source, CartesianPort)
+		self.assertIs(groups[a], source.Parent)
+		self.assertIsNone(source.Marker)
+		self.assertIsNone(destination.Marker)
+		self.assertEqual(DIRECTIONS[PortSide.South], source.Direction)
+		self.assertEqual(DIRECTIONS[PortSide.North], destination.Direction)
+
+		sourceBox =      layout.GetPlacement(a).BoundingBox
+		destinationBox = layout.GetPlacement(b).BoundingBox
+		self.assertEqual(route.Start.X - sourceBox.MinX, source.Offset.XOffset)
+		self.assertEqual(route.Start.Y - sourceBox.MinY, source.Offset.YOffset)
+		self.assertEqual(route.End.X - destinationBox.MinX, destination.Offset.XOffset)
+		self.assertEqual(route.End.Y - destinationBox.MinY, destination.Offset.YOffset)
+		self.assertAtPorts(layout, canvas)
+
+	def test_Directions(self) -> None:
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				graph = Graph()
+				a =     Vertex(vertexID="A", graph=graph)
+				b =     Vertex(vertexID="B", graph=graph)
+				edge =  a.EdgeToVertex(b)
+
+				layout = LayeredLayout(direction=direction).Compute(graph)
+				route =  layout.GetRoute(edge)
+				canvas = CanvasBuilder().Build(layout)
+				groups = self._Groups(canvas, layout)
+
+				self.assertEqual(DIRECTIONS[route.SourceSide], groups[a].Ports[(edge, "source")].Direction)
+				self.assertEqual(DIRECTIONS[route.DestinationSide], groups[b].Ports[(edge, "destination")].Direction)
+				self.assertAtPorts(layout, canvas)
+				self.assertOnBorder(layout, canvas)
+
+	def test_NamedPorts(self) -> None:
+		graph =  Graph()
+		center = Vertex(vertexID="center", graph=graph)
+		first =  center.EdgeToVertex(Vertex(vertexID="first", graph=graph))
+		second = center.EdgeToVertex(Vertex(vertexID="second", graph=graph))
+		third =  center.EdgeToVertex(Vertex(vertexID="third", graph=graph))
+
+		layout = LayeredLayout(
+			ports=lambda vertex: {"y": Port(PortSide.South), "nc": Port(PortSide.East)} if vertex is center else None,
+			edgePort=lambda vertex, edge: "y" if vertex is center and edge is not third else None
+		).Compute(graph)
+		canvas = CanvasBuilder().Build(layout)
+		ports =  self._Groups(canvas, layout)[center].Ports
+		box =    layout.GetPlacement(center).BoundingBox
+
+		self.assertEqual(["y", "nc", (third, "source")], list(ports))
+		for name, placed in layout.GetPlacement(center).Ports.items():
+			self.assertEqual(placed.Position.X - box.MinX, ports[name].Offset.XOffset)
+			self.assertEqual(placed.Position.Y - box.MinY, ports[name].Offset.YOffset)
+			self.assertEqual(DIRECTIONS[placed.Side], ports[name].Direction)
+
+		self.assertNotIn((first, "source"), ports)
+		self.assertNotIn((second, "source"), ports)
+		self.assertAtPorts(layout, canvas)
+		self.assertOnBorder(layout, canvas)
+
+	def test_SelfLoop(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(vertexID="A", graph=graph)
+		loop =   vertex.EdgeToVertex(vertex)
+
+		layout = LayeredLayout().Compute(graph)
+		canvas = CanvasBuilder().Build(layout)
+
+		self.assertEqual([(loop, "source"), (loop, "destination")], list(self._Groups(canvas, layout)[vertex].Ports))
+		self.assertAtPorts(layout, canvas)
+		self.assertOnBorder(layout, canvas)
+
+	def test_Exact(self) -> None:
+		"""Lines end exactly at the ports and the ports are exactly on the boxes, also for coordinates with rounding."""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(30)]
+		for number in range(1, 30):
+			vertices[(number * 7) % number].EdgeToVertex(vertices[number])
+			vertices[(number * 5) % 30].EdgeToVertex(vertices[number])
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					font=Font("sans-serif", 11.3),
+					padding=3.3,
+					portSpacing=7.1
+				).Compute(graph)
+				canvas = CanvasBuilder(margin=7.7).Build(layout)
+
+				self.assertAtPorts(layout, canvas)
+				self.assertOnBorder(layout, canvas)
+
+	def test_MergeEdges(self) -> None:
+		graph =  Graph()
+		center = Vertex(vertexID="center", graph=graph)
+		edges =  [center.EdgeToVertex(Vertex(vertexID=number, graph=graph)) for number in range(3)]
+
+		layout = LayeredLayout(mergeEdges=True).Compute(graph)
+		canvas = CanvasBuilder().Build(layout)
+		ports =  self._Groups(canvas, layout)[center].Ports
+
+		self.assertEqual([(edge, "source") for edge in edges], list(ports))
+		self.assertEqual(1, len({(port.Offset.XOffset, port.Offset.YOffset) for port in ports.values()}))
+		self.assertAtPorts(layout, canvas)
+
+
 class Styling(Testcase):
 	def test_Override(self) -> None:
 		class KindBuilder(CanvasBuilder):
@@ -245,3 +416,30 @@ class Styling(Testcase):
 		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Children[0].Fill)
 		self.assertEqual(Stroke(2, RED), children[1].Children[0].Stroke)
 		self.assertEqual(Fill(RED), children[1].Children[1].Fill)
+
+	def test_PortMarker(self) -> None:
+		class PinBuilder(CanvasBuilder):
+			def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Rectangle]:
+				if placement.Ports is None or portID not in placement.Ports:
+					return None
+
+				return Rectangle(Point2D(-2, -2), Point2D(2, -2), Point2D(2, 2), Point2D(-2, 2), fill=Fill(RED))
+
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edge =  a.EdgeToVertex(b)
+
+		layout = LayeredLayout(
+			ports=lambda vertex: {"out": Port(PortSide.South), "nc": Port(PortSide.East)} if vertex is a else None,
+			edgePort=lambda vertex, edge: "out" if vertex is a else None
+		).Compute(graph)
+		groups = PinBuilder().Build(layout).Children[1:]
+
+		for name in ("out", "nc"):
+			port = groups[0].Ports[name]
+			self.assertIsInstance(port.Marker, Rectangle)
+			self.assertIs(port, port.Marker.Parent)
+			self.assertEqual(Fill(RED), port.Marker.Fill)
+
+		self.assertIsNone(groups[1].Ports[(edge, "destination")].Marker)
