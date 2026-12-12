@@ -220,6 +220,14 @@ Version 10.x (2026)
        maintains. The internal errors of :mod:`pyTooling.Tree`, :mod:`pyTooling.Graph` and :mod:`pyTooling.LinkedList`
        derive from it.
 
+   * :mod:`pyTooling.Graph`
+
+     * A graph or subgraph names the vertices, where it starts and ends: :attr:`~pyTooling.Graph.BaseGraph.EntryPoints`
+       and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints` (read-only views of its vertices in the assigned order,
+       ``None`` if not known); :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
+       :attr:`~pyTooling.Graph.Vertex.IsExitPoint` look a vertex up. Unlike a root or a leaf, an entry or exit point may
+       have inbound or outbound edges. :mod:`pyTooling.Graph.GraphML` writes them as boolean data items.
+
    * :mod:`pyTooling.Graph.Layout`
 
      * A layered layout of a directed graph, or of a part of it, without an external tool:

@@ -34,7 +34,7 @@ weight, key-value-pairs), the iteration methods, and the conversion of a graph i
 """
 from enum     import Enum
 from gc       import disable as gc_disable, enable as gc_enable, isenabled as gc_isenabled
-from typing   import Any, Optional as Nullable, List, Tuple, get_type_hints
+from typing   import Any, KeysView, Optional as Nullable, List, Tuple, get_type_hints
 from weakref  import ref
 
 from pytest   import mark
@@ -1919,6 +1919,275 @@ class DuplicateIdentifiers(Testcase):
 			first.EdgeToVertex(second, edgeID="e1")
 
 		self.assertEqual("e1", context.exception.EdgeID)
+
+
+class EntryAndExitPoints(Testcase):
+	"""A graph or subgraph names its entry and exit points; a vertex looks itself up in them."""
+
+	_PROPERTIES = (
+		("EntryPoints", "entryPoints"),
+		("ExitPoints",  "exitPoints")
+	)
+
+	def test_Default(self) -> None:
+		graph =    Graph()
+		subgraph = Subgraph(graph=graph)
+		vertex =   Vertex(graph=graph)
+
+		self.assertIsNone(graph.EntryPoints)
+		self.assertIsNone(graph.ExitPoints)
+		self.assertIsNone(subgraph.EntryPoints)
+		self.assertIsNone(subgraph.ExitPoints)
+		self.assertFalse(vertex.IsEntryPoint)
+		self.assertFalse(vertex.IsExitPoint)
+
+	def test_EntryPoints(self) -> None:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=i, graph=graph) for i in range(4)]
+
+		graph.EntryPoints = (vertices[2], vertices[0])
+
+		self.assertListEqual([vertices[2], vertices[0]], list(graph.EntryPoints))
+		self.assertIsNone(graph.ExitPoints)
+		self.assertListEqual([True, False, True, False], [vertex.IsEntryPoint for vertex in vertices])
+		self.assertListEqual([False, False, False, False], [vertex.IsExitPoint for vertex in vertices])
+
+		graph.EntryPoints = None
+
+		self.assertIsNone(graph.EntryPoints)
+		self.assertListEqual([False, False, False, False], [vertex.IsEntryPoint for vertex in vertices])
+
+	def test_ExitPoints(self) -> None:
+		graph =    Graph()
+		vertices = [Vertex(vertexID=i, graph=graph) for i in range(4)]
+
+		graph.ExitPoints = (vertex for vertex in vertices if vertex.ID >= 2)
+
+		self.assertListEqual([vertices[2], vertices[3]], list(graph.ExitPoints))
+		self.assertIsNone(graph.EntryPoints)
+		self.assertListEqual([False, False, True, True], [vertex.IsExitPoint for vertex in vertices])
+		self.assertListEqual([False, False, False, False], [vertex.IsEntryPoint for vertex in vertices])
+
+		graph.ExitPoints = []
+
+		self.assertListEqual([], list(graph.ExitPoints))
+		self.assertListEqual([False, False, False, False], [vertex.IsExitPoint for vertex in vertices])
+
+	def test_ReadOnlyView(self) -> None:
+		"""The properties return a read-only view in the assigned order; an assignment is the only way to change it."""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=i, graph=graph) for i in range(4)]
+
+		for propertyName, _ in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				setattr(graph, propertyName, [vertices[3], vertices[1]])
+				view = getattr(graph, propertyName)
+
+				self.assertIsInstance(view, KeysView)
+				self.assertListEqual([vertices[3], vertices[1]], list(view))
+				self.assertEqual(2, len(view))
+				self.assertIn(vertices[1], view)
+				self.assertNotIn(vertices[0], view)
+				self.assertFalse(hasattr(view, "append"))
+				self.assertFalse(hasattr(view, "remove"))
+
+	def test_EntryPoints_InboundEdges(self) -> None:
+		"""An entry point may have inbound edges, an exit point outbound edges."""
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		idle.EdgeToVertex(busy)
+		busy.EdgeToVertex(idle)
+
+		graph.EntryPoints = [idle]
+		graph.ExitPoints =  [idle]
+
+		self.assertTrue(idle.IsEntryPoint)
+		self.assertTrue(idle.IsExitPoint)
+		self.assertFalse(idle.IsRoot)
+		self.assertFalse(idle.IsLeaf)
+
+	def test_Subgraph(self) -> None:
+		graph =    Graph()
+		subgraph = Subgraph(graph=graph)
+		outer =    Vertex(vertexID="outer", graph=graph)
+		inner =    Vertex(vertexID="inner", subgraph=subgraph)
+
+		subgraph.EntryPoints = [inner]
+		subgraph.ExitPoints =  [inner]
+
+		self.assertIsNone(graph.EntryPoints)
+		self.assertIsNone(graph.ExitPoints)
+		self.assertTrue(inner.IsEntryPoint)
+		self.assertTrue(inner.IsExitPoint)
+		self.assertFalse(outer.IsEntryPoint)
+		self.assertFalse(outer.IsExitPoint)
+
+	def test_NotIterable(self) -> None:
+		graph = Graph()
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(TypeError) as context:
+					setattr(graph, propertyName, 5)
+
+				self.assertEqual(f"Parameter '{parameterName}' is not iterable.", str(context.exception))
+				self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+				self.assertIsNone(getattr(graph, propertyName))
+
+	def test_NoneElement(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(graph=graph)
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(ValueError) as context:
+					setattr(graph, propertyName, [vertex, None])
+
+				self.assertEqual(f"An element of parameter '{parameterName}' is None.", str(context.exception))
+				self.assertIsNone(getattr(graph, propertyName))
+				self.assertFalse(vertex.IsEntryPoint)
+				self.assertFalse(vertex.IsExitPoint)
+
+	def test_WrongType(self) -> None:
+		graph = Graph()
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(TypeError) as context:
+					setattr(graph, propertyName, ["v1"])
+
+				self.assertEqual(f"An element of parameter '{parameterName}' is not of type 'Vertex'.", str(context.exception))
+				self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_OtherGraph(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(vertexID="v1", graph=Graph())
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(NotInSameGraph) as context:
+					setattr(graph, propertyName, [vertex])
+
+				self.assertEqual("Vertex <vertex: vertexID='v1'> is not in this graph or subgraph.", str(context.exception))
+				self.assertIsInstance(context.exception.__cause__, ValueError)
+				self.assertEqual(
+					f"An element of parameter '{parameterName}' is not in this graph or subgraph.",
+					str(context.exception.__cause__)
+				)
+
+	def test_SubgraphVertex(self) -> None:
+		"""A vertex of a subgraph is no entry or exit point of the graph, and a vertex of the graph none of a subgraph."""
+		graph =    Graph()
+		subgraph = Subgraph(graph=graph)
+		outer =    Vertex(vertexID="outer", graph=graph)
+		inner =    Vertex(vertexID="inner", subgraph=subgraph)
+
+		for propertyName, _ in self._PROPERTIES:
+			with self.subTest(property=propertyName, graph="graph"):
+				with self.assertRaises(NotInSameGraph):
+					setattr(graph, propertyName, [inner])
+
+			with self.subTest(property=propertyName, graph="subgraph"):
+				with self.assertRaises(NotInSameGraph):
+					setattr(subgraph, propertyName, [outer])
+
+	def test_Twice(self) -> None:
+		graph =             Graph()
+		vertex1 =           Vertex(vertexID="v1", graph=graph)
+		vertex2 =           Vertex(vertexID="v2", graph=graph)
+		graph.EntryPoints = [vertex2]
+		graph.ExitPoints =  [vertex2]
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(ValueError) as context:
+					setattr(graph, propertyName, [vertex1, vertex2, vertex1])
+
+				self.assertEqual(f"An element of parameter '{parameterName}' is given twice.", str(context.exception))
+				self.assertListEqual(["Got vertex <vertex: vertexID='v1'>."], context.exception.__notes__)
+				self.assertListEqual([vertex2], list(getattr(graph, propertyName)))
+
+		self.assertFalse(vertex1.IsEntryPoint)
+		self.assertFalse(vertex1.IsExitPoint)
+
+	def test_DeleteVertex(self) -> None:
+		graph =                Graph()
+		subgraph =             Subgraph(graph=graph)
+		vertices =             [Vertex(vertexID=i, graph=graph) for i in range(4)]
+		inner =                Vertex(subgraph=subgraph)
+		graph.EntryPoints =    [vertices[3], vertices[1], vertices[0]]
+		graph.ExitPoints =     [vertices[1], vertices[2]]
+		subgraph.EntryPoints = [inner]
+
+		vertices[1].Delete()
+		inner.Delete()
+
+		self.assertListEqual([vertices[3], vertices[0]], list(graph.EntryPoints))
+		self.assertListEqual([vertices[2]], list(graph.ExitPoints))
+		self.assertListEqual([], list(subgraph.EntryPoints))
+		self.assertIsNone(subgraph.ExitPoints)
+		self.assertFalse(vertices[1].IsEntryPoint)
+		self.assertFalse(vertices[1].IsExitPoint)
+
+	def test_DeleteGraph(self) -> None:
+		graph =                Graph()
+		subgraph =             Subgraph(graph=graph)
+		vertex =               Vertex(graph=graph)
+		inner =                Vertex(subgraph=subgraph)
+		graph.EntryPoints =    [vertex]
+		graph.ExitPoints =     [vertex]
+		subgraph.EntryPoints = [inner]
+		subgraph.ExitPoints =  [inner]
+
+		graph.Delete()
+
+		self.assertIsNone(graph.EntryPoints)
+		self.assertIsNone(graph.ExitPoints)
+		self.assertIsNone(subgraph.EntryPoints)
+		self.assertIsNone(subgraph.ExitPoints)
+
+	def test_CopyVertices(self) -> None:
+		"""The copies of entry and exit points are the new graph's entry and exit points, in the same order."""
+		graph =             Graph()
+		vertices =          [Vertex(vertexID=i, value=i, graph=graph) for i in range(4)]
+		unnamed =           Vertex(value=4, graph=graph)
+		graph.EntryPoints = [vertices[3], unnamed, vertices[0]]
+		graph.ExitPoints =  [vertices[1], vertices[2]]
+
+		copy = graph.CopyVertices()
+
+		self.assertListEqual([3, 4, 0], [vertex.Value for vertex in copy.EntryPoints])
+		self.assertListEqual([1, 2], [vertex.Value for vertex in copy.ExitPoints])
+		self.assertListEqual([0, 3, 4], sorted(vertex.Value for vertex in copy.IterateVertices() if vertex.IsEntryPoint))
+		self.assertListEqual([1, 2], sorted(vertex.Value for vertex in copy.IterateVertices() if vertex.IsExitPoint))
+
+		copy = graph.CopyVertices(predicate=lambda vertex: vertex.Value % 2 == 0)
+
+		self.assertListEqual([4, 0], [vertex.Value for vertex in copy.EntryPoints])
+		self.assertListEqual([2], [vertex.Value for vertex in copy.ExitPoints])
+
+		graph.EntryPoints = None
+		graph.ExitPoints =  None
+		copy =              graph.CopyVertices()
+
+		self.assertIsNone(copy.EntryPoints)
+		self.assertIsNone(copy.ExitPoints)
+
+	def test_CopyVertex(self) -> None:
+		"""A vertex copied into another graph isn't an entry or exit point there."""
+		graph1 =             Graph()
+		graph2 =             Graph()
+		vertex1 =            Vertex(graph=graph1)
+		graph1.EntryPoints = [vertex1]
+		graph1.ExitPoints =  [vertex1]
+
+		vertex2 = vertex1.Copy(graph2)
+
+		self.assertFalse(vertex2.IsEntryPoint)
+		self.assertFalse(vertex2.IsExitPoint)
+		self.assertIsNone(graph2.EntryPoints)
+		self.assertIsNone(graph2.ExitPoints)
 
 
 class Deletion(Testcase):
