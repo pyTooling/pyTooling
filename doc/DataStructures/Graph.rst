@@ -199,6 +199,36 @@ Graph Reference
 .. todo:: GRAPH: reference to the graph
 
 
+.. _STRUCT/Graph/EntryPoints:
+
+Entry and Exit Points
+=====================
+
+An *entry point* is a vertex, where a graph starts, like a state machine's start state or a control flow graph's entry
+block; an *exit point* is a vertex, where it ends. Unlike a root (:attr:`~pyTooling.Graph.Vertex.IsRoot`, no inbound
+edges) or a leaf (:attr:`~pyTooling.Graph.Vertex.IsLeaf`, no outbound edges), they are named, not derived from the
+edges: a start state, which the states return to, has inbound edges. A graph or subgraph names them in
+:attr:`~pyTooling.Graph.BaseGraph.EntryPoints` and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints`, each a list of its
+own vertices, or ``None``, if they aren't known. :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
+:attr:`~pyTooling.Graph.Vertex.IsExitPoint` look a vertex up in the lists of its graph or subgraph.
+
+.. code-block:: python
+
+   graph = Graph()
+   idle, read, done = (Vertex(vertexID=name, graph=graph) for name in ("Idle", "Read", "Done"))
+   idle.EdgeToVertex(read)
+   read.EdgeToVertex(idle)
+   read.EdgeToVertex(done)
+
+   graph.EntryPoints = [idle]
+   graph.ExitPoints = [done]
+
+   print(idle.IsEntryPoint, idle.IsRoot)   # True False
+
+Deleting a vertex removes it from both lists. :meth:`~pyTooling.Graph.Graph.CopyVertices` carries them to the copies,
+and :mod:`~pyTooling.Graph.GraphML` writes them as boolean data items ``entryPoint`` and ``exitPoint``.
+
+
 .. _STRUCT/Graph/TransitiveReduction:
 
 Transitive Reduction
