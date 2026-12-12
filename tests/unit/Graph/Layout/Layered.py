@@ -40,7 +40,7 @@ from pytest                         import mark
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
-from pyTooling.Graph.Layout.Layered import Ranking, NodePlacement, EdgeRouting, LayeredLayout
+from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 
@@ -60,6 +60,57 @@ def exampleGraph() -> Graph:
 	vertices = {name: Vertex(vertexID=name, graph=graph) for name in "ABCDEFGHI"}
 	for source, destination in ("AB", "BE", "GF", "AC", "CG", "GH", "HD", "DA", "DB", "FB", "IE", "EF", "FD"):
 		vertices[source].EdgeToVertex(vertices[destination])
+
+	return graph
+
+
+def controlFlowGraph() -> Graph:
+	"""
+	Return the control flow graph of a loop: ``3`` is the loop's head, ``7 -> 3`` its back edge.
+
+	:returns: A graph of 9 vertices and 10 edges.
+	"""
+	graph =    Graph()
+	vertices = {name: Vertex(vertexID=name, graph=graph) for name in ("entry", "2", "3", "4", "5", "6", "7", "8", "exit")}
+	for source, destination in (
+		("entry", "2"), ("2", "3"), ("3", "4"), ("4", "5"), ("4", "6"), ("5", "7"), ("6", "7"), ("7", "3"), ("3", "8"),
+		("8", "exit")
+	):
+		vertices[source].EdgeToVertex(vertices[destination])
+
+	return graph
+
+
+def stateMachineGraph() -> Graph:
+	"""
+	Return the example state machine of :mod:`pyTooling.StateMachine`'s documentation; ``Idle`` is its start state.
+
+	:returns: A graph of 9 vertices and 14 edges.
+	"""
+	graph =    Graph()
+	names =    ("Idle", "Check", "Prepare", "Read", "Finished", "Write", "Retry", "WriteWait", "ReadWait")
+	vertices = {name: Vertex(vertexID=name, graph=graph) for name in names}
+	for source, destination in (
+		("Idle", "Check"), ("Check", "Prepare"), ("Prepare", "Write"), ("Write", "WriteWait"), ("WriteWait", "Finished"),
+		("Check", "Retry"), ("Retry", "Check"), ("Retry", "Idle"), ("Idle", "Prepare"), ("Read", "Idle"),
+		("Prepare", "Read"), ("Read", "ReadWait"), ("ReadWait", "Finished"), ("Finished", "Idle")
+	):
+		vertices[source].EdgeToVertex(vertices[destination])
+
+	return graph
+
+
+def ringGraph(count: int) -> Graph:
+	"""
+	Return a ring: a cycle through all vertices, in their order.
+
+	:param count: Number of vertices.
+	:returns:     The graph.
+	"""
+	graph =    Graph()
+	vertices = [Vertex(vertexID=number, graph=graph) for number in range(count)]
+	for number, source in enumerate(vertices):
+		source.EdgeToVertex(vertices[(number + 1) % count])
 
 	return graph
 
@@ -132,6 +183,7 @@ class Settings(Testcase):
 		layout = LayeredLayout()
 
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
+		self.assertIs(CycleBreaking.DepthFirst, layout.CycleBreaking)
 		self.assertIs(Ranking.NetworkSimplex, layout.Ranking)
 		self.assertIs(NodePlacement.NetworkSimplex, layout.NodePlacement)
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
@@ -150,6 +202,8 @@ class Settings(Testcase):
 		for keywords, exceptionType, message in (
 			({"direction": None},        ValueError, "Parameter 'direction' is None."),
 			({"direction": "TB"},        TypeError,  "Parameter 'direction' is not of type 'LayoutDirection'."),
+			({"cycleBreaking": None},    ValueError, "Parameter 'cycleBreaking' is None."),
+			({"cycleBreaking": "DFS"},   TypeError,  "Parameter 'cycleBreaking' is not of type 'CycleBreaking'."),
 			({"ranking": None},         ValueError, "Parameter 'ranking' is None."),
 			({"ranking": "simplex"},    TypeError,  "Parameter 'ranking' is not of type 'Ranking'."),
 			({"nodePlacement": None},    ValueError, "Parameter 'nodePlacement' is None."),
@@ -177,6 +231,7 @@ class Settings(Testcase):
 			({"mergeEdges": None},       ValueError, "Parameter 'mergeEdges' is None."),
 			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
+			({"root": "Idle"},           TypeError,  "Parameter 'root' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
 			({"ports": "West"},          TypeError,  "Parameter 'ports' is not callable."),
 			({"edgePort": "out"},        TypeError,  "Parameter 'edgePort' is not callable."),
@@ -376,12 +431,13 @@ class Ranks(Testcase):
 	def test_Acyclic(self) -> None:
 		graph = randomGraph(80, 80, 0)
 		for ranking in Ranking:
-			with self.subTest(ranking=ranking.name):
-				layout = LayeredLayout(ranking=ranking).Compute(graph)
+			for cycleBreaking in CycleBreaking:
+				with self.subTest(ranking=ranking.name, cycleBreaking=cycleBreaking.name):
+					layout = LayeredLayout(cycleBreaking=cycleBreaking, ranking=ranking).Compute(graph)
 
-				self.assertEqual(0, layout.ReversedEdgeCount)
-				for edge in graph.IterateEdges():
-					self.assertLess(layout.GetPlacement(edge.Source).Rank, layout.GetPlacement(edge.Destination).Rank)
+					self.assertEqual(0, layout.ReversedEdgeCount)
+					for edge in graph.IterateEdges():
+						self.assertLess(layout.GetPlacement(edge.Source).Rank, layout.GetPlacement(edge.Destination).Rank)
 
 	def test_Cycle(self) -> None:
 		graph = Graph()
@@ -399,7 +455,136 @@ class Ranks(Testcase):
 	def test_ExampleCycles(self) -> None:
 		layout = LayeredLayout().Compute(exampleGraph())
 
+		self.assertEqual(3, layout.ReversedEdgeCount)
+		self.assertEqual(
+			{("B", "E"), ("G", "F"), ("H", "D")},
+			{(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed}
+		)
+
+	def test_ExampleCycles_Greedy(self) -> None:
+		layout = LayeredLayout(cycleBreaking=CycleBreaking.Greedy).Compute(exampleGraph())
+
+		self.assertIs(CycleBreaking.Greedy, LayeredLayout(cycleBreaking=CycleBreaking.Greedy).CycleBreaking)
 		self.assertEqual(2, layout.ReversedEdgeCount)
+
+
+class Roots(Testcase):
+	def test_ControlFlow(self) -> None:
+		"""The loop's back edge is reversed, the entry is on the first rank."""
+		layout = LayeredLayout().Compute(controlFlowGraph())
+
+		self.assertEqual(
+			{"entry": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 4, "7": 5, "8": 3, "exit": 4},
+			{placement.Vertex.ID: placement.Rank for placement in layout.Placements}
+		)
+		self.assertEqual(
+			[("7", "3")],
+			[(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed]
+		)
+
+	def test_StateMachine(self) -> None:
+		"""The start state is on the first rank; the transitions back to it are reversed."""
+		layout = LayeredLayout().Compute(stateMachineGraph())
+		ranks =  {placement.Vertex.ID: placement.Rank for placement in layout.Placements}
+
+		self.assertEqual(0, ranks["Idle"])
+		self.assertEqual(1, ranks["Check"])
+		self.assertEqual(
+			{("Read", "Idle"), ("Finished", "Idle"), ("Retry", "Idle"), ("Retry", "Check")},
+			{(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed}
+		)
+
+	def test_StateMachine_Root(self) -> None:
+		for cycleBreaking in CycleBreaking:
+			with self.subTest(cycleBreaking=cycleBreaking.name):
+				layout = LayeredLayout(cycleBreaking=cycleBreaking, root=lambda vertex: vertex.ID == "Check").Compute(
+					stateMachineGraph()
+				)
+				ranks = {placement.Vertex.ID: placement.Rank for placement in layout.Placements}
+
+				self.assertEqual(0, ranks["Check"])
+				self.assertEqual(1, list(ranks.values()).count(0))
+				for route in layout.Routes:
+					if route.Edge.Destination.ID == "Check":
+						self.assertTrue(route.IsReversed)
+
+	def test_Ring(self) -> None:
+		layout = LayeredLayout().Compute(ringGraph(10))
+
+		self.assertEqual(list(range(10)), [placement.Rank for placement in layout.Placements])
+		self.assertEqual(1, layout.ReversedEdgeCount)
+		self.assertEqual(9, layout.Routes[-1].Edge.Source.ID)
+
+	def test_Ring_Root(self) -> None:
+		for cycleBreaking in CycleBreaking:
+			for ranking in Ranking:
+				with self.subTest(cycleBreaking=cycleBreaking.name, ranking=ranking.name):
+					layout = LayeredLayout(
+						cycleBreaking=cycleBreaking,
+						ranking=ranking,
+						root=lambda vertex: vertex.ID == 5
+					).Compute(ringGraph(10))
+
+					self.assertEqual(
+						[(number - 5) % 10 for number in range(10)],
+						[placement.Rank for placement in layout.Placements]
+					)
+					self.assertEqual(
+						[(4, 5)],
+						[(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed]
+					)
+
+	def test_Root_PulledUp(self) -> None:
+		"""A root without inbound edges, which the rank assignment puts on a later rank, goes to the first rank."""
+		graph = Graph()
+		a, b, c, d, e = (Vertex(vertexID=name, graph=graph) for name in "ABCDE")
+		a.EdgeToVertex(b)
+		b.EdgeToVertex(c)
+		c.EdgeToVertex(d)
+		e.EdgeToVertex(d)
+
+		for ranking in Ranking:
+			with self.subTest(ranking=ranking.name):
+				layout = LayeredLayout(ranking=ranking, root=lambda vertex: vertex is e).Compute(graph)
+
+				self.assertEqual(0, layout.GetPlacement(a).Rank)
+				self.assertEqual(0, layout.GetPlacement(e).Rank)
+				self.assertEqual(3, layout.GetPlacement(d).Rank)
+				self.assertEqual(0, layout.ReversedEdgeCount)
+
+	def test_Root_InboundEdge(self) -> None:
+		"""An edge to a root from a vertex, which isn't a root, is reversed, also in a directed acyclic graph."""
+		graph = Graph()
+		a, b, c = (Vertex(vertexID=name, graph=graph) for name in "ABC")
+		first =  a.EdgeToVertex(b)
+		second = b.EdgeToVertex(c)
+
+		for cycleBreaking in CycleBreaking:
+			with self.subTest(cycleBreaking=cycleBreaking.name):
+				layout = LayeredLayout(cycleBreaking=cycleBreaking, root=lambda vertex: vertex is b).Compute(graph)
+
+				self.assertEqual(0, layout.GetPlacement(b).Rank)
+				self.assertTrue(layout.GetRoute(first).IsReversed)
+				self.assertFalse(layout.GetRoute(second).IsReversed)
+
+	def test_Root_Function_NoBool(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="Idle", graph=graph)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(root=lambda vertex: vertex.ID).Compute(graph)
+		self.assertEqual("Root function returned no 'bool'.", str(context.exception))
+
+	def test_Acyclic_SameLayout(self) -> None:
+		"""A directed acyclic graph without roots gets the same layout from both cycle breakings."""
+		graph =  randomGraph(150, 150, 0)
+		first =  LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(graph)
+		second = LayeredLayout(cycleBreaking=CycleBreaking.Greedy).Compute(graph)
+
+		self.assertEqual(
+			[(placement.Rank, placement.Order, placement.BoundingBox.MinX) for placement in first.Placements],
+			[(placement.Rank, placement.Order, placement.BoundingBox.MinX) for placement in second.Placements]
+		)
 
 
 class Geometry(Testcase):
