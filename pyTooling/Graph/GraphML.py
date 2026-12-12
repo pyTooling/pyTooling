@@ -1121,8 +1121,9 @@ class GraphMLDocument(Base):
 		Fill this document from a :class:`pyTooling.Graph.Graph`.
 
 		Vertices become nodes, edges become edges, and the vertex and edge values are attached as data items,
-		declared by two keys this method adds. A subgraph becomes a GraphML subgraph. A link connects vertices of two
-		graphs; it becomes an edge of the root graph.
+		declared by two keys this method adds. An entry or exit point of the graph or a subgraph gets a boolean data item
+		``entryPoint`` or ``exitPoint``. A subgraph becomes a GraphML subgraph. A link connects vertices of two graphs; it
+		becomes an edge of the root graph.
 
 		A node's ID is its vertex' ID. A vertex without an ID gets a generated ID ``vertex<number>``, which no vertex' ID
 		is, because GraphML requires one. Subgraphs are translated ordered by name, so the generated IDs don't change from
@@ -1143,19 +1144,20 @@ class GraphMLDocument(Base):
 		identifiers = GraphViz.Graph._Identifiers(vertices)
 		nodes: dict[int, Node] = {}
 
-		def getKey(keyID: str, context: AttributeContext, name: str) -> Key:
+		def getKey(keyID: str, context: AttributeContext, name: str, attributeType: AttributeTypes) -> Key:
 			"""
 			Nested function returning the key with the given ID, which is declared on first use.
 
-			:param keyID:   ID of the key.
-			:param context: Kind of element the key's data items belong to.
-			:param name:    Attribute name of the key.
-			:returns:       The key.
+			:param keyID:         ID of the key.
+			:param context:       Kind of element the key's data items belong to.
+			:param name:          Attribute name of the key.
+			:param attributeType: Type of the key's data items.
+			:returns:             The key.
 			"""
 			if document.ContainsKey(keyID):
 				return document.GetKey(keyID)
 
-			return document.AddKey(Key(keyID, context, name, AttributeTypes.String))
+			return document.AddKey(Key(keyID, context, name, attributeType))
 
 		def translateEdge(edge: Union[pyToolingEdge, pyToolingLink], prefix: str) -> Edge:
 			"""
@@ -1170,7 +1172,8 @@ class GraphMLDocument(Base):
 				newEdge.AddData(Data(edgeValue, edge._value))
 
 			for key, value in edge._dict.items():
-				newEdge.AddData(Data(getKey(f"{prefix}{key!s}", AttributeContext.Edge, str(key)), value))
+				dataKey = getKey(f"{prefix}{key!s}", AttributeContext.Edge, str(key), AttributeTypes.String)
+				newEdge.AddData(Data(dataKey, value))
 
 			return newEdge
 
@@ -1187,8 +1190,17 @@ class GraphMLDocument(Base):
 				if vertex._value is not None:
 					newNode.AddData(Data(nodeValue, vertex._value))
 
+				if vertex in pyTGraph._entryPointSet:
+					entryPointKey = getKey("entryPoint", AttributeContext.Node, "entryPoint", AttributeTypes.Boolean)
+					newNode.AddData(Data(entryPointKey, "true"))
+
+				if vertex in pyTGraph._exitPointSet:
+					exitPointKey = getKey("exitPoint", AttributeContext.Node, "exitPoint", AttributeTypes.Boolean)
+					newNode.AddData(Data(exitPointKey, "true"))
+
 				for key, value in vertex._dict.items():
-					newNode.AddData(Data(getKey(f"node{key!s}", AttributeContext.Node, str(key)), value))
+					dataKey = getKey(f"node{key!s}", AttributeContext.Node, str(key), AttributeTypes.String)
+					newNode.AddData(Data(dataKey, value))
 
 			for edge in pyTGraph.IterateEdges():
 				graphMLGraph.AddEdge(translateEdge(edge, "edge"))
