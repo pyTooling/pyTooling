@@ -40,7 +40,8 @@ from pytest                         import mark
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, GraphLayout
-from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, NodePlacement, EdgeRouting, LayeredLayout
+from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
+                                           LayeredLayout
 from pyTooling.Testing              import Testcase
 
 
@@ -185,7 +186,7 @@ class Settings(Testcase):
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
 		self.assertIs(CycleBreaking.DepthFirst, layout.CycleBreaking)
 		self.assertIs(Ranking.NetworkSimplex, layout.Ranking)
-		self.assertFalse(layout.ExitPointsLast)
+		self.assertIs(ExitPointRanking.Free, layout.ExitPointRanking)
 		self.assertIs(NodePlacement.NetworkSimplex, layout.NodePlacement)
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertEqual(Font("monospace", 10), layout.Font)
@@ -207,8 +208,8 @@ class Settings(Testcase):
 			({"cycleBreaking": "DFS"},   TypeError,  "Parameter 'cycleBreaking' is not of type 'CycleBreaking'."),
 			({"ranking": None},         ValueError, "Parameter 'ranking' is None."),
 			({"ranking": "simplex"},    TypeError,  "Parameter 'ranking' is not of type 'Ranking'."),
-			({"exitPointsLast": None},   ValueError, "Parameter 'exitPointsLast' is None."),
-			({"exitPointsLast": 1},      TypeError,  "Parameter 'exitPointsLast' is not of type 'bool'."),
+			({"exitPointRanking": None}, ValueError, "Parameter 'exitPointRanking' is None."),
+			({"exitPointRanking": True}, TypeError,  "Parameter 'exitPointRanking' is not of type 'ExitPointRanking'."),
 			({"nodePlacement": None},    ValueError, "Parameter 'nodePlacement' is None."),
 			({"nodePlacement": "BK"},    TypeError,  "Parameter 'nodePlacement' is not of type 'NodePlacement'."),
 			({"edgeRouting": None},      ValueError, "Parameter 'edgeRouting' is None."),
@@ -633,7 +634,7 @@ class EntryPoints(Testcase):
 
 
 class ExitPoints(Testcase):
-	def test_ExitPointsLast(self) -> None:
+	def test_Last(self) -> None:
 		"""An exit point without outbound edges goes to the last rank; one with outbound edges keeps its rank."""
 		graph =         Graph()
 		a, b, c, d, e = (Vertex(vertexID=name, graph=graph) for name in "ABCDE")
@@ -646,29 +647,29 @@ class ExitPoints(Testcase):
 		for ranking in Ranking:
 			with self.subTest(ranking=ranking.name):
 				before = LayeredLayout(ranking=ranking).Compute(graph)
-				layout = LayeredLayout(ranking=ranking, exitPointsLast=True).Compute(graph)
+				layout = LayeredLayout(ranking=ranking, exitPointRanking=ExitPointRanking.Last).Compute(graph)
 
-				self.assertIs(True, LayeredLayout(exitPointsLast=True).ExitPointsLast)
+				self.assertIs(ExitPointRanking.Last, LayeredLayout(exitPointRanking=ExitPointRanking.Last).ExitPointRanking)
 				self.assertEqual(1, before.GetPlacement(e).Rank)
 				self.assertEqual(3, layout.GetPlacement(e).Rank)
 				self.assertEqual(1, layout.GetPlacement(b).Rank)
 				self.assertEqual(4, layout.RankCount)
 				self.assertEqual(0, layout.ReversedEdgeCount)
 
-	def test_ExitPointsLast_ControlFlow(self) -> None:
+	def test_Last_ControlFlow(self) -> None:
 		"""The exit block goes to the last rank, below the loop."""
 		graph =             controlFlowGraph()
 		graph.EntryPoints = [graph.GetVertexByID("entry")]
 		graph.ExitPoints =  [graph.GetVertexByID("exit")]
 
-		layout = LayeredLayout(exitPointsLast=True).Compute(graph)
+		layout = LayeredLayout(exitPointRanking=ExitPointRanking.Last).Compute(graph)
 
 		self.assertEqual(
 			{"entry": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 4, "7": 5, "8": 3, "exit": 5},
 			{placement.Vertex.ID: placement.Rank for placement in layout.Placements}
 		)
 
-	def test_ExitPointsLast_BackEdge(self) -> None:
+	def test_Last_BackEdge(self) -> None:
 		"""An exit point, whose outbound edge the cycle breaking reverses, has no outbound edges left: it goes last."""
 		graph =      Graph()
 		a, b, c, d = (Vertex(vertexID=name, graph=graph) for name in "ABCD")
@@ -679,12 +680,12 @@ class ExitPoints(Testcase):
 		graph.EntryPoints = [a]
 		graph.ExitPoints =  [d]
 
-		layout = LayeredLayout(exitPointsLast=True).Compute(graph)
+		layout = LayeredLayout(exitPointRanking=ExitPointRanking.Last).Compute(graph)
 
 		self.assertEqual(2, layout.GetPlacement(d).Rank)
 		self.assertTrue(layout.GetRoute(d.OutboundEdges[0]).IsReversed)
 
-	def test_ExitPoints_Off(self) -> None:
+	def test_Free(self) -> None:
 		"""By default, exit points keep the rank the rank assignment gives them."""
 		graph =            controlFlowGraph()
 		graph.ExitPoints = [graph.GetVertexByID("exit")]

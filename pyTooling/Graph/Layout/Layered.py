@@ -44,7 +44,8 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
-   :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank.
+   :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
+   :class:`ExitPointRanking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of their neighbours, sweeping
    down and up, and neighbours in a rank are swapped, while it reduces the crossings. The order with the fewest
@@ -166,6 +167,26 @@ Alias of :class:`Ranking` for annotations in a class with a property named ``Ran
 
 
 @export
+class ExitPointRanking(Enum):
+	"""
+	Rank of the graph's exit points in a layered layout.
+
+	An exit point with outbound edges after the cycle breaking isn't where the graph ends, e.g. a final state returning to
+	the start state: it keeps the rank the rank assignment gives it with every member.
+	"""
+
+	Free = 0  #: The rank assignment chooses an exit point's rank, like any other vertex'.
+	Last = 1  #: An exit point without outbound edges goes to the last rank of its component (Graphviz: ``rank=sink``).
+
+
+_ExitPointRanking = ExitPointRanking
+"""
+Alias of :class:`ExitPointRanking` for annotations in a class with a property named ``ExitPointRanking``, which the
+class body binds.
+"""
+
+
+@export
 class EdgeRouting(Enum):
 	"""Kind of the routes of the edges of a layered layout."""
 
@@ -233,7 +254,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
 	_cycleBreaking:    _CycleBreaking                     #: Algorithm reversing edges, until no cycle is left.
 	_ranking:          _Ranking                           #: Algorithm assigning the vertices to ranks.
-	_exitPointsLast:   bool                               #: If ``True``, exit points go to the last rank.
+	_exitPointRanking: _ExitPointRanking                  #: Rank of the graph's exit points.
 	_nodePlacement:    _NodePlacement                     #: Algorithm assigning the vertices' coordinates.
 	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
 	_font:             _Font                              #: Font of the labels.
@@ -257,7 +278,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
 		cycleBreaking:    _CycleBreaking = CycleBreaking.DepthFirst,
 		ranking:          _Ranking = Ranking.NetworkSimplex,
-		exitPointsLast:   bool = False,
+		exitPointRanking: _ExitPointRanking = ExitPointRanking.Free,
 		nodePlacement:    _NodePlacement = NodePlacement.NetworkSimplex,
 		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
 		font:             _Font = Font("monospace", 10),
@@ -284,9 +305,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         ``CycleBreaking.DepthFirst``.
 		:param ranking:          Optional, algorithm assigning the vertices to ranks. Default:
 		                         ``Ranking.NetworkSimplex``.
-		:param exitPointsLast:   Optional, if ``True``, an exit point of the graph without outbound edges after the cycle
-		                         breaking goes to the last rank of its component, like Graphviz' ``rank=sink``; an exit
-		                         point with outbound edges keeps its rank. Default: ``False``.
+		:param exitPointRanking: Optional, rank of the graph's exit points; an exit point with outbound edges after the
+		                         cycle breaking keeps its rank. Default: ``ExitPointRanking.Free``.
 		:param nodePlacement:    Optional, algorithm assigning the vertices their coordinates along their rank. Default:
 		                         ``NodePlacement.NetworkSimplex``.
 		:param edgeRouting:      Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
@@ -324,8 +344,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises TypeError:       If parameter 'cycleBreaking' is not of type :class:`CycleBreaking`.
 		:raises ValueError:      If parameter 'ranking' is None.
 		:raises TypeError:       If parameter 'ranking' is not of type :class:`Ranking`.
-		:raises ValueError:      If parameter 'exitPointsLast' is None.
-		:raises TypeError:       If parameter 'exitPointsLast' is not of type :class:`bool`.
+		:raises ValueError:      If parameter 'exitPointRanking' is None.
+		:raises TypeError:       If parameter 'exitPointRanking' is not of type :class:`ExitPointRanking`.
 		:raises ValueError:      If parameter 'nodePlacement' is None.
 		:raises TypeError:       If parameter 'nodePlacement' is not of type :class:`NodePlacement`.
 		:raises ValueError:      If parameter 'edgeRouting' is None.
@@ -384,11 +404,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			ex.add_note(f"Got type '{getFullyQualifiedName(ranking)}'.")
 			raise ex
 
-		if exitPointsLast is None:
-			raise ValueError("Parameter 'exitPointsLast' is None.")
-		elif not isinstance(exitPointsLast, bool):
-			ex = TypeError("Parameter 'exitPointsLast' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(exitPointsLast)}'.")
+		if exitPointRanking is None:
+			raise ValueError("Parameter 'exitPointRanking' is None.")
+		elif not isinstance(exitPointRanking, ExitPointRanking):
+			ex = TypeError("Parameter 'exitPointRanking' is not of type 'ExitPointRanking'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(exitPointRanking)}'.")
 			raise ex
 
 		if nodePlacement is None:
@@ -477,7 +497,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self._direction =        direction
 		self._cycleBreaking =    cycleBreaking
 		self._ranking =          ranking
-		self._exitPointsLast =   exitPointsLast
+		self._exitPointRanking = exitPointRanking
 		self._nodePlacement =    nodePlacement
 		self._edgeRouting =      edgeRouting
 		self._font =             font
@@ -523,14 +543,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		return self._ranking
 
 	@readonly
-	def ExitPointsLast(self) -> bool:
+	def ExitPointRanking(self) -> _ExitPointRanking:
 		"""
-		Read-only property to access, if the graph's exit points go to the last rank (:attr:`_exitPointsLast`).
+		Read-only property to access the rank of the graph's exit points (:attr:`_exitPointRanking`).
 
-		:returns: ``True``, if an exit point without outbound edges after the cycle breaking goes to the last rank of its
-		          component.
+		:returns: The exit point ranking.
 		"""
-		return self._exitPointsLast
+		return self._exitPointRanking
 
 	@readonly
 	def NodePlacement(self) -> _NodePlacement:
@@ -761,7 +780,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			entryPoints = [index[vertex] for vertex in graph._entryPoints if vertex in index]
 
 		exitPoints: list[int] = []
-		if self._exitPointsLast and graph._exitPoints is not None:
+		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
 		# Components: union-find over the edges, numbered in the order of their first vertex.
