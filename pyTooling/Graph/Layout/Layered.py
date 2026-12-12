@@ -1001,6 +1001,18 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				if node < count:
 					orderOf[nodes[node]] = order
 
+		# Polylines: the boxes of each rank, which a line from a port to the next rank must not cross.
+		obstacles: list[list[tuple[int, float, float, float, float]]] = [[] for _ in range(rankCount)]
+		if not orthogonal:
+			for number in range(count):
+				obstacles[rank[number]].append((
+					number,
+					along[number] - sizes[number] / 2,
+					along[number] + sizes[number] / 2 + loops[number] * self._edgeSpacing,
+					middles[number] - depths[number] / 2,
+					middles[number] + depths[number] / 2
+				))
+
 		# Routes: from the first to the last node of each chain; a reversed edge's route is turned around.
 		for number, chain in enumerate(chains):
 			if orthogonal:
@@ -1013,12 +1025,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, trackLines, junctions[number]
+					thickness, trackLines, junctions[number], None
 				)
 			else:
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, None, None
+					thickness, None, None, obstacles
 				)
 
 			if chainReversed[number]:
