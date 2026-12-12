@@ -35,12 +35,17 @@ The vertices are put into ranks, so that an edge points from a rank to a later o
 same direction, e.g. from top to bottom. This fits graphs, whose edges express an order: dependencies, a compile order,
 a design hierarchy, a control flow. The layout runs in seven phases:
 
-1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left (greedy
-   heuristic of Eades, Lin and Smyth [#Eades1993]_: in a directed acyclic graph, no edge is reversed). A reversed edge
-   is still drawn from its source to its destination.
+1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left. By default,
+   a depth-first search reverses the edges back to a vertex on its path (Gansner et al. [#Gansner1993]_), so a cycle is
+   drawn from where the graph starts: the search starts at the graph's entry points
+   (:attr:`BaseGraph.EntryPoints <pyTooling.Graph.BaseGraph.EntryPoints>`), like a state machine's start state, then at
+   the vertices without inbound edges, then at the first vertex not reached yet. The greedy heuristic of Eades, Lin and
+   Smyth [#Eades1993]_ reverses fewer edges, but knows no start, see :class:`CycleBreaking`. No edge of a directed
+   acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
-   :class:`Ranking`.
+   :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
+   :class:`ExitPointRanking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of their neighbours, sweeping
    down and up, and neighbours in a rank are swapped, while it reduces the crossings. The order with the fewest
@@ -121,6 +126,29 @@ the class body binds.
 
 
 @export
+class CycleBreaking(Enum):
+	"""
+	Algorithm reversing edges of a layered layout, until no cycle is left.
+
+	The depth-first search reverses the edges back to a vertex on its path from the graph's entry points, so a cycle is
+	drawn from where the graph starts, like a state machine from its start state. The greedy heuristic reverses fewer
+	edges, but knows no start: it ignores the entry points, and a cycle is drawn from its vertex with the largest surplus
+	of outbound over inbound edges. Both keep every edge of a directed acyclic graph.
+	:mod:`pyTooling.Graph.Layout.Layered` cites their papers.
+	"""
+
+	DepthFirst = 0  #: The edges back to a vertex on the path of a depth-first search from the entry points.
+	Greedy =     1  #: The edges pointing backwards in an order, which puts vertices with more outbound edges first.
+
+
+_CycleBreaking = CycleBreaking
+"""
+Alias of :class:`CycleBreaking` for annotations in a class with a property named ``CycleBreaking``, which the class body
+binds.
+"""
+
+
+@export
 class Ranking(Enum):
 	"""
 	Algorithm assigning the vertices of a layered layout to ranks.
@@ -135,6 +163,26 @@ class Ranking(Enum):
 _Ranking = Ranking
 """
 Alias of :class:`Ranking` for annotations in a class with a property named ``Ranking``, which the class body binds.
+"""
+
+
+@export
+class ExitPointRanking(Enum):
+	"""
+	Rank of the graph's exit points in a layered layout.
+
+	An exit point with outbound edges after the cycle breaking isn't where the graph ends, e.g. a final state returning to
+	the start state: it keeps the rank the rank assignment gives it with every member.
+	"""
+
+	Free = 0  #: The rank assignment chooses an exit point's rank, like any other vertex'.
+	Last = 1  #: An exit point without outbound edges goes to the last rank of its component (Graphviz: ``rank=sink``).
+
+
+_ExitPointRanking = ExitPointRanking
+"""
+Alias of :class:`ExitPointRanking` for annotations in a class with a property named ``ExitPointRanking``, which the
+class body binds.
 """
 
 
@@ -204,7 +252,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_TRANSPOSE_PASSES: ClassVar[int] =   4    #: Maximum number of passes swapping neighbours in a rank.
 
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
+	_cycleBreaking:    _CycleBreaking                     #: Algorithm reversing edges, until no cycle is left.
 	_ranking:          _Ranking                           #: Algorithm assigning the vertices to ranks.
+	_exitPointRanking: _ExitPointRanking                  #: Rank of the graph's exit points.
 	_nodePlacement:    _NodePlacement                     #: Algorithm assigning the vertices' coordinates.
 	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
 	_font:             _Font                              #: Font of the labels.
@@ -226,7 +276,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self,
 		*,
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
+		cycleBreaking:    _CycleBreaking = CycleBreaking.DepthFirst,
 		ranking:          _Ranking = Ranking.NetworkSimplex,
+		exitPointRanking: _ExitPointRanking = ExitPointRanking.Free,
 		nodePlacement:    _NodePlacement = NodePlacement.NetworkSimplex,
 		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
 		font:             _Font = Font("monospace", 10),
@@ -249,8 +301,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		:param direction:        Optional, direction, in which the edges point from rank to rank. Default:
 		                         ``LayoutDirection.TopToBottom``.
+		:param cycleBreaking:    Optional, algorithm reversing edges, until no cycle is left. Default:
+		                         ``CycleBreaking.DepthFirst``.
 		:param ranking:          Optional, algorithm assigning the vertices to ranks. Default:
 		                         ``Ranking.NetworkSimplex``.
+		:param exitPointRanking: Optional, rank of the graph's exit points; an exit point with outbound edges after the
+		                         cycle breaking keeps its rank. Default: ``ExitPointRanking.Free``.
 		:param nodePlacement:    Optional, algorithm assigning the vertices their coordinates along their rank. Default:
 		                         ``NodePlacement.NetworkSimplex``.
 		:param edgeRouting:      Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
@@ -284,8 +340,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         Default: ``None``, no edge uses a named port.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
+		:raises ValueError:      If parameter 'cycleBreaking' is None.
+		:raises TypeError:       If parameter 'cycleBreaking' is not of type :class:`CycleBreaking`.
 		:raises ValueError:      If parameter 'ranking' is None.
 		:raises TypeError:       If parameter 'ranking' is not of type :class:`Ranking`.
+		:raises ValueError:      If parameter 'exitPointRanking' is None.
+		:raises TypeError:       If parameter 'exitPointRanking' is not of type :class:`ExitPointRanking`.
 		:raises ValueError:      If parameter 'nodePlacement' is None.
 		:raises TypeError:       If parameter 'nodePlacement' is not of type :class:`NodePlacement`.
 		:raises ValueError:      If parameter 'edgeRouting' is None.
@@ -330,11 +390,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
 			raise ex
 
+		if cycleBreaking is None:
+			raise ValueError("Parameter 'cycleBreaking' is None.")
+		elif not isinstance(cycleBreaking, CycleBreaking):
+			ex = TypeError("Parameter 'cycleBreaking' is not of type 'CycleBreaking'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(cycleBreaking)}'.")
+			raise ex
+
 		if ranking is None:
 			raise ValueError("Parameter 'ranking' is None.")
 		elif not isinstance(ranking, Ranking):
 			ex = TypeError("Parameter 'ranking' is not of type 'Ranking'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(ranking)}'.")
+			raise ex
+
+		if exitPointRanking is None:
+			raise ValueError("Parameter 'exitPointRanking' is None.")
+		elif not isinstance(exitPointRanking, ExitPointRanking):
+			ex = TypeError("Parameter 'exitPointRanking' is not of type 'ExitPointRanking'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(exitPointRanking)}'.")
 			raise ex
 
 		if nodePlacement is None:
@@ -421,7 +495,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				raise ex
 
 		self._direction =        direction
+		self._cycleBreaking =    cycleBreaking
 		self._ranking =          ranking
+		self._exitPointRanking = exitPointRanking
 		self._nodePlacement =    nodePlacement
 		self._edgeRouting =      edgeRouting
 		self._font =             font
@@ -449,6 +525,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		return self._direction
 
 	@readonly
+	def CycleBreaking(self) -> _CycleBreaking:
+		"""
+		Read-only property to access the algorithm reversing edges, until no cycle is left (:attr:`_cycleBreaking`).
+
+		:returns: The cycle breaking.
+		"""
+		return self._cycleBreaking
+
+	@readonly
 	def Ranking(self) -> _Ranking:
 		"""
 		Read-only property to access the algorithm assigning the vertices to ranks (:attr:`_ranking`).
@@ -456,6 +541,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:returns: The rank assignment.
 		"""
 		return self._ranking
+
+	@readonly
+	def ExitPointRanking(self) -> _ExitPointRanking:
+		"""
+		Read-only property to access the rank of the graph's exit points (:attr:`_exitPointRanking`).
+
+		:returns: The exit point ranking.
+		"""
+		return self._exitPointRanking
 
 	@readonly
 	def NodePlacement(self) -> _NodePlacement:
@@ -574,7 +668,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		Without parameter ``vertices``, every vertex of the graph or subgraph is laid out. Otherwise, only the given
 		vertices are laid out, with the edges between them; an edge to a vertex left out is listed in
 		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`. The layout follows the order of
-		the graph's vertices, not the order of parameter ``vertices``.
+		the graph's vertices, not the order of parameter ``vertices``. The depth-first cycle breaking starts at the graph's
+		or subgraph's entry points, which are laid out, in their order.
 
 		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
 		side.
@@ -680,6 +775,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		if len(vertexList) == 0:
 			return layout
 
+		entryPoints: list[int] = []
+		if graph._entryPoints is not None:
+			entryPoints = [index[vertex] for vertex in graph._entryPoints if vertex in index]
+
+		exitPoints: list[int] = []
+		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
+			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
+
 		# Components: union-find over the edges, numbered in the order of their first vertex.
 		root = list(range(len(vertexList)))
 
@@ -721,8 +824,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
-				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, offset,
-				alongs, acrosses, rankOf, orderOf, routes, portPoints
+				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, entryPoints, exitPoints,
+				offset, alongs, acrosses, rankOf, orderOf, routes, portPoints
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -788,6 +891,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		alongSizes:  list[float],
 		acrossSizes: list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
+		entryPoints: list[int],
+		exitPoints:  list[int],
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
@@ -805,6 +910,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param alongSizes:  Size of each box along a rank.
 		:param acrossSizes: Size of each box across the ranks.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
+		:param entryPoints: Indices of the entry points, in their order.
+		:param exitPoints:  Indices of the exit points, which go to the last rank.
 		:param offset:      Coordinate along the ranks, where the component starts.
 		:param alongs:      Receives the coordinate of each box' center along its rank.
 		:param acrosses:    Receives the coordinate of each box' center across the ranks.
@@ -831,7 +938,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				pairs.append((source, destination))
 				pairEdges.append(edge)
 
-		sequence = self._BreakCycles(count, pairs, [1] * len(pairs))
+		if self._cycleBreaking is CycleBreaking.DepthFirst:
+			starts =   [local[node] for node in entryPoints if node in local]
+			sequence = self._BreakCyclesDepthFirst(count, pairs, starts)
+		else:
+			sequence = self._BreakCycles(count, pairs, [1] * len(pairs))
+
 		position = [0] * count
 		for number, node in enumerate(sequence):
 			position[node] = number
@@ -850,6 +962,22 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			rank = self._AssignRanksNetworkSimplex(count, sequence, oriented)
 		else:
 			rank = self._AssignRanksLongestPath(count, sequence, oriented)
+
+		# Exit points without outbound edges go to the last rank.
+		lastNodes = [local[node] for node in exitPoints if node in local]
+		if len(lastNodes) > 0:
+			hasSuccessor = [False] * count
+			for top, _ in oriented:
+				hasSuccessor[top] = True
+
+			lastRank = max(rank)
+			for node in lastNodes:
+				if not hasSuccessor[node]:
+					rank[node] = lastRank
+
+			used =    sorted(set(rank))
+			compact = {value: number for number, value in enumerate(used)}
+			rank =    [compact[value] for value in rank]
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain.
 		upper:         list[list[int]]      = [[] for _ in range(count)]
@@ -1142,6 +1270,63 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		back.reverse()
 		return front + back
+
+	@classmethod
+	def _BreakCyclesDepthFirst(cls, count: int, pairs: list[tuple[int, int]], entryPoints: list[int]) -> list[int]:
+		"""
+		Order the nodes, so that the edges back to a node on the path of a depth-first search point backwards.
+
+		The search starts at the entry points, then at the nodes without inbound edges, then at the first node not reached
+		yet, and follows the edges in their order. An edge back to a node on the search's path is turned around; the order
+		is the one :meth:`_BreakCycles` gives the turned edges. A directed acyclic graph gets the same order as from
+		:meth:`_BreakCycles`.
+
+		:param count:       Number of nodes.
+		:param pairs:       Edges as pairs of source and destination; no self-loops.
+		:param entryPoints: Nodes, where the search starts first, in order.
+		:returns:           The nodes in order.
+		"""
+		successors: list[list[int]] = [[] for _ in range(count)]
+		inDegree:   list[int]       = [0] * count
+		for source, destination in pairs:
+			successors[source].append(destination)
+			inDegree[destination] += 1
+
+		starts = list(entryPoints)
+		starts.extend(node for node in range(count) if inDegree[node] == 0)
+		starts.extend(range(count))
+
+		visited:   list[bool] = [False] * count
+		postorder: list[int]  = []
+		for start in starts:
+			if visited[start]:
+				continue
+
+			visited[start] = True
+			stack =          [(start, iter(successors[start]))]
+			while len(stack) > 0:
+				node, nodeSuccessors = stack[-1]
+				for successor in nodeSuccessors:
+					if not visited[successor]:
+						visited[successor] = True
+						stack.append((successor, iter(successors[successor])))
+						break
+				else:
+					postorder.append(node)
+					stack.pop()
+
+		position = [0] * count
+		for number, node in enumerate(reversed(postorder)):
+			position[node] = number
+
+		oriented = []
+		for source, destination in pairs:
+			if position[source] < position[destination]:
+				oriented.append((source, destination))
+			else:
+				oriented.append((destination, source))
+
+		return cls._BreakCycles(count, oriented, [1] * len(oriented))
 
 	@classmethod
 	def _OrderRanks(

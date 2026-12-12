@@ -247,6 +247,13 @@ Version 10.x (2026)
      * :attr:`NodePlacement.BrandesKoepfCompacted <pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted>`
        narrows the Brandes-Koepf coordinates to at most 1.5 times the widest rank: blocks of straight edges move as a
        whole, blocks on the widest paths are cut.
+     * The layered layout breaks cycles by a depth-first search from the graph's entry points
+       (:attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>`), so a state machine
+       is drawn from its start state and a loop of a control flow graph from its head.
+       :attr:`CycleBreaking.Greedy <pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy>` keeps the greedy heuristic of
+       Eades, Lin and Smyth, which reverses fewer edges. With
+       :attr:`ExitPointRanking.Last <pyTooling.Graph.Layout.Layered.ExitPointRanking.Last>`, the graph's exit points go
+       to the last rank.
 
    * :mod:`pyTooling.Licensing`
 
