@@ -239,7 +239,7 @@ class RoutingMixin(
 		position: list[int],
 		sizes:    list[float],
 		depths:   list[float],
-		loops:    list[int]
+		loopRoom: list[float]
 	) -> tuple[
 		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
 		list[dict[Hashable, tuple[PortSide, float]]]
@@ -265,7 +265,7 @@ class RoutingMixin(
 		:param position: The index of each node in its rank.
 		:param sizes:    The size of each vertex' box along its rank, grown in place.
 		:param depths:   The size of each vertex' box across the ranks, grown in place.
-		:param loops:    The number of self-loops of each vertex, drawn on its east side.
+		:param loopRoom: The room of each vertex' self-loops and their labels on its east side.
 		:returns:        For each end: its abstract side, its position relative to the box' center (along the rank on the
 		                 north and south side, across the ranks on the west and east side), the offset along the rank,
 		                 at which the route meets the channel, relative to the box' center, the distance of the line
@@ -419,9 +419,10 @@ class RoutingMixin(
 				direct = [key for key in lines.get((node, laneSide), ()) if key in lane]
 				down =   sorted((key for key in direct if slots[key][0] % 2 == 0), key=lambda key: -endPosition[slots[key][0]])
 				up =     sorted((key for key in direct if slots[key][0] % 2 == 1), key=lambda key: endPosition[slots[key][0]])
-				first =  loops[node] if laneSide is PortSide.East else 0
-				for number, key in enumerate(down + up, start=first + 1):
-					distance = sizes[node] / 2 + number * self._edgeSpacing
+
+				loopWidth = loopRoom[node] if laneSide is PortSide.East else 0.0
+				for number, key in enumerate(down + up, start=1):
+					distance = sizes[node] / 2 + loopWidth + number * self._edgeSpacing
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 
@@ -437,8 +438,8 @@ class RoutingMixin(
 					around.extend(keys)
 
 				around.sort(key=lambda key: endAround[slots[key][0]])
-				for number, key in enumerate(around, start=first + len(down) + len(up) + 1):
-					distance = sizes[node] / 2 + number * self._edgeSpacing
+				for number, key in enumerate(around, start=len(down) + len(up) + 1):
+					distance = sizes[node] / 2 + loopWidth + number * self._edgeSpacing
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 

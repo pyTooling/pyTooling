@@ -233,6 +233,8 @@ class Route(Testcase):
 		self.assertFalse(route.IsSelfLoop)
 		self.assertIsNone(route.SourcePort)
 		self.assertIsNone(route.DestinationPort)
+		self.assertIsNone(route.Label)
+		self.assertIsNone(route.LabelBoundingBox)
 		self.assertEqual(BoundingBox2D(5, 10, 8, 30), route.BoundingBox)
 		self.assertIs(route, layout.GetRoute(edge))
 		self.assertEqual(1, layout.RouteCount)
@@ -256,6 +258,41 @@ class Route(Testcase):
 
 		self.assertTrue(route.IsSelfLoop)
 		self.assertEqual(BoundingBox2D(0, 0, 15, 40), layout.BoundingBox)
+
+	def test_Route_Label(self) -> None:
+		layout, source, destination = self._Layout()
+		edge =     source.EdgeToVertex(destination)
+		labelBox = BoundingBox2D(9, 15, 27, 25)
+		route =    EdgeRoute(edge, (Point2D(5, 10), Point2D(5, 30)), label="go", labelBoundingBox=labelBox, parent=layout)
+
+		self.assertEqual("go", route.Label)
+		self.assertIs(labelBox, route.LabelBoundingBox)
+		self.assertEqual(BoundingBox2D(5, 10, 5, 30), route.BoundingBox)
+		self.assertEqual(BoundingBox2D(0, 0, 27, 40), layout.BoundingBox)
+
+	def test_Route_Label_Parameters(self) -> None:
+		edge =     Vertex().EdgeToNewVertex()
+		points =   (Point2D(0, 0), Point2D(1, 1))
+		labelBox = BoundingBox2D(2, 0, 8, 1)
+		corners =  (2, 0, 8, 1)
+		for keywords, message in (
+			({"label": 1, "labelBoundingBox": labelBox},   "Parameter 'label' is not of type 'str'."),
+			({"label": "go", "labelBoundingBox": corners}, "Parameter 'labelBoundingBox' is not of type 'BoundingBox2D'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(TypeError) as context:
+					EdgeRoute(edge, points, **keywords)
+				self.assertEqual(message, str(context.exception))
+
+		for keywords, message in (
+			({"label": "", "labelBoundingBox": labelBox}, "Parameter 'label' is empty."),
+			({"label": "go"},                             "Parameter 'label' is given without parameter 'labelBoundingBox'."),
+			({"labelBoundingBox": labelBox},              "Parameter 'labelBoundingBox' is given without parameter 'label'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(ValueError) as context:
+					EdgeRoute(edge, points, **keywords)
+				self.assertEqual(message, str(context.exception))
 
 	def test_Route_Duplicate(self) -> None:
 		layout, source, destination = self._Layout()

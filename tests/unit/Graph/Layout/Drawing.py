@@ -171,6 +171,25 @@ class Build(Testcase):
 		self.assertAlmostEqual(6, ((base1.X - base2.X) ** 2 + (base1.Y - base2.Y) ** 2) ** 0.5)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), arrowhead.Fill)
 
+	def test_EdgeLabel(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go")
+
+		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
+		route =  layout.Routes[0]
+		group =  CanvasBuilder(margin=5).Build(layout).Children[0]
+
+		line, arrowhead, text = group.Children
+		box = route.LabelBoundingBox
+		self.assertIsInstance(text, Text)
+		self.assertEqual("go", text.Content)
+		self.assertIs(layout.Font, text.Font)
+		self.assertIs(TextAlignment.Center, text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, text.Anchor)
+		self.assertAlmostEqual((box.MinX + box.MaxX) / 2, text.Position.X)
+		self.assertAlmostEqual((box.MinY + box.MaxY) / 2, text.Position.Y)
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), text.Fill)
+
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
 			with self.subTest(direction=direction.name):
@@ -231,16 +250,20 @@ class Styling(Testcase):
 			def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 				return Stroke(3, RED)
 
+			def _EdgeLabelFill(self, route: EdgeRoute) -> Fill:
+				return Fill(RGBAColor(0, 255, 0))
+
 		graph = Graph()
 		a =     Vertex(vertexID="A", graph=graph, keyValuePairs={"kind": "red"})
 		b =     Vertex(vertexID="B", graph=graph, keyValuePairs={"kind": "blue"})
-		a.EdgeToVertex(b)
+		a.EdgeToVertex(b, edgeValue="go")
 
-		children = KindBuilder().Build(LayeredLayout().Compute(graph)).Children
+		children = KindBuilder().Build(LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)).Children
 
-		line, arrowhead = children[0].Children
+		line, arrowhead, text = children[0].Children
 		self.assertEqual(Stroke(3, RED), line.Stroke)
 		self.assertEqual(Fill(RED), arrowhead.Fill)
+		self.assertEqual(Fill(RGBAColor(0, 255, 0)), text.Fill)
 		self.assertEqual(Fill(RED), children[1].Children[0].Fill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Children[0].Fill)
 		self.assertEqual(Stroke(2, RED), children[1].Children[0].Stroke)
