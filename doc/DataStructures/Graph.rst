@@ -433,7 +433,9 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
    simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
    with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
    instead: a vertex goes into the rank after its deepest predecessor, then moves between its predecessors and
-   successors, while that shortens its edges in total.
+   successors, while that shortens its edges in total. With ``exitPointsLast=True``, the graph's
+   :ref:`exit points <STRUCT/Graph/EntryPoints>` without outbound edges after the cycle breaking go to the last rank,
+   like Graphviz' ``rank=sink``; an exit point with outbound edges keeps its rank.
 3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own.
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours, sweeping down and up, and
    neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins.

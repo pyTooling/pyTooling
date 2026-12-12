@@ -251,7 +251,8 @@ Version 10.x (2026)
        (:attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>`), so a state machine
        is drawn from its start state and a loop of a control flow graph from its head.
        :attr:`CycleBreaking.Greedy <pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy>` keeps the greedy heuristic of
-       Eades, Lin and Smyth, which reverses fewer edges.
+       Eades, Lin and Smyth, which reverses fewer edges. With ``exitPointsLast=True``, the graph's exit points go to the
+       last rank.
 
    * :mod:`pyTooling.Licensing`
 

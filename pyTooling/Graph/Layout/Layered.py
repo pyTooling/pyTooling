@@ -44,7 +44,7 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
-   :class:`Ranking`.
+   :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of their neighbours, sweeping
    down and up, and neighbours in a rank are swapped, while it reduces the crossings. The order with the fewest
@@ -233,6 +233,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_direction:        LayoutDirection                    #: Direction, in which the edges point.
 	_cycleBreaking:    _CycleBreaking                     #: Algorithm reversing edges, until no cycle is left.
 	_ranking:          _Ranking                           #: Algorithm assigning the vertices to ranks.
+	_exitPointsLast:   bool                               #: If ``True``, exit points go to the last rank.
 	_nodePlacement:    _NodePlacement                     #: Algorithm assigning the vertices' coordinates.
 	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
 	_font:             _Font                              #: Font of the labels.
@@ -256,6 +257,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
 		cycleBreaking:    _CycleBreaking = CycleBreaking.DepthFirst,
 		ranking:          _Ranking = Ranking.NetworkSimplex,
+		exitPointsLast:   bool = False,
 		nodePlacement:    _NodePlacement = NodePlacement.NetworkSimplex,
 		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
 		font:             _Font = Font("monospace", 10),
@@ -282,6 +284,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         ``CycleBreaking.DepthFirst``.
 		:param ranking:          Optional, algorithm assigning the vertices to ranks. Default:
 		                         ``Ranking.NetworkSimplex``.
+		:param exitPointsLast:   Optional, if ``True``, an exit point of the graph without outbound edges after the cycle
+		                         breaking goes to the last rank of its component, like Graphviz' ``rank=sink``; an exit
+		                         point with outbound edges keeps its rank. Default: ``False``.
 		:param nodePlacement:    Optional, algorithm assigning the vertices their coordinates along their rank. Default:
 		                         ``NodePlacement.NetworkSimplex``.
 		:param edgeRouting:      Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
@@ -319,6 +324,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises TypeError:       If parameter 'cycleBreaking' is not of type :class:`CycleBreaking`.
 		:raises ValueError:      If parameter 'ranking' is None.
 		:raises TypeError:       If parameter 'ranking' is not of type :class:`Ranking`.
+		:raises ValueError:      If parameter 'exitPointsLast' is None.
+		:raises TypeError:       If parameter 'exitPointsLast' is not of type :class:`bool`.
 		:raises ValueError:      If parameter 'nodePlacement' is None.
 		:raises TypeError:       If parameter 'nodePlacement' is not of type :class:`NodePlacement`.
 		:raises ValueError:      If parameter 'edgeRouting' is None.
@@ -375,6 +382,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		elif not isinstance(ranking, Ranking):
 			ex = TypeError("Parameter 'ranking' is not of type 'Ranking'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(ranking)}'.")
+			raise ex
+
+		if exitPointsLast is None:
+			raise ValueError("Parameter 'exitPointsLast' is None.")
+		elif not isinstance(exitPointsLast, bool):
+			ex = TypeError("Parameter 'exitPointsLast' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(exitPointsLast)}'.")
 			raise ex
 
 		if nodePlacement is None:
@@ -463,6 +477,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self._direction =        direction
 		self._cycleBreaking =    cycleBreaking
 		self._ranking =          ranking
+		self._exitPointsLast =   exitPointsLast
 		self._nodePlacement =    nodePlacement
 		self._edgeRouting =      edgeRouting
 		self._font =             font
@@ -506,6 +521,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:returns: The rank assignment.
 		"""
 		return self._ranking
+
+	@readonly
+	def ExitPointsLast(self) -> bool:
+		"""
+		Read-only property to access, if the graph's exit points go to the last rank (:attr:`_exitPointsLast`).
+
+		:returns: ``True``, if an exit point without outbound edges after the cycle breaking goes to the last rank of its
+		          component.
+		"""
+		return self._exitPointsLast
 
 	@readonly
 	def NodePlacement(self) -> _NodePlacement:
@@ -735,6 +760,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		if graph._entryPoints is not None:
 			entryPoints = [index[vertex] for vertex in graph._entryPoints if vertex in index]
 
+		exitPoints: list[int] = []
+		if self._exitPointsLast and graph._exitPoints is not None:
+			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
+
 		# Components: union-find over the edges, numbered in the order of their first vertex.
 		root = list(range(len(vertexList)))
 
@@ -776,8 +805,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
-				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, entryPoints, offset,
-				alongs, acrosses, rankOf, orderOf, routes, portPoints
+				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, entryPoints, exitPoints,
+				offset, alongs, acrosses, rankOf, orderOf, routes, portPoints
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -844,6 +873,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		acrossSizes: list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
 		entryPoints: list[int],
+		exitPoints:  list[int],
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
@@ -862,6 +892,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param acrossSizes: Size of each box across the ranks.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
 		:param entryPoints: Indices of the entry points, in their order.
+		:param exitPoints:  Indices of the exit points, which go to the last rank.
 		:param offset:      Coordinate along the ranks, where the component starts.
 		:param alongs:      Receives the coordinate of each box' center along its rank.
 		:param acrosses:    Receives the coordinate of each box' center across the ranks.
@@ -912,6 +943,22 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			rank = self._AssignRanksNetworkSimplex(count, sequence, oriented)
 		else:
 			rank = self._AssignRanksLongestPath(count, sequence, oriented)
+
+		# Exit points without outbound edges go to the last rank.
+		lastNodes = [local[node] for node in exitPoints if node in local]
+		if len(lastNodes) > 0:
+			hasSuccessor = [False] * count
+			for top, _ in oriented:
+				hasSuccessor[top] = True
+
+			lastRank = max(rank)
+			for node in lastNodes:
+				if not hasSuccessor[node]:
+					rank[node] = lastRank
+
+			used =    sorted(set(rank))
+			compact = {value: number for number, value in enumerate(used)}
+			rank =    [compact[value] for value in rank]
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain.
 		upper:         list[list[int]]      = [[] for _ in range(count)]
