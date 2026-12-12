@@ -1228,7 +1228,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		Count the crossings of the edges between all neighbouring ranks.
 
 		The edges between two ranks, sorted by their upper and then by their lower end, cross as often as their lower ends
-		are out of order; these inversions are counted with a binary indexed tree.
+		are out of order (bilayer cross counting of Barth, Mutzel and Juenger [#Barth2004]_); these inversions are counted
+		with a binary indexed tree (Fenwick [#Fenwick1994]_).
+
+		.. rubric:: References
+
+		.. [#Barth2004] W. Barth, P. Mutzel, M. Juenger: *Simple and Efficient Bilayer Cross Counting*. Journal of Graph
+		   Algorithms and Applications 8 (2), 2004, pp. 179-194,
+		   `doi:10.7155/jgaa.00088 <https://doi.org/10.7155/jgaa.00088>`__.
+		.. [#Fenwick1994] P. M. Fenwick: *A new data structure for cumulative frequency tables*. Software: Practice and
+		   Experience 24 (3), 1994, pp. 327-336, `doi:10.1002/spe.4380240306 <https://doi.org/10.1002/spe.4380240306>`__.
 
 		:param ranks:    The nodes of each rank, in order.
 		:param lower:    Neighbours of each node in the rank below, one per edge.
