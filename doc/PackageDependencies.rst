@@ -58,6 +58,8 @@ Every package version of every storage becomes a :class:`~pyTooling.Graph.Vertex
        :class:`~pyTooling.Licensing.UnknownLicense` (``NOASSERTION``) if it's unknown. Always set.
    * - key ``releasedAt``
      - the release time as :class:`~datetime.datetime`.
+   * - key ``finding``
+     - a caveat on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`), as :class:`str`.
    * - keys ``licenseURL``, ``repositoryURL``, ``documentationURL``, ``issueTrackerURL``, ``projectURL`` and
        ``changelogURL``
      - the URL of the license text, the source repository, the documentation, the issue tracker, the project's
@@ -128,6 +130,68 @@ dependency graph is otherwise thousands of HTTP requests wide.
 
    Without it, importing :mod:`pyTooling.Dependency.Python` raises an exception naming the extra. The generic data
    model in :mod:`pyTooling.Dependency` has no such requirement.
+
+.. _DEPENDENCIES/LicenseOverrides:
+
+License Overrides
+#################
+
+A package index isn't a reliable source of license information, so licenses, links to a project's own LICENSE file and
+repositories can be stated by hand in a YAML file, which
+:meth:`LicenseOverrides.FromFile() <pyTooling.Dependency.Python.LicenseOverrides.FromFile>` reads. Its structure is
+described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`. A ``justification`` says why its entry is stated by
+hand - what the index publishes, and what the project's LICENSE says
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
+:meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`); a warning about a rejected license
+adds it as a note. A ``finding`` is a caveat a reader of the license should see - the statement is right as far as it
+goes, but the project's license text deviates from what it names
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.FindingOf`); a documentation build shows it beside the license.
+
+.. code-block:: YAML
+
+   "alabaster >=1.0.0, <2":
+     license:       BSD-3-Clause
+     justification: >-
+       Only the classifier 'BSD License', which names BSD-2-Clause, -3-Clause and -4-Clause at once. LICENSE.rst carries
+       a third condition, "The names of the contributors may not be used to endorse ...".
+
+The packages nearly every documentation build pulls in - Sphinx, its themes and extensions - are stated once, in a
+shared file maintained in :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`, one issue and one
+pull-request per package.
+:meth:`LicenseOverrides.FromSharedFile() <pyTooling.Dependency.Python.LicenseOverrides.FromSharedFile>` fetches the file
+attached to that repository's latest release (:data:`~pyTooling.Dependency.Python.SHARED_PACKAGE_OVERRIDES_URL`). If the
+fetch fails, the copy shipped with pyTooling (:file:`pyTooling/Resources/PackageOverrides.yaml`) is read instead, and a
+:class:`~pyTooling.Dependency.PackageOverridesFetchWarning` is reported.
+
+Each ``license`` of the shared file covers exactly the releases that repository's verification tool
+(:file:`tools/VerifyPackageOverrides.py`) verified: the releases in use during the five years before ``analysedAt``,
+each with the same LICENSE text (copyright lines aside) and the same license declarations in its source files, and the
+statement names every license declared; a statement naming one license matches that license's SPDX matching template.
+A newer release isn't covered until the file is verified again, so a build warns for it.
+
+.. important::
+
+   License overrides are information compiled with care from the packages' metadata, LICENSE files and source files.
+   They are no legal advice: check the licenses of what you distribute yourself.
+
+:meth:`LicenseOverrides.Combine() <pyTooling.Dependency.Python.LicenseOverrides.Combine>` combines several overrides,
+in order. A later source wins per package key: its entry replaces an earlier one with the same key as a whole, and
+its other keys for a package are matched before the earlier ones. Each statement keeps the overrides it was read from
+(:meth:`~pyTooling.Dependency.Python.LicenseOverrides.LicenseSourceOf`), so a warning about a statement names the file
+to correct and its analysis date.
+
+.. code-block:: Python
+
+   from pathlib                     import Path
+
+   from pyTooling.Dependency.Python import LicenseOverrides
+   from pyTooling.Warning           import WarningCollector
+
+   with WarningCollector() as warnings:
+     shared = LicenseOverrides.FromSharedFile(timeout=2.0)
+
+   own =       LicenseOverrides.FromFile(Path("doc/Dependency.PackageOverrides.yaml"))
+   overrides = LicenseOverrides.Combine((shared, own))
 
 .. _DEPENDENCIES/Resolver:
 
@@ -256,13 +320,16 @@ declare). Requirements of a release whose marker names an extra the release does
 :class:`~pyTooling.Dependency.UnparsableURLWarning`. A requirement a :class:`~pyTooling.Dependency.Resolver.Resolver`
 can't resolve, because the index doesn't know its project or can't describe the selected release, is reported as an
 :class:`~pyTooling.Dependency.UnresolvedRequirementWarning`; it stays in the resolution, with the reason as its status.
+Shared license overrides read from the copy shipped with pyTooling, because fetching them failed, are reported as a
+:class:`~pyTooling.Dependency.PackageOverridesFetchWarning`.
 
 :class:`~pyTooling.Dependency.BrokenRequirementWarning` (with its derived warnings) and
 :class:`~pyTooling.Dependency.ReleaseDetailsWarning` are critical: something was left out, so a caller who doesn't
 see the warning gets a wrong result. Without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy,
 :exc:`~pyTooling.Warning.UnhandledCriticalWarningError` is raised. :class:`~pyTooling.Dependency.UnknownLicenseWarning`,
-:class:`~pyTooling.Dependency.UnparsableURLWarning`, :class:`~pyTooling.Dependency.UndeclaredExtraMarkerWarning` and
-:class:`~pyTooling.Dependency.UnresolvedRequirementWarning` are non-critical: without a collector, they are dropped
+:class:`~pyTooling.Dependency.UnparsableURLWarning`, :class:`~pyTooling.Dependency.UndeclaredExtraMarkerWarning`,
+:class:`~pyTooling.Dependency.UnresolvedRequirementWarning` and
+:class:`~pyTooling.Dependency.PackageOverridesFetchWarning` are non-critical: without a collector, they are dropped
 silently. A caller collects the warnings to learn what was left out, see :ref:`WARNING`:
 
 .. code-block:: Python

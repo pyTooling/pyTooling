@@ -55,8 +55,10 @@ from pyTooling                    import Cartesian2D
 from pyTooling.Decorators         import export, readonly
 from pyTooling.MetaClasses        import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common             import getFullyQualifiedName
+from pyTooling.Exceptions         import InvalidOperationError
 from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection
+                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine, \
+                                         Alignment2D, Line2D, Angle
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -332,6 +334,41 @@ class RGBAColor(Color):
 		:returns: The color as a hexadecimal color string (:meth:`ToHex`).
 		"""
 		return self.ToHex()
+
+
+@export
+class CurrentColor(Color, singleton=True):
+	"""
+	The foreground color of the medium a drawing is rendered to, like ``currentColor`` in CSS and SVG.
+
+	A renderer draws it in its medium's foreground color: ``currentColor`` in SVG, the current color in TikZ. A medium
+	without a foreground color of its own, like a PNG image, gets the color of :meth:`ToRGBA`. There is only one current
+	color: every instantiation returns the same object.
+	"""
+
+	def ToRGBA(self) -> RGBAColor:
+		"""
+		Convert the color to red, green and blue components and an opacity.
+
+		:returns: Opaque black, the foreground color of a medium without a color of its own.
+		"""
+		return RGBAColor(0, 0, 0)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the color's string representation.
+
+		:returns: The string representation of the color.
+		"""
+		return "CurrentColor()"
+
+	def __str__(self) -> str:
+		"""
+		Returns the color's string equivalent, the name of the color in CSS and SVG.
+
+		:returns: ``currentColor``.
+		"""
+		return "currentColor"
 
 
 @export
@@ -834,7 +871,7 @@ class StyleMixin(StrokeMixin, mixin=True):
 		:raises TypeError: If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError: If parameter 'fill' is not of type :class:`Fill`.
 		"""
-		super().__init__(stroke=stroke)
+		StrokeMixin.__init__(self, stroke=stroke)
 
 		if fill is not None and not isinstance(fill, Fill):
 			ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
@@ -1124,6 +1161,231 @@ ArcSegment2D._PARENT_TYPE = (Group2D, Canvas2D)
 
 
 @export
+class EllipticalArcSegment2D(Cartesian2D.EllipticalArcSegment2D[Coordinate], StrokeMixin, Generic[Coordinate]):
+	"""
+	A drawable elliptical arc segment: a :class:`pyTooling.Cartesian2D.EllipticalArcSegment2D` drawn with a
+	:class:`Stroke`.
+
+	An arc has no area, so it has no fill.
+	"""
+
+	def __init__(
+		self,
+		start:          Point2D[Coordinate],
+		end:            Point2D[Coordinate],
+		center:         Point2D[Coordinate],
+		firstRadius:    Coordinate,
+		secondRadius:   Coordinate,
+		*,
+		axisDirection:  Nullable[BaseVector2D[Coordinate]] = None,
+		direction:      SweepDirection = SweepDirection.Counterclockwise,
+		copyPoints:     bool = True,
+		stroke:         Nullable[Stroke] = None,
+		value:          Any = None,
+		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
+		parent:         Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable elliptical arc segment from its start and end point, its ellipse and its style.
+
+		Both points must lie on the ellipse, as for a :class:`pyTooling.Cartesian2D.EllipticalArcSegment2D`.
+
+		:param start:                Start point of the arc.
+		:param end:                  End point of the arc.
+		:param center:               Center point of the arc's ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param direction:            Optional, direction, in which the arc sweeps from its start point to its end point.
+		                             Default: ``SweepDirection.Counterclockwise``.
+		:param copyPoints:           Optional, if ``True``, the given start and end point are copied instead of
+		                             referenced. Default: ``True``.
+		:param stroke:               Optional, style of the line. Default: ``None``, no line.
+		:param value:                Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'start' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'start' isn't on the ellipse.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises DuplicatePointError: If parameter 'end' is the same point as parameter 'start', while 'copyPoints' is
+		                             ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the points.
+		:raises AlreadyOwnedError:   If parameter 'end' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If parameter 'end' isn't on the ellipse.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises TypeError:           If parameter 'axisDirection' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'direction' is None.
+		:raises TypeError:           If parameter 'direction' is not of type
+		                             :class:`~pyTooling.Cartesian2D.SweepDirection`.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			start,
+			end,
+			center,
+			firstRadius,
+			secondRadius,
+			axisDirection=axisDirection,
+			direction=direction,
+			copyPoints=copyPoints,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StrokeMixin.__init__(self, stroke=stroke)
+		except TypeError:
+			self._start._parent = None
+			self._end._parent =   None
+
+			raise
+
+		self.Parent = parent
+
+	@classmethod
+	def FromAngles(
+		cls,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		stroke:        Nullable[Stroke] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable elliptical arc segment from its ellipse, its parametric start and sweep angle and its style.
+
+		The start and end point are computed from the ellipse, as in
+		:meth:`pyTooling.Cartesian2D.EllipticalArcSegment2D.FromAngles`. A positive sweep angle runs counterclockwise, a
+		negative one clockwise.
+
+		:param center:        Center point of the arc's ellipse.
+		:param firstRadius:   Radius of the ellipse along its first axis.
+		:param secondRadius:  Radius of the ellipse along its second axis.
+		:param startAngle:    Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:    Parametric angle the arc sweeps, positive counterclockwise, negative clockwise.
+		:param axisDirection: Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param stroke:        Optional, style of the line. Default: ``None``, no line.
+		:param value:         Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
+		:returns:             A new drawable elliptical arc segment.
+		:raises ValueError:   If parameter 'center' is None.
+		:raises TypeError:    If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:   If parameter 'firstRadius' is None.
+		:raises TypeError:    If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'firstRadius' isn't positive.
+		:raises ValueError:   If parameter 'secondRadius' is None.
+		:raises TypeError:    If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'secondRadius' isn't positive.
+		:raises ValueError:   If parameter 'startAngle' is None.
+		:raises TypeError:    If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is None.
+		:raises TypeError:    If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.
+		:raises ValueError:   If parameter 'sweepAngle' is 0 degrees.
+		:raises TypeError:    If parameter 'axisDirection' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:   If parameter 'axisDirection' is a zero vector. |br|
+		                      An ellipse needs a direction of its first axis.
+		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		segment = super().FromAngles(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			value=value,
+			keyValuePairs=keyValuePairs
+		)
+		StrokeMixin.__init__(segment, stroke=stroke)
+		segment.Parent = parent
+
+		return segment
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable elliptical arc segment as a copy of this arc segment.
+
+		The copy holds copies of the start and end point, has the same ellipse and sweep direction, and the same stroke. It
+		references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			stroke=self._stroke,
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this drawable elliptical arc segment for :func:`copy.deepcopy`.
+
+		The copy holds copies of the start and end point, has the same ellipse, sweep direction and stroke, and deep copies
+		of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			stroke=self._stroke,
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+EllipticalArcSegment2D._PARENT_TYPE = (Group2D, Canvas2D)
+
+
+@export
 class QuadraticBezierSegment2D(Cartesian2D.QuadraticBezierSegment2D[Coordinate], StrokeMixin, Generic[Coordinate]):
 	"""
 	A drawable quadratic Bezier curve segment: a :class:`pyTooling.Cartesian2D.QuadraticBezierSegment2D` drawn with a
@@ -1391,6 +1653,7 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1403,6 +1666,7 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 		                               ``True``.
 		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
 		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                  Optional, ports of the polygon. Default: ``None``, no ports.
 		:param value:                  Optional, value of the polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the polygon is added to. Default: ``None``, no parent.
@@ -1422,6 +1686,12 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises TypeError:             If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
@@ -1430,6 +1700,7 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 		super().__init__(
 			points,
 			copyPoints=copyPoints,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -1458,6 +1729,7 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1476,6 +1748,421 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Triangle(Shapes.Triangle[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable triangle: a :class:`pyTooling.Cartesian2D.Shapes.Triangle` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable triangle with 3 corners and its styles.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			p0,
+			p1,
+			p2,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable triangle as a copy of this triangle.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. It references the same
+		:attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this triangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. It holds deep copies of
+		the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class RightTriangle(Shapes.RightTriangle[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable right triangle: a :class:`pyTooling.Cartesian2D.Shapes.RightTriangle` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable right triangle with 3 corners and its styles.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no inner angle is 90 |degree|.
+		"""
+		super().__init__(
+			p0,
+			p1,
+			p2,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable right triangle as a copy of this right triangle.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this right triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this right triangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this right triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class IsoscelesTriangle(Shapes.IsoscelesTriangle[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable isosceles triangle: a :class:`pyTooling.Cartesian2D.Shapes.IsoscelesTriangle` drawn with an outline and a
+	fill.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an drawable isosceles triangle with 3 corners and its styles.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two edges have the same length.
+		"""
+		super().__init__(
+			p0,
+			p1,
+			p2,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable isosceles triangle as a copy of this isosceles triangle.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this isosceles triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this isosceles triangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this isosceles triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class EquilateralTriangle(Shapes.EquilateralTriangle[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable equilateral triangle: a :class:`pyTooling.Cartesian2D.Shapes.EquilateralTriangle` drawn with an outline
+	and a fill.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes an drawable equilateral triangle with 3 corners and its styles.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
+		                            This happens, if the three corners are on one line.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two edges have the same length.
+		:raises ValueError:         If the edges have different lengths.
+		"""
+		super().__init__(
+			p0,
+			p1,
+			p2,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable equilateral triangle as a copy of this equilateral triangle.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this equilateral triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this equilateral triangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this equilateral triangle.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1496,6 +2183,7 @@ class Trapezium(Shapes.Trapezium[Coordinate], StyleMixin, Generic[Coordinate]):
 		*,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1503,34 +2191,42 @@ class Trapezium(Shapes.Trapezium[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable trapezium with 4 corners and its styles.
 
-		:param p00:           First corner.
-		:param p01:           Second corner.
-		:param p11:           Third corner.
-		:param p10:           Fourth corner.
-		:param stroke:        Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:          Optional, style of the area. Default: ``None``, transparent.
-		:param value:         Optional, value of the trapezium. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the trapezium is added to. Default: ``None``, no parent.
-		:raises ValueError:   If parameter 'p00' is None.
-		:raises TypeError:    If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p01' is None.
-		:raises TypeError:    If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p11' is None.
-		:raises TypeError:    If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p10' is None.
-		:raises TypeError:    If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:    If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the trapezium. Default: ``None``, no ports.
+		:param value:               Optional, value of the trapezium. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the trapezium is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			p00,
 			p01,
 			p11,
 			p10,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -1552,6 +2248,7 @@ class Trapezium(Shapes.Trapezium[Coordinate], StyleMixin, Generic[Coordinate]):
 			*self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1570,6 +2267,114 @@ class Trapezium(Shapes.Trapezium[Coordinate], StyleMixin, Generic[Coordinate]):
 			*self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Parallelogram(Shapes.Parallelogram[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable parallelogram: a :class:`pyTooling.Cartesian2D.Shapes.Parallelogram` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable parallelogram with 4 corners and its styles.
+
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the parallelogram. Default: ``None``, no ports.
+		:param value:               Optional, value of the parallelogram. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the parallelogram is added to. Default: ``None``, no
+		                            parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		"""
+		super().__init__(
+			p00,
+			p01,
+			p11,
+			p10,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable parallelogram as a copy of this parallelogram.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this parallelogram.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this parallelogram for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this parallelogram.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1590,6 +2395,7 @@ class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 		*,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1597,37 +2403,45 @@ class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable rectangle with 4 corners and its styles.
 
-		:param p00:           First corner.
-		:param p01:           Second corner.
-		:param p11:           Third corner.
-		:param p10:           Fourth corner.
-		:param stroke:        Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:          Optional, style of the area. Default: ``None``, transparent.
-		:param value:         Optional, value of the rectangle. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the rectangle is added to. Default: ``None``, no parent.
-		:raises ValueError:   If parameter 'p00' is None.
-		:raises TypeError:    If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p01' is None.
-		:raises TypeError:    If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p11' is None.
-		:raises TypeError:    If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p10' is None.
-		:raises TypeError:    If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:    If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:   If opposite edges have different lengths.
-		:raises ValueError:   If two consecutive corners are the same point.
-		:raises ValueError:   If an inner angle isn't 90 |degree|.
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the rectangle. Default: ``None``, no ports.
+		:param value:               Optional, value of the rectangle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the rectangle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		:raises ValueError:         If two consecutive corners are the same point.
+		:raises ValueError:         If an inner angle isn't 90 |degree|.
 		"""
 		super().__init__(
 			p00,
 			p01,
 			p11,
 			p10,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -1649,6 +2463,7 @@ class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 			*self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1667,6 +2482,7 @@ class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 			*self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1687,6 +2503,7 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 		*,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1694,38 +2511,46 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable square with 4 corners and its styles.
 
-		:param p00:           First corner.
-		:param p01:           Second corner.
-		:param p11:           Third corner.
-		:param p10:           Fourth corner.
-		:param stroke:        Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:          Optional, style of the area. Default: ``None``, transparent.
-		:param value:         Optional, value of the square. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the square is added to. Default: ``None``, no parent.
-		:raises ValueError:   If parameter 'p00' is None.
-		:raises TypeError:    If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p01' is None.
-		:raises TypeError:    If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p11' is None.
-		:raises TypeError:    If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:   If parameter 'p10' is None.
-		:raises TypeError:    If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:    If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:   If opposite edges have different lengths.
-		:raises ValueError:   If two consecutive corners are the same point.
-		:raises ValueError:   If an inner angle isn't 90 |degree|.
-		:raises ValueError:   If adjacent edges have different lengths.
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the square. Default: ``None``, no ports.
+		:param value:               Optional, value of the square. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the square is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		:raises ValueError:         If two consecutive corners are the same point.
+		:raises ValueError:         If an inner angle isn't 90 |degree|.
+		:raises ValueError:         If the edges have different lengths.
 		"""
 		super().__init__(
 			p00,
 			p01,
 			p11,
 			p10,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -1747,6 +2572,7 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 			*self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1765,6 +2591,408 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 			*self._points,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Rhombus(Shapes.Rhombus[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable rhombus: a :class:`pyTooling.Cartesian2D.Shapes.Rhombus` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable rhombus with 4 corners and its styles.
+
+		:param p00:                 First corner.
+		:param p01:                 Second corner.
+		:param p11:                 Third corner.
+		:param p10:                 Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the rhombus. Default: ``None``, no ports.
+		:param value:               Optional, value of the rhombus. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the rhombus is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p00' is None.
+		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p01' is None.
+		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p11' is None.
+		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p10' is None.
+		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If opposite edges have different lengths.
+		:raises ValueError:         If the edges have different lengths.
+		"""
+		super().__init__(
+			p00,
+			p01,
+			p11,
+			p10,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable rhombus as a copy of this rhombus.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this rhombus.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this rhombus for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this rhombus.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Kite(Shapes.Kite[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable kite: a :class:`pyTooling.Cartesian2D.Shapes.Kite` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		p0:            Point2D[Coordinate],
+		p1:            Point2D[Coordinate],
+		p2:            Point2D[Coordinate],
+		p3:            Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable kite with 4 corners and its styles.
+
+		:param p0:                  First corner.
+		:param p1:                  Second corner.
+		:param p2:                  Third corner.
+		:param p3:                  Fourth corner.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the kite. Default: ``None``, no ports.
+		:param value:               Optional, value of the kite. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the kite is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'p0' is None.
+		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p1' is None.
+		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p2' is None.
+		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'p3' is None.
+		:raises TypeError:          If parameter 'p3' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:         If no two pairs of adjacent edges have the same length.
+		"""
+		super().__init__(
+			p0,
+			p1,
+			p2,
+			p3,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable kite as a copy of this kite.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this kite.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this kite for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this kite.
+		"""
+		return self.__class__(
+			*self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable regular polygon: a :class:`pyTooling.Cartesian2D.Shapes.RegularPolygon` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		points:        Iterable[Point2D[Coordinate]],
+		*,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable regular polygon from its corners and its styles.
+
+		:param points:                 Corners of the regular polygon.
+		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
+		                               ``True``.
+		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                               parent.
+		:raises ValueError:            If parameter 'points' is None.
+		:raises TypeError:             If parameter 'points' is not iterable.
+		:raises ValueError:            If an element of parameter 'points' is None.
+		:raises TypeError:             If an element of parameter 'points' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:     If an element of parameter 'points' is owned by another element, while
+		                               'copyPoints' is ``False``. |br|
+		                               Use ``copyPoints=True`` to copy the point.
+		:raises DuplicatePointError:   If an element of parameter 'points' is given twice, while 'copyPoints' is
+		                               ``False``. |br|
+		                               Use ``copyPoints=True`` to copy the points.
+		:raises NotEnoughCornersError: If parameter 'points' has fewer than 3 points.
+		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
+		:raises ValueError:            If parameter 'copyPoints' is None.
+		:raises TypeError:             If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                               :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:            If the edges have different lengths.
+		:raises ValueError:            If an inner angle isn't the inner angle of a regular polygon.
+		"""
+		super().__init__(
+			points,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			for point in self._points:
+				point._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	@classmethod
+	def FromCenter(
+		cls,
+		center:        Point2D[Coordinate],
+		cornerCount:   int,
+		circumradius:  Coordinate,
+		rotation:      Nullable[Angle] = None,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable regular polygon from its center, the number of its corners, its circumradius and its styles.
+
+		The first corner is at the circumradius from the center, in the direction of the rotation; the others follow
+		counterclockwise (y-axis up), as in :meth:`pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter`. Only the
+		center's coordinates are used: the regular polygon owns new corners.
+
+		:param center:                 Center of the regular polygon.
+		:param cornerCount:            Number of corners.
+		:param circumradius:           Distance of the corners from the center.
+		:param rotation:               Optional, angle of the first corner, counterclockwise from the x-axis (y-axis up).
+		                               Default: ``None``, the first corner in the direction of the x-axis.
+		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                               parent.
+		:returns:                      A new drawable regular polygon.
+		:raises ValueError:            If parameter 'center' is None.
+		:raises TypeError:             If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:            If parameter 'cornerCount' is None.
+		:raises TypeError:             If parameter 'cornerCount' is not of type :class:`int`.
+		:raises ValueError:            If parameter 'cornerCount' is less than 3.
+		:raises ValueError:            If parameter 'circumradius' is None.
+		:raises TypeError:             If parameter 'circumradius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:            If parameter 'circumradius' isn't positive.
+		:raises TypeError:             If parameter 'rotation' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                               :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		polygon = super().FromCenter(
+			center,
+			cornerCount,
+			circumradius,
+			rotation,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs
+		)
+		StyleMixin.__init__(polygon, stroke=stroke, fill=fill)
+		polygon.Parent = parent
+
+		return polygon
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable regular polygon as a copy of this regular polygon.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this regular polygon.
+		"""
+		return self.__class__(
+			self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this regular polygon for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same stroke and fill. Its corners are checked
+		again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this regular polygon.
+		"""
+		return self.__class__(
+			self._points,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1784,6 +3012,7 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1791,34 +3020,42 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable circle by its center, radius and styles.
 
-		:param center:             Center point of the circle.
-		:param radius:             Radius of the circle.
-		:param copyPoints:         Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                           ``True``.
-		:param stroke:             Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:               Optional, style of the area. Default: ``None``, transparent.
-		:param value:              Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:raises ValueError:        If parameter 'center' is None.
-		:raises TypeError:         If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError: If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                           Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:        If parameter 'radius' is None.
-		:raises TypeError:         If parameter 'radius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'radius' isn't positive.
-		:raises ValueError:        If parameter 'copyPoints' is None.
-		:raises TypeError:         If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:         If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:              Center point of the circle.
+		:param radius:              Radius of the circle.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
 			radius,
 			copyPoints=copyPoints,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -1832,6 +3069,124 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 			raise
 
 		self.Parent = parent
+
+	@classmethod
+	def FromPoints(
+		cls,
+		points:        Iterable[Point2D[Coordinate]],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circle with its styles through three or more points.
+
+		The first three points define the circle; every further point must be on it, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.Circle.FromPoints`. Only the points' coordinates are used: the circle owns a new
+		center point.
+
+		:param points:              Points of the circle.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circle through the points.
+		:raises ValueError:         If parameter 'points' is None.
+		:raises TypeError:          If parameter 'points' is not iterable.
+		:raises ValueError:         If an element of parameter 'points' is None.
+		:raises TypeError:          If an element of parameter 'points' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'points' has fewer than 3 points.
+		:raises ValueError:         If two of the first three points of parameter 'points' are at the same position.
+		:raises ValueError:         If the first three points of parameter 'points' are on one line.
+		:raises ValueError:         If further points of parameter 'points' aren't on the circle through the first three
+		                            points.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		circle = super().FromPoints(points, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		StyleMixin.__init__(circle, stroke=stroke, fill=fill)
+		circle.Parent = parent
+
+		return circle
+
+	@classmethod
+	def FromChord(
+		cls,
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		height:        Coordinate,
+		chordPosition: float = 0.5,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circle with its styles through the end points of a chord and a point at a height over it.
+
+		The height is measured perpendicular to the chord at the root point at the fraction ``chordPosition`` of the chord
+		from the start point, as in :meth:`pyTooling.Cartesian2D.Shapes.Circle.FromChord`. Only the points' coordinates are
+		used: the circle owns a new center point.
+
+		:param start:               Start point of the chord.
+		:param end:                 End point of the chord.
+		:param height:              Signed distance of a point of the circle from the chord at the root point.
+		:param chordPosition:       Optional, the root point's position on the chord, as a fraction from 0 (start point) to
+		                            1 (end point). Default: ``0.5``, the chord's midpoint.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param value:               Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circle through both end points of the chord.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'height' is None.
+		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'height' is 0.
+		:raises ValueError:         If parameter 'chordPosition' is None.
+		:raises TypeError:          If parameter 'chordPosition' is not of type :class:`float`.
+		:raises ValueError:         If parameter 'chordPosition' is out of range 0..1.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		circle = super().FromChord(start, end, height, chordPosition, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		StyleMixin.__init__(circle, stroke=stroke, fill=fill)
+		circle.Parent = parent
+
+		return circle
 
 	def Copy(self) -> Self:
 		"""
@@ -1847,6 +3202,7 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._radius,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1866,6 +3222,7 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._radius,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1887,6 +3244,7 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1894,37 +3252,44 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable ellipse by its center, its two radii, the direction of its first axis and its styles.
 
-		:param center:             Center point of the ellipse.
-		:param firstRadius:        Radius of the ellipse along its first axis.
-		:param secondRadius:       Radius of the ellipse along its second axis.
-		:param direction:          Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param copyPoints:         Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                           ``True``.
-		:param stroke:             Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:               Optional, style of the area. Default: ``None``, transparent.
-		:param value:              Optional, value of the ellipse. Default: ``None``.
-		:param keyValuePairs:      Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:             Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
-		:raises ValueError:        If parameter 'center' is None.
-		:raises TypeError:         If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError: If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                           Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:        If parameter 'firstRadius' is None.
-		:raises TypeError:         If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'firstRadius' isn't positive.
-		:raises ValueError:        If parameter 'secondRadius' is None.
-		:raises TypeError:         If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:        If parameter 'secondRadius' isn't positive.
-		:raises TypeError:         If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:        If parameter 'direction' is a zero vector. |br|
-		                           An ellipse needs a direction of its first axis.
-		:raises ValueError:        If parameter 'copyPoints' is None.
-		:raises TypeError:         If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:         If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:              Center point of the ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param direction:           Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the ellipse. Default: ``None``, no ports.
+		:param value:               Optional, value of the ellipse. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'direction' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -1932,6 +3297,7 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			secondRadius,
 			direction=direction,
 			copyPoints=copyPoints,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -1959,9 +3325,10 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1980,9 +3347,1049 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 			self._center,
 			self._firstRadius,
 			self._secondRadius,
-			direction=self._direction,
+			direction=self._axisDirection,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable circular sector: a :class:`pyTooling.Cartesian2D.Shapes.CircularSector` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		radius:        Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable circular sector by its center, radius, angles and styles.
+
+		:param center:              Center point of the sector's circle.
+		:param radius:              Radius of the sector.
+		:param startAngle:          Angle of the first radius, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radius, counterclockwise.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			radius,
+			startAngle,
+			sweepAngle,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	@classmethod
+	def FromPoints(
+		cls,
+		center:        Point2D[Coordinate],
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circular sector from its center, the end points of its radii and its styles.
+
+		The sector runs counterclockwise from the radius to the start point to the radius to the end point. The start point
+		sets the radius and the start angle; the end point must have the start point's distance to the center, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.CircularSector.FromPoints`. Only the points' coordinates are used: the sector
+		owns a copy of the center.
+
+		:param center:              Center point of the sector's circle.
+		:param start:               End point of the first radius, where the arc starts.
+		:param end:                 End point of the second radius, where the arc ends.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circular sector.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'start' is at the position of parameter 'center'.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'end' has another distance to parameter 'center' than parameter 'start'.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		sector = super().FromPoints(center, start, end, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		StyleMixin.__init__(sector, stroke=stroke, fill=fill)
+		sector.Parent = parent
+
+		return sector
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable circular sector as a copy of this sector.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It references the same :attr:`Value` and
+		holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._radius,
+			self.StartAngle,
+			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this sector for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It holds deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._radius,
+			self.StartAngle,
+			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable circular segment: a :class:`pyTooling.Cartesian2D.Shapes.CircularSegment` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		radius:        Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable circular segment by the center and radius of its circle, its angles and styles.
+
+		:param center:              Center point of the segment's circle.
+		:param radius:              Radius of the segment's circle.
+		:param startAngle:          Angle of the arc's start point, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle the arc sweeps counterclockwise.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'radius' is None.
+		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'radius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			radius,
+			startAngle,
+			sweepAngle,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	@classmethod
+	def FromCircle(
+		cls,
+		circle:        Shapes.Circle[Coordinate],
+		chord:         Cartesian2D.LineSegment2D[Coordinate],
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circular segment with its styles, which a chord cuts off a circle.
+
+		The chord's end points must be on the circle, their distances to the center compared with the radius by
+		:func:`math.isclose`. The segment's arc runs counterclockwise from the chord's start point to its end point, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.CircularSegment.FromCircle`. Only the coordinates are used: the segment owns a
+		copy of the circle's center.
+
+		:param circle:               The circle the segment is cut off.
+		:param chord:                The line segment cutting the circle, from the arc's start point to its end point.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable circular segment.
+		:raises ValueError:          If parameter 'circle' is None.
+		:raises TypeError:           If parameter 'circle' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Circle`.
+		:raises ValueError:          If parameter 'chord' is None.
+		:raises TypeError:           If parameter 'chord' is not of type :class:`~pyTooling.Cartesian2D.LineSegment2D`.
+		:raises NotInSameFrameError: If parameter 'chord' is in another frame than parameter 'circle'.
+		:raises ValueError:          If parameter 'chord' has length 0.
+		:raises ValueError:          If an end point of parameter 'chord' isn't on parameter 'circle'.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		segment = super().FromCircle(circle, chord, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		StyleMixin.__init__(segment, stroke=stroke, fill=fill)
+		segment.Parent = parent
+
+		return segment
+
+	@classmethod
+	def FromChord(
+		cls,
+		start:         Point2D[Coordinate],
+		end:           Point2D[Coordinate],
+		height:        Coordinate,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable circular segment of a chord, its height and its styles.
+
+		The height is the segment's sagitta: a positive height is on the left of the chord, seen from the start point, a
+		negative height on the right, as in :meth:`pyTooling.Cartesian2D.Shapes.CircularSegment.FromChord`; the segment is
+		on the side of its height. Only the points' coordinates are used: the segment owns a new center point.
+
+		:param start:               Start point of the chord.
+		:param end:                 End point of the chord.
+		:param height:              Signed distance of the arc from the chord's midpoint.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable circular segment, whose chord runs between both points.
+		:raises ValueError:         If parameter 'start' is None.
+		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:         If parameter 'height' is None.
+		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'height' is 0.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		segment = super().FromChord(start, end, height, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		StyleMixin.__init__(segment, stroke=stroke, fill=fill)
+		segment.Parent = parent
+
+		return segment
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable circular segment as a copy of this segment.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It references the same :attr:`Value` and
+		holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this segment.
+		"""
+		return self.__class__(
+			self._center,
+			self._radius,
+			self.StartAngle,
+			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this segment for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It holds deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this segment.
+		"""
+		return self.__class__(
+			self._center,
+			self._radius,
+			self.StartAngle,
+			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class Annulus(Shapes.Annulus[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable annulus: a :class:`pyTooling.Cartesian2D.Shapes.Annulus` drawn with its outlines and a fill.
+
+	The fill covers the ring between both circles, not the hole; the stroke draws both circles.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		innerRadius:   Coordinate,
+		outerRadius:   Coordinate,
+		*,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable annulus by its center, its radii and its styles.
+
+		:param center:              Center point of both circles.
+		:param innerRadius:         Radius of the inner circle, the hole.
+		:param outerRadius:         Radius of the outer circle.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outlines. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the annulus. Default: ``None``, no ports.
+		:param value:               Optional, value of the annulus. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'innerRadius' is None.
+		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'innerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' is None.
+		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'outerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			innerRadius,
+			outerRadius,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable annulus as a copy of this annulus.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It references the same :attr:`Value` and
+		holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this annulus.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this annulus for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It holds deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this annulus.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable annular sector: a :class:`pyTooling.Cartesian2D.Shapes.AnnularSector` drawn with an outline and a fill.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		innerRadius:   Coordinate,
+		outerRadius:   Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable annular sector by its center, its radii, its angles and its styles.
+
+		:param center:              Center point of both arcs.
+		:param innerRadius:         Radius of the inner arc.
+		:param outerRadius:         Radius of the outer arc.
+		:param startAngle:          Angle of the first radial line, counterclockwise with the y-axis up.
+		:param sweepAngle:          Angle from the first to the second radial line, counterclockwise.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'innerRadius' is None.
+		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'innerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' is None.
+		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'outerRadius' isn't positive.
+		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			innerRadius,
+			outerRadius,
+			startAngle,
+			sweepAngle,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable annular sector as a copy of this sector.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It references the same :attr:`Value` and
+		holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this annular sector for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point, and the same stroke and fill. It holds deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._innerRadius,
+			self._outerRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable elliptical sector: a :class:`pyTooling.Cartesian2D.Shapes.EllipticalSector` drawn with an outline and a
+	fill.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable elliptical sector by its center, its radii, its angles, the direction of its first axis and
+		its styles.
+
+		:param center:              Center point of the sector's ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param value:               Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable elliptical sector as a copy of this sector.
+
+		The copy holds a copy of the center point and of the direction, and the same stroke and fill. It references the same
+		:attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this elliptical sector for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point and of the direction, and the same stroke and fill. It holds deep copies
+		of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this sector.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
+class EllipticalSegment(Shapes.EllipticalSegment[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable elliptical segment: a :class:`pyTooling.Cartesian2D.Shapes.EllipticalSegment` drawn with an outline and a
+	fill.
+	"""
+
+	def __init__(
+		self,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		copyPoints:    bool = True,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable elliptical segment by its center, its radii, its angles, the direction of its first axis and
+		its styles.
+
+		:param center:              Center point of the segment's ellipse.
+		:param firstRadius:         Radius of the ellipse along its first axis.
+		:param secondRadius:        Radius of the ellipse along its second axis.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                            ``True``.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'center' is None.
+		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                            Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:         If parameter 'firstRadius' is None.
+		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'firstRadius' isn't positive.
+		:raises ValueError:         If parameter 'secondRadius' is None.
+		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'secondRadius' isn't positive.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'axisDirection' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
+		                            An ellipse needs a direction of its first axis.
+		:raises ValueError:         If parameter 'copyPoints' is None.
+		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(
+			center,
+			firstRadius,
+			secondRadius,
+			startAngle,
+			sweepAngle,
+			axisDirection=axisDirection,
+			copyPoints=copyPoints,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		try:
+			StyleMixin.__init__(self, stroke=stroke, fill=fill)
+		except TypeError:
+			self._center._parent = None
+
+			raise
+
+		self.Parent = parent
+
+	@classmethod
+	def FromEllipse(
+		cls,
+		ellipse:       Shapes.Ellipse[Coordinate],
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create a drawable elliptical segment with its styles of an ellipse between the parametric angles of its arc.
+
+		The segment's ellipse has the ellipse's center, radii and direction of the first axis, as in
+		:meth:`pyTooling.Cartesian2D.Shapes.EllipticalSegment.FromEllipse`. Only the coordinates are used: the segment owns
+		a copy of the ellipse's center.
+
+		:param ellipse:             The ellipse the segment is cut off.
+		:param startAngle:          Parametric angle of the arc's start point, relative to the ellipse's first axis.
+		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
+		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                Optional, style of the area. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param value:               Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                   A new drawable elliptical segment.
+		:raises ValueError:         If parameter 'ellipse' is None.
+		:raises TypeError:          If parameter 'ellipse' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`.
+		:raises ValueError:         If parameter 'startAngle' is None.
+		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is None.
+		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		segment = super().FromEllipse(
+			ellipse,
+			startAngle,
+			sweepAngle,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs
+		)
+		StyleMixin.__init__(segment, stroke=stroke, fill=fill)
+		segment.Parent = parent
+
+		return segment
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable elliptical segment as a copy of this segment.
+
+		The copy holds a copy of the center point and of the direction, and the same stroke and fill. It references the same
+		:attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this segment.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this elliptical segment for :func:`copy.deepcopy`.
+
+		The copy holds a copy of the center point and of the direction, and the same stroke and fill. It holds deep copies
+		of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this segment.
+		"""
+		return self.__class__(
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			self.StartAngle,
+			self.SweepAngle,
+			axisDirection=self._axisDirection,
+			stroke=self._stroke,
+			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -2004,6 +4411,7 @@ class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 		closed:        bool = False,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2011,37 +4419,45 @@ class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable path from its segments and its styles.
 
-		:param segments:      Segments of the path, in drawing order.
-		:param closed:        Optional, if ``True``, the last segment ends at the start point of the first segment.
-		                      Default: ``False``.
-		:param stroke:        Optional, style of the line or outline. Default: ``None``, no line.
-		:param fill:          Optional, style of the area of a closed path. Default: ``None``, transparent.
-		:param value:         Optional, value of the path. Default: ``None``.
-		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:        Optional, the group or canvas the path is added to. Default: ``None``, no parent.
-		:raises ValueError:   If parameter 'segments' is None.
-		:raises TypeError:    If parameter 'segments' is not iterable.
-		:raises ValueError:   If an element of parameter 'segments' is None.
-		:raises TypeError:    If an element of parameter 'segments' is not of type
-		                      :class:`~pyTooling.Cartesian2D.Segment2D`.
-		:raises ValueError:   If an element of parameter 'segments' doesn't start at the end point of the previous
-		                      element.
-		:raises ValueError:   If parameter 'segments' is empty.
-		:raises ValueError:   If parameter 'closed' is None.
-		:raises TypeError:    If parameter 'closed' is not of type :class:`bool`.
-		:raises ValueError:   If parameter 'closed' is ``True``, while the last segment doesn't end at the start point of
-		                      the first segment.
-		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:    If parameter 'fill' is not of type :class:`Fill`.
-		:raises ValueError:   If parameter 'fill' is given, while 'closed' is ``False``. |br|
-		                      Only a closed path encloses an area.
-		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param segments:            Segments of the path, in drawing order.
+		:param closed:              Optional, if ``True``, the last segment ends at the start point of the first segment.
+		                            Default: ``False``.
+		:param stroke:              Optional, style of the line or outline. Default: ``None``, no line.
+		:param fill:                Optional, style of the area of a closed path. Default: ``None``, transparent.
+		:param ports:               Optional, ports of the path. Default: ``None``, no ports.
+		:param value:               Optional, value of the path. Default: ``None``.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:              Optional, the group or canvas the path is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'segments' is None.
+		:raises TypeError:          If parameter 'segments' is not iterable.
+		:raises ValueError:         If an element of parameter 'segments' is None.
+		:raises TypeError:          If an element of parameter 'segments' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Segment2D`.
+		:raises ValueError:         If an element of parameter 'segments' doesn't start at the end point of the previous
+		                            element.
+		:raises ValueError:         If parameter 'segments' is empty.
+		:raises ValueError:         If parameter 'closed' is None.
+		:raises TypeError:          If parameter 'closed' is not of type :class:`bool`.
+		:raises ValueError:         If parameter 'closed' is ``True``, while the last segment doesn't end at the start point
+		                            of the first segment.
+		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError:         If parameter 'fill' is given, while 'closed' is ``False``. |br|
+		                            Only a closed path encloses an area.
+		:raises TypeError:          If parameter 'ports' is not iterable.
+		:raises ValueError:         If an element of parameter 'ports' is None.
+		:raises TypeError:          If an element of parameter 'ports' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			segments,
 			closed=closed,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -2097,6 +4513,7 @@ class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 			closed=self._closed,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -2116,6 +4533,7 @@ class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 			closed=self._closed,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -2138,6 +4556,7 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2152,6 +4571,7 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 		                               ``True``.
 		:param stroke:                 Optional, style of the line or outline. Default: ``None``, no line.
 		:param fill:                   Optional, style of the area of a closed polyline. Default: ``None``, transparent.
+		:param ports:                  Optional, ports of the polyline. Default: ``None``, no ports.
 		:param value:                  Optional, value of the polyline. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the polyline is added to. Default: ``None``, no
@@ -2178,6 +4598,12 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
 		:raises ValueError:            If parameter 'fill' is given, while 'closed' is ``False``. |br|
 		                               Only a closed polyline encloses an area.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
@@ -2187,6 +4613,7 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 			points,
 			closed=closed,
 			copyPoints=copyPoints,
+			ports=ports,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=None if isinstance(parent, Container2DMixin) else parent
@@ -2249,6 +4676,7 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 			closed=self._closed,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -2268,6 +4696,7 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 			closed=self._closed,
 			stroke=self._stroke,
 			fill=self._fill,
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -2284,8 +4713,10 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	by default, an outline around them with :attr:`Stroke`.
 
 	Top and bottom are those of the canvas holding the text: with the y-axis pointing down, the top of a text has its
-	smallest y-coordinate. Without a canvas, the y-axis points up. Mirroring moves the position only: the glyphs aren't
-	mirrored, and the alignment and the anchor stay.
+	smallest y-coordinate. Without a canvas, the y-axis points up. :attr:`Rotation` turns the glyphs about the position;
+	:meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns them too. A text can't be mirrored - its glyphs would be
+	mirror-written: :meth:`FlipX` and :meth:`FlipY` mirror its position and keep the glyphs readable, and a group holding
+	a text can't be mirrored either.
 
 	The text owns its position point, like a circle owns its center.
 	"""
@@ -2298,6 +4729,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 	_alignment:  TextAlignment        #: Horizontal alignment of the lines at the position.
 	_anchor:     VerticalAnchor       #: Vertical point of the text at the position.
 	_lineHeight: float                #: Distance of two baselines, as a factor of the font size.
+	_rotation:   float                #: Angle of the glyphs in degrees, counterclockwise with the y-axis up.
 
 	def __init__(
 		self,
@@ -2309,6 +4741,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		alignment:     TextAlignment = TextAlignment.Left,
 		anchor:        VerticalAnchor = VerticalAnchor.Baseline,
 		lineHeight:    float = 1.2,
+		rotation:      float = 0,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = Fill(RGBAColor(0, 0, 0)),
 		value:         Any = None,
@@ -2328,6 +4761,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param anchor:             Optional, vertical point of the text at the position. Default:
 		                           ``VerticalAnchor.Baseline``.
 		:param lineHeight:         Optional, distance of two baselines, as a factor of the font size. Default: ``1.2``.
+		:param rotation:           Optional, angle of the glyphs in degrees, counterclockwise with the y-axis up, about the
+		                           position. Default: ``0``.
 		:param stroke:             Optional, style of the glyphs' outline. Default: ``None``, no outline.
 		:param fill:               Optional, style of the glyphs, or ``None`` for transparent glyphs. Default:
 		                           ``Fill(RGBAColor(0, 0, 0))``, black.
@@ -2352,6 +4787,8 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises ValueError:        If parameter 'lineHeight' is None.
 		:raises TypeError:         If parameter 'lineHeight' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:        If parameter 'lineHeight' isn't positive.
+		:raises ValueError:        If parameter 'rotation' is None.
+		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:         If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:         If parameter 'fill' is not of type :class:`Fill`.
 		:raises TypeError:         If parameter 'keyValuePairs' is not a mapping.
@@ -2414,19 +4851,27 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			ex.add_note(f"Got value '{lineHeight}'.")
 			raise ex
 
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
 		if not copyPoints and position._parent is not None:
 			ex = AlreadyOwnedError("Point is owned by another element already.")
 			ex.add_note(f"Got point {position} owned by {position._parent!r}.")
 			ex.add_note("Use 'copyPoints=True' to copy the point.")
 			raise ex from ValueError("Parameter 'position' is owned by another element.")
 
-		self._position =         position.Copy() if copyPoints else position
-		self._content =          content
-		self._font =             font
-		self._alignment =        alignment
-		self._anchor =           anchor
-		self._lineHeight =       lineHeight
-		self._position._parent = self
+		self._position =   position.Copy() if copyPoints else position
+		self._content =    content
+		self._font =       font
+		self._alignment =  alignment
+		self._anchor =     anchor
+		self._lineHeight = lineHeight
+		self._rotation =   rotation % 360
+		self._position._SetOwner(self)
 
 		self.Parent = parent
 
@@ -2574,6 +5019,31 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		self._lineHeight = lineHeight
 
+	@property
+	def Rotation(self) -> float:
+		"""
+		Property to access the angle of the glyphs (:attr:`_rotation`).
+
+		The glyphs are turned about the position, counterclockwise with the y-axis up; an assigned angle is stored from 0
+		to less than 360.
+
+		:returns:           The angle in degrees.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._rotation
+
+	@Rotation.setter
+	def Rotation(self, rotation: float) -> None:
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._rotation = rotation % 360
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
@@ -2582,7 +5052,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		The width is the number of characters of the longest line times the font's
 		:attr:`~Font.CharacterWidth` and size. A line is one font size high, 0.8 of it above the baseline; the height of
 		the text adds :attr:`LineHeight` times the font size for each further line. A renderer measuring the glyphs gets
-		other values, for a proportional font especially.
+		other values, for a proportional font especially. A rotated text is enclosed by the box of the rotated estimate.
 
 		:returns: A new bounding box.
 		"""
@@ -2613,50 +5083,57 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		y = self._position._y
 		if frame is None or frame._direction is YAxisDirection.Up:
-			return BoundingBox2D(minX, y + above - height, minX + width, y + above)
+			minY = y + above - height
+		else:
+			minY = y - above
 
-		return BoundingBox2D(minX, y - above, minX + width, y - above + height)
+		if self._rotation == 0:
+			return BoundingBox2D(minX, minY, minX + width, minY + height)
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		sine, cosine = toSineAndCosine(self._rotation)
+		xs = []
+		ys = []
+		for cornerX, cornerY in ((minX, minY), (minX + width, minY), (minX, minY + height), (minX + width, minY + height)):
+			dx = cornerX - x
+			dy = cornerY - y
+			xs.append(x + dx * cosine - dy * sine)
+			ys.append(y + dx * sine + dy * cosine)
+
+		return BoundingBox2D(min(xs), min(ys), max(xs), max(ys))
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the text by moving its position (inplace).
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		self._position += offset
-
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the text at a horizontal axis by mirroring its position (inplace).
-
-		The glyphs aren't mirrored.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._position._y = twiceAxis - self._position._y
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
-		Mirror the text at a vertical axis by mirroring its position (inplace).
+		Mirror the text at a vertical axis by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored.
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 		self._position._x = twiceAxis - self._position._x
+		self._rotation =    -self._rotation % 360
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the text at a horizontal axis by mirroring its position and negating its rotation (inplace).
+
+		The glyphs aren't mirrored.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._position._y = twiceAxis - self._position._y
+		self._rotation =    -self._rotation % 360
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
-		Mirror the text at a line by mirroring its position (inplace).
+		Mirror the text at a line by mirroring its position and negating its rotation (inplace).
 
 		The glyphs aren't mirrored, and the alignment and anchor stay.
 
@@ -2664,6 +5141,197 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 		self._position._MirrorAt(normal, distance)
+		self._rotation = -self._rotation % 360
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the text about its frame's origin by rotating its position and turning its glyphs (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		self._position._RotateBy(*toSineAndCosine(angle))
+		self._rotation = (self._rotation + angle) % 360
+
+	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param axis:                   Optional, unused.
+		:param offset:                 Optional, unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipX` to flip the text at a vertical axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipX()' to flip the text at a vertical axis.")
+		raise ex
+
+	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param axis:                   Optional, unused.
+		:param offset:                 Optional, unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipY` to flip the text at a horizontal axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipY()' to flip the text at a horizontal axis.")
+		raise ex
+
+	def MirrorAt(self, line: Line2D[Coordinate]) -> Self:
+		"""
+		Refuse to mirror the text: its glyphs would be mirror-written.
+
+		A true reflection mirrors the glyphs too, which no output format of this package draws.
+
+		:param line:                   Unused.
+		:raises InvalidOperationError: Always, because a text can't be mirrored. |br|
+		                               Use :meth:`FlipX` or :meth:`FlipY` to flip the text at a vertical or horizontal axis.
+
+		.. seealso::
+
+		   :meth:`FlipX`
+		      |rarr| Flip the text at a vertical axis, keeping its glyphs readable.
+		   :meth:`FlipY`
+		      |rarr| Flip the text at a horizontal axis, keeping its glyphs readable.
+		"""
+		ex = InvalidOperationError("A text can't be mirrored, its glyphs would be mirror-written.")
+		ex.add_note("Use 'FlipX()' or 'FlipY()' to flip the text at a vertical or horizontal axis.")
+		raise ex
+
+	def FlipX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
+		"""
+		Flip the text at a vertical axis through its bounding box, keeping its glyphs readable (inplace).
+
+		The axis is chosen as for :meth:`~pyTooling.Cartesian2D.Element2D.MirrorX`. The position is mirrored, the rotation
+		negated, and the alignment ``Left`` and ``Right`` swapped (``Center`` stays): the text covers the mirror image of
+		its area, but its glyphs read normally - a mirror would write them mirror-inverted.
+
+		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
+		                    ``Alignment2D.CenterX``.
+		:param offset:      Optional, the distance of the axis from that edge or center in x-direction. Default: ``0``.
+		:returns:           The text itself.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of type :class:`~pyTooling.Cartesian2D.Alignment2D`.
+		:raises ValueError: If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		"""
+		if axis is None:
+			raise ValueError("Parameter 'axis' is None.")
+		elif not isinstance(axis, Alignment2D):
+			ex = TypeError("Parameter 'axis' is not of type 'Alignment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+			raise ex
+		elif axis is not Alignment2D.MinX and axis is not Alignment2D.CenterX and axis is not Alignment2D.MaxX:
+			ex = ValueError("Parameter 'axis' is not Alignment2D.MinX, Alignment2D.CenterX or Alignment2D.MaxX.")
+			ex.add_note(f"Got value '{axis}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, (int, float)):
+			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		box = self.BoundingBox
+		if axis is Alignment2D.MinX:
+			twiceAxis = 2 * box._minX
+		elif axis is Alignment2D.CenterX:
+			twiceAxis = box._minX + box._maxX
+		else:
+			twiceAxis = 2 * box._maxX
+
+		self._position._x = twiceAxis + 2 * offset - self._position._x
+		self._rotation =    -self._rotation % 360
+		if self._alignment is TextAlignment.Left:
+			self._alignment = TextAlignment.Right
+		elif self._alignment is TextAlignment.Right:
+			self._alignment = TextAlignment.Left
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def FlipY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
+		"""
+		Flip the text at a horizontal axis through its bounding box, keeping its glyphs readable (inplace).
+
+		The axis is chosen as for :meth:`~pyTooling.Cartesian2D.Element2D.MirrorY`. The position is mirrored and the
+		rotation negated; the alignment and the anchor stay. The glyphs read normally - a mirror would turn them upside
+		down and write them mirror-inverted.
+
+		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
+		                    ``Alignment2D.CenterY``.
+		:param offset:      Optional, the distance of the axis from that edge or center in y-direction. Default: ``0``.
+		:returns:           The text itself.
+		:raises ValueError: If parameter 'axis' is None.
+		:raises TypeError:  If parameter 'axis' is not of type :class:`~pyTooling.Cartesian2D.Alignment2D`.
+		:raises ValueError: If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		"""
+		if axis is None:
+			raise ValueError("Parameter 'axis' is None.")
+		elif not isinstance(axis, Alignment2D):
+			ex = TypeError("Parameter 'axis' is not of type 'Alignment2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+			raise ex
+		elif axis is not Alignment2D.MinY and axis is not Alignment2D.CenterY and axis is not Alignment2D.MaxY:
+			ex = ValueError("Parameter 'axis' is not Alignment2D.MinY, Alignment2D.CenterY or Alignment2D.MaxY.")
+			ex.add_note(f"Got value '{axis}'.")
+			raise ex
+
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, (int, float)):
+			ex = TypeError("Parameter 'offset' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		box = self.BoundingBox
+		if axis is Alignment2D.MinY:
+			twiceAxis = 2 * box._minY
+		elif axis is Alignment2D.CenterY:
+			twiceAxis = box._minY + box._maxY
+		else:
+			twiceAxis = 2 * box._maxY
+
+		self._position._y = twiceAxis + 2 * offset - self._position._y
+		self._rotation =    -self._rotation % 360
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def _IsMirrorable(self) -> bool:
+		"""
+		Return whether the element can be mirrored: a text can't.
+
+		:returns: ``False``
+		"""
+		return False
 
 	def Copy(self) -> Self:
 		"""
@@ -2681,6 +5349,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			alignment=self._alignment,
 			anchor=self._anchor,
 			lineHeight=self._lineHeight,
+			rotation=self._rotation,
 			stroke=self._stroke,
 			fill=self._fill,
 			value=self._value,
@@ -2712,6 +5381,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 			alignment=self._alignment,
 			anchor=self._anchor,
 			lineHeight=self._lineHeight,
+			rotation=self._rotation,
 			stroke=self._stroke,
 			fill=self._fill,
 			value=deepcopy(self._value, memo),

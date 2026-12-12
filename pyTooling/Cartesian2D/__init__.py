@@ -42,7 +42,8 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, isclose, pi, sqrt
+from math                  import atan2, copysign, cos, degrees as toDegrees, isclose, isfinite, pi, radians, sin, \
+                                  sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -54,11 +55,35 @@ from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin
 
 if TYPE_CHECKING:
-	from pyTooling.Cartesian2D.Shapes import Rectangle, Shape
+	from pyTooling.Cartesian2D.Shapes import DerivedElementsMixin, Rectangle, Shape
 	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
 
 
 Coordinate = TypeVar("Coordinate", bound=Union[int, float])
+
+
+@export
+def toSineAndCosine(angle: float) -> tuple[float, float]:
+	"""
+	Compute the sine and the cosine of an angle in degrees.
+
+	A multiple of 90 degrees gives exact integers - ``(1, 0)`` for 90 degrees instead of ``(1.0, 6.123233995736766e-17)``
+	-, so a quarter turn keeps integer coordinates integer. Other angles are computed with :func:`math.sin` and
+	:func:`math.cos`.
+
+	.. code-block:: Python
+
+	   sine, cosine = toSineAndCosine(30)    # (0.49999999999999994, 0.8660254037844387)
+
+	:param angle: The angle in degrees, counterclockwise with the y-axis up.
+	:returns:     The sine and the cosine.
+	"""
+	quarters, remainder = divmod(angle, 90)
+	if remainder == 0:
+		return ((0, 1), (1, 0), (0, -1), (-1, 0))[int(quarters) % 4]
+
+	radian = radians(angle)
+	return sin(radian), cos(radian)
 
 
 @export
@@ -243,6 +268,15 @@ class DuplicatePointError(Cartesian2DError, DuplicateElementError):
 
 
 @export
+class DuplicatePortError(Cartesian2DError, DuplicateElementError):
+	"""
+	The exception is raised when a shape or group is given a port with an ID, which another of its ports has already.
+
+	For example, two ports named ``"east"`` given to a rectangle.
+	"""
+
+
+@export
 class NotEnoughCornersError(Cartesian2DError):
 	"""
 	The exception is raised when a shape is given fewer corners than it needs.
@@ -317,7 +351,8 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		Property to access the parent of this object (:attr:`_parent`).
 
 		A point's parent is the segment or shape owning it. A segment's parent is the shape it's an edge of, or the group
-		or canvas holding it. A shape's or group's parent is the group or canvas holding it.
+		or canvas holding it. A shape's or group's parent is the group or canvas holding it. A port's parent is its shape,
+		a marker's parent is its port.
 
 		Only an :class:`Element2D` can be assigned a parent. Assigning a group or canvas moves the element into it,
 		assigning ``None`` removes it from its parent. The element keeps its local coordinates, so its absolute position
@@ -326,6 +361,7 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		:returns:                  The parent, or ``None``, if this object has no parent.
 		:raises TypeError:         If an assigned value is not of a type in :attr:`_PARENT_TYPE`.
 		:raises TypeError:         If a parent is assigned to a :class:`Point2D`.
+		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises TypeError:         If an assigned value is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, while this object is an
@@ -475,7 +511,8 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the point's position relative to the origin as a new 2D-point.
 
-		The offsets of all groups up the parent chain are added to the point's coordinates. The new point has no owner.
+		The point is rotated by the :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` and moved by the
+		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Offset` of each group up the parent chain. The new point has no owner.
 
 		:returns: A new 2D-point with absolute coordinates.
 		"""
@@ -483,7 +520,22 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 			return Point2D(self._x, self._y)
 
 		offset = frame.AbsoluteOffset
-		return Point2D(self._x + offset._xOffset, self._y + offset._yOffset)
+		if (rotation := frame.AbsoluteRotation) == 0:
+			return Point2D(self._x + offset._xOffset, self._y + offset._yOffset)
+
+		point =  self._Rotated(*toSineAndCosine(rotation))
+		point += offset
+		return point
+
+	def _Rotated(self, sine: float, cosine: float) -> Point2D[float]:
+		"""
+		Create a new 2D-point rotated about the frame's origin.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new 2D-point without owner.
+		"""
+		return Point2D(cosine * self._x - sine * self._y, sine * self._x + cosine * self._y)
 
 	def Copy(self) -> Self:
 		"""
@@ -527,6 +579,39 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._x, self._y
 
+	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
+		"""
+		Set the segment, shape or text owning the point, when it takes the point instead of a copy.
+
+		:param owner: The element owning the point.
+		"""
+		self._parent = owner
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the point by an offset in its frame (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		self._x += offset._xOffset
+		self._y += offset._yOffset
+
+	def _MirrorX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the point at a vertical axis, so its x-coordinate ``x`` becomes ``twiceAxis - x`` (inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		self._x = twiceAxis - self._x
+
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the point at a horizontal axis, so its y-coordinate ``y`` becomes ``twiceAxis - y`` (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._y = twiceAxis - self._y
+
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
 		Mirror the point at the line ``nx * x + ny * y = distance`` in the point's frame (inplace).
@@ -539,6 +624,27 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		factor = 2 * (normal._xOffset * self._x + normal._yOffset * self._y - distance)
 		self._x -= factor * normal._xOffset
 		self._y -= factor * normal._yOffset
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the point about its frame's origin (inplace).
+
+		A shape rotating many points computes the sine and the cosine once and calls :meth:`_RotateBy`.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		self._RotateBy(*toSineAndCosine(angle))
+
+	def _RotateBy(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the point about its frame's origin (inplace).
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+		x =       self._x
+		self._x = cosine * x - sine * self._y
+		self._y = sine * x + cosine * self._y
 
 	def __add__(self, other: Any) -> Point2D[Coordinate]:
 		"""
@@ -687,6 +793,151 @@ class Origin2D(Point2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class DerivedPoint2D(Point2D[Coordinate], Generic[Coordinate]):
+	"""
+	A 2D cartesian point derived from a shape, like a polygon's centroid or an ellipse's foci.
+
+	The shape creates the point on the first access and keeps it, so later accesses return the same point. It references
+	the shape as its :attr:`DerivedFrom`, and it moves, mirrors and rotates with the shape. Changed on its own - by
+	assigning :attr:`X` or :attr:`Y`, by ``+=`` or ``-=``, or by becoming owned by a segment, shape or text - it
+	disconnects: its source becomes ``None``, it stays where it is, and the shape creates a new point on the next access.
+	"""
+
+	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this point is derived from, or ``None``.
+
+	def __init__(self, x: Coordinate, y: Coordinate) -> None:
+		"""
+		Initializes a 2-dimensional point without source and owner.
+
+		The shape deriving the point becomes its source, when it keeps the point.
+
+		:param x:           X-coordinate.
+		:param y:           Y-coordinate.
+		:raises ValueError: If parameter 'x' is None.
+		:raises TypeError:  If parameter 'x' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'y' is None.
+		:raises TypeError:  If parameter 'y' is not of type :class:`float` or :class:`int`.
+		"""
+		super().__init__(x, y)
+
+		self._derivedFrom = None
+
+	@readonly
+	def DerivedFrom(self) -> Nullable[DerivedElementsMixin]:
+		"""
+		Read-only property to access the shape this point is derived from (:attr:`_derivedFrom`).
+
+		:returns: The source shape, or ``None``, if the point was disconnected.
+		"""
+		return self._derivedFrom
+
+	@property
+	def X(self) -> Coordinate:
+		"""
+		Property to access the x-direction coordinate (:attr:`_x`).
+
+		Assigning a coordinate disconnects the point from its source shape (:attr:`DerivedFrom`). ``x`` is a deprecated
+		alias of this property; it is removed in v11.0.0.
+
+		:returns:           The x-direction coordinate.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._x
+
+	@X.setter
+	def X(self, x: Coordinate) -> None:
+		Point2D.X.fset(self, x)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+	x = X
+
+	@property
+	def Y(self) -> Coordinate:
+		"""
+		Property to access the y-direction coordinate (:attr:`_y`).
+
+		Assigning a coordinate disconnects the point from its source shape (:attr:`DerivedFrom`). ``y`` is a deprecated
+		alias of this property; it is removed in v11.0.0.
+
+		:returns:           The y-direction coordinate.
+		:raises ValueError: If ``None`` is assigned.
+		:raises TypeError:  If an assigned value is not of type :class:`float` or :class:`int`.
+		"""
+		return self._y
+
+	@Y.setter
+	def Y(self, y: Coordinate) -> None:
+		Point2D.Y.fset(self, y)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+	y = Y
+
+	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
+		"""
+		Set the segment, shape or text owning the point, and disconnect it from its source shape.
+
+		:param owner: The element owning the point.
+		"""
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		self._parent = owner
+
+	def Copy(self) -> Point2D[Coordinate]:
+		"""
+		Create a new 2D-point as a copy of this derived point.
+
+		The copy is a :class:`Point2D` without source and owner.
+
+		:returns: Copy of this point.
+		"""
+		return Point2D(self._x, self._y)
+
+	def __iadd__(self, other: Any) -> Self:
+		"""
+		Adds a 2D-vector to this 2D-point (inplace) and disconnects it from its source shape.
+
+		:param other:      A 2D-vector as :class:`Vector2D`, :class:`Offset2D` or tuple.
+		:returns:          This 2D-point.
+		:raises TypeError: If the second operand is not of type :class:`BaseVector2D` or :class:`tuple`.
+		"""
+		super().__iadd__(other)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def __isub__(self, other: Any) -> Self:
+		"""
+		Subtracts a 2D-vector from this 2D-point (inplace) and disconnects it from its source shape.
+
+		:param other:      A 2D-vector as :class:`Vector2D`, :class:`Offset2D` or tuple.
+		:returns:          This 2D-point.
+		:raises TypeError: If the second operand is not of type :class:`BaseVector2D` or :class:`tuple`.
+		"""
+		super().__isub__(other)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def __repr__(self) -> str:
+		"""
+		Returns the derived 2D point's string representation.
+
+		:returns: The string representation of the derived 2D point.
+		"""
+		return f"DerivedPoint2D({self._x}, {self._y})"
+
+
+@export
 @abstractclass
 class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	"""
@@ -700,9 +951,10 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	(:class:`~pyTooling.DataModel.KeyValuePairsMixin`). Use the dictionary syntax to get and set key-value-pairs:
 	``in``, :pycode:`len(element)` and iterating an element address the key-value-pairs, not its points or children.
 
-	A derived class implements :attr:`BoundingBox`, :meth:`Move`, :meth:`_MirrorX`, :meth:`_MirrorY` and
-	:meth:`_MirrorAt`. Its initializer takes the keyword-only parameters ``value``, ``keyValuePairs`` and ``parent``, and
-	assigns ``parent`` to :attr:`Parent` as its last statement, when the element is fully initialized.
+	A derived class implements :attr:`BoundingBox`, :meth:`_Move`, :meth:`_MirrorX`, :meth:`_MirrorY` and
+	:meth:`_MirrorAt`, and :meth:`_RotatedBoundingBox`, if its geometry isn't box-shaped. Its initializer takes the
+	keyword-only parameters ``value``, ``keyValuePairs`` and ``parent``, and assigns ``parent`` to :attr:`Parent` as its
+	last statement, when the element is fully initialized.
 	"""
 
 	# WORKAROUND: Python <3.13
@@ -710,7 +962,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	# dropped:
 	# ValueType = TypeVar("ValueType", default=Any)
 	# class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate, ValueType]): ... _value: ValueType
-	_value: Any  #: Value of the element.
+	_value:       Any                             #: Value of the element.
+	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
 
 	def __init__(
 		self,
@@ -737,8 +990,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		KeyValuePairsMixin.__init__(self, keyValuePairs)
 
 		# The derived class registers the element by assigning 'Parent' as its last statement.
-		self._parent = None
-		self._value =  value
+		self._parent =      None
+		self._value =       value
+		self._derivedFrom = None
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: Nullable[Union[Group2D, Canvas2D]]) -> None:
@@ -763,6 +1017,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 				raise ex from ValueError("Parameter 'parent' is this element or one of its descendants.")
 
 			frame = frame.Frame
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
 
 		if self._parent is not None:
 			self._parent._children.remove(self)
@@ -789,6 +1046,20 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		self._value = value
 
 	@readonly
+	def DerivedFrom(self) -> Nullable[DerivedElementsMixin]:
+		"""
+		Read-only property to access the shape this element is derived from (:attr:`_derivedFrom`).
+
+		A derived element, like a triangle's :meth:`~pyTooling.Cartesian2D.Shapes.Triangle.Altitude`, is created by its
+		source shape on the first access and kept by it: later accesses return the same element, and it moves and mirrors
+		with the shape. Moved or mirrored on its own, or added to a group, it disconnects from the shape: its source
+		becomes ``None``, and the shape creates a new derived element on the next access.
+
+		:returns: The source shape, or ``None``, if the element isn't derived or was disconnected.
+		"""
+		return self._derivedFrom
+
+	@readonly
 	@abstractmethod
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
@@ -804,22 +1075,108 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Read-only property to return the element's bounding box relative to the origin.
 
-		The offsets of all groups up the parent chain are added to :attr:`BoundingBox`.
+		The element is rotated by the :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` and moved by the
+		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Offset` of each group up the parent chain. Without a rotation, it is
+		:attr:`BoundingBox` moved by the offsets, else the smallest axis-aligned box of the rotated element.
 
 		:returns: A new bounding box.
 		"""
-		frame = self.Frame
-		return self.BoundingBox if frame is None else self.BoundingBox + frame.AbsoluteOffset
+		if (frame := self.Frame) is None:
+			return self.BoundingBox
+		elif (rotation := frame.AbsoluteRotation) == 0:
+			return self.BoundingBox + frame.AbsoluteOffset
+
+		return self._RotatedBoundingBox(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the axis-aligned bounding box of the element rotated about its frame's origin.
+
+		This class encloses the rotated corners of :attr:`BoundingBox`, which is the smallest box for a box-shaped element
+		like a text. A derived class with another geometry returns the smallest box of its rotated geometry.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the element's frame.
+		"""
+		return self.BoundingBox._Rotated(sine, cosine)
+
+	@readonly
+	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
+
+		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports. It's
+		the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*. An element
+		without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
+
+		:returns: A new bounding box.
+		"""
+		return self.BoundingBox
+
+	@readonly
+	def AbsoluteDecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
+		"""
+		Read-only property to return the element's decorated bounding box relative to the origin.
+
+		The element and its decorations are rotated and moved like for :attr:`AbsoluteBoundingBox`.
+
+		:returns: A new bounding box.
+		"""
+		if (frame := self.Frame) is None:
+			return self.DecoratedBoundingBox
+		elif (rotation := frame.AbsoluteRotation) == 0:
+			return self.DecoratedBoundingBox + frame.AbsoluteOffset
+
+		return self._RotatedDecoratedBoundingBox(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
+
+	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the axis-aligned bounding box of the element and its decorations rotated about its frame's origin.
+
+		An element without decorations returns :meth:`_RotatedBoundingBox`; a derived class with decorations adds them.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the element's frame.
+		"""
+		return self._RotatedBoundingBox(sine, cosine)
+
+	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
+		"""
+		Move the element by an offset in its frame (inplace).
+
+		A group changes its offset, its children keep their coordinates. A derived element (:attr:`DerivedFrom`) disconnects
+		from its source shape.
+
+		:param offset:      The 2D-vector or 2D-offset to move by.
+		:returns:           The element itself.
+		:raises ValueError: If parameter 'offset' is None.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector2D`.
+		"""
+		if offset is None:
+			raise ValueError("Parameter 'offset' is None.")
+		elif not isinstance(offset, BaseVector2D):
+			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		self._Move(offset)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
 
 	@abstractmethod
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the element by an offset in its frame (inplace).
 
 		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
 
-	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> None:
+	def MirrorX(self, axis: Alignment2D = Alignment2D.CenterX, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element vertically, at a vertical axis through its bounding box (inplace).
 
@@ -827,6 +1184,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		(``MaxX``) of the element's :attr:`BoundingBox`, shifted by ``offset`` in x-direction. For an axis at ``x = a``,
 		every x-coordinate ``x`` becomes ``2a - x``; the y-coordinates stay. A group mirrors its offset, and its children
 		at the group's origin.
+
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at ``Alignment2D.MaxX``: the element on the left of the axis is mirrored to the right of it.
 
@@ -841,14 +1200,18 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		             |
 		        before  after
 
-		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
-		                    ``Alignment2D.CenterX``.
-		:param offset:      Optional, the distance of the axis from that edge or center in x-direction. Default: ``0``.
-		:raises ValueError: If parameter 'axis' is None.
-		:raises TypeError:  If parameter 'axis' is not of type :class:`Alignment2D`.
-		:raises ValueError: If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:param axis:                   Optional, the edge or center of the bounding box the axis runs through. Default:
+		                               ``Alignment2D.CenterX``.
+		:param offset:                 Optional, the distance of the axis from that edge or center in x-direction.
+		                               Default: ``0``.
+		:returns:                      The element itself.
+		:raises ValueError:            If parameter 'axis' is None.
+		:raises TypeError:             If parameter 'axis' is not of type :class:`Alignment2D`.
+		:raises ValueError:            If parameter 'axis' is not ``MinX``, ``CenterX`` or ``MaxX``.
+		:raises ValueError:            If parameter 'offset' is None.
+		:raises TypeError:             If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:raises InvalidOperationError: If the element is a group with a :class:`~pyTooling.Cartesian2D.Drawing.Text`. |br|
+		                               Flip each text with ``FlipX()`` or ``FlipY()`` instead.
 		"""
 		if axis is None:
 			raise ValueError("Parameter 'axis' is None.")
@@ -868,6 +1231,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
 			raise ex
 
+		if not self._IsMirrorable():
+			ex = InvalidOperationError(f"{self.__class__.__name__} holds a text, which can't be mirrored.")
+			ex.add_note("Flip each text with 'FlipX()' or 'FlipY()' instead.")
+			raise ex
+
 		box = self.BoundingBox
 		if axis is Alignment2D.MinX:
 			twiceAxis = 2 * box._minX
@@ -878,6 +1246,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
 	@abstractmethod
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -886,7 +1259,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 
-	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> None:
+	def MirrorY(self, axis: Alignment2D = Alignment2D.CenterY, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element horizontally, at a horizontal axis through its bounding box (inplace).
 
@@ -894,6 +1267,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		(``MaxY``) of the element's :attr:`BoundingBox`, shifted by ``offset`` in y-direction. For an axis at ``y = a``,
 		every y-coordinate ``y`` becomes ``2a - y``; the x-coordinates stay. A group mirrors its offset, and its children
 		at the group's origin.
+
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at ``Alignment2D.MinY``, with the y-axis pointing up: the element above the axis is mirrored below it.
 
@@ -907,14 +1282,18 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		        |  / |    after
 		        +----+
 
-		:param axis:        Optional, the edge or center of the bounding box the axis runs through. Default:
-		                    ``Alignment2D.CenterY``.
-		:param offset:      Optional, the distance of the axis from that edge or center in y-direction. Default: ``0``.
-		:raises ValueError: If parameter 'axis' is None.
-		:raises TypeError:  If parameter 'axis' is not of type :class:`Alignment2D`.
-		:raises ValueError: If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:param axis:                   Optional, the edge or center of the bounding box the axis runs through. Default:
+		                               ``Alignment2D.CenterY``.
+		:param offset:                 Optional, the distance of the axis from that edge or center in y-direction.
+		                               Default: ``0``.
+		:returns:                      The element itself.
+		:raises ValueError:            If parameter 'axis' is None.
+		:raises TypeError:             If parameter 'axis' is not of type :class:`Alignment2D`.
+		:raises ValueError:            If parameter 'axis' is not ``MinY``, ``CenterY`` or ``MaxY``.
+		:raises ValueError:            If parameter 'offset' is None.
+		:raises TypeError:             If parameter 'offset' is not of type :class:`float` or :class:`int`.
+		:raises InvalidOperationError: If the element is a group with a :class:`~pyTooling.Cartesian2D.Drawing.Text`. |br|
+		                               Flip each text with ``FlipX()`` or ``FlipY()`` instead.
 		"""
 		if axis is None:
 			raise ValueError("Parameter 'axis' is None.")
@@ -934,6 +1313,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
 			raise ex
 
+		if not self._IsMirrorable():
+			ex = InvalidOperationError(f"{self.__class__.__name__} holds a text, which can't be mirrored.")
+			ex.add_note("Flip each text with 'FlipX()' or 'FlipY()' instead.")
+			raise ex
+
 		box = self.BoundingBox
 		if axis is Alignment2D.MinY:
 			twiceAxis = 2 * box._minY
@@ -943,6 +1327,11 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			twiceAxis = 2 * box._maxY
 
 		self._MirrorY(twiceAxis + 2 * offset)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
 
 	@abstractmethod
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
@@ -961,7 +1350,75 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the line from the frame's origin.
 		"""
 
-	def MirrorAt(self, line: Line2D[Coordinate]) -> None:
+	def _IsMirrorable(self) -> bool:
+		"""
+		Return whether the element can be mirrored.
+
+		A text can't, nor a group holding one (:class:`~pyTooling.Cartesian2D.Drawing.Text`).
+
+		:returns: ``True``
+		"""
+		return True
+
+	def Rotate(self, angle: float, center: Nullable[Point2D[Coordinate]] = None) -> Self:
+		"""
+		Rotate the element about a point in its frame (inplace).
+
+		A positive angle turns the x-axis towards the y-axis: counterclockwise with the y-axis up, clockwise on a screen
+		with the y-axis down. A multiple of 90 degrees is exact, so integer coordinates stay integers about an integer
+		center. A group changes its offset and its :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation`, its children
+		keep their coordinates; a text keeps its glyphs upright. A derived element (:attr:`DerivedFrom`) disconnects from
+		its source shape.
+
+		:param angle:       The angle in degrees.
+		:param center:      Optional, the point to rotate about, in the element's frame. Default: ``None``, the center of
+		                    the element's :attr:`BoundingBox`.
+		:returns:           The element itself.
+		:raises ValueError: If parameter 'angle' is None.
+		:raises TypeError:  If parameter 'angle' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:  If parameter 'center' is not of type :class:`Point2D`.
+		"""
+		if angle is None:
+			raise ValueError("Parameter 'angle' is None.")
+		elif not isinstance(angle, (int, float)):
+			ex = TypeError("Parameter 'angle' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(angle)}'.")
+			raise ex
+
+		if center is None:
+			center = self.BoundingBox.Center
+		elif not isinstance(center, Point2D):
+			ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+			raise ex
+
+		if center._x == 0 and center._y == 0:
+			self._Rotate(angle)
+		else:
+			self._Move(Offset2D(-center._x, -center._y))
+			self._Rotate(angle)
+			self._Move(Offset2D(center._x, center._y))
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the element about its frame's origin (inplace).
+
+		This default mirrors the element at the x-axis, then at the line through the frame's origin at half the angle, so
+		a class implementing the mirror methods rotates too; the result isn't exact for multiples of 90 degrees.
+		pyTooling's elements override it and rotate their points with :func:`toSineAndCosine` instead.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		sine, cosine = toSineAndCosine(angle / 2)
+		self._MirrorY(0)
+		self._MirrorAt(Vector2D(-sine, cosine), 0)
+
+	def MirrorAt(self, line: Line2D[Coordinate]) -> Self:
 		r"""
 		Mirror the element at a line (inplace).
 
@@ -971,6 +1428,8 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		``(0, 1)`` is a vertical or horizontal line too. At an oblique line ``nx * x + ny * y = d``, every absolute point
 		``(x, y)`` moves by ``-2 * (nx * x + ny * y - d)`` times the normal. A group mirrors its offset, and its children at
 		the line through the group's origin with the same normal.
+
+		A derived element (:attr:`DerivedFrom`) disconnects from its source shape.
 
 		Mirrored at a vertical line: the element on the left of the line is mirrored to the right of it.
 
@@ -985,9 +1444,12 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		                       |
 		        before                   after
 
-		:param line:        The line to mirror at, like a :class:`VerticalLine2D` or a :class:`HorizontalLine2D`.
-		:raises ValueError: If parameter 'line' is None.
-		:raises TypeError:  If parameter 'line' is not of type :class:`Line2D`.
+		:param line:                   The line to mirror at, like a :class:`VerticalLine2D` or a :class:`HorizontalLine2D`.
+		:returns:                      The element itself.
+		:raises ValueError:            If parameter 'line' is None.
+		:raises TypeError:             If parameter 'line' is not of type :class:`Line2D`.
+		:raises InvalidOperationError: If the element is a group with a :class:`~pyTooling.Cartesian2D.Drawing.Text`. |br|
+		                               Flip each text with ``FlipX()`` or ``FlipY()`` instead.
 		"""
 		if line is None:
 			raise ValueError("Parameter 'line' is None.")
@@ -996,14 +1458,27 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(line)}'.")
 			raise ex
 
+		if not self._IsMirrorable():
+			ex = InvalidOperationError(f"{self.__class__.__name__} holds a text, which can't be mirrored.")
+			ex.add_note("Flip each text with 'FlipX()' or 'FlipY()' instead.")
+			raise ex
+
 		line._MirrorElement(self)
+
+		if self._derivedFrom is not None:
+			self._derivedFrom._DisconnectDerivedElement(self)
+
+		return self
 
 	def MoveTo(self, parent: Nullable[Union[Group2D, Canvas2D]], keepPosition: bool = True) -> None:
 		"""
 		Move the element into another group or canvas.
 
-		With ``keepPosition``, the element is moved by the difference of both frames, so its absolute position stays.
-		Otherwise, it keeps its local coordinates, like an assignment to :attr:`Parent`.
+		With ``keepPosition``, the element is rotated by the difference of both frames' rotations and moved by the
+		difference of their offsets, so its absolute position stays. A text keeps its glyphs upright in the new frame, so
+		they turn with a rotated frame on the page; a group changes its
+		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation`. Otherwise, the element keeps its local coordinates, like an
+		assignment to :attr:`Parent`.
 
 		:param parent:             The new parent group or canvas, or ``None`` for no parent.
 		:param keepPosition:       Optional, if ``True``, the absolute position is kept. Default: ``True``.
@@ -1021,24 +1496,32 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(keepPosition)}'.")
 			raise ex
 
-		frame =          self.Frame
-		previousOffset = Offset2D(0, 0) if frame is None else frame.AbsoluteOffset
+		frame =            self.Frame
+		previousOffset =   Offset2D(0, 0) if frame is None else frame.AbsoluteOffset
+		previousRotation = 0 if frame is None else frame.AbsoluteRotation
 
 		self.Parent = parent
 
 		if not keepPosition:
 			return
 
-		if (frame := self.Frame) is None:
-			self.Move(previousOffset)
-		else:
-			self.Move(previousOffset - frame.AbsoluteOffset)
+		frame =    self.Frame
+		offset =   previousOffset if frame is None else previousOffset - frame.AbsoluteOffset
+		rotation = 0 if frame is None else frame.AbsoluteRotation
+		if previousRotation != rotation:
+			self._Rotate(previousRotation - rotation)
+
+		if rotation != 0:
+			offset = offset._Rotated(*toSineAndCosine(-rotation))
+
+		self.Move(offset)
 
 	def AlignTo(self, reference: Element2D[Coordinate], alignment: Alignment2D) -> None:
 		"""
 		Move the element, so an edge or the center of its bounding box aligns with the one of another element.
 
-		Both elements may be in different frames: their absolute bounding boxes are compared.
+		Both elements may be in different frames: their absolute bounding boxes are compared. In a rotated frame, the
+		element moves along the absolute axes.
 
 		:param reference:   The element to align with. It isn't moved.
 		:param alignment:   The edge or center to align.
@@ -1075,6 +1558,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			offset = Offset2D(0, (referenceBox._minY + referenceBox._maxY - box._minY - box._maxY) / 2)
 		else:
 			offset = Offset2D(0, referenceBox._maxY - box._maxY)
+
+		if (frame := self.Frame) is not None and (rotation := frame.AbsoluteRotation) != 0:
+			offset = offset._Rotated(*toSineAndCosine(-rotation))
 
 		self.Move(offset)
 
@@ -1210,6 +1696,19 @@ class BaseVector2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		return self.__class__(
 			self._xOffset / length,
 			self._yOffset / length
+		)
+
+	def _Rotated(self, sine: float, cosine: float) -> Self:
+		"""
+		Create a new 2D-vector rotated by an angle.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new 2D-vector of this vector's class.
+		"""
+		return self.__class__(
+			cosine * self._xOffset - sine * self._yOffset,
+			sine * self._xOffset + cosine * self._yOffset
 		)
 
 	def ToTuple(self) -> tuple[Coordinate, Coordinate]:
@@ -1579,6 +2078,462 @@ class Offset2D(BaseVector2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class Angle(metaclass=ExtendedType, slots=True):
+	"""
+	An implementation of an immutable angle.
+
+	An angle is a value, like a rotation or the sweep of an arc: it is created from degrees or radians - by
+	:pycode:`Angle(degrees=90)`, :pycode:`Angle(radians=pi / 2)`, :meth:`FromDegrees` or :meth:`FromRadians` -, and read
+	in either unit by :attr:`Degrees` and :attr:`Radians`. It is stored in degrees, so a multiple of 90 degrees stays
+	exact, and :attr:`Sine` and :attr:`Cosine` of a quarter turn are exact integers.
+
+	An angle isn't a number: functions like :func:`math.sin` raise :exc:`TypeError`. Arithmetic combines angles with
+	angles, and scales an angle by a number. Comparisons compare the degrees exactly, so an angle is hashable, and
+	360 degrees aren't equal to 0 degrees; :meth:`Normalized` maps an angle into one turn. A computed angle, which carries
+	rounding errors, is compared by :meth:`IsClose` with a tolerance. :pycode:`bool(angle)` uses this tolerance too: an
+	angle close to 0 degrees is ``False``, although it isn't equal to :pycode:`Angle(degrees=0)`.
+	"""
+
+	_degrees: Union[int, float]  #: The angle in degrees, counterclockwise with the y-axis up.
+
+	def __init__(
+		self,
+		*,
+		degrees: Nullable[Union[int, float]] = None,
+		radians: Nullable[Union[int, float]] = None
+	) -> None:
+		"""
+		Initializes an angle from degrees or from radians.
+
+		Exactly one of both parameters is given. Radians are converted to degrees by :func:`math.degrees`; a multiple of
+		:data:`math.pi` / 2, like ``pi / 2``, becomes a multiple of 90 degrees exactly.
+
+		:param degrees:     Optional, the angle in degrees, counterclockwise with the y-axis up. Default: ``None``.
+		:param radians:     Optional, the angle in radians, counterclockwise with the y-axis up. Default: ``None``.
+		:raises ValueError: If parameters 'degrees' and 'radians' are both None.
+		:raises ValueError: If parameters 'degrees' and 'radians' are both given.
+		:raises TypeError:  If parameter 'degrees' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'degrees' is not finite.
+		:raises TypeError:  If parameter 'radians' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radians' is not finite.
+		"""
+		if degrees is None:
+			if radians is None:
+				raise ValueError("Neither parameter 'degrees' nor 'radians' is given.")
+			elif not isinstance(radians, (int, float)):
+				ex = TypeError("Parameter 'radians' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radians)}'.")
+				raise ex
+			elif not isfinite(radians):
+				ex = ValueError("Parameter 'radians' is not finite.")
+				ex.add_note(f"Got value '{radians}'.")
+				raise ex
+
+			self._degrees = toDegrees(radians)
+		elif radians is not None:
+			ex = ValueError("Parameters 'degrees' and 'radians' are both given.")
+			ex.add_note(f"Got degrees '{degrees}' and radians '{radians}'.")
+			raise ex
+		elif not isinstance(degrees, (int, float)):
+			ex = TypeError("Parameter 'degrees' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(degrees)}'.")
+			raise ex
+		elif not isfinite(degrees):
+			ex = ValueError("Parameter 'degrees' is not finite.")
+			ex.add_note(f"Got value '{degrees}'.")
+			raise ex
+		else:
+			self._degrees = degrees
+
+	@classmethod
+	def FromDegrees(cls, degrees: Union[int, float]) -> Self:
+		"""
+		Create an angle from degrees.
+
+		An :class:`int` stays an :class:`int`, so :attr:`Degrees` returns the given number.
+
+		:param degrees:     The angle in degrees, counterclockwise with the y-axis up.
+		:returns:           A new angle.
+		:raises ValueError: If parameter 'degrees' is None.
+		:raises TypeError:  If parameter 'degrees' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'degrees' is not finite.
+		"""
+		return cls(degrees=degrees)
+
+	@classmethod
+	def FromRadians(cls, radians: Union[int, float]) -> Self:
+		"""
+		Create an angle from radians.
+
+		The radians are converted to degrees by :func:`math.degrees`. A multiple of :data:`math.pi` / 2, like ``pi / 2``,
+		becomes a multiple of 90 degrees exactly.
+
+		:param radians:     The angle in radians, counterclockwise with the y-axis up.
+		:returns:           A new angle.
+		:raises ValueError: If parameter 'radians' is None.
+		:raises TypeError:  If parameter 'radians' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radians' is not finite.
+		"""
+		return cls(radians=radians)
+
+	@readonly
+	def Degrees(self) -> Union[int, float]:
+		"""
+		Read-only property to access the angle in degrees (:attr:`_degrees`).
+
+		:returns: The angle in degrees, an :class:`int`, if it was created from one.
+		"""
+		return self._degrees
+
+	@readonly
+	def Radians(self) -> float:
+		"""
+		Read-only property to return the angle in radians.
+
+		:returns: The angle in radians, converted by :func:`math.radians`.
+		"""
+		return radians(self._degrees)
+
+	@readonly
+	def Sine(self) -> float:
+		"""
+		Read-only property to return the sine of the angle.
+
+		A multiple of 90 degrees gives an exact integer, as :func:`toSineAndCosine` does.
+
+		:returns: The sine.
+		"""
+		quarters, remainder = divmod(self._degrees, 90)
+		if remainder == 0:
+			return (0, 1, 0, -1)[int(quarters) % 4]
+
+		return sin(radians(self._degrees))
+
+	@readonly
+	def Cosine(self) -> float:
+		"""
+		Read-only property to return the cosine of the angle.
+
+		A multiple of 90 degrees gives an exact integer, as :func:`toSineAndCosine` does.
+
+		:returns: The cosine.
+		"""
+		quarters, remainder = divmod(self._degrees, 90)
+		if remainder == 0:
+			return (1, 0, -1, 0)[int(quarters) % 4]
+
+		return cos(radians(self._degrees))
+
+	def Normalized(self) -> Self:
+		"""
+		Create a new angle of the same direction, from 0 up to, but not including, 360 degrees.
+
+		``-90`` degrees become ``270`` degrees, ``360`` degrees become ``0`` degrees. An :class:`int` stays an
+		:class:`int`. A negative :class:`float` so close to 0, that its remainder rounds to 360, becomes 0 degrees.
+
+		:returns: A new angle of this angle's class.
+		"""
+		if (normalized := self._degrees % 360) == 360:
+			normalized = 0.0
+
+		return self.__class__(degrees=normalized)
+
+	def IsClose(self, other: Angle, relTol: float = 1e-9, absTol: float = 1e-9) -> bool:
+		"""
+		Check if this angle is close to another angle, by :func:`math.isclose` on the degrees.
+
+		Use it for computed angles, which carry rounding errors; ``==`` compares exactly. Like ``==``, it doesn't normalize:
+		360 degrees aren't close to 0 degrees.
+
+		:param other:       The angle to compare with.
+		:param relTol:      Optional, the tolerance relative to the larger angle. Default: ``1e-9``.
+		:param absTol:      Optional, the absolute tolerance in degrees. Default: ``1e-9``.
+		:returns:           ``True``, if both angles are close.
+		:raises ValueError: If parameter 'other' is None.
+		:raises TypeError:  If parameter 'other' is not of type :class:`Angle`.
+		:raises ValueError: If parameter 'relTol' is None.
+		:raises TypeError:  If parameter 'relTol' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'relTol' is negative.
+		:raises ValueError: If parameter 'absTol' is None.
+		:raises TypeError:  If parameter 'absTol' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'absTol' is negative.
+		"""
+		if other is None:
+			raise ValueError("Parameter 'other' is None.")
+		elif not isinstance(other, Angle):
+			ex = TypeError("Parameter 'other' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			raise ex
+
+		for name, tolerance in (
+			("relTol", relTol),
+			("absTol", absTol)
+		):
+			if tolerance is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(tolerance, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(tolerance)}'.")
+				raise ex
+			elif tolerance < 0:
+				ex = ValueError(f"Parameter '{name}' is negative.")
+				ex.add_note(f"Got value '{tolerance}'.")
+				raise ex
+
+		return isclose(self._degrees, other._degrees, rel_tol=relTol, abs_tol=absTol)
+
+	def __bool__(self) -> bool:
+		"""
+		Check if the angle is not close to zero.
+
+		An angle within 1e-9 degrees of 0 degrees - the default tolerance of :meth:`IsClose` - is ``False``, so a rotation
+		followed by its inverse leaves an angle, which is ``False``. ``==`` compares exactly, so such an angle isn't equal
+		to :pycode:`Angle(degrees=0)`.
+
+		:returns: ``True``, if the angle is not close to zero.
+		"""
+		return abs(self._degrees) > 1e-9
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two angles for equality.
+
+		The degrees are compared exactly, so 360 degrees aren't equal to 0 degrees. Compare two normalized angles (see
+		:meth:`Normalized`) to compare directions.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if both angles are equal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees == other._degrees
+
+		ex = TypeError("Second operand is not supported by == operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __ne__(self, other: Any) -> bool:
+		"""
+		Compare two angles for inequality.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if both angles are unequal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees != other._degrees
+
+		ex = TypeError("Second operand is not supported by != operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __lt__(self, other: Any) -> bool:
+		"""
+		Compare two angles for less-than.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is smaller.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees < other._degrees
+
+		ex = TypeError("Second operand is not supported by < operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __le__(self, other: Any) -> bool:
+		"""
+		Compare two angles for less-than-or-equal.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is smaller or equal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees <= other._degrees
+
+		ex = TypeError("Second operand is not supported by <= operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __gt__(self, other: Any) -> bool:
+		"""
+		Compare two angles for greater-than.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is larger.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees > other._degrees
+
+		ex = TypeError("Second operand is not supported by > operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __ge__(self, other: Any) -> bool:
+		"""
+		Compare two angles for greater-than-or-equal.
+
+		:param other:      Parameter to compare against.
+		:returns:          ``True``, if this angle is larger or equal.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees >= other._degrees
+
+		ex = TypeError("Second operand is not supported by >= operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __hash__(self) -> int:
+		"""
+		Returns the hash of the angle's degrees.
+
+		Equal angles have equal hashes, also if one was created from an :class:`int` and the other from a :class:`float`.
+
+		:returns: The hash value.
+		"""
+		return hash(self._degrees)
+
+	def __neg__(self) -> Self:
+		"""
+		Negate this angle and create a new angle.
+
+		:returns: A new angle turning in the opposite direction, of this angle's class.
+		"""
+		return self.__class__(degrees=-self._degrees)
+
+	def __pos__(self) -> Self:
+		"""
+		Return this angle unchanged.
+
+		:returns: This angle.
+		"""
+		return self
+
+	def __abs__(self) -> Self:
+		"""
+		Create a new angle without sign.
+
+		:returns: A new angle with the absolute degrees, of this angle's class.
+		"""
+		return self.__class__(degrees=abs(self._degrees))
+
+	def __add__(self, other: Any) -> Self:
+		"""
+		Adds an angle to this angle and creates a new angle.
+
+		:param other:      The angle to add.
+		:returns:          A new angle, the sum of both angles, of this angle's class.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self.__class__(degrees=self._degrees + other._degrees)
+
+		ex = TypeError("Second operand is not supported by + operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __sub__(self, other: Any) -> Self:
+		"""
+		Subtracts an angle from this angle and creates a new angle.
+
+		:param other:      The angle to subtract.
+		:returns:          A new angle, the difference of both angles, of this angle's class.
+		:raises TypeError: If the second operand is not of type :class:`Angle`.
+		"""
+		if isinstance(other, Angle):
+			return self.__class__(degrees=self._degrees - other._degrees)
+
+		ex = TypeError("Second operand is not supported by - operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle")
+		raise ex
+
+	def __mul__(self, other: Any) -> Self:
+		"""
+		Multiplies this angle by a number and creates a new angle (``angle * number``).
+
+		:param other:       The factor.
+		:returns:           A new angle scaled by the factor, of this angle's class.
+		:raises TypeError:  If the second operand is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If the product is not finite.
+		"""
+		if not isinstance(other, (int, float)):
+			ex = TypeError("Second operand is not supported by * operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: float, int")
+			raise ex
+
+		return self.__class__(degrees=self._degrees * other)
+
+	def __rmul__(self, other: Any) -> Self:
+		"""
+		Multiplies a number by this angle and creates a new angle (``number * angle``).
+
+		:param other:       The factor.
+		:returns:           A new angle scaled by the factor, of this angle's class.
+		:raises TypeError:  If the first operand is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If the product is not finite.
+		"""
+		if not isinstance(other, (int, float)):
+			ex = TypeError("First operand is not supported by * operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for first operand: float, int")
+			raise ex
+
+		return self.__class__(degrees=other * self._degrees)
+
+	def __truediv__(self, other: Any) -> Union[Self, float]:
+		"""
+		Divides this angle by a number or by an angle.
+
+		An angle divided by a number is a new angle (``angle / 2``); an angle divided by an angle is the ratio of both
+		angles as a number (``angle / Angle.FromDegrees(90)`` counts quarter turns).
+
+		:param other:              The divisor, a number or an angle.
+		:returns:                  A new angle of this angle's class, or the ratio as a :class:`float`.
+		:raises TypeError:         If the second operand is not of type :class:`Angle`, :class:`float` or :class:`int`.
+		:raises ZeroDivisionError: If the second operand is zero.
+		:raises ValueError:        If the quotient is not finite.
+		"""
+		if isinstance(other, Angle):
+			return self._degrees / other._degrees
+		elif isinstance(other, (int, float)):
+			return self.__class__(degrees=self._degrees / other)
+
+		ex = TypeError("Second operand is not supported by / operator.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+		ex.add_note("Supported types for second operand: Angle, float, int")
+		raise ex
+
+	def __repr__(self) -> str:
+		"""
+		Returns the angle's string representation.
+
+		:returns: The string representation of the angle, as the constructor call creating it.
+		"""
+		return f"{self.__class__.__name__}(degrees={self._degrees})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the angle's string equivalent.
+
+		:returns: The angle in degrees, followed by the degree sign.
+		"""
+		return f"{self._degrees}°"
+
+
+@export
 class Size2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 	"""An implementation of a 2D cartesian size."""
 
@@ -1834,6 +2789,68 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		return cls(minX, minY, maxX, maxY)
 
+	@classmethod
+	def FromBoxes(cls, boxes: Iterable[BoundingBox2D[Coordinate]]) -> Self:
+		"""
+		Create the smallest bounding box enclosing all given bounding boxes.
+
+		Unlike a chain of :meth:`Union` calls, it creates a single bounding box.
+
+		:param boxes:       Bounding boxes to enclose.
+		:returns:           Bounding box enclosing all bounding boxes.
+		:raises ValueError: If parameter 'boxes' is None.
+		:raises TypeError:  If parameter 'boxes' is not iterable.
+		:raises ValueError: If an element of parameter 'boxes' is None.
+		:raises TypeError:  If an element of parameter 'boxes' is not of type :class:`BoundingBox2D`.
+		:raises ValueError: If parameter 'boxes' is empty.
+		"""
+		if boxes is None:
+			raise ValueError("Parameter 'boxes' is None.")
+		elif not isinstance(boxes, Iterable):
+			ex = TypeError("Parameter 'boxes' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boxes)}'.")
+			raise ex
+
+		iterator = iter(boxes)
+		try:
+			box = next(iterator)
+		except StopIteration as ex:
+			raise ValueError("Parameter 'boxes' is empty.") from ex
+
+		if box is None:
+			raise ValueError("An element of parameter 'boxes' is None.")
+		elif not isinstance(box, BoundingBox2D):
+			ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+			raise ex
+
+		minX = box._minX
+		maxX = box._maxX
+		minY = box._minY
+		maxY = box._maxY
+
+		for box in iterator:
+			if box is None:
+				raise ValueError("An element of parameter 'boxes' is None.")
+			elif not isinstance(box, BoundingBox2D):
+				ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+				raise ex
+
+			if box._minX < minX:
+				minX = box._minX
+
+			if box._maxX > maxX:
+				maxX = box._maxX
+
+			if box._minY < minY:
+				minY = box._minY
+
+			if box._maxY > maxY:
+				maxY = box._maxY
+
+		return cls(minX, minY, maxX, maxY)
+
 	@readonly
 	def MinX(self) -> Coordinate:
 		"""
@@ -2010,6 +3027,27 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		ex.add_note("Supported types for first operand: Point2D")
 		raise ex
 
+	def _Rotated(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Create the smallest axis-aligned bounding box enclosing this bounding box rotated about the frame's origin.
+
+		The new box is centered at the rotated center. Its half width is ``|cos| * w + |sin| * h``, its half height
+		``|sin| * w + |cos| * h``, with ``w`` and ``h`` half the width and height of this box.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box enclosing the rotated corners.
+		"""
+		centerX =    (self._minX + self._maxX) / 2
+		centerY =    (self._minY + self._maxY) / 2
+		halfWidth =  (self._maxX - self._minX) / 2
+		halfHeight = (self._maxY - self._minY) / 2
+		x =          cosine * centerX - sine * centerY
+		y =          sine * centerX + cosine * centerY
+		reachX =     abs(cosine) * halfWidth + abs(sine) * halfHeight
+		reachY =     abs(sine) * halfWidth + abs(cosine) * halfHeight
+		return self.__class__(x - reachX, y - reachY, x + reachX, y + reachY)
+
 	def __add__(self, other: Any) -> BoundingBox2D[Coordinate]:
 		"""
 		Adds a 2D-vector to this bounding box and creates a new, shifted bounding box.
@@ -2030,6 +3068,55 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 			self._maxX + other._xOffset,
 			self._maxY + other._yOffset
 		)
+
+	def __or__(self, other: Any) -> BoundingBox2D[Coordinate]:
+		"""
+		Unites this bounding box with another bounding box and creates a new bounding box, like :meth:`Union`.
+
+		:param other:      The second bounding box.
+		:returns:          A new bounding box enclosing both bounding boxes.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox2D`.
+		"""
+		if not isinstance(other, BoundingBox2D):
+			ex = TypeError("Second operand is not supported by | operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox2D")
+			raise ex
+
+		return self.__class__(
+			min(self._minX, other._minX),
+			min(self._minY, other._minY),
+			max(self._maxX, other._maxX),
+			max(self._maxY, other._maxY)
+		)
+
+	def __ior__(self, other: Any) -> Self:
+		"""
+		Unites this bounding box with another bounding box (inplace).
+
+		:param other:      The second bounding box.
+		:returns:          This bounding box, enlarged to enclose the second one.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox2D`.
+		"""
+		if not isinstance(other, BoundingBox2D):
+			ex = TypeError("Second operand is not supported by |= operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox2D")
+			raise ex
+
+		if other._minX < self._minX:
+			self._minX = other._minX
+
+		if other._maxX > self._maxX:
+			self._maxX = other._maxX
+
+		if other._minY < self._minY:
+			self._minY = other._minY
+
+		if other._maxY > self._maxY:
+			self._maxY = other._maxY
+
+		return self
 
 	def Copy(self) -> Self:
 		"""
@@ -2456,13 +3543,17 @@ class Line2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		Mirror an element at this line (inplace).
 
 		A line with normal ``(1, 0)`` or ``(0, 1)`` mirrors an element like a :class:`VerticalLine2D` or a
-		:class:`HorizontalLine2D`, so integer coordinates stay integers.
+		:class:`HorizontalLine2D`, so integer coordinates stay integers. In a rotated frame, the line's normal is rotated
+		back into the frame.
 
 		:param element: The element to mirror.
 		"""
 		normal = self._normal
 		frame =  element.Frame
-		if normal._yOffset == 0:
+		if frame is not None and (rotation := frame.AbsoluteRotation) != 0:
+			distance = self._distance - normal.ScalarProduct(frame.AbsoluteOffset)
+			element._MirrorAt(normal._Rotated(*toSineAndCosine(-rotation)), distance)
+		elif normal._yOffset == 0:
 			x = self._distance if frame is None else self._distance - frame.AbsoluteOffset._xOffset
 			element._MirrorX(2 * x)
 		elif normal._xOffset == 0:
@@ -3301,8 +4392,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 						ex.add_note("Use 'copyPoints=True' to copy the point.")
 						raise ex from ValueError(f"Parameter '{name}' is owned by another element.")
 
-			start._parent = self
-			end._parent =   self
+			start._SetOwner(self)
+			end._SetOwner(self)
 		elif copyPoints:
 			ex = ValueError("Parameter 'parent' is a shape, while 'copyPoints' is True.")
 			ex.add_note("An edge references the points of its parent shape: use 'copyPoints=False'.")
@@ -3367,8 +4458,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got point {start} owned by {start._parent!r}.")
 			raise ex from ValueError("Parameter 'start' is owned by another element.")
 
+		start._SetOwner(self)
 		self._start._parent = None
-		start._parent =       self
 		self._start =         start
 
 	start = Start
@@ -3415,8 +4506,8 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got point {end} owned by {end._parent!r}.")
 			raise ex from ValueError("Parameter 'end' is owned by another element.")
 
+		end._SetOwner(self)
 		self._end._parent = None
-		end._parent =       self
 		self._end =         end
 
 	end = End
@@ -3432,23 +4523,26 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		end =   self._end
 		return BoundingBox2D(min(start._x, end._x), min(start._y, end._y), max(start._x, end._x), max(start._y, end._y))
 
-	def Move(self, offset: BaseVector2D[Coordinate]) -> None:
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the axis-aligned bounding box of the segment's rotated start and end point.
+
+		A curved segment encloses its rotated curve.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the segment's frame.
+		"""
+		return BoundingBox2D.FromPoints((self._start._Rotated(sine, cosine), self._end._Rotated(sine, cosine)))
+
+	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the segment by moving its start and end point and its other points (inplace).
 
 		An edge of a shape moves the shape's corners it references.
 
-		:param offset:      The 2D-vector or 2D-offset to move by.
-		:raises ValueError: If parameter 'offset' is None.
-		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector2D`.
+		:param offset: The 2D-vector or 2D-offset to move by.
 		"""
-		if offset is None:
-			raise ValueError("Parameter 'offset' is None.")
-		elif not isinstance(offset, BaseVector2D):
-			ex = TypeError("Parameter 'offset' is not of type 'BaseVector2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
 		self._start += offset
 		self._end +=   offset
 		self._MoveInner(offset)
@@ -3460,27 +4554,6 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		A segment has no other points. A curved segment moves the points defining its curve.
 
 		:param offset: The 2D-vector or 2D-offset to move by.
-		"""
-
-	def _MirrorY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the segment at a horizontal axis by mirroring its start and end point and its other points (inplace).
-
-		An edge of a shape mirrors the shape's corners it references.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._start._y = twiceAxis - self._start._y
-		self._end._y =   twiceAxis - self._end._y
-		self._MirrorInnerY(twiceAxis)
-
-	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the segment's points other than its start and end point at a horizontal axis (inplace).
-
-		A segment has no other points. A curved segment mirrors the points defining its curve.
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
@@ -3504,6 +4577,27 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the axis.
 		"""
 
+	def _MirrorY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the segment at a horizontal axis by mirroring its start and end point and its other points (inplace).
+
+		An edge of a shape mirrors the shape's corners it references.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		self._start._y = twiceAxis - self._start._y
+		self._end._y =   twiceAxis - self._end._y
+		self._MirrorInnerY(twiceAxis)
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the segment's points other than its start and end point at a horizontal axis (inplace).
+
+		A segment has no other points. A curved segment mirrors the points defining its curve.
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
 		Mirror the segment at a line by mirroring its start and end point and its other points (inplace).
@@ -3525,6 +4619,29 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
+		"""
+
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the segment about its frame's origin by rotating its start and end point and its other points (inplace).
+
+		An edge of a shape rotates the shape's corners it references.
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		self._start._RotateBy(sine, cosine)
+		self._end._RotateBy(sine, cosine)
+		self._RotateInner(sine, cosine)
+
+	def _RotateInner(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the segment's points other than its start and end point about its frame's origin (inplace).
+
+		A segment has no other points. A curved segment rotates the points defining its curve; an arc keeps its height.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
 		"""
 
 	def Copy(self) -> Self:
@@ -4120,9 +5237,38 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		:returns: A new bounding box.
 		"""
-		start =      self._start
-		end =        self._end
-		center =     self.Center
+		return self._BoundingBoxOf(self._start, self._end, self.Center)
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the arc rotated about its frame's origin.
+
+		The rotated arc has the rotated start point, end point and center, and the same direction.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the arc's frame.
+		"""
+		return self._BoundingBoxOf(
+			self._start._Rotated(sine, cosine),
+			self._end._Rotated(sine, cosine),
+			self.Center._Rotated(sine, cosine)
+		)
+
+	def _BoundingBoxOf(
+		self,
+		start:  Point2D[Coordinate],
+		end:    Point2D[Coordinate],
+		center: Point2D[float]
+	) -> BoundingBox2D[Coordinate]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing an arc of this arc's direction and sweep angle.
+
+		:param start:  Start point of the arc.
+		:param end:    End point of the arc.
+		:param center: Center of the arc.
+		:returns:      A new bounding box.
+		"""
 		radius =     sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)
 		startAngle = atan2(start._y - center._y, start._x - center._x)
 		sweepAngle = abs(self.SweepAngle)
@@ -4149,19 +5295,19 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		return BoundingBox2D(minX, minY, maxX, maxY)
 
-	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Reverse the arc's direction by negating its height, as its end points are mirrored at a horizontal axis (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		self._height = -self._height
-
 	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
 		"""
 		Reverse the arc's direction by negating its height, as its end points are mirrored at a vertical axis (inplace).
 
 		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		self._height = -self._height
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Reverse the arc's direction by negating its height, as its end points are mirrored at a horizontal axis (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
 		"""
 		self._height = -self._height
 
@@ -4262,6 +5408,929 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
+	"""
+	An implementation of a 2D cartesian elliptical arc segment.
+
+	The arc is a piece of an ellipse from a start point to an end point, which both lie on the ellipse. The ellipse has a
+	center, a first radius along its first axis in the :attr:`AxisDirection`, and a second radius along its second axis,
+	turned by +90 degrees (counterclockwise). The arc runs from the start point to the end point, counterclockwise or
+	clockwise (:attr:`Direction`). Its angles are parametric angles (eccentric anomalies) ``t`` relative to the first
+	axis: the ellipse's point at ``t`` is ``center + cos(t) * FirstRadius * u + sin(t) * SecondRadius * v`` for the unit
+	directions ``u`` and ``v`` of both axes, as for TikZ's elliptical ``arc``. For equal radii, the arc is a circular arc.
+
+	The arc stores its ellipse and its sweep direction. Its angles are computed from its end points on each access.
+	An end point moved in place, like ``point += offset``, isn't checked: moved off the ellipse, the arc's angles are
+	those of the ellipse's points in the direction of the end points.
+	"""
+
+	_center:         Point2D[float]   #: Center point of the arc's ellipse, owned by no element.
+	_firstRadius:    Coordinate       #: Radius of the ellipse along its first axis.
+	_secondRadius:   Coordinate       #: Radius of the ellipse along its second axis.
+	_axisDirection:  Vector2D[float]  #: Unit direction of the first axis, first non-zero component positive.
+	_sweepDirection: SweepDirection   #: Direction, in which the arc sweeps from its start point to its end point.
+
+	def __init__(
+		self,
+		start:          Point2D[Coordinate],
+		end:            Point2D[Coordinate],
+		center:         Point2D[Coordinate],
+		firstRadius:    Coordinate,
+		secondRadius:   Coordinate,
+		*,
+		axisDirection:  Nullable[BaseVector2D[Coordinate]] = None,
+		direction:      SweepDirection = SweepDirection.Counterclockwise,
+		copyPoints:     bool = True,
+		value:          Any = None,
+		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
+		parent:         Nullable[Union[Shape, Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a 2-dimensional elliptical arc segment from its start and end point and its ellipse.
+
+		Both points must lie on the ellipse, compared with :func:`math.isclose`. The direction is normalized like an
+		:class:`~pyTooling.Cartesian2D.Shapes.Ellipse`'s: to length 1, and reversed, if its first non-zero component is
+		negative. Only the center's coordinates are used. :meth:`FromAngles` creates an arc from parametric angles.
+
+		:param start:                Start point of the arc.
+		:param end:                  End point of the arc.
+		:param center:               Center point of the arc's ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param direction:            Optional, direction, in which the arc sweeps from its start point to its end point.
+		                             Default: ``SweepDirection.Counterclockwise``.
+		:param copyPoints:           Optional, if ``True``, the given start and end point are copied instead of
+		                             referenced. Default: ``True``.
+		:param value:                Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the shape this arc is an edge of, or the group or canvas the arc is added
+		                             to. Default: ``None``.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'start' is owned by another element, while parameter 'parent' isn't a
+		                             shape and 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises NotOwnedError:       If parameter 'start' isn't owned by parameter 'parent'.
+		:raises ValueError:          If parameter 'start' isn't on the ellipse.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`Point2D`.
+		:raises DuplicatePointError: If parameter 'end' is the same point as parameter 'start', while parameter 'parent'
+		                             isn't a shape and 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the points.
+		:raises AlreadyOwnedError:   If parameter 'end' is owned by another element, while parameter 'parent' isn't a
+		                             shape and 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises NotOwnedError:       If parameter 'end' isn't owned by parameter 'parent'.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If parameter 'end' isn't on the ellipse.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`Point2D`.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises TypeError:           If parameter 'axisDirection' is not of type :class:`BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'direction' is None.
+		:raises TypeError:           If parameter 'direction' is not of type :class:`SweepDirection`.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Shape`,
+		                             :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If parameter 'parent' is a shape, while 'copyPoints' is ``True``. |br|
+		                             An edge references the points of its parent shape: use ``copyPoints=False``.
+		"""
+		from pyTooling.Cartesian2D.Groups import Container2DMixin
+
+		super().__init__(
+			start,
+			end,
+			copyPoints=copyPoints,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+
+		start = self._start
+		end =   self._end
+		try:
+			if end._x == start._x and end._y == start._y:
+				ex = ValueError("Parameter 'end' is at the position of parameter 'start'.")
+				ex.add_note(f"Got point {end}.")
+				ex.add_note("An arc needs a chord from the start point to the end point.")
+				raise ex
+
+			if center is None:
+				raise ValueError("Parameter 'center' is None.")
+			elif not isinstance(center, Point2D):
+				ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+				raise ex
+
+			for name, radius in (
+				("firstRadius",  firstRadius),
+				("secondRadius", secondRadius)
+			):
+				if radius is None:
+					raise ValueError(f"Parameter '{name}' is None.")
+				elif not isinstance(radius, (int, float)):
+					ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+					raise ex
+				elif radius <= 0:
+					ex = ValueError(f"Parameter '{name}' isn't positive.")
+					ex.add_note(f"Got value '{radius}'.")
+					raise ex
+
+			if axisDirection is None:
+				directionX = 1
+				directionY = 0
+			elif not isinstance(axisDirection, BaseVector2D):
+				ex = TypeError("Parameter 'axisDirection' is not of type 'BaseVector2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(axisDirection)}'.")
+				raise ex
+			elif axisDirection._xOffset == 0 and axisDirection._yOffset == 0:
+				ex = ValueError("Parameter 'axisDirection' is a zero vector.")
+				ex.add_note(f"Got vector {axisDirection}.")
+				ex.add_note("An ellipse needs a direction of its first axis.")
+				raise ex
+			else:
+				directionX = axisDirection._xOffset
+				directionY = axisDirection._yOffset
+
+			if direction is None:
+				raise ValueError("Parameter 'direction' is None.")
+			elif not isinstance(direction, SweepDirection):
+				ex = TypeError("Parameter 'direction' is not of type 'SweepDirection'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(direction)}'.")
+				raise ex
+
+			if not isclose(squaredLength := directionX ** 2 + directionY ** 2, 1):
+				length =     sqrt(squaredLength)
+				directionX = directionX / length
+				directionY = directionY / length
+
+			self._center =           Point2D(center._x, center._y)
+			self._firstRadius =      firstRadius
+			self._secondRadius =     secondRadius
+			self._axisDirection, _ = self._NormalizedAxisDirection(directionX, directionY)
+			self._sweepDirection =   direction
+
+			for name, point in (
+				("start", start),
+				("end",   end)
+			):
+				x, y = self._EllipseCoordinates(point)
+				if not isclose(x ** 2 + y ** 2, 1):
+					ex = ValueError(f"Parameter '{name}' isn't on the ellipse.")
+					ex.add_note(f"Got point {point}.")
+					raise ex
+		except (ValueError, TypeError):
+			if self._parent is None:
+				start._parent = None
+				end._parent =   None
+
+			raise
+
+		if self._parent is None:
+			self.Parent = parent
+
+	@classmethod
+	def FromAngles(
+		cls,
+		center:        Point2D[Coordinate],
+		firstRadius:   Coordinate,
+		secondRadius:  Coordinate,
+		startAngle:    Angle,
+		sweepAngle:    Angle,
+		*,
+		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> Self:
+		"""
+		Create an elliptical arc segment from its ellipse and its parametric start and sweep angle.
+
+		The start and end point are computed from the ellipse. A positive sweep angle runs counterclockwise, a negative one
+		clockwise. Only the center's coordinates are used.
+
+		:param center:        Center point of the arc's ellipse.
+		:param firstRadius:   Radius of the ellipse along its first axis.
+		:param secondRadius:  Radius of the ellipse along its second axis.
+		:param startAngle:    Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:    Parametric angle the arc sweeps, positive counterclockwise, negative clockwise.
+		:param axisDirection: Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param value:         Optional, value of the arc. Default: ``None``.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, the group or canvas the arc is added to. Default: ``None``, no parent.
+		:returns:             A new elliptical arc segment.
+		:raises ValueError:   If parameter 'center' is None.
+		:raises TypeError:    If parameter 'center' is not of type :class:`Point2D`.
+		:raises ValueError:   If parameter 'firstRadius' is None.
+		:raises TypeError:    If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'firstRadius' isn't positive.
+		:raises ValueError:   If parameter 'secondRadius' is None.
+		:raises TypeError:    If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:   If parameter 'secondRadius' isn't positive.
+		:raises ValueError:   If parameter 'startAngle' is None.
+		:raises TypeError:    If parameter 'startAngle' is not of type :class:`Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is None.
+		:raises TypeError:    If parameter 'sweepAngle' is not of type :class:`Angle`.
+		:raises ValueError:   If parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.
+		:raises ValueError:   If parameter 'sweepAngle' is 0 degrees.
+		:raises TypeError:    If parameter 'axisDirection' is not of type :class:`BaseVector2D`.
+		:raises ValueError:   If parameter 'axisDirection' is a zero vector. |br|
+		                      An ellipse needs a direction of its first axis.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		if center is None:
+			raise ValueError("Parameter 'center' is None.")
+		elif not isinstance(center, Point2D):
+			ex = TypeError("Parameter 'center' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(center)}'.")
+			raise ex
+
+		for name, radius in (
+			("firstRadius",  firstRadius),
+			("secondRadius", secondRadius)
+		):
+			if radius is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(radius, (int, float)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+				raise ex
+			elif radius <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{radius}'.")
+				raise ex
+
+		if startAngle is None:
+			raise ValueError("Parameter 'startAngle' is None.")
+		elif not isinstance(startAngle, Angle):
+			ex = TypeError("Parameter 'startAngle' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(startAngle)}'.")
+			raise ex
+
+		if sweepAngle is None:
+			raise ValueError("Parameter 'sweepAngle' is None.")
+		elif not isinstance(sweepAngle, Angle):
+			ex = TypeError("Parameter 'sweepAngle' is not of type 'Angle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sweepAngle)}'.")
+			raise ex
+		elif not -360 < sweepAngle.Degrees < 360:
+			ex = ValueError("Parameter 'sweepAngle' is out of range -360..360 degrees, both excluded.")
+			ex.add_note(f"Got angle '{sweepAngle}'.")
+			raise ex
+		elif sweepAngle.Degrees == 0:
+			raise ValueError("Parameter 'sweepAngle' is 0 degrees.")
+
+		if axisDirection is None:
+			axisDirection = Vector2D(1, 0)
+		elif not isinstance(axisDirection, BaseVector2D):
+			ex = TypeError("Parameter 'axisDirection' is not of type 'BaseVector2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axisDirection)}'.")
+			raise ex
+		elif axisDirection._xOffset == 0 and axisDirection._yOffset == 0:
+			ex = ValueError("Parameter 'axisDirection' is a zero vector.")
+			ex.add_note(f"Got vector {axisDirection}.")
+			ex.add_note("An ellipse needs a direction of its first axis.")
+			raise ex
+		elif not isclose(axisDirection._xOffset ** 2 + axisDirection._yOffset ** 2, 1):
+			axisDirection = axisDirection.Normalized()
+
+		return cls(
+			cls._EllipsePoint(center, axisDirection, firstRadius, secondRadius, startAngle.Degrees),
+			cls._EllipsePoint(center, axisDirection, firstRadius, secondRadius, startAngle.Degrees + sweepAngle.Degrees),
+			center,
+			firstRadius,
+			secondRadius,
+			axisDirection=axisDirection,
+			direction=SweepDirection.Counterclockwise if sweepAngle.Degrees > 0 else SweepDirection.Clockwise,
+			copyPoints=False,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
+
+	@property
+	def Start(self) -> Point2D[Coordinate]:
+		"""
+		Property to access the arc's start point (:attr:`_start`).
+
+		An assigned point is referenced, not copied: the arc takes ownership of it and releases the previous start point.
+		The point must lie on the arc's ellipse, compared with :func:`math.isclose`; the arc then starts there and keeps its
+		ellipse, end point and sweep direction. A point at the position of the end point is rejected, because the arc would
+		have no chord. An edge of a shape doesn't own its points, so it can't replace them.
+
+		:returns:                    Start point of the arc.
+		:raises ValueError:          If ``None`` is assigned.
+		:raises TypeError:           If an assigned value is not of type :class:`Point2D`.
+		:raises ValueError:          If an assigned point is at the position of the arc's end point. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If an assigned point isn't on the arc's ellipse.
+		:raises NotOwnedError:       If the arc is an edge of a shape.
+		:raises DuplicatePointError: If an assigned point is the arc's end point.
+		:raises AlreadyOwnedError:   If an assigned point is owned by another element.
+		"""
+		return self._start
+
+	@Start.setter
+	def Start(self, start: Point2D[Coordinate]) -> None:
+		if start is None:
+			raise ValueError("Parameter 'start' is None.")
+		elif not isinstance(start, Point2D):
+			ex = TypeError("Parameter 'start' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(start)}'.")
+			raise ex
+		elif start is not self._end and start._x == self._end._x and start._y == self._end._y:
+			ex = ValueError("Parameter 'start' is at the position of the arc's end point.")
+			ex.add_note(f"Got point {start}.")
+			ex.add_note("An arc needs a chord from the start point to the end point.")
+			raise ex
+
+		x, y = self._EllipseCoordinates(start)
+		if not isclose(x ** 2 + y ** 2, 1):
+			ex = ValueError("Parameter 'start' isn't on the arc's ellipse.")
+			ex.add_note(f"Got point {start}.")
+			raise ex
+
+		Segment2D.Start.fset(self, start)
+
+	start = Start
+
+	@property
+	def End(self) -> Point2D[Coordinate]:
+		"""
+		Property to access the arc's end point (:attr:`_end`).
+
+		An assigned point is referenced, not copied: the arc takes ownership of it and releases the previous end point.
+		The point must lie on the arc's ellipse, compared with :func:`math.isclose`; the arc then ends there and keeps its
+		ellipse, start point and sweep direction. A point at the position of the start point is rejected, because the arc
+		would have no chord. An edge of a shape doesn't own its points, so it can't replace them.
+
+		:returns:                    End point of the arc.
+		:raises ValueError:          If ``None`` is assigned.
+		:raises TypeError:           If an assigned value is not of type :class:`Point2D`.
+		:raises ValueError:          If an assigned point is at the position of the arc's start point. |br|
+		                             An arc needs a chord from the start point to the end point.
+		:raises ValueError:          If an assigned point isn't on the arc's ellipse.
+		:raises NotOwnedError:       If the arc is an edge of a shape.
+		:raises DuplicatePointError: If an assigned point is the arc's start point.
+		:raises AlreadyOwnedError:   If an assigned point is owned by another element.
+		"""
+		return self._end
+
+	@End.setter
+	def End(self, end: Point2D[Coordinate]) -> None:
+		if end is None:
+			raise ValueError("Parameter 'end' is None.")
+		elif not isinstance(end, Point2D):
+			ex = TypeError("Parameter 'end' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(end)}'.")
+			raise ex
+		elif end is not self._start and end._x == self._start._x and end._y == self._start._y:
+			ex = ValueError("Parameter 'end' is at the position of the arc's start point.")
+			ex.add_note(f"Got point {end}.")
+			ex.add_note("An arc needs a chord from the start point to the end point.")
+			raise ex
+
+		x, y = self._EllipseCoordinates(end)
+		if not isclose(x ** 2 + y ** 2, 1):
+			ex = ValueError("Parameter 'end' isn't on the arc's ellipse.")
+			ex.add_note(f"Got point {end}.")
+			raise ex
+
+		Segment2D.End.fset(self, end)
+
+	end = End
+
+	@readonly
+	def Center(self) -> Point2D[float]:
+		"""
+		Read-only property to return the center point of the arc's ellipse (:attr:`_center`).
+
+		:returns: A new 2D-point without owner.
+		"""
+		return Point2D(self._center._x, self._center._y)
+
+	@readonly
+	def FirstRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the ellipse's radius along its first axis (:attr:`_firstRadius`).
+
+		:returns: Radius of the ellipse along its first axis.
+		"""
+		return self._firstRadius
+
+	@readonly
+	def SecondRadius(self) -> Coordinate:
+		"""
+		Read-only property to access the ellipse's radius along its second axis (:attr:`_secondRadius`).
+
+		:returns: Radius of the ellipse along its second axis.
+		"""
+		return self._secondRadius
+
+	@readonly
+	def AxisDirection(self) -> Vector2D[float]:
+		"""
+		Read-only property to access the direction of the ellipse's first axis (:attr:`_axisDirection`).
+
+		Mirroring or rotating the arc turns it; the arc keeps it normalized like an
+		:class:`~pyTooling.Cartesian2D.Shapes.Ellipse`'s direction.
+
+		:returns: Direction of the first axis, of length 1, its first non-zero component is positive.
+		"""
+		return self._axisDirection
+
+	@readonly
+	def Direction(self) -> SweepDirection:
+		"""
+		Read-only property to access the direction, in which the arc sweeps from its start point to its end point
+		(:attr:`_sweepDirection`).
+
+		Mirroring the arc reverses it.
+
+		:returns: The arc's sweep direction.
+		"""
+		return self._sweepDirection
+
+	@readonly
+	def StartAngle(self) -> Angle:
+		"""
+		Read-only property to return the parametric angle of the start point, relative to the first axis.
+
+		:returns: A new angle, from 0 to 360 degrees.
+		"""
+		return Angle(degrees=self._ParametricAngle(self._start))
+
+	@readonly
+	def EndAngle(self) -> Angle:
+		"""
+		Read-only property to return the parametric angle of the end point, relative to the first axis.
+
+		:returns: A new angle, from 0 to 360 degrees.
+		"""
+		return Angle(degrees=self._ParametricAngle(self._end))
+
+	@readonly
+	def SweepAngle(self) -> Angle:
+		"""
+		Read-only property to return the parametric angle the arc sweeps from its start point to its end point.
+
+		The angle is positive for a counterclockwise arc and negative for a clockwise arc, so :attr:`StartAngle` plus this
+		angle is :attr:`EndAngle`, up to a multiple of 360 degrees. Mirroring the arc reverses it.
+
+		:returns: A new angle, between 0 and 360 degrees (counterclockwise) or between -360 and 0 degrees (clockwise).
+		"""
+		_, sweepAngle = self._Angles()
+		return Angle(degrees=sweepAngle)
+
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to return the length of the arc, computed numerically.
+
+		An elliptical arc's length has no closed form; it is integrated by 5-point Gauss-Legendre quadrature on pieces of
+		at most 5 degrees. It is exact for equal radii; its relative error stays below ``1e-9`` for a ratio of the radii up
+		to 10, and grows for flatter ellipses, to about ``3e-4`` at a ratio of 100.
+
+		:returns: Length of the arc.
+		"""
+		startAngle, sweepAngle = self._Angles()
+		return abs(self._ArcLength(self._firstRadius, self._secondRadius, startAngle, sweepAngle))
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the arc.
+
+		The box encloses the start and end point, and each point of the ellipse with the smallest or largest x- or
+		y-coordinate, which the arc passes.
+
+		:returns: A new bounding box.
+		"""
+		startAngle, sweepAngle = self._Angles()
+		return BoundingBox2D.FromPoints((
+			self._start,
+			self._end,
+			*self._ExtremePoints(
+				self._center,
+				self._axisDirection,
+				self._firstRadius,
+				self._secondRadius,
+				startAngle,
+				sweepAngle
+			)
+		))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the arc rotated about its frame's origin.
+
+		The rotated arc has the rotated end points, center and direction, and the same radii and parametric angles.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the arc's frame.
+		"""
+		startAngle, sweepAngle = self._Angles()
+		return BoundingBox2D.FromPoints((
+			self._start._Rotated(sine, cosine),
+			self._end._Rotated(sine, cosine),
+			*self._ExtremePoints(
+				self._center._Rotated(sine, cosine),
+				self._axisDirection._Rotated(sine, cosine),
+				self._firstRadius,
+				self._secondRadius,
+				startAngle,
+				sweepAngle
+			)
+		))
+
+	def _EllipseCoordinates(self, point: Point2D[Coordinate]) -> tuple[float, float]:
+		"""
+		Compute the coordinates of a point along the ellipse's axes, in units of the radii.
+
+		A point of the ellipse at the parametric angle ``t`` has the coordinates ``(cos(t), sin(t))``.
+
+		:param point: The point.
+		:returns:     The coordinate along the first axis divided by the first radius, and the coordinate along the second
+		              axis divided by the second radius.
+		"""
+		offsetX =   point._x - self._center._x
+		offsetY =   point._y - self._center._y
+		direction = self._axisDirection
+		return (
+			(offsetX * direction._xOffset + offsetY * direction._yOffset) / self._firstRadius,
+			(offsetY * direction._xOffset - offsetX * direction._yOffset) / self._secondRadius
+		)
+
+	def _ParametricAngle(self, point: Point2D[Coordinate]) -> float:
+		"""
+		Compute the parametric angle of the ellipse's point in the direction of a point, seen from the center.
+
+		:param point: The point.
+		:returns:     The parametric angle in degrees, from 0 up to, but not including, 360.
+		"""
+		x, y = self._EllipseCoordinates(point)
+		if (angle := toDegrees(atan2(y, x)) % 360) == 360:
+			angle = 0.0
+
+		return angle
+
+	def _Angles(self) -> tuple[float, float]:
+		"""
+		Compute the parametric start angle and the signed parametric sweep angle of the arc.
+
+		:returns: The start angle in degrees, from 0 to 360, and the sweep angle in degrees, positive counterclockwise and
+		          negative clockwise.
+		"""
+		startAngle = self._ParametricAngle(self._start)
+		endAngle =   self._ParametricAngle(self._end)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			return startAngle, (endAngle - startAngle) % 360
+		else:
+			return startAngle, -((startAngle - endAngle) % 360)
+
+	def _PointAndDirectionAt(self, distance: float) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the arc at a distance along the arc from its start point.
+
+		Newton's method finds the parametric angle, where the arc's length from its start point reaches the distance,
+		falling back to bisection, when a step leaves the interval known to hold it. The length to the parametric angle
+		differs from the distance by at most ``1e-12`` of the arc's length, besides the error of :attr:`Length`.
+
+		:param distance: The distance along the arc from its start point, from 0 to the arc's length.
+		:returns:        The new point and the new 2D-vector of length 1, pointing along the arc.
+		"""
+		firstRadius =            self._firstRadius
+		secondRadius =           self._secondRadius
+		startAngle, sweepAngle = self._Angles()
+		sign =                   1 if sweepAngle > 0 else -1
+		length =                 abs(self._ArcLength(firstRadius, secondRadius, startAngle, sweepAngle))
+		lower =                  0.0
+		upper =                  abs(sweepAngle)
+		if distance >= length:
+			offset = upper
+		else:
+			offset = distance / length * upper
+			for _ in range(100):
+				error = abs(self._ArcLength(firstRadius, secondRadius, startAngle, sign * offset)) - distance
+				if abs(error) <= 1e-12 * length or upper - lower <= 1e-12:
+					break
+				elif error < 0:
+					lower = offset
+				else:
+					upper = offset
+
+				sine, cosine = toSineAndCosine(startAngle + sign * offset)
+				speed =        sqrt((firstRadius * sine) ** 2 + (secondRadius * cosine) ** 2) * pi / 180
+				if not lower < (nextOffset := offset - error / speed) < upper:
+					nextOffset = (lower + upper) / 2
+
+				offset = nextOffset
+
+		angle =        startAngle + sign * offset
+		sine, cosine = toSineAndCosine(angle)
+		direction =    self._axisDirection
+		first =        -sign * firstRadius * sine
+		second =       sign * secondRadius * cosine
+		x =            first * direction._xOffset - second * direction._yOffset
+		y =            first * direction._yOffset + second * direction._xOffset
+		speed =        sqrt(x ** 2 + y ** 2)
+		return (
+			self._EllipsePoint(self._center, direction, firstRadius, secondRadius, angle),
+			Vector2D(x / speed + 0, y / speed + 0)
+		)
+
+	@staticmethod
+	def _EllipsePoint(
+		center:       Point2D[Coordinate],
+		direction:    BaseVector2D[float],
+		firstRadius:  Coordinate,
+		secondRadius: Coordinate,
+		angle:        float
+	) -> Point2D[float]:
+		"""
+		Compute the point of an ellipse at a parametric angle.
+
+		:param center:       Center of the ellipse.
+		:param direction:    Unit direction of the ellipse's first axis.
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param angle:        The parametric angle in degrees, relative to the first axis.
+		:returns:            A new 2D-point without owner.
+		"""
+		sine, cosine = toSineAndCosine(angle)
+		first =        firstRadius * cosine
+		second =       secondRadius * sine
+		return Point2D(
+			center._x + first * direction._xOffset - second * direction._yOffset,
+			center._y + first * direction._yOffset + second * direction._xOffset
+		)
+
+	@staticmethod
+	def _ArcLength(firstRadius: Coordinate, secondRadius: Coordinate, startAngle: float, sweepAngle: float) -> float:
+		"""
+		Compute the length of an arc of an ellipse between two parametric angles, numerically.
+
+		The length is integrated by 5-point Gauss-Legendre quadrature on pieces of at most 5 degrees.
+
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param startAngle:   Parametric angle of the arc's start point in degrees.
+		:param sweepAngle:   Parametric angle the arc sweeps in degrees, positive counterclockwise.
+		:returns:            The length of the arc, negative for a negative sweep angle.
+		"""
+		count =  int(abs(sweepAngle) // 5) + 1
+		width =  radians(sweepAngle) / count
+		start =  radians(startAngle)
+		length = 0.0
+		for piece in range(count):
+			middle = start + (piece + 0.5) * width
+			for node, weight in BezierSegment2D._GAUSS_LEGENDRE:
+				angle =  middle + node * width / 2
+				length += weight * sqrt((firstRadius * sin(angle)) ** 2 + (secondRadius * cos(angle)) ** 2)
+
+		return length * width / 2
+
+	@staticmethod
+	def _ExtremePoints(
+		center:       Point2D[Coordinate],
+		direction:    BaseVector2D[float],
+		firstRadius:  Coordinate,
+		secondRadius: Coordinate,
+		startAngle:   float,
+		sweepAngle:   float
+	) -> list[Point2D[float]]:
+		"""
+		Compute each point of an ellipse with the smallest or largest x- or y-coordinate, which an arc of it passes.
+
+		With the semi-axes ``u`` and ``v``, the x-coordinate is extreme at the parametric angle ``atan2(vx, ux)`` and 180
+		degrees further, the y-coordinate at ``atan2(vy, uy)`` and 180 degrees further.
+
+		:param center:       Center of the ellipse.
+		:param direction:    Unit direction of the ellipse's first axis.
+		:param firstRadius:  Radius of the ellipse along its first axis.
+		:param secondRadius: Radius of the ellipse along its second axis.
+		:param startAngle:   Parametric angle of the arc's start point in degrees.
+		:param sweepAngle:   Parametric angle the arc sweeps in degrees, positive counterclockwise, negative clockwise.
+		:returns:            A list of new 2D-points without owner.
+		"""
+		if sweepAngle < 0:
+			startAngle += sweepAngle
+			sweepAngle =  -sweepAngle
+
+		points = []
+		for extremeAngle in (
+			toDegrees(atan2(-secondRadius * direction._yOffset, firstRadius * direction._xOffset)),
+			toDegrees(atan2(secondRadius * direction._xOffset, firstRadius * direction._yOffset))
+		):
+			for angle in (extremeAngle, extremeAngle + 180):
+				if (angle - startAngle) % 360 <= sweepAngle:
+					points.append(EllipticalArcSegment2D._EllipsePoint(center, direction, firstRadius, secondRadius, angle))
+
+		return points
+
+	@staticmethod
+	def _NormalizedAxisDirection(directionX: float, directionY: float) -> tuple[Vector2D[float], bool]:
+		"""
+		Create the direction of an ellipse's first axis from a unit direction, reversed if its first non-zero component is
+		negative.
+
+		:param directionX: X-component of the unit direction.
+		:param directionY: Y-component of the unit direction.
+		:returns:          The new direction, and ``True``, if it was reversed, so the parametric angles turn by 180
+		                   degrees.
+		"""
+		if isReversed := directionX < 0 or (directionX == 0 and directionY < 0):
+			directionX = -directionX
+			directionY = -directionY
+
+		return Vector2D(directionX + 0, directionY + 0), isReversed
+
+	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
+		"""
+		Move the center of the arc's ellipse (inplace).
+
+		:param offset: The 2D-vector or 2D-offset to move by.
+		"""
+		self._center += offset
+
+	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the arc's ellipse at a vertical axis and reverse the arc's sweep direction, as its end points are mirrored
+		(inplace).
+
+		:param twiceAxis: Twice the x-coordinate of the axis.
+		"""
+		direction =          self._axisDirection
+		self._center._x =    twiceAxis - self._center._x
+		self._axisDirection, _ = self._NormalizedAxisDirection(-direction._xOffset, direction._yOffset)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
+		else:
+			self._sweepDirection = SweepDirection.Counterclockwise
+
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the arc's ellipse at a horizontal axis and reverse the arc's sweep direction, as its end points are mirrored
+		(inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		direction =          self._axisDirection
+		self._center._y =    twiceAxis - self._center._y
+		self._axisDirection, _ = self._NormalizedAxisDirection(direction._xOffset, -direction._yOffset)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
+		else:
+			self._sweepDirection = SweepDirection.Counterclockwise
+
+	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
+		"""
+		Mirror the arc's ellipse at a line and reverse the arc's sweep direction, as its end points are mirrored (inplace).
+
+		The direction ``d`` becomes ``d - 2 * (nx * dx + ny * dy) * n``.
+
+		:param normal:   The normal of the line, of length 1.
+		:param distance: The signed distance of the line from the frame's origin.
+		"""
+		direction = self._axisDirection
+		factor =    2 * normal.ScalarProduct(direction)
+		self._center._MirrorAt(normal, distance)
+		self._axisDirection, _ = self._NormalizedAxisDirection(
+			direction._xOffset - factor * normal._xOffset,
+			direction._yOffset - factor * normal._yOffset
+		)
+		if self._sweepDirection is SweepDirection.Counterclockwise:
+			self._sweepDirection = SweepDirection.Clockwise
+		else:
+			self._sweepDirection = SweepDirection.Counterclockwise
+
+	def _RotateInner(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the arc's ellipse about its frame's origin, as its end points are rotated (inplace).
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+		direction = self._axisDirection._Rotated(sine, cosine)
+		self._center._RotateBy(sine, cosine)
+		self._axisDirection, _ = self._NormalizedAxisDirection(direction._xOffset, direction._yOffset)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new 2D elliptical arc segment as a copy of this 2D elliptical arc segment.
+
+		The copy holds copies of the start and end point, and has the same ellipse and sweep direction. It references the
+		same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this 2D elliptical arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def _CopyAsEdge(self, start: Point2D[Coordinate], end: Point2D[Coordinate], shape: Shape) -> Self:
+		"""
+		Create a copy of this arc as an edge of a shape, between two of the shape's points.
+
+		The copy has the same ellipse and sweep direction. It references the same :attr:`Value` and holds a shallow copy of
+		the key-value-pairs.
+
+		:param start: The shape's point the edge starts at.
+		:param end:   The shape's point the edge ends at.
+		:param shape: The shape the edge belongs to.
+		:returns:     A new edge of the shape.
+		"""
+		return self.__class__(
+			start,
+			end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			copyPoints=False,
+			value=self._value,
+			keyValuePairs=self._dict,
+			parent=shape
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this 2D elliptical arc segment for :func:`copy.deepcopy`.
+
+		The copy holds copies of the start and end point, has the same ellipse and sweep direction, and deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this 2D elliptical arc segment.
+		"""
+		return self.__class__(
+			self._start,
+			self._end,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the 2D elliptical arc segment's string representation.
+
+		The axis direction is given, if it isn't the default direction ``(1, 0)``, the sweep direction, if it is clockwise.
+
+		:returns: The string representation of the 2D elliptical arc segment.
+		"""
+		arguments = f"{self._start}, {self._end}, {self._center}, {self._firstRadius}, {self._secondRadius}"
+		direction = self._axisDirection
+		if direction._xOffset != 1 or direction._yOffset != 0:
+			arguments += f", axisDirection={direction}"
+
+		if self._sweepDirection is SweepDirection.Clockwise:
+			arguments += ", direction=SweepDirection.Clockwise"
+
+		return f"EllipticalArcSegment2D({arguments})"
+
+	def __str__(self) -> str:
+		"""
+		Returns the 2D elliptical arc segment's string equivalent.
+
+		:returns: The string equivalent of the 2D elliptical arc segment.
+		"""
+		return (
+			f"({self._start} → {self._end}, center {self._center}, r1={self._firstRadius}, r2={self._secondRadius}, "
+			f"axisDirection={self._axisDirection}, sweep={self.SweepAngle})"
+		)
+
+
+@export
 @abstractclass
 class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	"""
@@ -4270,6 +6339,14 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 	A Bezier curve runs from its start point to its end point and is pulled towards its control points, which it passes
 	only in special cases. The control points are owned like the start and end point.
 	"""
+
+	_GAUSS_LEGENDRE: ClassVar[tuple[tuple[float, float], ...]] = (
+		(-0.9061798459386640, 0.2369268850561891),
+		(-0.5384693101056831, 0.4786286704993665),
+		( 0.0,                0.5688888888888889),
+		( 0.5384693101056831, 0.4786286704993665),
+		( 0.9061798459386640, 0.2369268850561891)
+	)  #: Nodes in -1..1 and weights of the 5-point Gauss-Legendre quadrature.
 
 	_controlPoints: tuple[Point2D[Coordinate], ...]  #: Control points of the curve, in curve order.
 
@@ -4356,6 +6433,18 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		return self._controlPoints
 
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to return the length of the curve, computed numerically.
+
+		A Bezier curve's length has no closed form; it is integrated by adaptive Gauss-Legendre quadrature, with a relative
+		error below ``1e-9``.
+
+		:returns: Length of the curve.
+		"""
+		return self._LengthBetween(0, 1)
+
 	def PointAt(self, t: Union[int, float]) -> Point2D[float]:
 		"""
 		Compute the point of the curve at a curve parameter.
@@ -4390,6 +6479,100 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		:returns: A new 2D-point on the curve.
 		"""
 
+	@abstractmethod
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+
+	def _LengthBetween(self, start: Union[int, float], end: Union[int, float]) -> float:
+		"""
+		Compute the length of the curve between two curve parameters by adaptive Gauss-Legendre quadrature.
+
+		An interval is halved, until the 5-point quadratures of its halves differ from the quadrature of the interval by at
+		most ``1e-12`` of the control polygon's length, scaled to the interval's width. The relative error stays below
+		``1e-9``, also near a cusp.
+
+		:param start: The curve parameter the length is measured from, from 0 to 1.
+		:param end:   The curve parameter the length is measured to, from 0 to 1.
+		:returns:     The length of the curve between both curve parameters, negative if ``end`` is less than ``start``.
+		"""
+		def quadrature(lower: float, upper: float) -> float:
+			"""
+			Nested function integrating the curve's speed from a lower to an upper curve parameter by 5 nodes.
+
+			:param lower: The curve parameter the integral starts at.
+			:param upper: The curve parameter the integral ends at.
+			:returns:     The 5-point Gauss-Legendre quadrature of the curve's speed.
+			"""
+			halfWidth = (upper - lower) / 2
+			middle =    lower + halfWidth
+			total =     0.0
+			for node, weight in self._GAUSS_LEGENDRE:
+				x, y = self._DerivativeAt(middle + halfWidth * node)
+				total += weight * sqrt(x ** 2 + y ** 2)
+
+			return total * halfWidth
+
+		polygonLength = 0.0
+		previous =      self._start
+		for point in (*self._controlPoints, self._end):
+			polygonLength += sqrt((point._x - previous._x) ** 2 + (point._y - previous._y) ** 2)
+			previous = point
+
+		tolerance = 1e-12 * polygonLength
+		length =    0.0
+		intervals = [(start, end, quadrature(start, end))]
+		while len(intervals) > 0:
+			lower, upper, whole = intervals.pop()
+			middle = (lower + upper) / 2
+			left =   quadrature(lower, middle)
+			right =  quadrature(middle, upper)
+			if abs(left + right - whole) <= tolerance * abs(upper - lower) or abs(upper - lower) < 1e-9:
+				length += left + right
+			else:
+				intervals.append((lower, middle, left))
+				intervals.append((middle, upper, right))
+
+		return length
+
+	def _ParameterAt(self, distance: float, length: float) -> float:
+		"""
+		Compute the curve parameter, where the curve's length from its start point reaches a distance.
+
+		Newton's method finds the parameter, falling back to bisection, when a step leaves the interval known to hold it.
+		The length to the parameter differs from the distance by at most ``1e-12`` of the curve's length, besides the
+		error of :meth:`_LengthBetween`.
+
+		:param distance: The distance along the curve from its start point, from 0 to the curve's length.
+		:param length:   The curve's length, as computed by :meth:`_LengthBetween` from 0 to 1.
+		:returns:        The curve parameter, from 0 to 1.
+		"""
+		t =        distance / length
+		lower =    0.0
+		upper =    1.0
+		measured = self._LengthBetween(0, t)
+		for _ in range(100):
+			error = measured - distance
+			if abs(error) <= 1e-12 * length or upper - lower <= 1e-15:
+				break
+			elif error < 0:
+				lower = t
+			else:
+				upper = t
+
+			x, y = self._DerivativeAt(t)
+			if (speed := sqrt(x ** 2 + y ** 2)) == 0 or not lower < (nextT := t - error / speed) < upper:
+				nextT = (lower + upper) / 2
+
+			measured += self._LengthBetween(t, nextT)
+			t = nextT
+
+		return t
+
 	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the curve's control points (inplace).
@@ -4398,15 +6581,6 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		for controlPoint in self._controlPoints:
 			controlPoint += offset
-
-	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
-		"""
-		Mirror the curve's control points at a horizontal axis (inplace).
-
-		:param twiceAxis: Twice the y-coordinate of the axis.
-		"""
-		for controlPoint in self._controlPoints:
-			controlPoint._y = twiceAxis - controlPoint._y
 
 	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4417,6 +6591,15 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		for controlPoint in self._controlPoints:
 			controlPoint._x = twiceAxis - controlPoint._x
 
+	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
+		"""
+		Mirror the curve's control points at a horizontal axis (inplace).
+
+		:param twiceAxis: Twice the y-coordinate of the axis.
+		"""
+		for controlPoint in self._controlPoints:
+			controlPoint._y = twiceAxis - controlPoint._y
+
 	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
 		Mirror the curve's control points at a line (inplace).
@@ -4426,6 +6609,16 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		for controlPoint in self._controlPoints:
 			controlPoint._MirrorAt(normal, distance)
+
+	def _RotateInner(self, sine: float, cosine: float) -> None:
+		"""
+		Rotate the curve's control points about its frame's origin (inplace).
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		"""
+		for controlPoint in self._controlPoints:
+			controlPoint._RotateBy(sine, cosine)
 
 	def ToTuple(self) -> tuple[tuple[Coordinate, Coordinate], ...]:
 		"""
@@ -4540,7 +6733,7 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 						ex.add_note("Use 'copyPoints=True' to copy the point.")
 						raise ex from ValueError("Parameter 'controlPoint' is owned by another element.")
 
-				controlPoint._parent = self
+				controlPoint._SetOwner(self)
 			elif controlPoint._parent is not self._parent:
 				ex = NotOwnedError("Point isn't owned by the parent shape.")
 				ex.add_note(f"Got point {controlPoint} owned by {controlPoint._parent!r}.")
@@ -4582,6 +6775,22 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 			inverse ** 2 * start._y + 2 * inverse * t * controlPoint._y + t ** 2 * end._y
 		)
 
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+		start =        self._start
+		controlPoint = self._controlPoints[0]
+		end =          self._end
+		inverse =      1 - t
+		return (
+			2 * (inverse * (controlPoint._x - start._x) + t * (end._x - controlPoint._x)),
+			2 * (inverse * (controlPoint._y - start._y) + t * (end._y - controlPoint._y))
+		)
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
@@ -4592,10 +6801,42 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 
 		:returns: A new bounding box.
 		"""
-		start =        self._start
-		controlPoint = self._controlPoints[0]
-		end =          self._end
-		parameters =   []
+		start =      self._start
+		end =        self._end
+		parameters = self._ExtremeParameters(start, self._controlPoints[0], end)
+		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t) for t in parameters)))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the curve rotated about its frame's origin.
+
+		The rotated curve is the curve of the rotated start point, control point and end point.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the curve's frame.
+		"""
+		start =        self._start._Rotated(sine, cosine)
+		controlPoint = self._controlPoints[0]._Rotated(sine, cosine)
+		end =          self._end._Rotated(sine, cosine)
+		parameters =   self._ExtremeParameters(start, controlPoint, end)
+		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t)._Rotated(sine, cosine) for t in parameters)))
+
+	@staticmethod
+	def _ExtremeParameters(
+		start:        Point2D[Coordinate],
+		controlPoint: Point2D[Coordinate],
+		end:          Point2D[Coordinate]
+	) -> list[float]:
+		"""
+		Compute the curve parameters between 0 and 1, where a curve has its smallest or largest x- or y-coordinate.
+
+		:param start:        Start point of the curve.
+		:param controlPoint: Control point of the curve.
+		:param end:          End point of the curve.
+		:returns:            The curve parameters, where the derivative's x- or y-component is 0.
+		"""
+		parameters = []
 		for startValue, controlValue, endValue in (
 			(start._x, controlPoint._x, end._x),
 			(start._y, controlPoint._y, end._y)
@@ -4604,7 +6845,7 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 			if denominator != 0 and 0 < (t := (startValue - controlValue) / denominator) < 1:
 				parameters.append(t)
 
-		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t) for t in parameters)))
+		return parameters
 
 	def Copy(self) -> Self:
 		"""
@@ -4812,8 +7053,8 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 						ex.add_note("Use 'copyPoints=True' to copy the points.")
 						raise ex from ValueError("Parameter 'controlPoint2' is the same point as parameter 'controlPoint1'.")
 
-				controlPoint1._parent = self
-				controlPoint2._parent = self
+				controlPoint1._SetOwner(self)
+				controlPoint2._SetOwner(self)
 			else:
 				for name, controlPoint in (
 					("controlPoint1", controlPoint1),
@@ -4872,6 +7113,29 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			t ** 3 * end._y
 		)
 
+	def _DerivativeAt(self, t: Union[int, float]) -> tuple[float, float]:
+		"""
+		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
+
+		:param t: The curve parameter, from 0 to 1.
+		:returns: The derivative's x- and y-component.
+		"""
+		start =         self._start
+		controlPoint1 = self._controlPoints[0]
+		controlPoint2 = self._controlPoints[1]
+		end =           self._end
+		inverse =       1 - t
+		return (
+			3 * (
+				inverse ** 2 * (controlPoint1._x - start._x) + 2 * inverse * t * (controlPoint2._x - controlPoint1._x) +
+				t ** 2 * (end._x - controlPoint2._x)
+			),
+			3 * (
+				inverse ** 2 * (controlPoint1._y - start._y) + 2 * inverse * t * (controlPoint2._y - controlPoint1._y) +
+				t ** 2 * (end._y - controlPoint2._y)
+			)
+		)
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
@@ -4882,11 +7146,45 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 
 		:returns: A new bounding box.
 		"""
-		start =         self._start
-		controlPoint1 = self._controlPoints[0]
-		controlPoint2 = self._controlPoints[1]
-		end =           self._end
-		parameters =    []
+		start =      self._start
+		end =        self._end
+		parameters = self._ExtremeParameters(start, self._controlPoints[0], self._controlPoints[1], end)
+		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t) for t in parameters)))
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the curve rotated about its frame's origin.
+
+		The rotated curve is the curve of the rotated start point, control points and end point.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the curve's frame.
+		"""
+		start =         self._start._Rotated(sine, cosine)
+		controlPoint1 = self._controlPoints[0]._Rotated(sine, cosine)
+		controlPoint2 = self._controlPoints[1]._Rotated(sine, cosine)
+		end =           self._end._Rotated(sine, cosine)
+		parameters =    self._ExtremeParameters(start, controlPoint1, controlPoint2, end)
+		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t)._Rotated(sine, cosine) for t in parameters)))
+
+	@staticmethod
+	def _ExtremeParameters(
+		start:         Point2D[Coordinate],
+		controlPoint1: Point2D[Coordinate],
+		controlPoint2: Point2D[Coordinate],
+		end:           Point2D[Coordinate]
+	) -> list[float]:
+		"""
+		Compute the curve parameters between 0 and 1, where a curve has its smallest or largest x- or y-coordinate.
+
+		:param start:         Start point of the curve.
+		:param controlPoint1: First control point of the curve.
+		:param controlPoint2: Second control point of the curve.
+		:param end:           End point of the curve.
+		:returns:             The curve parameters, where the derivative's x- or y-component is 0.
+		"""
+		parameters = []
 		for startValue, controlValue1, controlValue2, endValue in (
 			(start._x, controlPoint1._x, controlPoint2._x, end._x),
 			(start._y, controlPoint1._y, controlPoint2._y, end._y)
@@ -4896,15 +7194,14 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			constant =  controlValue1 - startValue
 			if quadratic != 0:
 				discriminant = linear ** 2 - 4 * quadratic * constant
-				if discriminant >= 0:
-					root = sqrt(discriminant)
-					for t in ((-linear + root) / (2 * quadratic), (-linear - root) / (2 * quadratic)):
+				if discriminant >= 0 and (half := -(linear + copysign(sqrt(discriminant), linear)) / 2) != 0:
+					for t in (half / quadratic, constant / half):
 						if 0 < t < 1:
 							parameters.append(t)
 			elif linear != 0 and 0 < (t := -constant / linear) < 1:
 				parameters.append(t)
 
-		return BoundingBox2D.FromPoints((start, end, *(self._PointAt(t) for t in parameters)))
+		return parameters
 
 	def Copy(self) -> Self:
 		"""

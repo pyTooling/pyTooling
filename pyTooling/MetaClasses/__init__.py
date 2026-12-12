@@ -2254,7 +2254,9 @@ class ExtendedType(type):
 		inherited from a base-class is removed again as soon as a class provides the missing members.
 
 		Only the method the class resolves counts: an override without the marker expects nothing, even if the method it
-		overrides does.
+		overrides does. Such an override may still call the overridden method with :func:`super`, which reaches the
+		replacement left in a base-class: the replacement calls the original method, if the instance's class provides the
+		members.
 
 		:param newClass: The newly constructed class for further modifications.
 		:returns:        Tuple of method names that were replaced.
@@ -2290,21 +2292,36 @@ class ExtendedType(type):
 				# the inherited replacement already reports exactly these members
 				continue
 
-			def unfulfilledMethodFactory(methodName: str, missingMembers: tuple[str, ...]) -> Callable[..., NoReturn]:
+			def unfulfilledMethodFactory(
+				methodName:     str,
+				method:         Callable[..., Any],
+				missingMembers: tuple[str, ...]
+			) -> Callable[..., Any]:
 				"""
-				Create the replacement for one method, binding the names it is missing.
+				Create the replacement for one method, binding the method and the names it is missing.
 
 				:param methodName:     Name of the method that is replaced.
+				:param method:         The original method.
 				:param missingMembers: Names of the members the method needs and the class doesn't provide.
 				:returns:              Replacement method raising an :exc:`UnfulfilledExpectationError`.
 				"""
-				@wraps(original)
-				def unfulfilledMethod(self, *_, **__) -> NoReturn:
+				@wraps(method)
+				def unfulfilledMethod(self, *args, **kwargs) -> Any:
 					"""
 					Replacement method, which rejects a call that would fail on a missing member.
 
-					:raises UnfulfilledExpectationError: Always, because the class doesn't provide every expected member.
+					An instance of a derived class providing the members reaches the replacement through :func:`super` from an
+					override; the call is passed on to the original method then.
+
+					:param args:                         Positional parameters passed to the original method.
+					:param kwargs:                       Named parameters passed to the original method.
+					:returns:                            The original method's result, if the instance's class provides every
+					                                     expected member.
+					:raises UnfulfilledExpectationError: If the instance's class doesn't provide every expected member.
 					"""
+					if all(hasattr(type(self), name) for name in missingMembers):
+						return method(self, *args, **kwargs)
+
 					message = f"Method '{type(self).__name__}.{methodName}()' expects members this class doesn't provide."
 					ex = UnfulfilledExpectationError(message, incompleteClass=type(self), missingMembers=missingMembers)
 					for memberName in missingMembers:
@@ -2313,7 +2330,7 @@ class ExtendedType(type):
 
 				return unfulfilledMethod
 
-			replacement = unfulfilledMethodFactory(memberName, missing)
+			replacement = unfulfilledMethodFactory(memberName, original, missing)
 
 			replacement.__raises_unfulfilled_expectation_error__ = True
 			replacement.__missingMembers__ = missing

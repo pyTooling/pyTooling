@@ -201,7 +201,7 @@ same token** - ``--quota=5GiB``. :pycode:`metaName` is what the help page shows 
 :class:`~pyTooling.Attributes.ArgParse.ValuedFlag.ShortValuedFlag` and
 :class:`~pyTooling.Attributes.ArgParse.ValuedFlag.LongValuedFlag` fix the spelling, as with the flags above.
 
-Two variants exist for values that aren't a single string:
+Three variants exist for values that aren't a single string:
 
 * :class:`~pyTooling.Attributes.ArgParse.OptionalValuedFlag.OptionalValuedFlag` - the value **may** be omitted, so
   the option carries a default when it is given bare: ``--color=red`` passes ``"red"``, ``--color`` passes
@@ -210,6 +210,19 @@ Two variants exist for values that aren't a single string:
   ``key=value`` pair, so an option may be repeated to build a mapping, as ``-D name=value`` does for a compiler.
   :class:`~pyTooling.Attributes.ArgParse.KeyValueFlag.ShortKeyValueFlag` and
   :class:`~pyTooling.Attributes.ArgParse.KeyValueFlag.LongKeyValueFlag` are its two spellings.
+* :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ValuedFlagList` - the option **may be repeated**, and the
+  handler receives its values as a :class:`list` in command line order: ``--label=bug --label=uart`` passes
+  ``["bug", "uart"]``, and without the option the handler receives an empty list.
+  :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ShortValuedFlagList` and
+  :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.LongValuedFlagList` are its two spellings.
+
+.. code-block:: Python
+
+   @CommandHandler("add", help="Add an item.")
+   @LongValuedFlagList("--label", dest="labels", metaName="LABEL", optional=True, help="Label; repeat for more.")
+   def HandleAdd(self, args) -> None:
+     for label in args.labels:   # an empty list, if '--label' wasn't given
+       ...
 
 
 .. _ATTR/ArgParse/ValuedTupleFlags:
@@ -334,6 +347,33 @@ call.
    that command.** ``UserManager.py --verbose create alice`` is therefore right and ``UserManager.py create alice
    --verbose`` is not - the same rule :program:`git` follows.
 
+:mod:`argparse` adds ``-h`` and ``--help`` to the main parser and to the parser of each command, so the position of
+the switch decides whose help page is shown: **before the command, the main parser's; after it, the command's.** Both
+print the page and exit with exit code 0 without running a handler.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Command line
+     - Help page
+   * - ``UserManager.py --help``
+     - The main parser's: the commands and the global options.
+   * - ``UserManager.py --help create``
+     - The main parser's as well - the switch belongs to the main parser, ``create`` isn't reached.
+   * - ``UserManager.py create --help``
+     - The command's: its ``username`` argument and its ``--quota`` option.
+
+.. note::
+
+   An application passing ``add_help=False`` to the mixin-class (see :ref:`TERM/Example`) removes the switch from the
+   main parser only; the commands keep theirs. ``UserManager.py --help`` is then an unknown argument - accepted by
+   default and ignored -, so the default handler runs, and ``UserManager.py --help create`` runs ``create`` without its
+   arguments: :exc:`~argparse.ArgumentError`. ``UserManager.py create --help`` still shows the command's help page.
+   Such an application usually offers a ``help [command]`` command instead, whose handler calls
+   :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin._PrintHelp` (see
+   :ref:`TUTORIAL/TerminalApplication/Step6`).
+
 The class itself mixes in :class:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin`, whose constructor builds all
 the parsers from the attributes it finds.
 :meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` then parses and dispatches, and
@@ -345,7 +385,52 @@ the parsers from the attributes it finds.
 
    The mixin passes :pycode:`**kwargs` on to :class:`~argparse.ArgumentParser`, and changes two of its defaults:
    :pycode:`allow_abbrev=False`, so an abbreviated option isn't silently accepted, and
-   :pycode:`exit_on_error=False`, so a parse error raises instead of ending the process.
+   :pycode:`exit_on_error=False`, so a parse error raises :exc:`~argparse.ArgumentError` instead of ending the
+   process - see :ref:`ATTR/ArgParse/Run`. The parsers of the commands get the same ``exit_on_error``, unless a command
+   sets its own: :pycode:`@CommandHandler("add", help="...", exit_on_error=True)`.
+
+
+.. _ATTR/ArgParse/Run:
+
+Running the Program
+*******************
+
+:meth:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run` parses the command line and calls the handler method
+the command selects. Without an argument list, it parses :data:`sys.argv`. A test passes the arguments instead,
+without the program name:
+
+.. code-block:: Python
+
+   program = Program()
+   program.Run(["new-user", "alice", "--quota=5GiB"], enableAutoComplete=False)
+
+By default, arguments no parser knows are passed to the handler method as list ``unknown``, e.g. for a program
+passing arguments on to another tool:
+
+.. code-block:: Python
+
+   @DefaultHandler()
+   def HandleDefault(self, args: Namespace) -> None:
+     for argument in args.unknown:   # an empty list, if all arguments are known
+       ...
+
+**A program created with** :pycode:`allowUnknownArguments=False` **treats them as an error.** ``--qouta=5GiB`` raises
+:exc:`~argparse.ArgumentError` with the message ``unrecognized arguments: --qouta=5GiB``, instead of running the command
+without the value. A program created with :pycode:`exit_on_error=True` prints its usage and exits with code 2 instead,
+as :mod:`argparse` does:
+
+.. code-block:: Python
+
+   class Program(TerminalApplication, ArgParseHelperMixin):
+     def __init__(self) -> None:
+       super().__init__()
+       ArgParseHelperMixin.__init__(self, allowUnknownArguments=False, prog="program")
+
+.. attention::
+
+   On Python 3.11 and 3.12.0 to 3.12.4, :mod:`argparse` exits the program for some errors despite
+   :pycode:`exit_on_error=False`, e.g. for a missing required argument. Python 3.12.5 and 3.13 raise
+   :exc:`~argparse.ArgumentError` for these too.
 
 
 .. _ATTR/ArgParse/Grouping:
@@ -367,6 +452,89 @@ Grouping Arguments
 
    This attribute is marked **experimental** in the source and affects the help page only - it changes no parsing
    behaviour.
+
+
+.. _ATTR/ArgParse/Compose:
+
+Reusing Arguments
+*****************
+
+A program offering the same options on several commands declares them once and decorates each handler method with
+them. Every handler method needs its own attribute instances, so both ways below create the attributes anew for each
+method they decorate:
+
+* :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` takes **factories** - callables without parameters, each
+  creating one argument attribute - and calls them for every method. Compositions can be nested.
+* A **group attribute** (see :ref:`ATTR/Grouping`) is an attribute class, whose :pycode:`__call__` creates the argument
+  attributes and attaches them with :meth:`~pyTooling.Attributes.Attribute._AppendAttribute`.
+
+.. tab-set::
+
+   .. tab-item:: ComposeArguments
+      :selected:
+
+      .. code-block:: Python
+
+         RepoOptions = ComposeArguments(
+           lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+           lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+         )
+
+         ListOptions = ComposeArguments(
+           RepoOptions,
+           lambda: LongFlag("--all", dest="all", help="Include closed items.")
+         )
+
+         class Program(TerminalApplication, ArgParseHelperMixin):
+           @CommandHandler("list", help="List items.")
+           @ListOptions
+           def HandleList(self, args: Namespace) -> None:
+             ...
+
+           @CommandHandler("show", help="Show an item.")
+           @RepoOptions
+           @StringArgument(dest="id", metaName="ID", help="Item to show.")
+           def HandleShow(self, args: Namespace) -> None:
+             ...
+
+   .. tab-item:: Group attribute
+
+      .. code-block:: Python
+
+         from pyTooling.Attributes import Attribute, Entity
+
+         class RepoOptions(Attribute):
+           def __call__(self, entity: Entity) -> Entity:
+             # in reverse order: the help page lists '--repo' before '--dir'
+             self._AppendAttribute(entity, LongValuedFlag(
+               "--dir", dest="dir", metaName="DIR", optional=True, help="Data directory."
+             ))
+             self._AppendAttribute(entity, LongValuedFlag(
+               "--repo", dest="repo", metaName="NAME", optional=True, help="Repository."
+             ))
+
+             return entity
+
+         class Program(TerminalApplication, ArgParseHelperMixin):
+           @CommandHandler("list", help="List items.")
+           @RepoOptions()
+           def HandleList(self, args: Namespace) -> None:
+             ...
+
+.. attention:: Order of the arguments
+
+   The help page lists the arguments of a command in the order of the method's attributes.
+   :meth:`~pyTooling.Attributes.Attribute._AppendAttribute` inserts an attribute **at the front** of the method's
+   attributes, as a decorator does - decorators are applied bottom-up. A group attribute appending ``--repo``, then
+   ``--dir`` makes the help page list ``[--dir DIR] [--repo NAME]``. To keep the written order, a group attribute
+   appends its attributes in **reverse** order, as in the example above.
+
+   :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` keeps the written order by itself: it applies the
+   attributes in the written order, at the position of the composition among the method's other decorators.
+
+* A composition may contain compositions, like ``RepoOptions`` in ``ListOptions`` above.
+* An attribute instance given to :class:`~pyTooling.Attributes.ArgParse.ComposeArguments` instead of a factory raises a
+  :exc:`TypeError` when the composition is created.
 
 
 .. _ATTR/ArgParse/Mixin:

@@ -13,6 +13,10 @@ the first one a version satisfies wins, which is why a narrower statement goes a
 file states the structure it was written for in ``version``, and when a human last checked its statements in
 ``analysedAt``; both are required.
 
+.. note::
+
+   Superseded by :ref:`v0.2 <SCHEMAS/PackageOverrides-v0.2>`. pyTooling still reads files of this structure.
+
 .. grid:: 2
 
    .. grid-item::

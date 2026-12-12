@@ -71,6 +71,12 @@ Alias of :class:`~pyTooling.Licensing.LicenseExpression` for annotations in a cl
 ``LicenseExpression``, which the class body binds.
 """
 
+_URL = URL
+"""
+Alias of :class:`~pyTooling.URI.URL` for annotations in a class with a property named ``URL``, which the class body
+binds.
+"""
+
 
 @export
 class DependencyError(ToolingException):
@@ -784,6 +790,48 @@ class UnparsableURLWarning(Warning):
 
 
 @export
+class PackageOverridesFetchWarning(Warning):
+	"""
+	Fetching the shared package overrides failed, therefore the copy shipped with pyTooling was read instead.
+
+	The shipped copy states the shared overrides as of the installed pyTooling release, so the overrides are complete
+	for that release. A package the copy doesn't answer for is reported where its license is resolved, as an
+	:class:`UnknownLicenseWarning`. The exception raised by fetching or reading the shared file is the warning's cause.
+
+	.. attention::
+
+	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
+	   dropped silently.
+	"""
+
+	_url: _URL  #: URL the shared overrides were fetched from.
+
+	def __init__(
+		self,
+		message: str,
+		/, *,
+		url: URL
+	) -> None:
+		"""
+		Initializes the warning with the URL the shared overrides were fetched from.
+
+		:param message: The warning's message.
+		:param url:     The URL the shared overrides were fetched from.
+		"""
+		super().__init__(message)
+		self._url = url
+
+	@readonly
+	def URL(self) -> URL:
+		"""
+		Read-only property to access the URL the shared overrides were fetched from (:attr:`_url`).
+
+		:returns: The shared overrides' URL.
+		"""
+		return self._url
+
+
+@export
 class ReleaseDetailsWarning(CriticalWarning):
 	"""
 	Downloading the details of a release failed, therefore the release was dropped from the project.
@@ -1073,6 +1121,7 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 	_releasedAt:        Nullable[datetime]                                     #: Time this package version was released.
 	_licenseExpression: _LicenseExpression                                     #: What was published about the license.
 	_licenseURL:        Nullable[URL]                                          #: URL of the license's text, if known.
+	_finding:           Nullable[str]                                          #: Caveat on the license, if stated.
 	_repositoryURL:     Nullable[URL]                                          #: URL of the source repository, if known.
 	_documentationURL:  Nullable[URL]                                          #: URL of the documentation, if known.
 	_issueTrackerURL:   Nullable[URL]                                          #: URL of the issue tracker, if known.
@@ -1117,6 +1166,7 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		self._releasedAt        = releasedAt
 		self._licenseExpression = UnknownLicense()
 		self._licenseURL        = None
+		self._finding           = None
 		self._repositoryURL     = None
 		self._documentationURL  = None
 		self._issueTrackerURL   = None
@@ -1227,6 +1277,18 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		:returns: URL of the license's text, or ``None`` if unknown.
 		"""
 		return self._licenseURL
+
+	@readonly
+	def Finding(self) -> Nullable[str]:
+		"""
+		Read-only property to access the caveat on this version's license (:attr:`_finding`).
+
+		A finding is stated beside a license statement by hand, when the statement is right as far as it goes, but the
+		project's license text deviates from what it names. A package index has no field for it.
+
+		:returns: The finding, or ``None`` if none was stated.
+		"""
+		return self._finding
 
 	@readonly
 	def RepositoryURL(self) -> Nullable[URL]:
@@ -2000,6 +2062,9 @@ class PackageDependencyGraph(metaclass=ExtendedType, slots=True):
 					}
 					if packageVersion._releasedAt is not None:
 						keyValuePairs["releasedAt"] = packageVersion._releasedAt
+
+					if packageVersion._finding is not None:
+						keyValuePairs["finding"] = packageVersion._finding
 
 					for key, url in (
 						("licenseURL",       packageVersion._licenseURL),

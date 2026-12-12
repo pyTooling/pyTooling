@@ -601,9 +601,10 @@ Variants
 
             .. rubric:: Construction from String
 
-            A semantic version can also be created from a string containing a year-month-day version number by using the
-            class-method :meth:`~pyTooling.Versioning.YearMonthDayVersion.Parse`. The string is parsed and a
-            year-month-day version gets returned.
+            A year-month-day version can also be created from a string containing a year-month-day version number by
+            using the class-method :meth:`~pyTooling.Versioning.YearMonthDayVersion.Parse`. The string is parsed and a
+            year-month-day version gets returned. ``2024.10`` is accepted with day 0; a validator rejects it (see
+            :ref:`VERSIONING/Validators`).
 
             .. code-block:: python
 
@@ -1025,14 +1026,28 @@ A version parsed from an untrusted string can carry any number, which is a probl
 field later. A **validator** is a callable given to the parser, and it rejects a version instead of letting it
 through.
 
-Two factories build one:
+Three factories build one:
 
 * :func:`~pyTooling.Versioning.WordSizeValidator` - bounds each part by a number of **bits**, for a version that has
   to fit a hardware register or a packed struct;
-* :func:`~pyTooling.Versioning.MaxValueValidator` - bounds each part by an explicit **maximum**.
+* :func:`~pyTooling.Versioning.MaxValueValidator` - bounds each part by an explicit **maximum**;
+* :func:`~pyTooling.Versioning.PartsValidator` - requires or forbids **parts** and bounds the minor and micro number
+  by a **range**, e.g. a complete date.
 
-Both take one limit for every part (``bits`` / ``max``) or a limit per part (``majorBits``, ``minorBits``,
-``microBits``, …), so the common case is one argument.
+The first two take one limit for every part (``bits`` / ``max``) or a limit per part (``majorBits``, ``minorBits``,
+``microBits``, …), so the common case is one argument. :func:`~pyTooling.Versioning.PartsValidator` names the parts
+by :class:`~pyTooling.Versioning.Parts`, whose aliases ``Year``, ``Month``, ``Week`` and ``Day`` fit calendar
+versions:
+
+.. code-block:: Python
+
+   # A date YYYY.MM.DD: three parts, no build number, month 1 to 12, day 1 to 31
+   date = PartsValidator(
+     Parts.Year | Parts.Month | Parts.Day, Parts.Build, minorRange=range(1, 13), microRange=range(1, 32)
+   )
+
+   version = YearMonthDayVersion.Parse("2026.12.06", validator=date)   # 2026.12.6
+   version = YearMonthDayVersion.Parse("2026.12", validator=date)      # ValueError: Field 'Version.Micro' is missing.
 
 A rejected version raises :exc:`~pyTooling.Versioning.VersionValidatorError`, whose ``Version`` property is the
 version that was rejected.

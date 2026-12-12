@@ -34,17 +34,23 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Drawing` - colors, strokes, fills, fo
 from copy                          import copy, deepcopy
 from math                          import isclose
 
-from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
+from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
                                           SweepDirection, Line2D, Shapes, AlreadyOwnedError, \
                                           LineSegment2D as GeometricLineSegment2D, \
                                           ArcSegment2D as GeometricArcSegment2D, \
+                                          EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                           CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineStyle, Color, RGBAColor, Stroke, Fill, \
-                                          FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, ArcSegment2D, \
-                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, \
-                                          Rectangle, Square, Circle, Ellipse, Path, Polyline, Text
+from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineStyle, Color, RGBAColor, CurrentColor, \
+                                          Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
+                                          Kite, RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
+                                          Annulus, AnnularSector, EllipticalSector, EllipticalSegment, Path, Polyline, \
+                                          Text
+from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
 
@@ -155,6 +161,29 @@ class Colors(Testcase):
 
 		self.assertEqual("Parameter 'alpha' is out of range 0.0..1.0.", str(context.exception))
 		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
+
+	def test_CurrentColor(self) -> None:
+		color = CurrentColor()
+
+		self.assertIsInstance(color, Color)
+		self.assertIs(color, CurrentColor())
+
+	def test_CurrentColor_ToRGBA(self) -> None:
+		color = CurrentColor().ToRGBA()
+
+		self.assertEqual(RGBAColor(0, 0, 0), color)
+
+	def test_CurrentColor_Str(self) -> None:
+		color = CurrentColor()
+
+		self.assertEqual("currentColor", str(color))
+		self.assertEqual("CurrentColor()", repr(color))
+
+	def test_CurrentColor_Stroke(self) -> None:
+		stroke = Stroke(1, CurrentColor())
+
+		self.assertIs(CurrentColor(), stroke.Color)
+		self.assertEqual(Stroke(1, CurrentColor()), stroke)
 
 
 class ColorParsing(Testcase):
@@ -666,6 +695,39 @@ class Drawables(Testcase):
 		self.assertIsNone(polygon.Stroke)
 		self.assertIsNone(polygon.Fill)
 
+	def test_Triangle(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(triangle, Shapes.Triangle)
+		self.assertIsInstance(triangle, StyleMixin)
+		self.assertIs(STROKE, triangle.Stroke)
+		self.assertIs(FILL, triangle.Fill)
+
+	def test_RightTriangle(self) -> None:
+		triangle = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=STROKE)
+
+		self.assertIsInstance(triangle, Shapes.RightTriangle)
+		self.assertIs(STROKE, triangle.Stroke)
+		self.assertIsNone(triangle.Fill)
+
+	def test_IsoscelesTriangle(self) -> None:
+		triangle = IsoscelesTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), fill=FILL)
+
+		self.assertIsInstance(triangle, Shapes.IsoscelesTriangle)
+		self.assertIs(FILL, triangle.Fill)
+
+	def test_IsoscelesTriangle_Scalene(self) -> None:
+		"""The geometry is checked as for a geometric isosceles triangle."""
+		with self.assertRaises(ValueError):
+			_ = IsoscelesTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=STROKE)
+
+	def test_EquilateralTriangle(self) -> None:
+		triangle = EquilateralTriangle(Point2D(0.0, 0.0), Point2D(2.0, 0.0), Point2D(1.0, 3 ** 0.5), stroke=STROKE)
+
+		self.assertIsInstance(triangle, Shapes.EquilateralTriangle)
+		self.assertNotIsInstance(triangle, IsoscelesTriangle)
+		self.assertIs(STROKE, triangle.Stroke)
+
 	def test_Trapezium(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3), stroke=STROKE, fill=FILL)
 
@@ -697,6 +759,86 @@ class Drawables(Testcase):
 		with self.assertRaises(ValueError):
 			_ = Square(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2))
 
+	def test_Parallelogram(self) -> None:
+		parallelogram = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(parallelogram, Shapes.Parallelogram)
+		self.assertNotIsInstance(parallelogram, Trapezium)
+		self.assertIs(STROKE, parallelogram.Stroke)
+		self.assertIs(FILL, parallelogram.Fill)
+
+	def test_Rhombus(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(rhombus, Shapes.Rhombus)
+		self.assertIs(STROKE, rhombus.Stroke)
+		self.assertIs(FILL, rhombus.Fill)
+
+	def test_Rhombus_Parallelogram(self) -> None:
+		"""The geometry is checked as for a geometric rhombus."""
+		with self.assertRaises(ValueError):
+			_ = Rhombus(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
+
+	def test_Kite(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(kite, Shapes.Kite)
+		self.assertIs(STROKE, kite.Stroke)
+		self.assertIs(FILL, kite.Fill)
+		self.assertTupleEqual(((0, 0), (0, 5)), kite.SymmetryAxis.ToTuple())
+
+	def test_Kite_Parallelogram(self) -> None:
+		"""The geometry is checked as for a geometric kite."""
+		with self.assertRaises(ValueError):
+			_ = Kite(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
+
+	def test_RegularPolygon(self) -> None:
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(polygon, Shapes.RegularPolygon)
+		self.assertNotIsInstance(polygon, Polygon)
+		self.assertIs(STROKE, polygon.Stroke)
+		self.assertIs(FILL, polygon.Fill)
+
+	def test_RegularPolygon_copyPoints(self) -> None:
+		points =  (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		polygon = RegularPolygon(points, copyPoints=False, fill=FILL)
+
+		for given, corner in zip(points, polygon.Points):
+			self.assertIs(given, corner)
+			self.assertIs(polygon, given.Parent)
+
+	def test_RegularPolygon_FromCenter(self) -> None:
+		"""The classmethod creates a drawable regular polygon without styles by default."""
+		polygon = RegularPolygon.FromCenter(Point2D(0, 0), 6, 2)
+
+		self.assertIs(RegularPolygon, type(polygon))
+		self.assertIsNone(polygon.Stroke)
+		self.assertIsNone(polygon.Fill)
+
+	def test_RegularPolygon_FromCenter_Styles(self) -> None:
+		group =    Group2D()
+		rotation = Angle(degrees=90)
+		polygon =  RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, rotation, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(RegularPolygon, type(polygon))
+		self.assertIs(STROKE, polygon.Stroke)
+		self.assertIs(FILL, polygon.Fill)
+		self.assertIs(group, polygon.Parent)
+		self.assertTupleEqual(((0, 1), (-1, 0), (0, -1), (1, 0)), tuple(point.ToTuple() for point in polygon.Points))
+
+	def test_RegularPolygon_FromCenter_CircumradiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RegularPolygon.FromCenter(Point2D(0, 0), 4, 0, stroke=STROKE)
+
+		self.assertEqual("Parameter 'circumradius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_RegularPolygon_Rhombus(self) -> None:
+		"""The geometry is checked as for a geometric regular polygon."""
+		with self.assertRaises(ValueError):
+			_ = RegularPolygon((Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2)), stroke=STROKE)
+
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(1, 2), 3, stroke=STROKE, fill=FILL)
 
@@ -721,6 +863,58 @@ class Drawables(Testcase):
 		self.assertTupleEqual((2, 3), circle.Center.ToTuple())
 		self.assertIs(STROKE, circle.Stroke)
 
+	def test_Circle_FromPoints(self) -> None:
+		"""The classmethod creates a drawable circle without styles by default."""
+		circle = Circle.FromPoints((Point2D(0, 0), Point2D(2, 0), Point2D(1, 1)))
+
+		self.assertIs(Circle, type(circle))
+		self.assertIsNone(circle.Stroke)
+		self.assertIsNone(circle.Fill)
+
+	def test_Circle_FromPoints_Styles(self) -> None:
+		group =  Group2D()
+		circle = Circle.FromPoints((Point2D(0, 0), Point2D(2, 0), Point2D(1, 1)), stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(Circle, type(circle))
+		self.assertIs(STROKE, circle.Stroke)
+		self.assertIs(FILL, circle.Fill)
+		self.assertIs(group, circle.Parent)
+		self.assertTupleEqual((1.0, 0.0), circle.Center.ToTuple())
+		self.assertEqual(1.0, circle.Radius)
+
+	def test_Circle_FromPoints_Collinear(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Circle.FromPoints((Point2D(0, 0), Point2D(1, 1), Point2D(3, 3)), stroke=STROKE)
+
+		self.assertEqual("The first three points of parameter 'points' are on one line.", str(context.exception))
+		self.assertListEqual(["Got points (0, 0), (1, 1) and (3, 3)."], context.exception.__notes__)
+
+	def test_Circle_FromChord(self) -> None:
+		"""The classmethod creates a drawable circle without styles by default."""
+		circle = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1)
+
+		self.assertIs(Circle, type(circle))
+		self.assertIsNone(circle.Stroke)
+		self.assertIsNone(circle.Fill)
+
+	def test_Circle_FromChord_Styles(self) -> None:
+		group =  Group2D()
+		circle = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(Circle, type(circle))
+		self.assertIs(STROKE, circle.Stroke)
+		self.assertIs(FILL, circle.Fill)
+		self.assertIs(group, circle.Parent)
+		self.assertTupleEqual((2.0, -1.5), circle.Center.ToTuple())
+		self.assertEqual(2.5, circle.Radius)
+
+	def test_Circle_FromChord_ChordPositionRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1, 1.5, stroke=STROKE)
+
+		self.assertEqual("Parameter 'chordPosition' is out of range 0..1.", str(context.exception))
+		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
+
 	def test_Ellipse(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, stroke=STROKE, fill=FILL)
 
@@ -734,15 +928,15 @@ class Drawables(Testcase):
 		"""A drawable ellipse takes the direction of its first axis."""
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Offset2D(0, 2), stroke=STROKE)
 
-		self.assertTupleEqual((0.0, 1.0), ellipse.Direction.ToTuple())
+		self.assertTupleEqual((0.0, 1.0), ellipse.AxisDirection.ToTuple())
 		self.assertIs(STROKE, ellipse.Stroke)
 		self.assertEqual(BoundingBox2D(-1, -1, 3, 5), ellipse.BoundingBox)
 
 	def test_Ellipse_DirectionVector(self) -> None:
 		ellipse = Ellipse(Point2D(1, 2), 3, 2, direction=Vector2D(0, 2), stroke=STROKE)
 
-		self.assertIs(Vector2D, type(ellipse.Direction))
-		self.assertTupleEqual((0.0, 1.0), ellipse.Direction.ToTuple())
+		self.assertIs(Vector2D, type(ellipse.AxisDirection))
+		self.assertTupleEqual((0.0, 1.0), ellipse.AxisDirection.ToTuple())
 
 	def test_Ellipse_DirectionZero(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -823,6 +1017,69 @@ class Drawables(Testcase):
 		self.assertIsNone(arc.Stroke)
 		self.assertTrue(isclose(1, arc.Height))
 
+	def test_EllipticalArcSegment(self) -> None:
+		arc = EllipticalArcSegment2D(
+			Point2D(0, 4),
+			Point2D(2, 0),
+			Point2D(0, 0),
+			4,
+			2,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
+			stroke=STROKE
+		)
+
+		self.assertIsInstance(arc, GeometricEllipticalArcSegment2D)
+		self.assertIsInstance(arc, StrokeMixin)
+		self.assertNotIsInstance(arc, StyleMixin)
+		self.assertIs(STROKE, arc.Stroke)
+		self.assertTupleEqual((0, 1), arc.AxisDirection.ToTuple())
+		self.assertEqual(Angle(degrees=-90), arc.SweepAngle)
+
+	def test_EllipticalArcSegment_Default(self) -> None:
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2)
+
+		self.assertIsNone(arc.Stroke)
+		self.assertEqual(Angle(degrees=90), arc.SweepAngle)
+
+	def test_EllipticalArcSegment_FromAngles(self) -> None:
+		"""The drawable classmethod takes the style and the parent."""
+		group = Group2D()
+
+		arc = EllipticalArcSegment2D.FromAngles(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle(degrees=0),
+			Angle(degrees=-90),
+			stroke=STROKE,
+			value=1,
+			parent=group
+		)
+
+		self.assertIs(EllipticalArcSegment2D, type(arc))
+		self.assertIs(STROKE, arc.Stroke)
+		self.assertIs(group, arc.Parent)
+		self.assertEqual(1, arc.Value)
+		self.assertTupleEqual(((5, 2), (1, 0)), (arc.Start.ToTuple(), arc.End.ToTuple()))
+
+	def test_EllipticalArcSegment_FromAngles_Stroke(self) -> None:
+		group = Group2D()
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalArcSegment2D.FromAngles(
+				Point2D(1, 2),
+				4,
+				2,
+				Angle(degrees=0),
+				Angle(degrees=90),
+				stroke=FILL,
+				parent=group
+			)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+
 	def test_QuadraticBezierSegment(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0), stroke=STROKE)
 
@@ -850,14 +1107,15 @@ class Drawables(Testcase):
 
 	def test_Slots(self) -> None:
 		for drawableClass in (
-			LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, Rectangle,
-			Square, Circle, Ellipse, Path, Polyline
+			LineSegment2D, ArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Trapezium, Parallelogram,
+			Rectangle, Square, Rhombus, Kite, RegularPolygon, Circle, Ellipse, Path, Polyline
 		):
 			self.assertIsInstance(drawableClass, ExtendedType)
 			self.assertNotIn("__dict__", dir(drawableClass))
 
 		self.assertTupleEqual(("_stroke", ), LineSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", ), ArcSegment2D.__slots__)
+		self.assertTupleEqual(("_stroke", ), EllipticalArcSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", ), CubicBezierSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", "_fill"), Polygon.__slots__)
 
@@ -943,6 +1201,17 @@ class StyleParameters(Testcase):
 		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
+
+	def test_RegularPolygon_StrokeStr(self) -> None:
+		"""Referenced corners are released, when a style is rejected."""
+		points = (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
+		with self.assertRaises(TypeError) as context:
+			_ = RegularPolygon(points, copyPoints=False, stroke="black")
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		for point in points:
+			self.assertIsNone(point.Parent)
 
 	def test_Ellipse_StrokeStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -1142,6 +1411,26 @@ class Parents(Testcase):
 		self.assertIs(group, arc.Parent)
 		self.assertTupleEqual((arc, ), group.Children)
 
+	def test_EllipticalArcSegment(self) -> None:
+		group = Group2D()
+		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=STROKE, parent=group)
+
+		self.assertIs(group, arc.Parent)
+		self.assertTupleEqual((arc, ), group.Children)
+
+	def test_EllipticalArcSegment_Int(self) -> None:
+		"""A wrong parent leaves the given points free."""
+		start = Point2D(4, 0)
+		end =   Point2D(0, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalArcSegment2D(start, end, Point2D(0, 0), 4, 2, copyPoints=False, parent=1)
+
+		self.assertEqual("Parameter 'parent' is not of type 'Group2D' or 'Canvas2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertIsNone(start.Parent)
+		self.assertIsNone(end.Parent)
+
 	def test_ArcSegment_Int(self) -> None:
 		"""A wrong parent leaves the given points free."""
 		start = Point2D(0, 0)
@@ -1267,6 +1556,28 @@ class Parents(Testcase):
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 		self.assertIsNone(corner.Parent)
 
+	def test_Kite(self) -> None:
+		group = Group2D()
+		kite =  Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), parent=group)
+
+		self.assertTupleEqual((kite, ), group.Children)
+
+	def test_Kite_Int(self) -> None:
+		corner = Point2D(0, 0)
+
+		with self.assertRaises(TypeError) as context:
+			_ = Kite(corner, Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), parent=1)
+
+		self.assertEqual("Parameter 'parent' is not of type 'Group2D' or 'Canvas2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertIsNone(corner.Parent)
+
+	def test_RegularPolygon(self) -> None:
+		group =   Group2D()
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), parent=group)
+
+		self.assertTupleEqual((polygon, ), group.Children)
+
 	def test_Circle(self) -> None:
 		group =  Group2D()
 		circle = Circle(Point2D(1, 2), 3, parent=group)
@@ -1326,6 +1637,20 @@ class Parents(Testcase):
 
 		with self.assertRaises(TypeError) as context:
 			_ = ArcSegment2D(start, end, height=1, copyPoints=False, stroke=1, parent=group)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(start.Parent)
+		self.assertIsNone(end.Parent)
+
+	def test_FailingStyle_EllipticalArcSegment(self) -> None:
+		group = Group2D()
+		start = Point2D(4, 0)
+		end =   Point2D(0, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalArcSegment2D(start, end, Point2D(0, 0), 4, 2, copyPoints=False, stroke=1, parent=group)
 
 		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
@@ -1541,6 +1866,37 @@ class Copies(Testcase):
 		self.assertListEqual(value, newArc.Value)
 		self.assertIs(STROKE, newArc.Stroke)
 
+	def test_EllipticalArcSegment(self) -> None:
+		arc = EllipticalArcSegment2D(
+			Point2D(0, 4),
+			Point2D(2, 0),
+			Point2D(0, 0),
+			4,
+			2,
+			axisDirection=Vector2D(0, 1),
+			direction=SweepDirection.Clockwise,
+			stroke=STROKE
+		)
+
+		for newArc in (arc.Copy(), copy(arc)):
+			self.assertIs(EllipticalArcSegment2D, type(newArc))
+			self.assertIsNot(arc.Start, newArc.Start)
+			self.assertTupleEqual((0, 1), newArc.AxisDirection.ToTuple())
+			self.assertEqual(Angle(degrees=-90), newArc.SweepAngle)
+			self.assertIs(STROKE, newArc.Stroke)
+
+	def test_EllipticalArcSegment_deepcopy(self) -> None:
+		value = [1, 2]
+		arc =   EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=STROKE, value=value)
+
+		newArc = deepcopy(arc)
+
+		self.assertIs(EllipticalArcSegment2D, type(newArc))
+		self.assertIsNot(arc.Start, newArc.Start)
+		self.assertIsNot(value, newArc.Value)
+		self.assertListEqual(value, newArc.Value)
+		self.assertIs(STROKE, newArc.Stroke)
+
 	def test_QuadraticBezierSegment(self) -> None:
 		curve = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(2, 4), Point2D(4, 0), stroke=STROKE)
 
@@ -1631,6 +1987,63 @@ class Copies(Testcase):
 		self.assertIs(STROKE, newSquare.Stroke)
 		self.assertIs(FILL, newSquare.Fill)
 
+	def test_Parallelogram(self) -> None:
+		parallelogram = Parallelogram(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		newParallelogram = deepcopy(parallelogram)
+
+		self.assertIs(Parallelogram, type(newParallelogram))
+		self.assertIs(STROKE, newParallelogram.Stroke)
+		self.assertIs(FILL, newParallelogram.Fill)
+
+	def test_Rhombus(self) -> None:
+		rhombus = Rhombus(Point2D(0, 0), Point2D(2, 1), Point2D(3, 3), Point2D(1, 2), stroke=STROKE, fill=FILL)
+
+		newRhombus = rhombus.Copy()
+
+		self.assertIs(Rhombus, type(newRhombus))
+		self.assertIs(STROKE, newRhombus.Stroke)
+		self.assertIs(FILL, newRhombus.Fill)
+
+	def test_Kite(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=STROKE, fill=FILL)
+
+		newKite = kite.Copy()
+
+		self.assertIs(Kite, type(newKite))
+		self.assertIsNot(kite.Points[0], newKite.Points[0])
+		self.assertIs(STROKE, newKite.Stroke)
+		self.assertIs(FILL, newKite.Fill)
+
+	def test_Kite_deepcopy(self) -> None:
+		kite = Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=STROKE, fill=FILL, value=[1])
+
+		newKite = deepcopy(kite)
+
+		self.assertIs(Kite, type(newKite))
+		self.assertIs(STROKE, newKite.Stroke)
+		self.assertIsNot(kite.Value, newKite.Value)
+		self.assertListEqual([1], newKite.Value)
+
+	def test_RegularPolygon(self) -> None:
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), stroke=STROKE, fill=FILL)
+
+		newPolygon = polygon.Copy()
+
+		self.assertIs(RegularPolygon, type(newPolygon))
+		self.assertIsNot(polygon.Points[0], newPolygon.Points[0])
+		self.assertIs(STROKE, newPolygon.Stroke)
+		self.assertIs(FILL, newPolygon.Fill)
+
+	def test_RegularPolygon_deepcopy(self) -> None:
+		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), fill=FILL, value=[1])
+
+		newPolygon = deepcopy(polygon)
+
+		self.assertIs(RegularPolygon, type(newPolygon))
+		self.assertIs(FILL, newPolygon.Fill)
+		self.assertListEqual([1], newPolygon.Value)
+
 	def test_Circle(self) -> None:
 		circle = Circle(Point2D(1, 2), 3, stroke=STROKE, fill=FILL)
 
@@ -1654,6 +2067,28 @@ class Copies(Testcase):
 		self.assertIsNot(line.Value, newLine.Value)
 		self.assertListEqual([1, 2], newLine.Value)
 		self.assertTupleEqual((line, ), group.Children)
+
+	def test_RightTriangle_Copy(self) -> None:
+		group =    Group2D()
+		triangle = RightTriangle(Point2D(0, 0), Point2D(4, 0), Point2D(0, 3), stroke=STROKE, fill=FILL, parent=group)
+
+		newTriangle = triangle.Copy()
+
+		self.assertIs(RightTriangle, type(newTriangle))
+		self.assertIsNone(newTriangle.Parent)
+		self.assertIs(STROKE, newTriangle.Stroke)
+		self.assertIs(FILL, newTriangle.Fill)
+		self.assertTupleEqual((triangle, ), group.Children)
+
+	def test_Triangle_deepcopy(self) -> None:
+		triangle = Triangle(Point2D(0, 0), Point2D(4, 0), Point2D(2, 3), stroke=STROKE, value=[1, 2])
+
+		newTriangle = deepcopy(triangle)
+
+		self.assertIs(Triangle, type(newTriangle))
+		self.assertIs(STROKE, newTriangle.Stroke)
+		self.assertIsNot(triangle.Value, newTriangle.Value)
+		self.assertListEqual([1, 2], newTriangle.Value)
 
 	def test_Polygon_deepcopy(self) -> None:
 		group =   Group2D()
@@ -1786,8 +2221,8 @@ class Copies(Testcase):
 
 		newEllipse = ellipse.Copy()
 
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertEqual(ellipse.Direction, newEllipse.Direction)
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertEqual(ellipse.AxisDirection, newEllipse.AxisDirection)
 		self.assertIs(STROKE, newEllipse.Stroke)
 
 	def test_Ellipse_copy(self) -> None:
@@ -1818,8 +2253,8 @@ class Copies(Testcase):
 		self.assertIs(newEllipse, newEllipse.Center.Parent)
 		self.assertEqual(3, newEllipse.FirstRadius)
 		self.assertEqual(2, newEllipse.SecondRadius)
-		self.assertIsNot(ellipse.Direction, newEllipse.Direction)
-		self.assertTupleEqual((0.6, 0.8), newEllipse.Direction.ToTuple())
+		self.assertIsNot(ellipse.AxisDirection, newEllipse.AxisDirection)
+		self.assertTupleEqual((0.6, 0.8), newEllipse.AxisDirection.ToTuple())
 		self.assertIs(STROKE, newEllipse.Stroke)
 		self.assertIs(FILL, newEllipse.Fill)
 		self.assertIsNot(ellipse.Value, newEllipse.Value)
@@ -1891,6 +2326,367 @@ class Copies(Testcase):
 		self.assertIs(STROKE, newPolyline.Stroke)
 
 
+class ArcShapes(Testcase):
+	"""Drawable shapes bounded by arcs: checked, measured and copied like their geometry, with their styles."""
+
+	def test_CircularSector(self) -> None:
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(sector, Shapes.CircularSector)
+		self.assertIsInstance(sector, StyleMixin)
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+		self.assertEqual(Angle.FromDegrees(120), sector.EndAngle)
+
+	def test_CircularSector_Copy(self) -> None:
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
+			self.assertIsInstance(sectorCopy, CircularSector)
+			self.assertIs(STROKE, sectorCopy.Stroke)
+			self.assertIs(FILL, sectorCopy.Fill)
+			self.assertEqual(Angle.FromDegrees(90), sectorCopy.SweepAngle)
+			self.assertIsNot(sector.Center, sectorCopy.Center)
+
+	def test_CircularSector_Parent(self) -> None:
+		group =  Group2D()
+		sector = CircularSector(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), parent=group)
+
+		self.assertTupleEqual((sector, ), group.Children)
+
+	def test_CircularSector_FailingStyle(self) -> None:
+		"""A failing style check leaves nothing registered and the given center free."""
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSector(
+				center,
+				3,
+				Angle.FromDegrees(30),
+				Angle.FromDegrees(90),
+				copyPoints=False,
+				stroke="black",
+				parent=group
+			)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
+
+	def test_CircularSector_FromPoints(self) -> None:
+		"""The classmethod creates a drawable circular sector without styles by default."""
+		sector = CircularSector.FromPoints(Point2D(1, 2), Point2D(1, 4), Point2D(3, 2))
+
+		self.assertIs(CircularSector, type(sector))
+		self.assertIsNone(sector.Stroke)
+		self.assertIsNone(sector.Fill)
+
+	def test_CircularSector_FromPoints_Styles(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+		sector = CircularSector.FromPoints(center, Point2D(1, 4), Point2D(3, 2), stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(CircularSector, type(sector))
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+		self.assertIs(group, sector.Parent)
+		self.assertIsNot(center, sector.Center)
+		self.assertTupleEqual((1, 2), sector.Center.ToTuple())
+		self.assertEqual(2.0, sector.Radius)
+		self.assertEqual(Angle.FromDegrees(90.0), sector.StartAngle)
+		self.assertEqual(Angle.FromDegrees(270.0), sector.SweepAngle)
+
+	def test_CircularSector_FromPoints_StartAtCenter(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSector.FromPoints(Point2D(1, 2), Point2D(1, 2), Point2D(3, 2), fill=FILL)
+
+		self.assertEqual("Parameter 'start' is at the position of parameter 'center'.", str(context.exception))
+		self.assertListEqual(["Got point (1, 2)."], context.exception.__notes__)
+
+	def test_CircularSegment(self) -> None:
+		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(segment, Shapes.CircularSegment)
+		self.assertIsInstance(segment, StyleMixin)
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+
+	def test_CircularSegment_Copy(self) -> None:
+		segment = CircularSegment(Point2D(1, 2), 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		for segmentCopy in (segment.Copy(), copy(segment), deepcopy(segment)):
+			self.assertIsInstance(segmentCopy, CircularSegment)
+			self.assertIs(STROKE, segmentCopy.Stroke)
+			self.assertIs(FILL, segmentCopy.Fill)
+			self.assertEqual(Angle.FromDegrees(30), segmentCopy.StartAngle)
+
+	def test_CircularSegment_FailingStyle(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSegment(
+				center,
+				3,
+				Angle.FromDegrees(30),
+				Angle.FromDegrees(90),
+				copyPoints=False,
+				fill=1,
+				parent=group
+			)
+
+		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
+
+	def test_CircularSegment_FromCircle(self) -> None:
+		"""The classmethod creates a drawable circular segment without styles by default, also from a drawable circle."""
+		circle =  Circle(Point2D(1, 2), 2, stroke=STROKE)
+		segment = CircularSegment.FromCircle(circle, GeometricLineSegment2D(Point2D(3, 2), Point2D(1, 4)))
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIsNone(segment.Stroke)
+		self.assertIsNone(segment.Fill)
+
+	def test_CircularSegment_FromCircle_Styles(self) -> None:
+		group =   Group2D()
+		circle =  Shapes.Circle(Point2D(1, 2), 2)
+		chord =   GeometricLineSegment2D(Point2D(3, 2), Point2D(1, 4))
+		segment = CircularSegment.FromCircle(circle, chord, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+		self.assertIs(group, segment.Parent)
+		self.assertIsNot(circle.Center, segment.Center)
+		self.assertTupleEqual((1, 2), segment.Center.ToTuple())
+		self.assertEqual(2, segment.Radius)
+		self.assertEqual(Angle.FromDegrees(0.0), segment.StartAngle)
+		self.assertEqual(Angle.FromDegrees(90.0), segment.SweepAngle)
+
+	def test_CircularSegment_FromCircle_CircleEllipse(self) -> None:
+		chord = GeometricLineSegment2D(Point2D(3, 2), Point2D(1, 4))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CircularSegment.FromCircle(Shapes.Ellipse(Point2D(1, 2), 2, 2), chord, stroke=STROKE)
+
+		self.assertEqual("Parameter 'circle' is not of type 'Circle'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.Ellipse'."], context.exception.__notes__)
+
+	def test_CircularSegment_FromChord(self) -> None:
+		"""The classmethod creates a drawable circular segment without styles by default."""
+		segment = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), 2)
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIsNone(segment.Stroke)
+		self.assertIsNone(segment.Fill)
+
+	def test_CircularSegment_FromChord_Styles(self) -> None:
+		"""A positive height is on the left of the chord: the upper half circle."""
+		group =   Group2D()
+		segment = CircularSegment.FromChord(Point2D(-2, 0), Point2D(2, 0), 2, stroke=STROKE, fill=FILL, parent=group)
+
+		self.assertIs(CircularSegment, type(segment))
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+		self.assertIs(group, segment.Parent)
+		self.assertTupleEqual((0.0, 0.0), segment.Center.ToTuple())
+		self.assertEqual(2.0, segment.Radius)
+		self.assertEqual(Angle(degrees=0), segment.StartAngle)
+		self.assertEqual(Angle(degrees=180), segment.SweepAngle)
+
+	def test_CircularSegment_FromChord_EndAtStart(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CircularSegment.FromChord(Point2D(2, 0), Point2D(2, 0), 2, fill=FILL)
+
+		self.assertEqual("Parameter 'end' is at the position of parameter 'start'.", str(context.exception))
+		self.assertListEqual(["Got point (2, 0)."], context.exception.__notes__)
+
+	def test_Annulus(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3, stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(annulus, Shapes.Annulus)
+		self.assertIsInstance(annulus, StyleMixin)
+		self.assertIs(STROKE, annulus.Stroke)
+		self.assertIs(FILL, annulus.Fill)
+
+	def test_Annulus_Copy(self) -> None:
+		annulus = Annulus(Point2D(1, 2), 1, 3, stroke=STROKE, fill=FILL)
+
+		for annulusCopy in (annulus.Copy(), copy(annulus), deepcopy(annulus)):
+			self.assertIsInstance(annulusCopy, Annulus)
+			self.assertIs(STROKE, annulusCopy.Stroke)
+			self.assertIs(FILL, annulusCopy.Fill)
+			self.assertEqual(3, annulusCopy.OuterRadius)
+
+	def test_Annulus_FailingStyle(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = Annulus(center, 1, 3, copyPoints=False, stroke=1, parent=group)
+
+		self.assertEqual("Parameter 'stroke' is not of type 'Stroke'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
+
+	def test_AnnularSector(self) -> None:
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(sector, Shapes.AnnularSector)
+		self.assertIsInstance(sector, StyleMixin)
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+
+	def test_AnnularSector_Copy(self) -> None:
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), stroke=STROKE, fill=FILL)
+
+		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
+			self.assertIsInstance(sectorCopy, AnnularSector)
+			self.assertIs(STROKE, sectorCopy.Stroke)
+			self.assertIs(FILL, sectorCopy.Fill)
+			self.assertTupleEqual((1, 3), (sectorCopy.InnerRadius, sectorCopy.OuterRadius))
+			self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
+			self.assertEqual(Angle.FromDegrees(90), sectorCopy.SweepAngle)
+
+	def test_AnnularSector_Parent(self) -> None:
+		group =  Group2D()
+		sector = AnnularSector(Point2D(1, 2), 1, 3, Angle.FromDegrees(30), Angle.FromDegrees(90), parent=group)
+
+		self.assertTupleEqual((sector, ), group.Children)
+
+	def test_EllipticalSector(self) -> None:
+		sector = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=STROKE,
+			fill=FILL
+		)
+
+		self.assertIsInstance(sector, Shapes.EllipticalSector)
+		self.assertIsInstance(sector, StyleMixin)
+		self.assertIs(STROKE, sector.Stroke)
+		self.assertIs(FILL, sector.Fill)
+		self.assertTupleEqual((0, 1), sector.AxisDirection.ToTuple())
+
+	def test_EllipticalSector_Copy(self) -> None:
+		sector = EllipticalSector(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=STROKE,
+			fill=FILL
+		)
+
+		for sectorCopy in (sector.Copy(), copy(sector), deepcopy(sector)):
+			self.assertIsInstance(sectorCopy, EllipticalSector)
+			self.assertIs(STROKE, sectorCopy.Stroke)
+			self.assertIs(FILL, sectorCopy.Fill)
+			self.assertTupleEqual((0, 1), sectorCopy.AxisDirection.ToTuple())
+			self.assertEqual(Angle.FromDegrees(30), sectorCopy.StartAngle)
+
+	def test_EllipticalSector_FailingStyle(self) -> None:
+		group =  Group2D()
+		center = Point2D(1, 2)
+
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSector(
+				center,
+				4,
+				2,
+				Angle.FromDegrees(30),
+				Angle.FromDegrees(90),
+				copyPoints=False,
+				fill="red",
+				parent=group
+			)
+
+		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
+		self.assertTupleEqual((), group.Children)
+		self.assertIsNone(center.Parent)
+
+	def test_EllipticalSegment(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=STROKE,
+			fill=FILL
+		)
+
+		self.assertIsInstance(segment, Shapes.EllipticalSegment)
+		self.assertIsInstance(segment, StyleMixin)
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+
+	def test_EllipticalSegment_FromEllipse(self) -> None:
+		"""The classmethod creates a drawable elliptical segment without styles by default, also from a drawable ellipse."""
+		ellipse = Ellipse(Point2D(1, 2), 4, 2, stroke=STROKE)
+		segment = EllipticalSegment.FromEllipse(ellipse, Angle(degrees=30), Angle(degrees=90))
+
+		self.assertIs(EllipticalSegment, type(segment))
+		self.assertIsNone(segment.Stroke)
+		self.assertIsNone(segment.Fill)
+
+	def test_EllipticalSegment_FromEllipse_Styles(self) -> None:
+		group =   Group2D()
+		ellipse = Shapes.Ellipse(Point2D(1, 2), 4, 2, direction=Vector2D(0, 1))
+		segment = EllipticalSegment.FromEllipse(
+			ellipse,
+			Angle(degrees=30),
+			Angle(degrees=90),
+			stroke=STROKE,
+			fill=FILL,
+			parent=group
+		)
+
+		self.assertIs(EllipticalSegment, type(segment))
+		self.assertIs(STROKE, segment.Stroke)
+		self.assertIs(FILL, segment.Fill)
+		self.assertIs(group, segment.Parent)
+		self.assertIsNot(ellipse.Center, segment.Center)
+		self.assertTupleEqual((0, 1), segment.AxisDirection.ToTuple())
+		self.assertEqual(Angle(degrees=30), segment.StartAngle)
+		self.assertEqual(Angle(degrees=90), segment.SweepAngle)
+
+	def test_EllipticalSegment_FromEllipse_EllipseCircle(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = EllipticalSegment.FromEllipse(Shapes.Circle(Point2D(1, 2), 2), Angle(degrees=30), Angle(degrees=90))
+
+		self.assertEqual("Parameter 'ellipse' is not of type 'Ellipse'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.Circle'."], context.exception.__notes__)
+
+	def test_EllipticalSegment_Copy(self) -> None:
+		segment = EllipticalSegment(
+			Point2D(1, 2),
+			4,
+			2,
+			Angle.FromDegrees(30),
+			Angle.FromDegrees(90),
+			axisDirection=Vector2D(0, 1),
+			stroke=STROKE,
+			fill=FILL
+		)
+
+		for segmentCopy in (segment.Copy(), copy(segment), deepcopy(segment)):
+			self.assertIsInstance(segmentCopy, EllipticalSegment)
+			self.assertIs(STROKE, segmentCopy.Stroke)
+			self.assertIs(FILL, segmentCopy.Fill)
+			self.assertTupleEqual((0, 1), segmentCopy.AxisDirection.ToTuple())
+
+
 class PathEdges(Testcase):
 	def test_Path_DrawableSegment(self) -> None:
 		"""A drawable segment can't be an edge of a path; the error names it before the path copies anything."""
@@ -1920,6 +2716,21 @@ class PathEdges(Testcase):
 		self.assertListEqual(
 			[
 				"Got type 'pyTooling.Cartesian2D.Drawing.ArcSegment2D'.",
+				"Build the path from geometric segments and draw it as a Drawing.Path."
+			],
+			context.exception.__notes__
+		)
+
+	def test_DrawingPath_DrawableEllipticalArc(self) -> None:
+		arc = EllipticalArcSegment2D(Point2D(4, 0), Point2D(0, 2), Point2D(0, 0), 4, 2, stroke=STROKE)
+
+		with self.assertRaises(TypeError) as context:
+			Path((arc, ), stroke=STROKE)
+
+		self.assertEqual("An element of parameter 'segments' can't be an edge of a path.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got type 'pyTooling.Cartesian2D.Drawing.EllipticalArcSegment2D'.",
 				"Build the path from geometric segments and draw it as a Drawing.Path."
 			],
 			context.exception.__notes__
@@ -2758,6 +3569,12 @@ class TextTransformations(Testcase):
 
 		self.assertTupleEqual((11, 22), text.Position.ToTuple())
 
+	def test_Move_Chaining(self) -> None:
+		"""Move and the Flip methods return the text, so calls can be chained."""
+		text = Text(Point2D(10, 20), "Hello")
+
+		self.assertIs(text, text.Move(Offset2D(1, 2)).FlipX().FlipY())
+
 	def test_Move_None(self) -> None:
 		text = Text(Point2D(10, 20), "Hello")
 
@@ -2776,38 +3593,124 @@ class TextTransformations(Testcase):
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
 	def test_MirrorX(self) -> None:
-		"""Mirroring moves the position; the alignment stays, so the box isn't the mirror image."""
+		"""A text can't be mirrored: its glyphs would be mirror-written."""
 		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
 
-		text.MirrorX(Alignment2D.MinX)
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = text.MirrorX(Alignment2D.MaxX)
 
+		self.assertEqual("A text can't be mirrored, its glyphs would be mirror-written.", str(context.exception))
+		self.assertListEqual(["Use 'FlipX()' to flip the text at a vertical axis."], context.exception.__notes__)
 		self.assertTupleEqual((10, 20), text.Position.ToTuple())
-		self.assertIs(TextAlignment.Left, text.Alignment)
-
-		text.MirrorX(Alignment2D.MaxX)
-
-		self.assertTupleEqual((70, 20), text.Position.ToTuple())
-		self.assertEqual(BoundingBox2D(70, 18, 100, 28), text.BoundingBox)
 
 	def test_MirrorY(self) -> None:
 		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
 
-		text.MirrorY(Alignment2D.MaxY)
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = text.MirrorY(Alignment2D.MaxY)
 
-		self.assertTupleEqual((10, 36), text.Position.ToTuple())
-		self.assertIs(VerticalAnchor.Baseline, text.Anchor)
+		self.assertEqual("A text can't be mirrored, its glyphs would be mirror-written.", str(context.exception))
+		self.assertListEqual(["Use 'FlipY()' to flip the text at a horizontal axis."], context.exception.__notes__)
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
 
-	def test_MirrorAt_Oblique(self) -> None:
-		"""Mirroring at an oblique line moves the position; the glyphs, the alignment and the anchor stay."""
+	def test_FlipX(self) -> None:
+		"""Flipping mirrors the position and swaps the alignment, so the box is the mirror image."""
 		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
 
-		text.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+		text.FlipX(Alignment2D.MaxX)
 
-		self.assertAlmostEqual(20, text.Position.X)
-		self.assertAlmostEqual(10, text.Position.Y)
+		self.assertTupleEqual((70, 20), text.Position.ToTuple())
+		self.assertIs(TextAlignment.Right, text.Alignment)
+		self.assertEqual(BoundingBox2D(40, 18, 70, 28), text.BoundingBox)
+		self.assertTupleEqual(("Hello", ), text.Lines)
+
+	def test_FlipX_Twice(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		text.FlipX(Alignment2D.MaxX).FlipX(Alignment2D.MinX)
+
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
+		self.assertIs(TextAlignment.Left, text.Alignment)
+
+	def test_FlipX_Center(self) -> None:
+		"""A centered text stays centered."""
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE, alignment=TextAlignment.Center)
+
+		text.FlipX(offset=5)
+
+		self.assertTupleEqual((20, 20), text.Position.ToTuple())
+		self.assertIs(TextAlignment.Center, text.Alignment)
+
+	def test_FlipX_AxisNone(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(ValueError) as context:
+			_ = text.FlipX(None)
+
+		self.assertEqual("Parameter 'axis' is None.", str(context.exception))
+
+	def test_FlipX_WrongAxis(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(ValueError) as context:
+			_ = text.FlipX(Alignment2D.MaxY)
+
+		self.assertEqual(
+			"Parameter 'axis' is not Alignment2D.MinX, Alignment2D.CenterX or Alignment2D.MaxX.",
+			str(context.exception)
+		)
+
+	def test_FlipY(self) -> None:
+		"""Flipping mirrors the position; the alignment and the anchor stay."""
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		text.FlipY(Alignment2D.MaxY)
+
+		self.assertTupleEqual((10, 36), text.Position.ToTuple())
 		self.assertIs(TextAlignment.Left, text.Alignment)
 		self.assertIs(VerticalAnchor.Baseline, text.Anchor)
-		self.assertTupleEqual(("Hello", ), text.Lines)
+
+	def test_FlipY_OffsetWrongType(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(TypeError) as context:
+			_ = text.FlipY(offset="1")
+
+		self.assertEqual("Parameter 'offset' is not of type 'float' or 'int'.", str(context.exception))
+
+	def test_Group_MirrorX(self) -> None:
+		"""A group holding a text can't be mirrored; it is left unchanged."""
+		group = Group2D(Offset2D(5, 0))
+		text =  Text(Point2D(10, 20), "Hello", font=MONOSPACE, parent=group)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = group.MirrorX()
+
+		self.assertEqual("Group2D holds a text, which can't be mirrored.", str(context.exception))
+		self.assertTupleEqual((5, 0), group.Offset.ToTuple())
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
+
+	def test_Group_MirrorAt_Nested(self) -> None:
+		outer = Group2D(Offset2D(5, 0))
+		inner = Group2D(Offset2D(1, 1), parent=outer)
+		_ =     Text(Point2D(10, 20), "Hello", font=MONOSPACE, parent=inner)
+
+		with self.assertRaises(InvalidOperationError):
+			_ = outer.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertTupleEqual((5, 0), outer.Offset.ToTuple())
+
+	def test_MirrorAt_Oblique(self) -> None:
+		text = Text(Point2D(10, 20), "Hello", font=MONOSPACE)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = text.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertListEqual(
+			["Use 'FlipX()' or 'FlipY()' to flip the text at a vertical or horizontal axis."],
+			context.exception.__notes__
+		)
+		self.assertTupleEqual((10, 20), text.Position.ToTuple())
 
 	def test_AlignTo(self) -> None:
 		box =  Rectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20))

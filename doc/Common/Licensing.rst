@@ -57,34 +57,59 @@ Package variables of predefined licenses, grouped by family:
      - Strong copyleft
    * - | :data:`~pyTooling.Licensing.Apache_2_0_License`
        | :data:`~pyTooling.Licensing.BSD_2_Clause_License`
+       | :data:`~pyTooling.Licensing.BSD_2_Clause_Views`
        | :data:`~pyTooling.Licensing.BSD_3_Clause_License`
-       | :data:`~pyTooling.Licensing.MIT_License`
-       | :data:`~pyTooling.Licensing.ISC_License`
+       | :data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`
+       | :data:`~pyTooling.Licensing.BSD_Zero_Clause_License`
        | :data:`~pyTooling.Licensing.BSL_1_0_License`
-       | :data:`~pyTooling.Licensing.Zlib_License`
+       | :data:`~pyTooling.Licensing.bzip2_1_0_6_License`
+       | :data:`~pyTooling.Licensing.FTL_License`
+       | :data:`~pyTooling.Licensing.HPND_License`
+       | :data:`~pyTooling.Licensing.HPND_sell_variant`
+       | :data:`~pyTooling.Licensing.IJG_License`
+       | :data:`~pyTooling.Licensing.ISC_License`
+       | :data:`~pyTooling.Licensing.ISC_Veillard_License`
+       | :data:`~pyTooling.Licensing.libpng_2_0_License`
+       | :data:`~pyTooling.Licensing.libtiff_License`
+       | :data:`~pyTooling.Licensing.MIT_0_License`
+       | :data:`~pyTooling.Licensing.MIT_CMU_License`
+       | :data:`~pyTooling.Licensing.MIT_License`
+       | :data:`~pyTooling.Licensing.MIT_Modern_Variant`
+       | :data:`~pyTooling.Licensing.MIT_open_group`
        | :data:`~pyTooling.Licensing.PSF_2_0_License`
-     - | :data:`~pyTooling.Licensing.MPL_2_0_License`
-       | :data:`~pyTooling.Licensing.EPL_1_0_License`
+       | :data:`~pyTooling.Licensing.Python_2_0_1_License`
+       | :data:`~pyTooling.Licensing.TCL_License`
+       | :data:`~pyTooling.Licensing.X11_License`
+       | :data:`~pyTooling.Licensing.Zlib_License`
+       | :data:`~pyTooling.Licensing.ZPL_2_1_License`
+     - | :data:`~pyTooling.Licensing.EPL_1_0_License`
        | :data:`~pyTooling.Licensing.EPL_2_0_License`
+       | :data:`~pyTooling.Licensing.LGPL_2_0_only`
+       | :data:`~pyTooling.Licensing.LGPL_2_0_or_later`
        | :data:`~pyTooling.Licensing.LGPL_2_1_only`
        | :data:`~pyTooling.Licensing.LGPL_2_1_or_later`
        | :data:`~pyTooling.Licensing.LGPL_3_0_only`
        | :data:`~pyTooling.Licensing.LGPL_3_0_or_later`
-     - | :data:`~pyTooling.Licensing.GPL_2_0_only`
+       | :data:`~pyTooling.Licensing.MPL_2_0_License`
+     - | :data:`~pyTooling.Licensing.AGPL_3_0_only`
+       | :data:`~pyTooling.Licensing.AGPL_3_0_or_later`
+       | :data:`~pyTooling.Licensing.GPL_2_0_only`
        | :data:`~pyTooling.Licensing.GPL_2_0_or_later`
        | :data:`~pyTooling.Licensing.GPL_3_0_only`
        | :data:`~pyTooling.Licensing.GPL_3_0_or_later`
-       | :data:`~pyTooling.Licensing.AGPL_3_0_only`
-       | :data:`~pyTooling.Licensing.AGPL_3_0_or_later`
 
 Public domain dedications and waivers: :data:`~pyTooling.Licensing.Unlicense` and
 :data:`~pyTooling.Licensing.CC0_1_0`.
 
 .. note::
 
-   :data:`~pyTooling.Licensing.CC0_1_0` is **not** OSI-approved, so its classifier is
-   ``License :: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication`` without the ``OSI Approved ::`` prefix.
-   :attr:`~pyTooling.Licensing.License.OSIApproved` says so.
+   :attr:`~pyTooling.Licensing.License.OSIApproved` follows SPDX; the ``OSI Approved ::`` part of a classifier is where
+   PyPI files the license (:attr:`PythonLicenseName.OSIApproved <pyTooling.Licensing.PythonLicenseName.OSIApproved>`).
+   :data:`~pyTooling.Licensing.CC0_1_0` is **not** OSI-approved, and its classifier is
+   ``License :: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication`` without the prefix. They differ for
+   :data:`~pyTooling.Licensing.PSF_2_0_License` only: PyPI files ``Python Software Foundation License`` under
+   ``OSI Approved ::``, while SPDX marks ``PSF-2.0`` not OSI-approved - OSI approved the stack of Python licenses
+   (``Python-2.0``, ``Python-2.0.1``), not the PSF agreement alone.
 
 Licenses for documentation and media, the six Creative Commons 4.0 licenses:
 
@@ -196,12 +221,24 @@ can be an operand like any other license. It is constructed where something alre
 
 .. note::
 
-   Parsing ``LicenseRef-Proprietary`` back gives a plain :class:`~pyTooling.Licensing.LicenseReference`, not a
+   Parsing ``LicenseRef-Proprietary`` yields a plain :class:`~pyTooling.Licensing.LicenseReference`, not a
    :class:`~pyTooling.Licensing.ProprietaryLicense`. SPDX defines no convention that makes that identifier *mean*
    proprietary rather than being one project's choice of words, so reading it as such would be a guess.
 
    A proprietary license that has a name of its own is a reference with that name -
    ``LicenseReference("AcmeEULA-1.0")`` renders as ``LicenseRef-AcmeEULA-1.0``.
+
+**A work in the public domain** is under no license at all, and SPDX has no identifier for that statement either: CC0
+and the Unlicense are dedications *to* the public domain and have identifiers of their own, a file saying "this is in
+the public domain" has none. :class:`~pyTooling.Licensing.PublicDomain` is the same escape hatch with a fixed name:
+
+.. code-block:: python
+
+   str(PublicDomain())   # 'LicenseRef-Public-Domain'
+
+:mod:`pyTooling.Dependency` builds one from PyPI's ``License :: Public Domain`` classifier. Parsing
+``LicenseRef-Public-Domain`` yields a plain :class:`~pyTooling.Licensing.LicenseReference`, for the same reason as
+above.
 
 .. _LICENSING/URLs:
 
@@ -226,11 +263,12 @@ per identifier at a fixed address. :attr:`~pyTooling.Licensing.License.OSIURL` i
 .. note::
 
    Two identifiers can share one OSI page. ``GPL-2.0-only`` and ``GPL-2.0-or-later`` both point at
-   ``gpl-2.0``, because *only* versus *or later* is SPDX's distinction and not OSI's. ``PSF-2.0`` is published by OSI
-   as ``Python-2.0``, which is why the addresses are a table and not a rule.
+   ``gpl-2.0``, because *only* versus *or later* is SPDX's distinction and not OSI's, which is why the addresses are a
+   table and not a rule.
 
    :attr:`~pyTooling.Licensing.License.OSIURL` is ``None`` exactly when
-   :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False``.
+   :attr:`~pyTooling.Licensing.License.OSIApproved` is ``False`` - except for ``MIT-Modern-Variant``, which SPDX marks
+   OSI approved, while OSI's license list has no page for it.
 
 A license has **four** URLs, and they answer four different questions:
 
@@ -289,7 +327,12 @@ names used by Python (setuptools). Each dictionary item contains a :class:`~pyTo
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of
-:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses.
+:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1``,
+``HPND-sell-variant`` and the licenses of native libraries like ``FTL`` or ``libtiff``, which have no classifier,
+``ZPL-2.1``, whose classifier
+``License :: OSI Approved :: Zope Public License`` names no version and would be a guess, and ``LGPL-2.0-only`` and
+``LGPL-2.0-or-later``: ``License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)`` names no
+version either, and ``... GNU Lesser General Public License v2 (LGPLv2)`` names the Lesser GPL, version 2.1.
 :data:`~pyTooling.Licensing.LICENSES_BY_CLASSIFIER` is the inverse, from a Python classifier back to the licenses it
 can mean; it is one-to-one except for ``License :: OSI Approved :: BSD License``, which names either
 :data:`~pyTooling.Licensing.BSD_2_Clause_License` or :data:`~pyTooling.Licensing.BSD_3_Clause_License`.
@@ -334,7 +377,7 @@ The following examples demonstrates the usage with setuptools in a ``setup.py``.
 Competing Solutions
 *******************
 
-:mod:`pyTooling.Licensing` knows a selection of licenses - :data:`~pyTooling.Licensing.SPDX_INDEX` holds 32 - with
+:mod:`pyTooling.Licensing` knows a selection of licenses - :data:`~pyTooling.Licensing.SPDX_INDEX` holds 35 - with
 their names, URLs, approvals and Python classifiers, and parses SPDX license expressions into a tree. It doesn't
 simplify or compare expressions, and checking whether licenses are compatible is not implemented: the comparison
 operators of :class:`~pyTooling.Licensing.License` raise :exc:`NotImplementedError`.
