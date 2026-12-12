@@ -67,7 +67,7 @@ import heapq
 from collections           import deque
 from enum                  import Enum
 from itertools             import chain
-from typing                import Any, TypeVar, Generic, Deque, Union, Optional as Nullable, \
+from typing                import Any, TypeVar, Generic, Deque, KeysView, Union, Optional as Nullable, \
                                   Iterator as typing_Iterator, Generator, Iterable, Mapping, Hashable
 
 from pyTooling.Decorators  import export, readonly
@@ -751,13 +751,11 @@ class Vertex(
 		else:
 			del container._verticesWithID[self._id]
 
-		if self in container._entryPointSet:
-			container._entryPointSet.remove(self)
-			container._entryPoints.remove(self)
+		if container._entryPoints is not None and self in container._entryPoints:
+			del container._entryPoints[self]
 
-		if self in container._exitPointSet:
-			container._exitPointSet.remove(self)
-			container._exitPoints.remove(self)
+		if container._exitPoints is not None and self in container._exitPoints:
+			del container._exitPoints[self]
 
 		# component
 
@@ -935,7 +933,8 @@ class Vertex(
 		   :attr:`BaseGraph.EntryPoints <pyTooling.Graph.BaseGraph.EntryPoints>`
 		      |rarr| Access the entry points of a graph or subgraph.
 		"""
-		return self in (self._graph if self._subgraph is None else self._subgraph)._entryPointSet
+		entryPoints = (self._graph if self._subgraph is None else self._subgraph)._entryPoints
+		return entryPoints is not None and self in entryPoints
 
 	@readonly
 	def IsExitPoint(self) -> bool:
@@ -954,7 +953,8 @@ class Vertex(
 		   :attr:`BaseGraph.ExitPoints <pyTooling.Graph.BaseGraph.ExitPoints>`
 		      |rarr| Access the exit points of a graph or subgraph.
 		"""
-		return self in (self._graph if self._subgraph is None else self._subgraph)._exitPointSet
+		exitPoints = (self._graph if self._subgraph is None else self._subgraph)._exitPoints
+		return exitPoints is not None and self in exitPoints
 
 	@readonly
 	def Predecessors(self) -> tuple[Vertex, ...]:
@@ -2437,16 +2437,14 @@ class BaseGraph(
 	.. todo:: GRAPH::BaseGraph Needs documentation.
 	"""
 
-	_verticesWithID:    dict[VertexIDType, Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]  #: Vertices with an ID, by ID.
-	_verticesWithoutID: list[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]                #: Vertices without an ID, in insertion order.
-	_edgesWithID:       dict[EdgeIDType, Edge[EdgeIDType, EdgeValueType, EdgeWeightType, EdgeKindType]]                                                                                                                #: Edges with an ID, by ID.
-	_edgesWithoutID:    list[Edge[EdgeIDType, EdgeValueType, EdgeWeightType, EdgeKindType]]                                                                                                                            #: Edges without an ID, in insertion order.
-	_linksWithID:       dict[LinkIDType, Link[LinkIDType, LinkValueType, LinkWeightType, LinkKindType]]                                                                                                                #: Links between subgraphs with an ID, by ID.
-	_linksWithoutID:    list[Link[LinkIDType, LinkValueType, LinkWeightType, LinkKindType]]                                                                                                                            #: Links between subgraphs without an ID, in insertion order.
-	_entryPoints:       Nullable[list[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]]      #: Entry points, in their given order, or ``None``, if they aren't known.
-	_entryPointSet:     set[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]                 #: Entry points, for the lookup.
-	_exitPoints:        Nullable[list[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]]      #: Exit points, in their given order, or ``None``, if they aren't known.
-	_exitPointSet:      set[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]                 #: Exit points, for the lookup.
+	_verticesWithID:    dict[VertexIDType, Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]   #: Vertices with an ID, by ID.
+	_verticesWithoutID: list[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType]]                 #: Vertices without an ID, in insertion order.
+	_edgesWithID:       dict[EdgeIDType, Edge[EdgeIDType, EdgeValueType, EdgeWeightType, EdgeKindType]]                                                                                                                 #: Edges with an ID, by ID.
+	_edgesWithoutID:    list[Edge[EdgeIDType, EdgeValueType, EdgeWeightType, EdgeKindType]]                                                                                                                             #: Edges without an ID, in insertion order.
+	_linksWithID:       dict[LinkIDType, Link[LinkIDType, LinkValueType, LinkWeightType, LinkKindType]]                                                                                                                 #: Links between subgraphs with an ID, by ID.
+	_linksWithoutID:    list[Link[LinkIDType, LinkValueType, LinkWeightType, LinkKindType]]                                                                                                                             #: Links between subgraphs without an ID, in insertion order.
+	_entryPoints:       Nullable[dict[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType], None]] #: Entry points as the keys, in their given order, or ``None``, if they aren't known.
+	_exitPoints:        Nullable[dict[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType], None]] #: Exit points as the keys, in their given order, or ``None``, if they aren't known.
 
 	def __init__(
 		self,
@@ -2469,9 +2467,7 @@ class BaseGraph(
 		self._linksWithoutID =    []
 		self._linksWithID =       {}
 		self._entryPoints =       None
-		self._entryPointSet =     set()
 		self._exitPoints =        None
-		self._exitPointSet =      set()
 
 	def __del__(self) -> None:
 		"""
@@ -2485,9 +2481,7 @@ class BaseGraph(
 			del self._linksWithoutID
 			del self._linksWithID
 			del self._entryPoints
-			del self._entryPointSet
 			del self._exitPoints
-			del self._exitPointSet
 		except AttributeError:
 			pass
 
@@ -2515,7 +2509,7 @@ class BaseGraph(
 		return len(self._linksWithoutID) + len(self._linksWithID)
 
 	@property
-	def EntryPoints(self) -> Nullable[list[Vertex]]:
+	def EntryPoints(self) -> Nullable[KeysView[Vertex]]:
 		"""
 		Property to access the entry points of this graph (:attr:`_entryPoints`).
 
@@ -2523,33 +2517,32 @@ class BaseGraph(
 		entry block. Unlike a root (:attr:`Vertex.IsRoot <pyTooling.Graph.Vertex.IsRoot>`), an entry point may have
 		inbound edges, and a graph may have several.
 
-		An assigned iterable is stored as a list in its order; ``None`` means the entry points aren't known.
+		An assigned iterable is stored in its order; ``None`` means the entry points aren't known. The property returns a
+		read-only view in that order: an assignment is the only way to change the entry points.
 		:attr:`Vertex.IsEntryPoint <pyTooling.Graph.Vertex.IsEntryPoint>` looks a vertex up in it, and
 		:meth:`Vertex.Delete <pyTooling.Graph.Vertex.Delete>` removes a deleted vertex from it. A vertex of a subgraph is
 		an entry point of that subgraph.
 
-		:returns:               List of entry points, or ``None``, if they aren't known.
+		:returns:               View of the entry points, or ``None``, if they aren't known.
 		:raises TypeError:      If an assigned value is not iterable.
 		:raises ValueError:     If an element of an assigned iterable is None.
 		:raises TypeError:      If an element of an assigned iterable is not of type :class:`Vertex`.
 		:raises NotInSameGraph: If an element of an assigned iterable is not a vertex of this graph or subgraph.
 		:raises ValueError:     If an element of an assigned iterable is given twice.
 		"""
-		return self._entryPoints
+		return None if self._entryPoints is None else self._entryPoints.keys()
 
 	@EntryPoints.setter
 	def EntryPoints(self, entryPoints: Nullable[Iterable[Vertex]]) -> None:
 		if entryPoints is None:
-			self._entryPoints =   None
-			self._entryPointSet = set()
+			self._entryPoints = None
 		elif not isinstance(entryPoints, Iterable):
 			ex = TypeError("Parameter 'entryPoints' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(entryPoints)}'.")
 			raise ex
 		else:
-			vertices =  list(entryPoints)
-			vertexSet = set()
-			for vertex in vertices:
+			vertices = {}
+			for vertex in entryPoints:
 				if vertex is None:
 					raise ValueError("An element of parameter 'entryPoints' is None.")
 				elif not isinstance(vertex, Vertex):
@@ -2560,18 +2553,17 @@ class BaseGraph(
 					ex = NotInSameGraph(f"Vertex {vertex!r} is not in this graph or subgraph.")
 					ex.add_note("A vertex of a subgraph is an entry point of its subgraph.")
 					raise ex from ValueError("An element of parameter 'entryPoints' is not in this graph or subgraph.")
-				elif vertex in vertexSet:
+				elif vertex in vertices:
 					ex = ValueError("An element of parameter 'entryPoints' is given twice.")
 					ex.add_note(f"Got vertex {vertex!r}.")
 					raise ex
 
-				vertexSet.add(vertex)
+				vertices[vertex] = None
 
-			self._entryPoints =   vertices
-			self._entryPointSet = vertexSet
+			self._entryPoints = vertices
 
 	@property
-	def ExitPoints(self) -> Nullable[list[Vertex]]:
+	def ExitPoints(self) -> Nullable[KeysView[Vertex]]:
 		"""
 		Property to access the exit points of this graph (:attr:`_exitPoints`).
 
@@ -2579,33 +2571,32 @@ class BaseGraph(
 		exit block. Unlike a leaf (:attr:`Vertex.IsLeaf <pyTooling.Graph.Vertex.IsLeaf>`), an exit point may have outbound
 		edges, and a graph may have several.
 
-		An assigned iterable is stored as a list in its order; ``None`` means the exit points aren't known.
+		An assigned iterable is stored in its order; ``None`` means the exit points aren't known. The property returns a
+		read-only view in that order: an assignment is the only way to change the exit points.
 		:attr:`Vertex.IsExitPoint <pyTooling.Graph.Vertex.IsExitPoint>` looks a vertex up in it, and
 		:meth:`Vertex.Delete <pyTooling.Graph.Vertex.Delete>` removes a deleted vertex from it. A vertex of a subgraph is
 		an exit point of that subgraph.
 
-		:returns:               List of exit points, or ``None``, if they aren't known.
+		:returns:               View of the exit points, or ``None``, if they aren't known.
 		:raises TypeError:      If an assigned value is not iterable.
 		:raises ValueError:     If an element of an assigned iterable is None.
 		:raises TypeError:      If an element of an assigned iterable is not of type :class:`Vertex`.
 		:raises NotInSameGraph: If an element of an assigned iterable is not a vertex of this graph or subgraph.
 		:raises ValueError:     If an element of an assigned iterable is given twice.
 		"""
-		return self._exitPoints
+		return None if self._exitPoints is None else self._exitPoints.keys()
 
 	@ExitPoints.setter
 	def ExitPoints(self, exitPoints: Nullable[Iterable[Vertex]]) -> None:
 		if exitPoints is None:
-			self._exitPoints =   None
-			self._exitPointSet = set()
+			self._exitPoints = None
 		elif not isinstance(exitPoints, Iterable):
 			ex = TypeError("Parameter 'exitPoints' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(exitPoints)}'.")
 			raise ex
 		else:
-			vertices =  list(exitPoints)
-			vertexSet = set()
-			for vertex in vertices:
+			vertices = {}
+			for vertex in exitPoints:
 				if vertex is None:
 					raise ValueError("An element of parameter 'exitPoints' is None.")
 				elif not isinstance(vertex, Vertex):
@@ -2616,15 +2607,14 @@ class BaseGraph(
 					ex = NotInSameGraph(f"Vertex {vertex!r} is not in this graph or subgraph.")
 					ex.add_note("A vertex of a subgraph is an exit point of its subgraph.")
 					raise ex from ValueError("An element of parameter 'exitPoints' is not in this graph or subgraph.")
-				elif vertex in vertexSet:
+				elif vertex in vertices:
 					ex = ValueError("An element of parameter 'exitPoints' is given twice.")
 					ex.add_note(f"Got vertex {vertex!r}.")
 					raise ex
 
-				vertexSet.add(vertex)
+				vertices[vertex] = None
 
-			self._exitPoints =   vertices
-			self._exitPointSet = vertexSet
+			self._exitPoints = vertices
 
 	def IterateVertices(self, predicate: Nullable[Predicate[Vertex]] = None) -> Generator[Vertex[VertexIDType, VertexWeightType, VertexValueType, EdgeIDType, EdgeWeightType, EdgeValueType, EdgeKindType, LinkIDType, LinkWeightType, LinkValueType, LinkKindType], None, None]:
 		"""
@@ -3018,9 +3008,7 @@ class BaseGraph(
 		self._verticesWithoutID = []
 		self._verticesWithID =    {}
 		self._entryPoints =       None
-		self._entryPointSet =     set()
 		self._exitPoints =        None
-		self._exitPointSet =      set()
 
 	def HasCycle(self) -> bool:
 		"""
@@ -3677,12 +3665,10 @@ class Graph(
 						v._dict = vertex._dict.copy()
 
 		if self._entryPoints is not None:
-			graph._entryPoints =   entryPoints = [copies[vertex] for vertex in self._entryPoints if vertex in copies]
-			graph._entryPointSet = set(entryPoints)
+			graph._entryPoints = {copies[vertex]: None for vertex in self._entryPoints if vertex in copies}
 
 		if self._exitPoints is not None:
-			graph._exitPoints =   exitPoints = [copies[vertex] for vertex in self._exitPoints if vertex in copies]
-			graph._exitPointSet = set(exitPoints)
+			graph._exitPoints = {copies[vertex]: None for vertex in self._exitPoints if vertex in copies}
 
 		return graph
 

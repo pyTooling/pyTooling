@@ -34,7 +34,7 @@ weight, key-value-pairs), the iteration methods, and the conversion of a graph i
 """
 from enum     import Enum
 from gc       import disable as gc_disable, enable as gc_enable, isenabled as gc_isenabled
-from typing   import Any, Optional as Nullable, List, Tuple, get_type_hints
+from typing   import Any, KeysView, Optional as Nullable, List, Tuple, get_type_hints
 from weakref  import ref
 
 from pytest   import mark
@@ -1947,7 +1947,7 @@ class EntryAndExitPoints(Testcase):
 
 		graph.EntryPoints = (vertices[2], vertices[0])
 
-		self.assertListEqual([vertices[2], vertices[0]], graph.EntryPoints)
+		self.assertListEqual([vertices[2], vertices[0]], list(graph.EntryPoints))
 		self.assertIsNone(graph.ExitPoints)
 		self.assertListEqual([True, False, True, False], [vertex.IsEntryPoint for vertex in vertices])
 		self.assertListEqual([False, False, False, False], [vertex.IsExitPoint for vertex in vertices])
@@ -1963,15 +1963,33 @@ class EntryAndExitPoints(Testcase):
 
 		graph.ExitPoints = (vertex for vertex in vertices if vertex.ID >= 2)
 
-		self.assertListEqual([vertices[2], vertices[3]], graph.ExitPoints)
+		self.assertListEqual([vertices[2], vertices[3]], list(graph.ExitPoints))
 		self.assertIsNone(graph.EntryPoints)
 		self.assertListEqual([False, False, True, True], [vertex.IsExitPoint for vertex in vertices])
 		self.assertListEqual([False, False, False, False], [vertex.IsEntryPoint for vertex in vertices])
 
 		graph.ExitPoints = []
 
-		self.assertListEqual([], graph.ExitPoints)
+		self.assertListEqual([], list(graph.ExitPoints))
 		self.assertListEqual([False, False, False, False], [vertex.IsExitPoint for vertex in vertices])
+
+	def test_ReadOnlyView(self) -> None:
+		"""The properties return a read-only view in the assigned order; an assignment is the only way to change it."""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=i, graph=graph) for i in range(4)]
+
+		for propertyName, _ in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				setattr(graph, propertyName, [vertices[3], vertices[1]])
+				view = getattr(graph, propertyName)
+
+				self.assertIsInstance(view, KeysView)
+				self.assertListEqual([vertices[3], vertices[1]], list(view))
+				self.assertEqual(2, len(view))
+				self.assertIn(vertices[1], view)
+				self.assertNotIn(vertices[0], view)
+				self.assertFalse(hasattr(view, "append"))
+				self.assertFalse(hasattr(view, "remove"))
 
 	def test_EntryPoints_InboundEdges(self) -> None:
 		"""An entry point may have inbound edges, an exit point outbound edges."""
@@ -2088,7 +2106,7 @@ class EntryAndExitPoints(Testcase):
 
 				self.assertEqual(f"An element of parameter '{parameterName}' is given twice.", str(context.exception))
 				self.assertListEqual(["Got vertex <vertex: vertexID='v1'>."], context.exception.__notes__)
-				self.assertListEqual([vertex2], getattr(graph, propertyName))
+				self.assertListEqual([vertex2], list(getattr(graph, propertyName)))
 
 		self.assertFalse(vertex1.IsEntryPoint)
 		self.assertFalse(vertex1.IsExitPoint)
@@ -2105,9 +2123,9 @@ class EntryAndExitPoints(Testcase):
 		vertices[1].Delete()
 		inner.Delete()
 
-		self.assertListEqual([vertices[3], vertices[0]], graph.EntryPoints)
-		self.assertListEqual([vertices[2]], graph.ExitPoints)
-		self.assertListEqual([], subgraph.EntryPoints)
+		self.assertListEqual([vertices[3], vertices[0]], list(graph.EntryPoints))
+		self.assertListEqual([vertices[2]], list(graph.ExitPoints))
+		self.assertListEqual([], list(subgraph.EntryPoints))
 		self.assertIsNone(subgraph.ExitPoints)
 		self.assertFalse(vertices[1].IsEntryPoint)
 		self.assertFalse(vertices[1].IsExitPoint)

@@ -208,9 +208,10 @@ An *entry point* is a vertex, where a graph starts, like a state machine's start
 block; an *exit point* is a vertex, where it ends. Unlike a root (:attr:`~pyTooling.Graph.Vertex.IsRoot`, no inbound
 edges) or a leaf (:attr:`~pyTooling.Graph.Vertex.IsLeaf`, no outbound edges), they are named, not derived from the
 edges: a start state, which the states return to, has inbound edges. A graph or subgraph names them in
-:attr:`~pyTooling.Graph.BaseGraph.EntryPoints` and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints`, each a list of its
-own vertices, or ``None``, if they aren't known. :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
-:attr:`~pyTooling.Graph.Vertex.IsExitPoint` look a vertex up in the lists of its graph or subgraph.
+:attr:`~pyTooling.Graph.BaseGraph.EntryPoints` and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints`, assigned as an
+iterable of its own vertices, or ``None``, if they aren't known. Each property returns a read-only view in the
+assigned order, so an assignment is the only way to change them. :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
+:attr:`~pyTooling.Graph.Vertex.IsExitPoint` look a vertex up in the entry and exit points of its graph or subgraph.
 
 .. code-block:: python
 

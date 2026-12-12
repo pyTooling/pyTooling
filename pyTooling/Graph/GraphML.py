@@ -1190,11 +1190,11 @@ class GraphMLDocument(Base):
 				if vertex._value is not None:
 					newNode.AddData(Data(nodeValue, vertex._value))
 
-				if vertex in pyTGraph._entryPointSet:
+				if pyTGraph._entryPoints is not None and vertex in pyTGraph._entryPoints:
 					entryPointKey = getKey("entryPoint", AttributeContext.Node, "entryPoint", AttributeTypes.Boolean)
 					newNode.AddData(Data(entryPointKey, "true"))
 
-				if vertex in pyTGraph._exitPointSet:
+				if pyTGraph._exitPoints is not None and vertex in pyTGraph._exitPoints:
 					exitPointKey = getKey("exitPoint", AttributeContext.Node, "exitPoint", AttributeTypes.Boolean)
 					newNode.AddData(Data(exitPointKey, "true"))
 

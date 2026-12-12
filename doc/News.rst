@@ -222,9 +222,9 @@ Version 10.x (2026)
 
    * :mod:`pyTooling.Graph`
 
-     * A graph or subgraph names the vertices, where it starts and ends:
-       :attr:`~pyTooling.Graph.BaseGraph.EntryPoints` and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints` (lists of its
-       vertices, ``None`` if not known); :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
+     * A graph or subgraph names the vertices, where it starts and ends: :attr:`~pyTooling.Graph.BaseGraph.EntryPoints`
+       and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints` (read-only views of its vertices in the assigned order,
+       ``None`` if not known); :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
        :attr:`~pyTooling.Graph.Vertex.IsExitPoint` look a vertex up. Unlike a root or a leaf, an entry or exit point may
        have inbound or outbound edges. :mod:`pyTooling.Graph.GraphML` writes them as boolean data items.
 
