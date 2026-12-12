@@ -37,11 +37,11 @@ a design hierarchy, a control flow. The layout runs in seven phases:
 
 1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left. By default,
    a depth-first search reverses the edges back to a vertex on its path (Gansner et al. [#Gansner1993]_), so a cycle is
-   drawn from where the graph starts: the search starts at the roots, which the caller names, like a state machine's
-   start state, then at the vertices without inbound edges, then at the first vertex not reached yet. The greedy
-   heuristic of Eades, Lin and Smyth [#Eades1993]_ reverses fewer edges, but knows no start, see :class:`CycleBreaking`.
-   Without roots named by the caller, no edge of a directed acyclic graph is reversed. A reversed edge is still drawn
-   from its source to its destination.
+   drawn from where the graph starts: the search starts at the graph's entry points
+   (:attr:`BaseGraph.EntryPoints <pyTooling.Graph.BaseGraph.EntryPoints>`), like a state machine's start state, then at
+   the vertices without inbound edges, then at the first vertex not reached yet. The greedy heuristic of Eades, Lin and
+   Smyth [#Eades1993]_ reverses fewer edges, but knows no start, see :class:`CycleBreaking`. No edge of a directed
+   acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
    :class:`Ranking`.
@@ -107,7 +107,6 @@ from typing                           import Callable, ClassVar, Hashable, Itera
 from pyTooling.Common                 import getFullyQualifiedName
 from pyTooling.Decorators             import export, readonly
 from pyTooling.MetaClasses            import ExtendedType
-from pyTooling.DataModel              import Predicate
 from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
 from pyTooling.Cartesian2D            import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
@@ -130,13 +129,14 @@ class CycleBreaking(Enum):
 	"""
 	Algorithm reversing edges of a layered layout, until no cycle is left.
 
-	The depth-first search reverses the edges back to a vertex on its path from the roots, so a cycle is drawn from where
-	the graph starts, like a state machine from its start state. The greedy heuristic reverses fewer edges, but knows no
-	start: a cycle is drawn from its vertex with the largest surplus of outbound over inbound edges. Both keep every edge
-	of a directed acyclic graph, unless the caller names roots. :mod:`pyTooling.Graph.Layout.Layered` cites their papers.
+	The depth-first search reverses the edges back to a vertex on its path from the graph's entry points, so a cycle is
+	drawn from where the graph starts, like a state machine from its start state. The greedy heuristic reverses fewer
+	edges, but knows no start: it ignores the entry points, and a cycle is drawn from its vertex with the largest surplus
+	of outbound over inbound edges. Both keep every edge of a directed acyclic graph.
+	:mod:`pyTooling.Graph.Layout.Layered` cites their papers.
 	"""
 
-	DepthFirst = 0  #: The edges back to a vertex on the path of a depth-first search from the roots.
+	DepthFirst = 0  #: The edges back to a vertex on the path of a depth-first search from the entry points.
 	Greedy =     1  #: The edges pointing backwards in an order, which puts vertices with more outbound edges first.
 
 
@@ -246,7 +246,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
 	_label:            Nullable[Callable[[Vertex], str]]  #: Function computing a vertex' label.
-	_root:             Nullable[Predicate[Vertex]]        #: Function telling, if a vertex is a root.
 	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]  #: Function requesting an edge's port.
 	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
 	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]  #: Function naming an edge's port.
@@ -270,7 +269,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		sweeps:           int = 12,
 		mergeEdges:       bool = False,
 		label:            Nullable[Callable[[Vertex], str]] = None,
-		root:             Nullable[Predicate[Vertex]] = None,
 		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
 		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
 		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None
@@ -307,11 +305,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         into one route. Default: ``False``.
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
-		:param root:             Optional, function returning ``True`` for a vertex, where the graph starts (a root), like
-		                         a state machine's start state. The cycle breaking starts at the roots and reverses each
-		                         edge to a root from a vertex, which isn't a root; a root, which no other root points to,
-		                         goes to the first rank. Default: ``None``, the cycle breaking starts at the vertices
-		                         without inbound edges.
 		:param port:             Optional, function returning the port of an edge's end at a vertex, called with the
 		                         vertex and the edge, or ``None`` to let the layout choose it. Default: ``None``, the layout
 		                         chooses every port.
@@ -359,7 +352,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises ValueError:      If parameter 'mergeEdges' is None.
 		:raises TypeError:       If parameter 'mergeEdges' is not of type :class:`bool`.
 		:raises TypeError:       If parameter 'label' is not callable.
-		:raises TypeError:       If parameter 'root' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
 		:raises TypeError:       If parameter 'ports' is not callable.
 		:raises TypeError:       If parameter 'edgePort' is not callable.
@@ -459,7 +451,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		for name, function in (
 			("label",    label),
-			("root",     root),
 			("port",     port),
 			("ports",    ports),
 			("edgePort", edgePort)
@@ -485,7 +476,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self._sweeps =           sweeps
 		self._mergeEdges =       mergeEdges
 		self._label =            label
-		self._root =             root
 		self._port =             port
 		self._ports =            ports
 		self._edgePort =         edgePort
@@ -634,7 +624,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		Without parameter ``vertices``, every vertex of the graph or subgraph is laid out. Otherwise, only the given
 		vertices are laid out, with the edges between them; an edge to a vertex left out is listed in
 		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`. The layout follows the order of
-		the graph's vertices, not the order of parameter ``vertices``.
+		the graph's vertices, not the order of parameter ``vertices``. The depth-first cycle breaking starts at the graph's
+		or subgraph's entry points, which are laid out, in their order.
 
 		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
 		side.
@@ -650,7 +641,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises TypeError:      If an element of parameter 'vertices' is not of type :class:`~pyTooling.Graph.Vertex`.
 		:raises NotInSameGraph: If an element of parameter 'vertices' isn't a vertex of parameter 'graph'.
 		:raises TypeError:      If the label function returns no :class:`str`.
-		:raises TypeError:      If the root function returns no :class:`bool`.
 		:raises TypeError:      If the ports function returns no :class:`~typing.Mapping`.
 		:raises ValueError:     If the ports function returns a port named ``None``.
 		:raises TypeError:      If the ports function returns a port, which is no :class:`~pyTooling.Graph.Layout.Port`.
@@ -712,10 +702,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		alongSizes =  []
 		acrossSizes = []
 		namedPorts =  []
-		roots =       set()
 		font =        self._font
 		horizontal =  self._direction.IsHorizontal
-		for node, vertex in enumerate(vertexList):
+		for vertex in vertexList:
 			if self._label is not None:
 				label = self._label(vertex)
 			elif vertex._value is not None:
@@ -730,16 +719,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				ex.add_note(f"Got type '{getFullyQualifiedName(label)}' for vertex {vertex!r}.")
 				raise ex
 
-			if self._root is not None:
-				isRoot = self._root(vertex)
-				if not isinstance(isRoot, bool):
-					ex = TypeError("Root function returned no 'bool'.")
-					ex.add_note(f"Got type '{getFullyQualifiedName(isRoot)}' for vertex {vertex!r}.")
-					raise ex
-
-				if isRoot:
-					roots.add(node)
-
 			lines =  label.split("\n")
 			width =  max(len(line) for line in lines) * font._characterWidth * font._size + 2 * self._padding
 			height = font._size * (1 + (len(lines) - 1) * self._LINE_HEIGHT) + 2 * self._padding
@@ -751,6 +730,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		layout = GraphLayout(graph, self._direction, font, omittedEdges)
 		if len(vertexList) == 0:
 			return layout
+
+		entryPoints: list[int] = []
+		if graph._entryPoints is not None:
+			entryPoints = [index[vertex] for vertex in graph._entryPoints if vertex in index]
 
 		# Components: union-find over the edges, numbered in the order of their first vertex.
 		root = list(range(len(vertexList)))
@@ -793,7 +776,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
-				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, roots, offset,
+				nodes, componentEdges[representative], index, alongSizes, acrossSizes, namedPorts, entryPoints, offset,
 				alongs, acrosses, rankOf, orderOf, routes, portPoints
 			)
 			offset += alongMax - alongMin + self._componentSpacing
@@ -860,7 +843,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		alongSizes:  list[float],
 		acrossSizes: list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
-		roots:       set[int],
+		entryPoints: list[int],
 		offset:      float,
 		alongs:      list[float],
 		acrosses:    list[float],
@@ -878,7 +861,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param alongSizes:  Size of each box along a rank.
 		:param acrossSizes: Size of each box across the ranks.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
-		:param roots:       Indices of the vertices, which are roots.
+		:param entryPoints: Indices of the entry points, in their order.
 		:param offset:      Coordinate along the ranks, where the component starts.
 		:param alongs:      Receives the coordinate of each box' center along its rank.
 		:param acrosses:    Receives the coordinate of each box' center across the ranks.
@@ -905,11 +888,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				pairs.append((source, destination))
 				pairEdges.append(edge)
 
-		rootNodes = [number for number, node in enumerate(nodes) if node in roots]
 		if self._cycleBreaking is CycleBreaking.DepthFirst:
-			sequence = self._BreakCyclesDepthFirst(count, pairs, rootNodes)
+			starts =   [local[node] for node in entryPoints if node in local]
+			sequence = self._BreakCyclesDepthFirst(count, pairs, starts)
 		else:
-			sequence = self._BreakCycles(count, pairs, [1] * len(pairs), rootNodes)
+			sequence = self._BreakCycles(count, pairs, [1] * len(pairs))
 
 		position = [0] * count
 		for number, node in enumerate(sequence):
@@ -929,20 +912,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			rank = self._AssignRanksNetworkSimplex(count, sequence, oriented)
 		else:
 			rank = self._AssignRanksLongestPath(count, sequence, oriented)
-
-		# Roots without predecessors go to the first rank.
-		if len(rootNodes) > 0:
-			hasPredecessor = [False] * count
-			for _, bottom in oriented:
-				hasPredecessor[bottom] = True
-
-			for node in rootNodes:
-				if not hasPredecessor[node]:
-					rank[node] = 0
-
-			used =    sorted(set(rank))
-			compact = {value: number for number, value in enumerate(used)}
-			rank =    [compact[value] for value in rank]
 
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain.
 		upper:         list[list[int]]      = [[] for _ in range(count)]
@@ -1158,18 +1127,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		return alongMin + shift, alongMax + shift, bandStart[-1] + thickness[-1] + trailing
 
 	@staticmethod
-	def _BreakCycles(count: int, pairs: list[tuple[int, int]], weights: list[int], roots: list[int]) -> list[int]:
+	def _BreakCycles(count: int, pairs: list[tuple[int, int]], weights: list[int]) -> list[int]:
 		"""
 		Order the nodes, so that few edges point backwards in the order (greedy heuristic of Eades, Lin and Smyth).
 
-		The roots go to the front of the order first. Then sinks go to the end of the order, sources to its front; if
-		neither is left, the node with the largest surplus of outbound over inbound edge weight goes to the front, so heavy
-		edges point forwards rather than light ones. A directed acyclic graph without roots gets a topological order.
+		Sinks go to the end of the order, sources to its front; if neither is left, the node with the largest surplus of
+		outbound over inbound edge weight goes to the front, so heavy edges point forwards rather than light ones. A
+		directed acyclic graph gets a topological order.
 
 		:param count:   Number of nodes.
 		:param pairs:   Edges as pairs of source and destination; no self-loops.
 		:param weights: Weight of each edge, how much pointing backwards costs.
-		:param roots:   Nodes, which go to the front of the order first, in order.
 		:returns:       The nodes in order.
 		"""
 		successors:   list[list[tuple[int, int]]] = [[] for _ in range(count)]
@@ -1211,11 +1179,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 					if outDegree[predecessor] == 0:
 						sinks.append(predecessor)
 
-		for node in roots:
-			front.append(node)
-			remove(node)
-
-		remaining = count - len(roots)
+		remaining = count
 		while remaining > 0:
 			if len(sinks) > 0:
 				node = sinks.popleft()
@@ -1242,20 +1206,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		return front + back
 
 	@classmethod
-	def _BreakCyclesDepthFirst(cls, count: int, pairs: list[tuple[int, int]], roots: list[int]) -> list[int]:
+	def _BreakCyclesDepthFirst(cls, count: int, pairs: list[tuple[int, int]], entryPoints: list[int]) -> list[int]:
 		"""
 		Order the nodes, so that the edges back to a node on the path of a depth-first search point backwards.
 
-		The search starts at the roots, then at the nodes without inbound edges, then at the first node not reached yet,
-		and follows the edges in their order, but not an edge from a node, which isn't a root, to a root. An edge back to a
-		node on the search's path, and an edge from a node, which isn't a root, to a root, are turned around; the order is
-		the one :meth:`_BreakCycles` gives the turned edges, the roots first. A directed acyclic graph without roots gets
-		the same order as from :meth:`_BreakCycles`.
+		The search starts at the entry points, then at the nodes without inbound edges, then at the first node not reached
+		yet, and follows the edges in their order. An edge back to a node on the search's path is turned around; the order
+		is the one :meth:`_BreakCycles` gives the turned edges. A directed acyclic graph gets the same order as from
+		:meth:`_BreakCycles`.
 
-		:param count: Number of nodes.
-		:param pairs: Edges as pairs of source and destination; no self-loops.
-		:param roots: Nodes, where the search starts first, in order.
-		:returns:     The nodes in order.
+		:param count:       Number of nodes.
+		:param pairs:       Edges as pairs of source and destination; no self-loops.
+		:param entryPoints: Nodes, where the search starts first, in order.
+		:returns:           The nodes in order.
 		"""
 		successors: list[list[int]] = [[] for _ in range(count)]
 		inDegree:   list[int]       = [0] * count
@@ -1263,11 +1226,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			successors[source].append(destination)
 			inDegree[destination] += 1
 
-		isRoot = [False] * count
-		for node in roots:
-			isRoot[node] = True
-
-		starts = list(roots)
+		starts = list(entryPoints)
 		starts.extend(node for node in range(count) if inDegree[node] == 0)
 		starts.extend(range(count))
 
@@ -1282,7 +1241,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			while len(stack) > 0:
 				node, nodeSuccessors = stack[-1]
 				for successor in nodeSuccessors:
-					if not visited[successor] and (isRoot[node] or not isRoot[successor]):
+					if not visited[successor]:
 						visited[successor] = True
 						stack.append((successor, iter(successors[successor])))
 						break
@@ -1294,9 +1253,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		for number, node in enumerate(reversed(postorder)):
 			position[node] = number
 
-		for node in roots:
-			position[node] -= count
-
 		oriented = []
 		for source, destination in pairs:
 			if position[source] < position[destination]:
@@ -1304,7 +1260,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			else:
 				oriented.append((destination, source))
 
-		return cls._BreakCycles(count, oriented, [1] * len(oriented), roots)
+		return cls._BreakCycles(count, oriented, [1] * len(oriented))
 
 	@classmethod
 	def _OrderRanks(

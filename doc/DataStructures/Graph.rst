@@ -422,11 +422,13 @@ level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids
 
 1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left. By default, a depth-first search reverses
    the edges back to a vertex on its path (Gansner, Koutsofios, North and Vo), so a cycle is drawn from where the graph
-   starts: the search starts at the roots, then at the vertices without inbound edges, then at the first vertex not
-   reached yet. Parameter ``cycleBreaking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy`
-   instead (greedy heuristic of Eades, Lin and Smyth): it reverses fewer edges, but knows no start. Without roots, a
-   directed acyclic graph keeps all its edges. A reversed edge is still drawn from its source to its destination,
-   against the direction of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
+   starts: the search starts at the graph's :ref:`entry points <STRUCT/Graph/EntryPoints>`, then at the vertices
+   without inbound edges, then at the first vertex not reached yet. An entry point is only where the search starts: it
+   reverses no edge outside a cycle and goes to the rank the rank assignment gives it. Parameter ``cycleBreaking``
+   chooses :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy` instead (greedy heuristic of Eades, Lin and
+   Smyth): it reverses fewer edges, but knows no start and ignores the entry points. A directed acyclic graph keeps all
+   its edges. A reversed edge is still drawn from its source to its destination, against the direction of the ranks
+   (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
 2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
    simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
    with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
@@ -459,10 +461,6 @@ font and padding sizing the boxes, the spacings between boxes, ranks, long edges
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
-* Parameter ``root`` gives a function returning ``True`` for a vertex, where the graph starts (a root), e.g.
-  ``root=lambda vertex: vertex.ID == "Idle"`` for a state machine's start state. The cycle breaking starts at the roots
-  and reverses each edge to a root from a vertex, which isn't a root; a root, which no other root points to, goes to the
-  first rank.
 * A box is as wide as the label's longest line times the font's
   :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
