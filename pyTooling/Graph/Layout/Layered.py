@@ -1369,8 +1369,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		Each sweep sorts the ranks by the mean position of the ports, at which the nodes' edges end in the previous rank -
 		downwards in even sweeps, upwards in odd sweeps - and then swaps neighbours in a rank, while that reduces
 		crossings. A port's position is its node's position plus the port's rank among the node's ends (Schulze,
-		Spoenemann and von Hanxleden). The order with the fewest crossings is returned; edges at different ports of a node
-		can cross.
+		Spoenemann and von Hanxleden). The order with the fewest crossings, as :meth:`_CountCrossings` counts them, is
+		returned; edges at different ports of a node can cross.
 
 		The edges between neighbouring ranks are numbered: edge ``n`` has the ends ``2 * n`` (upper) and ``2 * n + 1``
 		(lower). A line leading around a box takes the lane on the side of the edge's other end, so the rank of its end
@@ -1474,7 +1474,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		The edges between two ranks, sorted by their upper and then by their lower end, cross as often as their lower ends
 		are out of order (bilayer cross counting of Barth, Mutzel and Juenger [#Barth2004]_); these inversions are counted
-		with a binary indexed tree (Fenwick [#Fenwick1994]_). Edges ending at the same port don't cross.
+		with a binary indexed tree (Fenwick [#Fenwick1994]_).
+
+		Counted are the crossings of the edges between neighbouring ranks, each edge as a straight line between the
+		positions of its ends. Edges ending at the same position don't cross: at the same port, or at ports, whose order
+		the layout chooses, as these share a rank. Not counted are crossings within a rank (in-layer crossings of Schulze,
+		Spoenemann and von Hanxleden): a line leading around a box crosses the lanes of the other direction on that side
+		of the box.
 
 		.. rubric:: References
 
