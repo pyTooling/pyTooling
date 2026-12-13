@@ -225,6 +225,19 @@ class PortConstraint(Enum):
 
 
 @export
+class EdgeEnd(Enum):
+	"""
+	End of an edge: its source or its destination.
+
+	A drawn vertex names the port of an edge's end at no named port by the tuple ``(edge, EdgeEnd.Source)`` or
+	``(edge, EdgeEnd.Destination)``.
+	"""
+
+	Source =      0  #: The end at the edge's source vertex.
+	Destination = 1  #: The end at the edge's destination vertex.
+
+
+@export
 class Port(metaclass=ExtendedType, slots=True):
 	"""
 	A connection point on a vertex' box, which a caller requests for an end of an edge.

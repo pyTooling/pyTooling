@@ -614,17 +614,48 @@ Drawing on a Canvas
 :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis
 points down, as large as the layout plus a margin. Each edge becomes a group of a
 :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` and a
-dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each
-vertex a group of a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
-:class:`~pyTooling.Cartesian2D.Drawing.Text`. The edges come first, so the boxes are drawn on top of them; each group's
-value is its edge or vertex.
+dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each vertex a
+:class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its :ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The
+edges come first, so the boxes are drawn on top of them; each group's or rectangle's value is its edge or vertex. All of
+them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift.
 
-The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``:
+A vertex' rectangle has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` with the ID ``"label"``, which writes the
+vertex' label in the layout's font, centered in the box (:attr:`AreaLabelPlacement.Center
+<pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Center>`). It has a :ref:`port <STRUCT/Cartesian2D/Port>`
+(:class:`~pyTooling.Cartesian2D.Shapes.Port`) per port the layout placed on its box, at the position relative to the
+box' top left corner (the rectangle's :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.ReferencePoint`) and with the
+outward normal of its side as :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction`:
+
+* a named port by its name, also if no edge uses it, and
+* an end of an edge at no named port by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
+  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
+
+An edge's line starts at its source's port and its arrowhead's tip is at its destination's port: both points are copies
+of the ports' :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition`. A segment of the line is horizontal or
+vertical, where the route's segment is. A drawer adding its own lines finds the connection points of a vertex at its
+rectangle:
 
 .. code-block:: python
 
-   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor
+   shapes = {shape.Value: shape for shape in canvas.Children if isinstance(shape.Value, Vertex)}
+
+   for route in layout.Routes:
+     if route.SourcePort is None:
+       port = shapes[route.Edge.Source].Ports[(route.Edge, EdgeEnd.Source)]
+     else:
+       port = shapes[route.Edge.Source].Ports[route.SourcePort.Name]
+
+     print(port.AbsolutePosition, port.Direction)
+
+The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``, and draws a
+marker at a port, like a pin, by overriding ``_PortMarker()``, which returns a new shape per port, or ``None`` (the
+default) for no marker:
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor, Square
 
    class KindBuilder(CanvasBuilder):
      def _VertexFill(self, placement: VertexPlacement) -> Fill:
@@ -632,6 +663,45 @@ each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill(
          return Fill(RGBAColor(210, 230, 255))
 
        return Fill(RGBAColor(220, 255, 220))
+
+     def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Square]:
+       if placement.Ports is None or portID not in placement.Ports:
+         return None
+
+       return Square(Point2D(-2, -2), Point2D(2, -2), Point2D(2, 2), Point2D(-2, 2), fill=Fill(RGBAColor(0, 0, 0)))
+
+A derived class draws a vertex as another shape by overriding ``_DrawVertex()``, which returns the shape. The new shape
+takes copies of the rectangle's label and ports, so :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` finds
+the line ends at its ports. Their positions are relative to the shape's reference point, which for a polygon is its
+first corner, like the rectangle's. A shape with another reference point, like a path starting next to a rounded corner,
+takes ports with their offsets moved by the distance between the two reference points. A box with a cut corner, whose
+first corner is the box' top left corner:
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Drawing import Polygon
+
+   class TagBuilder(CanvasBuilder):
+     def _DrawVertex(self, placement, edgeEnds, layout, xOffset, yOffset) -> Polygon:
+       rectangle = super()._DrawVertex(placement, edgeEnds, layout, xOffset, yOffset)
+       box =       rectangle.BoundingBox
+       corners =   (
+         Point2D(box.MinX, box.MinY),
+         Point2D(box.MaxX - 6, box.MinY),
+         Point2D(box.MaxX, box.MinY + 6),
+         Point2D(box.MaxX, box.MaxY),
+         Point2D(box.MinX, box.MaxY)
+       )
+
+       return Polygon(
+         corners,
+         stroke=rectangle.Stroke,
+         fill=rectangle.Fill,
+         labels=rectangle._CopyLabels(),
+         ports=rectangle._CopyPorts(),
+         value=rectangle.Value
+       )
 
 
 .. _STRUCT/Graph/Competitors:
