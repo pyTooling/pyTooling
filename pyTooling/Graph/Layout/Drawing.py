@@ -63,7 +63,7 @@ from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlace
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text
 from pyTooling.Graph               import Vertex
-from pyTooling.Graph.Layout        import LayoutError, PortSide, GraphLayout, VertexPlacement, EdgeRoute
+from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute
 
 
 @export
@@ -84,7 +84,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
 	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
 	  on the box, pointing out of its side: first the named ports, by their name, then the ends of edges at no named port,
-	  by the tuple ``(edge, "source")`` or ``(edge, "destination")``.
+	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
+	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
 	The styles of a box, a label and an edge are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`,
 	:meth:`_LabelFill` and :meth:`_EdgeStroke`, which a derived class overrides to style each element, e.g. by a vertex'
@@ -308,13 +309,13 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		for route in layout._routes.values():
 			edge = route._edge
 			if route._sourcePort is None:
-				sourceID: Hashable = (edge, "source")
+				sourceID: Hashable = (edge, EdgeEnd.Source)
 				edgeEnds.setdefault(edge._source, []).append((sourceID, route._sourceSide, route._points[0]))
 			else:
 				sourceID = route._sourcePort._name
 
 			if route._destinationPort is None:
-				destinationID: Hashable = (edge, "destination")
+				destinationID: Hashable = (edge, EdgeEnd.Destination)
 				edgeEnds.setdefault(edge._destination, []).append((destinationID, route._destinationSide, route._points[-1]))
 			else:
 				destinationID = route._destinationPort._name

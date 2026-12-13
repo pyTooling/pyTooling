@@ -39,8 +39,8 @@ from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, \
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, VertexPlacement, EdgeRoute, \
-                                           GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
+                                           EdgeRoute, GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -248,8 +248,8 @@ class Ports(Testcase):
 		shapes = self._Shapes(canvas, layout)
 		for route, group in zip(layout.Routes, canvas.Children):
 			edge =          route.Edge
-			sourceID =      (edge, "source") if route.SourcePort is None else route.SourcePort.Name
-			destinationID = (edge, "destination") if route.DestinationPort is None else route.DestinationPort.Name
+			sourceID =      (edge, EdgeEnd.Source) if route.SourcePort is None else route.SourcePort.Name
+			destinationID = (edge, EdgeEnd.Destination) if route.DestinationPort is None else route.DestinationPort.Name
 			source =        shapes[edge.Source].Ports[sourceID].AbsolutePosition
 			destination =   shapes[edge.Destination].Ports[destinationID].AbsolutePosition
 			start =         group.Children[0].Points[0].Absolute
@@ -302,11 +302,11 @@ class Ports(Testcase):
 		canvas = CanvasBuilder().Build(layout)
 		shapes = self._Shapes(canvas, layout)
 
-		self.assertEqual([(edge, "source")], list(shapes[a].Ports))
-		self.assertEqual([(edge, "destination")], list(shapes[b].Ports))
+		self.assertEqual([(edge, EdgeEnd.Source)], list(shapes[a].Ports))
+		self.assertEqual([(edge, EdgeEnd.Destination)], list(shapes[b].Ports))
 
-		source =      shapes[a].Ports[(edge, "source")]
-		destination = shapes[b].Ports[(edge, "destination")]
+		source =      shapes[a].Ports[(edge, EdgeEnd.Source)]
+		destination = shapes[b].Ports[(edge, EdgeEnd.Destination)]
 		self.assertIsInstance(source, CartesianPort)
 		self.assertIs(shapes[a], source.Parent)
 		self.assertIsNone(source.Marker)
@@ -342,8 +342,8 @@ class Ports(Testcase):
 				canvas = CanvasBuilder().Build(layout)
 				shapes = self._Shapes(canvas, layout)
 
-				self.assertEqual(DIRECTIONS[route.SourceSide], shapes[a].Ports[(edge, "source")].Direction)
-				self.assertEqual(DIRECTIONS[route.DestinationSide], shapes[b].Ports[(edge, "destination")].Direction)
+				self.assertEqual(DIRECTIONS[route.SourceSide], shapes[a].Ports[(edge, EdgeEnd.Source)].Direction)
+				self.assertEqual(DIRECTIONS[route.DestinationSide], shapes[b].Ports[(edge, EdgeEnd.Destination)].Direction)
 				self.assertAtPorts(layout, canvas)
 				self.assertOnBorder(layout, canvas)
 
@@ -362,14 +362,14 @@ class Ports(Testcase):
 		ports =  self._Shapes(canvas, layout)[center].Ports
 		box =    layout.GetPlacement(center).BoundingBox
 
-		self.assertEqual(["y", "nc", (third, "source")], list(ports))
+		self.assertEqual(["y", "nc", (third, EdgeEnd.Source)], list(ports))
 		for name, placed in layout.GetPlacement(center).Ports.items():
 			self.assertAlmostEqual(placed.Position.X - box.MinX, ports[name].Offset.XOffset)
 			self.assertAlmostEqual(placed.Position.Y - box.MinY, ports[name].Offset.YOffset)
 			self.assertEqual(DIRECTIONS[placed.Side], ports[name].Direction)
 
-		self.assertNotIn((first, "source"), ports)
-		self.assertNotIn((second, "source"), ports)
+		self.assertNotIn((first, EdgeEnd.Source), ports)
+		self.assertNotIn((second, EdgeEnd.Source), ports)
 		self.assertAtPorts(layout, canvas)
 		self.assertOnBorder(layout, canvas)
 
@@ -381,7 +381,10 @@ class Ports(Testcase):
 		layout = LayeredLayout().Compute(graph)
 		canvas = CanvasBuilder().Build(layout)
 
-		self.assertEqual([(loop, "source"), (loop, "destination")], list(self._Shapes(canvas, layout)[vertex].Ports))
+		self.assertEqual(
+			[(loop, EdgeEnd.Source), (loop, EdgeEnd.Destination)],
+			list(self._Shapes(canvas, layout)[vertex].Ports)
+		)
 		self.assertAtPorts(layout, canvas)
 		self.assertOnBorder(layout, canvas)
 
@@ -416,7 +419,7 @@ class Ports(Testcase):
 		canvas = CanvasBuilder().Build(layout)
 		ports =  self._Shapes(canvas, layout)[center].Ports
 
-		self.assertEqual([(edge, "source") for edge in edges], list(ports))
+		self.assertEqual([(edge, EdgeEnd.Source) for edge in edges], list(ports))
 		self.assertEqual(1, len({(port.Offset.XOffset, port.Offset.YOffset) for port in ports.values()}))
 		self.assertAtPorts(layout, canvas)
 
@@ -476,7 +479,7 @@ class Styling(Testcase):
 			self.assertIs(port, port.Marker.Parent)
 			self.assertEqual(Fill(RED), port.Marker.Fill)
 
-		self.assertIsNone(shapes[1].Ports[(edge, "destination")].Marker)
+		self.assertIsNone(shapes[1].Ports[(edge, EdgeEnd.Destination)].Marker)
 
 	def test_Shape(self) -> None:
 		"""A derived builder replaces the rectangle by another shape, which takes copies of its labels and ports."""
@@ -511,8 +514,8 @@ class Styling(Testcase):
 			self.assertIs(vertex, shape.Value)
 			self.assertEqual(vertex.ID, str(shape.Labels["label"]))
 
-		start = children[1].Ports[(edge, "source")].AbsolutePosition
-		end =   children[2].Ports[(edge, "destination")].AbsolutePosition
+		start = children[1].Ports[(edge, EdgeEnd.Source)].AbsolutePosition
+		end =   children[2].Ports[(edge, EdgeEnd.Destination)].AbsolutePosition
 		line =  children[0].Children[0].Points
 		tip =   children[0].Children[1].Points[0]
 		self.assertEqual(start.X, line[0].X)

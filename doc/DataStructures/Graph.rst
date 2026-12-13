@@ -627,7 +627,8 @@ box' top left corner (the rectangle's :attr:`~pyTooling.Cartesian2D.Shapes.Ports
 outward normal of its side as :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction`:
 
 * a named port by its name, also if no edge uses it, and
-* an end of an edge at no named port by the tuple ``(edge, "source")`` or ``(edge, "destination")``.
+* an end of an edge at no named port by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
+  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
 An edge's line starts at its source's port and its arrowhead's tip is at its destination's port: both points are copies
 of the ports' :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition`. A segment of the line is horizontal or
@@ -640,7 +641,7 @@ rectangle:
 
    for route in layout.Routes:
      if route.SourcePort is None:
-       port = shapes[route.Edge.Source].Ports[(route.Edge, "source")]
+       port = shapes[route.Edge.Source].Ports[(route.Edge, EdgeEnd.Source)]
      else:
        port = shapes[route.Edge.Source].Ports[route.SourcePort.Name]
 
