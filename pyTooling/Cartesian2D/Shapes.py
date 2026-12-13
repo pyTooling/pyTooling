@@ -313,7 +313,7 @@ class PathLabelPlacement(Enum):
 	of the canvas, left is above and right is below the outline.
 	"""
 
-	_side: int  #: Side of the outline: -1 left, 0 on it, 1 right.
+	_side: int  #: Side of the outline, -1 left, 0 on it or 1 right.
 
 	def __new__(cls, value: int, side: int) -> Self:
 		"""
