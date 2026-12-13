@@ -704,7 +704,7 @@ class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate])
 
 		:returns: A new bounding box.
 		"""
-		return self._UniteLabelBoxes(self._UniteMarkerBoxes(self.BoundingBox))
+		return self._UniteMarkerBoxes(self._UniteLabelBoxes(self.BoundingBox))
 
 	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
@@ -2135,8 +2135,8 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		for point in self._points:
 			point._x = twiceAxis - point._x
 
-		self._MirrorPortsX()
 		self._MirrorLabelsX()
+		self._MirrorPortsX()
 		self._MirrorDerivedElementsX(twiceAxis)
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
@@ -2150,8 +2150,8 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		for point in self._points:
 			point._y = twiceAxis - point._y
 
-		self._MirrorPortsY()
 		self._MirrorLabelsY()
+		self._MirrorPortsY()
 		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
@@ -2166,8 +2166,8 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		for point in self._points:
 			point._MirrorAt(normal, distance)
 
-		self._MirrorPortsAt(normal)
 		self._MirrorLabelsAt(normal)
+		self._MirrorPortsAt(normal)
 		self._MirrorDerivedElementsAt(normal, distance)
 
 	def _Rotate(self, angle: float) -> None:
@@ -2182,8 +2182,8 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		for point in self._points:
 			point._RotateBy(sine, cosine)
 
-		self._RotatePorts(angle)
 		self._RotateLabels(angle)
+		self._RotatePorts(angle)
 		self._RotateDerivedElements(angle)
 
 	def __repr__(self) -> str:
@@ -4422,8 +4422,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center._x = twiceAxis - self._center._x
 
-		self._MirrorPortsX()
 		self._MirrorLabelsX()
+		self._MirrorPortsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4433,8 +4433,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center._y = twiceAxis - self._center._y
 
-		self._MirrorPortsY()
 		self._MirrorLabelsY()
+		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -4445,8 +4445,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center._MirrorAt(normal, distance)
 
-		self._MirrorPortsAt(normal)
 		self._MirrorLabelsAt(normal)
+		self._MirrorPortsAt(normal)
 
 	def _Rotate(self, angle: float) -> None:
 		"""
@@ -4455,8 +4455,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		self._center._RotateBy(*toSineAndCosine(angle))
-		self._RotatePorts(angle)
 		self._RotateLabels(angle)
+		self._RotatePorts(angle)
 
 
 @export
@@ -8943,8 +8943,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MirrorInnerX(twiceAxis)
 
-		self._MirrorPortsX()
 		self._MirrorLabelsX()
+		self._MirrorPortsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -8960,8 +8960,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MirrorInnerY(twiceAxis)
 
-		self._MirrorPortsY()
 		self._MirrorLabelsY()
+		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -8978,8 +8978,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._MirrorInnerAt(normal, distance)
 
-		self._MirrorPortsAt(normal)
 		self._MirrorLabelsAt(normal)
+		self._MirrorPortsAt(normal)
 
 	def _Rotate(self, angle: float) -> None:
 		"""
@@ -8996,8 +8996,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		for segment in self._segments:
 			segment._RotateInner(sine, cosine)
 
-		self._RotatePorts(angle)
 		self._RotateLabels(angle)
+		self._RotatePorts(angle)
 
 	def ToPolyline(self) -> Polyline[Coordinate]:
 		"""

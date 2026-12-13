@@ -678,8 +678,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		for child in self._children:
 			child._MirrorX(0)
 
-		self._MirrorPortsX()
 		self._MirrorLabelsX()
+		self._MirrorPortsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -695,8 +695,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		for child in self._children:
 			child._MirrorY(0)
 
-		self._MirrorPortsY()
 		self._MirrorLabelsY()
+		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -716,8 +716,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		for child in self._children:
 			child._MirrorAt(normal, 0)
 
-		self._MirrorPortsAt(normal)
 		self._MirrorLabelsAt(normal)
+		self._MirrorPortsAt(normal)
 
 	def _IsMirrorable(self) -> bool:
 		"""
