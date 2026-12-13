@@ -419,6 +419,40 @@ class Ports(Testcase):
 				self.assertOnBorder(layout, canvas)
 				self.assertAxisParallel(layout, canvas)
 
+	def test_Exact_ArrowLength(self) -> None:
+		"""
+		An arrowhead ends exactly at its port and points exactly along its end segment; it has the layout's arrow length,
+		unless it ends a self-loop.
+		"""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(30)]
+		for number in range(1, 30):
+			vertices[(number * 7) % number].EdgeToVertex(vertices[number])
+			vertices[(number * 5) % 30].EdgeToVertex(vertices[number])
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					font=Font("sans-serif", 11.3),
+					channelMargin=7.3,
+					arrowLength=11.7
+				).Compute(graph)
+				canvas = CanvasBuilder(margin=7.7).Build(layout)
+
+				self.assertAtPorts(layout, canvas)
+				self.assertAxisParallel(layout, canvas)
+				for route, group in zip(layout.Routes, canvas.Children):
+					base = group.Children[0].Points[-1]
+					tip =  group.Children[1].Points[0]
+					if route.Points[-2].X == route.End.X:
+						self.assertEqual(tip.X, base.X)
+					else:
+						self.assertEqual(tip.Y, base.Y)
+
+					if route.Edge.Source is not route.Edge.Destination:
+						self.assertAlmostEqual(11.7, abs(tip.X - base.X) + abs(tip.Y - base.Y))
+
 	def test_MergeEdges(self) -> None:
 		graph =  Graph()
 		center = Vertex(vertexID="center", graph=graph)
