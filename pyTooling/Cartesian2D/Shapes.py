@@ -1477,10 +1477,12 @@ class AreaLabel(Label[Coordinate], Generic[Coordinate]):
 			return Point2D(reference._x, reference._y)
 
 		sine, cosine = toSineAndCosine(self._rotation)
-		box =          parent._LabelBoundingBox(-sine, cosine)
-		margin =       outward * self._margin
-		x =            (box._minX + box._maxX) / 2 + placement._horizontal * ((box._maxX - box._minX) / 2 + margin)
-		y =            (box._minY + box._maxY) / 2 + self._Up() * placement._vertical * ((box._maxY - box._minY) / 2 + margin)
+
+		box =      parent._LabelBoundingBox(-sine, cosine)
+		margin =   outward * self._margin
+		vertical = self._Up() * placement._vertical
+		x =        (box._minX + box._maxX) / 2 + placement._horizontal * ((box._maxX - box._minX) / 2 + margin)
+		y =        (box._minY + box._maxY) / 2 + vertical * ((box._maxY - box._minY) / 2 + margin)
 		return Point2D(cosine * x - sine * y, sine * x + cosine * y)
 
 	def __repr__(self) -> str:

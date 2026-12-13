@@ -540,7 +540,13 @@ class Elements(Testcase):
 
 	def test_Label(self) -> None:
 		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
-		_ =         Shapes.AreaLabel("ab", Text(Point2D(0, 0), "ab"), Shapes.AreaLabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		_ =         Shapes.AreaLabel(
+			"ab",
+			Text(Point2D(0, 0), "ab"),
+			Shapes.AreaLabelPlacement.OutsideTop,
+			margin=2,
+			parent=rectangle
+		)
 
 		elements = list(_Render(rectangle))
 		label =    elements[1]
@@ -555,7 +561,13 @@ class Elements(Testcase):
 
 	def test_Label_Up(self) -> None:
 		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
-		_ =         Shapes.AreaLabel("ab", Text(Point2D(0, 0), "ab"), Shapes.AreaLabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		_ =         Shapes.AreaLabel(
+			"ab",
+			Text(Point2D(0, 0), "ab"),
+			Shapes.AreaLabelPlacement.OutsideTop,
+			margin=2,
+			parent=rectangle
+		)
 
 		self.assertEqual("translate(20,-22)", list(_Render(rectangle, direction=YAxisDirection.Up))[1].get("transform"))
 

@@ -509,7 +509,13 @@ class Elements(Testcase):
 
 	def test_Label(self) -> None:
 		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
-		_ =         Shapes.AreaLabel("ab", Text(Point2D(0, 0), "ab"), Shapes.AreaLabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		_ =         Shapes.AreaLabel(
+			"ab",
+			Text(Point2D(0, 0), "ab"),
+			Shapes.AreaLabelPlacement.OutsideTop,
+			margin=2,
+			parent=rectangle
+		)
 		lines =     _Lines(rectangle)
 
 		self.assertEqual("\t\\begin{scope}[shift={(20,22)}]", lines[3])

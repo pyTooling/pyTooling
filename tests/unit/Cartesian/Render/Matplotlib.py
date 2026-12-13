@@ -503,7 +503,13 @@ class Artists(Testcase):
 	def test_Label(self) -> None:
 		group =     Group2D(Offset2D(10, 20))
 		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK, parent=group)
-		_ =         Shapes.AreaLabel("ab", Text(Point2D(0, 0), "ab"), Shapes.AreaLabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		_ =         Shapes.AreaLabel(
+			"ab",
+			Text(Point2D(0, 0), "ab"),
+			Shapes.AreaLabelPlacement.OutsideTop,
+			margin=2,
+			parent=rectangle
+		)
 
 		artists = self._Artists(group)
 
