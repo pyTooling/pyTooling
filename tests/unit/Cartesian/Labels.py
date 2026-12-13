@@ -34,7 +34,7 @@ Unit tests for :class:`pyTooling.Cartesian2D.Shapes.Label` - labels of shapes an
 from copy                          import copy, deepcopy
 
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Line2D, AlreadyOwnedError, DuplicateLabelError
-from pyTooling.Cartesian2D.Shapes  import Label, AreaLabel, AreaLabelPlacement, Polygon, Rectangle, Circle
+from pyTooling.Cartesian2D.Shapes  import Decoration, Label, AreaLabel, AreaLabelPlacement, Polygon, Rectangle, Circle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, Text, Rectangle as DrawableRectangle
 from pyTooling.MetaClasses         import AbstractClassError
@@ -795,6 +795,15 @@ class DecoratedBoundingBoxes(Testcase):
 		_ =     AreaLabel("name", _Text(), AreaLabelPlacement.OutsideBottom, parent=_Rectangle(parent=group))
 
 		self.assertTupleEqual((100, 40, 140, 70), group.Children[0].AbsoluteDecoratedBoundingBox.ToTuple())
+
+
+class Decorations(Testcase):
+	def test_AreaLabel(self) -> None:
+		"""A label is a decoration of its shape or group, like a port."""
+		label = AreaLabel("name", _Text())
+
+		self.assertIsInstance(label, Decoration)
+		self.assertIs(label, label._ChildFrame)
 
 
 class Representations(Testcase):
