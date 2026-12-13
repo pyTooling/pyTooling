@@ -56,7 +56,7 @@ from time                           import perf_counter_ns
 from typing                         import Any
 
 REPOSITORY = Path(__file__).parent.parent
-"""Root directory of the repository: the corpus' edge lists are read relative to it."""
+"""Root directory of the repository: the corpus' JSON files are read relative to it."""
 
 sys_path.insert(0, str(REPOSITORY))
 

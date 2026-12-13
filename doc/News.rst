@@ -567,7 +567,7 @@ Version 10.x (2026)
    * :mod:`pyTooling.Graph.Layout`
 
      * An example graph corpus for the layered layout: corner cases, a block diagram with named ports, a state machine,
-       a control flow graph, the StopWatch design's graphs as edge lists, and random graphs of 5 to 3000 vertices. Each
+       a control flow graph, the StopWatch design's graphs as JSON files, and random graphs of 5 to 3000 vertices. Each
        graph is laid out with every node placement and edge routing, checking that no boxes overlap, no route passes
        through a box or ends off its box, and that a layout is deterministic. The metrics (crossings, bends, edge
        lengths, tracks, overlaps) have one definition each; ``tools/LayoutMetrics.py`` prints them for the corpus as a
