@@ -1250,18 +1250,20 @@ Port._MARKER_TYPE = (Shape, )
 
 @export
 @abstractclass
-class Label(Base2D[Coordinate], Generic[Coordinate]):
+class Label(Decoration[Coordinate], Generic[Coordinate]):
 	"""
 	Abstract base-class of a label: a text attached to a shape or group, placed relative to it.
 
-	A label has an :attr:`ID`, unique within its shape or group, and owns a :class:`~pyTooling.Cartesian2D.Drawing.Text`.
+	A label is a :class:`Decoration`: it has an :attr:`~Decoration.ID`, unique among the labels of its shape or group, and
+	a read-only parent. It owns a :class:`~pyTooling.Cartesian2D.Drawing.Text`.
 	It's the text's frame: the text's position is the label's :attr:`Offset` from its :attr:`Position`, which a derived
 	class computes from the element, in the coordinates of the element's ports. So the label moves and mirrors with the
 	element, and turns with it: rotating the element adds the angle to :attr:`Rotation` and to the text's glyph angle. The
 	glyphs are never mirrored.
 	"""
 
-	_id:       Hashable  #: ID of the label, unique within its shape or group.
+	_KIND_NAME: ClassVar[str] = "label"  #: Name of the kind in messages.
+
 	_text:     _Text     #: The label's text, its position relative to the label's position.
 	_margin:   float     #: Distance of the text from the bounding box or the outline.
 	_rotation: float     #: Angle the label is turned by with its element, counterclockwise with the y-axis up.
@@ -1298,16 +1300,9 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:         If parameter 'parent' is not of a type in :attr:`_PARENT_TYPE`.
 		"""
-		super().__init__(parent=parent)
+		super().__init__(labelID, parent=parent)
 
 		from pyTooling.Cartesian2D.Drawing import Text
-
-		if labelID is None:
-			raise ValueError("Parameter 'labelID' is None.")
-		elif not isinstance(labelID, Hashable):
-			ex = TypeError("Parameter 'labelID' is not hashable.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(labelID)}'.")
-			raise ex
 
 		if text is None:
 			raise ValueError("Parameter 'text' is None.")
@@ -1338,27 +1333,10 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
 			raise ex
 
-		self._id =       labelID
 		self._text =     text
 		self._margin =   margin
 		self._rotation = rotation % 360
 		text._parent =   self
-
-	@Base2D.Parent.setter
-	def Parent(self, parent: Nullable[LabelsMixin]) -> None:
-		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
-		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-		ex.add_note("A label is added to a shape or group, when it's created with it as parent.")
-		raise ex
-
-	@readonly
-	def ID(self) -> Hashable:
-		"""
-		Read-only property to access the label's ID (:attr:`_id`).
-
-		:returns: ID of the label, unique within its shape or group.
-		"""
-		return self._id
 
 	@readonly
 	def Text(self) -> _Text:
@@ -1405,18 +1383,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		return self._rotation
 
 	@readonly
-	@abstractmethod
-	def Position(self) -> Point2D[float]:
-		"""
-		Read-only property to return the label's position in the coordinates of its shape's or group's ports.
-
-		The position is computed on each access, so it follows changes of the element. A label without a parent is at the
-		origin.
-
-		:returns: A new 2D-point without parent.
-		"""
-
-	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
 		Read-only property to return an estimate of the smallest axis-aligned bounding box enclosing the label's text.
@@ -1427,46 +1393,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		position = self.Position
 		return self._text.BoundingBox + Offset2D(position._x, position._y)
-
-	@readonly
-	def AbsoluteOffset(self) -> Offset2D[float]:
-		"""
-		Read-only property to return the offset of the label's position relative to the origin.
-
-		The label is the frame of its text, so this is the offset the text's coordinates are moved by, after they are
-		rotated by :attr:`AbsoluteRotation`.
-
-		:returns: A new 2D-offset.
-		"""
-		position = self.Position
-		offset =   Offset2D(position._x, position._y)
-		if (frame := self.Frame) is None:
-			return offset
-		elif (rotation := frame.AbsoluteRotation) == 0:
-			return offset + frame.AbsoluteOffset
-
-		return offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
-
-	@readonly
-	def AbsoluteRotation(self) -> float:
-		"""
-		Read-only property to return the rotation of the label's frame relative to the origin.
-
-		It's the sum of the :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain; the
-		label's own :attr:`Rotation` is in its text's glyph angle.
-
-		:returns: The angle in degrees, counterclockwise with the y-axis up.
-		"""
-		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
-
-	@readonly
-	def _ChildFrame(self) -> Label[Coordinate]:
-		"""
-		Read-only property to access the frame the coordinates of the label's text are relative to: the label itself.
-
-		:returns: This label.
-		"""
-		return self
 
 	def _Up(self) -> int:
 		"""
@@ -1548,24 +1474,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._rotation = (self._rotation + angle) % 360
 		self._text._Rotate(angle)
-
-	@abstractmethod
-	def Copy(self) -> Self:
-		"""
-		Create a new label as a copy of this label.
-
-		The copy has no parent. It holds a copy of the text, and the same ID, placement, margin and rotation.
-
-		:returns: Copy of this label.
-		"""
-
-	def __copy__(self) -> Self:
-		"""
-		Returns a copy of this label for :func:`copy.copy`.
-
-		:returns: Copy of this label.
-		"""
-		return self.Copy()
 
 	def __str__(self) -> str:
 		"""
