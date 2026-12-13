@@ -741,8 +741,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			self._offset,
 			(child.Copy() for child in self._children),
 			rotation=self._rotation,
-			ports=self._CopyPorts(),
 			labels=self._CopyLabels(),
+			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -769,8 +769,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			self._offset,
 			(deepcopy(child, memo) for child in self._children),
 			rotation=self._rotation,
-			ports=self._DeepCopyPorts(memo),
 			labels=self._DeepCopyLabels(memo),
+			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
