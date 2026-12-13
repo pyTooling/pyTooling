@@ -1,6 +1,4 @@
-:orphan:
-
-.. _STRUCT/GraphLayout:
+.. _STRUCT/Graph/Layout/Pipeline:
 
 From Graph to Canvas
 ####################
@@ -81,7 +79,7 @@ A renderer of :mod:`pyTooling.Cartesian2D.Render` finally writes the canvas as S
       |rarr| The renderers writing a canvas.
 
 
-.. _STRUCT/GraphLayout/Example:
+.. _STRUCT/Graph/Layout/Pipeline/Example:
 
 Example
 *******
@@ -171,7 +169,7 @@ its north side. The edge ``top -> registers`` spans two ranks and passes rank 1 
 The three edges leaving ``top`` got three ports on its south side, ordered by the positions of their other ends.
 
 
-.. _STRUCT/GraphLayout/Pipeline:
+.. _STRUCT/Graph/Layout/Pipeline/Steps:
 
 The Steps
 *********
@@ -190,69 +188,69 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - Output
      - Settings
      - Optimizes
-   * - :ref:`Box sizes <STRUCT/GraphLayout/Sizes>`
+   * - :ref:`Box sizes <STRUCT/Graph/Layout/Pipeline/Sizes>`
      - vertices
      - a label and a box size per vertex
      - ``font``, ``padding``, ``label``
      - \-
-   * - :ref:`Components <STRUCT/GraphLayout/Components>`
+   * - :ref:`Components <STRUCT/Graph/Layout/Pipeline/Components>`
      - vertices, edges
      - the vertices and edges of each component
      - ``componentSpacing``
      - \-
-   * - :ref:`Cycle breaking <STRUCT/GraphLayout/Cycles>`
+   * - :ref:`Cycle breaking <STRUCT/Graph/Layout/Pipeline/Cycles>`
      - edges of a component
      - an order of the vertices; edges pointing back in it are reversed
      - \-
      - few reversed edges
-   * - :ref:`Rank assignment <STRUCT/GraphLayout/Ranks>`
+   * - :ref:`Rank assignment <STRUCT/Graph/Layout/Pipeline/Ranks>`
      - the acyclic edges
      - a rank per vertex
      - ``ranking``
      - total span of the edges (network simplex)
-   * - :ref:`Long edges <STRUCT/GraphLayout/LongEdges>`
+   * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
      - ranks, edges
      - a chain of nodes per edge, one point per rank it passes
      - ``mergeEdges``
      - \-
-   * - :ref:`Crossing reduction <STRUCT/GraphLayout/Crossings>`
+   * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
      - ranks of nodes
      - an order of the nodes in each rank
      - ``sweeps``
      - crossings between neighbouring ranks
-   * - :ref:`Ports <STRUCT/GraphLayout/Ports>`
+   * - :ref:`Ports <STRUCT/Graph/Layout/Pipeline/Ports>`
      - chains, orders, box sizes
      - a side and a position per edge end; grown boxes; named ports
      - ``port``, ``ports``, ``edgePort``, ``portSpacing``, ``mergeEdges``
      - crossings at a box (ports sorted by their other end)
-   * - :ref:`Coordinate assignment <STRUCT/GraphLayout/Coordinates>`
+   * - :ref:`Coordinate assignment <STRUCT/Graph/Layout/Pipeline/Coordinates>`
      - orders, box sizes, port offsets
      - a coordinate along its rank per node
      - ``nodePlacement``, ``vertexSpacing``, ``edgeSpacing``
      - weighted horizontal extents of the edges, or straight blocks and width
-   * - :ref:`Routes <STRUCT/GraphLayout/Routes>`
+   * - :ref:`Routes <STRUCT/Graph/Layout/Pipeline/Routes>`
      - coordinates, ports
      - tracks per channel, the points and junctions of each route, self-loops
      - ``edgeRouting``, ``channelMargin``, ``edgeSpacing``, ``rankSpacing``, ``mergeEdges``
      - crossings of horizontal with vertical lines in a channel; channel height
-   * - :ref:`Direction <STRUCT/GraphLayout/Direction>`
+   * - :ref:`Direction <STRUCT/Graph/Layout/Pipeline/Direction>`
      - abstract coordinates
      - the :class:`~pyTooling.Graph.Layout.GraphLayout`
      - ``direction``
      - \-
-   * - :ref:`Drawing <STRUCT/GraphLayout/Drawing>`
+   * - :ref:`Drawing <STRUCT/Graph/Layout/Pipeline/Drawing>`
      - the layout
      - a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`
      - :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` styles
      - \-
-   * - :ref:`Rendering <STRUCT/GraphLayout/Rendering>`
+   * - :ref:`Rendering <STRUCT/Graph/Layout/Pipeline/Rendering>`
      - the canvas
      - SVG, TikZ, PNG, PDF
      - the renderer's ``margin``, ``title``
      - \-
 
 
-.. _STRUCT/GraphLayout/Input:
+.. _STRUCT/Graph/Layout/Pipeline/Input:
 
 Graph and Settings
 ==================
@@ -269,7 +267,7 @@ lays out any number of graphs. Three settings choose an algorithm - :class:`~pyT
 others are distances, the font, the number of sweeps, and functions asking the caller for a vertex' label and ports.
 
 
-.. _STRUCT/GraphLayout/Sizes:
+.. _STRUCT/Graph/Layout/Pipeline/Sizes:
 
 Box Sizes from Labels
 =====================
@@ -282,7 +280,7 @@ font sizes, plus ``padding`` on each side. The width is an estimate for a monosp
 The size is fixed here; only the ports may grow a box later.
 
 
-.. _STRUCT/GraphLayout/Components:
+.. _STRUCT/Graph/Layout/Pipeline/Components:
 
 Components
 ==========
@@ -292,7 +290,7 @@ numbered in the order of their first vertex. Each component runs through the fol
 put side by side along the ranks, ``componentSpacing`` apart.
 
 
-.. _STRUCT/GraphLayout/Cycles:
+.. _STRUCT/Graph/Layout/Pipeline/Cycles:
 
 Cycle Breaking
 ==============
@@ -308,7 +306,7 @@ by :attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`; :attr:`~pyTooling.Graph
 counts them.
 
 
-.. _STRUCT/GraphLayout/Ranks:
+.. _STRUCT/Graph/Layout/Pipeline/Ranks:
 
 Rank Assignment
 ===============
@@ -329,7 +327,7 @@ general - weights and minimal lengths of any value - and the coordinate assignme
 (:meth:`~pyTooling.Graph.Layout.Ranking.RankingMixin._NetworkSimplex`).
 
 
-.. _STRUCT/GraphLayout/LongEdges:
+.. _STRUCT/Graph/Layout/Pipeline/LongEdges:
 
 Long Edges
 ==========
@@ -340,7 +338,7 @@ the crossing reduction and the coordinate assignment like vertices without a box
 edges with the same ports share one chain.
 
 
-.. _STRUCT/GraphLayout/Crossings:
+.. _STRUCT/Graph/Layout/Pipeline/Crossings:
 
 Crossing Reduction
 ==================
@@ -357,7 +355,7 @@ fewest crossings wins, and a crossing-free order ends the sweeps early.
 The crossing reduction counts crossings of straight lines between node centers; it doesn't know the ports yet.
 
 
-.. _STRUCT/GraphLayout/Ports:
+.. _STRUCT/Graph/Layout/Pipeline/Ports:
 
 Ports of a Vertex
 =================
@@ -386,7 +384,7 @@ The ports are a request to the layout. The canvas built later has no :class:`~py
 objects on its boxes yet.
 
 
-.. _STRUCT/GraphLayout/Coordinates:
+.. _STRUCT/Graph/Layout/Pipeline/Coordinates:
 
 Coordinate Assignment
 =====================
@@ -415,7 +413,7 @@ fewer bends and wider drawings; the compaction lies between them. The rank thick
 as thick as its thickest box.
 
 
-.. _STRUCT/GraphLayout/Routes:
+.. _STRUCT/Graph/Layout/Pipeline/Routes:
 
 Channels, Tracks and Routes
 ===========================
@@ -428,8 +426,9 @@ The space between two ranks is a channel.
   next port vertically. :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignTracks` gives overlapping horizontal
   lines different tracks: for each overlapping pair, the order crossing fewer vertical lines wins, an order in which two
   vertical lines would overlap or run close is avoided, cycles of this relation are broken as in
-  :ref:`STRUCT/GraphLayout/Cycles`, and the tracks are numbered by the longest path. A channel is ``2 * channelMargin``
-  plus ``edgeSpacing`` per further track high. A long edge passes each rank vertically at its own point.
+  :ref:`STRUCT/Graph/Layout/Pipeline/Cycles`, and the tracks are numbered by the longest path. A channel is
+  ``2 * channelMargin`` plus ``edgeSpacing`` per further track high. A long edge passes each rank vertically at
+  its own point.
 * :attr:`EdgeRouting.Polyline <pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline>`: a straight line from port to
   port across a channel ``rankSpacing`` high, and a vertical line through each rank a long edge passes.
 
@@ -441,7 +440,7 @@ of its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. Without merging, eac
 room. **Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
 
 
-.. _STRUCT/GraphLayout/Direction:
+.. _STRUCT/Graph/Layout/Pipeline/Direction:
 
 Mapping onto the Direction
 ==========================
@@ -453,7 +452,7 @@ port of ``LeftToRight``. The result is the :class:`~pyTooling.Graph.Layout.Graph
 to the right, y downwards, starting at ``(0, 0)``.
 
 
-.. _STRUCT/GraphLayout/Drawing:
+.. _STRUCT/Graph/Layout/Pipeline/Drawing:
 
 Drawing on a Canvas
 ===================
@@ -476,7 +475,7 @@ by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke`.
 
 
-.. _STRUCT/GraphLayout/Rendering:
+.. _STRUCT/Graph/Layout/Pipeline/Rendering:
 
 Rendering
 =========
@@ -489,7 +488,7 @@ is one point of the drawing, the unit the font size is given in, so the label es
 drawing.
 
 
-.. _STRUCT/GraphLayout/Algorithms:
+.. _STRUCT/Graph/Layout/Pipeline/Algorithms:
 
 Algorithms and Alternatives
 ***************************
@@ -549,7 +548,7 @@ Other kinds of layouts fit other graphs. They are out of scope of :mod:`pyToolin
 * **Statecharts** - nested states with transitions in both directions [#Castello2001]_.
 
 
-.. _STRUCT/GraphLayout/Measuring:
+.. _STRUCT/Graph/Layout/Pipeline/Measuring:
 
 Measuring a Layout
 ******************
@@ -597,7 +596,7 @@ angles help, too [#Huang2008]_. Purchase defines these metrics formally [#Purcha
 In an orthogonal layout, every crossing is a right angle, so the crossing angle matters only for polylines.
 
 
-.. _STRUCT/GraphLayout/References:
+.. _STRUCT/Graph/Layout/Pipeline/References:
 
 References
 **********
