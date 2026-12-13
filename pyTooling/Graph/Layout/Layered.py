@@ -269,6 +269,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_rankSpacing:      float                              #: Gap between two ranks.
 	_edgeSpacing:      float                              #: Smallest gap between a long edge and its neighbours.
 	_channelMargin:    float                              #: Distance between a rank and the nearest track.
+	_arrowLength:      float                              #: Room of an arrowhead at the box, which its edge enters.
 	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
 	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
@@ -292,7 +293,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		componentSpacing: float = 30,
 		rankSpacing:      float = 30,
 		edgeSpacing:      float = 10,
-		channelMargin:    float = 15,
+		channelMargin:    float = 7,
+		arrowLength:      float = 8,
 		portSpacing:      float = 10,
 		sweeps:           int = 12,
 		mergeEdges:       bool = False,
@@ -324,8 +326,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
-		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; larger than an
-		                         arrowhead, so it doesn't touch a horizontal line. Default: ``15``.
+		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; between an
+		                         arrowhead's base and the nearest track, where an edge enters a box. Default: ``7``.
+		:param arrowLength:      Optional, room of an arrowhead along its edge, which a channel reserves at a box, where
+		                         an edge enters it; the innermost self-loop and lane are at least this far from their
+		                         box, and polyline ranks at least this far apart. The drawing's arrowheads are at most
+		                         this long. Default: ``8``.
 		:param portSpacing:      Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
 		                         need more room. Default: ``10``.
 		:param sweeps:           Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the
@@ -375,6 +381,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises ValueError:      If parameter 'channelMargin' is None.
 		:raises TypeError:       If parameter 'channelMargin' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'channelMargin' is negative.
+		:raises ValueError:      If parameter 'arrowLength' is None.
+		:raises TypeError:       If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'arrowLength' isn't positive.
 		:raises ValueError:      If parameter 'portSpacing' is None.
 		:raises TypeError:       If parameter 'portSpacing' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'portSpacing' is negative.
@@ -457,7 +466,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		for name, distance in (
 			("rankSpacing", rankSpacing),
-			("edgeSpacing",  edgeSpacing)
+			("edgeSpacing", edgeSpacing),
+			("arrowLength", arrowLength)
 		):
 			if distance is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -512,6 +522,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self._rankSpacing =      rankSpacing
 		self._edgeSpacing =      edgeSpacing
 		self._channelMargin =    channelMargin
+		self._arrowLength =      arrowLength
 		self._portSpacing =      portSpacing
 		self._sweeps =           sweeps
 		self._mergeEdges =       mergeEdges
@@ -638,6 +649,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:returns: The channel margin.
 		"""
 		return self._channelMargin
+
+	@readonly
+	def ArrowLength(self) -> float:
+		"""
+		Read-only property to access the room of an arrowhead at the box, which its edge enters (:attr:`_arrowLength`).
+
+		:returns: The arrow length.
+		"""
+		return self._arrowLength
 
 	@readonly
 	def PortSpacing(self) -> float:
@@ -776,7 +796,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			acrossSizes.append(width if horizontal else height)
 			namedPorts.append(self._NamedPorts(vertex))
 
-		layout = GraphLayout(graph, self._direction, font, omittedEdges)
+		layout = GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
 		if len(vertexList) == 0:
 			return layout
 
@@ -1075,16 +1095,20 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
-			connections, westRanks, eastRanks, ranks, rank, position, sizes, depths, loops
+			connections, sources, westRanks, eastRanks, ranks, rank, position, sizes, depths, loops
 		)
 		for number, node in enumerate(nodes):
 			alongSizes[node] =  sizes[number]
 			acrossSizes[node] = depths[number]
 
+		# Self-loops: the innermost one max(edgeSpacing, arrowLength) from the box, the others edgeSpacing apart.
+		innermost = max(self._edgeSpacing, self._arrowLength)
+		loopRoom =  [0.0 if loopCount == 0 else innermost + (loopCount - 1) * self._edgeSpacing for loopCount in loops]
+
 		# Sizes of the nodes along a rank; a vertex reserves room for its self-loops and lanes beside it.
 		leftExtent =  [sizes[number] / 2 + lowRoom[number] for number in range(count)] + [0.0] * (len(rank) - count)
 		rightExtent = [
-			sizes[number] / 2 + loops[number] * self._edgeSpacing + highRoom[number] for number in range(count)
+			sizes[number] / 2 + loopRoom[number] + highRoom[number] for number in range(count)
 		] + [0.0] * (len(rank) - count)
 		segments = []
 		for number, chain in enumerate(chains):
@@ -1118,11 +1142,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			thickness[rank[number]] = max(thickness[rank[number]], depths[number])
 
 		orthogonal = self._edgeRouting is EdgeRouting.Orthogonal
-		gaps =       [self._rankSpacing] * (rankCount - 1)
+		gaps =       [max(self._rankSpacing, self._arrowLength)] * (rankCount - 1)
 		if orthogonal:
+			# Arrowheads: a channel reserves their room at its upper or lower side, where an edge enters a box.
+			upperArrows = [0.0] * (rankCount - 1)
+			lowerArrows = [0.0] * (rankCount - 1)
+			for end, side in enumerate(endSide):
+				if not sources[end]:
+					endRank = rank[chains[end // 2][0 if end % 2 == 0 else -1]]
+					if side is PortSide.North and endRank > 0:
+						lowerArrows[endRank - 1] = self._arrowLength
+					elif side is PortSide.South and endRank < rankCount - 1:
+						upperArrows[endRank] = self._arrowLength
+
 			tracks, junctions, trackCounts = self._AssignChannels(chains, endEntry, endKey, rank, along, rankCount - 1)
 			for channel, trackCount in enumerate(trackCounts):
-				gaps[channel] = 2 * self._channelMargin + max(trackCount - 1, 0) * self._edgeSpacing
+				gaps[channel] = (
+					upperArrows[channel] + 2 * self._channelMargin + max(trackCount - 1, 0) * self._edgeSpacing +
+					lowerArrows[channel]
+				)
 
 		# A route leading around a box of the first or last rank needs room before or after the ranks.
 		leading =  0.0
@@ -1161,7 +1199,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				obstacles[rank[number]].append((
 					number,
 					along[number] - sizes[number] / 2,
-					along[number] + sizes[number] / 2 + loops[number] * self._edgeSpacing,
+					along[number] + sizes[number] / 2 + loopRoom[number],
 					middles[number] - depths[number] / 2,
 					middles[number] + depths[number] / 2
 				))
@@ -1172,8 +1210,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				trackLines = []
 				for step, track in enumerate(tracks[number]):
 					channel = rank[chain[step]]
-					first =   bandStart[channel] + thickness[channel]
-					first +=  (gaps[channel] - (trackCounts[channel] - 1) * self._edgeSpacing) / 2
+					first =   bandStart[channel] + thickness[channel] + upperArrows[channel] + self._channelMargin
 					trackLines.append(first + track * self._edgeSpacing)
 
 				points, dots = self._RouteChain(
@@ -1206,7 +1243,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			side =   along[number] + sizes[number] / 2
 			center = middles[number]
 			for loop, edge in enumerate(edgeLoops, start=1):
-				reach =  side + loop * self._edgeSpacing
+				reach =  side + innermost + (loop - 1) * self._edgeSpacing
 				height = depths[number] / 2 * loop / (len(edgeLoops) + 1)
 				routes[edge] = ([
 					(side,  center - height),

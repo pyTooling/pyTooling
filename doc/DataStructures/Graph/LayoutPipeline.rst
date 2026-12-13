@@ -231,7 +231,7 @@ the order of the graph's vertices and edges, so equal input gives equal output.
    * - :ref:`Routes <STRUCT/Graph/Layout/Pipeline/Routes>`
      - coordinates, ports
      - tracks per channel, the points and junctions of each route, self-loops
-     - ``edgeRouting``, ``channelMargin``, ``edgeSpacing``, ``rankSpacing``, ``mergeEdges``
+     - ``edgeRouting``, ``channelMargin``, ``arrowLength``, ``edgeSpacing``, ``rankSpacing``, ``mergeEdges``
      - crossings of horizontal with vertical lines in a channel; channel height
    * - :ref:`Direction <STRUCT/Graph/Layout/Pipeline/Direction>`
      - abstract coordinates
@@ -390,7 +390,8 @@ where the route leaves or enters the box perpendicular to the side.
 After the crossing reduction, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignPorts` spreads the ports of
 a side evenly and sorts them by the position of their other end, its port included, unless their order or offset is
 given. A box grows, if its ports need more than ``portSpacing`` each. A port on a side facing along the rank, or on the
-side facing away from the other end, is connected through a lane beside the box, for which the box reserves room. The
+side facing away from the other end, is connected through a lane beside the box, for which the box reserves room; the
+innermost lane is ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart. The
 result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
 :attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`; each route reports its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide`, :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`, and
@@ -443,17 +444,20 @@ The space between two ranks is a channel.
   lines different tracks: for each overlapping pair, the order crossing fewer vertical lines wins, an order in which two
   vertical lines would overlap or run close is avoided, cycles of this relation are broken as in
   :ref:`STRUCT/Graph/Layout/Pipeline/Cycles`, and the tracks are numbered by the longest path. A channel is
-  ``2 * channelMargin`` plus ``edgeSpacing`` per further track high. A long edge passes each rank vertically at
-  its own point.
+  ``2 * channelMargin`` plus ``edgeSpacing`` per further track high, plus ``arrowLength`` at each side, where an edge
+  enters a box: the nearest track keeps ``channelMargin`` from the arrowhead's base. A route leading around a box to
+  enter it from the far side starts behind the arrowhead too. A long edge passes each rank vertically at its own point.
 * :attr:`EdgeRouting.Polyline <pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline>`: a straight line from port to
-  port across a channel ``rankSpacing`` high, and a vertical line through each rank a long edge passes.
+  port across a channel ``rankSpacing`` high (at least ``arrowLength``), and a vertical line through each rank a long
+  edge passes.
 
 **Buses:** with ``mergeEdges=True``, edges sharing a port share the line from the port to the track and the track
 itself (:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignChannels`); where a route branches off its bus is one
 of its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. Without merging, each edge keeps its own line and track.
 
-**Self-loops** are nested rectangular loops on the east side of their box, ``edgeSpacing`` apart; the box reserves the
-room. **Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
+**Self-loops** are nested rectangular loops on the east side of their box, the innermost one
+``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart; the box reserves the room.
+**Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Direction:
@@ -478,7 +482,8 @@ Drawing on a Canvas
 
 * each **route** becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` (its value is the edge) holding a
   :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, a filled arrowhead
-  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` by ``arrowWidth``, and a filled
+  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` (by default the layout's
+  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, never longer) by ``arrowWidth``, and a filled
   :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction (``junctionSize``);
 * each **placement** becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its value
   is the vertex) with a centered :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in the layout's font and a

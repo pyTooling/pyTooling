@@ -280,6 +280,10 @@ Version 10.x (2026)
      * The crossing reduction of the layered layout sorts the vertices by the positions of their neighbours' ports
        (Schulze, Spoenemann and von Hanxleden), so the edges of a block diagram's pins follow the pins' order; ports,
        whose order the layout chooses, are sorted by their other end's port, so their lines don't cross beside a box.
+     * The layered layout reserves the room of an arrowhead (``arrowLength``) in a channel, where an edge enters a box,
+       so the nearest track keeps ``channelMargin`` from the arrowhead's base, and beside a box for its innermost
+       self-loop and lane; :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the arrowheads as long as the
+       layout reserved (:attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`), or shorter.
 
    * :mod:`pyTooling.Licensing`
 

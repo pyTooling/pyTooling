@@ -71,7 +71,7 @@ class Settings(Testcase):
 		self.assertIsNone(builder.VertexFill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), builder.LabelFill)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.EdgeStroke)
-		self.assertEqual(8, builder.ArrowLength)
+		self.assertIsNone(builder.ArrowLength)
 		self.assertEqual(6, builder.ArrowWidth)
 		self.assertEqual(5, builder.JunctionSize)
 
@@ -87,7 +87,6 @@ class Settings(Testcase):
 			({"labelFill": RED},     TypeError,  "Parameter 'labelFill' is not of type 'Fill'."),
 			({"edgeStroke": None},   ValueError, "Parameter 'edgeStroke' is None."),
 			({"edgeStroke": RED},    TypeError,  "Parameter 'edgeStroke' is not of type 'Stroke'."),
-			({"arrowLength": None},  ValueError, "Parameter 'arrowLength' is None."),
 			({"arrowLength": "8"},   TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
 			({"arrowLength": 0},     ValueError, "Parameter 'arrowLength' isn't positive."),
 			({"arrowWidth": 0},      ValueError, "Parameter 'arrowWidth' isn't positive."),
@@ -108,6 +107,27 @@ class Settings(Testcase):
 		with self.assertRaises(TypeError) as context:
 			CanvasBuilder().Build(Graph())
 		self.assertEqual("Parameter 'layout' is not of type 'GraphLayout'.", str(context.exception))
+
+	def test_Build_ArrowLength(self) -> None:
+		"""An arrowhead longer than the room the layout reserved for it is rejected."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		layout = LayeredLayout(arrowLength=8).Compute(graph)
+
+		with self.assertRaises(ValueError) as context:
+			CanvasBuilder(arrowLength=8.5).Build(layout)
+		self.assertEqual(
+			"Parameter 'layout' reserves less room than the builder's arrowhead length.",
+			str(context.exception)
+		)
+		self.assertListEqual(
+			[
+				"Got arrow length '8' of the layout.",
+				"Got arrow length '8.5' of the builder.",
+				"Compute the layout with an arrow length at least as long, or shorten the builder's."
+			],
+			context.exception.__notes__
+		)
 
 
 class Build(Testcase):
@@ -172,7 +192,7 @@ class Build(Testcase):
 	def test_Edge(self) -> None:
 		layout = self._Layout()
 		route =  layout.Routes[0]
-		group =  CanvasBuilder(margin=5, arrowLength=8, arrowWidth=6).Build(layout).Children[0]
+		group =  CanvasBuilder(margin=5, arrowWidth=6).Build(layout).Children[0]
 
 		line, arrowhead = group.Children
 		self.assertIsInstance(line, Polyline)
@@ -193,6 +213,31 @@ class Build(Testcase):
 		base2 = arrowhead.Points[2]
 		self.assertAlmostEqual(6, ((base1.X - base2.X) ** 2 + (base1.Y - base2.Y) ** 2) ** 0.5)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), arrowhead.Fill)
+
+	def test_Edge_ArrowLength(self) -> None:
+		"""The arrowhead is as long as the room the layout reserved for it."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		layout = LayeredLayout(arrowLength=12).Compute(graph)
+		group =  CanvasBuilder().Build(layout).Children[0]
+
+		line, arrowhead = group.Children
+		tip =     arrowhead.Points[0]
+		lineEnd = line.Points[-1]
+		self.assertEqual(12, layout.ArrowLength)
+		self.assertAlmostEqual(12, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
+
+	def test_Edge_ArrowLength_Builder(self) -> None:
+		"""The builder's arrow length draws an arrowhead as long as or shorter than the room the layout reserved."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		layout = LayeredLayout(arrowLength=12).Compute(graph)
+		for length in (5, 12):
+			with self.subTest(length=length):
+				line, arrowhead = CanvasBuilder(arrowLength=length).Build(layout).Children[0].Children
+				tip =     arrowhead.Points[0]
+				lineEnd = line.Points[-1]
+				self.assertAlmostEqual(length, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
 
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
@@ -230,7 +275,7 @@ class Build(Testcase):
 	def test_ZeroLengthRoute(self) -> None:
 		graph =  Graph()
 		vertex = Vertex(graph=graph)
-		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10))
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
 		VertexPlacement(vertex, "", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
 		EdgeRoute(vertex.EdgeToVertex(vertex), (Point2D(10, 5), Point2D(10, 5)), parent=layout)
 
@@ -409,6 +454,36 @@ class Ports(Testcase):
 				self.assertAtPorts(layout, canvas)
 				self.assertOnBorder(layout, canvas)
 				self.assertAxisParallel(layout, canvas)
+
+	def test_Exact_ArrowLength(self) -> None:
+		"""An arrowhead ends exactly at its port, points exactly along its end segment and has the layout's arrow length."""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=number, graph=graph) for number in range(30)]
+		for number in range(1, 30):
+			vertices[(number * 7) % number].EdgeToVertex(vertices[number])
+			vertices[(number * 5) % 30].EdgeToVertex(vertices[number])
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					font=Font("sans-serif", 11.3),
+					channelMargin=7.3,
+					arrowLength=11.7
+				).Compute(graph)
+				canvas = CanvasBuilder(margin=7.7).Build(layout)
+
+				self.assertAtPorts(layout, canvas)
+				self.assertAxisParallel(layout, canvas)
+				for route, group in zip(layout.Routes, canvas.Children):
+					base = group.Children[0].Points[-1]
+					tip =  group.Children[1].Points[0]
+					if route.Points[-2].X == route.End.X:
+						self.assertEqual(tip.X, base.X)
+					else:
+						self.assertEqual(tip.Y, base.Y)
+
+					self.assertAlmostEqual(11.7, abs(tip.X - base.X) + abs(tip.Y - base.Y))
 
 	def test_MergeEdges(self) -> None:
 		graph =  Graph()
