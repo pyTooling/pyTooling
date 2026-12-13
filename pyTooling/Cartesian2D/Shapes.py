@@ -573,7 +573,7 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 
 @export
 @abstractclass
-class Shape(Element2D[Coordinate], PortsMixin, LabelsMixin, Generic[Coordinate]):
+class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate]):
 	"""
 	Abstract base-class for all 2D cartesian shapes.
 
@@ -594,38 +594,38 @@ class Shape(Element2D[Coordinate], PortsMixin, LabelsMixin, Generic[Coordinate])
 	def __init__(
 		self,
 		*,
-		ports:         Nullable[Iterable[Port]] = None,
 		labels:        Nullable[Iterable[Label]] = None,
+		ports:         Nullable[Iterable[Port]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a shape with its ports and labels.
+		Initializes a shape with its labels and ports.
 
-		:param ports:                Optional, ports of the shape. Default: ``None``, no ports.
 		:param labels:               Optional, labels of the shape. Default: ``None``, no labels.
+		:param ports:                Optional, ports of the shape. Default: ``None``, no ports.
 		:param value:                Optional, value of the shape. Default: ``None``.
 		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:               Optional, the group or canvas the derived class registers the shape in. Default:
 		                             ``None``, no parent.
-		:raises TypeError:           If parameter 'ports' is not iterable.
-		:raises ValueError:          If an element of parameter 'ports' is None.
-		:raises TypeError:           If an element of parameter 'ports' is not of type :class:`Port`.
-		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:           If parameter 'labels' is not iterable.
 		:raises ValueError:          If an element of parameter 'labels' is None.
 		:raises TypeError:           If an element of parameter 'labels' is not of type :class:`Label`.
 		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
 		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type :class:`Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
-		PortsMixin.__init__(self, ports)
 		LabelsMixin.__init__(self, labels)
+		PortsMixin.__init__(self, ports)
 
 	@readonly
 	@abstractmethod

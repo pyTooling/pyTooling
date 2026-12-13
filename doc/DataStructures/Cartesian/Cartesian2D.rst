@@ -170,8 +170,8 @@ Base2D
        - :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`
      - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
        - :class:`~pyTooling.Cartesian2D.Segment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin, LabelsMixin
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + LabelsMixin, PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, LabelsMixin, PortsMixin
      - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`  | + Container2DMixin
    - :class:`~pyTooling.Cartesian2D.BaseVector2D`
      - :class:`~pyTooling.Cartesian2D.Offset2D`
@@ -182,7 +182,7 @@ Base2D
    - :class:`~pyTooling.Cartesian2D.Ray2D`
 
 :class:`~pyTooling.Cartesian2D.Base2D` is the abstract base-class of everything having a parent and coordinates relative
-to a frame: points, ports, labels, segments, shapes, groups and the canvas. It holds
+to a frame: points, labels, ports, segments, shapes, groups and the canvas. It holds
 :attr:`~pyTooling.Cartesian2D.Base2D.Parent`, the shape, group or canvas the object belongs to, and returns
 :attr:`~pyTooling.Cartesian2D.Base2D.Frame`, the group or canvas its coordinates are relative to. An object without a
 frame is relative to the origin. Every frame is a :class:`~pyTooling.Cartesian2D.Base2D` too.
@@ -1142,12 +1142,12 @@ Shape
 
    - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
          - :class:`~pyTooling.Cartesian2D.Shapes.Path`
 
 :class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries the shape's
-:ref:`ports <STRUCT/Cartesian2D/Port>` and :ref:`labels <STRUCT/Cartesian2D/Label>`; it exists so a function can accept
+:ref:`labels <STRUCT/Cartesian2D/Label>` and :ref:`ports <STRUCT/Cartesian2D/Port>`; it exists so a function can accept
 *a shape*. Instantiating it raises :exc:`~pyTooling.MetaClasses.AbstractClassError`.
 
 A shape is an :ref:`element <STRUCT/Cartesian2D/Element2D>`, so a group can hold it. Every shape implements the
@@ -1180,7 +1180,7 @@ Geometry2D
 
    - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
            - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
@@ -1221,7 +1221,7 @@ Polygon
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
@@ -1298,7 +1298,7 @@ Triangle
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
@@ -1395,7 +1395,7 @@ Trapezium
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                        | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                   | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`              | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`              | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`        | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
@@ -1580,7 +1580,7 @@ Kite
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
@@ -1689,7 +1689,7 @@ RegularPolygon
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                          | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                     | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`          | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` | + EquilateralMixin, RegularPolygonMixin
@@ -1741,7 +1741,7 @@ EllipticalGeometry2D
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
              - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
@@ -2338,7 +2338,7 @@ Path
 
    - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + LabelsMixin, PortsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Path`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polyline`
 
@@ -2601,8 +2601,8 @@ Element2D
    - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
        - :class:`~pyTooling.Cartesian2D.Segment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin, LabelsMixin
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + LabelsMixin, PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, LabelsMixin, PortsMixin
 
 :class:`~pyTooling.Cartesian2D.Element2D` is the abstract base-class of everything a group or canvas can hold: shapes,
 segments and groups. An element belongs to at most one group or canvas, its

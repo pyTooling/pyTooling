@@ -335,7 +335,7 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
-class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, LabelsMixin, Generic[Coordinate]):
+class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, Generic[Coordinate]):
 	"""
 	A group holds shapes, segments and other groups at an offset, rotated by an angle.
 
@@ -361,14 +361,14 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, LabelsMixin, 
 		children:      Nullable[Iterable[Element2D[Coordinate]]] = None,
 		*,
 		rotation:      float = 0.0,
-		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a group at an offset and rotated by an angle, holding the given children, ports and labels.
+		Initializes a group at an offset and rotated by an angle, holding the given children, labels and ports.
 
 		The group takes the children, which must not belong to another element. When parameter 'parent' can't take the
 		group, the children stay free.
@@ -378,8 +378,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, LabelsMixin, 
 		:param children:             Optional, shapes, segments and groups held by the group. Default: ``None``.
 		:param rotation:             Optional, angle of the children's axes in degrees, counterclockwise with the y-axis
 		                             up, stored from 0 to less than 360. Default: ``0.0``.
-		:param ports:                Optional, ports of the group. Default: ``None``, no ports.
 		:param labels:               Optional, labels of the group. Default: ``None``, no labels.
+		:param ports:                Optional, ports of the group. Default: ``None``, no ports.
 		:param value:                Optional, value of the group. Default: ``None``.
 		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:               Optional, the group or canvas this group is added to. Default: ``None``, no parent.
@@ -392,26 +392,26 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, LabelsMixin, 
 		:raises ValueError:          If an element of parameter 'children' is given twice.
 		:raises ValueError:          If parameter 'rotation' is None.
 		:raises TypeError:           If parameter 'rotation' is not of type :class:`float` or :class:`int`.
-		:raises TypeError:           If parameter 'ports' is not iterable.
-		:raises ValueError:          If an element of parameter 'ports' is None.
-		:raises TypeError:           If an element of parameter 'ports' is not of type
-		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:           If parameter 'labels' is not iterable.
 		:raises ValueError:          If an element of parameter 'labels' is None.
 		:raises TypeError:           If an element of parameter 'labels' is not of type
 		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
 		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
 		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
 		:raises GroupCycleError:     If parameter 'parent' is inside an element of parameter 'children'.
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		Container2DMixin.__init__(self, children)
-		PortsMixin.__init__(self, ports)
 		LabelsMixin.__init__(self, labels)
+		PortsMixin.__init__(self, ports)
 
 		if offset is not None and not isinstance(offset, Offset2D):
 			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
