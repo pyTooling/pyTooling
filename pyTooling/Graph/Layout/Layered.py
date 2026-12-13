@@ -35,13 +35,14 @@ The vertices are put into ranks, so that an edge points from a rank to a later o
 same direction, e.g. from top to bottom. This fits graphs, whose edges express an order: dependencies, a compile order,
 a design hierarchy, a control flow. The layout runs in seven phases:
 
-1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left. By default,
-   a depth-first search reverses the edges back to a vertex on its path (Gansner et al. [#Gansner1993]_), so a cycle is
+1. **Cycle breaking:** a cycle can't point in one direction, so edges are reversed until no cycle is left. A
+   depth-first search reverses the edges back to a vertex on its path (Gansner et al. [#Gansner1993]_), so a cycle is
    drawn from where the graph starts: the search starts at the graph's entry points
    (:attr:`BaseGraph.EntryPoints <pyTooling.Graph.BaseGraph.EntryPoints>`), like a state machine's start state, then at
    the vertices without inbound edges, then at the first vertex not reached yet. The greedy heuristic of Eades, Lin and
-   Smyth [#Eades1993]_ reverses fewer edges, but knows no start, see :class:`CycleBreaking`. No edge of a directed
-   acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
+   Smyth [#Eades1993]_ reverses fewer edges, but knows no start. By default, a component with an entry point is broken
+   by the depth-first search, any other component by the greedy heuristic, see :class:`CycleBreaking`. No edge of a
+   directed acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
    :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
@@ -138,12 +139,14 @@ class CycleBreaking(Enum):
 	The depth-first search reverses the edges back to a vertex on its path from the graph's entry points, so a cycle is
 	drawn from where the graph starts, like a state machine from its start state. The greedy heuristic reverses fewer
 	edges, but knows no start: it ignores the entry points, and a cycle is drawn from its vertex with the largest surplus
-	of outbound over inbound edges. Both keep every edge of a directed acyclic graph.
-	:mod:`pyTooling.Graph.Layout.Layered` cites their papers.
+	of outbound over inbound edges. Both keep every edge of a directed acyclic graph. The automatic choice breaks the
+	cycles of a component with an entry point by the depth-first search, those of any other component by the greedy
+	heuristic. :mod:`pyTooling.Graph.Layout.Layered` cites their papers.
 	"""
 
 	DepthFirst = 0  #: The edges back to a vertex on the path of a depth-first search from the entry points.
 	Greedy =     1  #: The edges pointing backwards in an order, which puts vertices with more outbound edges first.
+	Automatic =  2  #: The depth-first search in a component with an entry point, else the greedy heuristic.
 
 
 _CycleBreaking = CycleBreaking
@@ -282,7 +285,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self,
 		*,
 		direction:        LayoutDirection = LayoutDirection.TopToBottom,
-		cycleBreaking:    _CycleBreaking = CycleBreaking.DepthFirst,
+		cycleBreaking:    _CycleBreaking = CycleBreaking.Automatic,
 		ranking:          _Ranking = Ranking.NetworkSimplex,
 		exitPointRanking: _ExitPointRanking = ExitPointRanking.Free,
 		nodePlacement:    _NodePlacement = NodePlacement.NetworkSimplex,
@@ -309,7 +312,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param direction:        Optional, direction, in which the edges point from rank to rank. Default:
 		                         ``LayoutDirection.TopToBottom``.
 		:param cycleBreaking:    Optional, algorithm reversing edges, until no cycle is left. Default:
-		                         ``CycleBreaking.DepthFirst``.
+		                         ``CycleBreaking.Automatic``.
 		:param ranking:          Optional, algorithm assigning the vertices to ranks. Default:
 		                         ``Ranking.NetworkSimplex``.
 		:param exitPointRanking: Optional, rank of the graph's exit points; an exit point with outbound edges after the
@@ -693,8 +696,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		Without parameter ``vertices``, every vertex of the graph or subgraph is laid out. Otherwise, only the given
 		vertices are laid out, with the edges between them; an edge to a vertex left out is listed in
 		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`. The layout follows the order of
-		the graph's vertices, not the order of parameter ``vertices``. The depth-first cycle breaking starts at the graph's
-		or subgraph's entry points, which are laid out, in their order.
+		the graph's vertices, not the order of parameter ``vertices``. The cycle breaking uses only those entry points of
+		the graph or subgraph, which are laid out; the depth-first search starts at them in their order.
 
 		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
 		side.
@@ -963,8 +966,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				pairs.append((source, destination))
 				pairEdges.append(edge)
 
-		if self._cycleBreaking is CycleBreaking.DepthFirst:
-			starts =   [local[node] for node in entryPoints if node in local]
+		starts = [local[node] for node in entryPoints if node in local]
+		if (
+			self._cycleBreaking is CycleBreaking.DepthFirst or
+			(self._cycleBreaking is CycleBreaking.Automatic and len(starts) > 0)
+		):
 			sequence = self._BreakCyclesDepthFirst(count, pairs, starts)
 		else:
 			sequence = self._BreakCycles(count, pairs, [1] * len(pairs))
