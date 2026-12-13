@@ -1546,6 +1546,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -1561,6 +1562,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
 		                               ``True``.
 		:param ports:                  Optional, ports of the polygon. Default: ``None``, no ports.
+		:param labels:                 Optional, labels of the polygon. Default: ``None``, no labels.
 		:param value:                  Optional, value of the polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the polygon is added to. Default: ``None``, no parent.
@@ -1585,11 +1587,17 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'labels' is not iterable.
+		:raises ValueError:            If an element of parameter 'labels' is None.
+		:raises TypeError:             If an element of parameter 'labels' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:            If an element of parameter 'labels' is given twice.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs, parent=parent)
 		DerivedElementsMixin.__init__(self)
 
 		if points is None:
@@ -1710,6 +1718,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 			self._points,
 			closed=True,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -1723,7 +1732,13 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 		:returns: Copy of this polygon.
 		"""
-		return self.__class__(self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			self._points,
+			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __copy__(self) -> Self:
 		"""
@@ -1746,6 +1761,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		return self.__class__(
 			self._points,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -1936,6 +1952,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 			point._x = twiceAxis - point._x
 
 		self._MirrorPortsX()
+		self._MirrorLabelsX()
 		self._MirrorDerivedElementsX(twiceAxis)
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
@@ -1950,6 +1967,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 			point._y = twiceAxis - point._y
 
 		self._MirrorPortsY()
+		self._MirrorLabelsY()
 		self._MirrorDerivedElementsY(twiceAxis)
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
@@ -1965,6 +1983,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 			point._MirrorAt(normal, distance)
 
 		self._MirrorPortsAt(normal)
+		self._MirrorLabelsAt(normal)
 		self._MirrorDerivedElementsAt(normal, distance)
 
 	def _Rotate(self, angle: float) -> None:
@@ -1980,6 +1999,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 			point._RotateBy(sine, cosine)
 
 		self._RotatePorts(angle)
+		self._RotateLabels(angle)
 		self._RotateDerivedElements(angle)
 
 	def __repr__(self) -> str:
@@ -2190,6 +2210,7 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		p2:            Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2203,6 +2224,7 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		:param p1:                  Second corner.
 		:param p2:                  Third corner.
 		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
 		:param value:               Optional, value of the triangle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
@@ -2220,11 +2242,17 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__((p0, p1, p2), ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__((p0, p1, p2), ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 
 		self.Parent = parent
 
@@ -2541,7 +2569,13 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this triangle.
 		"""
-		return self.__class__(*self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			*self._points,
+			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
@@ -2557,6 +2591,7 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		return self.__class__(
 			*self._points,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -2576,6 +2611,7 @@ class RightTriangle(Triangle[Coordinate]):
 		p2:            Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2589,6 +2625,7 @@ class RightTriangle(Triangle[Coordinate]):
 		:param p1:                  Second corner.
 		:param p2:                  Third corner.
 		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
 		:param value:               Optional, value of the triangle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
@@ -2606,12 +2643,18 @@ class RightTriangle(Triangle[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If no inner angle is 90 |degree|.
 		"""
-		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p0, p1, p2, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 
 		angle0, angle1, angle2 = self.InnerAngles
 		if isclose(angle0, 90.0):
@@ -2748,6 +2791,7 @@ class IsoscelesTriangle(Triangle[Coordinate]):
 		p2:            Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2761,6 +2805,7 @@ class IsoscelesTriangle(Triangle[Coordinate]):
 		:param p1:                  Second corner.
 		:param p2:                  Third corner.
 		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
 		:param value:               Optional, value of the triangle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
@@ -2778,12 +2823,18 @@ class IsoscelesTriangle(Triangle[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If no two edges have the same length.
 		"""
-		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p0, p1, p2, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 
 		if not self.IsIsoscelesTriangle:
 			ex = ValueError("No two line segments (edges) of an isosceles triangle have the same length.")
@@ -2815,6 +2866,7 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate], EquilateralMixin, Regul
 		p2:            Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2826,6 +2878,7 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate], EquilateralMixin, Regul
 		:param p1:                  Second corner.
 		:param p2:                  Third corner.
 		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
 		:param value:               Optional, value of the triangle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
@@ -2843,13 +2896,19 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate], EquilateralMixin, Regul
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If no two edges have the same length.
 		:raises ValueError:         If the edges have different lengths.
 		"""
-		super().__init__(p0, p1, p2, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p0, p1, p2, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
 		self.Parent = parent
@@ -2884,6 +2943,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		p10:           Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2898,6 +2958,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
 		:param ports:               Optional, ports of the trapezium. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the trapezium. Default: ``None``, no labels.
 		:param value:               Optional, value of the trapezium. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the trapezium is added to. Default: ``None``, no parent.
@@ -2916,11 +2977,24 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__((p00, p01, p11, p10), ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(
+			(p00, p01, p11, p10),
+			ports=ports,
+			labels=labels,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 	@property
 	@deprecated(
@@ -3138,7 +3212,13 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this trapezium.
 		"""
-		return self.__class__(*self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			*self._points,
+			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
@@ -3154,6 +3234,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		return self.__class__(
 			*self._points,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -3178,6 +3259,7 @@ class Parallelogram(Trapezium[Coordinate]):
 		p10:           Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3190,6 +3272,7 @@ class Parallelogram(Trapezium[Coordinate]):
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
 		:param ports:               Optional, ports of the parallelogram. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the parallelogram. Default: ``None``, no labels.
 		:param value:               Optional, value of the parallelogram. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the parallelogram is added to. Default: ``None``, no
@@ -3209,12 +3292,18 @@ class Parallelogram(Trapezium[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If opposite edges have different lengths.
 		"""
-		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p00, p01, p11, p10, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 
 		for index in range(2):
 			edge =         self._segments[index]
@@ -3295,6 +3384,7 @@ class Rectangle(Parallelogram[Coordinate]):
 		p10:           Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3307,6 +3397,7 @@ class Rectangle(Parallelogram[Coordinate]):
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
 		:param ports:               Optional, ports of the rectangle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the rectangle. Default: ``None``, no labels.
 		:param value:               Optional, value of the rectangle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the rectangle is added to. Default: ``None``, no parent.
@@ -3325,13 +3416,19 @@ class Rectangle(Parallelogram[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If opposite edges have different lengths.
 		:raises ValueError:         If an inner angle isn't 90 |degree|.
 		"""
-		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p00, p01, p11, p10, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 
 		for index in range(2):
 			edge =     self._segments[index]
@@ -3394,6 +3491,7 @@ class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 		p10:           Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3406,6 +3504,7 @@ class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
 		:param ports:               Optional, ports of the square. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the square. Default: ``None``, no labels.
 		:param value:               Optional, value of the square. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the square is added to. Default: ``None``, no parent.
@@ -3424,6 +3523,12 @@ class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -3431,7 +3536,7 @@ class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 		:raises ValueError:         If an inner angle isn't 90 |degree|.
 		:raises ValueError:         If the edges have different lengths.
 		"""
-		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p00, p01, p11, p10, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
 		self.Parent = parent
@@ -3457,6 +3562,7 @@ class Rhombus(Parallelogram[Coordinate], EquilateralMixin):
 		p10:           Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3469,6 +3575,7 @@ class Rhombus(Parallelogram[Coordinate], EquilateralMixin):
 		:param p11:                 Third corner.
 		:param p10:                 Fourth corner.
 		:param ports:               Optional, ports of the rhombus. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the rhombus. Default: ``None``, no labels.
 		:param value:               Optional, value of the rhombus. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the rhombus is added to. Default: ``None``, no parent.
@@ -3487,13 +3594,19 @@ class Rhombus(Parallelogram[Coordinate], EquilateralMixin):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If opposite edges have different lengths.
 		:raises ValueError:         If the edges have different lengths.
 		"""
-		super().__init__(p00, p01, p11, p10, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(p00, p01, p11, p10, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 		EquilateralMixin.__init__(self)
 
 		self.Parent = parent
@@ -3549,6 +3662,7 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 		p3:            Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3564,6 +3678,7 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 		:param p2:                  Third corner.
 		:param p3:                  Fourth corner.
 		:param ports:               Optional, ports of the kite. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the kite. Default: ``None``, no labels.
 		:param value:               Optional, value of the kite. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the kite is added to. Default: ``None``, no parent.
@@ -3582,12 +3697,18 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:         If no two pairs of adjacent edges have the same length.
 		"""
-		super().__init__((p0, p1, p2, p3), ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__((p0, p1, p2, p3), ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 
 		length0 = self._segments[0].Length
 		length1 = self._segments[1].Length
@@ -3760,7 +3881,13 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 
 		:returns: Copy of this kite.
 		"""
-		return self.__class__(*self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+		return self.__class__(
+			*self._points,
+			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
@@ -3775,6 +3902,7 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 		return self.__class__(
 			*self._points,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -3802,6 +3930,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3819,6 +3948,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
 		                               ``True``.
 		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param labels:                 Optional, labels of the regular polygon. Default: ``None``, no labels.
 		:param value:                  Optional, value of the regular polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
@@ -3844,13 +3974,26 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'labels' is not iterable.
+		:raises ValueError:            If an element of parameter 'labels' is None.
+		:raises TypeError:             If an element of parameter 'labels' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:            If an element of parameter 'labels' is given twice.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises ValueError:            If the edges have different lengths.
 		:raises ValueError:            If an inner angle isn't the inner angle of a regular polygon.
 		"""
-		super().__init__(points, copyPoints=copyPoints, ports=ports, value=value, keyValuePairs=keyValuePairs)
+		super().__init__(
+			points,
+			copyPoints=copyPoints,
+			ports=ports,
+			labels=labels,
+			value=value,
+			keyValuePairs=keyValuePairs
+		)
 		EquilateralMixin.__init__(self)
 
 		innerAngle = self.InnerAngle
@@ -3875,6 +4018,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		rotation:      Nullable[Angle] = None,
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3893,6 +4037,7 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		:param rotation:               Optional, angle of the first corner, counterclockwise from the x-axis (y-axis up).
 		                               Default: ``None``, the first corner in the direction of the x-axis.
 		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param labels:                 Optional, labels of the regular polygon. Default: ``None``, no labels.
 		:param value:                  Optional, value of the regular polygon. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
@@ -3913,6 +4058,12 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'labels' is not iterable.
+		:raises ValueError:            If an element of parameter 'labels' is None.
+		:raises TypeError:             If an element of parameter 'labels' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:            If an element of parameter 'labels' is given twice.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -3957,7 +4108,15 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 			sine, cosine = toSineAndCosine(start + 360 * index / cornerCount)
 			corners.append(Point2D(center._x + circumradius * cosine, center._y + circumradius * sine))
 
-		return cls(corners, copyPoints=False, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		return cls(
+			corners,
+			copyPoints=False,
+			ports=ports,
+			labels=labels,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 
 @export
@@ -3979,6 +4138,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -3992,6 +4152,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the shape. Default: ``None``, no labels.
 		:param value:               Optional, value of the shape. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
@@ -4008,11 +4169,17 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if center is None:
 			raise ValueError("Parameter 'center' is None.")
@@ -4071,6 +4238,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		self._center._x = twiceAxis - self._center._x
 
 		self._MirrorPortsX()
+		self._MirrorLabelsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4081,6 +4249,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		self._center._y = twiceAxis - self._center._y
 
 		self._MirrorPortsY()
+		self._MirrorLabelsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -4092,6 +4261,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		self._center._MirrorAt(normal, distance)
 
 		self._MirrorPortsAt(normal)
+		self._MirrorLabelsAt(normal)
 
 	def _Rotate(self, angle: float) -> None:
 		"""
@@ -4101,6 +4271,7 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._center._RotateBy(*toSineAndCosine(angle))
 		self._RotatePorts(angle)
+		self._RotateLabels(angle)
 
 
 @export
@@ -4117,6 +4288,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -4131,6 +4303,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the circle. Default: ``None``, no labels.
 		:param value:               Optional, value of the circle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
@@ -4149,6 +4322,12 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -4157,6 +4336,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			center,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -4184,6 +4364,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		points:        Iterable[Point2D[Coordinate]],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -4197,6 +4378,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 
 		:param points:              Points of the circle.
 		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the circle. Default: ``None``, no labels.
 		:param value:               Optional, value of the circle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
@@ -4217,6 +4399,12 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -4280,7 +4468,16 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 				ex.add_note(note)
 			raise ex
 
-		return cls(center, radius, copyPoints=False, ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		return cls(
+			center,
+			radius,
+			copyPoints=False,
+			ports=ports,
+			labels=labels,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=parent
+		)
 
 	@classmethod
 	def FromChord(
@@ -4291,6 +4488,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		chordPosition: float = 0.5,
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -4310,6 +4508,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		:param chordPosition:       Optional, the root point's position on the chord, as a fraction from 0 (start point) to
 		                            1 (end point). Default: ``0.5``, the chord's midpoint.
 		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the circle. Default: ``None``, no labels.
 		:param value:               Optional, value of the circle. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
@@ -4331,6 +4530,12 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -4379,6 +4584,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2),
 			copyPoints=False,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -4397,6 +4603,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			self._center,
 			self._radius,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -4422,6 +4629,7 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 			self._center,
 			self._radius,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -4556,6 +4764,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		direction:     Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -4574,6 +4783,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the ellipse. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the ellipse. Default: ``None``, no labels.
 		:param value:               Optional, value of the ellipse. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
@@ -4598,6 +4808,12 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -4606,6 +4822,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			center,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -4674,6 +4891,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._secondRadius,
 			direction=self._axisDirection,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -4702,6 +4920,7 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._secondRadius,
 			direction=self._axisDirection,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -5181,6 +5400,7 @@ class CircularArcGeometry2D(
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5197,6 +5417,7 @@ class CircularArcGeometry2D(
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the shape. Default: ``None``, no labels.
 		:param value:               Optional, value of the shape. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
@@ -5221,6 +5442,12 @@ class CircularArcGeometry2D(
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -5229,6 +5456,7 @@ class CircularArcGeometry2D(
 			center,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -5264,6 +5492,7 @@ class CircularArcGeometry2D(
 			self.StartAngle,
 			self.SweepAngle,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -5291,6 +5520,7 @@ class CircularArcGeometry2D(
 			self.StartAngle,
 			self.SweepAngle,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -5496,6 +5726,7 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5512,6 +5743,7 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
 		:param value:               Optional, value of the sector. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
@@ -5535,6 +5767,12 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -5546,6 +5784,7 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			sweepAngle,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -5563,6 +5802,7 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		end:           Point2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5579,6 +5819,7 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param start:               End point of the first radius, where the arc starts.
 		:param end:                 End point of the second radius, where the arc ends.
 		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
 		:param value:               Optional, value of the sector. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
@@ -5598,6 +5839,12 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -5636,6 +5883,7 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			startAngle,
 			(endAngle - startAngle).Normalized(),
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -5756,6 +6004,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5773,6 +6022,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
 		:param value:               Optional, value of the segment. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
@@ -5796,6 +6046,12 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -5807,6 +6063,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			sweepAngle,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -5823,6 +6080,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		chord:         LineSegment2D[Coordinate],
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5838,6 +6096,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param circle:               The circle the segment is cut off.
 		:param chord:                The line segment cutting the circle, from the arc's start point to its end point.
 		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the segment. Default: ``None``, no labels.
 		:param value:                Optional, value of the segment. Default: ``None``.
 		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
@@ -5855,6 +6114,12 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:          If an element of parameter 'labels' is given twice.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -5897,6 +6162,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			startAngle,
 			(endAngle - startAngle).Normalized(),
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -5910,6 +6176,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		height:        Coordinate,
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -5928,6 +6195,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param end:                 End point of the chord.
 		:param height:              Signed distance of the arc from the chord's midpoint.
 		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
 		:param value:               Optional, value of the segment. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
@@ -5946,6 +6214,12 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -5993,6 +6267,7 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 			sweepAngle,
 			copyPoints=False,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -6120,6 +6395,7 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -6135,6 +6411,7 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the annulus. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the annulus. Default: ``None``, no labels.
 		:param value:               Optional, value of the annulus. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
@@ -6157,6 +6434,12 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -6165,6 +6448,7 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			center,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -6211,6 +6495,7 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._innerRadius,
 			self._outerRadius,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -6237,6 +6522,7 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 			self._innerRadius,
 			self._outerRadius,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -6461,6 +6747,7 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		*,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -6478,6 +6765,7 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
 		:param value:               Optional, value of the sector. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
@@ -6505,6 +6793,12 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -6513,6 +6807,7 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 			center,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -6562,6 +6857,7 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 			self.StartAngle,
 			self.SweepAngle,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -6590,6 +6886,7 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 			self.StartAngle,
 			self.SweepAngle,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -6937,6 +7234,7 @@ class EllipticalArcGeometry2D(
 		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -6957,6 +7255,7 @@ class EllipticalArcGeometry2D(
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the shape. Default: ``None``, no labels.
 		:param value:               Optional, value of the shape. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
@@ -6988,6 +7287,12 @@ class EllipticalArcGeometry2D(
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -6996,6 +7301,7 @@ class EllipticalArcGeometry2D(
 			center,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -7072,6 +7378,7 @@ class EllipticalArcGeometry2D(
 			self.SweepAngle,
 			axisDirection=self._axisDirection,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -7102,6 +7409,7 @@ class EllipticalArcGeometry2D(
 			self.SweepAngle,
 			axisDirection=self._axisDirection,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -7367,6 +7675,7 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -7386,6 +7695,7 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
 		:param value:               Optional, value of the sector. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
@@ -7416,6 +7726,12 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -7429,6 +7745,7 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 			axisDirection=axisDirection,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -7576,6 +7893,7 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -7596,6 +7914,7 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
 		                            ``True``.
 		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
 		:param value:               Optional, value of the segment. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
@@ -7626,6 +7945,12 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -7639,6 +7964,7 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 			axisDirection=axisDirection,
 			copyPoints=copyPoints,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -7656,6 +7982,7 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		sweepAngle:    Angle,
 		*,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -7670,6 +7997,7 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		:param startAngle:          Parametric angle of the arc's start point, relative to the ellipse's first axis.
 		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
 		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
 		:param value:               Optional, value of the segment. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
@@ -7687,6 +8015,12 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -7706,6 +8040,7 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 			sweepAngle,
 			axisDirection=ellipse._axisDirection,
 			ports=ports,
+			labels=labels,
 			value=value,
 			keyValuePairs=keyValuePairs,
 			parent=parent
@@ -7843,6 +8178,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		*,
 		closed:        bool = False,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -7858,6 +8194,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		:param closed:              Optional, if ``True``, the last segment ends at the start point of the first segment.
 		                            Default: ``False``.
 		:param ports:               Optional, ports of the path. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the path. Default: ``None``, no labels.
 		:param value:               Optional, value of the path. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas the path is added to. Default: ``None``, no parent.
@@ -7884,11 +8221,17 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
-		super().__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super().__init__(ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if segments is None:
 			raise ValueError("Parameter 'segments' is None.")
@@ -8406,6 +8749,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			segment._MirrorInnerX(twiceAxis)
 
 		self._MirrorPortsX()
+		self._MirrorLabelsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -8422,6 +8766,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			segment._MirrorInnerY(twiceAxis)
 
 		self._MirrorPortsY()
+		self._MirrorLabelsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -8439,6 +8784,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			segment._MirrorInnerAt(normal, distance)
 
 		self._MirrorPortsAt(normal)
+		self._MirrorLabelsAt(normal)
 
 	def _Rotate(self, angle: float) -> None:
 		"""
@@ -8456,6 +8802,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			segment._RotateInner(sine, cosine)
 
 		self._RotatePorts(angle)
+		self._RotateLabels(angle)
 
 	def ToPolyline(self) -> Polyline[Coordinate]:
 		"""
@@ -8479,6 +8826,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			self._points,
 			closed=self._closed,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -8509,7 +8857,13 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 				ex.add_note("A curved segment can't be converted without an approximation.")
 				raise ex
 
-		return Polygon(self._points, ports=self._CopyPorts(), value=self._value, keyValuePairs=self._dict)
+		return Polygon(
+			self._points,
+			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
 
 	def Copy(self) -> Self:
 		"""
@@ -8524,6 +8878,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			self._segments,
 			closed=self._closed,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -8550,6 +8905,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			self._segments,
 			closed=self._closed,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
@@ -8588,6 +8944,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		closed:        bool = False,
 		copyPoints:    bool = True,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -8606,6 +8963,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		:param copyPoints:             Optional, if ``True``, the given points are copied instead of referenced. Default:
 		                               ``True``.
 		:param ports:                  Optional, ports of the polyline. Default: ``None``, no ports.
+		:param labels:                 Optional, labels of the polyline. Default: ``None``, no labels.
 		:param value:                  Optional, value of the polyline. Default: ``None``.
 		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                 Optional, the group or canvas the polyline is added to. Default: ``None``, no
@@ -8634,12 +8992,18 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'labels' is not iterable.
+		:raises ValueError:            If an element of parameter 'labels' is None.
+		:raises TypeError:             If an element of parameter 'labels' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:            If an element of parameter 'labels' is given twice.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
 		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		# Path's initializer takes segments; a polyline is built from its points.
-		super(Path, self).__init__(ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
+		super(Path, self).__init__(ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
@@ -8732,6 +9096,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 			self._points,
 			closed=self._closed,
 			ports=self._CopyPorts(),
+			labels=self._CopyLabels(),
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -8749,6 +9114,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 			self._points,
 			closed=self._closed,
 			ports=self._DeepCopyPorts(memo),
+			labels=self._DeepCopyLabels(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
