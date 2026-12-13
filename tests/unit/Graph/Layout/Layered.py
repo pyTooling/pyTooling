@@ -38,6 +38,7 @@ from time                           import perf_counter
 from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
+from pyTooling.ControlFlow          import ControlFlowGraph, BasicBlock, Edge, BlockKind, EdgeKind
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
@@ -101,6 +102,29 @@ def stateMachineGraph() -> Graph:
 		vertices[source].EdgeToVertex(vertices[destination])
 
 	return graph
+
+
+def convertedControlFlowGraph() -> Graph:
+	"""
+	Return a loop, which can raise an exception, converted by :meth:`~pyTooling.ControlFlow.ControlFlowGraph.ToGraph`.
+
+	``while`` is the loop's head, ``call -> while`` its back edge; ``call -> unwind`` is the exception's edge.
+
+	:returns: A graph of 6 vertices and 6 edges.
+	"""
+	cfg =       ControlFlowGraph("main")
+	condition = BasicBlock(cfg, "while")
+	body =      BasicBlock(cfg, "body")
+	call =      BasicBlock(cfg, "call")
+	unwind =    BasicBlock(cfg, "unwind", kind=BlockKind.Unwind)
+	Edge(cfg.Entry, condition, EdgeKind.FallThrough)
+	Edge(condition, body, EdgeKind.FallThrough)
+	Edge(body, call, EdgeKind.FallThrough)
+	Edge(call, condition, EdgeKind.Jump)
+	Edge(call, unwind, EdgeKind.Exception)
+	Edge(condition, cfg.Exit, EdgeKind.Jump)
+
+	return cfg.ToGraph()
 
 
 def ringGraph(count: int) -> Graph:
@@ -459,6 +483,19 @@ class EntryPoints(Testcase):
 			[(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed]
 		)
 
+	def test_ControlFlow_Converted(self) -> None:
+		"""A converted control flow graph is drawn from its entry block by default; the loop's back edge is reversed."""
+		layout = LayeredLayout().Compute(convertedControlFlowGraph())
+
+		self.assertEqual(
+			{"entry": 0, "exit": 2, "while": 1, "body": 2, "call": 3, "unwind": 4},
+			{placement.Vertex.ID: placement.Rank for placement in layout.Placements}
+		)
+		self.assertEqual(
+			[("call", "while")],
+			[(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed]
+		)
+
 	def test_StateMachine(self) -> None:
 		"""The start state is on the first rank; the transitions back to it are reversed."""
 		layout = LayeredLayout().Compute(stateMachineGraph())
@@ -640,6 +677,15 @@ class ExitPoints(Testcase):
 
 		self.assertEqual(
 			{"entry": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 4, "7": 5, "8": 3, "exit": 5},
+			{placement.Vertex.ID: placement.Rank for placement in layout.Placements}
+		)
+
+	def test_Last_ControlFlow_Converted(self) -> None:
+		"""The exit and the unwind block of a converted control flow graph go to the last rank, without an assignment."""
+		layout = LayeredLayout(exitPointRanking=ExitPointRanking.Last).Compute(convertedControlFlowGraph())
+
+		self.assertEqual(
+			{"entry": 0, "exit": 4, "while": 1, "body": 2, "call": 3, "unwind": 4},
 			{placement.Vertex.ID: placement.Rank for placement in layout.Placements}
 		)
 

@@ -197,8 +197,10 @@ Conversion to a Graph
 
 :meth:`~pyTooling.ControlFlow.ControlFlowGraph.ToGraph` returns a :class:`~pyTooling.Graph.Graph` named like the
 function. A block becomes a vertex, whose ID and value are the block's; an edge becomes an edge in the direction
-control flows, whose kind and value are the edge's. The graph, vertices and edges carry a copy of the key-value pairs
-of the control flow graph, blocks and edges; vertices and edges carry these two more:
+control flows, whose kind and value are the edge's. The entry block's vertex is the graph's
+:ref:`entry point <STRUCT/Graph/EntryPoints>`; the exit block's vertex and, if the function has one, the unwind block's
+vertex are its exit points. The graph, vertices and edges carry a copy of the key-value pairs of the control flow graph,
+blocks and edges; vertices and edges carry these two more:
 
 +---------------------------------------------------+--------------------------------------------------------------+
 | Key                                               | Value                                                        |

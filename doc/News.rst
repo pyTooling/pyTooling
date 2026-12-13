@@ -202,6 +202,13 @@ Version 10.x (2026)
        Drawable in :mod:`pyTooling.Cartesian2D.Drawing`; rendered as an SVG path with an elliptical arc, a TikZ
        elliptical ``arc`` and a matplotlib path patch.
 
+   * :mod:`pyTooling.ControlFlow`
+
+     * :meth:`~pyTooling.ControlFlow.ControlFlowGraph.ToGraph` sets the graph's entry and exit points: the entry block's
+       vertex is its entry point, the exit block's and, if there is one, the unwind block's vertex are its exit points.
+       :attr:`ExitPointRanking.Last <pyTooling.Graph.Layout.Layered.ExitPointRanking.Last>` puts the exit points of a
+       converted graph on the last rank, without assigning them.
+
    * :mod:`pyTooling.Decorators`
 
      * :deco:`~pyTooling.Decorators.deprecated` marks a class, function, method or property as deprecated: using it
