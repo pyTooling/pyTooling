@@ -692,12 +692,12 @@ class ChannelHeights(Testcase):
 
 	def test_Orthogonal_Shrinks(self) -> None:
 		"""An orthogonal channel without tracks is ``2 * channelMargin + arrowLength`` high, whatever the rank spacing."""
-		self.assertEqual(38, self._Gap())
+		self.assertEqual(2 * 7 + 8, self._Gap())
 		self.assertEqual(24, self._Gap(channelMargin=8))
 
 	def test_Orthogonal_ArrowLength(self) -> None:
 		"""Only the side of a channel, where an edge enters a box, reserves the room of an arrowhead."""
-		self.assertEqual(33, self._Gap(arrowLength=3))
+		self.assertEqual(2 * 7 + 3, self._Gap(arrowLength=3))
 		self.assertEqual(8 + 3, self._Gap(channelMargin=4, arrowLength=3))
 
 	def test_Orthogonal_Directions(self) -> None:

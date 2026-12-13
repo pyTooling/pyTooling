@@ -293,7 +293,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		componentSpacing: float = 30,
 		rankSpacing:      float = 30,
 		edgeSpacing:      float = 10,
-		channelMargin:    float = 15,
+		channelMargin:    float = 7,
 		arrowLength:      float = 8,
 		portSpacing:      float = 10,
 		sweeps:           int = 12,
@@ -327,7 +327,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
 		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; between an
-		                         arrowhead's base and the nearest track, where an edge enters a box. Default: ``15``.
+		                         arrowhead's base and the nearest track, where an edge enters a box. Default: ``7``.
 		:param arrowLength:      Optional, room of an arrowhead along its edge, which a channel reserves at a box, where
 		                         an edge enters it; the drawing takes it from the layout. Default: ``8``.
 		:param portSpacing:      Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
