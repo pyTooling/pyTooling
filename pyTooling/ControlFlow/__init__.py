@@ -800,6 +800,10 @@ class ControlFlowGraph(Base):
 		* ``kind``: the block's :class:`BlockKind` or the edge's :class:`EdgeKind` member, whose :func:`str` is its name.
 		* ``count``: the execution count; only if it's known.
 
+		The entry block's vertex is the graph's entry point (:attr:`~pyTooling.Graph.BaseGraph.EntryPoints`). The exit
+		block's vertex and, if the graph has one, the unwind block's vertex are its exit points
+		(:attr:`~pyTooling.Graph.BaseGraph.ExitPoints`).
+
 		:returns: The graph, named like the control flow graph.
 		"""
 		graph = Graph(name=self._name, keyValuePairs=self._dict)
@@ -823,6 +827,13 @@ class ControlFlowGraph(Base):
 				edgeKind=edge._kind,
 				keyValuePairs=keyValuePairs
 			)
+
+		exitPoints = [vertices[self._exit._id]]
+		if self._unwind is not None:
+			exitPoints.append(vertices[self._unwind._id])
+
+		graph.EntryPoints = [vertices[self._entry._id]]
+		graph.ExitPoints =  exitPoints
 
 		return graph
 
