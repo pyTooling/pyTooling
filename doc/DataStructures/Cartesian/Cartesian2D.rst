@@ -165,9 +165,10 @@ Base2D
    - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
      - :class:`~pyTooling.Cartesian2D.Point2D`
        - :class:`~pyTooling.Cartesian2D.Origin2D`
-     - :class:`~pyTooling.Cartesian2D.Shapes.Port`
-     - :class:`~pyTooling.Cartesian2D.Shapes.Label`
-       - :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Decoration`
+       - :class:`~pyTooling.Cartesian2D.Shapes.Port`
+       - :class:`~pyTooling.Cartesian2D.Shapes.Label`
+         - :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`
      - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
        - :class:`~pyTooling.Cartesian2D.Segment2D`
        - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + LabelsMixin, PortsMixin
@@ -2848,6 +2849,13 @@ a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups
 :class:`~pyTooling.Cartesian2D.Shapes.PortsMixin`: :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a
 dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
 ID is any hashable value, like ``"east"`` or the name of a model object's port.
+
+A port is a :class:`~pyTooling.Cartesian2D.Shapes.Decoration`: the abstract base-class of an item attached to a shape
+or group. A decoration has an :attr:`~pyTooling.Cartesian2D.Shapes.Decoration.ID`, a read-only parent, a computed
+:attr:`~pyTooling.Cartesian2D.Shapes.Decoration.Position`, and is the frame of what it draws, placed by
+:attr:`~pyTooling.Cartesian2D.Shapes.Decoration.AbsoluteOffset` and
+:attr:`~pyTooling.Cartesian2D.Shapes.Decoration.AbsoluteRotation`; it moves, mirrors and rotates with its shape or
+group, and a copy has no parent.
 
 A port is added in two ways:
 
