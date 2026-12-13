@@ -221,6 +221,11 @@ ranks and halves the rank separation, too. So the ranks keep their pitch, each e
 label, and the graph has about twice as many ranks as without labels. An orthogonal channel is still as high as its
 tracks need; a channel without track, which lines only pass straight through, is half of ``rankSpacing`` high.
 
+* A label's side is selected after the crossing reduction, like the side selection ``SMART_DOWN`` of the Eclipse Layout
+  Kernel: the labels next to each other in a rank form a run, the first half of a run is placed before its lines (left
+  in a top-to-bottom layout, above in a left-to-right one), the second half after them, so no label is between two of
+  their lines. The middle label of an odd run, and a single label, goes after its line, unless its run starts the rank
+  and another node follows.
 * A self-loop's label is beside its loop, inside the next loop of the vertex; the box grows across the ranks, so the
   labels fit between the loops.
 * A reversed edge's label is beside its route like any other.

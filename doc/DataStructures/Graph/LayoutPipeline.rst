@@ -353,8 +353,9 @@ the crossing reduction and the coordinate assignment like vertices without a box
 edges with the same ports share one chain, unless one of them has a label.
 
 An edge's label is the extent of its chain's middle node beside the line, so the coordinate assignment keeps the room
-free, and its rank is as thick as the label. For this, the rank assignment lets every edge span at least two ranks, once
-an edge of the graph has a label (see :ref:`STRUCT/Graph/Layout/EdgeLabels`).
+free, and its rank is as thick as the label. For this, the rank assignment lets every edge span at least two ranks,
+once an edge of the graph has a label (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's side is selected after the
+crossing reduction, from the order of its rank: labels next to each other turn away from each other's lines.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:

@@ -349,8 +349,8 @@ Version 10.x (2026)
        layout reserved (:attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`), or shorter.
      * Edge labels: parameter ``edgeLabel`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives an edge's
        label, e.g. a transition's event. The layout reserves the label's room beside the edge's route in the middle rank
-       between its ends - once an edge has a label, every edge spans at least two ranks - or beside a self-loop,
-       ``edgeLabelSpacing`` away from the line, and returns it as an
+       between its ends - once an edge has a label, every edge spans at least two ranks - on the side away from the
+       labelled lines next to it, or beside a self-loop, ``edgeLabelSpacing`` away from the line, and returns it as an
        :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` in
        :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`;
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an

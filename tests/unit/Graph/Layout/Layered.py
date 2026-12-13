@@ -40,7 +40,8 @@ from pytest                         import mark
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.ControlFlow          import ControlFlowGraph, BasicBlock, Edge, BlockKind, EdgeKind
 from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge as GraphEdge, NotInSameGraph
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeLabelPlacement, \
+                                           GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
                                            LayeredLayout
 from pyTooling.Testing              import Testcase
@@ -512,6 +513,114 @@ class EdgeLabels(Testcase):
 			[(label.Label, label.BoundingBox) for route in first.Routes for label in route.Labels],
 			[(label.Label, label.BoundingBox) for route in second.Routes for label in route.Labels]
 		)
+
+
+class LabelSides(Testcase):
+	def _Sides(self, layout: GraphLayout) -> dict[EdgeLabelPlacement, int]:
+		"""
+		Return the side of each label: -1 before its line (smaller coordinate along the rank), 1 after it.
+
+		:param layout: The layout.
+		:returns:      The side by label.
+		"""
+		horizontal = layout.Direction.IsHorizontal
+		sides =      {}
+		for route in layout.Routes:
+			for label in route.Labels:
+				box =    label.BoundingBox
+				center = box.MinX + box.Width / 2 if horizontal else box.MinY + box.Height / 2
+				for start, end in zip(route.Points, route.Points[1:]):
+					startAlong =  start.Y if horizontal else start.X
+					endAlong =    end.Y if horizontal else end.X
+					startAcross = start.X if horizontal else start.Y
+					endAcross =   end.X if horizontal else end.Y
+					passes =      min(startAcross, endAcross) <= center <= max(startAcross, endAcross)
+					if abs(startAlong - endAlong) < 1e-6 and passes:
+						low =  box.MinY if horizontal else box.MinX
+						high = box.MaxY if horizontal else box.MaxX
+
+						sides[label] = -1 if high <= startAlong + 1e-6 else 1
+						self.assertTrue(high <= startAlong + 1e-6 or startAlong - 1e-6 <= low)
+						break
+
+		return sides
+
+	def test_Select(self) -> None:
+		ranks = [[0, 1], [10, 2, 11, 12], [13, 14, 15, 3], [16], [17, 4]]
+		for labelNodes, before in (
+			((10, 11, 12),         {10, 11}),
+			((13, 14, 15),         {13, 14}),
+			((16, ),               set()),
+			((17, ),               {17}),
+			((11, 12, 13, 14, 15), {11, 13, 14}),
+		):
+			with self.subTest(labelNodes=labelNodes):
+				self.assertEqual(before, LayeredLayout._SelectLabelSides(ranks, labelNodes))
+
+	def test_Single(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go")
+
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					layout = LayeredLayout(direction=direction, edgeRouting=routing, edgeLabel=eventLabel).Compute(graph)
+
+					self.assertEqual([1], list(self._Sides(layout).values()))
+
+	def test_Parallel(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		for event in ("read", "write", "erase", "copy"):
+			a.EdgeToVertex(b, edgeValue=event)
+
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					layout = LayeredLayout(direction=direction, edgeRouting=routing, edgeLabel=eventLabel).Compute(graph)
+					sides =  self._Sides(layout)
+					order =  sorted(
+						(label for route in layout.Routes for label in route.Labels),
+						key=lambda label: label.Center.Y if direction.IsHorizontal else label.Center.X
+					)
+
+					self.assertEqual([-1, -1, 1, 1], [sides[label] for label in order])
+					self.assertEqual([], labelOverlaps(layout))
+
+	def test_Fan(self) -> None:
+		graph = Graph()
+		cpu =   Vertex(vertexID="CPU", graph=graph)
+		for name, event in (("RAM", "load"), ("ROM", "fetch"), ("UART", "tx"), ("GPIO", "set"), ("SPI", "cs")):
+			cpu.EdgeToVertex(Vertex(vertexID=name, graph=graph), edgeValue=event)
+
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					layout = LayeredLayout(direction=direction, edgeRouting=routing, edgeLabel=eventLabel).Compute(graph)
+					sides =  self._Sides(layout)
+					order =  sorted(
+						(label for route in layout.Routes for label in route.Labels),
+						key=lambda label: label.Center.Y if direction.IsHorizontal else label.Center.X
+					)
+
+					self.assertEqual([-1, -1, 1, 1, 1], [sides[label] for label in order])
+					self.assertEqual([], labelOverlaps(layout))
+
+	def test_StateMachine(self) -> None:
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					settings = LayeredLayout(direction=direction, edgeRouting=routing, edgeLabel=eventLabel)
+					first =    settings.Compute(stateMachine())
+					second =   settings.Compute(stateMachine())
+
+					self.assertEqual(14, len(self._Sides(first)))
+					self.assertEqual(
+						[label.BoundingBox for route in first.Routes for label in route.Labels],
+						[label.BoundingBox for route in second.Routes for label in route.Labels]
+					)
+					self.assertEqual([], labelOverlaps(first))
 
 
 class Ranks(Testcase):

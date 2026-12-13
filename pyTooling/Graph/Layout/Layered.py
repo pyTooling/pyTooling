@@ -51,6 +51,8 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    label is a box beside the point in the middle rank, as in the Eclipse Layout Kernel [#ELK]_, so the following phases
    reserve its room. For this, once an edge has a label, every edge spans at least two ranks, and the gap between two
    ranks is half the rank spacing, as in Gansner et al.; an orthogonal channel is still as high as its tracks need.
+   After the crossing reduction, a label goes to the side of its line, which faces away from the labelled lines next to
+   it in its rank, like ELK's side selection ``SMART_DOWN``.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of the ports, at which their edges
    end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
    crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which
@@ -102,8 +104,9 @@ gives equal output: every decision is made in the order of the graph's vertices 
    Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44, :doi:`10.1007/3-540-45848-4_3`.
 .. [#Schulze2014] C. D. Schulze, M. Spoenemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
    Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
-.. [#ELK] Eclipse Layout Kernel: *ELK Layered*, option *Edge Center Label Placement Strategy*
-   (``org.eclipse.elk.layered.edgeLabels.centerLabelPlacementStrategy``, default ``MEDIAN_LAYER``),
+.. [#ELK] Eclipse Layout Kernel: *ELK Layered*, options *Edge Center Label Placement Strategy*
+   (``org.eclipse.elk.layered.edgeLabels.centerLabelPlacementStrategy``, default ``MEDIAN_LAYER``) and *Edge Label Side
+   Selection* (``org.eclipse.elk.layered.edgeLabels.sideSelection``, default ``SMART_DOWN``),
    `eclipse.dev/elk <https://eclipse.dev/elk/reference/algorithms/org-eclipse-elk-layered.html>`__.
 """
 from __future__                       import annotations
@@ -1230,6 +1233,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			for order, node in enumerate(nodeRank):
 				position[node] = order
 
+		labelsBefore = self._SelectLabelSides(ranks, labelNodes.values())
+
 		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
 			connections, sources, westRanks, eastRanks, ranks, rank, position, sizes, depths, loopRoom
@@ -1245,7 +1250,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			sizes[number] / 2 + loopRoom[number] + highRoom[number] for number in range(count)
 		] + [0.0] * (len(rank) - count)
 		for number, node in labelNodes.items():
-			rightExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
+			if node in labelsBefore:
+				leftExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
+			else:
+				rightExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
 
 		segments = []
 		for number, chain in enumerate(chains):
@@ -1334,18 +1342,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				if node < count:
 					orderOf[nodes[node]] = order
 
-		# Labels: beside the middle dummy node of their chain, centered in its rank.
+		# Labels: beside the middle dummy node of their chain, on its selected side, centered in its rank.
 		chainLabels: dict[int, _AbstractLabel] = {}
 		for number, node in labelNodes.items():
 			middle = bandStart[rank[node]] + thickness[rank[node]] / 2
 			text, labelAlong, labelAcross = edgeLabels[chainEdges[number][0]]
-			chainLabels[number] = (
-				text,
-				along[node] + self._edgeLabelSpacing,
-				middle - labelAcross / 2,
-				along[node] + self._edgeLabelSpacing + labelAlong,
-				middle + labelAcross / 2
-			)
+			if node in labelsBefore:
+				start = along[node] - self._edgeLabelSpacing - labelAlong
+			else:
+				start = along[node] + self._edgeLabelSpacing
+
+			chainLabels[number] = (text, start, middle - labelAcross / 2, start + labelAlong, middle + labelAcross / 2)
 
 		# Polylines: the boxes and labels of each rank, which a line from a port to the next rank must not cross.
 		obstacles: list[list[tuple[int, float, float, float, float]]] = [[] for _ in range(rankCount)]
@@ -1680,6 +1687,45 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				bestCrossings = crossings
 
 		return best
+
+	@staticmethod
+	def _SelectLabelSides(ranks: list[list[int]], labelNodes: Iterable[int]) -> set[int]:
+		"""
+		Select the side of the line, on which each edge's label is placed, like the side selection ``SMART_DOWN`` of ELK.
+
+		The label nodes next to each other in a rank form a run. The labels of a run's first half go before their lines
+		(the smaller coordinate along the rank), those of its second half after them, so no label is between two lines of
+		the run. The middle label of an odd run goes after its line, unless the run starts its rank and another node
+		follows it; so a single label goes after its line, unless it is the first of several nodes in its rank.
+
+		:param ranks:      The nodes of each rank, in their order along the rank.
+		:param labelNodes: The nodes carrying a label.
+		:returns:          The label nodes, whose labels go before their line.
+		"""
+		isLabel = set(labelNodes)
+		before =  set()
+		for nodeRank in ranks:
+			count = len(nodeRank)
+			start = 0
+			while start < count:
+				if nodeRank[start] not in isLabel:
+					start += 1
+					continue
+
+				end = start + 1
+				while end < count and nodeRank[end] in isLabel:
+					end += 1
+
+				half = (end - start) // 2
+				if (end - start) % 2 == 1 and start == 0 and end < count:
+					half += 1
+
+				for node in nodeRank[start:start + half]:
+					before.add(node)
+
+				start = end
+
+		return before
 
 	@staticmethod
 	def _CountCrossings(ranks: list[list[int]], lowerEnds: list[list[int]], endAt: list[float]) -> int:
