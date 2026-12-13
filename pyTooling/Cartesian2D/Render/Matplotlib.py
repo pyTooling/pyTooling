@@ -58,7 +58,7 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Shapes  import Port
+from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, RGBAColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
@@ -621,7 +621,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Artist]:
 		"""
-		Render a group's children and the markers of its ports; matplotlib draws them at their absolute positions.
+		Render a group's children, the markers of its ports and its labels; matplotlib draws them at their absolute
+		positions.
 
 		:param group:      The group.
 		:returns:          The artists of the group's children.
@@ -631,6 +632,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			yield from self._RenderElement(child)
 
 		yield from self._RenderMarkers(group)
+		yield from self._RenderLabels(group)
 
 	def _RenderMarker(self, port: Port) -> Iterator[Artist]:
 		"""
@@ -641,3 +643,12 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:raises TypeError: If the marker isn't drawable.
 		"""
 		yield from self._RenderElement(port._marker)
+
+	def _RenderLabel(self, label: Label) -> Iterator[Artist]:
+		"""
+		Render the text of a label; matplotlib draws it at its absolute position.
+
+		:param label: The label.
+		:returns:     A text per line of the label's text.
+		"""
+		yield from self._RenderText(label._text)

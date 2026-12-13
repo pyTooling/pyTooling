@@ -58,7 +58,7 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D, SweepDirection
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Shapes  import Port
+from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
@@ -638,8 +638,8 @@ class SVGRenderer(Renderer[str, Element]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Element]:
 		"""
-		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children and the markers of
-		its ports.
+		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children, the markers of
+		its ports and its labels.
 
 		:param group:      The group.
 		:returns:          The element.
@@ -650,6 +650,7 @@ class SVGRenderer(Renderer[str, Element]):
 			element.extend(self._RenderElement(child))
 
 		element.extend(self._RenderMarkers(group))
+		element.extend(self._RenderLabels(group))
 		yield element
 
 	def _RenderMarker(self, port: Port) -> Iterator[Element]:
@@ -663,5 +664,18 @@ class SVGRenderer(Renderer[str, Element]):
 		position = port.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
 		element.extend(self._RenderElement(port._marker))
+
+		yield element
+
+	def _RenderLabel(self, label: Label) -> Iterator[Element]:
+		"""
+		Render the text of a label in a ``<g>``, moved to the label's position.
+
+		:param label: The label.
+		:returns:     The element.
+		"""
+		position = label.Position
+		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
+		element.extend(self._RenderText(label._text))
 
 		yield element

@@ -277,6 +277,15 @@ class DuplicatePortError(Cartesian2DError, DuplicateElementError):
 
 
 @export
+class DuplicateLabelError(Cartesian2DError, DuplicateElementError):
+	"""
+	The exception is raised when a shape or group is given a label with an ID, which another of its labels has already.
+
+	For example, two labels named ``"name"`` given to a rectangle.
+	"""
+
+
+@export
 class NotEnoughCornersError(Cartesian2DError):
 	"""
 	The exception is raised when a shape is given fewer corners than it needs.
@@ -352,7 +361,7 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		A point's parent is the segment or shape owning it. A segment's parent is the shape it's an edge of, or the group
 		or canvas holding it. A shape's or group's parent is the group or canvas holding it. A port's parent is its shape,
-		a marker's parent is its port.
+		a marker's parent is its port. A label's parent is its shape or group, its text's parent is the label.
 
 		Only an :class:`Element2D` can be assigned a parent. Assigning a group or canvas moves the element into it,
 		assigning ``None`` removes it from its parent. The element keeps its local coordinates, so its absolute position
@@ -362,6 +371,7 @@ class Base2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		:raises TypeError:         If an assigned value is not of a type in :attr:`_PARENT_TYPE`.
 		:raises TypeError:         If a parent is assigned to a :class:`Point2D`.
 		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Shapes.Label`.
 		:raises TypeError:         If a parent is assigned to a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		:raises TypeError:         If an assigned value is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                           :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, while this object is an
@@ -1144,9 +1154,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
 
-		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports. It's
-		the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*. An element
-		without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
+		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports and its
+		labels. It's the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*.
+		An element without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
 
 		:returns: A new bounding box.
 		"""

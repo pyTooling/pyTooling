@@ -32,6 +32,7 @@
 from __future__            import annotations
 
 from copy                  import deepcopy
+from enum                  import Enum
 from math                  import atan2, cos, degrees, isclose, pi, radians, sin, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
@@ -43,12 +44,16 @@ from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, Offset2D, \
                                   BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, \
                                   EllipticalArcSegment2D, BezierSegment2D, CubicBezierSegment2D, SweepDirection, \
-                                  AlreadyOwnedError, DuplicatePointError, DuplicatePortError, NotEnoughCornersError, \
-                                  CrossingEdgesError, NotInSameFrameError, Angle, chordPoint, circumcenter, \
-                                  toSineAndCosine
+                                  AlreadyOwnedError, DuplicatePointError, DuplicatePortError, DuplicateLabelError, \
+                                  NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, Angle, chordPoint, \
+                                  circumcenter, toSineAndCosine
 
 if TYPE_CHECKING:
-	from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D
+	from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D
+	from pyTooling.Cartesian2D.Drawing import Text
+
+	_Text = Text
+	"""Alias of :class:`~pyTooling.Cartesian2D.Drawing.Text` for annotations in a class with a property named ``Text``."""
 
 
 @export
@@ -221,6 +226,215 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
+class AreaLabelPlacement(Enum):
+	"""
+	Placement of an :class:`AreaLabel` relative to the bounding box of its shape or group, or at its reference point.
+
+	Top and bottom are those of the canvas holding the element: with the y-axis pointing down, the top of an element has
+	its smallest y-coordinate. A label turned with its element is placed at the element's bounding box in the label's
+	turned frame.
+	"""
+
+	_horizontal: int  #: Horizontal side, -1 left, 0 center or 1 right.
+	_vertical:   int  #: Vertical side, 1 top, 0 middle or -1 bottom.
+	_outward:    int  #: Direction of the margin, -1 inside the bounding box, 1 outside or 0 at the reference point.
+
+	def __new__(cls, value: int, horizontal: int, vertical: int, outward: int) -> Self:
+		"""
+		Create a member from its value, its sides and the direction of its margin.
+
+		:param value:      The member's value.
+		:param horizontal: Horizontal side: -1 left, 0 center, 1 right.
+		:param vertical:   Vertical side: 1 top, 0 middle, -1 bottom.
+		:param outward:    Direction of the margin: -1 inside the bounding box, 1 outside, 0 at the reference point.
+		:returns:          The member.
+		"""
+		member =             object.__new__(cls)
+		member._value_ =     value
+		member._horizontal = horizontal
+		member._vertical =   vertical
+		member._outward =    outward
+
+		return member
+
+	TopLeft =            0,  -1,  1, -1  #: Inside the bounding box, in its top left corner.
+	Top =                1,   0,  1, -1  #: Inside the bounding box, at the center of its top side.
+	TopRight =           2,   1,  1, -1  #: Inside the bounding box, in its top right corner.
+	Left =               3,  -1,  0, -1  #: Inside the bounding box, at the middle of its left side.
+	Center =             4,   0,  0, -1  #: Inside the bounding box, at its center.
+	Right =              5,   1,  0, -1  #: Inside the bounding box, at the middle of its right side.
+	BottomLeft =         6,  -1, -1, -1  #: Inside the bounding box, in its bottom left corner.
+	Bottom =             7,   0, -1, -1  #: Inside the bounding box, at the center of its bottom side.
+	BottomRight =        8,   1, -1, -1  #: Inside the bounding box, in its bottom right corner.
+	OutsideTopLeft =     9,  -1,  1,  1  #: Diagonally outside the bounding box' top left corner.
+	OutsideTop =         10,  0,  1,  1  #: Above the bounding box, centered.
+	OutsideTopRight =    11,  1,  1,  1  #: Diagonally outside the bounding box' top right corner.
+	OutsideLeft =        12, -1,  0,  1  #: Left of the bounding box, in the middle.
+	OutsideRight =       13,  1,  0,  1  #: Right of the bounding box, in the middle.
+	OutsideBottomLeft =  14, -1, -1,  1  #: Diagonally outside the bounding box' bottom left corner.
+	OutsideBottom =      15,  0, -1,  1  #: Below the bounding box, centered.
+	OutsideBottomRight = 16,  1, -1,  1  #: Diagonally outside the bounding box' bottom right corner.
+	Free =               17,  0,  0,  0  #: At the element's reference point; the text's position is the offset from it.
+
+	@readonly
+	def Horizontal(self) -> int:
+		"""
+		Read-only property to access the horizontal side of the placement (:attr:`_horizontal`).
+
+		:returns: ``-1`` for left, ``0`` for the center, ``1`` for right.
+		"""
+		return self._horizontal
+
+	@readonly
+	def Vertical(self) -> int:
+		"""
+		Read-only property to access the vertical side of the placement (:attr:`_vertical`).
+
+		:returns: ``1`` for the top, ``0`` for the middle, ``-1`` for the bottom.
+		"""
+		return self._vertical
+
+	@readonly
+	def Outward(self) -> int:
+		"""
+		Read-only property to access the direction of the placement's margin (:attr:`_outward`).
+
+		:returns: ``-1`` inside the bounding box, ``1`` outside, ``0`` for :attr:`Free`.
+		"""
+		return self._outward
+
+
+@export
+class LabelsMixin(metaclass=ExtendedType, mixin=True):
+	"""
+	Mixin-class for elements having labels: shapes and groups.
+
+	A label's position is computed from the element, in the coordinates of the element's ports: a shape's frame, a group's
+	children's coordinates. So it moves, mirrors and rotates with the element. The class using this mixin implements
+	:meth:`_LabelBoundingBox`, and mirrors and rotates its labels, when it is mirrored or rotated.
+	"""
+
+	_labels: Nullable[dict[Hashable, Label]]  #: Labels of the element by ID, or ``None``, if it has no labels.
+
+	def __init__(self, labels: Nullable[Iterable[Label]] = None) -> None:
+		"""
+		Initializes the element's labels.
+
+		The element takes the labels, which must not belong to another shape or group. All labels are checked before the
+		element takes any, so a failing check leaves them free.
+
+		:param labels:               Optional, labels of the element. Default: ``None``, no labels.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type :class:`Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		"""
+		self._labels = None
+		if labels is None:
+			return
+		elif not isinstance(labels, Iterable):
+			ex = TypeError("Parameter 'labels' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(labels)}'.")
+			raise ex
+
+		labelDict = {}
+		for label in labels:
+			if label is None:
+				raise ValueError("An element of parameter 'labels' is None.")
+			elif not isinstance(label, Label):
+				ex = TypeError("An element of parameter 'labels' is not of type 'Label'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+				raise ex
+			elif label._parent is not None:
+				ex = AlreadyOwnedError("Label is owned by another element already.")
+				ex.add_note(f"Got {label!r} owned by {label._parent!r}.")
+				raise ex from ValueError("An element of parameter 'labels' belongs to another shape or group.")
+			elif label._id in labelDict:
+				ex = DuplicateLabelError("Element has a label with this ID already.")
+				ex.add_note(f"Got ID '{label._id}'.")
+				raise ex from ValueError("Two elements of parameter 'labels' have the same ID.")
+
+			labelDict[label._id] = label
+
+		for label in labelDict.values():
+			label._parent = self
+
+		if len(labelDict) > 0:
+			self._labels = labelDict
+
+	@readonly
+	def Labels(self) -> Nullable[dict[Hashable, Label]]:
+		"""
+		Read-only property to access the element's labels by their ID (:attr:`_labels`).
+
+		A label is added by creating it with the element as parameter ``parent``, or by giving it to the element's
+		initializer in parameter ``labels``. A renderer draws them in insertion order.
+
+		:returns: Dictionary of labels by their ID, or ``None``, if the element has no labels.
+		"""
+		return self._labels
+
+	@abstractmethod
+	def _LabelBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the bounding box an area label is placed at: the element rotated about the origin of its labels'
+		coordinates.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the coordinates of the element's labels.
+		"""
+
+	def _AddLabel(self, label: Label) -> None:
+		"""
+		Register a new label, which was created with this element as parent.
+
+		:param label:                The new label.
+		:raises DuplicateLabelError: If the element has a label with the same ID.
+		"""
+		if (labels := self._labels) is None:
+			self._labels = labels = {}
+		elif label._id in labels:
+			ex = DuplicateLabelError("Element has a label with this ID already.")
+			ex.add_note(f"Got ID '{label._id}'.")
+			raise ex from ValueError("Parameter 'parent' has a label with the same ID.")
+
+		labels[label._id] = label
+
+	def _UniteLabelBoxes(self, box: BoundingBox2D) -> BoundingBox2D:
+		"""
+		Unite a new bounding box with the estimated bounding boxes of the labels (inplace).
+
+		:param box: A new bounding box, in the coordinates of the element's labels.
+		:returns:   The bounding box, enlarged by the labels' boxes.
+		"""
+		if self._labels is not None:
+			for label in self._labels.values():
+				box |= label.BoundingBox
+
+		return box
+
+	def _UniteRotatedLabelBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
+		"""
+		Unite a new bounding box with the boxes of the labels rotated about the origin of their coordinates (inplace).
+
+		A label's text is rotated with the label's position.
+
+		:param box:    A new bounding box, in the coordinates of the element's labels, of the rotated element.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      The bounding box, enlarged by the rotated labels' boxes.
+		"""
+		if self._labels is not None:
+			for label in self._labels.values():
+				position = label.Position._Rotated(sine, cosine)
+				box |= label._text._RotatedBoundingBox(sine, cosine) + Offset2D(position._x, position._y)
+
+		return box
+
+
+@export
 class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class for shapes with derived elements: segments, circles and points computed from the shape, like a
@@ -359,7 +573,7 @@ class DerivedElementsMixin(metaclass=ExtendedType, mixin=True):
 
 @export
 @abstractclass
-class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
+class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate]):
 	"""
 	Abstract base-class for all 2D cartesian shapes.
 
@@ -372,34 +586,45 @@ class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 
 	A shape can have :attr:`~PortsMixin.Ports`: named points, where a line can start or end. A port's position is relative
 	to the shape's :attr:`~PortsMixin.ReferencePoint`, so it moves and mirrors with the shape.
+
+	A shape can have :attr:`~LabelsMixin.Labels`: texts placed relative to its bounding box, its :attr:`Outline` or its
+	reference point, so they move, mirror and rotate with the shape.
 	"""
 
 	def __init__(
 		self,
 		*,
+		labels:        Nullable[Iterable[Label]] = None,
 		ports:         Nullable[Iterable[Port]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a shape with its ports.
+		Initializes a shape with its labels and ports.
 
-		:param ports:               Optional, ports of the shape. Default: ``None``, no ports.
-		:param value:               Optional, value of the shape. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the derived class registers the shape in. Default:
-		                            ``None``, no parent.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type :class:`Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param labels:               Optional, labels of the shape. Default: ``None``, no labels.
+		:param ports:                Optional, ports of the shape. Default: ``None``, no ports.
+		:param value:                Optional, value of the shape. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the derived class registers the shape in. Default:
+		                             ``None``, no parent.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type :class:`Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type :class:`Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
+		LabelsMixin.__init__(self, labels)
 		PortsMixin.__init__(self, ports)
 
 	@readonly
@@ -418,23 +643,37 @@ class Shape(Element2D[Coordinate], PortsMixin, Generic[Coordinate]):
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing the shape and its port markers.
+		Read-only property to return the smallest axis-aligned bounding box enclosing the shape, its port markers and its
+		labels.
 
-		The bounding box is in the shape's frame.
+		The bounding box is in the shape's frame. A label's box is the estimate of
+		:attr:`Text.BoundingBox <pyTooling.Cartesian2D.Drawing.Text.BoundingBox>`.
 
 		:returns: A new bounding box.
 		"""
-		return self._UniteMarkerBoxes(self.BoundingBox)
+		return self._UniteLabelBoxes(self._UniteMarkerBoxes(self.BoundingBox))
 
 	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
-		Compute the axis-aligned bounding box of the shape and its port markers rotated about the shape's frame's origin.
+		Compute the axis-aligned bounding box of the shape, its port markers and its labels rotated about the shape's
+		frame's origin.
 
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the shape's frame.
 		"""
-		return self._UniteRotatedMarkerBoxes(self._RotatedBoundingBox(sine, cosine), sine, cosine)
+		box = self._UniteRotatedMarkerBoxes(self._RotatedBoundingBox(sine, cosine), sine, cosine)
+		return self._UniteRotatedLabelBoxes(box, sine, cosine)
+
+	def _LabelBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the bounding box an area label is placed at: the shape rotated about its frame's origin.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the shape's frame.
+		"""
+		return self._RotatedBoundingBox(sine, cosine)
 
 
 Segment2D._PARENT_TYPE = (Shape, )
@@ -873,6 +1112,389 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 
 Port._PARENT_TYPE =  (Shape, )
 Port._MARKER_TYPE = (Shape, )
+
+
+@export
+@abstractclass
+class Label(Base2D[Coordinate], Generic[Coordinate]):
+	"""
+	Abstract base-class of a label: a text attached to a shape or group, placed relative to it.
+
+	A label has an :attr:`ID`, unique within its shape or group, and owns a :class:`~pyTooling.Cartesian2D.Drawing.Text`.
+	It's the text's frame: the text's position is the label's :attr:`Offset` from its :attr:`Position`, which a derived
+	class computes from the element, in the coordinates of the element's ports. So the label moves and mirrors with the
+	element, and turns with it: rotating the element adds the angle to :attr:`Rotation` and to the text's glyph angle. The
+	glyphs are never mirrored.
+	"""
+
+	_id:       Hashable  #: ID of the label, unique within its shape or group.
+	_text:     _Text     #: The label's text, its position relative to the label's position.
+	_margin:   float     #: Distance of the text from the bounding box or the outline.
+	_rotation: float     #: Angle the label is turned by with its element, counterclockwise with the y-axis up.
+
+	def __init__(
+		self,
+		labelID:  Hashable,
+		text:     _Text,
+		*,
+		margin:   float = 0.0,
+		rotation: float = 0.0,
+		parent:   Nullable[LabelsMixin] = None
+	) -> None:
+		"""
+		Initializes a label of a text, the derived class registers it in its shape or group.
+
+		The label takes the text, which must not belong to another element.
+
+		:param labelID:            ID of the label, unique within its shape or group.
+		:param text:               The label's text. Its position is the label's offset.
+		:param margin:             Optional, distance of the text from the bounding box or the outline. Default: ``0.0``.
+		:param rotation:           Optional, angle the label is turned by with its element, in degrees, counterclockwise
+		                           with the y-axis up. Default: ``0.0``.
+		:param parent:             Optional, the shape or group the label is added to. Default: ``None``, no parent.
+		:raises ValueError:        If parameter 'labelID' is None.
+		:raises TypeError:         If parameter 'labelID' is not hashable.
+		:raises ValueError:        If parameter 'text' is None.
+		:raises TypeError:         If parameter 'text' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Text`.
+		:raises AlreadyOwnedError: If parameter 'text' belongs to another element.
+		:raises ValueError:        If parameter 'margin' is None.
+		:raises TypeError:         If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:        If parameter 'margin' is negative.
+		:raises ValueError:        If parameter 'rotation' is None.
+		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:         If parameter 'parent' is not of a type in :attr:`_PARENT_TYPE`.
+		"""
+		super().__init__(parent=parent)
+
+		from pyTooling.Cartesian2D.Drawing import Text
+
+		if labelID is None:
+			raise ValueError("Parameter 'labelID' is None.")
+		elif not isinstance(labelID, Hashable):
+			ex = TypeError("Parameter 'labelID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(labelID)}'.")
+			raise ex
+
+		if text is None:
+			raise ValueError("Parameter 'text' is None.")
+		elif not isinstance(text, Text):
+			ex = TypeError("Parameter 'text' is not of type 'Text'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
+			raise ex
+		elif text._parent is not None:
+			ex = AlreadyOwnedError("Element is owned by another element already.")
+			ex.add_note(f"Got {text!r} owned by {text._parent!r}.")
+			raise ex from ValueError("Parameter 'text' belongs to another element.")
+
+		if margin is None:
+			raise ValueError("Parameter 'margin' is None.")
+		elif not isinstance(margin, (int, float)):
+			ex = TypeError("Parameter 'margin' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(margin)}'.")
+			raise ex
+		elif margin < 0:
+			ex = ValueError("Parameter 'margin' is negative.")
+			ex.add_note(f"Got value '{margin}'.")
+			raise ex
+
+		if rotation is None:
+			raise ValueError("Parameter 'rotation' is None.")
+		elif not isinstance(rotation, (int, float)):
+			ex = TypeError("Parameter 'rotation' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
+			raise ex
+
+		self._id =       labelID
+		self._text =     text
+		self._margin =   margin
+		self._rotation = rotation % 360
+		text._parent =   self
+
+	@Base2D.Parent.setter
+	def Parent(self, parent: Nullable[LabelsMixin]) -> None:
+		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+		ex.add_note("A label is added to a shape or group, when it's created with it as parent.")
+		raise ex
+
+	@readonly
+	def ID(self) -> Hashable:
+		"""
+		Read-only property to access the label's ID (:attr:`_id`).
+
+		:returns: ID of the label, unique within its shape or group.
+		"""
+		return self._id
+
+	@readonly
+	def Text(self) -> _Text:
+		"""
+		Read-only property to access the label's text (:attr:`_text`).
+
+		The text's position is the label's :attr:`Offset` from its :attr:`Position`.
+
+		:returns: The label's text.
+		"""
+		return self._text
+
+	@readonly
+	def Offset(self) -> Offset2D[Coordinate]:
+		"""
+		Read-only property to return the offset of the text from the label's position: the text's position.
+
+		The offset moves the text after the placement, like ``Text(Point2D(20, 10), "x")`` by 20 to the right and 10
+		along the y-axis. It mirrors and turns with the label.
+
+		:returns: A new 2D-offset.
+		"""
+		position = self._text._position
+		return Offset2D(position._x, position._y)
+
+	@readonly
+	def Margin(self) -> float:
+		"""
+		Read-only property to access the distance of the text from the bounding box or the outline (:attr:`_margin`).
+
+		:returns: The margin, in the unit of the coordinates.
+		"""
+		return self._margin
+
+	@readonly
+	def Rotation(self) -> float:
+		"""
+		Read-only property to access the angle the label is turned by with its element (:attr:`_rotation`).
+
+		Rotating the element adds the angle, mirroring negates it. The text's glyph angle turns along.
+
+		:returns: The angle in degrees, counterclockwise with the y-axis up, from 0 to less than 360.
+		"""
+		return self._rotation
+
+	@readonly
+	@abstractmethod
+	def Position(self) -> Point2D[float]:
+		"""
+		Read-only property to return the label's position in the coordinates of its shape's or group's ports.
+
+		The position is computed on each access, so it follows changes of the element. A label without a parent is at the
+		origin.
+
+		:returns: A new 2D-point without parent.
+		"""
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return an estimate of the smallest axis-aligned bounding box enclosing the label's text.
+
+		It's the text's estimated :attr:`~pyTooling.Cartesian2D.Drawing.Text.BoundingBox` moved by :attr:`Position`.
+
+		:returns: A new bounding box.
+		"""
+		position = self.Position
+		return self._text.BoundingBox + Offset2D(position._x, position._y)
+
+	@readonly
+	def AbsoluteOffset(self) -> Offset2D[float]:
+		"""
+		Read-only property to return the offset of the label's position relative to the origin.
+
+		The label is the frame of its text, so this is the offset the text's coordinates are moved by, after they are
+		rotated by :attr:`AbsoluteRotation`.
+
+		:returns: A new 2D-offset.
+		"""
+		position = self.Position
+		offset =   Offset2D(position._x, position._y)
+		if (frame := self.Frame) is None:
+			return offset
+		elif (rotation := frame.AbsoluteRotation) == 0:
+			return offset + frame.AbsoluteOffset
+
+		return offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
+
+	@readonly
+	def AbsoluteRotation(self) -> float:
+		"""
+		Read-only property to return the rotation of the label's frame relative to the origin.
+
+		It's the sum of the :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain; the
+		label's own :attr:`Rotation` is in its text's glyph angle.
+
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
+
+	@readonly
+	def _ChildFrame(self) -> Label[Coordinate]:
+		"""
+		Read-only property to access the frame the coordinates of the label's text are relative to: the label itself.
+
+		:returns: This label.
+		"""
+		return self
+
+	def _Up(self) -> int:
+		"""
+		Return the direction of the canvas' y-axis holding the label's element: ``1`` up, ``-1`` down.
+
+		:returns: ``1``, if the y-axis points up or there is no canvas, else ``-1``.
+		"""
+		from pyTooling.Cartesian2D.Groups import Canvas2D, YAxisDirection
+
+		frame = self.Frame
+		while frame is not None and not isinstance(frame, Canvas2D):
+			frame = frame.Frame
+
+		return 1 if frame is None or frame._direction is YAxisDirection.Up else -1
+
+	def __str__(self) -> str:
+		"""
+		Returns the label's text.
+
+		:returns: String representation of the label.
+		"""
+		return self._text._content
+
+
+@export
+class AreaLabel(Label[Coordinate], Generic[Coordinate]):
+	"""
+	A label placed at the bounding box of its shape or group, or at its reference point.
+
+	:attr:`Placement` puts the label's position at a corner, the middle of a side or the center of the element's bounding
+	box, inside or outside it, or with :attr:`AreaLabelPlacement.Free` at the element's reference point. For every
+	placement except ``Free``, the label sets the text's :attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment` and
+	:attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor`, so the text extends from the position away from the border, or is
+	centered on it - an alignment and anchor given with the text are replaced.
+	"""
+
+	_placement: AreaLabelPlacement  #: Placement of the label relative to its shape or group.
+
+	def __init__(
+		self,
+		labelID:   Hashable,
+		text:      _Text,
+		placement: AreaLabelPlacement = AreaLabelPlacement.Center,
+		*,
+		margin:    float = 0.0,
+		rotation:  float = 0.0,
+		parent:    Nullable[LabelsMixin] = None
+	) -> None:
+		"""
+		Initializes a label of a text at a placement relative to the bounding box of a shape or group.
+
+		The label takes the text, which must not belong to another element.
+
+		:param labelID:              ID of the label, unique within its shape or group.
+		:param text:                 The label's text. Its position is the label's offset.
+		:param placement:            Optional, placement of the label relative to its shape or group. Default:
+		                             ``AreaLabelPlacement.Center``.
+		:param margin:               Optional, distance of the text from the bounding box. Default: ``0.0``.
+		:param rotation:             Optional, angle the label is turned by with its element, in degrees, counterclockwise
+		                             with the y-axis up. Default: ``0.0``.
+		:param parent:               Optional, the shape or group the label is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'labelID' is None.
+		:raises TypeError:           If parameter 'labelID' is not hashable.
+		:raises ValueError:          If parameter 'text' is None.
+		:raises TypeError:           If parameter 'text' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Text`.
+		:raises AlreadyOwnedError:   If parameter 'text' belongs to another element.
+		:raises ValueError:          If parameter 'placement' is None.
+		:raises TypeError:           If parameter 'placement' is not of type :class:`AreaLabelPlacement`.
+		:raises ValueError:          If parameter 'margin' is None.
+		:raises TypeError:           If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'margin' is negative.
+		:raises ValueError:          If parameter 'rotation' is None.
+		:raises TypeError:           If parameter 'rotation' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`Shape` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises DuplicateLabelError: If parameter 'parent' has a label with the same ID.
+		"""
+		super().__init__(labelID, text, margin=margin, rotation=rotation, parent=parent)
+
+		from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor
+
+		if placement is None:
+			raise ValueError("Parameter 'placement' is None.")
+		elif not isinstance(placement, AreaLabelPlacement):
+			ex = TypeError("Parameter 'placement' is not of type 'AreaLabelPlacement'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(placement)}'.")
+			raise ex
+
+		self._placement = placement
+
+		if (outward := placement._outward) != 0:
+			horizontal = -outward * placement._horizontal
+			vertical =   -outward * placement._vertical
+			if horizontal < 0:
+				text._alignment = TextAlignment.Left
+			elif horizontal == 0:
+				text._alignment = TextAlignment.Center
+			else:
+				text._alignment = TextAlignment.Right
+
+			if vertical > 0:
+				text._anchor = VerticalAnchor.Top
+			elif vertical == 0:
+				text._anchor = VerticalAnchor.Middle
+			else:
+				text._anchor = VerticalAnchor.Bottom
+
+		if parent is not None:
+			parent._AddLabel(self)
+
+	@readonly
+	def Placement(self) -> AreaLabelPlacement:
+		"""
+		Read-only property to access the placement of the label relative to its shape or group (:attr:`_placement`).
+
+		Mirroring the element at a vertical axis swaps left and right.
+
+		:returns: The label's placement.
+		"""
+		return self._placement
+
+	@readonly
+	def Position(self) -> Point2D[float]:
+		"""
+		Read-only property to return the label's position in the coordinates of its shape's or group's ports.
+
+		For an inside or outside placement, it's the corner, the middle of a side or the center of the element's bounding
+		box, moved inwards or outwards by :attr:`Margin`. The bounding box is the one of the element turned back by
+		:attr:`Rotation`, and the position is turned by it, so a turned label stays at the same side of its element. Top
+		and bottom are those of the canvas holding the element. With :attr:`AreaLabelPlacement.Free`, it's the element's
+		reference point, like a polygon's first corner or a group's origin. A label without a parent is at the origin.
+
+		:returns:                A new 2D-point without parent.
+		:raises EmptyGroupError: If the label's group or a group inside it has no children.
+		"""
+		if (parent := self._parent) is None:
+			return Point2D(0, 0)
+
+		placement = self._placement
+		if (outward := placement._outward) == 0:
+			reference = parent.ReferencePoint
+			return Point2D(reference._x, reference._y)
+
+		sine, cosine = toSineAndCosine(self._rotation)
+
+		box =      parent._LabelBoundingBox(-sine, cosine)
+		margin =   outward * self._margin
+		vertical = self._Up() * placement._vertical
+		x =        (box._minX + box._maxX) / 2 + placement._horizontal * ((box._maxX - box._minX) / 2 + margin)
+		y =        (box._minY + box._maxY) / 2 + vertical * ((box._maxY - box._minY) / 2 + margin)
+		return Point2D(cosine * x - sine * y, sine * x + cosine * y)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the label's ID, text and placement.
+
+		:returns: Raw representation of the label.
+		"""
+		return f"AreaLabel({self._id!r}, {self._text._content!r}, {self._placement})"
+
+
+Label._PARENT_TYPE = (Shape, )
 
 
 @export

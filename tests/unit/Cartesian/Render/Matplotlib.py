@@ -500,6 +500,36 @@ class Artists(Testcase):
 		self.assertEqual((11, 20), artists[1].center)
 
 
+	def test_Label(self) -> None:
+		group =     Group2D(Offset2D(10, 20))
+		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK, parent=group)
+		_ =         Shapes.AreaLabel(
+			"ab",
+			Text(Point2D(0, 0), "ab"),
+			Shapes.AreaLabelPlacement.OutsideTop,
+			margin=2,
+			parent=rectangle
+		)
+
+		artists = self._Artists(group)
+
+		self.assertEqual(2, len(artists))
+		self.assertEqual("ab", artists[1].get_text())
+		self.assertEqual("center", artists[1].get_horizontalalignment())
+		self.assertEqual((30, 16), artists[1].get_position())
+
+	def test_Label_OfRotatedGroup(self) -> None:
+		"""A group's label turns with the group; the angle is negated, as the y-axis points down."""
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(1, 0), 1, stroke=BLACK), ), rotation=90)
+		_ =     Shapes.AreaLabel("g", Text(Point2D(0, 0), "g"), Shapes.AreaLabelPlacement.Free, parent=group)
+
+		artists = self._Artists(group)
+
+		self.assertEqual(2, len(artists))
+		self.assertEqual((10, 20), artists[1].get_position())
+		self.assertEqual(270, artists[1].get_rotation())
+
+
 @skipUnless(HAS_MATPLOTLIB, "Needs matplotlib, installed by the extra 'pyTooling[diagram]'.")
 class Styles(Testcase):
 	def _Circle(self, stroke: object = None, fill: object = None) -> object:
