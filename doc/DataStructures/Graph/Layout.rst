@@ -213,9 +213,13 @@ several lines; its box is as large as its text in the layout's font.
 The layout reserves the label's room like Graphviz' dot: an edge with a label passes the rank in the middle between its
 ends at a point, which is as wide as the label, and the label's box is beside the edge's line there,
 ``edgeLabelSpacing`` away from it. Crossing reduction, coordinate assignment and routing treat this point like the
-other points of long edges, so the label overlaps no box, no line and no other label. An edge with a label spans at least two ranks: an edge between
-neighbouring ranks pushes its destination one rank further, which makes a graph, whose edges all have labels, up to
-about twice as high. An edge without label may still span a single rank.
+other points of long edges, so the label overlaps no box, no line and no other label.
+
+Once an edge of the graph has a label, every edge spans at least two ranks, also an edge without label, and the gap
+between two ranks of polyline routes is half of ``rankSpacing``: Graphviz' dot gives each edge a minimum length of two
+ranks and halves the rank separation, too. So the ranks keep their pitch, each edge has a rank between its ends for its
+label, and the graph has about twice as many ranks as without labels. An orthogonal channel is still as high as its
+tracks need; a channel without track, which lines only pass straight through, is half of ``rankSpacing`` high.
 
 * A self-loop's label is beside its loop, inside the next loop of the vertex; the box grows across the ranks, so the
   labels fit between the loops.

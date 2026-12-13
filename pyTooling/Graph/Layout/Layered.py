@@ -48,8 +48,9 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
    :class:`ExitPointRanking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends. An edge's
-   label is a box beside the point in the middle rank, so the following phases reserve its room; for this, an edge with
-   a label spans at least two ranks, as in Gansner et al. and in the Eclipse Layout Kernel [#ELK]_.
+   label is a box beside the point in the middle rank, as in the Eclipse Layout Kernel [#ELK]_, so the following phases
+   reserve its room. For this, once an edge has a label, every edge spans at least two ranks, and the gap between two
+   ranks is half the rank spacing, as in Gansner et al.; an orthogonal channel is still as high as its tracks need.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of the ports, at which their edges
    end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
    crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which
@@ -337,8 +338,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
-		:param rankSpacing:      Optional, gap between two ranks of polyline routes; an orthogonal channel is as high as
-		                         its tracks need. Default: ``30``.
+		:param rankSpacing:      Optional, gap between two ranks of polyline routes, half of it, once an edge has a
+		                         label; an orthogonal channel is as high as its tracks need, one without track half the
+		                         rank spacing, once an edge has a label. Default: ``30``.
 		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
@@ -654,7 +656,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		"""
 		Read-only property to access the gap between two ranks of polyline routes (:attr:`_rankSpacing`).
 
-		An orthogonal channel is as high as its tracks need.
+		An orthogonal channel is as high as its tracks need. Once an edge has a label, every edge spans at least two ranks,
+		and the gap between two ranks of polyline routes, or an orthogonal channel without track, is half the rank
+		spacing.
 
 		:returns: The rank spacing.
 		"""
@@ -736,8 +740,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		the graph or subgraph, which are laid out; the depth-first search starts at them in their order.
 
 		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
-		side. An edge's label is placed beside the edge's route in the middle rank between its ends, so an edge with a
-		label spans at least two ranks; a self-loop's label is placed beside the loop.
+		side. An edge's label is placed beside the edge's route in the middle rank between its ends; once an edge has a
+		label, every edge spans at least two ranks. A self-loop's label is placed beside the loop.
 
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
@@ -1071,23 +1075,26 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				oriented.append((destination, source))
 				reversedPairs.append(True)
 
-		# Ranks: an edge with a label passes a node of its own, so it spans at least two ranks.
-		rankPairs:   list[tuple[int, int]] = []
-		labelsBelow: dict[int, list[int]]  = {}
+		# Ranks: once an edge of the graph has a label, every edge passes a node of its own, so it spans at least two
+		# ranks, and a label has a rank between its edge's ends.
 		nodeCount = count
-		for number, (top, bottom) in enumerate(oriented):
-			if pairEdges[number] in edgeLabels:
+		if len(edgeLabels) == 0:
+			rankSequence = sequence
+			rankPairs =    oriented
+		else:
+			rankSequence = []
+			rankPairs =    []
+
+			passes: dict[int, list[int]] = {}
+			for top, bottom in oriented:
 				rankPairs.append((top, nodeCount))
 				rankPairs.append((nodeCount, bottom))
-				labelsBelow.setdefault(top, []).append(nodeCount)
+				passes.setdefault(top, []).append(nodeCount)
 				nodeCount += 1
-			else:
-				rankPairs.append((top, bottom))
 
-		rankSequence = []
-		for node in sequence:
-			rankSequence.append(node)
-			rankSequence.extend(labelsBelow.get(node, ()))
+			for node in sequence:
+				rankSequence.append(node)
+				rankSequence.extend(passes.get(node, ()))
 
 		if self._ranking is Ranking.NetworkSimplex:
 			rank = self._AssignRanksNetworkSimplex(nodeCount, rankSequence, rankPairs)
@@ -1275,7 +1282,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			thickness[rank[node]] = max(thickness[rank[node]], edgeLabels[chainEdges[number][0]][2])
 
 		orthogonal = self._edgeRouting is EdgeRouting.Orthogonal
-		gaps =       [max(self._rankSpacing, self._arrowLength)] * (rankCount - 1)
+		rankGap =    self._rankSpacing if len(edgeLabels) == 0 else self._rankSpacing / 2
+		gaps =       [max(rankGap, self._arrowLength)] * (rankCount - 1)
 		if orthogonal:
 			# Arrowheads: a channel reserves their room at its upper or lower side, where an edge enters a box.
 			upperArrows = [0.0] * (rankCount - 1)
@@ -1290,10 +1298,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 
 			tracks, junctions, trackCounts = self._AssignChannels(chains, endEntry, endKey, rank, along, rankCount - 1)
 			for channel, trackCount in enumerate(trackCounts):
-				gaps[channel] = (
-					upperArrows[channel] + 2 * self._channelMargin + max(trackCount - 1, 0) * self._edgeSpacing +
-					lowerArrows[channel]
-				)
+				if trackCount > 0 or len(edgeLabels) == 0:
+					gaps[channel] = (
+						upperArrows[channel] + 2 * self._channelMargin + max(trackCount - 1, 0) * self._edgeSpacing +
+						lowerArrows[channel]
+					)
 
 		# A route leading around a box of the first or last rank needs room before or after the ranks.
 		leading =  0.0
