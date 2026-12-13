@@ -20,11 +20,13 @@ from it to a picture, each computed from the one before and each readable on its
      - :meth:`LayeredLayout.Compute() <pyTooling.Graph.Layout.Layered.LayeredLayout.Compute>`
      - a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex (label, box, rank, order, named ports as
        :class:`~pyTooling.Graph.Layout.PortPlacement`) and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per edge
-       (points, port sides, junctions); geometry without colors or line widths.
+       (points, port sides, junctions, labels as :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement`); geometry without
+       colors or line widths.
    * - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`
      - :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>`
      - a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` per vertex with its label and ports, and a
-       :class:`~pyTooling.Cartesian2D.Groups.Group2D` per edge, holding drawable shapes with stroke, fill and font.
+       :class:`~pyTooling.Cartesian2D.Groups.Group2D` per edge, holding drawable shapes with stroke, fill and font; the
+       edge's line carries its labels.
 
 A renderer of :mod:`pyTooling.Cartesian2D.Render` finally writes the canvas as SVG, TikZ or a :term:`matplotlib` image.
 
@@ -54,7 +56,7 @@ A renderer of :mod:`pyTooling.Cartesian2D.Render` finally writes the canvas as S
        sizes -> components -> cycles -> ranking -> long -> crossings -> ports -> placement -> routing -> mapping;
      }
 
-     layout   [shape=box, label="GraphLayout\n(VertexPlacement, PortPlacement, EdgeRoute)"];
+     layout   [shape=box, label="GraphLayout\n(VertexPlacement, PortPlacement,\nEdgeRoute, EdgeLabelPlacement)"];
      builder  [label="CanvasBuilder.Build()"];
      canvas   [shape=box, label="Canvas2D\n(Rectangle, AreaLabel, Port, Group2D, Polyline, Polygon, Circle)"];
      svg      [label="SVGRenderer"];
@@ -190,8 +192,8 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - Optimizes
    * - :ref:`Box sizes <STRUCT/Graph/Layout/Pipeline/Sizes>`
      - vertices
-     - a label and a box size per vertex
-     - ``font``, ``padding``, ``label``
+     - a label and a box size per vertex, a label size per edge label
+     - ``font``, ``padding``, ``label``, ``edgeLabel``
      - \-
    * - :ref:`Components <STRUCT/Graph/Layout/Pipeline/Components>`
      - vertices, edges
@@ -205,12 +207,12 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - few reversed edges
    * - :ref:`Rank assignment <STRUCT/Graph/Layout/Pipeline/Ranks>`
      - the acyclic edges
-     - a rank per vertex
-     - ``ranking``, ``exitPointRanking``
+     - a rank per vertex; with edge labels, every edge spans at least two ranks
+     - ``ranking``, ``exitPointRanking``, ``edgeLabel``
      - total span of the edges (network simplex)
    * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
      - ranks, edges
-     - a chain of nodes per edge, one point per rank it passes
+     - a chain of nodes per edge, one point per rank it passes; the middle one carries the edge's label
      - ``mergeEdges``
      - \-
    * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
@@ -226,11 +228,11 @@ the order of the graph's vertices and edges, so equal input gives equal output.
    * - :ref:`Coordinate assignment <STRUCT/Graph/Layout/Pipeline/Coordinates>`
      - orders, box sizes, port offsets
      - a coordinate along its rank per node
-     - ``nodePlacement``, ``vertexSpacing``, ``edgeSpacing``
+     - ``nodePlacement``, ``vertexSpacing``, ``edgeSpacing``, ``edgeLabelSpacing``
      - weighted horizontal extents of the edges, or straight blocks and width
    * - :ref:`Routes <STRUCT/Graph/Layout/Pipeline/Routes>`
      - coordinates, ports
-     - tracks per channel, the points and junctions of each route, self-loops
+     - tracks per channel, the points and junctions of each route, self-loops, the labels' boxes
      - ``edgeRouting``, ``channelMargin``, ``arrowLength``, ``edgeSpacing``, ``rankSpacing``, ``mergeEdges``
      - crossings of horizontal with vertical lines in a channel; channel height
    * - :ref:`Direction <STRUCT/Graph/Layout/Pipeline/Direction>`
@@ -275,7 +277,8 @@ Box Sizes from Labels
 Each vertex becomes a box around its label. The label is the result of parameter ``label``, else the vertex' value, its
 ID or an empty text. The box is as wide as the longest line times the font's
 :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, and as high as its lines at a line height of 1.2
-font sizes, plus ``padding`` on each side. The width is an estimate for a monospace font, not a measured text.
+font sizes, plus ``padding`` on each side. The width is an estimate for a monospace font, not a measured text. An edge's
+label, the result of parameter ``edgeLabel``, gets the size of its text the same way, without padding.
 
 The size is fixed here; only the ports may grow a box later.
 
@@ -347,7 +350,11 @@ Long Edges
 An edge spanning several ranks is cut into a chain: an invisible node in each rank between its ends, connected by edges
 of one rank each. From here on, the steps see only edges between neighbouring ranks; a long edge's nodes take part in
 the crossing reduction and the coordinate assignment like vertices without a box. With ``mergeEdges=True``, parallel
-edges with the same ports share one chain.
+edges with the same ports share one chain, unless one of them has a label.
+
+An edge's label is the extent of its chain's middle node beside the line, so the coordinate assignment keeps the room
+free, and its rank is as thick as the label. For this, the rank assignment lets every edge span at least two ranks, once
+an edge of the graph has a label (see :ref:`STRUCT/Graph/Layout/EdgeLabels`).
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:
@@ -486,7 +493,8 @@ Drawing on a Canvas
   :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, a filled arrowhead
   :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` (by default the layout's
   :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, never longer) by ``arrowWidth``, and a filled
-  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction (``junctionSize``);
+  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction (``junctionSize``); the line has an
+  :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, centered in the label's box;
 * each **placement** becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its value
   is the vertex) with a centered :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in the layout's font and a
   :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on its box: a named port by its name, an edge's
@@ -497,8 +505,9 @@ A line starts and its arrowhead ends exactly at the ports, and an end segment th
 stays so. The edges come first, so a renderer drawing in order puts the boxes on top of them. A derived class styles
 each element by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexFill`,
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._LabelFill` or
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke`, and draws a marker at a port, like a pin, by
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._LabelFill`,
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke` or
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeLabelFill`, and draws a marker at a port, like a pin, by
 overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._PortMarker`.
 
 
