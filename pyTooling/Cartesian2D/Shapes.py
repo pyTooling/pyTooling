@@ -235,9 +235,9 @@ class AreaLabelPlacement(Enum):
 	turned frame.
 	"""
 
-	_horizontal: int  #: Horizontal side: -1 left, 0 center, 1 right.
-	_vertical:   int  #: Vertical side: 1 top, 0 middle, -1 bottom.
-	_outward:    int  #: Direction of the margin: -1 inside the bounding box, 1 outside, 0 at the reference point.
+	_horizontal: int  #: Horizontal side, -1 left, 0 center or 1 right.
+	_vertical:   int  #: Vertical side, 1 top, 0 middle or -1 bottom.
+	_outward:    int  #: Direction of the margin, -1 inside the bounding box, 1 outside or 0 at the reference point.
 
 	def __new__(cls, value: int, horizontal: int, vertical: int, outward: int) -> Self:
 		"""
