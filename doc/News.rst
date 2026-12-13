@@ -130,9 +130,10 @@ Version 10.x (2026)
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabelPlacement` inside or outside the bounding box (corners, sides,
        center), or free at the reference point; the text's position is its offset. Labels have an ID:
        :attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels` is a dictionary by ID, filled by a label's ``parent``
-       or the ``labels`` parameter of a group (:exc:`~pyTooling.Cartesian2D.DuplicateLabelError`). Labels turn with
-       their element, a group's are in its children's coordinates; they count for the decorated bounding box and are
-       drawn by every renderer after their shape, or inside their group.
+       or the ``labels`` parameter of every shape and group (:exc:`~pyTooling.Cartesian2D.DuplicateLabelError`). Labels
+       move, mirror, turn and copy with their element, keeping their glyphs readable; a group's are in its children's
+       coordinates. They count for the decorated bounding box and are drawn by every renderer after their shape, or
+       inside their group.
      * :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` traces a shape's outline as a new path: a closed polyline
        through a polygon's corners, two arcs for a circle, four cubic Bezier curves approximating an ellipse, a copy of
        a path. :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAtFraction`,

@@ -678,6 +678,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		for child in self._children:
 			child._MirrorX(0)
 
+		self._MirrorLabelsX()
 		self._MirrorPortsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
@@ -694,6 +695,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		for child in self._children:
 			child._MirrorY(0)
 
+		self._MirrorLabelsY()
 		self._MirrorPortsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
@@ -714,6 +716,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		for child in self._children:
 			child._MirrorAt(normal, 0)
 
+		self._MirrorLabelsAt(normal)
 		self._MirrorPortsAt(normal)
 
 	def _IsMirrorable(self) -> bool:
@@ -738,6 +741,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			self._offset,
 			(child.Copy() for child in self._children),
 			rotation=self._rotation,
+			labels=self._CopyLabels(),
 			ports=self._CopyPorts(),
 			value=self._value,
 			keyValuePairs=self._dict
@@ -765,6 +769,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			self._offset,
 			(deepcopy(child, memo) for child in self._children),
 			rotation=self._rotation,
+			labels=self._DeepCopyLabels(memo),
 			ports=self._DeepCopyPorts(memo),
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
