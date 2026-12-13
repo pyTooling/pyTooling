@@ -74,13 +74,16 @@ Every renderer draws a drawing alike:
   stays.
 * **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
   The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
+* **Labels** of a shape or group are drawn after it and the markers of its ports, in insertion order, at the label's
+  position: in the frame of the shape, or of the group outside its own rotation. The decorated bounding box includes
+  their estimated boxes.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
 writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
 :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
 :meth:`~pyTooling.Cartesian2D.Render.Renderer.Render`, ``_Encode`` and one method per kind of element, like
-``_RenderCircle``, and ``_RenderMarker`` for the marker of a port. ``_RenderElement`` chooses the method by the
-element's class.
+``_RenderCircle``, ``_RenderMarker`` for the marker of a port and ``_RenderLabel`` for the text of a label.
+``_RenderElement`` chooses the method by the element's class.
 
 
 .. _RENDER/Cartesian2D/SVG:

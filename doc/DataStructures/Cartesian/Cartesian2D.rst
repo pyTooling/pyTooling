@@ -70,6 +70,9 @@ Features
 * **Ports** - a :class:`~pyTooling.Cartesian2D.Shapes.Port` is a named point of a shape or group, where a line starts
   or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
   so shapes composed in a group expose their connection points at the group.
+* **Labels** - a :class:`~pyTooling.Cartesian2D.Shapes.Label` attaches a text to a shape or group, inside or outside
+  its bounding box, on or beside its outline, or at a free offset. It moves, mirrors and rotates with its shape or
+  group, its glyphs stay readable and upright, and every renderer draws it.
 * **Lines in Hesse normal form** - a :class:`~pyTooling.Cartesian2D.Line2D` from two points, a point and a direction,
   or a point and a normal; it measures the signed distance of a point, projects a point onto it and intersects a ray.
 * **Mirroring at a shared line** - a :class:`~pyTooling.Cartesian2D.Line2D`, like a
@@ -163,10 +166,11 @@ Base2D
      - :class:`~pyTooling.Cartesian2D.Point2D`
        - :class:`~pyTooling.Cartesian2D.Origin2D`
      - :class:`~pyTooling.Cartesian2D.Shapes.Port`
+     - :class:`~pyTooling.Cartesian2D.Shapes.Label`
      - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
        - :class:`~pyTooling.Cartesian2D.Segment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin, LabelsMixin
      - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`  | + Container2DMixin
    - :class:`~pyTooling.Cartesian2D.BaseVector2D`
      - :class:`~pyTooling.Cartesian2D.Offset2D`
@@ -177,7 +181,7 @@ Base2D
    - :class:`~pyTooling.Cartesian2D.Ray2D`
 
 :class:`~pyTooling.Cartesian2D.Base2D` is the abstract base-class of everything having a parent and coordinates relative
-to a frame: points, ports, segments, shapes, groups and the canvas. It holds
+to a frame: points, ports, labels, segments, shapes, groups and the canvas. It holds
 :attr:`~pyTooling.Cartesian2D.Base2D.Parent`, the shape, group or canvas the object belongs to, and returns
 :attr:`~pyTooling.Cartesian2D.Base2D.Frame`, the group or canvas its coordinates are relative to. An object without a
 frame is relative to the origin. Every frame is a :class:`~pyTooling.Cartesian2D.Base2D` too.
@@ -1137,13 +1141,13 @@ Shape
 
    - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
          - :class:`~pyTooling.Cartesian2D.Shapes.Path`
 
 :class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries the shape's
-:ref:`ports <STRUCT/Cartesian2D/Port>`; it exists so a function can accept *a shape*. Instantiating it raises
-:exc:`~pyTooling.MetaClasses.AbstractClassError`.
+:ref:`ports <STRUCT/Cartesian2D/Port>` and :ref:`labels <STRUCT/Cartesian2D/Label>`; it exists so a function can accept
+*a shape*. Instantiating it raises :exc:`~pyTooling.MetaClasses.AbstractClassError`.
 
 A shape is an :ref:`element <STRUCT/Cartesian2D/Element2D>`, so a group can hold it. Every shape implements the
 element's two abstract members and two of its own:
@@ -1175,7 +1179,7 @@ Geometry2D
 
    - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
            - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
@@ -1216,7 +1220,7 @@ Polygon
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
@@ -1293,7 +1297,7 @@ Triangle
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
@@ -1390,7 +1394,7 @@ Trapezium
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                        | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                   | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`              | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`              | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`        | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
@@ -1575,7 +1579,7 @@ Kite
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
@@ -1684,7 +1688,7 @@ RegularPolygon
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                          | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                     | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`          | + DerivedElementsMixin
              - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` | + EquilateralMixin, RegularPolygonMixin
@@ -1736,7 +1740,7 @@ EllipticalGeometry2D
 
    - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
            - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
              - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
@@ -2333,7 +2337,7 @@ Path
 
    - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + PortsMixin, LabelsMixin
          - :class:`~pyTooling.Cartesian2D.Shapes.Path`
            - :class:`~pyTooling.Cartesian2D.Shapes.Polyline`
 
@@ -2596,8 +2600,8 @@ Element2D
    - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
      - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
        - :class:`~pyTooling.Cartesian2D.Segment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin
+       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + PortsMixin, LabelsMixin
+       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, PortsMixin, LabelsMixin
 
 :class:`~pyTooling.Cartesian2D.Element2D` is the abstract base-class of everything a group or canvas can hold: shapes,
 segments and groups. An element belongs to at most one group or canvas, its
@@ -2950,3 +2954,110 @@ copies a single port, without a parent and with a copy of its marker.
       |rarr| The base-class of the shapes, which have ports.
    :ref:`STRUCT/Cartesian2D/Group2D`
       |rarr| The group of elements, which has ports too.
+
+
+.. _STRUCT/Cartesian2D/Label:
+
+Labels
+******
+
+A :class:`~pyTooling.Cartesian2D.Shapes.Label` is a text attached to a :ref:`shape <STRUCT/Cartesian2D/Shape>` or a
+:ref:`group <STRUCT/Cartesian2D/Group2D>`, like the name of a box in a diagram or the data rate of a connection. Shapes
+and groups share the labels through :class:`~pyTooling.Cartesian2D.Shapes.LabelsMixin`:
+:attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels` is a tuple of the labels in insertion order, empty, if there
+are no labels. A label has no ID; an element can have several labels, and the first one is ``Labels[0]``.
+
+A label is added like a :ref:`port <STRUCT/Cartesian2D/Port>`:
+
+* created with the shape or group as parameter ``parent``, or
+* given to the initializer of a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in parameter ``labels``.
+
+A label belongs to one shape or group: a label of another one raises :exc:`~pyTooling.Cartesian2D.AlreadyOwnedError`.
+A label's :attr:`~pyTooling.Cartesian2D.Shapes.Label.Parent` is read-only.
+
+The label owns a :class:`~pyTooling.Cartesian2D.Drawing.Text` (:attr:`~pyTooling.Cartesian2D.Shapes.Label.Text`) and
+is its frame: the text's position is relative to the label's :attr:`~pyTooling.Cartesian2D.Shapes.Label.Position`,
+usually ``(0, 0)``. The font, the fill and the lines are those of the text. The label's
+:attr:`~pyTooling.Cartesian2D.Shapes.Label.Placement`, a :class:`~pyTooling.Cartesian2D.Shapes.LabelPlacement`, says
+where its position is; each placement belongs to a :class:`~pyTooling.Cartesian2D.Shapes.LabelModel`:
+
++-------------+-------------------------------------------------+------------------------------------------------------+
+| Model       | Placements                                      | Position                                             |
++=============+=================================================+======================================================+
+| ``Inside``  | ``TopLeft``, ``Top``, ``TopRight``, ``Left``,   | a corner, the middle of a side or the center of the  |
+|             | ``Center`` (default), ``Right``,                | element's bounding box, moved inwards by ``margin``  |
+|             | ``BottomLeft``, ``Bottom``, ``BottomRight``     |                                                      |
++-------------+-------------------------------------------------+------------------------------------------------------+
+| ``Outside`` | ``OutsideTopLeft``, ``OutsideTop``,             | a corner or the middle of a side, moved outwards by  |
+|             | ``OutsideTopRight``, ``OutsideLeft``,           | ``margin``; at a corner, the text is diagonally      |
+|             | ``OutsideRight``, ``OutsideBottomLeft``,        | outside                                              |
+|             | ``OutsideBottom``, ``OutsideBottomRight``       |                                                      |
++-------------+-------------------------------------------------+------------------------------------------------------+
+| ``Path``    | ``LeftOfPath``, ``OnPath``, ``RightOfPath``     | the point at ``fraction`` of the shape's outline;    |
+|             |                                                 | beside it, the text's estimated box is ``margin``    |
+|             |                                                 | away from the outline                                |
++-------------+-------------------------------------------------+------------------------------------------------------+
+| ``Free``    | ``Free``                                        | the element's label origin - a shape's reference     |
+|             |                                                 | point, a group's offset; the text's position is the  |
+|             |                                                 | offset from it                                       |
++-------------+-------------------------------------------------+------------------------------------------------------+
+
+For every placement but ``Free``, the label sets the text's :attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment` and
+:attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor`, so the text extends from the position away from the border - or is
+centered on it -, exactly at the side the font's real glyph widths can't move. A ``Free`` label keeps the text's own
+alignment and anchor; it's meant for a layout computing the label's box itself.
+
+* **Top and bottom** are those of the canvas holding the element, like for a text: with the y-axis pointing down, the
+  top of a box has its smallest y-coordinate.
+* **Left and right of a path** are seen in the outline's direction on the canvas. A label along a path is ELK's
+  ``edgeLabels.placement``: ``TAIL``, ``CENTER`` and ``HEAD`` are the fractions ``0``, ``0.5`` (default) and ``1``.
+* A **group's labels** are in the group's frame - unlike its ports, which are in its children's coordinates. They are
+  placed at the group's :attr:`~pyTooling.Cartesian2D.Groups.Group2D.BoundingBox`, and a path placement runs along that
+  box, starting at its corner with the smallest coordinates.
+
+The position is computed on each access, so a label follows its shape or group:
+
+* moving the element moves its bounding box, outline or reference point;
+* mirroring at a vertical axis swaps left and right of the placement and of the text's alignment; mirroring at a
+  horizontal axis keeps the placement and the anchor, like
+  :meth:`Text.FlipY() <pyTooling.Cartesian2D.Drawing.Text.FlipY>` - so :meth:`Canvas2D.Mirror()
+  <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>` keeps a label on top of its box. The glyphs are never mirrored, and a
+  label doesn't block mirroring its shape or group;
+* rotating the element places the label at the rotated element's bounding box; the glyphs stay upright, and the text's
+  offset in a ``Free`` label turns with the element. A label of a shape in a rotated group turns with the group's frame.
+
+A label isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` doesn't include it, so a label
+doesn't move an alignment or a mirror axis. :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` does, with
+the estimate of :attr:`Text.BoundingBox <pyTooling.Cartesian2D.Drawing.Text.BoundingBox>`;
+:attr:`Label.BoundingBox <pyTooling.Cartesian2D.Shapes.Label.BoundingBox>` returns a single label's box. A
+:ref:`renderer <RENDER/Cartesian2D>` draws the labels of a shape or group after it and the markers of its ports, in
+insertion order.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Shapes  import Label, LabelPlacement
+   from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+   from pyTooling.Cartesian2D.Drawing import Polyline, Rectangle, Text
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   box =    Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), parent=canvas)
+   name =   Label(Text(Point2D(0, 0), "uart"), parent=box)
+   title =  Label(Text(Point2D(0, 0), "U1"), LabelPlacement.OutsideTopLeft, margin=2, parent=box)
+
+   box.Labels[1]                      # Label('U1', LabelPlacement.OutsideTopLeft)
+   name.Position                      # Point2D(20.0, 10.0)
+   title.Position                     # Point2D(-2.0, -2.0)
+   title.Text.Alignment               # TextAlignment.Right
+   box.DecoratedBoundingBox           # BoundingBox2D(-14.0, -12.0, 40, 20)
+
+   line = Polyline((Point2D(40, 10), Point2D(100, 10)), parent=canvas)
+   rate = Label(Text(Point2D(0, 0), "115200"), LabelPlacement.LeftOfPath, margin=1, parent=line)
+   rate.Position                      # Point2D(70.0, 4.0)
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Port`
+      |rarr| Named points of shapes and groups, attached the same way.
+   :ref:`STRUCT/Cartesian2D/Outline`
+      |rarr| The path a path placement runs along.
