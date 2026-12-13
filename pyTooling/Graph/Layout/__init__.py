@@ -1199,7 +1199,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the room of an arrowhead, which the layout reserved (:attr:`_arrowLength`).
 
-		A drawer draws the arrowheads this long, so they fit into the room between a box and the nearest horizontal line.
+		A drawer draws the arrowheads at most this long, so they fit into the room between a box and the nearest
+		horizontal line.
 
 		:returns: The length of an arrowhead along its edge.
 		"""

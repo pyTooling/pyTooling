@@ -77,7 +77,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
-	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of the layout's
+	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
 	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
 	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus. The line starts
 	  at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports' absolute
@@ -99,6 +99,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	_vertexFill:   Nullable[Fill]  #: Area of the boxes.
 	_labelFill:    Fill            #: Glyphs of the labels.
 	_edgeStroke:   Stroke          #: Line of the edges, and outline of the arrowheads.
+	_arrowLength:  Nullable[float] #: Length of an arrowhead, if shorter than the layout's arrow length.
 	_arrowWidth:   float           #: Width of an arrowhead.
 	_junctionSize: float           #: Diameter of a junction's dot.
 
@@ -110,6 +111,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		vertexFill:   Nullable[Fill] = None,
 		labelFill:    Fill = Fill(RGBAColor(0, 0, 0)),
 		edgeStroke:   Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		arrowLength:  Nullable[float] = None,
 		arrowWidth:   float = 6,
 		junctionSize: float = 5
 	) -> None:
@@ -122,6 +124,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param labelFill:    Optional, glyphs of the labels. Default: black.
 		:param edgeStroke:   Optional, line of the edges, and outline of the arrowheads, which are filled in its color.
 		                     Default: a black line of width ``1``.
+		:param arrowLength:  Optional, length of an arrowhead along its edge; at most the layout's arrow length. Default:
+		                     ``None``, the layout's :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`.
 		:param arrowWidth:   Optional, width of an arrowhead across its edge. Default: ``6``.
 		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
 		:raises ValueError:  If parameter 'margin' is None.
@@ -134,6 +138,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises TypeError:   If parameter 'labelFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
 		:raises ValueError:  If parameter 'edgeStroke' is None.
 		:raises TypeError:   If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:   If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'arrowLength' isn't positive.
 		:raises ValueError:  If parameter 'arrowWidth' is None.
 		:raises TypeError:   If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:  If parameter 'arrowWidth' isn't positive.
@@ -178,6 +184,16 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(edgeStroke)}'.")
 			raise ex
 
+		if arrowLength is not None:
+			if not isinstance(arrowLength, (float, int)):
+				ex = TypeError("Parameter 'arrowLength' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(arrowLength)}'.")
+				raise ex
+			elif arrowLength <= 0:
+				ex = ValueError("Parameter 'arrowLength' isn't positive.")
+				ex.add_note(f"Got value '{arrowLength}'.")
+				raise ex
+
 		for name, size in (
 			("arrowWidth",   arrowWidth),
 			("junctionSize", junctionSize)
@@ -198,6 +214,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		self._vertexFill =   vertexFill
 		self._labelFill =    labelFill
 		self._edgeStroke =   edgeStroke
+		self._arrowLength =  arrowLength
 		self._arrowWidth =   arrowWidth
 		self._junctionSize = junctionSize
 
@@ -247,6 +264,15 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		return self._edgeStroke
 
 	@readonly
+	def ArrowLength(self) -> Nullable[float]:
+		"""
+		Read-only property to access the length of an arrowhead (:attr:`_arrowLength`).
+
+		:returns: The length along the edge, or ``None``, if an arrowhead is as long as the layout's arrow length.
+		"""
+		return self._arrowLength
+
+	@readonly
 	def ArrowWidth(self) -> float:
 		"""
 		Read-only property to access the width of an arrowhead (:attr:`_arrowWidth`).
@@ -272,6 +298,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:            A new canvas, whose y-axis points down.
 		:raises ValueError:  If parameter 'layout' is None.
 		:raises TypeError:   If parameter 'layout' is not of type :class:`~pyTooling.Graph.Layout.GraphLayout`.
+		:raises ValueError:  If the builder's :attr:`ArrowLength` is longer than the layout's
+		                     :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`. |br|
+		                     Compute the layout with an arrow length at least as long, or shorten the builder's.
 		:raises LayoutError: If all points of a route are the same point.
 		"""
 		if layout is None:
@@ -280,6 +309,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex = TypeError("Parameter 'layout' is not of type 'GraphLayout'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(layout)}'.")
 			raise ex
+		elif self._arrowLength is not None and self._arrowLength > layout._arrowLength:
+			ex = ValueError("Parameter 'layout' reserves less room than the builder's arrowhead length.")
+			ex.add_note(f"Got arrow length '{layout._arrowLength}' of the layout.")
+			ex.add_note(f"Got arrow length '{self._arrowLength}' of the builder.")
+			ex.add_note("Compute the layout with an arrow length at least as long, or shorten the builder's.")
+			raise ex
+
+		arrowLength = layout._arrowLength if self._arrowLength is None else self._arrowLength
 
 		box = layout.BoundingBox
 		canvas = Canvas2D(
@@ -318,7 +355,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				route,
 				vertexShapes[edge._source]._ports[sourceID].AbsolutePosition,
 				vertexShapes[edge._destination]._ports[destinationID].AbsolutePosition,
-				layout,
+				arrowLength,
 				xOffset,
 				yOffset
 			))
@@ -330,25 +367,24 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	def _DrawEdge(
 		self,
-		route:   EdgeRoute,
-		start:   Point2D[float],
-		end:     Point2D[float],
-		layout:  GraphLayout,
-		xOffset: float,
-		yOffset: float
+		route:       EdgeRoute,
+		start:       Point2D[float],
+		end:         Point2D[float],
+		arrowLength: float,
+		xOffset:     float,
+		yOffset:     float
 	) -> Group2D[float]:
 		"""
 		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
 
-		The group is in the canvas' coordinates. The arrowhead is as long as the room the layout reserved for it. The line
-		stops at the base of the arrowhead, so a wide line doesn't stick out of the arrowhead's tip. Where the route's first
-		or last segment is horizontal or vertical, the route's point next to the port takes the port's coordinate on that
-		axis.
+		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
+		out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the route's point
+		next to the port takes the port's coordinate on that axis.
 
 		:param route:        The edge's route.
 		:param start:        Absolute position of the source's port, where the line starts.
 		:param end:          Absolute position of the destination's port, where the arrowhead's tip is.
-		:param layout:       The layout, whose arrow length the arrowhead has.
+		:param arrowLength:  Length of the arrowhead along the edge.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
 		:returns:            The group, whose value is the edge.
@@ -384,12 +420,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got route {route!r}.")
 			raise ex
 
-		arrowLength = min(layout._arrowLength, length)
-		ux =          dx / length
-		uy =          dy / length
-		baseX =       end._x - ux * arrowLength
-		baseY =       end._y - uy * arrowLength
-		halfWidth =   self._arrowWidth / 2
+		headLength = min(arrowLength, length)
+		ux =         dx / length
+		uy =         dy / length
+		baseX =      end._x - ux * headLength
+		baseY =      end._y - uy * headLength
+		halfWidth =  self._arrowWidth / 2
 
 		linePoints.append(Point2D(baseX, baseY))
 		line = Polyline(linePoints, copyPoints=False, stroke=stroke)

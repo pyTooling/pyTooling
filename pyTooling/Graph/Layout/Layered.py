@@ -329,7 +329,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; between an
 		                         arrowhead's base and the nearest track, where an edge enters a box. Default: ``7``.
 		:param arrowLength:      Optional, room of an arrowhead along its edge, which a channel reserves at a box, where
-		                         an edge enters it; the drawing takes it from the layout. Default: ``8``.
+		                         an edge enters it; the drawing's arrowheads are at most this long. Default: ``8``.
 		:param portSpacing:      Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
 		                         need more room. Default: ``10``.
 		:param sweeps:           Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the

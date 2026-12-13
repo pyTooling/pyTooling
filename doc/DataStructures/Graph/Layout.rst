@@ -250,7 +250,8 @@ dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, ea
 edges come first, so the boxes are drawn on top of them; each group's or rectangle's value is its edge or vertex. All of
 them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift. An arrowhead is as long as the
 room the layout reserved for it (:attr:`GraphLayout.ArrowLength <pyTooling.Graph.Layout.GraphLayout.ArrowLength>`),
-like a label is written in the layout's font.
+like a label is written in the layout's font; the builder's ``arrowLength`` draws shorter heads, and
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` raises :exc:`ValueError` for a head longer than the room.
 
 A vertex' rectangle has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` with the ID ``"label"``, which writes the
 vertex' label in the layout's font, centered in the box (:attr:`AreaLabelPlacement.Center
@@ -280,10 +281,10 @@ rectangle:
 
      print(port.AbsolutePosition, port.Direction)
 
-The styles are keyword parameters of the builder (strokes, fills, arrowhead width and junction size). A derived class
-styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``, and
-draws a marker at a port, like a pin, by overriding ``_PortMarker()``, which returns a new shape per port, or ``None``
-(the default) for no marker:
+The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()`` or ``_EdgeStroke()``, and draws a
+marker at a port, like a pin, by overriding ``_PortMarker()``, which returns a new shape per port, or ``None`` (the
+default) for no marker:
 
 .. code-block:: python
 

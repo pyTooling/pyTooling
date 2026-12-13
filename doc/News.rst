@@ -283,7 +283,7 @@ Version 10.x (2026)
      * The layered layout reserves the room of an arrowhead (``arrowLength``) in a channel, where an edge enters a box,
        so the nearest track keeps ``channelMargin`` from the arrowhead's base;
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the arrowheads as long as the layout reserved
-       (:attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`).
+       (:attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`), or shorter.
 
    * :mod:`pyTooling.Licensing`
 

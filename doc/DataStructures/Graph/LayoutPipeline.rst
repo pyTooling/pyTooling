@@ -479,8 +479,8 @@ Drawing on a Canvas
 
 * each **route** becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` (its value is the edge) holding a
   :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, a filled arrowhead
-  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of the layout's
-  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength` by ``arrowWidth``, and a filled
+  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` (by default the layout's
+  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, never longer) by ``arrowWidth``, and a filled
   :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction (``junctionSize``);
 * each **placement** becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its value
   is the vertex) with a centered :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in the layout's font and a
