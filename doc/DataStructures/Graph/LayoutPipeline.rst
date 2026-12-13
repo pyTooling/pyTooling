@@ -23,8 +23,8 @@ from it to a picture, each computed from the one before and each readable on its
        (points, port sides, junctions); geometry without colors or line widths.
    * - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`
      - :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>`
-     - a :class:`~pyTooling.Cartesian2D.Groups.Group2D` per edge and per vertex, holding drawable shapes with stroke,
-       fill and font.
+     - a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` per vertex with its label and ports, and a
+       :class:`~pyTooling.Cartesian2D.Groups.Group2D` per edge, holding drawable shapes with stroke, fill and font.
 
 A renderer of :mod:`pyTooling.Cartesian2D.Render` finally writes the canvas as SVG, TikZ or a :term:`matplotlib` image.
 
@@ -56,7 +56,7 @@ A renderer of :mod:`pyTooling.Cartesian2D.Render` finally writes the canvas as S
 
      layout   [shape=box, label="GraphLayout\n(VertexPlacement, PortPlacement, EdgeRoute)"];
      builder  [label="CanvasBuilder.Build()"];
-     canvas   [shape=box, label="Canvas2D\n(Group2D, Rectangle, Text, Polyline, Polygon, Circle)"];
+     canvas   [shape=box, label="Canvas2D\n(Rectangle, AreaLabel, Port, Group2D, Polyline, Polygon, Circle)"];
      svg      [label="SVGRenderer"];
      tikz     [label="TikZRenderer"];
      mpl      [label="MatplotlibRenderer"];
@@ -201,12 +201,12 @@ the order of the graph's vertices and edges, so equal input gives equal output.
    * - :ref:`Cycle breaking <STRUCT/Graph/Layout/Pipeline/Cycles>`
      - edges of a component
      - an order of the vertices; edges pointing back in it are reversed
-     - \-
+     - ``cycleBreaking``
      - few reversed edges
    * - :ref:`Rank assignment <STRUCT/Graph/Layout/Pipeline/Ranks>`
      - the acyclic edges
      - a rank per vertex
-     - ``ranking``
+     - ``ranking``, ``exitPointRanking``
      - total span of the edges (network simplex)
    * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
      - ranks, edges
@@ -295,11 +295,21 @@ put side by side along the ranks, ``componentSpacing`` apart.
 Cycle Breaking
 ==============
 
-Ranks need edges pointing in one direction, so a cycle has to be broken.
-:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._BreakCycles` orders the vertices by the greedy heuristic of Eades,
-Lin and Smyth [#Eades1993]_: sinks go to the end, sources to the front, otherwise the vertex with the largest surplus of
-outbound over inbound edges goes to the front. An edge pointing backwards in this order is reversed for the following
-steps; a directed acyclic graph keeps every edge. Self-loops are set aside and drawn last.
+Ranks need edges pointing in one direction, so a cycle has to be broken. Parameter ``cycleBreaking`` chooses how:
+
+* :attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>` (default):
+  :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._BreakCyclesDepthFirst` reverses the edges back to a vertex on
+  the path of a depth-first search (Gansner et al. [#Gansner1993]_), so a cycle is drawn from where the graph starts.
+  The search starts at the graph's :ref:`entry points <STRUCT/Graph/EntryPoints>`, then at the vertices without inbound
+  edges, then at the first vertex not reached yet. An entry point is only where the search starts: it reverses no edge
+  outside a cycle.
+* :attr:`CycleBreaking.Greedy <pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy>`:
+  :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._BreakCycles` orders the vertices by the greedy heuristic of
+  Eades, Lin and Smyth [#Eades1993]_: sinks go to the end, sources to the front, otherwise the vertex with the largest
+  surplus of outbound over inbound edges goes to the front. An edge pointing backwards in this order is reversed. It
+  reverses fewer edges, but knows no start and ignores the entry points.
+
+A directed acyclic graph keeps every edge. Self-loops are set aside and drawn last.
 
 A reversed edge is still routed from its source to its destination, against the direction of the ranks, and is marked
 by :attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`; :attr:`~pyTooling.Graph.Layout.GraphLayout.ReversedEdgeCount`
@@ -464,15 +474,19 @@ Drawing on a Canvas
   :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, a filled arrowhead
   :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` by ``arrowWidth``, and a filled
   :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction (``junctionSize``);
-* each **placement** becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` at the box' top left corner (its value is
-  the vertex) holding a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
-  :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font.
+* each **placement** becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its value
+  is the vertex) with a centered :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in the layout's font and a
+  :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on its box: a named port by its name, an edge's
+  end at no named port by ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
+  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
-The edges come first, so a renderer drawing in order puts the boxes on top of them. A derived class styles each element
-by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
+A line starts and its arrowhead ends exactly at the ports, and an end segment the layout made horizontal or vertical
+stays so. The edges come first, so a renderer drawing in order puts the boxes on top of them. A derived class styles
+each element by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexFill`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._LabelFill` or
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke`.
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke`, and draws a marker at a port, like a pin, by
+overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._PortMarker`.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Rendering:
@@ -505,9 +519,10 @@ form, so each step has several heuristics. Healy and Nikolov survey them [#Healy
      - Implemented
      - Alternatives
    * - Cycle breaking
-     - greedy heuristic of Eades, Lin and Smyth [#Eades1993]_
-     - depth-first search, reversing the back edges (Gansner et al. [#Gansner1993]_); an exact minimum feedback arc set
-       by integer programming. ELK: ``GREEDY`` (default), ``DEPTH_FIRST``, model order strategies.
+     - depth-first search from the entry points, reversing the back edges (default; Gansner et al. [#Gansner1993]_);
+       greedy heuristic of Eades, Lin and Smyth [#Eades1993]_
+     - an exact minimum feedback arc set by integer programming. ELK: ``GREEDY`` (default), ``DEPTH_FIRST``, model order
+       strategies.
    * - Rank assignment
      - network simplex (default) [#Gansner1993]_, longest path
      - Coffman-Graham with a width bound [#Coffman1972]_; minimum width layering, promotion of vertices [#Healy2002]_.
