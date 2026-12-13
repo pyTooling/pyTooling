@@ -354,7 +354,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
 
 		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
-		out of the arrowhead's tip.
+		out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the route's point
+		next to the port takes the port's coordinate on that axis.
 
 		:param route:        The edge's route.
 		:param start:        Absolute position of the source's port, where the line starts.
@@ -364,10 +365,24 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:            The group, whose value is the edge.
 		:raises LayoutError: If all points of the route are the same point.
 		"""
-		stroke =     self._EdgeStroke(route)
+		stroke = self._EdgeStroke(route)
+		points = route._points
+		innerX = [point._x + xOffset for point in points[1:-1]]
+		innerY = [point._y + yOffset for point in points[1:-1]]
+		if len(innerX) > 0:
+			if points[0]._x == points[1]._x:
+				innerX[0] = start._x
+			elif points[0]._y == points[1]._y:
+				innerY[0] = start._y
+
+			if points[-2]._x == points[-1]._x:
+				innerX[-1] = end._x
+			elif points[-2]._y == points[-1]._y:
+				innerY[-1] = end._y
+
 		linePoints = [start]
-		for point in route._points[1:-1]:
-			linePoints.append(Point2D(point._x + xOffset, point._y + yOffset))
+		for x, y in zip(innerX, innerY):
+			linePoints.append(Point2D(x, y))
 
 		for last in reversed(linePoints):
 			dx =     end._x - last._x
