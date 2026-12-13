@@ -32,12 +32,13 @@
 Example graphs for the layout tests, and the metrics measured on their layouts.
 
 The generators build the corpus: corner cases, a block diagram with named ports, a state machine, a control flow graph,
-real graphs read from edge lists in :file:`tests/data/Graph/Layout`, and random graphs. :func:`corpus` lists them with
+real graphs read from JSON files in :file:`tests/data/Graph/Layout`, and random graphs. :func:`corpus` lists them with
 the layout settings each one needs. The metric functions measure a :class:`~pyTooling.Graph.Layout.GraphLayout`; its
 width, height and reversed edges are read from the layout itself (``BoundingBox``, ``ReversedEdgeCount``).
 
 """
 from functools                     import partial
+from json                          import loads
 from math                          import hypot
 from pathlib                       import Path
 from random                        import Random
@@ -58,7 +59,7 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 DATA_DIRECTORY = Path("tests/data/Graph/Layout")
-"""Directory of the real graphs' vertex and edge lists, relative to the repository."""
+"""Directory of the real graphs' JSON files, relative to the repository."""
 
 REAL_GRAPHS = ("StopWatch.Hierarchy", "StopWatch.CompileOrder", "StopWatch.Units", "StopWatch.Dependency")
 """Names of the real graphs in :data:`DATA_DIRECTORY`."""
@@ -556,22 +557,21 @@ def randomCorpusGraph(count: int, density: float) -> Graph:
 	return randomGraph(count, round(2 * (density - 1) * count), max(2, count // 15))
 
 
-def loadEdgeList(name: str) -> Graph:
+def loadGraph(name: str) -> Graph:
 	"""
-	Return a graph read from a vertex list and an edge list in :data:`DATA_DIRECTORY`.
+	Return a graph read from a JSON file in :data:`DATA_DIRECTORY`.
 
-	:file:`<name>.vertices` holds a vertex ID per line, in the graph's order. :file:`<name>.edgelist` holds an edge per
-	line: the numbers of its source and destination vertex in the vertex list, and its weight, separated by a space.
+	:file:`<name>.json` holds an object with the keys ``vertices`` and ``edges``: the vertex IDs in the graph's order, and
+	each edge as the IDs of its source and destination vertex and its weight.
 
 	:param name: The graph's name.
 	:returns:    The graph.
 	"""
+	data =     loads((DATA_DIRECTORY / f"{name}.json").read_text(encoding="utf-8"))
 	graph =    Graph(name=name)
-	names =    (DATA_DIRECTORY / f"{name}.vertices").read_text(encoding="utf-8").splitlines()
-	vertices = [Vertex(vertexID=vertexID, graph=graph) for vertexID in names]
-	for line in (DATA_DIRECTORY / f"{name}.edgelist").read_text(encoding="utf-8").splitlines():
-		source, destination, weight = line.split(" ")
-		vertices[int(source)].EdgeToVertex(vertices[int(destination)], edgeWeight=int(weight))
+	vertices = {vertexID: Vertex(vertexID=vertexID, graph=graph) for vertexID in data["vertices"]}
+	for source, destination, weight in data["edges"]:
+		vertices[source].EdgeToVertex(vertices[destination], edgeWeight=weight)
 
 	return graph
 
@@ -626,7 +626,7 @@ def corpus(randomSizes: Iterable[int] = (5, 30)) -> list[CorpusGraph]:
 		CorpusGraph("ControlFlow",       "fsm",    controlFlow,                       {})
 	]
 	for name in REAL_GRAPHS:
-		graphs.append(CorpusGraph(name, "real", partial(loadEdgeList, name), {}))
+		graphs.append(CorpusGraph(name, "real", partial(loadGraph, name), {}))
 
 	for count in randomSizes:
 		for density in RANDOM_DENSITIES:
@@ -991,8 +991,8 @@ class Generators(Testcase):
 		for vertex in graph.IterateVertices():
 			self.assertTrue(1 <= len(vertex.Value) <= 5)
 
-	def test_LoadEdgeList(self) -> None:
-		graph = loadEdgeList("StopWatch.Hierarchy")
+	def test_LoadGraph(self) -> None:
+		graph = loadGraph("StopWatch.Hierarchy")
 
 		self.assertEqual("StopWatch.Hierarchy", graph.Name)
 		self.assertEqual("lib_utilities.counter", next(graph.IterateVertices()).ID)
