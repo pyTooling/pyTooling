@@ -277,6 +277,9 @@ Version 10.x (2026)
        port the layout placed on its box - a named port by its name, an edge's end at no named port by ``(edge,
        EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)`` - pointing out of its side. An edge's line starts and its
        arrowhead ends exactly at the ports' positions; a derived builder draws pins by overriding ``_PortMarker()``.
+     * The crossing reduction of the layered layout sorts the vertices by the positions of their neighbours' ports
+       (Schulze, Spoenemann and von Hanxleden), so the edges of a block diagram's pins follow the pins' order; ports,
+       whose order the layout chooses, are sorted by their other end's port, so their lines don't cross beside a box.
 
    * :mod:`pyTooling.Licensing`
 
