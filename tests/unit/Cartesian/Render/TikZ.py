@@ -509,7 +509,7 @@ class Elements(Testcase):
 
 	def test_Label(self) -> None:
 		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
-		_ =         Shapes.Label(Text(Point2D(0, 0), "ab"), Shapes.LabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		_ =         Shapes.AreaLabel("ab", Text(Point2D(0, 0), "ab"), Shapes.AreaLabelPlacement.OutsideTop, margin=2, parent=rectangle)
 		lines =     _Lines(rectangle)
 
 		self.assertEqual("\t\\begin{scope}[shift={(20,22)}]", lines[3])
@@ -518,14 +518,15 @@ class Elements(Testcase):
 		self.assertEqual("\t\\end{scope}", lines[5])
 
 	def test_Label_OfGroup(self) -> None:
+		"""A group's label is drawn inside the group, after its children."""
 		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ))
-		_ =     Shapes.Label(Text(Point2D(0, 0), "g"), parent=group)
+		_ =     Shapes.AreaLabel("g", Text(Point2D(0, 0), "g"), parent=group)
 		lines = _Lines(group)
 
 		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[2])
-		self.assertEqual("\t\\end{scope}", lines[4])
-		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[5])
-		self.assertTrue(lines[6].endswith("{g};"))
+		self.assertEqual("\t\t\\begin{scope}", lines[4])
+		self.assertTrue(lines[5].endswith("{g};"))
+		self.assertEqual("\t\t\\end{scope}", lines[6])
 		self.assertEqual("\t\\end{scope}", lines[7])
 
 

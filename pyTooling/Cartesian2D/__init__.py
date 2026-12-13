@@ -277,6 +277,15 @@ class DuplicatePortError(Cartesian2DError, DuplicateElementError):
 
 
 @export
+class DuplicateLabelError(Cartesian2DError, DuplicateElementError):
+	"""
+	The exception is raised when a shape or group is given a label with an ID, which another of its labels has already.
+
+	For example, two labels named ``"name"`` given to a rectangle.
+	"""
+
+
+@export
 class NotEnoughCornersError(Cartesian2DError):
 	"""
 	The exception is raised when a shape is given fewer corners than it needs.

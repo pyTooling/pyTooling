@@ -621,7 +621,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Artist]:
 		"""
-		Render a group's children and the markers of its ports; matplotlib draws them at their absolute positions.
+		Render a group's children, the markers of its ports and its labels; matplotlib draws them at their absolute
+		positions.
 
 		:param group:      The group.
 		:returns:          The artists of the group's children.
@@ -631,6 +632,7 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			yield from self._RenderElement(child)
 
 		yield from self._RenderMarkers(group)
+		yield from self._RenderLabels(group)
 
 	def _RenderMarker(self, port: Port) -> Iterator[Artist]:
 		"""

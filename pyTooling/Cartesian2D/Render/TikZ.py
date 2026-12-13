@@ -666,8 +666,8 @@ class TikZRenderer(Renderer[str, str]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
 		"""
-		Render a group as a ``scope``, rotated by its rotation and moved by its offset, holding its children and the
-		markers of its ports.
+		Render a group as a ``scope``, rotated by its rotation and moved by its offset, holding its children, the markers
+		of its ports and its labels.
 
 		:param group:      The group.
 		:returns:          The group's lines, its children indented.
@@ -679,6 +679,9 @@ class TikZRenderer(Renderer[str, str]):
 				yield f"\t{line}"
 
 		for line in self._RenderMarkers(group):
+			yield f"\t{line}"
+
+		for line in self._RenderLabels(group):
 			yield f"\t{line}"
 
 		yield "\\end{scope}"

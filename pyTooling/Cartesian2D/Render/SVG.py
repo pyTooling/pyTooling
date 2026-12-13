@@ -638,8 +638,8 @@ class SVGRenderer(Renderer[str, Element]):
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[Element]:
 		"""
-		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children and the markers of
-		its ports.
+		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children, the markers of
+		its ports and its labels.
 
 		:param group:      The group.
 		:returns:          The element.
@@ -650,6 +650,7 @@ class SVGRenderer(Renderer[str, Element]):
 			element.extend(self._RenderElement(child))
 
 		element.extend(self._RenderMarkers(group))
+		element.extend(self._RenderLabels(group))
 		yield element
 
 	def _RenderMarker(self, port: Port) -> Iterator[Element]:

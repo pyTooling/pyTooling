@@ -137,6 +137,9 @@ class NameRenderer(Renderer[str, str]):
 		for line in self._RenderMarkers(group):
 			yield f"  {line}"
 
+		for line in self._RenderLabels(group):
+			yield f"  {line}"
+
 	def _RenderMarker(self, port: Shapes.Port) -> Iterator[str]:
 		yield f"Marker {port._id}"
 		for line in self._RenderElement(port._marker):
@@ -384,21 +387,21 @@ class Dispatch(Testcase):
 		"""The labels follow the shape and the markers of its ports, in insertion order."""
 		canvas =    Canvas2D()
 		rectangle = Rectangle(*_Corners(0, 0, 4, 2), parent=canvas)
-		Shapes.Label(Text(Point2D(0, 0), "a"), parent=rectangle)
-		Shapes.Label(Text(Point2D(0, 0), "b"), Shapes.LabelPlacement.OutsideTop, parent=rectangle)
+		Shapes.AreaLabel("a", Text(Point2D(0, 0), "a"), parent=rectangle)
+		Shapes.AreaLabel("b", Text(Point2D(0, 0), "b"), Shapes.AreaLabelPlacement.OutsideTop, parent=rectangle)
 		Shapes.Port("east", Offset2D(4, 1), marker=Circle(Point2D(0, 0), 1), parent=rectangle)
 
 		self.assertEqual("Polygon\nMarker east\n  Circle\nLabel a\n  Text\nLabel b\n  Text", NameRenderer(canvas).Render())
 
 	def test_Labels_OfGroup(self) -> None:
-		"""A group's labels follow the group, outside of it, after the markers of its ports."""
+		"""A group's labels are drawn inside the group, after the markers of its ports."""
 		canvas = Canvas2D()
 		group =  Group2D(parent=canvas)
 		Circle(Point2D(0, 0), 2, parent=group)
 		Shapes.Port("out", Offset2D(2, 0), marker=Square(*_Corners(-1, -1, 2, 2)), parent=group)
-		Shapes.Label(Text(Point2D(0, 0), "g"), parent=group)
+		Shapes.AreaLabel("g", Text(Point2D(0, 0), "g"), parent=group)
 
-		self.assertEqual("Group\n  Circle\n  Marker out\n    Polygon\nLabel g\n  Text", NameRenderer(canvas).Render())
+		self.assertEqual("Group\n  Circle\n  Marker out\n    Polygon\n  Label g\n    Text", NameRenderer(canvas).Render())
 
 	def test_Marker_Geometry(self) -> None:
 		canvas = Canvas2D()

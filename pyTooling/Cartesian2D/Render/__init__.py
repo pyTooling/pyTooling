@@ -82,8 +82,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	element's class, so a class derived from a drawable class is rendered like its base-class.
 
 	The markers of a shape's ports are drawn after the shape, the markers of a group's ports inside the group after its
-	children, by :meth:`_RenderMarker`. The labels of a shape or group are drawn after it and its markers, in the frame
-	of the shape or group, by :meth:`_RenderLabel`.
+	children, by :meth:`_RenderMarker`. The labels of a shape are drawn after the shape and its markers, the labels of a
+	group inside the group after its markers, by :meth:`_RenderLabel`.
 	"""
 
 	FORMATS: ClassVar[type[StringEnum]]  #: The file formats this renderer writes, an enumeration of their file suffixes.
@@ -276,7 +276,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Render an element with the method :attr:`_ELEMENT_METHODS` names for the element's class or its nearest
 		base-class.
 
-		A shape with ports is followed by the markers of its ports, a shape or group with labels by its labels.
+		A shape with ports or labels is followed by the markers of its ports and by its labels.
 
 		:param element:    The element to render.
 		:returns:          The parts the element is rendered to.
@@ -289,8 +289,6 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 				items = getattr(self, methods[cls])(element)
 				if isinstance(element, Shape) and (element._ports is not None or element._labels is not None):
 					return self._RenderWithDecorations(items, element)
-				elif isinstance(element, Group2D) and element._labels is not None:
-					return self._RenderWithDecorations(items, element)
 
 				return items
 
@@ -299,21 +297,17 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		ex.add_note("Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'.")
 		raise ex
 
-	def _RenderWithDecorations(self, items: Iterator[_Item], element: Union[Shape, Group2D]) -> Iterator[_Item]:
+	def _RenderWithDecorations(self, items: Iterator[_Item], shape: Shape) -> Iterator[_Item]:
 		"""
-		Render a shape's or group's parts, followed by the markers of a shape's ports and by the labels.
+		Render a shape's parts, followed by the markers of its ports and by its labels.
 
-		A group draws the markers of its ports itself, inside the group.
-
-		:param items:   The parts the shape or group is rendered to.
-		:param element: The shape or group.
-		:returns:       The element's parts, the markers' parts and the labels' parts.
+		:param items: The parts the shape is rendered to.
+		:param shape: The shape.
+		:returns:     The shape's parts, the markers' parts and the labels' parts.
 		"""
 		yield from items
-		if isinstance(element, Shape):
-			yield from self._RenderMarkers(element)
-
-		yield from self._RenderLabels(element)
+		yield from self._RenderMarkers(shape)
+		yield from self._RenderLabels(shape)
 
 	def _RenderMarkers(self, element: PortsMixin) -> Iterator[_Item]:
 		"""
@@ -335,7 +329,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		:returns:       The labels' parts.
 		"""
 		if element._labels is not None:
-			for label in element._labels:
+			for label in element._labels.values():
 				yield from self._RenderLabel(label)
 
 	@staticmethod
@@ -583,7 +577,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	@abstractmethod
 	def _RenderGroup(self, group: Group2D) -> Iterator[_Item]:
 		"""
-		Render a group, its children and the markers of its ports.
+		Render a group, its children, the markers of its ports and its labels.
 
 		:param group: The group.
 		:returns:     The parts the group is rendered to.
@@ -605,7 +599,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		"""
 		Render the text of a label at the label's position.
 
-		The text's coordinates are relative to :attr:`Label.Position <pyTooling.Cartesian2D.Shapes.Label.Position>`.
+		The text's coordinates are relative to :attr:`Label.Position <pyTooling.Cartesian2D.Shapes.Label.Position>`, in
+		the coordinates of the ports of the label's shape or group.
 
 		:param label: The label.
 		:returns:     The parts the label's text is rendered to.

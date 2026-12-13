@@ -503,7 +503,7 @@ class Artists(Testcase):
 	def test_Label(self) -> None:
 		group =     Group2D(Offset2D(10, 20))
 		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK, parent=group)
-		_ =         Shapes.Label(Text(Point2D(0, 0), "ab"), Shapes.LabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		_ =         Shapes.AreaLabel("ab", Text(Point2D(0, 0), "ab"), Shapes.AreaLabelPlacement.OutsideTop, margin=2, parent=rectangle)
 
 		artists = self._Artists(group)
 
@@ -513,15 +513,15 @@ class Artists(Testcase):
 		self.assertEqual((30, 16), artists[1].get_position())
 
 	def test_Label_OfRotatedGroup(self) -> None:
-		"""A group's label is upright, while the group is rotated."""
+		"""A group's label turns with the group; the angle is negated, as the y-axis points down."""
 		group = Group2D(Offset2D(10, 20), (Circle(Point2D(1, 0), 1, stroke=BLACK), ), rotation=90)
-		_ =     Shapes.Label(Text(Point2D(0, 0), "g"), Shapes.LabelPlacement.Free, parent=group)
+		_ =     Shapes.AreaLabel("g", Text(Point2D(0, 0), "g"), Shapes.AreaLabelPlacement.Free, parent=group)
 
 		artists = self._Artists(group)
 
 		self.assertEqual(2, len(artists))
 		self.assertEqual((10, 20), artists[1].get_position())
-		self.assertEqual(0, artists[1].get_rotation())
+		self.assertEqual(270, artists[1].get_rotation())
 
 
 @skipUnless(HAS_MATPLOTLIB, "Needs matplotlib, installed by the extra 'pyTooling[diagram]'.")
