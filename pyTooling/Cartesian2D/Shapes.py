@@ -402,42 +402,6 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 
 		labels[label._id] = label
 
-	def _MirrorLabelsX(self) -> None:
-		"""
-		Mirror the element's labels at a vertical axis (inplace).
-		"""
-		if self._labels is not None:
-			for label in self._labels.values():
-				label._MirrorX()
-
-	def _MirrorLabelsY(self) -> None:
-		"""
-		Mirror the element's labels at a horizontal axis (inplace).
-		"""
-		if self._labels is not None:
-			for label in self._labels.values():
-				label._MirrorY()
-
-	def _MirrorLabelsAt(self, normal: Vector2D[float]) -> None:
-		"""
-		Mirror the element's labels at a line (inplace).
-
-		:param normal: The normal of the line, of length 1.
-		"""
-		if self._labels is not None:
-			for label in self._labels.values():
-				label._MirrorAt(normal)
-
-	def _RotateLabels(self, angle: float) -> None:
-		"""
-		Turn the labels with the element, as it is rotated (inplace).
-
-		:param angle: The angle in degrees, counterclockwise with the y-axis up.
-		"""
-		if self._labels is not None:
-			for label in self._labels.values():
-				label._Rotate(angle)
-
 	def _UniteLabelBoxes(self, box: BoundingBox2D) -> BoundingBox2D:
 		"""
 		Unite a new bounding box with the estimated bounding boxes of the labels (inplace).
@@ -1384,73 +1348,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 
 		return 1 if frame is None or frame._direction is YAxisDirection.Up else -1
 
-	@abstractmethod
-	def _MirrorPlacementX(self) -> None:
-		"""
-		Swap left and right of the placement, as the label is mirrored at a vertical axis (inplace).
-		"""
-
-	def _MirrorX(self) -> None:
-		"""
-		Mirror the label at a vertical axis (inplace).
-
-		Left and right of the placement and of the text's alignment are swapped, :attr:`Rotation` is negated. The text's
-		position flips its x-coordinate, and its glyph angle is negated; its glyphs aren't mirrored.
-		"""
-		from pyTooling.Cartesian2D.Drawing import TextAlignment
-
-		self._MirrorPlacementX()
-		self._rotation = -self._rotation % 360
-
-		text = self._text
-		text._MirrorX(0)
-		if text._alignment is TextAlignment.Left:
-			text._alignment = TextAlignment.Right
-		elif text._alignment is TextAlignment.Right:
-			text._alignment = TextAlignment.Left
-
-	def _MirrorY(self) -> None:
-		"""
-		Mirror the label at a horizontal axis (inplace).
-
-		The placement and the text's anchor stay, like for :meth:`Text.FlipY <pyTooling.Cartesian2D.Drawing.Text.FlipY>`;
-		:attr:`Rotation` is negated. The text's position flips its y-coordinate, and its glyph angle is negated.
-		"""
-		self._rotation = -self._rotation % 360
-		self._text._MirrorY(0)
-
-	def _MirrorAt(self, normal: Vector2D[float]) -> None:
-		"""
-		Mirror the label at a line (inplace).
-
-		A vertical or horizontal line mirrors like :meth:`_MirrorX` or :meth:`_MirrorY`. At an oblique line in the
-		direction ``a``, the placement, the text's alignment and its anchor stay; an angle ``r`` becomes ``2a - r`` for
-		:attr:`Rotation` and the glyphs, and the text's position is mirrored at the line through the label's position.
-
-		:param normal: The normal of the line, of length 1.
-		"""
-		if normal._yOffset == 0:
-			self._MirrorX()
-			return
-		elif normal._xOffset == 0:
-			self._MirrorY()
-			return
-
-		twiceDirection = 2 * degrees(atan2(normal._xOffset, -normal._yOffset))
-		text =           self._text
-		text._position._MirrorAt(normal, 0)
-		text._rotation = (twiceDirection - text._rotation) % 360
-		self._rotation = (twiceDirection - self._rotation) % 360
-
-	def _Rotate(self, angle: float) -> None:
-		"""
-		Turn the label with its shape: add the angle to :attr:`Rotation` and to the glyph angle, turn the offset (inplace).
-
-		:param angle: The angle in degrees, counterclockwise with the y-axis up.
-		"""
-		self._rotation = (self._rotation + angle) % 360
-		self._text._Rotate(angle)
-
 	def __str__(self) -> str:
 		"""
 		Returns the label's text.
@@ -1585,19 +1482,6 @@ class AreaLabel(Label[Coordinate], Generic[Coordinate]):
 		x =            (box._minX + box._maxX) / 2 + placement._horizontal * ((box._maxX - box._minX) / 2 + margin)
 		y =            (box._minY + box._maxY) / 2 + self._Up() * placement._vertical * ((box._maxY - box._minY) / 2 + margin)
 		return Point2D(cosine * x - sine * y, sine * x + cosine * y)
-
-	def _MirrorPlacementX(self) -> None:
-		"""
-		Swap left and right of the placement, as the label is mirrored at a vertical axis (inplace).
-		"""
-		placement = self._placement
-		for member in AreaLabelPlacement:
-			if (
-				member._outward == placement._outward and member._horizontal == -placement._horizontal
-				and member._vertical == placement._vertical
-			):
-				self._placement = member
-				break
 
 	def __repr__(self) -> str:
 		"""
