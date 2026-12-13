@@ -56,7 +56,7 @@ from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector
                                          BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
                                          AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError, \
                                          toSineAndCosine
-from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin
+from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin, Label, LabelsMixin, Polyline
 
 
 @export
@@ -335,7 +335,7 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 
 
 @export
-class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coordinate]):
+class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, LabelsMixin, Generic[Coordinate]):
 	"""
 	A group holds shapes, segments and other groups at an offset, rotated by an angle.
 
@@ -346,6 +346,10 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 	A group can have :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports`, like a shape, so shapes composed in a group
 	expose their connection points at the group. A port's position is relative to the group's origin, in the coordinates
 	of its children.
+
+	A group can have :attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels`, like a shape. Unlike its ports, its labels
+	are in the group's frame, placed relative to its :attr:`BoundingBox` or its :attr:`Offset`, so a rotated group keeps
+	its labels upright.
 	"""
 
 	_offset:   Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
@@ -358,12 +362,13 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		*,
 		rotation:      float = 0.0,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
 	) -> None:
 		"""
-		Initializes a group at an offset and rotated by an angle, holding the given children and ports.
+		Initializes a group at an offset and rotated by an angle, holding the given children, ports and labels.
 
 		The group takes the children, which must not belong to another element. When parameter 'parent' can't take the
 		group, the children stay free.
@@ -374,6 +379,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		:param rotation:            Optional, angle of the children's axes in degrees, counterclockwise with the y-axis
 		                            up, stored from 0 to less than 360. Default: ``0.0``.
 		:param ports:               Optional, ports of the group. Default: ``None``, no ports.
+		:param labels:              Optional, labels of the group. Default: ``None``, no labels.
 		:param value:               Optional, value of the group. Default: ``None``.
 		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:              Optional, the group or canvas this group is added to. Default: ``None``, no parent.
@@ -392,6 +398,12 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:          If parameter 'labels' is not iterable.
+		:raises ValueError:         If an element of parameter 'labels' is None.
+		:raises TypeError:          If an element of parameter 'labels' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
+		:raises ValueError:         If an element of parameter 'labels' is given twice.
 		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
 		:raises GroupCycleError:    If parameter 'parent' is inside an element of parameter 'children'.
@@ -399,6 +411,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		super().__init__(value=value, keyValuePairs=keyValuePairs, parent=parent)
 		Container2DMixin.__init__(self, children)
 		PortsMixin.__init__(self, ports)
+		LabelsMixin.__init__(self, labels)
 
 		if offset is not None and not isinstance(offset, Offset2D):
 			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
@@ -523,6 +536,34 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		"""
 		return Point2D(0, 0)
 
+	def _LabelOrigin(self) -> Point2D[Coordinate]:
+		"""
+		Return the point a label placed by :attr:`~pyTooling.Cartesian2D.Shapes.LabelPlacement.Free` is relative to: the
+		group's origin in the group's frame, at :attr:`Offset`.
+
+		:returns: A new 2D-point without owner.
+		"""
+		return Point2D(self._offset._xOffset, self._offset._yOffset)
+
+	def _LabelPath(self) -> Polyline[Coordinate]:
+		"""
+		Return the path a label placed by a :attr:`~pyTooling.Cartesian2D.Shapes.LabelModel.Path` placement is on: the
+		outline of the group's :attr:`BoundingBox`.
+
+		The closed polyline starts at the corner with the smallest coordinates and runs along the x-axis first.
+
+		:returns:                A new polyline without parent.
+		:raises EmptyGroupError: If the group or a group inside it has no children.
+		"""
+		box = self.BoundingBox
+		corners = (
+			Point2D(box._minX, box._minY),
+			Point2D(box._maxX, box._minY),
+			Point2D(box._maxX, box._maxY),
+			Point2D(box._minX, box._maxY)
+		)
+		return Polyline(corners, closed=True, copyPoints=False)
+
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
@@ -547,13 +588,14 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 		The union of the children's decorated bounding boxes and of the group's port markers is shifted by :attr:`Offset`,
 		so the bounding box is in the group's frame. In a rotated group, the children and markers are rotated first, like
-		for :attr:`BoundingBox`.
+		for :attr:`BoundingBox`. The boxes of the group's labels, in the group's frame, are united last.
 
 		:returns:                A new bounding box.
 		:raises EmptyGroupError: If the group or a group inside it has no children.
 		"""
 		if self._rotation == 0:
-			return self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
+			box = self._UniteMarkerBoxes(Container2DMixin.DecoratedBoundingBox.fget(self)) + self._offset
+			return self._UniteLabelBoxes(box)
 
 		return self._RotatedDecoratedBoundingBox(0, 1)
 
@@ -585,8 +627,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 
 	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
-		Compute the smallest axis-aligned bounding box enclosing the group's children, their decorations and the group's
-		port markers rotated about the group's frame's origin.
+		Compute the smallest axis-aligned bounding box enclosing the group's children, their decorations, the group's port
+		markers and its labels rotated about the group's frame's origin.
 
 		:param sine:             Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine:           Cosine of the angle.
@@ -605,7 +647,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		for child in self._children[1:]:
 			box |= child._RotatedDecoratedBoundingBox(childSine, childCosine)
 
-		return self._UniteRotatedMarkerBoxes(box, childSine, childCosine) + self._offset._Rotated(sine, cosine)
+		box = self._UniteRotatedMarkerBoxes(box, childSine, childCosine) + self._offset._Rotated(sine, cosine)
+		return self._UniteRotatedLabelBoxes(box, sine, cosine)
 
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -622,12 +665,13 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 		Rotate the group about its frame's origin by rotating its :attr:`Offset` and adding to its :attr:`Rotation`
 		(inplace).
 
-		The children keep their coordinates.
+		The children keep their coordinates. The labels' texts keep their angle.
 
 		:param angle: The angle in degrees, counterclockwise with the y-axis up.
 		"""
 		self._offset =   self._offset._Rotated(*toSineAndCosine(angle))
 		self._rotation = (self._rotation + angle) % 360
+		self._RotateLabels(angle)
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -644,6 +688,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			child._MirrorX(0)
 
 		self._MirrorPortsX()
+		self._MirrorLabelsX()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -660,6 +705,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			child._MirrorY(0)
 
 		self._MirrorPortsY()
+		self._MirrorLabelsY()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -680,6 +726,7 @@ class Group2D(Element2D[Coordinate], Container2DMixin, PortsMixin, Generic[Coord
 			child._MirrorAt(normal, 0)
 
 		self._MirrorPortsAt(normal)
+		self._MirrorLabelsAt(normal)
 
 	def _IsMirrorable(self) -> bool:
 		"""
@@ -1119,3 +1166,4 @@ Element2D._PARENT_TYPE = (Group2D, Canvas2D)
 Segment2D._PARENT_TYPE = (Shape, Group2D, Canvas2D)
 Port._PARENT_TYPE =      (Shape, Group2D)
 Port._MARKER_TYPE =      (Shape, Group2D)
+Label._PARENT_TYPE =     (Shape, Group2D)

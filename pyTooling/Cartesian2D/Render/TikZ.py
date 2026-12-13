@@ -56,7 +56,7 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Shapes  import Port
+from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
@@ -694,6 +694,23 @@ class TikZRenderer(Renderer[str, str]):
 		position = port.Position
 		yield f"\\begin{{scope}}{self._Transform(Offset2D(position._x, position._y), 0)}"
 		for line in self._RenderElement(port._marker):
+			yield f"\t{line}"
+
+		yield "\\end{scope}"
+
+	def _RenderLabel(self, label: Label) -> Iterator[str]:
+		"""
+		Render the text of a label in a ``scope``, moved to the label's position.
+
+		:param label:       The label.
+		:returns:           The lines of the scope.
+		:raises ValueError: If the label's text has a stroke.
+		:raises ValueError: If the font family of the label's text isn't mapped by :attr:`FontFamilies`. |br|
+		                    Add the family to parameter 'fontFamilies'.
+		"""
+		position = label.Position
+		yield f"\\begin{{scope}}{self._Transform(Offset2D(position._x, position._y), 0)}"
+		for line in self._RenderText(label._text):
 			yield f"\t{line}"
 
 		yield "\\end{scope}"

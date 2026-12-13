@@ -50,7 +50,7 @@ from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractm
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin
+from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin, Label, LabelsMixin
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
                                           EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
@@ -82,7 +82,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	element's class, so a class derived from a drawable class is rendered like its base-class.
 
 	The markers of a shape's ports are drawn after the shape, the markers of a group's ports inside the group after its
-	children, by :meth:`_RenderMarker`.
+	children, by :meth:`_RenderMarker`. The labels of a shape or group are drawn after it and its markers, in the frame
+	of the shape or group, by :meth:`_RenderLabel`.
 	"""
 
 	FORMATS: ClassVar[type[StringEnum]]  #: The file formats this renderer writes, an enumeration of their file suffixes.
@@ -275,7 +276,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Render an element with the method :attr:`_ELEMENT_METHODS` names for the element's class or its nearest
 		base-class.
 
-		A shape with ports is followed by the markers of its ports.
+		A shape with ports is followed by the markers of its ports, a shape or group with labels by its labels.
 
 		:param element:    The element to render.
 		:returns:          The parts the element is rendered to.
@@ -286,8 +287,10 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		for cls in element.__class__.__mro__:
 			if cls in methods:
 				items = getattr(self, methods[cls])(element)
-				if isinstance(element, Shape) and element._ports is not None:
-					return self._RenderWithMarkers(items, element)
+				if isinstance(element, Shape) and (element._ports is not None or element._labels is not None):
+					return self._RenderWithDecorations(items, element)
+				elif isinstance(element, Group2D) and element._labels is not None:
+					return self._RenderWithDecorations(items, element)
 
 				return items
 
@@ -296,16 +299,21 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		ex.add_note("Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'.")
 		raise ex
 
-	def _RenderWithMarkers(self, items: Iterator[_Item], shape: Shape) -> Iterator[_Item]:
+	def _RenderWithDecorations(self, items: Iterator[_Item], element: Union[Shape, Group2D]) -> Iterator[_Item]:
 		"""
-		Render a shape's parts, followed by the markers of its ports.
+		Render a shape's or group's parts, followed by the markers of a shape's ports and by the labels.
 
-		:param items: The parts the shape is rendered to.
-		:param shape: The shape.
-		:returns:     The shape's parts and the markers' parts.
+		A group draws the markers of its ports itself, inside the group.
+
+		:param items:   The parts the shape or group is rendered to.
+		:param element: The shape or group.
+		:returns:       The element's parts, the markers' parts and the labels' parts.
 		"""
 		yield from items
-		yield from self._RenderMarkers(shape)
+		if isinstance(element, Shape):
+			yield from self._RenderMarkers(element)
+
+		yield from self._RenderLabels(element)
 
 	def _RenderMarkers(self, element: PortsMixin) -> Iterator[_Item]:
 		"""
@@ -318,6 +326,17 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 			for port in element._ports.values():
 				if port._marker is not None:
 					yield from self._RenderMarker(port)
+
+	def _RenderLabels(self, element: LabelsMixin) -> Iterator[_Item]:
+		"""
+		Render the labels of a shape or group, in insertion order.
+
+		:param element: The shape or group.
+		:returns:       The labels' parts.
+		"""
+		if element._labels is not None:
+			for label in element._labels:
+				yield from self._RenderLabel(label)
 
 	@staticmethod
 	def _AbsoluteOffset(element: Element2D) -> Offset2D[float]:
@@ -579,4 +598,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param port: The port.
 		:returns:    The parts the marker is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderLabel(self, label: Label) -> Iterator[_Item]:
+		"""
+		Render the text of a label at the label's position.
+
+		The text's coordinates are relative to :attr:`Label.Position <pyTooling.Cartesian2D.Shapes.Label.Position>`.
+
+		:param label: The label.
+		:returns:     The parts the label's text is rendered to.
 		"""
