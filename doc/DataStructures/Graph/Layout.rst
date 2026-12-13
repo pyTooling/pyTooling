@@ -207,7 +207,8 @@ several lines; its box is as large as its text in the layout's font.
 
    layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
    for route in layout.Routes:
-     print(route.Label, route.LabelBoundingBox)
+     for label in route.Labels:
+       print(label.Label, label.BoundingBox)
 
 The layout reserves the label's room like Graphviz' dot: an edge with a label passes the rank in the middle between its
 ends at a point, which is as wide as the label, and the label's box is beside the edge's line there, ``padding`` away
@@ -233,9 +234,10 @@ Layout Data Model
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
 label, bounding box, rank, order in the rank and named ports - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
 edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
-ports, its named ports, its junctions, and its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Label` with its
-:attr:`~pyTooling.Graph.Layout.EdgeRoute.LabelBoundingBox`. The coordinates are screen coordinates: x grows to the
-right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+ports, its named ports, its junctions, and its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels` - an
+:class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the text and its box beside the route. The coordinates
+are screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout;
+nothing in it is a color or a line width.
 
 .. code-block:: python
 

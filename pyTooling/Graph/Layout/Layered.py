@@ -119,7 +119,7 @@ from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex,
 from pyTooling.Cartesian2D            import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
 from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, VertexPlacement, \
-                                             PortPlacement, EdgeRoute, GraphLayout
+                                             PortPlacement, EdgeRoute, EdgeLabelPlacement, GraphLayout
 from pyTooling.Graph.Layout.Ranking   import RankingMixin
 from pyTooling.Graph.Layout.Routing   import RoutingMixin
 from pyTooling.Graph.Layout.Placement import PlacementMixin
@@ -936,16 +936,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
 			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
 			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
-			if label is None:
-				text =     None
-				labelBox = None
-			else:
-				text =     label[0]
-				x1, y1 =   transform(label[1], label[2])
-				x2, y2 =   transform(label[3], label[4])
-				labelBox = BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
-
-			EdgeRoute(
+			route = EdgeRoute(
 				edge,
 				[Point2D(*transform(along, across)) for along, across in points],
 				isReversed,
@@ -954,10 +945,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 				sourcePort=sourcePort,
 				destinationPort=destinationPort,
 				junctions=[Point2D(*transform(along, across)) for along, across in junctions],
-				label=text,
-				labelBoundingBox=labelBox,
 				parent=layout
 			)
+
+			if label is not None:
+				x1, y1 = transform(label[1], label[2])
+				x2, y2 = transform(label[3], label[4])
+				EdgeLabelPlacement(
+					label[0],
+					BoundingBox2D(min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)),
+					parent=route
+				)
 
 		return layout
 

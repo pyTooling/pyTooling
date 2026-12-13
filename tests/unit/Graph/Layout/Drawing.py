@@ -40,7 +40,7 @@ from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
-                                           EdgeRoute, GraphLayout
+                                           EdgeRoute, EdgeLabelPlacement, GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -244,11 +244,10 @@ class Build(Testcase):
 		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go")
 
 		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
-		route =  layout.Routes[0]
+		box =    layout.Routes[0].Labels[0].BoundingBox
 		group =  CanvasBuilder(margin=5).Build(layout).Children[0]
 
 		line, arrowhead, text = group.Children
-		box = route.LabelBoundingBox
 		self.assertIsInstance(text, Text)
 		self.assertEqual("go", text.Content)
 		self.assertIs(layout.Font, text.Font)
@@ -533,7 +532,7 @@ class Styling(Testcase):
 			def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 				return Stroke(3, RED)
 
-			def _EdgeLabelFill(self, route: EdgeRoute) -> Fill:
+			def _EdgeLabelFill(self, label: EdgeLabelPlacement) -> Fill:
 				return Fill(RGBAColor(0, 255, 0))
 
 		graph = Graph()

@@ -48,7 +48,7 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex, Edge
 from pyTooling.Graph.Layout        import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
-                                          GraphLayout
+                                          EdgeLabelPlacement, GraphLayout
 from pyTooling.Testing             import Testcase
 
 
@@ -972,21 +972,21 @@ def labelOverlaps(layout: GraphLayout) -> list[str]:
 		return low < high
 
 	found =    []
-	labels =   [route for route in layout.Routes if route.LabelBoundingBox is not None]
+	labels =   [label for route in layout.Routes for label in route.Labels]
 	segments = routeSegments(layout)
-	for number, route in enumerate(labels):
-		box = route.LabelBoundingBox
+	for number, label in enumerate(labels):
+		box = label.BoundingBox
 		for placement in layout.Placements:
 			if overlap(box, placement.BoundingBox):
-				found.append(f"label of {route!r} and box of {placement!r}")
+				found.append(f"{label!r} and box of {placement!r}")
 
 		for other in labels[number + 1:]:
-			if overlap(box, other.LabelBoundingBox):
-				found.append(f"labels of {route!r} and {other!r}")
+			if overlap(box, other.BoundingBox):
+				found.append(f"{label!r} and {other!r}")
 
-		for other, x1, y1, x2, y2 in segments:
+		for route, x1, y1, x2, y2 in segments:
 			if crosses(x1, y1, x2, y2, box):
-				found.append(f"label of {route!r} and line of {other!r}")
+				found.append(f"{label!r} and line of {route!r}")
 
 	return found
 
@@ -1171,17 +1171,13 @@ class Metrics(Testcase):
 		layout =      self._Layout()
 		source =      layout.Placements[0].Vertex
 		destination = layout.Placements[1].Vertex
-		EdgeRoute(
-			source.EdgeToVertex(destination), (Point2D(10, 10), Point2D(10, 40)),
-			label="ok", labelBoundingBox=BoundingBox2D(14, 20, 34, 30), parent=layout
-		)
+		route =       EdgeRoute(source.EdgeToVertex(destination), (Point2D(10, 10), Point2D(10, 40)), parent=layout)
+		EdgeLabelPlacement("ok", BoundingBox2D(14, 20, 34, 30), parent=route)
 
 		self.assertEqual([], labelOverlaps(layout))
 
-		EdgeRoute(
-			source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 40)),
-			label="on", labelBoundingBox=BoundingBox2D(0, 20, 20, 30), parent=layout
-		)
+		route = EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 40)), parent=layout)
+		EdgeLabelPlacement("on", BoundingBox2D(0, 20, 20, 30), parent=route)
 
 		self.assertEqual(3, len(labelOverlaps(layout)))
 

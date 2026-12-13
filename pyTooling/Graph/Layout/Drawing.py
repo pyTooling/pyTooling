@@ -64,7 +64,8 @@ from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text, \
                                           TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
-from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute
+from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute, \
+                                          EdgeLabelPlacement
 
 
 @export
@@ -80,10 +81,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
 	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
 	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
-	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus, and for an edge
-	  with a label a :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font, centered in the label's box. The
-	  line starts at the source's port and the arrowhead's tip is at the destination's port: both are copies of the
-	  ports' absolute positions.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus, and per label of
+	  the edge a :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font, centered in the label's box. The line
+	  starts at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports'
+	  absolute positions.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose value is
 	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
 	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
@@ -455,16 +456,16 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				fill=Fill(stroke.Color)
 			))
 
-		if route._label is not None:
-			box = route._labelBoundingBox
+		for label in route._labels:
+			box = label._boundingBox
 			shapes.append(Text(
 				Point2D((box._minX + box._maxX) / 2 + xOffset, (box._minY + box._maxY) / 2 + yOffset),
-				route._label,
+				label._label,
 				copyPoints=False,
 				font=layout._font,
 				alignment=TextAlignment.Center,
 				anchor=VerticalAnchor.Middle,
-				fill=self._EdgeLabelFill(route)
+				fill=self._EdgeLabelFill(label)
 			))
 
 		return Group2D(None, shapes, value=route._edge)
@@ -623,13 +624,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return self._edgeStroke
 
-	def _EdgeLabelFill(self, route: EdgeRoute) -> Fill:
+	def _EdgeLabelFill(self, label: EdgeLabelPlacement) -> Fill:
 		"""
 		Return the glyphs of an edge's label.
 
-		A derived class overrides this method to style each edge's label, e.g. by the edge's key-value-pairs.
+		A derived class overrides this method to style each edge's label, e.g. by the key-value-pairs of the edge, whose
+		route is the label's :attr:`~pyTooling.Graph.Layout.EdgeLabelPlacement.Parent`.
 
-		:param route: The edge's route.
+		:param label: The edge's label.
 		:returns:     The fill, :attr:`LabelFill` by default.
 		"""
 		return self._labelFill

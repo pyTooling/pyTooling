@@ -290,8 +290,7 @@ class EdgeLabels(Testcase):
 		layout = LayeredLayout().Compute(stateMachine())
 
 		for route in layout.Routes:
-			self.assertIsNone(route.Label)
-			self.assertIsNone(route.LabelBoundingBox)
+			self.assertEqual([], route.Labels)
 
 	def test_Label(self) -> None:
 		graph = Graph()
@@ -302,9 +301,12 @@ class EdgeLabels(Testcase):
 		settings = LayeredLayout(edgeLabel=eventLabel)
 		layout =   settings.Compute(graph)
 		route =    layout.GetRoute(edge)
-		box =      route.LabelBoundingBox
+		label =    route.Labels[0]
+		box =      label.BoundingBox
 
-		self.assertEqual("go", route.Label)
+		self.assertEqual(1, len(route.Labels))
+		self.assertIs(route, label.Parent)
+		self.assertEqual("go", label.Label)
 		self.assertEqual(0, layout.GetPlacement(a).Rank)
 		self.assertEqual(2, layout.GetPlacement(b).Rank)
 		self.assertEqual(2, len(route.Points))
@@ -320,7 +322,7 @@ class EdgeLabels(Testcase):
 		edge =  Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go\nnow")
 
 		layout = LayeredLayout(edgeLabel=eventLabel).Compute(graph)
-		box =    layout.GetRoute(edge).LabelBoundingBox
+		box =    layout.GetRoute(edge).Labels[0].BoundingBox
 
 		self.assertAlmostEqual(3 * layout.Font.CharacterWidth * layout.Font.Size, box.Width)
 		self.assertAlmostEqual(layout.Font.Size * 2.2, box.Height)
@@ -335,7 +337,7 @@ class EdgeLabels(Testcase):
 			with self.subTest(text=text):
 				layout = LayeredLayout(edgeLabel=lambda edge: text).Compute(graph)
 
-				self.assertIsNone(layout.GetRoute(edge).Label)
+				self.assertEqual([], layout.GetRoute(edge).Labels)
 				self.assertEqual(1, layout.GetPlacement(b).Rank)
 
 	def test_Label_NoString(self) -> None:
@@ -355,7 +357,7 @@ class EdgeLabels(Testcase):
 		edge = vertices[0].EdgeToVertex(vertices[-1], edgeValue="skip")
 
 		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
-		box =    layout.GetRoute(edge).LabelBoundingBox
+		box =    layout.GetRoute(edge).Labels[0].BoundingBox
 
 		self.assertEqual(4, layout.GetPlacement(vertices[-1]).Rank)
 		self.assertTrue(layout.GetPlacement(vertices[1]).BoundingBox.MaxY < box.MinY)
@@ -387,7 +389,7 @@ class EdgeLabels(Testcase):
 		route =  layout.GetRoute(back)
 
 		self.assertTrue(route.IsReversed)
-		self.assertEqual("back", route.Label)
+		self.assertEqual("back", route.Labels[0].Label)
 		self.assertEqual([], labelOverlaps(layout))
 
 	def test_SelfLoop(self) -> None:
@@ -404,14 +406,17 @@ class EdgeLabels(Testcase):
 		middleRoute = layout.GetRoute(middle)
 		outerRoute =  layout.GetRoute(outer)
 
-		self.assertIsNone(middleRoute.Label)
-		self.assertAlmostEqual(innerRoute.BoundingBox.MaxX + settings.Padding, innerRoute.LabelBoundingBox.MinX)
-		self.assertAlmostEqual(outerRoute.BoundingBox.MaxX + settings.Padding, outerRoute.LabelBoundingBox.MinX)
-		self.assertLess(innerRoute.LabelBoundingBox.MaxX, middleRoute.BoundingBox.MaxX)
-		self.assertLess(middleRoute.BoundingBox.MinY, innerRoute.LabelBoundingBox.MinY)
-		self.assertLess(innerRoute.LabelBoundingBox.MaxY, middleRoute.BoundingBox.MaxY)
-		self.assertLessEqual(box.MinY, outerRoute.LabelBoundingBox.MinY)
-		self.assertLessEqual(outerRoute.LabelBoundingBox.MaxY, box.MaxY)
+		innerBox = innerRoute.Labels[0].BoundingBox
+		outerBox = outerRoute.Labels[0].BoundingBox
+
+		self.assertEqual([], middleRoute.Labels)
+		self.assertAlmostEqual(innerRoute.BoundingBox.MaxX + settings.Padding, innerBox.MinX)
+		self.assertAlmostEqual(outerRoute.BoundingBox.MaxX + settings.Padding, outerBox.MinX)
+		self.assertLess(innerBox.MaxX, middleRoute.BoundingBox.MaxX)
+		self.assertLess(middleRoute.BoundingBox.MinY, innerBox.MinY)
+		self.assertLess(innerBox.MaxY, middleRoute.BoundingBox.MaxY)
+		self.assertLessEqual(box.MinY, outerBox.MinY)
+		self.assertLessEqual(outerBox.MaxY, box.MaxY)
 		self.assertEqual([], labelOverlaps(layout))
 
 	def test_MergeEdges(self) -> None:
@@ -429,7 +434,7 @@ class EdgeLabels(Testcase):
 
 		self.assertEqual(points[first], points[second])
 		self.assertNotEqual(points[first], points[labelled])
-		self.assertEqual("x", layout.GetRoute(labelled).Label)
+		self.assertEqual("x", layout.GetRoute(labelled).Labels[0].Label)
 		self.assertEqual([], labelOverlaps(layout))
 
 	def test_StateMachine(self) -> None:
@@ -439,7 +444,9 @@ class EdgeLabels(Testcase):
 					settings = LayeredLayout(direction=direction, edgeRouting=routing, edgeLabel=eventLabel)
 					layout =   settings.Compute(stateMachine())
 
-					self.assertEqual(14, sum(1 for route in layout.Routes if route.Label == str(route.Edge.Value)))
+					self.assertEqual(
+						14, sum(1 for route in layout.Routes for label in route.Labels if label.Label == str(route.Edge.Value))
+					)
 					self.assertEqual([], labelOverlaps(layout))
 
 	def test_NoOverlap(self) -> None:
@@ -466,8 +473,8 @@ class EdgeLabels(Testcase):
 		second = LayeredLayout(edgeLabel=eventLabel).Compute(stateMachine())
 
 		self.assertEqual(
-			[(route.Label, route.LabelBoundingBox) for route in first.Routes],
-			[(route.Label, route.LabelBoundingBox) for route in second.Routes]
+			[(label.Label, label.BoundingBox) for route in first.Routes for label in route.Labels],
+			[(label.Label, label.BoundingBox) for route in second.Routes for label in route.Labels]
 		)
 
 
