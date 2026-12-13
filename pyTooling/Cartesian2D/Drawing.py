@@ -1699,7 +1699,7 @@ class Polygon(Shapes.Polygon[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises TypeError:             If an element of parameter 'labels' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
 		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:            If an element of parameter 'labels' is given twice.
+		:raises DuplicateLabelError:   If two elements of parameter 'labels' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
@@ -1788,41 +1788,41 @@ class Triangle(Shapes.Triangle[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable triangle with 3 corners and its styles.
 
-		:param p0:                  First corner.
-		:param p1:                  Second corner.
-		:param p2:                  Third corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
-		:param value:               Optional, value of the triangle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p0' is None.
-		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p1' is None.
-		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p2' is None.
-		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
-		                            This happens, if the three corners are on one line.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param p0:                   First corner.
+		:param p1:                   Second corner.
+		:param p2:                   Third corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the triangle. Default: ``None``, no labels.
+		:param value:                Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p0' is None.
+		:raises TypeError:           If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p1' is None.
+		:raises TypeError:           If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p2' is None.
+		:raises TypeError:           If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError:  If two edges have a point in common, which isn't their shared corner. |br|
+		                             This happens, if the three corners are on one line.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			p0,
@@ -1901,42 +1901,42 @@ class RightTriangle(Shapes.RightTriangle[Coordinate], StyleMixin, Generic[Coordi
 		"""
 		Initializes a drawable right triangle with 3 corners and its styles.
 
-		:param p0:                  First corner.
-		:param p1:                  Second corner.
-		:param p2:                  Third corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
-		:param value:               Optional, value of the triangle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p0' is None.
-		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p1' is None.
-		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p2' is None.
-		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
-		                            This happens, if the three corners are on one line.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If no inner angle is 90 |degree|.
+		:param p0:                   First corner.
+		:param p1:                   Second corner.
+		:param p2:                   Third corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the triangle. Default: ``None``, no labels.
+		:param value:                Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p0' is None.
+		:raises TypeError:           If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p1' is None.
+		:raises TypeError:           If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p2' is None.
+		:raises TypeError:           If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError:  If two edges have a point in common, which isn't their shared corner. |br|
+		                             This happens, if the three corners are on one line.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If no inner angle is 90 |degree|.
 		"""
 		super().__init__(
 			p0,
@@ -2016,42 +2016,42 @@ class IsoscelesTriangle(Shapes.IsoscelesTriangle[Coordinate], StyleMixin, Generi
 		"""
 		Initializes an drawable isosceles triangle with 3 corners and its styles.
 
-		:param p0:                  First corner.
-		:param p1:                  Second corner.
-		:param p2:                  Third corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
-		:param value:               Optional, value of the triangle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p0' is None.
-		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p1' is None.
-		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p2' is None.
-		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
-		                            This happens, if the three corners are on one line.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If no two edges have the same length.
+		:param p0:                   First corner.
+		:param p1:                   Second corner.
+		:param p2:                   Third corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the triangle. Default: ``None``, no labels.
+		:param value:                Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p0' is None.
+		:raises TypeError:           If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p1' is None.
+		:raises TypeError:           If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p2' is None.
+		:raises TypeError:           If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError:  If two edges have a point in common, which isn't their shared corner. |br|
+		                             This happens, if the three corners are on one line.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If no two edges have the same length.
 		"""
 		super().__init__(
 			p0,
@@ -2131,43 +2131,43 @@ class EquilateralTriangle(Shapes.EquilateralTriangle[Coordinate], StyleMixin, Ge
 		"""
 		Initializes an drawable equilateral triangle with 3 corners and its styles.
 
-		:param p0:                  First corner.
-		:param p1:                  Second corner.
-		:param p2:                  Third corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the triangle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the triangle. Default: ``None``, no labels.
-		:param value:               Optional, value of the triangle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p0' is None.
-		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p1' is None.
-		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p2' is None.
-		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises CrossingEdgesError: If two edges have a point in common, which isn't their shared corner. |br|
-		                            This happens, if the three corners are on one line.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If no two edges have the same length.
-		:raises ValueError:         If the edges have different lengths.
+		:param p0:                   First corner.
+		:param p1:                   Second corner.
+		:param p2:                   Third corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the triangle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the triangle. Default: ``None``, no labels.
+		:param value:                Optional, value of the triangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the triangle is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p0' is None.
+		:raises TypeError:           If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p1' is None.
+		:raises TypeError:           If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p2' is None.
+		:raises TypeError:           If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError:  If two edges have a point in common, which isn't their shared corner. |br|
+		                             This happens, if the three corners are on one line.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If no two edges have the same length.
+		:raises ValueError:          If the edges have different lengths.
 		"""
 		super().__init__(
 			p0,
@@ -2247,42 +2247,42 @@ class Trapezium(Shapes.Trapezium[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable trapezium with 4 corners and its styles.
 
-		:param p00:                 First corner.
-		:param p01:                 Second corner.
-		:param p11:                 Third corner.
-		:param p10:                 Fourth corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the trapezium. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the trapezium. Default: ``None``, no labels.
-		:param value:               Optional, value of the trapezium. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the trapezium is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p00' is None.
-		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p01' is None.
-		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p11' is None.
-		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p10' is None.
-		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the trapezium. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the trapezium. Default: ``None``, no labels.
+		:param value:                Optional, value of the trapezium. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the trapezium is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			p00,
@@ -2363,44 +2363,44 @@ class Parallelogram(Shapes.Parallelogram[Coordinate], StyleMixin, Generic[Coordi
 		"""
 		Initializes a drawable parallelogram with 4 corners and its styles.
 
-		:param p00:                 First corner.
-		:param p01:                 Second corner.
-		:param p11:                 Third corner.
-		:param p10:                 Fourth corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the parallelogram. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the parallelogram. Default: ``None``, no labels.
-		:param value:               Optional, value of the parallelogram. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the parallelogram is added to. Default: ``None``, no
-		                            parent.
-		:raises ValueError:         If parameter 'p00' is None.
-		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p01' is None.
-		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p11' is None.
-		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p10' is None.
-		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If opposite edges have different lengths.
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the parallelogram. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the parallelogram. Default: ``None``, no labels.
+		:param value:                Optional, value of the parallelogram. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the parallelogram is added to. Default: ``None``, no
+		                             parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If opposite edges have different lengths.
 		"""
 		super().__init__(
 			p00,
@@ -2481,45 +2481,45 @@ class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable rectangle with 4 corners and its styles.
 
-		:param p00:                 First corner.
-		:param p01:                 Second corner.
-		:param p11:                 Third corner.
-		:param p10:                 Fourth corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the rectangle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the rectangle. Default: ``None``, no labels.
-		:param value:               Optional, value of the rectangle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the rectangle is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p00' is None.
-		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p01' is None.
-		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p11' is None.
-		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p10' is None.
-		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If opposite edges have different lengths.
-		:raises ValueError:         If two consecutive corners are the same point.
-		:raises ValueError:         If an inner angle isn't 90 |degree|.
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the rectangle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the rectangle. Default: ``None``, no labels.
+		:param value:                Optional, value of the rectangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the rectangle is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If opposite edges have different lengths.
+		:raises ValueError:          If two consecutive corners are the same point.
+		:raises ValueError:          If an inner angle isn't 90 |degree|.
 		"""
 		super().__init__(
 			p00,
@@ -2600,46 +2600,46 @@ class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable square with 4 corners and its styles.
 
-		:param p00:                 First corner.
-		:param p01:                 Second corner.
-		:param p11:                 Third corner.
-		:param p10:                 Fourth corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the square. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the square. Default: ``None``, no labels.
-		:param value:               Optional, value of the square. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the square is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p00' is None.
-		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p01' is None.
-		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p11' is None.
-		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p10' is None.
-		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If opposite edges have different lengths.
-		:raises ValueError:         If two consecutive corners are the same point.
-		:raises ValueError:         If an inner angle isn't 90 |degree|.
-		:raises ValueError:         If the edges have different lengths.
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the square. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the square. Default: ``None``, no labels.
+		:param value:                Optional, value of the square. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the square is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If opposite edges have different lengths.
+		:raises ValueError:          If two consecutive corners are the same point.
+		:raises ValueError:          If an inner angle isn't 90 |degree|.
+		:raises ValueError:          If the edges have different lengths.
 		"""
 		super().__init__(
 			p00,
@@ -2720,44 +2720,44 @@ class Rhombus(Shapes.Rhombus[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable rhombus with 4 corners and its styles.
 
-		:param p00:                 First corner.
-		:param p01:                 Second corner.
-		:param p11:                 Third corner.
-		:param p10:                 Fourth corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the rhombus. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the rhombus. Default: ``None``, no labels.
-		:param value:               Optional, value of the rhombus. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the rhombus is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p00' is None.
-		:raises TypeError:          If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p01' is None.
-		:raises TypeError:          If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p11' is None.
-		:raises TypeError:          If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p10' is None.
-		:raises TypeError:          If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If opposite edges have different lengths.
-		:raises ValueError:         If the edges have different lengths.
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the rhombus. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the rhombus. Default: ``None``, no labels.
+		:param value:                Optional, value of the rhombus. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the rhombus is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If opposite edges have different lengths.
+		:raises ValueError:          If the edges have different lengths.
 		"""
 		super().__init__(
 			p00,
@@ -2838,43 +2838,43 @@ class Kite(Shapes.Kite[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable kite with 4 corners and its styles.
 
-		:param p0:                  First corner.
-		:param p1:                  Second corner.
-		:param p2:                  Third corner.
-		:param p3:                  Fourth corner.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the kite. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the kite. Default: ``None``, no labels.
-		:param value:               Optional, value of the kite. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the kite is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'p0' is None.
-		:raises TypeError:          If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p1' is None.
-		:raises TypeError:          If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p2' is None.
-		:raises TypeError:          If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'p3' is None.
-		:raises TypeError:          If parameter 'p3' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
-		:raises ValueError:         If no two pairs of adjacent edges have the same length.
+		:param p0:                   First corner.
+		:param p1:                   Second corner.
+		:param p2:                   Third corner.
+		:param p3:                   Fourth corner.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the kite. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the kite. Default: ``None``, no labels.
+		:param value:                Optional, value of the kite. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the kite is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'p0' is None.
+		:raises TypeError:           If parameter 'p0' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p1' is None.
+		:raises TypeError:           If parameter 'p1' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p2' is None.
+		:raises TypeError:           If parameter 'p2' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p3' is None.
+		:raises TypeError:           If parameter 'p3' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If no two pairs of adjacent edges have the same length.
 		"""
 		super().__init__(
 			p0,
@@ -2992,7 +2992,7 @@ class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coor
 		:raises TypeError:             If an element of parameter 'labels' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
 		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:            If an element of parameter 'labels' is given twice.
+		:raises DuplicateLabelError:   If two elements of parameter 'labels' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
@@ -3042,47 +3042,47 @@ class RegularPolygon(Shapes.RegularPolygon[Coordinate], StyleMixin, Generic[Coor
 		counterclockwise (y-axis up), as in :meth:`pyTooling.Cartesian2D.Shapes.RegularPolygon.FromCenter`. Only the
 		center's coordinates are used: the regular polygon owns new corners.
 
-		:param center:                 Center of the regular polygon.
-		:param cornerCount:            Number of corners.
-		:param circumradius:           Distance of the corners from the center.
-		:param rotation:               Optional, angle of the first corner, counterclockwise from the x-axis (y-axis up).
-		                               Default: ``None``, the first corner in the direction of the x-axis.
-		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
-		:param ports:                  Optional, ports of the regular polygon. Default: ``None``, no ports.
-		:param labels:                 Optional, labels of the regular polygon. Default: ``None``, no labels.
-		:param value:                  Optional, value of the regular polygon. Default: ``None``.
-		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:                 Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
-		                               parent.
-		:returns:                      A new drawable regular polygon.
-		:raises ValueError:            If parameter 'center' is None.
-		:raises TypeError:             If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:            If parameter 'cornerCount' is None.
-		:raises TypeError:             If parameter 'cornerCount' is not of type :class:`int`.
-		:raises ValueError:            If parameter 'cornerCount' is less than 3.
-		:raises ValueError:            If parameter 'circumradius' is None.
-		:raises TypeError:             If parameter 'circumradius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:            If parameter 'circumradius' isn't positive.
-		:raises TypeError:             If parameter 'rotation' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:             If parameter 'ports' is not iterable.
-		:raises ValueError:            If an element of parameter 'ports' is None.
-		:raises TypeError:             If an element of parameter 'ports' is not of type
-		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:             If parameter 'labels' is not iterable.
-		:raises ValueError:            If an element of parameter 'labels' is None.
-		:raises TypeError:             If an element of parameter 'labels' is not of type
-		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:            If an element of parameter 'labels' is given twice.
-		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:             If parameter 'parent' is not of type
-		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                               :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center of the regular polygon.
+		:param cornerCount:          Number of corners.
+		:param circumradius:         Distance of the corners from the center.
+		:param rotation:             Optional, angle of the first corner, counterclockwise from the x-axis (y-axis up).
+		                             Default: ``None``, the first corner in the direction of the x-axis.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the regular polygon. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the regular polygon. Default: ``None``, no labels.
+		:param value:                Optional, value of the regular polygon. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the regular polygon is added to. Default: ``None``, no
+		                             parent.
+		:returns:                    A new drawable regular polygon.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'cornerCount' is None.
+		:raises TypeError:           If parameter 'cornerCount' is not of type :class:`int`.
+		:raises ValueError:          If parameter 'cornerCount' is less than 3.
+		:raises ValueError:          If parameter 'circumradius' is None.
+		:raises TypeError:           If parameter 'circumradius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'circumradius' isn't positive.
+		:raises TypeError:           If parameter 'rotation' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		polygon = super().FromCenter(
 			center,
@@ -3162,43 +3162,43 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable circle by its center, radius and styles.
 
-		:param center:              Center point of the circle.
-		:param radius:              Radius of the circle.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the circle. Default: ``None``, no labels.
-		:param value:               Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'radius' is None.
-		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'radius' isn't positive.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the circle.
+		:param radius:               Radius of the circle.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the circle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the circle. Default: ``None``, no labels.
+		:param value:                Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'radius' is None.
+		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'radius' isn't positive.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -3240,42 +3240,42 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 		:meth:`pyTooling.Cartesian2D.Shapes.Circle.FromPoints`. Only the points' coordinates are used: the circle owns a new
 		center point.
 
-		:param points:              Points of the circle.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the circle. Default: ``None``, no labels.
-		:param value:               Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:returns:                   A new drawable circle through the points.
-		:raises ValueError:         If parameter 'points' is None.
-		:raises TypeError:          If parameter 'points' is not iterable.
-		:raises ValueError:         If an element of parameter 'points' is None.
-		:raises TypeError:          If an element of parameter 'points' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'points' has fewer than 3 points.
-		:raises ValueError:         If two of the first three points of parameter 'points' are at the same position.
-		:raises ValueError:         If the first three points of parameter 'points' are on one line.
-		:raises ValueError:         If further points of parameter 'points' aren't on the circle through the first three
-		                            points.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param points:               Points of the circle.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the circle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the circle. Default: ``None``, no labels.
+		:param value:                Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable circle through the points.
+		:raises ValueError:          If parameter 'points' is None.
+		:raises TypeError:           If parameter 'points' is not iterable.
+		:raises ValueError:          If an element of parameter 'points' is None.
+		:raises TypeError:           If an element of parameter 'points' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'points' has fewer than 3 points.
+		:raises ValueError:          If two of the first three points of parameter 'points' are at the same position.
+		:raises ValueError:          If the first three points of parameter 'points' are on one line.
+		:raises ValueError:          If further points of parameter 'points' aren't on the circle through the first three
+		                             points.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		circle = super().FromPoints(points, ports=ports, labels=labels, value=value, keyValuePairs=keyValuePairs)
 		StyleMixin.__init__(circle, stroke=stroke, fill=fill)
@@ -3306,47 +3306,47 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 		from the start point, as in :meth:`pyTooling.Cartesian2D.Shapes.Circle.FromChord`. Only the points' coordinates are
 		used: the circle owns a new center point.
 
-		:param start:               Start point of the chord.
-		:param end:                 End point of the chord.
-		:param height:              Signed distance of a point of the circle from the chord at the root point.
-		:param chordPosition:       Optional, the root point's position on the chord, as a fraction from 0 (start point) to
-		                            1 (end point). Default: ``0.5``, the chord's midpoint.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the circle. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the circle. Default: ``None``, no labels.
-		:param value:               Optional, value of the circle. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
-		:returns:                   A new drawable circle through both end points of the chord.
-		:raises ValueError:         If parameter 'start' is None.
-		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'end' is None.
-		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
-		:raises ValueError:         If parameter 'height' is None.
-		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'height' is 0.
-		:raises ValueError:         If parameter 'chordPosition' is None.
-		:raises TypeError:          If parameter 'chordPosition' is not of type :class:`float`.
-		:raises ValueError:         If parameter 'chordPosition' is out of range 0..1.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param start:                Start point of the chord.
+		:param end:                  End point of the chord.
+		:param height:               Signed distance of a point of the circle from the chord at the root point.
+		:param chordPosition:        Optional, the root point's position on the chord, as a fraction from 0 (start point) to
+		                             1 (end point). Default: ``0.5``, the chord's midpoint.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the circle. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the circle. Default: ``None``, no labels.
+		:param value:                Optional, value of the circle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable circle through both end points of the chord.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:          If parameter 'height' is None.
+		:raises TypeError:           If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'height' is 0.
+		:raises ValueError:          If parameter 'chordPosition' is None.
+		:raises TypeError:           If parameter 'chordPosition' is not of type :class:`float`.
+		:raises ValueError:          If parameter 'chordPosition' is out of range 0..1.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		circle = super().FromChord(
 			start,
@@ -3430,51 +3430,51 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable ellipse by its center, its two radii, the direction of its first axis and its styles.
 
-		:param center:              Center point of the ellipse.
-		:param firstRadius:         Radius of the ellipse along its first axis.
-		:param secondRadius:        Radius of the ellipse along its second axis.
-		:param direction:           Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the ellipse. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the ellipse. Default: ``None``, no labels.
-		:param value:               Optional, value of the ellipse. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'firstRadius' is None.
-		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'firstRadius' isn't positive.
-		:raises ValueError:         If parameter 'secondRadius' is None.
-		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'secondRadius' isn't positive.
-		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:         If parameter 'direction' is a zero vector. |br|
-		                            An ellipse needs a direction of its first axis.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param direction:            Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the ellipse. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the ellipse. Default: ``None``, no labels.
+		:param value:                Optional, value of the ellipse. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises TypeError:           If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:          If parameter 'direction' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -3569,50 +3569,50 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		"""
 		Initializes a drawable circular sector by its center, radius, angles and styles.
 
-		:param center:              Center point of the sector's circle.
-		:param radius:              Radius of the sector.
-		:param startAngle:          Angle of the first radius, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle from the first to the second radius, counterclockwise.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
-		:param value:               Optional, value of the sector. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'radius' is None.
-		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'radius' isn't positive.
-		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the sector's circle.
+		:param radius:               Radius of the sector.
+		:param startAngle:           Angle of the first radius, counterclockwise with the y-axis up.
+		:param sweepAngle:           Angle from the first to the second radius, counterclockwise.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the sector. Default: ``None``, no labels.
+		:param value:                Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'radius' is None.
+		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'radius' isn't positive.
+		:raises ValueError:          If parameter 'startAngle' is None.
+		:raises TypeError:           If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is None.
+		:raises TypeError:           If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -3659,43 +3659,43 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		:meth:`pyTooling.Cartesian2D.Shapes.CircularSector.FromPoints`. Only the points' coordinates are used: the sector
 		owns a copy of the center.
 
-		:param center:              Center point of the sector's circle.
-		:param start:               End point of the first radius, where the arc starts.
-		:param end:                 End point of the second radius, where the arc ends.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
-		:param value:               Optional, value of the sector. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
-		:returns:                   A new drawable circular sector.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'start' is None.
-		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'start' is at the position of parameter 'center'.
-		:raises ValueError:         If parameter 'end' is None.
-		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
-		:raises ValueError:         If parameter 'end' has another distance to parameter 'center' than parameter 'start'.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the sector's circle.
+		:param start:                End point of the first radius, where the arc starts.
+		:param end:                  End point of the second radius, where the arc ends.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the sector. Default: ``None``, no labels.
+		:param value:                Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable circular sector.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'start' is at the position of parameter 'center'.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:          If parameter 'end' has another distance to parameter 'center' than parameter 'start'.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		sector = super().FromPoints(
 			center,
@@ -3782,50 +3782,50 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		"""
 		Initializes a drawable circular segment by the center and radius of its circle, its angles and styles.
 
-		:param center:              Center point of the segment's circle.
-		:param radius:              Radius of the segment's circle.
-		:param startAngle:          Angle of the arc's start point, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle the arc sweeps counterclockwise.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
-		:param value:               Optional, value of the segment. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'radius' is None.
-		:raises TypeError:          If parameter 'radius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'radius' isn't positive.
-		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the segment's circle.
+		:param radius:               Radius of the segment's circle.
+		:param startAngle:           Angle of the arc's start point, counterclockwise with the y-axis up.
+		:param sweepAngle:           Angle the arc sweeps counterclockwise.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the segment. Default: ``None``, no labels.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'radius' is None.
+		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'radius' isn't positive.
+		:raises ValueError:          If parameter 'startAngle' is None.
+		:raises TypeError:           If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is None.
+		:raises TypeError:           If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -3901,7 +3901,7 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		:raises TypeError:           If an element of parameter 'labels' is not of type
 		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
 		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:          If an element of parameter 'labels' is given twice.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -3934,42 +3934,42 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		negative height on the right, as in :meth:`pyTooling.Cartesian2D.Shapes.CircularSegment.FromChord`; the segment is
 		on the side of its height. Only the points' coordinates are used: the segment owns a new center point.
 
-		:param start:               Start point of the chord.
-		:param end:                 End point of the chord.
-		:param height:              Signed distance of the arc from the chord's midpoint.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
-		:param value:               Optional, value of the segment. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
-		:returns:                   A new drawable circular segment, whose chord runs between both points.
-		:raises ValueError:         If parameter 'start' is None.
-		:raises TypeError:          If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'end' is None.
-		:raises TypeError:          If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises ValueError:         If parameter 'end' is at the position of parameter 'start'.
-		:raises ValueError:         If parameter 'height' is None.
-		:raises TypeError:          If parameter 'height' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'height' is 0.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param start:                Start point of the chord.
+		:param end:                  End point of the chord.
+		:param height:               Signed distance of the arc from the chord's midpoint.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the segment. Default: ``None``, no labels.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable circular segment, whose chord runs between both points.
+		:raises ValueError:          If parameter 'start' is None.
+		:raises TypeError:           If parameter 'start' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'end' is None.
+		:raises TypeError:           If parameter 'end' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'end' is at the position of parameter 'start'.
+		:raises ValueError:          If parameter 'height' is None.
+		:raises TypeError:           If parameter 'height' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'height' is 0.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		segment = super().FromChord(
 			start,
@@ -4057,48 +4057,48 @@ class Annulus(Shapes.Annulus[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable annulus by its center, its radii and its styles.
 
-		:param center:              Center point of both circles.
-		:param innerRadius:         Radius of the inner circle, the hole.
-		:param outerRadius:         Radius of the outer circle.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outlines. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the annulus. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the annulus. Default: ``None``, no labels.
-		:param value:               Optional, value of the annulus. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'innerRadius' is None.
-		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'innerRadius' isn't positive.
-		:raises ValueError:         If parameter 'outerRadius' is None.
-		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'outerRadius' isn't positive.
-		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of both circles.
+		:param innerRadius:          Radius of the inner circle, the hole.
+		:param outerRadius:          Radius of the outer circle.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outlines. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the annulus. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the annulus. Default: ``None``, no labels.
+		:param value:                Optional, value of the annulus. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'innerRadius' is None.
+		:raises TypeError:           If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'innerRadius' isn't positive.
+		:raises ValueError:          If parameter 'outerRadius' is None.
+		:raises TypeError:           If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'outerRadius' isn't positive.
+		:raises ValueError:          If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -4191,55 +4191,55 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 		"""
 		Initializes a drawable annular sector by its center, its radii, its angles and its styles.
 
-		:param center:              Center point of both arcs.
-		:param innerRadius:         Radius of the inner arc.
-		:param outerRadius:         Radius of the outer arc.
-		:param startAngle:          Angle of the first radial line, counterclockwise with the y-axis up.
-		:param sweepAngle:          Angle from the first to the second radial line, counterclockwise.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
-		:param value:               Optional, value of the sector. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'innerRadius' is None.
-		:raises TypeError:          If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'innerRadius' isn't positive.
-		:raises ValueError:         If parameter 'outerRadius' is None.
-		:raises TypeError:          If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'outerRadius' isn't positive.
-		:raises ValueError:         If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
-		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of both arcs.
+		:param innerRadius:          Radius of the inner arc.
+		:param outerRadius:          Radius of the outer arc.
+		:param startAngle:           Angle of the first radial line, counterclockwise with the y-axis up.
+		:param sweepAngle:           Angle from the first to the second radial line, counterclockwise.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the sector. Default: ``None``, no labels.
+		:param value:                Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'innerRadius' is None.
+		:raises TypeError:           If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'innerRadius' isn't positive.
+		:raises ValueError:          If parameter 'outerRadius' is None.
+		:raises TypeError:           If parameter 'outerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'outerRadius' isn't positive.
+		:raises ValueError:          If parameter 'outerRadius' isn't larger than parameter 'innerRadius'.
+		:raises ValueError:          If parameter 'startAngle' is None.
+		:raises TypeError:           If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is None.
+		:raises TypeError:           If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -4341,59 +4341,59 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		Initializes a drawable elliptical sector by its center, its radii, its angles, the direction of its first axis and
 		its styles.
 
-		:param center:              Center point of the sector's ellipse.
-		:param firstRadius:         Radius of the ellipse along its first axis.
-		:param secondRadius:        Radius of the ellipse along its second axis.
-		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
-		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
-		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the sector. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the sector. Default: ``None``, no labels.
-		:param value:               Optional, value of the sector. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'firstRadius' is None.
-		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'firstRadius' isn't positive.
-		:raises ValueError:         If parameter 'secondRadius' is None.
-		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'secondRadius' isn't positive.
-		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises TypeError:          If parameter 'axisDirection' is not of type
-		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
-		                            An ellipse needs a direction of its first axis.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the sector's ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param startAngle:           Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:           Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the sector. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the sector. Default: ``None``, no labels.
+		:param value:                Optional, value of the sector. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises ValueError:          If parameter 'startAngle' is None.
+		:raises TypeError:           If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is None.
+		:raises TypeError:           If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:           If parameter 'axisDirection' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -4498,59 +4498,59 @@ class EllipticalSegment(Shapes.EllipticalSegment[Coordinate], StyleMixin, Generi
 		Initializes a drawable elliptical segment by its center, its radii, its angles, the direction of its first axis and
 		its styles.
 
-		:param center:              Center point of the segment's ellipse.
-		:param firstRadius:         Radius of the ellipse along its first axis.
-		:param secondRadius:        Radius of the ellipse along its second axis.
-		:param startAngle:          Parametric angle of the arc's start point, relative to the first axis.
-		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
-		:param axisDirection:       Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
-		:param copyPoints:          Optional, if ``True``, the given center is copied instead of referenced. Default:
-		                            ``True``.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
-		:param value:               Optional, value of the segment. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'center' is None.
-		:raises TypeError:          If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:  If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
-		                            Use ``copyPoints=True`` to copy the point.
-		:raises ValueError:         If parameter 'firstRadius' is None.
-		:raises TypeError:          If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'firstRadius' isn't positive.
-		:raises ValueError:         If parameter 'secondRadius' is None.
-		:raises TypeError:          If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:         If parameter 'secondRadius' isn't positive.
-		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises TypeError:          If parameter 'axisDirection' is not of type
-		                            :class:`~pyTooling.Cartesian2D.BaseVector2D`.
-		:raises ValueError:         If parameter 'axisDirection' is a zero vector. |br|
-		                            An ellipse needs a direction of its first axis.
-		:raises ValueError:         If parameter 'copyPoints' is None.
-		:raises TypeError:          If parameter 'copyPoints' is not of type :class:`bool`.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param center:               Center point of the segment's ellipse.
+		:param firstRadius:          Radius of the ellipse along its first axis.
+		:param secondRadius:         Radius of the ellipse along its second axis.
+		:param startAngle:           Parametric angle of the arc's start point, relative to the first axis.
+		:param sweepAngle:           Parametric angle the arc sweeps counterclockwise.
+		:param axisDirection:        Optional, direction of the first axis. Default: ``None``, the direction ``(1, 0)``.
+		:param copyPoints:           Optional, if ``True``, the given center is copied instead of referenced. Default:
+		                             ``True``.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the segment. Default: ``None``, no labels.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'center' is None.
+		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		                             Use ``copyPoints=True`` to copy the point.
+		:raises ValueError:          If parameter 'firstRadius' is None.
+		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'firstRadius' isn't positive.
+		:raises ValueError:          If parameter 'secondRadius' is None.
+		:raises TypeError:           If parameter 'secondRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'secondRadius' isn't positive.
+		:raises ValueError:          If parameter 'startAngle' is None.
+		:raises TypeError:           If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is None.
+		:raises TypeError:           If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:           If parameter 'axisDirection' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BaseVector2D`.
+		:raises ValueError:          If parameter 'axisDirection' is a zero vector. |br|
+		                             An ellipse needs a direction of its first axis.
+		:raises ValueError:          If parameter 'copyPoints' is None.
+		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			center,
@@ -4598,41 +4598,41 @@ class EllipticalSegment(Shapes.EllipticalSegment[Coordinate], StyleMixin, Generi
 		:meth:`pyTooling.Cartesian2D.Shapes.EllipticalSegment.FromEllipse`. Only the coordinates are used: the segment owns
 		a copy of the ellipse's center.
 
-		:param ellipse:             The ellipse the segment is cut off.
-		:param startAngle:          Parametric angle of the arc's start point, relative to the ellipse's first axis.
-		:param sweepAngle:          Parametric angle the arc sweeps counterclockwise.
-		:param stroke:              Optional, style of the outline. Default: ``None``, no outline.
-		:param fill:                Optional, style of the area. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the segment. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the segment. Default: ``None``, no labels.
-		:param value:               Optional, value of the segment. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
-		:returns:                   A new drawable elliptical segment.
-		:raises ValueError:         If parameter 'ellipse' is None.
-		:raises TypeError:          If parameter 'ellipse' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`.
-		:raises ValueError:         If parameter 'startAngle' is None.
-		:raises TypeError:          If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is None.
-		:raises TypeError:          If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
-		:raises ValueError:         If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param ellipse:              The ellipse the segment is cut off.
+		:param startAngle:           Parametric angle of the arc's start point, relative to the ellipse's first axis.
+		:param sweepAngle:           Parametric angle the arc sweeps counterclockwise.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the segment. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the segment. Default: ``None``, no labels.
+		:param value:                Optional, value of the segment. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
+		:returns:                    A new drawable elliptical segment.
+		:raises ValueError:          If parameter 'ellipse' is None.
+		:raises TypeError:           If parameter 'ellipse' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`.
+		:raises ValueError:          If parameter 'startAngle' is None.
+		:raises TypeError:           If parameter 'startAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is None.
+		:raises TypeError:           If parameter 'sweepAngle' is not of type :class:`~pyTooling.Cartesian2D.Angle`.
+		:raises ValueError:          If parameter 'sweepAngle' is out of range 0..360 degrees, both excluded.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		segment = super().FromEllipse(
 			ellipse,
@@ -4723,47 +4723,47 @@ class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 		"""
 		Initializes a drawable path from its segments and its styles.
 
-		:param segments:            Segments of the path, in drawing order.
-		:param closed:              Optional, if ``True``, the last segment ends at the start point of the first segment.
-		                            Default: ``False``.
-		:param stroke:              Optional, style of the line or outline. Default: ``None``, no line.
-		:param fill:                Optional, style of the area of a closed path. Default: ``None``, transparent.
-		:param ports:               Optional, ports of the path. Default: ``None``, no ports.
-		:param labels:              Optional, labels of the path. Default: ``None``, no labels.
-		:param value:               Optional, value of the path. Default: ``None``.
-		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:param parent:              Optional, the group or canvas the path is added to. Default: ``None``, no parent.
-		:raises ValueError:         If parameter 'segments' is None.
-		:raises TypeError:          If parameter 'segments' is not iterable.
-		:raises ValueError:         If an element of parameter 'segments' is None.
-		:raises TypeError:          If an element of parameter 'segments' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Segment2D`.
-		:raises ValueError:         If an element of parameter 'segments' doesn't start at the end point of the previous
-		                            element.
-		:raises ValueError:         If parameter 'segments' is empty.
-		:raises ValueError:         If parameter 'closed' is None.
-		:raises TypeError:          If parameter 'closed' is not of type :class:`bool`.
-		:raises ValueError:         If parameter 'closed' is ``True``, while the last segment doesn't end at the start point
-		                            of the first segment.
-		:raises TypeError:          If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:          If parameter 'fill' is not of type :class:`Fill`.
-		:raises ValueError:         If parameter 'fill' is given, while 'closed' is ``False``. |br|
-		                            Only a closed path encloses an area.
-		:raises TypeError:          If parameter 'ports' is not iterable.
-		:raises ValueError:         If an element of parameter 'ports' is None.
-		:raises TypeError:          If an element of parameter 'ports' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Port`.
-		:raises AlreadyOwnedError:  If an element of parameter 'ports' belongs to another shape or group.
-		:raises DuplicatePortError: If two elements of parameter 'ports' have the same ID.
-		:raises TypeError:          If parameter 'labels' is not iterable.
-		:raises ValueError:         If an element of parameter 'labels' is None.
-		:raises TypeError:          If an element of parameter 'labels' is not of type
-		                            :class:`~pyTooling.Cartesian2D.Shapes.Label`.
-		:raises AlreadyOwnedError:  If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:         If an element of parameter 'labels' is given twice.
-		:raises TypeError:          If parameter 'keyValuePairs' is not a mapping.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:param segments:             Segments of the path, in drawing order.
+		:param closed:               Optional, if ``True``, the last segment ends at the start point of the first segment.
+		                             Default: ``False``.
+		:param stroke:               Optional, style of the line or outline. Default: ``None``, no line.
+		:param fill:                 Optional, style of the area of a closed path. Default: ``None``, transparent.
+		:param ports:                Optional, ports of the path. Default: ``None``, no ports.
+		:param labels:               Optional, labels of the path. Default: ``None``, no labels.
+		:param value:                Optional, value of the path. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the path is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'segments' is None.
+		:raises TypeError:           If parameter 'segments' is not iterable.
+		:raises ValueError:          If an element of parameter 'segments' is None.
+		:raises TypeError:           If an element of parameter 'segments' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Segment2D`.
+		:raises ValueError:          If an element of parameter 'segments' doesn't start at the end point of the previous
+		                             element.
+		:raises ValueError:          If parameter 'segments' is empty.
+		:raises ValueError:          If parameter 'closed' is None.
+		:raises TypeError:           If parameter 'closed' is not of type :class:`bool`.
+		:raises ValueError:          If parameter 'closed' is ``True``, while the last segment doesn't end at the start point
+		                             of the first segment.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError:          If parameter 'fill' is given, while 'closed' is ``False``. |br|
+		                             Only a closed path encloses an area.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 		"""
 		super().__init__(
 			segments,
@@ -4925,7 +4925,7 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises TypeError:             If an element of parameter 'labels' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
 		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
-		:raises ValueError:            If an element of parameter 'labels' is given twice.
+		:raises DuplicateLabelError:   If two elements of parameter 'labels' have the same ID.
 		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:             If parameter 'parent' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
