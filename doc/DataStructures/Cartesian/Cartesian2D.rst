@@ -3081,15 +3081,15 @@ its shape - a group has no outline, so a path label of a group raises :exc:`Type
 <pyTooling.Cartesian2D.Shapes.PathPosition.Center>`), names the point on the outline. Each way to name it is a class of
 its own, holding only its own values:
 
-* :class:`~pyTooling.Cartesian2D.Shapes.PathFraction` - a fraction of the whole outline's length, also created by
+* :class:`~pyTooling.Cartesian2D.Shapes.PathPositionOfPath` - a fraction of the whole outline's length, also created by
   :meth:`PathPosition.OfPath(f) <pyTooling.Cartesian2D.Shapes.PathPosition.OfPath>`;
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Start`,
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Center` and :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.End`
   are 0, 0.5 and 1, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``;
-* :class:`~pyTooling.Cartesian2D.Shapes.SegmentFraction` - a fraction of segment ``k``'s length, also created by
+* :class:`~pyTooling.Cartesian2D.Shapes.PathPositionOfSegment` - a fraction of segment ``k``'s length, also created by
   :meth:`PathPosition.OfSegment(k, t) <pyTooling.Cartesian2D.Shapes.PathPosition.OfSegment>`: ``t = 0.5`` is the middle
   of that segment, whatever its length;
-* :class:`~pyTooling.Cartesian2D.Shapes.BendPosition` - the joint where segment ``k - 1`` ends and segment ``k``
+* :class:`~pyTooling.Cartesian2D.Shapes.PathPositionAtBend` - the joint where segment ``k - 1`` ends and segment ``k``
   starts, also created by :meth:`PathPosition.AtBend(k) <pyTooling.Cartesian2D.Shapes.PathPosition.AtBend>`; a closed
   outline also has bend 0 at its start point.
 

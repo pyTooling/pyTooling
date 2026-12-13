@@ -349,19 +349,19 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 	"""
 	Abstract base-class of an immutable position on the outline of a shape, where a :class:`PathLabel` is placed.
 
-	A derived class names the position its own way: :class:`PathFraction` by a fraction of the whole outline's length,
-	:class:`SegmentFraction` by a fraction of one segment's length, :class:`BendPosition` by the joint of two segments.
-	:meth:`OfPath`, :meth:`OfSegment` and :meth:`AtBend` create them; :attr:`Start`, :attr:`Center` and :attr:`End` are
-	the fractions 0, 0.5 and 1 of the whole outline, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``. A
-	segment or bend is checked against the outline, when the label's position is computed.
+	A derived class names the position its own way: :class:`PathPositionOfPath` by a fraction of the whole outline's
+	length, :class:`PathPositionOfSegment` by a fraction of one segment's length, :class:`PathPositionAtBend` by the joint
+	of two segments. :meth:`OfPath`, :meth:`OfSegment` and :meth:`AtBend` create them; :attr:`Start`, :attr:`Center` and
+	:attr:`End` are the fractions 0, 0.5 and 1 of the whole outline, ELK's edge label placements ``TAIL``, ``CENTER`` and
+	``HEAD``. A segment or bend is checked against the outline, when the label's position is computed.
 	"""
 
-	Start:  ClassVar[PathFraction]  #: The start point of the outline.
-	Center: ClassVar[PathFraction]  #: The point at half of the outline's length.
-	End:    ClassVar[PathFraction]  #: The end point of the outline.
+	Start:  ClassVar[PathPositionOfPath]  #: The start point of the outline.
+	Center: ClassVar[PathPositionOfPath]  #: The point at half of the outline's length.
+	End:    ClassVar[PathPositionOfPath]  #: The end point of the outline.
 
 	@classmethod
-	def OfPath(cls, fraction: float) -> PathFraction:
+	def OfPath(cls, fraction: float) -> PathPositionOfPath:
 		"""
 		Create a position at a fraction of the whole outline's length.
 
@@ -371,10 +371,10 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'fraction' is out of range 0..1.
 		"""
-		return PathFraction(fraction)
+		return PathPositionOfPath(fraction)
 
 	@classmethod
-	def OfSegment(cls, segment: int, fraction: float) -> SegmentFraction:
+	def OfSegment(cls, segment: int, fraction: float) -> PathPositionOfSegment:
 		"""
 		Create a position at a fraction of one segment's length.
 
@@ -390,10 +390,10 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'fraction' is out of range 0..1.
 		"""
-		return SegmentFraction(segment, fraction)
+		return PathPositionOfSegment(segment, fraction)
 
 	@classmethod
-	def AtBend(cls, bend: int) -> BendPosition:
+	def AtBend(cls, bend: int) -> PathPositionAtBend:
 		"""
 		Create a position at a bend: the joint where segment ``bend - 1`` ends and segment ``bend`` starts.
 
@@ -403,7 +403,7 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 		:raises TypeError:  If parameter 'bend' is not of type :class:`int`.
 		:raises ValueError: If parameter 'bend' is negative.
 		"""
-		return BendPosition(bend)
+		return PathPositionAtBend(bend)
 
 	@abstractmethod
 	def _Values(self) -> tuple[float, ...]:
@@ -455,7 +455,7 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 
 
 @export
-class PathFraction(PathPosition):
+class PathPositionOfPath(PathPosition):
 	"""An immutable position at a fraction of the whole outline's length."""
 
 	_fraction: float  #: Fraction of the outline's length.
@@ -505,11 +505,11 @@ class PathFraction(PathPosition):
 
 		:returns: Raw representation of the position.
 		"""
-		return f"PathFraction({self._fraction})"
+		return f"PathPositionOfPath({self._fraction})"
 
 
 @export
-class SegmentFraction(PathPosition):
+class PathPositionOfSegment(PathPosition):
 	"""An immutable position at a fraction of one segment's length."""
 
 	_segment:  int    #: Index of the segment.
@@ -585,11 +585,11 @@ class SegmentFraction(PathPosition):
 
 		:returns: Raw representation of the position.
 		"""
-		return f"SegmentFraction({self._segment}, {self._fraction})"
+		return f"PathPositionOfSegment({self._segment}, {self._fraction})"
 
 
 @export
-class BendPosition(PathPosition):
+class PathPositionAtBend(PathPosition):
 	"""
 	An immutable position at a bend: the joint where segment ``bend - 1`` ends and segment ``bend`` starts.
 
@@ -643,12 +643,12 @@ class BendPosition(PathPosition):
 
 		:returns: Raw representation of the position.
 		"""
-		return f"BendPosition({self._bend})"
+		return f"PathPositionAtBend({self._bend})"
 
 
-PathPosition.Start =  PathFraction(0)
-PathPosition.Center = PathFraction(0.5)
-PathPosition.End =    PathFraction(1)
+PathPosition.Start =  PathPositionOfPath(0)
+PathPosition.Center = PathPositionOfPath(0.5)
+PathPosition.End =    PathPositionOfPath(1)
 
 _PathPosition = PathPosition
 """Alias of :class:`PathPosition` for annotations in a class with a property named ``PathPosition``."""
@@ -2159,8 +2159,8 @@ class PathLabel(Label[Coordinate], Generic[Coordinate]):
 
 		:returns:                      A new 2D-point without parent.
 		:raises InvalidOperationError: If the outline has no length.
-		:raises InvalidOperationError: If the outline has no segment of a :class:`SegmentFraction`.
-		:raises InvalidOperationError: If the outline has no bend of a :class:`BendPosition`.
+		:raises InvalidOperationError: If the outline has no segment of a :class:`PathPositionOfSegment`.
+		:raises InvalidOperationError: If the outline has no bend of a :class:`PathPositionAtBend`.
 		"""
 		if (parent := self._parent) is None:
 			return Point2D(0, 0)
@@ -2174,10 +2174,10 @@ class PathLabel(Label[Coordinate], Generic[Coordinate]):
 
 		position = self._position
 		count =    len(lengths)
-		if isinstance(position, PathFraction):
+		if isinstance(position, PathPositionOfPath):
 			point, direction = outline._PointAndDirectionAt(position._fraction * length, lengths)
 			normals =          (direction, )
-		elif isinstance(position, SegmentFraction):
+		elif isinstance(position, PathPositionOfSegment):
 			if (segment := position._segment) >= count:
 				ex = InvalidOperationError(f"Outline has no segment {segment}.")
 				ex.add_note(f"Got {count} segments of {parent!r}.")

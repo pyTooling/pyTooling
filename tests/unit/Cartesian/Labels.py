@@ -37,8 +37,8 @@ from math                          import sqrt
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Line2D, LineSegment2D, AlreadyOwnedError, \
                                           DuplicateLabelError
 from pyTooling.Cartesian2D.Shapes  import Decoration, Label, AreaLabel, AreaLabelPlacement, PathLabel, \
-                                          PathLabelPlacement, PathPosition, PathFraction, SegmentFraction, \
-                                          BendPosition, Polygon, Rectangle, Circle, Path, Polyline
+                                          PathLabelPlacement, PathPosition, PathPositionOfPath, PathPositionOfSegment, \
+                                          PathPositionAtBend, Polygon, Rectangle, Circle, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, Text, Rectangle as DrawableRectangle
 from pyTooling.Exceptions          import InvalidOperationError
@@ -830,36 +830,36 @@ class PathPositions(Testcase):
 	def test_OfPath(self) -> None:
 		position = PathPosition.OfPath(0.25)
 
-		self.assertIs(PathFraction, type(position))
+		self.assertIs(PathPositionOfPath, type(position))
 		self.assertEqual(0.25, position.Fraction)
 
 	def test_OfSegment(self) -> None:
 		position = PathPosition.OfSegment(2, 0.5)
 
-		self.assertIs(SegmentFraction, type(position))
+		self.assertIs(PathPositionOfSegment, type(position))
 		self.assertEqual(2, position.Segment)
 		self.assertEqual(0.5, position.Fraction)
 
 	def test_AtBend(self) -> None:
 		position = PathPosition.AtBend(1)
 
-		self.assertIs(BendPosition, type(position))
+		self.assertIs(PathPositionAtBend, type(position))
 		self.assertEqual(1, position.Bend)
 
 	def test_Constants(self) -> None:
-		self.assertEqual(PathFraction(0), PathPosition.Start)
-		self.assertEqual(PathFraction(0.5), PathPosition.Center)
-		self.assertEqual(PathFraction(1), PathPosition.End)
+		self.assertEqual(PathPositionOfPath(0), PathPosition.Start)
+		self.assertEqual(PathPositionOfPath(0.5), PathPosition.Center)
+		self.assertEqual(PathPositionOfPath(1), PathPosition.End)
 
 	def test_PathPosition(self) -> None:
 		with self.assertRaises(AbstractClassError):
 			_ = PathPosition()
 
 	def test_Equality(self) -> None:
-		self.assertEqual(SegmentFraction(1, 0.5), SegmentFraction(1, 0.5))
-		self.assertNotEqual(SegmentFraction(0, 0.5), PathFraction(0.5))
-		self.assertNotEqual(BendPosition(1), SegmentFraction(1, 0))
-		self.assertEqual(hash(BendPosition(1)), hash(BendPosition(1)))
+		self.assertEqual(PathPositionOfSegment(1, 0.5), PathPositionOfSegment(1, 0.5))
+		self.assertNotEqual(PathPositionOfSegment(0, 0.5), PathPositionOfPath(0.5))
+		self.assertNotEqual(PathPositionAtBend(1), PathPositionOfSegment(1, 0))
+		self.assertEqual(hash(PathPositionAtBend(1)), hash(PathPositionAtBend(1)))
 
 	def test_EqualityInt(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -883,13 +883,13 @@ class PathPositions(Testcase):
 
 	def test_PathFraction_FractionNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = PathFraction(None)
+			_ = PathPositionOfPath(None)
 
 		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
 
 	def test_PathFraction_FractionStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = PathFraction("0.5")
+			_ = PathPositionOfPath("0.5")
 
 		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
@@ -903,20 +903,20 @@ class PathPositions(Testcase):
 
 	def test_SegmentFraction_SegmentNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = SegmentFraction(None, 0.5)
+			_ = PathPositionOfSegment(None, 0.5)
 
 		self.assertEqual("Parameter 'segment' is None.", str(context.exception))
 
 	def test_SegmentFraction_SegmentFloat(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = SegmentFraction(1.0, 0.5)
+			_ = PathPositionOfSegment(1.0, 0.5)
 
 		self.assertEqual("Parameter 'segment' is not of type 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
 
 	def test_SegmentFraction_SegmentBool(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = SegmentFraction(True, 0.5)
+			_ = PathPositionOfSegment(True, 0.5)
 
 		self.assertEqual("Parameter 'segment' is not of type 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'bool'."], context.exception.__notes__)
@@ -930,27 +930,27 @@ class PathPositions(Testcase):
 
 	def test_SegmentFraction_FractionNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = SegmentFraction(0, None)
+			_ = PathPositionOfSegment(0, None)
 
 		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
 
 	def test_SegmentFraction_FractionStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = SegmentFraction(0, "0.5")
+			_ = PathPositionOfSegment(0, "0.5")
 
 		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 	def test_SegmentFraction_FractionRange(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = SegmentFraction(0, -0.5)
+			_ = PathPositionOfSegment(0, -0.5)
 
 		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
 		self.assertListEqual(["Got value '-0.5'."], context.exception.__notes__)
 
 	def test_BendPosition_BendNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = BendPosition(None)
+			_ = PathPositionAtBend(None)
 
 		self.assertEqual("Parameter 'bend' is None.", str(context.exception))
 
@@ -963,22 +963,22 @@ class PathPositions(Testcase):
 
 	def test_BendPosition_BendBool(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = BendPosition(True)
+			_ = PathPositionAtBend(True)
 
 		self.assertEqual("Parameter 'bend' is not of type 'int'.", str(context.exception))
 		self.assertListEqual(["Got type 'bool'."], context.exception.__notes__)
 
 	def test_BendPosition_BendNegative(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			_ = BendPosition(-1)
+			_ = PathPositionAtBend(-1)
 
 		self.assertEqual("Parameter 'bend' is negative.", str(context.exception))
 		self.assertListEqual(["Got value '-1'."], context.exception.__notes__)
 
 	def test_Repr(self) -> None:
-		self.assertEqual("PathFraction(0.25)", repr(PathPosition.OfPath(0.25)))
-		self.assertEqual("SegmentFraction(2, 0.5)", repr(PathPosition.OfSegment(2, 0.5)))
-		self.assertEqual("BendPosition(1)", repr(PathPosition.AtBend(1)))
+		self.assertEqual("PathPositionOfPath(0.25)", repr(PathPosition.OfPath(0.25)))
+		self.assertEqual("PathPositionOfSegment(2, 0.5)", repr(PathPosition.OfSegment(2, 0.5)))
+		self.assertEqual("PathPositionAtBend(1)", repr(PathPosition.AtBend(1)))
 
 
 class PathLabels(Testcase):
@@ -1052,7 +1052,7 @@ class PathLabels(Testcase):
 		label = PathLabel("name", _Text(), PathLabelPlacement.Left, position=PathPosition.AtBend(1))
 
 		self.assertEqual(
-			"PathLabel('name', 'ab', PathLabelPlacement.Left, BendPosition(1))",
+			"PathLabel('name', 'ab', PathLabelPlacement.Left, PathPositionAtBend(1))",
 			repr(label)
 		)
 
