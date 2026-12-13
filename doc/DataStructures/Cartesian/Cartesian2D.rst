@@ -2850,8 +2850,9 @@ a box in a diagram. A port has no size and isn't drawn itself. Shapes and groups
 dictionary of the ports by their :attr:`~pyTooling.Cartesian2D.Shapes.Port.ID`, or ``None``, if there are no ports. An
 ID is any hashable value, like ``"east"`` or the name of a model object's port.
 
-A port is a :class:`~pyTooling.Cartesian2D.Shapes.Decoration`: the abstract base-class of an item attached to a shape
-or group. A decoration has an :attr:`~pyTooling.Cartesian2D.Shapes.Decoration.ID`, a read-only parent, a computed
+A port is a :class:`~pyTooling.Cartesian2D.Shapes.Decoration`, like a :ref:`label <STRUCT/Cartesian2D/Label>`: the
+abstract base-class of an item attached to a shape or group. A decoration has an
+:attr:`~pyTooling.Cartesian2D.Shapes.Decoration.ID`, a read-only parent, a computed
 :attr:`~pyTooling.Cartesian2D.Shapes.Decoration.Position`, and is the frame of what it draws, placed by
 :attr:`~pyTooling.Cartesian2D.Shapes.Decoration.AbsoluteOffset` and
 :attr:`~pyTooling.Cartesian2D.Shapes.Decoration.AbsoluteRotation`; it moves, mirrors and rotates with its shape or
@@ -2986,7 +2987,8 @@ A label belongs to one shape or group: a label of another one raises :exc:`~pyTo
 a second label with the same ID :exc:`~pyTooling.Cartesian2D.DuplicateLabelError`. A label's
 :attr:`~pyTooling.Cartesian2D.Shapes.Label.Parent` is read-only.
 
-:class:`~pyTooling.Cartesian2D.Shapes.Label` is the abstract base-class of the labels. A label owns a
+:class:`~pyTooling.Cartesian2D.Shapes.Label` is the abstract base-class of the labels, a
+:class:`~pyTooling.Cartesian2D.Shapes.Decoration` like a port. A label owns a
 :class:`~pyTooling.Cartesian2D.Drawing.Text` (:attr:`~pyTooling.Cartesian2D.Shapes.Label.Text`) and is its frame: the
 font, the fill and the lines are those of the text, and the text's position is the label's
 :attr:`~pyTooling.Cartesian2D.Shapes.Label.Offset` from its :attr:`~pyTooling.Cartesian2D.Shapes.Label.Position`. So
