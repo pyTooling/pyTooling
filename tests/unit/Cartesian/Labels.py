@@ -32,11 +32,16 @@
 Unit tests for :class:`pyTooling.Cartesian2D.Shapes.Label` - labels of shapes and groups.
 """
 from copy                          import copy, deepcopy
+from math                          import sqrt
 
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Line2D, AlreadyOwnedError, DuplicateLabelError
-from pyTooling.Cartesian2D.Shapes  import Decoration, Label, AreaLabel, AreaLabelPlacement, Polygon, Rectangle, Circle
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Line2D, LineSegment2D, AlreadyOwnedError, \
+                                          DuplicateLabelError
+from pyTooling.Cartesian2D.Shapes  import Decoration, Label, AreaLabel, AreaLabelPlacement, PathLabel, \
+                                          PathLabelPlacement, PathPosition, PathPositionOfPath, PathPositionOfSegment, \
+                                          PathPositionAtBend, Polygon, Rectangle, Circle, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, Text, Rectangle as DrawableRectangle
+from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Testing             import Testcase
 
@@ -814,3 +819,388 @@ class Representations(Testcase):
 
 	def test_Str(self) -> None:
 		self.assertEqual("ab", str(AreaLabel("name", _Text())))
+
+
+def _Polyline(**kwargs) -> Polyline:
+	"""A polyline of a long segment (20) to the right and a short one (10) upwards."""
+	return Polyline((Point2D(0, 0), Point2D(20, 0), Point2D(20, 10)), **kwargs)
+
+
+class PathPositions(Testcase):
+	def test_OfPath(self) -> None:
+		position = PathPosition.OfPath(0.25)
+
+		self.assertIs(PathPositionOfPath, type(position))
+		self.assertEqual(0.25, position.Fraction)
+
+	def test_OfSegment(self) -> None:
+		position = PathPosition.OfSegment(2, 0.5)
+
+		self.assertIs(PathPositionOfSegment, type(position))
+		self.assertEqual(2, position.Segment)
+		self.assertEqual(0.5, position.Fraction)
+
+	def test_AtBend(self) -> None:
+		position = PathPosition.AtBend(1)
+
+		self.assertIs(PathPositionAtBend, type(position))
+		self.assertEqual(1, position.Bend)
+
+	def test_Constants(self) -> None:
+		self.assertEqual(PathPositionOfPath(0), PathPosition.Start)
+		self.assertEqual(PathPositionOfPath(0.5), PathPosition.Center)
+		self.assertEqual(PathPositionOfPath(1), PathPosition.End)
+
+	def test_PathPosition(self) -> None:
+		with self.assertRaises(AbstractClassError):
+			_ = PathPosition()
+
+	def test_Equality(self) -> None:
+		self.assertEqual(PathPositionOfSegment(1, 0.5), PathPositionOfSegment(1, 0.5))
+		self.assertNotEqual(PathPositionOfSegment(0, 0.5), PathPositionOfPath(0.5))
+		self.assertNotEqual(PathPositionAtBend(1), PathPositionOfSegment(1, 0))
+		self.assertEqual(hash(PathPositionAtBend(1)), hash(PathPositionAtBend(1)))
+
+	def test_EqualityInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPosition.Start == 0
+
+		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'int'.", "Supported types for second operand: PathPosition"],
+			context.exception.__notes__
+		)
+
+	def test_InequalityInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPosition.Start != 0
+
+		self.assertEqual("Second operand is not supported by != operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'int'.", "Supported types for second operand: PathPosition"],
+			context.exception.__notes__
+		)
+
+	def test_PathFraction_FractionNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPositionOfPath(None)
+
+		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
+
+	def test_PathFraction_FractionStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPositionOfPath("0.5")
+
+		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_PathFraction_FractionRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPosition.OfPath(1.5)
+
+		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
+		self.assertListEqual(["Got value '1.5'."], context.exception.__notes__)
+
+	def test_SegmentFraction_SegmentNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPositionOfSegment(None, 0.5)
+
+		self.assertEqual("Parameter 'segment' is None.", str(context.exception))
+
+	def test_SegmentFraction_SegmentFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPositionOfSegment(1.0, 0.5)
+
+		self.assertEqual("Parameter 'segment' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_SegmentFraction_SegmentBool(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPositionOfSegment(True, 0.5)
+
+		self.assertEqual("Parameter 'segment' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'bool'."], context.exception.__notes__)
+
+	def test_SegmentFraction_SegmentNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPosition.OfSegment(-1, 0.5)
+
+		self.assertEqual("Parameter 'segment' is negative.", str(context.exception))
+		self.assertListEqual(["Got value '-1'."], context.exception.__notes__)
+
+	def test_SegmentFraction_FractionNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPositionOfSegment(0, None)
+
+		self.assertEqual("Parameter 'fraction' is None.", str(context.exception))
+
+	def test_SegmentFraction_FractionStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPositionOfSegment(0, "0.5")
+
+		self.assertEqual("Parameter 'fraction' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_SegmentFraction_FractionRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPositionOfSegment(0, -0.5)
+
+		self.assertEqual("Parameter 'fraction' is out of range 0..1.", str(context.exception))
+		self.assertListEqual(["Got value '-0.5'."], context.exception.__notes__)
+
+	def test_BendPosition_BendNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPositionAtBend(None)
+
+		self.assertEqual("Parameter 'bend' is None.", str(context.exception))
+
+	def test_BendPosition_BendFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPosition.AtBend(1.0)
+
+		self.assertEqual("Parameter 'bend' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_BendPosition_BendBool(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathPositionAtBend(True)
+
+		self.assertEqual("Parameter 'bend' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'bool'."], context.exception.__notes__)
+
+	def test_BendPosition_BendNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathPositionAtBend(-1)
+
+		self.assertEqual("Parameter 'bend' is negative.", str(context.exception))
+		self.assertListEqual(["Got value '-1'."], context.exception.__notes__)
+
+	def test_Repr(self) -> None:
+		self.assertEqual("PathPositionOfPath(0.25)", repr(PathPosition.OfPath(0.25)))
+		self.assertEqual("PathPositionOfSegment(2, 0.5)", repr(PathPosition.OfSegment(2, 0.5)))
+		self.assertEqual("PathPositionAtBend(1)", repr(PathPosition.AtBend(1)))
+
+
+class PathLabels(Testcase):
+	def test_PathLabel(self) -> None:
+		text =  Text(Point2D(0, 0), "ab", alignment=TextAlignment.Left, anchor=VerticalAnchor.Top)
+		label = PathLabel("name", text)
+
+		self.assertEqual("name", label.ID)
+		self.assertIs(PathLabelPlacement.On, label.Placement)
+		self.assertIs(PathPosition.Center, label.PathPosition)
+		self.assertIs(TextAlignment.Center, text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, text.Anchor)
+		self.assertTupleEqual((0, 0), label.Position.ToTuple())
+
+	def test_Sides(self) -> None:
+		self.assertEqual(-1, PathLabelPlacement.Left.Side)
+		self.assertEqual(0, PathLabelPlacement.On.Side)
+		self.assertEqual(1, PathLabelPlacement.Right.Side)
+
+	def test_PlacementNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathLabel("name", _Text(), None)
+
+		self.assertEqual("Parameter 'placement' is None.", str(context.exception))
+
+	def test_PlacementArea(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathLabel("name", _Text(), AreaLabelPlacement.Top)
+
+		self.assertEqual("Parameter 'placement' is not of type 'PathLabelPlacement'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.AreaLabelPlacement'."], context.exception.__notes__)
+
+	def test_PositionNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = PathLabel("name", _Text(), position=None)
+
+		self.assertEqual("Parameter 'position' is None.", str(context.exception))
+
+	def test_PositionFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = PathLabel("name", _Text(), position=0.5)
+
+		self.assertEqual("Parameter 'position' is not of type 'PathPosition'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_ParentGroup(self) -> None:
+		"""A group has no outline: a path label belongs to a shape."""
+		with self.assertRaises(TypeError) as context:
+			_ = PathLabel("name", _Text(), parent=Group2D())
+
+		self.assertEqual("Parameter 'parent' is not of type 'Shape'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Groups.Group2D'."], context.exception.__notes__)
+
+	def test_LabelsOfGroup(self) -> None:
+		label = PathLabel("name", _Text())
+
+		with self.assertRaises(TypeError) as context:
+			_ = Group2D(labels=(label, ))
+
+		self.assertEqual("An element of parameter 'labels' can't be a label of a 'Group2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.PathLabel'."], context.exception.__notes__)
+		self.assertIsNone(label.Parent)
+
+	def test_LabelsOfShape(self) -> None:
+		label =    PathLabel("name", _Text())
+		polyline = _Polyline(labels=(label, ))
+
+		self.assertIs(polyline, label.Parent)
+
+	def test_Repr(self) -> None:
+		label = PathLabel("name", _Text(), PathLabelPlacement.Left, position=PathPosition.AtBend(1))
+
+		self.assertEqual(
+			"PathLabel('name', 'ab', PathLabelPlacement.Left, PathPositionAtBend(1))",
+			repr(label)
+		)
+
+
+class PathLabelPositions(Testcase):
+	def test_OfPath(self) -> None:
+		"""Start, center and end of the whole outline (length 30); the end is on the upward segment."""
+		expected = {
+			PathPosition.Start:  ((0, 6), (0, 0), (0, -6)),
+			PathPosition.Center: ((15, 6), (15, 0), (15, -6)),
+			PathPosition.End:    ((13, 10), (20, 10), (27, 10))
+		}
+		polyline = _Polyline()
+		for position, points in expected.items():
+			for placement, point in zip(PathLabelPlacement, points):
+				with self.subTest(position=position, placement=placement):
+					label = PathLabel(f"{position}{placement}", _Text(), placement, position=position, margin=1, parent=polyline)
+
+					self.assertTupleEqual(point, label.Position.ToTuple())
+
+	def test_OfSegment(self) -> None:
+		"""The middle of each segment, whatever its length; the end of segment 0 keeps its direction."""
+		expected = {
+			PathPosition.OfSegment(0, 0.5): ((10, 6), (10, 0), (10, -6)),
+			PathPosition.OfSegment(0, 1):   ((20, 6), (20, 0), (20, -6)),
+			PathPosition.OfSegment(1, 0.5): ((13, 5), (20, 5), (27, 5))
+		}
+		polyline = _Polyline()
+		for position, points in expected.items():
+			for placement, point in zip(PathLabelPlacement, points):
+				with self.subTest(position=position, placement=placement):
+					label = PathLabel(f"{position}{placement}", _Text(), placement, position=position, margin=1, parent=polyline)
+
+					self.assertTupleEqual(point, label.Position.ToTuple())
+
+	def test_AtBend(self) -> None:
+		"""Left / right along the bisector of both segments' normals, on the bend's point."""
+		polyline = _Polyline()
+		bend =     PathPosition.AtBend(1)
+		left =     PathLabel("left", _Text(), PathLabelPlacement.Left, position=bend, margin=1, parent=polyline)
+		on =       PathLabel("on", _Text(), PathLabelPlacement.On, position=bend, parent=polyline)
+		right =    PathLabel("right", _Text(), PathLabelPlacement.Right, position=bend, margin=1, parent=polyline)
+
+		distance = 1 + (sqrt(0.5) * 12 + sqrt(0.5) * 10) / 2
+		self.assertAlmostEqual(20 - sqrt(0.5) * distance, left.Position.X)
+		self.assertAlmostEqual(sqrt(0.5) * distance, left.Position.Y)
+		self.assertTupleEqual((20, 0), on.Position.ToTuple())
+		self.assertAlmostEqual(20 + sqrt(0.5) * distance, right.Position.X)
+		self.assertAlmostEqual(-sqrt(0.5) * distance, right.Position.Y)
+
+	def test_AtBend_Closed(self) -> None:
+		"""A closed outline has bend 0 at its start point: a circle's at (10, 0), its left side inside."""
+		circle = Circle(Point2D(0, 0), 10)
+		bend =   PathPosition.AtBend(0)
+		label =  PathLabel("name", _Text(), PathLabelPlacement.Left, position=bend, margin=1, parent=circle)
+
+		self.assertAlmostEqual(3, label.Position.X)
+		self.assertAlmostEqual(0, label.Position.Y)
+
+	def test_Path(self) -> None:
+		path =  Path((LineSegment2D(Point2D(0, 0), Point2D(10, 0)), LineSegment2D(Point2D(10, 0), Point2D(10, 10))))
+		on =    PathLabel("on", _Text(), position=PathPosition.OfPath(0.75), parent=path)
+		right = PathLabel("right", _Text(), PathLabelPlacement.Right, position=on.PathPosition, margin=1, parent=path)
+
+		self.assertTupleEqual((10, 5), on.Position.ToTuple())
+		self.assertTupleEqual((17, 5), right.Position.ToTuple())
+
+	def test_Down(self) -> None:
+		"""Left of the path is seen on the canvas: with the y-axis pointing down, the larger y-coordinates."""
+		canvas =   Canvas2D(YAxisDirection.Down)
+		polyline = Polyline((Point2D(0, 0), Point2D(20, 0)), parent=canvas)
+		left =     PathLabel("left", _Text(), PathLabelPlacement.Left, margin=1, parent=polyline)
+
+		self.assertTupleEqual((10, -6), left.Position.ToTuple())
+
+	def test_NoLength(self) -> None:
+		polyline = Polyline((Point2D(0, 0), Point2D(0, 0)))
+		label =    PathLabel("name", _Text(), parent=polyline)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = label.Position
+
+		self.assertEqual("Outline of the shape has no length.", str(context.exception))
+		self.assertListEqual([f"Got {polyline!r}."], context.exception.__notes__)
+
+	def test_NoSegment(self) -> None:
+		polyline = _Polyline()
+		label =    PathLabel("name", _Text(), position=PathPosition.OfSegment(2, 0.5), parent=polyline)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = label.Position
+
+		self.assertEqual("Outline has no segment 2.", str(context.exception))
+		self.assertListEqual([f"Got 2 segments of {polyline!r}."], context.exception.__notes__)
+
+	def test_NoBend(self) -> None:
+		"""An open outline has no bend 0 and none at its end."""
+		polyline = _Polyline()
+		start =    PathLabel("start", _Text(), position=PathPosition.AtBend(0), parent=polyline)
+		end =      PathLabel("end", _Text(), position=PathPosition.AtBend(2), parent=polyline)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = start.Position
+
+		self.assertEqual("Outline has no bend 0.", str(context.exception))
+		self.assertListEqual([f"Got 2 segments of {polyline!r}, open."], context.exception.__notes__)
+
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = end.Position
+
+		self.assertEqual("Outline has no bend 2.", str(context.exception))
+
+
+class PathLabelTransformations(Testcase):
+	def test_MirrorX(self) -> None:
+		polyline = Polyline((Point2D(0, 0), Point2D(20, 0)))
+		label =    PathLabel("name", _Text(), PathLabelPlacement.Left, parent=polyline)
+
+		polyline.MirrorX()
+
+		self.assertIs(PathLabelPlacement.Right, label.Placement)
+		self.assertTupleEqual((10, 5), label.Position.ToTuple())
+
+	def test_Rotate(self) -> None:
+		"""The point follows the outline; the glyphs turn with the shape."""
+		polyline = Polyline((Point2D(0, 0), Point2D(20, 0)))
+		label =    PathLabel("name", _Text(), PathLabelPlacement.Left, margin=1, parent=polyline)
+
+		polyline.Rotate(90, Point2D(0, 0))
+
+		self.assertEqual(90, label.Rotation)
+		self.assertEqual(90, label.Text.Rotation)
+		self.assertAlmostEqual(-6, label.Position.X)
+		self.assertAlmostEqual(10, label.Position.Y)
+
+	def test_Copy(self) -> None:
+		bend =  PathPosition.AtBend(1)
+		label = PathLabel("name", _Text(), PathLabelPlacement.Right, position=bend, margin=2, parent=_Polyline())
+
+		for duplicate in (label.Copy(), copy(label), deepcopy(label)):
+			with self.subTest(duplicate=duplicate):
+				self.assertIsNone(duplicate.Parent)
+				self.assertEqual("name", duplicate.ID)
+				self.assertIs(PathLabelPlacement.Right, duplicate.Placement)
+				self.assertEqual(PathPosition.AtBend(1), duplicate.PathPosition)
+				self.assertEqual(2, duplicate.Margin)
+
+	def test_Shape_Copy(self) -> None:
+		polyline = _Polyline(labels=(PathLabel("name", _Text()), ))
+
+		self.assertIsInstance(polyline.Copy().Labels["name"], PathLabel)
