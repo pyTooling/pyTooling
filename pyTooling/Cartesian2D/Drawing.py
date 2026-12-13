@@ -3175,7 +3175,8 @@ class Circle(Shapes.Circle[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param parent:               Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -3445,7 +3446,8 @@ class Ellipse(Shapes.Ellipse[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param parent:               Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -3584,7 +3586,8 @@ class CircularSector(Shapes.CircularSector[Coordinate], StyleMixin, Generic[Coor
 		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -3797,7 +3800,8 @@ class CircularSegment(Shapes.CircularSegment[Coordinate], StyleMixin, Generic[Co
 		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -4071,7 +4075,8 @@ class Annulus(Shapes.Annulus[Coordinate], StyleMixin, Generic[Coordinate]):
 		:param parent:               Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'innerRadius' is None.
 		:raises TypeError:           If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
@@ -4207,7 +4212,8 @@ class AnnularSector(Shapes.AnnularSector[Coordinate], StyleMixin, Generic[Coordi
 		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'innerRadius' is None.
 		:raises TypeError:           If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
@@ -4358,7 +4364,8 @@ class EllipticalSector(Shapes.EllipticalSector[Coordinate], StyleMixin, Generic[
 		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -4515,7 +4522,8 @@ class EllipticalSegment(Shapes.EllipticalSegment[Coordinate], StyleMixin, Generi
 		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -4743,8 +4751,8 @@ class Path(Shapes.Path[Coordinate], StyleMixin, Generic[Coordinate]):
 		:raises ValueError:          If parameter 'segments' is empty.
 		:raises ValueError:          If parameter 'closed' is None.
 		:raises TypeError:           If parameter 'closed' is not of type :class:`bool`.
-		:raises ValueError:          If parameter 'closed' is ``True``, while the last segment doesn't end at the start point
-		                             of the first segment.
+		:raises ValueError:          If parameter 'closed' is ``True``, while the last segment doesn't end at the start
+		                             point of the first segment.
 		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
 		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
 		:raises ValueError:          If parameter 'fill' is given, while 'closed' is ``False``. |br|

@@ -4343,7 +4343,8 @@ class EllipticalGeometry2D(Geometry2D[Coordinate], Generic[Coordinate]):
 		                             ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
@@ -4493,7 +4494,8 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		:param parent:               Optional, the group or canvas the circle is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -4973,7 +4975,8 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param parent:               Optional, the group or canvas the ellipse is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -5608,7 +5611,8 @@ class CircularArcGeometry2D(
 		                             ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -5933,7 +5937,8 @@ class CircularSector(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -6212,7 +6217,8 @@ class CircularSegment(CircularArcGeometry2D[Coordinate], Generic[Coordinate]):
 		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'radius' is None.
 		:raises TypeError:           If parameter 'radius' is not of type :class:`float` or :class:`int`.
@@ -6601,7 +6607,8 @@ class Annulus(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		:param parent:               Optional, the group or canvas the annulus is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'innerRadius' is None.
 		:raises TypeError:           If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
@@ -6955,7 +6962,8 @@ class AnnularSector(EllipticalGeometry2D[Coordinate], ArcAnglesMixin, DerivedEle
 		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'innerRadius' is None.
 		:raises TypeError:           If parameter 'innerRadius' is not of type :class:`float` or :class:`int`.
@@ -7446,7 +7454,8 @@ class EllipticalArcGeometry2D(
 		                             ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -7885,7 +7894,8 @@ class EllipticalSector(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate])
 		:param parent:               Optional, the group or canvas the sector is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -8104,7 +8114,8 @@ class EllipticalSegment(EllipticalArcGeometry2D[Coordinate], Generic[Coordinate]
 		:param parent:               Optional, the group or canvas the segment is added to. Default: ``None``, no parent.
 		:raises ValueError:          If parameter 'center' is None.
 		:raises TypeError:           If parameter 'center' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``. |br|
+		:raises AlreadyOwnedError:   If parameter 'center' is owned by another element, while 'copyPoints' is ``False``.
+		                             |br|
 		                             Use ``copyPoints=True`` to copy the point.
 		:raises ValueError:          If parameter 'firstRadius' is None.
 		:raises TypeError:           If parameter 'firstRadius' is not of type :class:`float` or :class:`int`.
@@ -8397,8 +8408,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		:raises ValueError:          If parameter 'segments' is empty.
 		:raises ValueError:          If parameter 'closed' is None.
 		:raises TypeError:           If parameter 'closed' is not of type :class:`bool`.
-		:raises ValueError:          If parameter 'closed' is ``True``, while the last segment doesn't end at the start point
-		                             of the first segment.
+		:raises ValueError:          If parameter 'closed' is ``True``, while the last segment doesn't end at the start
+		                             point of the first segment.
 		:raises TypeError:           If parameter 'ports' is not iterable.
 		:raises ValueError:          If an element of parameter 'ports' is None.
 		:raises TypeError:           If an element of parameter 'ports' is not of type
