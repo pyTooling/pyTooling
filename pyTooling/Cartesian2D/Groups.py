@@ -56,7 +56,7 @@ from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector
                                          BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
                                          AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError, \
                                          toSineAndCosine
-from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin, Label, LabelsMixin
+from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin, Label, LabelsMixin, PathLabel
 
 
 @export
@@ -537,6 +537,15 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		:returns: A new 2D-point ``(0, 0)``, in the coordinates of the group's children.
 		"""
 		return Point2D(0, 0)
+
+	def _AcceptsLabel(self, label: Label) -> bool:
+		"""
+		Return whether the group can have a label of the label's class: a group has no outline for a path label.
+
+		:param label: A label given to the group's initializer.
+		:returns:     ``False`` for a :class:`~pyTooling.Cartesian2D.Shapes.PathLabel`, else ``True``.
+		"""
+		return not isinstance(label, PathLabel)
 
 	def _LabelBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""

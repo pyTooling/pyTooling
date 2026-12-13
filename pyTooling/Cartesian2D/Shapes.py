@@ -579,8 +579,8 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 		:raises TypeError:           If parameter 'labels' is not iterable.
 		:raises ValueError:          If an element of parameter 'labels' is None.
 		:raises TypeError:           If an element of parameter 'labels' is not of type :class:`Label`.
-		:raises TypeError:           If an element of parameter 'labels' can't be a label of this element, like a
-		                             :class:`PathLabel` of a group.
+		:raises TypeError:           If an element of parameter 'labels' can't be a label of this element
+		                             (:meth:`_AcceptsLabel`), like a :class:`PathLabel` of a group.
 		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
 		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
 		"""
@@ -600,7 +600,7 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 				ex = TypeError("An element of parameter 'labels' is not of type 'Label'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
 				raise ex
-			elif not isinstance(self, label._PARENT_TYPE):
+			elif not self._AcceptsLabel(label):
 				ex = TypeError(f"An element of parameter 'labels' can't be a label of a '{self.__class__.__name__}'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
 				raise ex
@@ -632,6 +632,15 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 		:returns: Dictionary of labels by their ID, or ``None``, if the element has no labels.
 		"""
 		return self._labels
+
+	@abstractmethod
+	def _AcceptsLabel(self, label: Label) -> bool:
+		"""
+		Return whether the element can have a label of the label's class.
+
+		:param label: A label given to the element's initializer.
+		:returns:     ``True``, if the element can have the label.
+		"""
 
 	@abstractmethod
 	def _LabelBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
@@ -975,6 +984,15 @@ class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate])
 		"""
 		box = self._UniteRotatedMarkerBoxes(self._RotatedBoundingBox(sine, cosine), sine, cosine)
 		return self._UniteRotatedLabelBoxes(box, sine, cosine)
+
+	def _AcceptsLabel(self, label: Label) -> bool:
+		"""
+		Return whether the shape can have a label of the label's class: a shape can have every label.
+
+		:param label: A label given to the shape's initializer.
+		:returns:     ``True``
+		"""
+		return True
 
 	def _LabelBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
