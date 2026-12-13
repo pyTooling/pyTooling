@@ -4762,117 +4762,155 @@ class Properties(Testcase):
 
 class Aliases(Testcase):
 	def test_Trapezium_SameValue(self) -> None:
+		"""The deprecated aliases ``points`` and ``segments`` warn, when read, and return the same tuples."""
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 
-		self.assertIs(trapezium.Points, trapezium.points)
-		self.assertIs(trapezium.Segments, trapezium.segments)
+		with self.assertWarns(DeprecationWarning) as context:
+			points = trapezium.points
+
+		self.assertEqual(
+			"Property 'Trapezium.points' is deprecated since pyTooling v10.2.0, use 'Trapezium.Points'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(str(context.warning), Trapezium.points.fget.__deprecated__)
+		self.assertIs(trapezium.Points, points)
+
+		with self.assertWarns(DeprecationWarning) as context:
+			segments = trapezium.segments
+
+		self.assertEqual(
+			"Property 'Trapezium.segments' is deprecated since pyTooling v10.2.0, use 'Trapezium.Segments'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(str(context.warning), Trapezium.segments.fget.__deprecated__)
+		self.assertIs(trapezium.Segments, segments)
 
 	def test_Trapezium_points(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 		corners =   [Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2)]
 
-		trapezium.points = corners
+		with self.assertWarns(DeprecationWarning) as context:
+			trapezium.points = corners
 
-		self.assertIsInstance(trapezium.points, tuple)
-		self.assertEqual(4, len(trapezium.points))
-		for given, corner in zip(corners, trapezium.points):
+		self.assertEqual(
+			"Property 'Trapezium.points' is deprecated since pyTooling v10.2.0, use 'Trapezium.Points'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(str(context.warning), Trapezium.points.fset.__deprecated__)
+		self.assertIsInstance(trapezium.Points, tuple)
+		self.assertEqual(4, len(trapezium.Points))
+		for given, corner in zip(corners, trapezium.Points):
 			self.assertIs(given, corner)
 
 	def test_Trapezium_points_None(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		points =    trapezium.points
+		points =    trapezium.Points
 
-		with self.assertRaises(ValueError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(ValueError) as context:
 			trapezium.points = None
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
-		self.assertIs(points, trapezium.points)
+		self.assertIs(points, trapezium.Points)
 
 	def test_Trapezium_points_int(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		points =    trapezium.points
+		points =    trapezium.Points
 
-		with self.assertRaises(TypeError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(TypeError) as context:
 			trapezium.points = 4
 
 		self.assertEqual("Parameter 'points' is not iterable.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-		self.assertIs(points, trapezium.points)
+		self.assertIs(points, trapezium.Points)
 
 	def test_Trapezium_points_NoneElement(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		points =    trapezium.points
+		points =    trapezium.Points
 
-		with self.assertRaises(ValueError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(ValueError) as context:
 			trapezium.points = (points[0], None, points[2], points[3])
 
 		self.assertEqual("An element of parameter 'points' is None.", str(context.exception))
-		self.assertIs(points, trapezium.points)
+		self.assertIs(points, trapezium.Points)
 
 	def test_Trapezium_points_strElement(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		points =    trapezium.points
+		points =    trapezium.Points
 
-		with self.assertRaises(TypeError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(TypeError) as context:
 			trapezium.points = (points[0], "3, 1", points[2], points[3])
 
 		self.assertEqual("An element of parameter 'points' is not of type 'Point2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertIs(points, trapezium.points)
+		self.assertIs(points, trapezium.Points)
 
 	def test_Trapezium_segments(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 		edges =     [LineSegment2D(Point2D(0, 0), Point2D(2, 0)), LineSegment2D(Point2D(2, 0), Point2D(2, 2)),
 		             LineSegment2D(Point2D(2, 2), Point2D(0, 2)), LineSegment2D(Point2D(0, 2), Point2D(0, 0))]
 
-		trapezium.segments = edges
+		with self.assertWarns(DeprecationWarning) as context:
+			trapezium.segments = edges
 
-		self.assertIsInstance(trapezium.segments, tuple)
-		self.assertEqual(4, len(trapezium.segments))
-		for given, edge in zip(edges, trapezium.segments):
+		self.assertEqual(
+			"Property 'Trapezium.segments' is deprecated since pyTooling v10.2.0, use 'Trapezium.Segments'. "
+			"It's removed in pyTooling v11.",
+			str(context.warning)
+		)
+		self.assertEqual(__file__, context.filename)
+		self.assertEqual(str(context.warning), Trapezium.segments.fset.__deprecated__)
+		self.assertIsInstance(trapezium.Segments, tuple)
+		self.assertEqual(4, len(trapezium.Segments))
+		for given, edge in zip(edges, trapezium.Segments):
 			self.assertIs(given, edge)
 
 	def test_Trapezium_segments_None(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		segments =    trapezium.segments
+		segments =  trapezium.Segments
 
-		with self.assertRaises(ValueError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(ValueError) as context:
 			trapezium.segments = None
 
 		self.assertEqual("Parameter 'segments' is None.", str(context.exception))
-		self.assertIs(segments, trapezium.segments)
+		self.assertIs(segments, trapezium.Segments)
 
 	def test_Trapezium_segments_int(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		segments =    trapezium.segments
+		segments =  trapezium.Segments
 
-		with self.assertRaises(TypeError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(TypeError) as context:
 			trapezium.segments = 4
 
 		self.assertEqual("Parameter 'segments' is not iterable.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-		self.assertIs(segments, trapezium.segments)
+		self.assertIs(segments, trapezium.Segments)
 
 	def test_Trapezium_segments_NoneElement(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		segments =    trapezium.segments
+		segments =  trapezium.Segments
 
-		with self.assertRaises(ValueError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(ValueError) as context:
 			trapezium.segments = (segments[0], None, segments[2], segments[3])
 
 		self.assertEqual("An element of parameter 'segments' is None.", str(context.exception))
-		self.assertIs(segments, trapezium.segments)
+		self.assertIs(segments, trapezium.Segments)
 
 	def test_Trapezium_segments_strElement(self) -> None:
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
-		segments =    trapezium.segments
+		segments =  trapezium.Segments
 
-		with self.assertRaises(TypeError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(TypeError) as context:
 			trapezium.segments = (segments[0], "(3, 1) → (4, 3)", segments[2], segments[3])
 
 		self.assertEqual("An element of parameter 'segments' is not of type 'LineSegment2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-		self.assertIs(segments, trapezium.segments)
+		self.assertIs(segments, trapezium.Segments)
 
 
 class Measurements(Testcase):
@@ -5910,7 +5948,8 @@ class Ownership(Testcase):
 		previous =  trapezium.Points
 		corners =   (Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2))
 
-		trapezium.points = corners
+		with self.assertWarns(DeprecationWarning):
+			trapezium.points = corners
 
 		for corner in corners:
 			self.assertIs(trapezium, corner.Parent)
@@ -5922,7 +5961,8 @@ class Ownership(Testcase):
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 		corners =   tuple(reversed(trapezium.Points))
 
-		trapezium.points = corners
+		with self.assertWarns(DeprecationWarning):
+			trapezium.points = corners
 
 		self.assertTupleEqual(((0, 3), (4, 3), (3, 1), (1, 1)), tuple(point.ToTuple() for point in trapezium.Points))
 		for corner in corners:
@@ -5933,7 +5973,7 @@ class Ownership(Testcase):
 		circle =    Circle(Point2D(1, 1), 1)
 		previous =  trapezium.Points
 
-		with self.assertRaises(AlreadyOwnedError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(AlreadyOwnedError) as context:
 			trapezium.points = (Point2D(0, 0), circle.Center, Point2D(2, 2), Point2D(0, 2))
 
 		self.assertEqual("Point is owned by another element already.", str(context.exception))
@@ -5945,7 +5985,7 @@ class Ownership(Testcase):
 		trapezium = Trapezium(Point2D(1, 1), Point2D(3, 1), Point2D(4, 3), Point2D(0, 3))
 		point =     Point2D(0, 0)
 
-		with self.assertRaises(DuplicatePointError) as context:
+		with self.assertWarns(DeprecationWarning), self.assertRaises(DuplicatePointError) as context:
 			trapezium.points = (point, Point2D(2, 0), point, Point2D(0, 2))
 
 		self.assertEqual("Point is given twice.", str(context.exception))

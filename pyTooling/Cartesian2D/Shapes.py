@@ -2301,11 +2301,18 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		super().__init__((p00, p01, p11, p10), ports=ports, value=value, keyValuePairs=keyValuePairs, parent=parent)
 
 	@property
+	@deprecated(
+		"Property 'Trapezium.points' is deprecated since pyTooling v10.2.0, use 'Trapezium.Points'. "
+		"It's removed in pyTooling v11."
+	)
 	def points(self) -> tuple[Point2D[Coordinate], ...]:
 		"""
 		Property to access the trapezium's corners (:attr:`_points`).
 
-		Deprecated alias of :attr:`Points`, which is read-only; it is removed in v11.0.0.
+		.. deprecated:: 10.2.0
+
+		   Use :attr:`Points`, which is read-only; removed in v11. Reading or assigning this property emits a
+		   :exc:`DeprecationWarning`.
 
 		An assigned iterable is stored as a tuple. Its elements are referenced, not copied, and the edges in
 		:attr:`Segments` aren't updated. The trapezium takes ownership of the assigned points and releases its previous
@@ -2323,6 +2330,10 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		return self._points
 
 	@points.setter
+	@deprecated(
+		"Property 'Trapezium.points' is deprecated since pyTooling v10.2.0, use 'Trapezium.Points'. "
+		"It's removed in pyTooling v11."
+	)
 	def points(self, points: Iterable[Point2D[Coordinate]]) -> None:
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
@@ -2360,11 +2371,18 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		self._points = corners
 
 	@property
+	@deprecated(
+		"Property 'Trapezium.segments' is deprecated since pyTooling v10.2.0, use 'Trapezium.Segments'. "
+		"It's removed in pyTooling v11."
+	)
 	def segments(self) -> tuple[LineSegment2D[Coordinate], ...]:
 		"""
 		Property to access the trapezium's edges (:attr:`_segments`).
 
-		Deprecated alias of :attr:`Segments`, which is read-only; it is removed in v11.0.0.
+		.. deprecated:: 10.2.0
+
+		   Use :attr:`Segments`, which is read-only; removed in v11. Reading or assigning this property emits a
+		   :exc:`DeprecationWarning`.
 
 		An assigned iterable is stored as a tuple. Its elements are referenced, not copied, and the corners in
 		:attr:`Points` aren't updated.
@@ -2379,6 +2397,10 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		return self._segments
 
 	@segments.setter
+	@deprecated(
+		"Property 'Trapezium.segments' is deprecated since pyTooling v10.2.0, use 'Trapezium.Segments'. "
+		"It's removed in pyTooling v11."
+	)
 	def segments(self, segments: Iterable[LineSegment2D[Coordinate]]) -> None:
 		if segments is None:
 			raise ValueError("Parameter 'segments' is None.")
