@@ -2971,7 +2971,8 @@ like :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports`. An ID is any hashab
 A label is added like a :ref:`port <STRUCT/Cartesian2D/Port>`:
 
 * created with the shape or group as parameter ``parent``, or
-* given to the initializer of a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in parameter ``labels``.
+* given to the initializer of the shape or group in parameter ``labels``, which every shape class and
+  :class:`~pyTooling.Cartesian2D.Groups.Group2D` take.
 
 A label belongs to one shape or group: a label of another one raises :exc:`~pyTooling.Cartesian2D.AlreadyOwnedError`,
 a second label with the same ID :exc:`~pyTooling.Cartesian2D.DuplicateLabelError`. A label's
@@ -3014,7 +3015,17 @@ A label's position is in the coordinates of the element's ports: a shape's frame
 a group's labels are placed at its children's bounding box and turn with a rotated group, like its ports. A label turns
 with its element: :attr:`~pyTooling.Cartesian2D.Shapes.Label.Rotation` is the angle its placement is turned by - the
 label is placed at the bounding box of the element turned back by it - and the text's glyph angle turns along. The
-position is computed on each access, so a label follows its shape or group.
+position is computed on each access, so a label follows its shape or group:
+
+* moving the element moves its bounding box or reference point;
+* mirroring at a vertical axis swaps left and right of the placement and of the text's alignment; mirroring at a
+  horizontal axis keeps the placement and the anchor, like
+  :meth:`Text.FlipY() <pyTooling.Cartesian2D.Drawing.Text.FlipY>` - so :meth:`Canvas2D.Mirror()
+  <pyTooling.Cartesian2D.Groups.Canvas2D.Mirror>` keeps a label on top of its box. Mirroring negates the label's
+  rotation and the glyph angle, at an oblique line in the direction ``a`` an angle ``r`` becomes ``2a - r``. The glyphs
+  are never mirrored, and a label doesn't block mirroring its shape or group;
+* rotating a shape adds the angle to the label's rotation and to the glyph angle, and turns the offset; a group keeps
+  its labels' coordinates, they turn with its children.
 
 A label isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` doesn't include it, so a label
 doesn't move an alignment or a mirror axis. :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` does, with
@@ -3041,8 +3052,16 @@ inside the group after the markers of its ports, in insertion order.
    title.Text.Alignment               # TextAlignment.Right
    box.DecoratedBoundingBox           # BoundingBox2D(-14.0, -12.0, 40, 20)
 
+   box.MirrorX()
+   title.Placement                    # AreaLabelPlacement.OutsideTopRight
+   title.Position                     # Point2D(42.0, -2.0)
+
    note = AreaLabel("note", Text(Point2D(20, 10), "x"), AreaLabelPlacement.TopLeft, margin=14, parent=box)
    note.Offset                        # Offset2D(20, 10)
+
+A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its labels, and so
+does a shape converted into another one, like a polygon into a polyline.
+:meth:`~pyTooling.Cartesian2D.Shapes.Label.Copy` copies a single label, without a parent and with a copy of its text.
 
 .. seealso::
 
