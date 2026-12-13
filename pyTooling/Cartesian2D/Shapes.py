@@ -344,65 +344,199 @@ class PathLabelPlacement(Enum):
 
 
 @export
-class PathPositionKind(Enum):
-	"""What a :class:`PathPosition` measures: a fraction of the whole outline, of one segment, or a bend."""
-
-	Path =    0  #: A fraction of the whole outline's length.
-	Segment = 1  #: A fraction of one segment's length.
-	Bend =    2  #: The joint of two segments.
-
-
-@export
+@abstractclass
 class PathPosition(metaclass=ExtendedType, slots=True):
 	"""
-	An immutable position on the outline of a shape, where a :class:`PathLabel` is placed.
+	Abstract base-class of an immutable position on the outline of a shape, where a :class:`PathLabel` is placed.
 
-	A position is created by :meth:`OfPath` (a fraction of the whole outline's length), :meth:`OfSegment` (a fraction of
-	one segment's length) or :meth:`AtBend` (the joint of two segments). :attr:`Start`, :attr:`Center` and :attr:`End`
-	are the fractions 0, 0.5 and 1 of the whole outline, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``.
-	The segment and bend index are checked against the outline, when the label's position is computed.
+	A derived class names the position its own way: :class:`PathFraction` by a fraction of the whole outline's length,
+	:class:`SegmentFraction` by a fraction of one segment's length, :class:`BendPosition` by the joint of two segments.
+	:meth:`OfPath`, :meth:`OfSegment` and :meth:`AtBend` create them; :attr:`Start`, :attr:`Center` and :attr:`End` are
+	the fractions 0, 0.5 and 1 of the whole outline, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``. A
+	segment or bend is checked against the outline, when the label's position is computed.
 	"""
 
-	Start:  ClassVar[PathPosition]  #: The start point of the outline.
-	Center: ClassVar[PathPosition]  #: The point at half of the outline's length.
-	End:    ClassVar[PathPosition]  #: The end point of the outline.
+	Start:  ClassVar[PathFraction]  #: The start point of the outline.
+	Center: ClassVar[PathFraction]  #: The point at half of the outline's length.
+	End:    ClassVar[PathFraction]  #: The end point of the outline.
 
-	_kind:     PathPositionKind  #: What the position measures.
-	_index:    int               #: Index of the segment or bend, ``0`` for a fraction of the whole outline.
-	_fraction: float             #: Fraction of the outline's or segment's length, ``0`` for a bend.
-
-	def __init__(self, kind: PathPositionKind, index: int, fraction: float) -> None:
+	@classmethod
+	def OfPath(cls, fraction: float) -> PathFraction:
 		"""
-		Initializes a position on an outline; use :meth:`OfPath`, :meth:`OfSegment` or :meth:`AtBend`.
+		Create a position at a fraction of the whole outline's length.
 
-		:param kind:        What the position measures.
-		:param index:       Index of the segment or bend, from 0; ``0`` for a fraction of the whole outline.
-		:param fraction:    Fraction of the outline's or segment's length from 0 to 1; ``0`` for a bend.
-		:raises ValueError: If parameter 'kind' is None.
-		:raises TypeError:  If parameter 'kind' is not of type :class:`PathPositionKind`.
-		:raises ValueError: If parameter 'index' is None.
-		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
-		:raises ValueError: If parameter 'index' is negative.
+		:param fraction:    Fraction of the outline's length from 0 (start point) to 1 (end point).
+		:returns:           The new position.
 		:raises ValueError: If parameter 'fraction' is None.
 		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'fraction' is out of range 0..1.
 		"""
-		if kind is None:
-			raise ValueError("Parameter 'kind' is None.")
-		elif not isinstance(kind, PathPositionKind):
-			ex = TypeError("Parameter 'kind' is not of type 'PathPositionKind'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(kind)}'.")
+		return PathFraction(fraction)
+
+	@classmethod
+	def OfSegment(cls, segment: int, fraction: float) -> SegmentFraction:
+		"""
+		Create a position at a fraction of one segment's length.
+
+		``OfSegment(k, 0.5)`` is the middle of segment ``k``, whatever its length.
+
+		:param segment:     Index of the segment, from 0.
+		:param fraction:    Fraction of the segment's length from 0 (its start point) to 1 (its end point).
+		:returns:           The new position.
+		:raises ValueError: If parameter 'segment' is None.
+		:raises TypeError:  If parameter 'segment' is not of type :class:`int`.
+		:raises ValueError: If parameter 'segment' is negative.
+		:raises ValueError: If parameter 'fraction' is None.
+		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'fraction' is out of range 0..1.
+		"""
+		return SegmentFraction(segment, fraction)
+
+	@classmethod
+	def AtBend(cls, bend: int) -> BendPosition:
+		"""
+		Create a position at a bend: the joint where segment ``bend - 1`` ends and segment ``bend`` starts.
+
+		:param bend:        Index of the bend, from 0.
+		:returns:           The new position.
+		:raises ValueError: If parameter 'bend' is None.
+		:raises TypeError:  If parameter 'bend' is not of type :class:`int`.
+		:raises ValueError: If parameter 'bend' is negative.
+		"""
+		return BendPosition(bend)
+
+	@abstractmethod
+	def _Values(self) -> tuple[float, ...]:
+		"""
+		Return the values identifying the position within its class, for comparing and hashing.
+
+		:returns: Tuple of the position's values.
+		"""
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two positions for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both positions are of the same class and have the same values.
+		:raises TypeError: If the second operand is not of type :class:`PathPosition`.
+		"""
+		if not isinstance(other, PathPosition):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: PathPosition")
 			raise ex
 
-		if index is None:
-			raise ValueError("Parameter 'index' is None.")
-		elif not isinstance(index, int) or isinstance(index, bool):
-			ex = TypeError("Parameter 'index' is not of type 'int'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+		return self.__class__ is other.__class__ and self._Values() == other._Values()
+
+	def __ne__(self, other: Any) -> bool:
+		"""
+		Compare two positions for inequality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if the positions differ in class or values.
+		:raises TypeError: If the second operand is not of type :class:`PathPosition`.
+		"""
+		if not isinstance(other, PathPosition):
+			ex = TypeError("Second operand is not supported by != operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: PathPosition")
 			raise ex
-		elif index < 0:
-			ex = ValueError("Parameter 'index' is negative.")
-			ex.add_note(f"Got value '{index}'.")
+
+		return self.__class__ is not other.__class__ or self._Values() != other._Values()
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the position's class and values.
+
+		:returns: The hash value.
+		"""
+		return hash((self.__class__, self._Values()))
+
+
+@export
+class PathFraction(PathPosition):
+	"""An immutable position at a fraction of the whole outline's length."""
+
+	_fraction: float  #: Fraction of the outline's length.
+
+	def __init__(self, fraction: float) -> None:
+		"""
+		Initializes a position at a fraction of the whole outline's length.
+
+		:param fraction:    Fraction of the outline's length from 0 (start point) to 1 (end point).
+		:raises ValueError: If parameter 'fraction' is None.
+		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'fraction' is out of range 0..1.
+		"""
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		self._fraction = fraction
+
+	@readonly
+	def Fraction(self) -> float:
+		"""
+		Read-only property to access the fraction of the outline's length (:attr:`_fraction`).
+
+		:returns: The fraction from 0 to 1.
+		"""
+		return self._fraction
+
+	def _Values(self) -> tuple[float, ...]:
+		"""
+		Return the values identifying the position within its class: the fraction.
+
+		:returns: Tuple of the fraction.
+		"""
+		return (self._fraction, )
+
+	def __repr__(self) -> str:
+		"""
+		Returns the position's class and fraction.
+
+		:returns: Raw representation of the position.
+		"""
+		return f"PathFraction({self._fraction})"
+
+
+@export
+class SegmentFraction(PathPosition):
+	"""An immutable position at a fraction of one segment's length."""
+
+	_segment:  int    #: Index of the segment.
+	_fraction: float  #: Fraction of the segment's length.
+
+	def __init__(self, segment: int, fraction: float) -> None:
+		"""
+		Initializes a position at a fraction of one segment's length.
+
+		:param segment:     Index of the segment, from 0.
+		:param fraction:    Fraction of the segment's length from 0 (its start point) to 1 (its end point).
+		:raises ValueError: If parameter 'segment' is None.
+		:raises TypeError:  If parameter 'segment' is not of type :class:`int`.
+		:raises ValueError: If parameter 'segment' is negative.
+		:raises ValueError: If parameter 'fraction' is None.
+		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'fraction' is out of range 0..1.
+		"""
+		if segment is None:
+			raise ValueError("Parameter 'segment' is None.")
+		elif not isinstance(segment, int) or isinstance(segment, bool):
+			ex = TypeError("Parameter 'segment' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(segment)}'.")
+			raise ex
+		elif segment < 0:
+			ex = ValueError("Parameter 'segment' is negative.")
+			ex.add_note(f"Got value '{segment}'.")
 			raise ex
 
 		if fraction is None:
@@ -416,141 +550,105 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got value '{fraction}'.")
 			raise ex
 
-		self._kind =     kind
-		self._index =    index
+		self._segment =  segment
 		self._fraction = fraction
 
-	@classmethod
-	def OfPath(cls, fraction: float) -> Self:
-		"""
-		Create a position at a fraction of the whole outline's length.
-
-		:param fraction:    Fraction of the outline's length from 0 (start point) to 1 (end point).
-		:returns:           The new position.
-		:raises ValueError: If parameter 'fraction' is None.
-		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'fraction' is out of range 0..1.
-		"""
-		return cls(PathPositionKind.Path, 0, fraction)
-
-	@classmethod
-	def OfSegment(cls, index: int, fraction: float) -> Self:
-		"""
-		Create a position at a fraction of one segment's length.
-
-		``OfSegment(k, 0.5)`` is the middle of segment ``k``, whatever its length.
-
-		:param index:       Index of the segment, from 0.
-		:param fraction:    Fraction of the segment's length from 0 (its start point) to 1 (its end point).
-		:returns:           The new position.
-		:raises ValueError: If parameter 'index' is None.
-		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
-		:raises ValueError: If parameter 'index' is negative.
-		:raises ValueError: If parameter 'fraction' is None.
-		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'fraction' is out of range 0..1.
-		"""
-		return cls(PathPositionKind.Segment, index, fraction)
-
-	@classmethod
-	def AtBend(cls, index: int) -> Self:
-		"""
-		Create a position at a bend: the joint where segment ``index - 1`` ends and segment ``index`` starts.
-
-		An open outline has the bends 1 to the number of segments minus 1, a closed one also bend 0 at its start point.
-
-		:param index:       Index of the bend, from 0.
-		:returns:           The new position.
-		:raises ValueError: If parameter 'index' is None.
-		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
-		:raises ValueError: If parameter 'index' is negative.
-		"""
-		return cls(PathPositionKind.Bend, index, 0)
-
 	@readonly
-	def Kind(self) -> PathPositionKind:
+	def Segment(self) -> int:
 		"""
-		Read-only property to access what the position measures (:attr:`_kind`).
+		Read-only property to access the index of the segment (:attr:`_segment`).
 
-		:returns: The position's kind.
+		:returns: The segment's index, from 0.
 		"""
-		return self._kind
-
-	@readonly
-	def Index(self) -> int:
-		"""
-		Read-only property to access the index of the segment or bend (:attr:`_index`).
-
-		:returns: The index, ``0`` for a fraction of the whole outline.
-		"""
-		return self._index
+		return self._segment
 
 	@readonly
 	def Fraction(self) -> float:
 		"""
-		Read-only property to access the fraction of the outline's or segment's length (:attr:`_fraction`).
+		Read-only property to access the fraction of the segment's length (:attr:`_fraction`).
 
-		:returns: The fraction from 0 to 1, ``0`` for a bend.
+		:returns: The fraction from 0 to 1.
 		"""
 		return self._fraction
 
-	def __eq__(self, other: Any) -> bool:
+	def _Values(self) -> tuple[float, ...]:
 		"""
-		Compare two positions for equality.
+		Return the values identifying the position within its class: the segment and the fraction.
 
-		:param other:      Operand to compare against.
-		:returns:          ``True``, if both positions have the same kind, index and fraction.
-		:raises TypeError: If the second operand is not of type :class:`PathPosition`.
+		:returns: Tuple of the segment's index and the fraction.
 		"""
-		if not isinstance(other, PathPosition):
-			ex = TypeError("Second operand is not supported by == operator.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: PathPosition")
-			raise ex
-
-		return self._kind is other._kind and self._index == other._index and self._fraction == other._fraction
-
-	def __ne__(self, other: Any) -> bool:
-		"""
-		Compare two positions for inequality.
-
-		:param other:      Operand to compare against.
-		:returns:          ``True``, if the positions differ in kind, index or fraction.
-		:raises TypeError: If the second operand is not of type :class:`PathPosition`.
-		"""
-		if not isinstance(other, PathPosition):
-			ex = TypeError("Second operand is not supported by != operator.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: PathPosition")
-			raise ex
-
-		return not self.__eq__(other)
-
-	def __hash__(self) -> int:
-		"""
-		Returns a hash of the position's kind, index and fraction.
-
-		:returns: The hash value.
-		"""
-		return hash((self._kind, self._index, self._fraction))
+		return (self._segment, self._fraction)
 
 	def __repr__(self) -> str:
 		"""
-		Returns the position as the class method creating it.
+		Returns the position's class, segment and fraction.
 
 		:returns: Raw representation of the position.
 		"""
-		if self._kind is PathPositionKind.Path:
-			return f"PathPosition.OfPath({self._fraction})"
-		elif self._kind is PathPositionKind.Segment:
-			return f"PathPosition.OfSegment({self._index}, {self._fraction})"
-
-		return f"PathPosition.AtBend({self._index})"
+		return f"SegmentFraction({self._segment}, {self._fraction})"
 
 
-PathPosition.Start =  PathPosition.OfPath(0)
-PathPosition.Center = PathPosition.OfPath(0.5)
-PathPosition.End =    PathPosition.OfPath(1)
+@export
+class BendPosition(PathPosition):
+	"""
+	An immutable position at a bend: the joint where segment ``bend - 1`` ends and segment ``bend`` starts.
+
+	An open outline has the bends 1 to the number of segments minus 1, a closed one also bend 0 at its start point.
+	"""
+
+	_bend: int  #: Index of the bend.
+
+	def __init__(self, bend: int) -> None:
+		"""
+		Initializes a position at a bend.
+
+		:param bend:        Index of the bend, from 0.
+		:raises ValueError: If parameter 'bend' is None.
+		:raises TypeError:  If parameter 'bend' is not of type :class:`int`.
+		:raises ValueError: If parameter 'bend' is negative.
+		"""
+		if bend is None:
+			raise ValueError("Parameter 'bend' is None.")
+		elif not isinstance(bend, int) or isinstance(bend, bool):
+			ex = TypeError("Parameter 'bend' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(bend)}'.")
+			raise ex
+		elif bend < 0:
+			ex = ValueError("Parameter 'bend' is negative.")
+			ex.add_note(f"Got value '{bend}'.")
+			raise ex
+
+		self._bend = bend
+
+	@readonly
+	def Bend(self) -> int:
+		"""
+		Read-only property to access the index of the bend (:attr:`_bend`).
+
+		:returns: The bend's index, from 0.
+		"""
+		return self._bend
+
+	def _Values(self) -> tuple[float, ...]:
+		"""
+		Return the values identifying the position within its class: the bend.
+
+		:returns: Tuple of the bend's index.
+		"""
+		return (self._bend, )
+
+	def __repr__(self) -> str:
+		"""
+		Returns the position's class and bend.
+
+		:returns: Raw representation of the position.
+		"""
+		return f"BendPosition({self._bend})"
+
+
+PathPosition.Start =  PathFraction(0)
+PathPosition.Center = PathFraction(0.5)
+PathPosition.End =    PathFraction(1)
 
 _PathPosition = PathPosition
 """Alias of :class:`PathPosition` for annotations in a class with a property named ``PathPosition``."""
@@ -2061,7 +2159,8 @@ class PathLabel(Label[Coordinate], Generic[Coordinate]):
 
 		:returns:                      A new 2D-point without parent.
 		:raises InvalidOperationError: If the outline has no length.
-		:raises InvalidOperationError: If the outline has no segment or bend of the position's index.
+		:raises InvalidOperationError: If the outline has no segment of a :class:`SegmentFraction`.
+		:raises InvalidOperationError: If the outline has no bend of a :class:`BendPosition`.
 		"""
 		if (parent := self._parent) is None:
 			return Point2D(0, 0)
@@ -2074,32 +2173,31 @@ class PathLabel(Label[Coordinate], Generic[Coordinate]):
 			raise ex
 
 		position = self._position
-		index =    position._index
 		count =    len(lengths)
-		if position._kind is PathPositionKind.Path:
+		if isinstance(position, PathFraction):
 			point, direction = outline._PointAndDirectionAt(position._fraction * length, lengths)
 			normals =          (direction, )
-		elif position._kind is PathPositionKind.Segment:
-			if index >= count:
-				ex = InvalidOperationError(f"Outline has no segment {index}.")
+		elif isinstance(position, SegmentFraction):
+			if (segment := position._segment) >= count:
+				ex = InvalidOperationError(f"Outline has no segment {segment}.")
 				ex.add_note(f"Got {count} segments of {parent!r}.")
 				raise ex
 
-			start =            sum(lengths[:index])
-			point, direction = outline._PointAndDirectionAt(start + position._fraction * lengths[index], lengths)
-			if position._fraction == 1 and index < count - 1:
-				_, direction = outline._PointAndDirectionAt(start + lengths[index] * (1 - 1e-9), lengths)
+			start =            sum(lengths[:segment])
+			point, direction = outline._PointAndDirectionAt(start + position._fraction * lengths[segment], lengths)
+			if position._fraction == 1 and segment < count - 1:
+				_, direction = outline._PointAndDirectionAt(start + lengths[segment] * (1 - 1e-9), lengths)
 
 			normals = (direction, )
 		else:
-			if index >= count or (index == 0 and not outline._closed):
-				ex = InvalidOperationError(f"Outline has no bend {index}.")
+			if (bend := position._bend) >= count or (bend == 0 and not outline._closed):
+				ex = InvalidOperationError(f"Outline has no bend {bend}.")
 				ex.add_note(f"Got {count} segments of {parent!r}, {'closed' if outline._closed else 'open'}.")
 				raise ex
 
-			start =            sum(lengths[:index])
+			start =            sum(lengths[:bend])
 			point, direction = outline._PointAndDirectionAt(start, lengths)
-			_, incoming =      outline._PointAndDirectionAt((start or length) - lengths[index - 1] * 1e-9, lengths)
+			_, incoming =      outline._PointAndDirectionAt((start or length) - lengths[bend - 1] * 1e-9, lengths)
 			normals =          (incoming, direction)
 
 		if (side := self._placement._side) == 0:
