@@ -271,11 +271,12 @@ Version 10.x (2026)
        Eades, Lin and Smyth, which reverses fewer edges. With
        :attr:`ExitPointRanking.Last <pyTooling.Graph.Layout.Layered.ExitPointRanking.Last>`, the graph's exit points go
        to the last rank.
-     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` gives each vertex' group a
-       :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on its box - a named port by its name, an
-       edge's end at no named port by ``(edge, "source")`` or ``(edge, "destination")`` - pointing out of its side. An
-       edge's line starts and its arrowhead ends exactly at the ports' positions; a derived builder draws pins by
-       overriding ``_PortMarker()``.
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a vertex as one
+       :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`: its label is an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`, and it has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per
+       port the layout placed on its box - a named port by its name, an edge's end at no named port by
+       ``(edge, "source")`` or ``(edge, "destination")`` - pointing out of its side. An edge's line starts and its
+       arrowhead ends exactly at the ports' positions; a derived builder draws pins by overriding ``_PortMarker()``.
 
    * :mod:`pyTooling.Licensing`
 

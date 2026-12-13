@@ -32,8 +32,8 @@
 Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
-:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line and its arrowhead, and a group per vertex with its
-box, its label and its ports. A renderer then writes the canvas in a picture format.
+:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line and its arrowhead, and a rectangle per vertex with
+its label and its ports. A renderer then writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -59,10 +59,9 @@ from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D
-from pyTooling.Cartesian2D.Shapes  import Shape, Port
+from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text, \
-                                          TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, GraphLayout, VertexPlacement, EdgeRoute
 
@@ -81,12 +80,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon`, and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle` per
 	  junction, where the edge branches off its bus. The line starts at the source's port and the arrowhead's tip is at
 	  the destination's port: both are copies of the ports' absolute positions.
-	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` at the box' top left corner, whose value is the
-	  vertex, holding a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and a centered
-	  :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font. The group has a
-	  :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on the box, pointing out of its side: first
-	  the named ports, by their name, then the ends of edges at no named port, by the tuple ``(edge, "source")`` or
-	  ``(edge, "destination")``.
+	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose value is
+	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
+	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
+	  on the box, pointing out of its side: first the named ports, by their name, then the ends of edges at no named port,
+	  by the tuple ``(edge, "source")`` or ``(edge, "destination")``.
 
 	The styles of a box, a label and an edge are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`,
 	:meth:`_LabelFill` and :meth:`_EdgeStroke`, which a derived class overrides to style each element, e.g. by a vertex'
@@ -323,7 +321,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 			routeEnds.append((route, sourceID, destinationID))
 
-		vertexGroups = {
+		vertexShapes = {
 			vertex: self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
 			for vertex, placement in layout._placements.items()
 		}
@@ -332,14 +330,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			edge = route._edge
 			canvas.AddChild(self._DrawEdge(
 				route,
-				vertexGroups[edge._source]._ports[sourceID].AbsolutePosition,
-				vertexGroups[edge._destination]._ports[destinationID].AbsolutePosition,
+				vertexShapes[edge._source]._ports[sourceID].AbsolutePosition,
+				vertexShapes[edge._destination]._ports[destinationID].AbsolutePosition,
 				xOffset,
 				yOffset
 			))
 
-		for group in vertexGroups.values():
-			canvas.AddChild(group)
+		for shape in vertexShapes.values():
+			canvas.AddChild(shape)
 
 		return canvas
 
@@ -420,46 +418,45 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		layout:    GraphLayout,
 		xOffset:   float,
 		yOffset:   float
-	) -> Group2D[float]:
+	) -> Shape[float]:
 		"""
-		Return the group a vertex' placement becomes: its box, its label, centered in the box, and its ports.
+		Return the shape a vertex' placement becomes: its box with its label, centered in the box, and its ports.
+
+		The box' corners are the layout's corners moved by the offsets.
 
 		:param placement: The vertex' placement.
 		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
 		:param layout:    The layout, whose font the label is written in.
 		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
-		:returns:         The group at the box' top left corner, whose value is the vertex.
+		:returns:         The rectangle in the canvas' coordinates, whose value is the vertex.
 		"""
 		box =    placement._boundingBox
-		width =  box._maxX - box._minX
-		height = box._maxY - box._minY
-		rectangle = Rectangle(
-			Point2D(0, 0), Point2D(width, 0), Point2D(width, height), Point2D(0, height),
-			stroke=self._VertexStroke(placement),
-			fill=self._VertexFill(placement)
-		)
-		text = Text(
-			Point2D(width / 2, height / 2),
+		left =   box._minX + xOffset
+		top =    box._minY + yOffset
+		right =  box._maxX + xOffset
+		bottom = box._maxY + yOffset
+		text =   Text(
+			Point2D(0, 0),
 			placement._label,
 			copyPoints=False,
 			font=layout._font,
-			alignment=TextAlignment.Center,
-			anchor=VerticalAnchor.Middle,
 			fill=self._LabelFill(placement)
 		)
 
 		ports = []
 		if placement._ports is not None:
 			for port in placement._ports.values():
-				ports.append(self._DrawPort(placement, port._name, port._side, port._position))
+				ports.append(self._DrawPort(placement, port._name, port._side, port._position, xOffset, yOffset))
 
 		for portID, side, position in edgeEnds:
-			ports.append(self._DrawPort(placement, portID, side, position))
+			ports.append(self._DrawPort(placement, portID, side, position, xOffset, yOffset))
 
-		return Group2D(
-			Offset2D(xOffset + box._minX, yOffset + box._minY),
-			(rectangle, text),
+		return Rectangle(
+			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+			stroke=self._VertexStroke(placement),
+			fill=self._VertexFill(placement),
+			labels=[AreaLabel("label", text, AreaLabelPlacement.Center)],
 			ports=ports,
 			value=placement._vertex
 		)
@@ -469,16 +466,23 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		placement: VertexPlacement,
 		portID:    Hashable,
 		side:      PortSide,
-		position:  Point2D[float]
+		position:  Point2D[float],
+		xOffset:   float,
+		yOffset:   float
 	) -> Port[float]:
 		"""
-		Return the port of a vertex' group at a position on the box' border, pointing out of the box' side.
+		Return the port of a vertex' shape at a position on the box' border, pointing out of the box' side.
+
+		The port's offset is the difference between its position and the box' top left corner, both moved by the offsets.
 
 		:param placement: The vertex' placement.
 		:param portID:    ID of the port.
 		:param side:      The side of the box, the port is on.
 		:param position:  Position of the port in the layout's coordinates.
-		:returns:         The port, relative to the box' top left corner, with the marker of :meth:`_PortMarker`.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The port, relative to the box' top left corner (the rectangle's reference point), with the
+		                  marker of :meth:`_PortMarker`.
 		"""
 		if side is PortSide.North:
 			direction = Vector2D(0, -1)
@@ -492,7 +496,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		box = placement._boundingBox
 		return Port(
 			portID,
-			Offset2D(position._x - box._minX, position._y - box._minY),
+			Offset2D((position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)),
 			direction=direction,
 			marker=self._PortMarker(placement, portID, side)
 		)

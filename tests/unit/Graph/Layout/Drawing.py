@@ -31,12 +31,12 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on a canvas.
 """
-from typing                         import Hashable, Optional as Nullable
+from typing                         import Hashable, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
-from pyTooling.Cartesian2D.Shapes   import Port as CartesianPort
-from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, Text, \
+from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
+from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, \
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, VertexPlacement, EdgeRoute, \
@@ -139,24 +139,35 @@ class Build(Testcase):
 	def test_Vertex(self) -> None:
 		layout =    self._Layout()
 		placement = layout.Placements[0]
-		group =     CanvasBuilder(margin=5, vertexFill=Fill(RED)).Build(layout).Children[1]
+		canvas =    CanvasBuilder(margin=5, vertexFill=Fill(RED)).Build(layout)
+		rectangle = canvas.Children[1]
 
-		self.assertIsInstance(group, Group2D)
-		self.assertAlmostEqual(placement.BoundingBox.MinX + 5, group.Offset.XOffset)
-		self.assertAlmostEqual(placement.BoundingBox.MinY + 5, group.Offset.YOffset)
-
-		rectangle, text = group.Children
 		self.assertIsInstance(rectangle, Rectangle)
-		box = placement.BoundingBox
-		self.assertEqual(BoundingBox2D(0, 0, box.Width, box.Height), rectangle.BoundingBox)
+		self.assertIs(canvas, rectangle.Parent)
+		self.assertIs(placement.Vertex, rectangle.Value)
 		self.assertEqual(Fill(RED), rectangle.Fill)
-		self.assertIsInstance(text, Text)
-		self.assertEqual("A", text.Content)
-		self.assertIs(layout.Font, text.Font)
-		self.assertIs(TextAlignment.Center, text.Alignment)
-		self.assertIs(VerticalAnchor.Middle, text.Anchor)
-		self.assertAlmostEqual(placement.BoundingBox.Width / 2, text.Position.X)
-		self.assertAlmostEqual(placement.BoundingBox.Height / 2, text.Position.Y)
+
+		box =    placement.BoundingBox
+		xShift = 5 - layout.BoundingBox.MinX
+		yShift = 5 - layout.BoundingBox.MinY
+		self.assertEqual(
+			BoundingBox2D(box.MinX + xShift, box.MinY + yShift, box.MaxX + xShift, box.MaxY + yShift),
+			rectangle.BoundingBox
+		)
+
+		self.assertEqual(["label"], list(rectangle.Labels))
+		label = rectangle.Labels["label"]
+		self.assertIsInstance(label, AreaLabel)
+		self.assertIs(AreaLabelPlacement.Center, label.Placement)
+		self.assertEqual("A", label.Text.Content)
+		self.assertIs(layout.Font, label.Text.Font)
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), label.Text.Fill)
+		self.assertIs(TextAlignment.Center, label.Text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+		self.assertEqual(0, label.Offset.XOffset)
+		self.assertEqual(0, label.Offset.YOffset)
+		self.assertAlmostEqual((box.MinX + box.MaxX) / 2 + xShift, label.Position.X)
+		self.assertAlmostEqual((box.MinY + box.MaxY) / 2 + yShift, label.Position.Y)
 
 	def test_Edge(self) -> None:
 		layout = self._Layout()
@@ -229,31 +240,46 @@ class Build(Testcase):
 
 
 class Ports(Testcase):
-	def _Groups(self, canvas: Canvas2D, layout: GraphLayout) -> dict[Vertex, Group2D]:
-		return {group.Value: group for group in canvas.Children[layout.RouteCount:]}
+	def _Shapes(self, canvas: Canvas2D, layout: GraphLayout) -> dict[Vertex, Shape]:
+		return {shape.Value: shape for shape in canvas.Children[layout.RouteCount:]}
 
 	def assertAtPorts(self, layout: GraphLayout, canvas: Canvas2D) -> None:
 		"""Assert, each line starts exactly at its source's port and each arrowhead's tip is at its destination's port."""
-		groups = self._Groups(canvas, layout)
+		shapes = self._Shapes(canvas, layout)
 		for route, group in zip(layout.Routes, canvas.Children):
 			edge =          route.Edge
 			sourceID =      (edge, "source") if route.SourcePort is None else route.SourcePort.Name
 			destinationID = (edge, "destination") if route.DestinationPort is None else route.DestinationPort.Name
-			source =        groups[edge.Source].Ports[sourceID].AbsolutePosition
-			destination =   groups[edge.Destination].Ports[destinationID].AbsolutePosition
+			source =        shapes[edge.Source].Ports[sourceID].AbsolutePosition
+			destination =   shapes[edge.Destination].Ports[destinationID].AbsolutePosition
 			start =         group.Children[0].Points[0].Absolute
 			tip =           group.Children[1].Points[0].Absolute
 
-			self.assertEqual((source.X, source.Y), (start.X, start.Y))
-			self.assertEqual((destination.X, destination.Y), (tip.X, tip.Y))
+			self.assertEqual(source.X, start.X)
+			self.assertEqual(source.Y, start.Y)
+			self.assertEqual(destination.X, tip.X)
+			self.assertEqual(destination.Y, tip.Y)
+
+	def assertAxisParallel(self, layout: GraphLayout, canvas: Canvas2D) -> None:
+		"""Assert, each segment of a line is exactly horizontal or vertical, where the route's segment is."""
+		for route, group in zip(layout.Routes, canvas.Children):
+			line = group.Children[0].Points
+			tip =  group.Children[1].Points[0]
+			for index, (point, drawn) in enumerate(zip(route.Points[1:], (*line[1:-1], tip))):
+				previous =      route.Points[index]
+				drawnPrevious = line[index]
+				if previous.X == point.X:
+					self.assertEqual(drawnPrevious.X, drawn.X)
+
+				if previous.Y == point.Y:
+					self.assertEqual(drawnPrevious.Y, drawn.Y)
 
 	def assertOnBorder(self, layout: GraphLayout, canvas: Canvas2D) -> None:
 		"""Assert, each port is exactly on the border of its rectangle, at the side its direction points out of."""
-		for vertex, group in self._Groups(canvas, layout).items():
-			rectangle = group.Children[0]
-			low =       rectangle.Points[0].Absolute
-			high =      rectangle.Points[2].Absolute
-			for port in group.Ports.values():
+		for vertex, rectangle in self._Shapes(canvas, layout).items():
+			low =  rectangle.Points[0].Absolute
+			high = rectangle.Points[2].Absolute
+			for port in rectangle.Ports.values():
 				position = port.AbsolutePosition
 				if port.Direction == DIRECTIONS[PortSide.North]:
 					self.assertEqual(low.Y, position.Y)
@@ -274,15 +300,15 @@ class Ports(Testcase):
 		layout = LayeredLayout().Compute(graph)
 		route =  layout.GetRoute(edge)
 		canvas = CanvasBuilder().Build(layout)
-		groups = self._Groups(canvas, layout)
+		shapes = self._Shapes(canvas, layout)
 
-		self.assertEqual([(edge, "source")], list(groups[a].Ports))
-		self.assertEqual([(edge, "destination")], list(groups[b].Ports))
+		self.assertEqual([(edge, "source")], list(shapes[a].Ports))
+		self.assertEqual([(edge, "destination")], list(shapes[b].Ports))
 
-		source =      groups[a].Ports[(edge, "source")]
-		destination = groups[b].Ports[(edge, "destination")]
+		source =      shapes[a].Ports[(edge, "source")]
+		destination = shapes[b].Ports[(edge, "destination")]
 		self.assertIsInstance(source, CartesianPort)
-		self.assertIs(groups[a], source.Parent)
+		self.assertIs(shapes[a], source.Parent)
 		self.assertIsNone(source.Marker)
 		self.assertIsNone(destination.Marker)
 		self.assertEqual(DIRECTIONS[PortSide.South], source.Direction)
@@ -290,10 +316,17 @@ class Ports(Testcase):
 
 		sourceBox =      layout.GetPlacement(a).BoundingBox
 		destinationBox = layout.GetPlacement(b).BoundingBox
-		self.assertEqual(route.Start.X - sourceBox.MinX, source.Offset.XOffset)
-		self.assertEqual(route.Start.Y - sourceBox.MinY, source.Offset.YOffset)
-		self.assertEqual(route.End.X - destinationBox.MinX, destination.Offset.XOffset)
-		self.assertEqual(route.End.Y - destinationBox.MinY, destination.Offset.YOffset)
+		self.assertAlmostEqual(route.Start.X - sourceBox.MinX, source.Offset.XOffset)
+		self.assertAlmostEqual(route.Start.Y - sourceBox.MinY, source.Offset.YOffset)
+		self.assertAlmostEqual(route.End.X - destinationBox.MinX, destination.Offset.XOffset)
+		self.assertAlmostEqual(route.End.Y - destinationBox.MinY, destination.Offset.YOffset)
+
+		xShift = 10 - layout.BoundingBox.MinX
+		yShift = 10 - layout.BoundingBox.MinY
+		self.assertEqual(route.Start.X + xShift, source.AbsolutePosition.X)
+		self.assertEqual(route.Start.Y + yShift, source.AbsolutePosition.Y)
+		self.assertEqual(route.End.X + xShift, destination.AbsolutePosition.X)
+		self.assertEqual(route.End.Y + yShift, destination.AbsolutePosition.Y)
 		self.assertAtPorts(layout, canvas)
 
 	def test_Directions(self) -> None:
@@ -307,10 +340,10 @@ class Ports(Testcase):
 				layout = LayeredLayout(direction=direction).Compute(graph)
 				route =  layout.GetRoute(edge)
 				canvas = CanvasBuilder().Build(layout)
-				groups = self._Groups(canvas, layout)
+				shapes = self._Shapes(canvas, layout)
 
-				self.assertEqual(DIRECTIONS[route.SourceSide], groups[a].Ports[(edge, "source")].Direction)
-				self.assertEqual(DIRECTIONS[route.DestinationSide], groups[b].Ports[(edge, "destination")].Direction)
+				self.assertEqual(DIRECTIONS[route.SourceSide], shapes[a].Ports[(edge, "source")].Direction)
+				self.assertEqual(DIRECTIONS[route.DestinationSide], shapes[b].Ports[(edge, "destination")].Direction)
 				self.assertAtPorts(layout, canvas)
 				self.assertOnBorder(layout, canvas)
 
@@ -326,13 +359,13 @@ class Ports(Testcase):
 			edgePort=lambda vertex, edge: "y" if vertex is center and edge is not third else None
 		).Compute(graph)
 		canvas = CanvasBuilder().Build(layout)
-		ports =  self._Groups(canvas, layout)[center].Ports
+		ports =  self._Shapes(canvas, layout)[center].Ports
 		box =    layout.GetPlacement(center).BoundingBox
 
 		self.assertEqual(["y", "nc", (third, "source")], list(ports))
 		for name, placed in layout.GetPlacement(center).Ports.items():
-			self.assertEqual(placed.Position.X - box.MinX, ports[name].Offset.XOffset)
-			self.assertEqual(placed.Position.Y - box.MinY, ports[name].Offset.YOffset)
+			self.assertAlmostEqual(placed.Position.X - box.MinX, ports[name].Offset.XOffset)
+			self.assertAlmostEqual(placed.Position.Y - box.MinY, ports[name].Offset.YOffset)
 			self.assertEqual(DIRECTIONS[placed.Side], ports[name].Direction)
 
 		self.assertNotIn((first, "source"), ports)
@@ -348,12 +381,12 @@ class Ports(Testcase):
 		layout = LayeredLayout().Compute(graph)
 		canvas = CanvasBuilder().Build(layout)
 
-		self.assertEqual([(loop, "source"), (loop, "destination")], list(self._Groups(canvas, layout)[vertex].Ports))
+		self.assertEqual([(loop, "source"), (loop, "destination")], list(self._Shapes(canvas, layout)[vertex].Ports))
 		self.assertAtPorts(layout, canvas)
 		self.assertOnBorder(layout, canvas)
 
 	def test_Exact(self) -> None:
-		"""Lines end exactly at the ports and the ports are exactly on the boxes, also for coordinates with rounding."""
+		"""Lines end exactly at the ports, the ports are exactly on the boxes and segments are exactly axis-parallel."""
 		graph =    Graph()
 		vertices = [Vertex(vertexID=number, graph=graph) for number in range(30)]
 		for number in range(1, 30):
@@ -372,6 +405,7 @@ class Ports(Testcase):
 
 				self.assertAtPorts(layout, canvas)
 				self.assertOnBorder(layout, canvas)
+				self.assertAxisParallel(layout, canvas)
 
 	def test_MergeEdges(self) -> None:
 		graph =  Graph()
@@ -380,7 +414,7 @@ class Ports(Testcase):
 
 		layout = LayeredLayout(mergeEdges=True).Compute(graph)
 		canvas = CanvasBuilder().Build(layout)
-		ports =  self._Groups(canvas, layout)[center].Ports
+		ports =  self._Shapes(canvas, layout)[center].Ports
 
 		self.assertEqual([(edge, "source") for edge in edges], list(ports))
 		self.assertEqual(1, len({(port.Offset.XOffset, port.Offset.YOffset) for port in ports.values()}))
@@ -412,10 +446,10 @@ class Styling(Testcase):
 		line, arrowhead = children[0].Children
 		self.assertEqual(Stroke(3, RED), line.Stroke)
 		self.assertEqual(Fill(RED), arrowhead.Fill)
-		self.assertEqual(Fill(RED), children[1].Children[0].Fill)
-		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Children[0].Fill)
-		self.assertEqual(Stroke(2, RED), children[1].Children[0].Stroke)
-		self.assertEqual(Fill(RED), children[1].Children[1].Fill)
+		self.assertEqual(Fill(RED), children[1].Fill)
+		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Fill)
+		self.assertEqual(Stroke(2, RED), children[1].Stroke)
+		self.assertEqual(Fill(RED), children[1].Labels["label"].Text.Fill)
 
 	def test_PortMarker(self) -> None:
 		class PinBuilder(CanvasBuilder):
@@ -434,12 +468,54 @@ class Styling(Testcase):
 			ports=lambda vertex: {"out": Port(PortSide.South), "nc": Port(PortSide.East)} if vertex is a else None,
 			edgePort=lambda vertex, edge: "out" if vertex is a else None
 		).Compute(graph)
-		groups = PinBuilder().Build(layout).Children[1:]
+		shapes = PinBuilder().Build(layout).Children[1:]
 
 		for name in ("out", "nc"):
-			port = groups[0].Ports[name]
+			port = shapes[0].Ports[name]
 			self.assertIsInstance(port.Marker, Rectangle)
 			self.assertIs(port, port.Marker.Parent)
 			self.assertEqual(Fill(RED), port.Marker.Fill)
 
-		self.assertIsNone(groups[1].Ports[(edge, "destination")].Marker)
+		self.assertIsNone(shapes[1].Ports[(edge, "destination")].Marker)
+
+	def test_Shape(self) -> None:
+		"""A derived builder replaces the rectangle by another shape, which takes copies of its labels and ports."""
+		class PolygonBuilder(CanvasBuilder):
+			def _DrawVertex(
+				self,
+				placement: VertexPlacement,
+				edgeEnds:  Iterable[tuple[Hashable, PortSide, Point2D[float]]],
+				layout:    GraphLayout,
+				xOffset:   float,
+				yOffset:   float
+			) -> Polygon:
+				shape = super()._DrawVertex(placement, edgeEnds, layout, xOffset, yOffset)
+				return Polygon(
+					shape.Points,
+					fill=Fill(RED),
+					labels=shape._CopyLabels(),
+					ports=shape._CopyPorts(),
+					value=shape.Value
+				)
+
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edge =  a.EdgeToVertex(b)
+
+		layout =   LayeredLayout().Compute(graph)
+		children = PolygonBuilder().Build(layout).Children
+
+		for shape, vertex in zip(children[1:], (a, b)):
+			self.assertIsInstance(shape, Polygon)
+			self.assertIs(vertex, shape.Value)
+			self.assertEqual(vertex.ID, str(shape.Labels["label"]))
+
+		start = children[1].Ports[(edge, "source")].AbsolutePosition
+		end =   children[2].Ports[(edge, "destination")].AbsolutePosition
+		line =  children[0].Children[0].Points
+		tip =   children[0].Children[1].Points[0]
+		self.assertEqual(start.X, line[0].X)
+		self.assertEqual(start.Y, line[0].Y)
+		self.assertEqual(end.X, tip.X)
+		self.assertEqual(end.Y, tip.Y)
