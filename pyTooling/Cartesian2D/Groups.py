@@ -396,6 +396,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		:raises ValueError:          If an element of parameter 'labels' is None.
 		:raises TypeError:           If an element of parameter 'labels' is not of type
 		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises TypeError:           If an element of parameter 'labels' can't be a label of a group, like a
+		                             :class:`~pyTooling.Cartesian2D.Shapes.PathLabel`.
 		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
 		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
 		:raises TypeError:           If parameter 'ports' is not iterable.

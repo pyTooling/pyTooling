@@ -305,6 +305,258 @@ class AreaLabelPlacement(Enum):
 
 
 @export
+class PathLabelPlacement(Enum):
+	"""
+	Side of a :class:`PathLabel` at its position on the outline of its shape.
+
+	Left and right are seen in the outline's direction on the canvas holding the shape: on a segment running to the right
+	of the canvas, left is above and right is below the outline.
+	"""
+
+	_side: int  #: Side of the outline: -1 left, 0 on it, 1 right.
+
+	def __new__(cls, value: int, side: int) -> Self:
+		"""
+		Create a member from its value and its side.
+
+		:param value: The member's value.
+		:param side:  Side of the outline: -1 left, 0 on it, 1 right.
+		:returns:     The member.
+		"""
+		member =         object.__new__(cls)
+		member._value_ = value
+		member._side =   side
+
+		return member
+
+	Left =  0, -1  #: Left of the outline, the text's estimated box the label's margin away from it.
+	On =    1,  0  #: Centered on the outline.
+	Right = 2,  1  #: Right of the outline, the text's estimated box the label's margin away from it.
+
+	@readonly
+	def Side(self) -> int:
+		"""
+		Read-only property to access the side of the outline (:attr:`_side`).
+
+		:returns: ``-1`` for left, ``0`` on the outline, ``1`` for right.
+		"""
+		return self._side
+
+
+@export
+class PathPositionKind(Enum):
+	"""What a :class:`PathPosition` measures: a fraction of the whole outline, of one segment, or a bend."""
+
+	Path =    0  #: A fraction of the whole outline's length.
+	Segment = 1  #: A fraction of one segment's length.
+	Bend =    2  #: The joint of two segments.
+
+
+@export
+class PathPosition(metaclass=ExtendedType, slots=True):
+	"""
+	An immutable position on the outline of a shape, where a :class:`PathLabel` is placed.
+
+	A position is created by :meth:`OfPath` (a fraction of the whole outline's length), :meth:`OfSegment` (a fraction of
+	one segment's length) or :meth:`AtBend` (the joint of two segments). :attr:`Start`, :attr:`Center` and :attr:`End`
+	are the fractions 0, 0.5 and 1 of the whole outline, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``.
+	The segment and bend index are checked against the outline, when the label's position is computed.
+	"""
+
+	Start:  ClassVar[PathPosition]  #: The start point of the outline.
+	Center: ClassVar[PathPosition]  #: The point at half of the outline's length.
+	End:    ClassVar[PathPosition]  #: The end point of the outline.
+
+	_kind:     PathPositionKind  #: What the position measures.
+	_index:    int               #: Index of the segment or bend, ``0`` for a fraction of the whole outline.
+	_fraction: float             #: Fraction of the outline's or segment's length, ``0`` for a bend.
+
+	def __init__(self, kind: PathPositionKind, index: int, fraction: float) -> None:
+		"""
+		Initializes a position on an outline; use :meth:`OfPath`, :meth:`OfSegment` or :meth:`AtBend`.
+
+		:param kind:        What the position measures.
+		:param index:       Index of the segment or bend, from 0; ``0`` for a fraction of the whole outline.
+		:param fraction:    Fraction of the outline's or segment's length from 0 to 1; ``0`` for a bend.
+		:raises ValueError: If parameter 'kind' is None.
+		:raises TypeError:  If parameter 'kind' is not of type :class:`PathPositionKind`.
+		:raises ValueError: If parameter 'index' is None.
+		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
+		:raises ValueError: If parameter 'index' is negative.
+		:raises ValueError: If parameter 'fraction' is None.
+		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'fraction' is out of range 0..1.
+		"""
+		if kind is None:
+			raise ValueError("Parameter 'kind' is None.")
+		elif not isinstance(kind, PathPositionKind):
+			ex = TypeError("Parameter 'kind' is not of type 'PathPositionKind'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(kind)}'.")
+			raise ex
+
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int) or isinstance(index, bool):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+		elif index < 0:
+			ex = ValueError("Parameter 'index' is negative.")
+			ex.add_note(f"Got value '{index}'.")
+			raise ex
+
+		if fraction is None:
+			raise ValueError("Parameter 'fraction' is None.")
+		elif not isinstance(fraction, (int, float)):
+			ex = TypeError("Parameter 'fraction' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(fraction)}'.")
+			raise ex
+		elif not 0 <= fraction <= 1:
+			ex = ValueError("Parameter 'fraction' is out of range 0..1.")
+			ex.add_note(f"Got value '{fraction}'.")
+			raise ex
+
+		self._kind =     kind
+		self._index =    index
+		self._fraction = fraction
+
+	@classmethod
+	def OfPath(cls, fraction: float) -> Self:
+		"""
+		Create a position at a fraction of the whole outline's length.
+
+		:param fraction:    Fraction of the outline's length from 0 (start point) to 1 (end point).
+		:returns:           The new position.
+		:raises ValueError: If parameter 'fraction' is None.
+		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'fraction' is out of range 0..1.
+		"""
+		return cls(PathPositionKind.Path, 0, fraction)
+
+	@classmethod
+	def OfSegment(cls, index: int, fraction: float) -> Self:
+		"""
+		Create a position at a fraction of one segment's length.
+
+		``OfSegment(k, 0.5)`` is the middle of segment ``k``, whatever its length.
+
+		:param index:       Index of the segment, from 0.
+		:param fraction:    Fraction of the segment's length from 0 (its start point) to 1 (its end point).
+		:returns:           The new position.
+		:raises ValueError: If parameter 'index' is None.
+		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
+		:raises ValueError: If parameter 'index' is negative.
+		:raises ValueError: If parameter 'fraction' is None.
+		:raises TypeError:  If parameter 'fraction' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'fraction' is out of range 0..1.
+		"""
+		return cls(PathPositionKind.Segment, index, fraction)
+
+	@classmethod
+	def AtBend(cls, index: int) -> Self:
+		"""
+		Create a position at a bend: the joint where segment ``index - 1`` ends and segment ``index`` starts.
+
+		An open outline has the bends 1 to the number of segments minus 1, a closed one also bend 0 at its start point.
+
+		:param index:       Index of the bend, from 0.
+		:returns:           The new position.
+		:raises ValueError: If parameter 'index' is None.
+		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
+		:raises ValueError: If parameter 'index' is negative.
+		"""
+		return cls(PathPositionKind.Bend, index, 0)
+
+	@readonly
+	def Kind(self) -> PathPositionKind:
+		"""
+		Read-only property to access what the position measures (:attr:`_kind`).
+
+		:returns: The position's kind.
+		"""
+		return self._kind
+
+	@readonly
+	def Index(self) -> int:
+		"""
+		Read-only property to access the index of the segment or bend (:attr:`_index`).
+
+		:returns: The index, ``0`` for a fraction of the whole outline.
+		"""
+		return self._index
+
+	@readonly
+	def Fraction(self) -> float:
+		"""
+		Read-only property to access the fraction of the outline's or segment's length (:attr:`_fraction`).
+
+		:returns: The fraction from 0 to 1, ``0`` for a bend.
+		"""
+		return self._fraction
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two positions for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both positions have the same kind, index and fraction.
+		:raises TypeError: If the second operand is not of type :class:`PathPosition`.
+		"""
+		if not isinstance(other, PathPosition):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: PathPosition")
+			raise ex
+
+		return self._kind is other._kind and self._index == other._index and self._fraction == other._fraction
+
+	def __ne__(self, other: Any) -> bool:
+		"""
+		Compare two positions for inequality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if the positions differ in kind, index or fraction.
+		:raises TypeError: If the second operand is not of type :class:`PathPosition`.
+		"""
+		if not isinstance(other, PathPosition):
+			ex = TypeError("Second operand is not supported by != operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: PathPosition")
+			raise ex
+
+		return not self.__eq__(other)
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the position's kind, index and fraction.
+
+		:returns: The hash value.
+		"""
+		return hash((self._kind, self._index, self._fraction))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the position as the class method creating it.
+
+		:returns: Raw representation of the position.
+		"""
+		if self._kind is PathPositionKind.Path:
+			return f"PathPosition.OfPath({self._fraction})"
+		elif self._kind is PathPositionKind.Segment:
+			return f"PathPosition.OfSegment({self._index}, {self._fraction})"
+
+		return f"PathPosition.AtBend({self._index})"
+
+
+PathPosition.Start =  PathPosition.OfPath(0)
+PathPosition.Center = PathPosition.OfPath(0.5)
+PathPosition.End =    PathPosition.OfPath(1)
+
+_PathPosition = PathPosition
+"""Alias of :class:`PathPosition` for annotations in a class with a property named ``PathPosition``."""
+
+
+@export
 class LabelsMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class for elements having labels: shapes and groups.
@@ -327,6 +579,8 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 		:raises TypeError:           If parameter 'labels' is not iterable.
 		:raises ValueError:          If an element of parameter 'labels' is None.
 		:raises TypeError:           If an element of parameter 'labels' is not of type :class:`Label`.
+		:raises TypeError:           If an element of parameter 'labels' can't be a label of this element, like a
+		                             :class:`PathLabel` of a group.
 		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
 		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
 		"""
@@ -344,6 +598,10 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 				raise ValueError("An element of parameter 'labels' is None.")
 			elif not isinstance(label, Label):
 				ex = TypeError("An element of parameter 'labels' is not of type 'Label'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+				raise ex
+			elif not isinstance(self, label._PARENT_TYPE):
+				ex = TypeError(f"An element of parameter 'labels' can't be a label of a '{self.__class__.__name__}'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
 				raise ex
 			elif label._parent is not None:
@@ -1668,6 +1926,235 @@ class AreaLabel(Label[Coordinate], Generic[Coordinate]):
 
 
 Label._PARENT_TYPE = (Shape, )
+
+
+@export
+class PathLabel(Label[Coordinate], Generic[Coordinate]):
+	"""
+	A label placed on or beside the outline of its shape, at a :class:`PathPosition`.
+
+	:attr:`PathPosition` names the point on the outline - a fraction of the whole outline, of one segment, or a bend -,
+	:attr:`Placement` the side: left or right of the outline, seen in its direction on the canvas, or on it. Beside the
+	outline, the label is moved along the outline's normal, so the text's estimated bounding box is :attr:`Margin` away
+	from it; at a bend, along the bisector of both segments' normals. The label sets the text's
+	:attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment` and :attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor` to
+	``Center`` and ``Middle``, replacing those given with the text. A group has no outline, so a path label belongs to a
+	shape.
+	"""
+
+	_placement: PathLabelPlacement  #: Side of the outline the label is placed at.
+	_position:  _PathPosition       #: Position of the label on the outline.
+
+	def __init__(
+		self,
+		labelID:   Hashable,
+		text:      _Text,
+		placement: PathLabelPlacement = PathLabelPlacement.On,
+		*,
+		position:  _PathPosition = PathPosition.Center,
+		margin:    float = 0.0,
+		rotation:  float = 0.0,
+		parent:    Nullable[Shape] = None
+	) -> None:
+		"""
+		Initializes a label of a text at a position on the outline of a shape.
+
+		The label takes the text, which must not belong to another element.
+
+		:param labelID:              ID of the label, unique within its shape.
+		:param text:                 The label's text. Its position is the label's offset.
+		:param placement:            Optional, side of the outline. Default: ``PathLabelPlacement.On``.
+		:param position:             Optional, position on the outline. Default: ``PathPosition.Center``.
+		:param margin:               Optional, distance of the text from the outline. Default: ``0.0``.
+		:param rotation:             Optional, angle the label is turned by with its shape, in degrees, counterclockwise
+		                             with the y-axis up. Default: ``0.0``.
+		:param parent:               Optional, the shape the label is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'labelID' is None.
+		:raises TypeError:           If parameter 'labelID' is not hashable.
+		:raises ValueError:          If parameter 'text' is None.
+		:raises TypeError:           If parameter 'text' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Text`.
+		:raises AlreadyOwnedError:   If parameter 'text' belongs to another element.
+		:raises ValueError:          If parameter 'placement' is None.
+		:raises TypeError:           If parameter 'placement' is not of type :class:`PathLabelPlacement`.
+		:raises ValueError:          If parameter 'position' is None.
+		:raises TypeError:           If parameter 'position' is not of type :class:`PathPosition`.
+		:raises ValueError:          If parameter 'margin' is None.
+		:raises TypeError:           If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'margin' is negative.
+		:raises ValueError:          If parameter 'rotation' is None.
+		:raises TypeError:           If parameter 'rotation' is not of type :class:`float` or :class:`int`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`Shape`, like a group.
+		:raises DuplicateLabelError: If parameter 'parent' has a label with the same ID.
+		"""
+		super().__init__(labelID, text, margin=margin, rotation=rotation, parent=parent)
+
+		from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor
+
+		if placement is None:
+			raise ValueError("Parameter 'placement' is None.")
+		elif not isinstance(placement, PathLabelPlacement):
+			ex = TypeError("Parameter 'placement' is not of type 'PathLabelPlacement'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(placement)}'.")
+			raise ex
+
+		if position is None:
+			raise ValueError("Parameter 'position' is None.")
+		elif not isinstance(position, PathPosition):
+			ex = TypeError("Parameter 'position' is not of type 'PathPosition'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
+			raise ex
+
+		self._placement = placement
+		self._position =  position
+		text._alignment = TextAlignment.Center
+		text._anchor =    VerticalAnchor.Middle
+
+		if parent is not None:
+			parent._AddLabel(self)
+
+	@readonly
+	def Placement(self) -> PathLabelPlacement:
+		"""
+		Read-only property to access the side of the outline the label is placed at (:attr:`_placement`).
+
+		Mirroring the shape at a vertical axis swaps left and right.
+
+		:returns: The label's side.
+		"""
+		return self._placement
+
+	@readonly
+	def PathPosition(self) -> _PathPosition:
+		"""
+		Read-only property to access the label's position on the outline (:attr:`_position`).
+
+		:returns: The position on the outline.
+		"""
+		return self._position
+
+	@readonly
+	def Position(self) -> Point2D[float]:
+		"""
+		Read-only property to return the label's position in the frame of its shape.
+
+		It's the point of :attr:`PathPosition` on the shape's :attr:`~Shape.Outline`. Left or right of the outline, it's
+		moved along the outline's normal there - at a bend, along the bisector of both segments' normals -, so the text's
+		estimated box is :attr:`Margin` away. A label without a parent is at the origin.
+
+		:returns:                      A new 2D-point without parent.
+		:raises InvalidOperationError: If the outline has no length.
+		:raises InvalidOperationError: If the outline has no segment or bend of the position's index.
+		"""
+		if (parent := self._parent) is None:
+			return Point2D(0, 0)
+
+		outline = parent.Outline
+		lengths = outline._SegmentLengths()
+		if (length := sum(lengths)) == 0:
+			ex = InvalidOperationError("Outline of the shape has no length.")
+			ex.add_note(f"Got {parent!r}.")
+			raise ex
+
+		position = self._position
+		index =    position._index
+		count =    len(lengths)
+		if position._kind is PathPositionKind.Path:
+			point, direction = outline._PointAndDirectionAt(position._fraction * length, lengths)
+			normals =          (direction, )
+		elif position._kind is PathPositionKind.Segment:
+			if index >= count:
+				ex = InvalidOperationError(f"Outline has no segment {index}.")
+				ex.add_note(f"Got {count} segments of {parent!r}.")
+				raise ex
+
+			start =            sum(lengths[:index])
+			point, direction = outline._PointAndDirectionAt(start + position._fraction * lengths[index], lengths)
+			if position._fraction == 1 and index < count - 1:
+				_, direction = outline._PointAndDirectionAt(start + lengths[index] * (1 - 1e-9), lengths)
+
+			normals = (direction, )
+		else:
+			if index >= count or (index == 0 and not outline._closed):
+				ex = InvalidOperationError(f"Outline has no bend {index}.")
+				ex.add_note(f"Got {count} segments of {parent!r}, {'closed' if outline._closed else 'open'}.")
+				raise ex
+
+			start =            sum(lengths[:index])
+			point, direction = outline._PointAndDirectionAt(start, lengths)
+			_, incoming =      outline._PointAndDirectionAt((start or length) - lengths[index - 1] * 1e-9, lengths)
+			normals =          (incoming, direction)
+
+		if (side := self._placement._side) == 0:
+			return point
+
+		factor =  side * self._Up()
+		normalX = sum(factor * normal._yOffset for normal in normals)
+		normalY = sum(-factor * normal._xOffset for normal in normals)
+		if (norm := sqrt(normalX ** 2 + normalY ** 2)) == 0:
+			normalX = factor * direction._yOffset
+			normalY = -factor * direction._xOffset
+		else:
+			normalX /= norm
+			normalY /= norm
+
+		box =      self._text.BoundingBox
+		distance = self._margin + (abs(normalX) * (box._maxX - box._minX) + abs(normalY) * (box._maxY - box._minY)) / 2
+		return Point2D(point._x + distance * normalX, point._y + distance * normalY)
+
+	def _MirrorPlacementX(self) -> None:
+		"""
+		Swap left and right of the placement, as the label is mirrored at a vertical axis (inplace).
+		"""
+		if self._placement is PathLabelPlacement.Left:
+			self._placement = PathLabelPlacement.Right
+		elif self._placement is PathLabelPlacement.Right:
+			self._placement = PathLabelPlacement.Left
+
+	def Copy(self) -> Self:
+		"""
+		Create a new path label as a copy of this label.
+
+		The copy has no parent. It holds a copy of the text, and the same ID, placement, position, margin and rotation.
+
+		:returns: Copy of this label.
+		"""
+		return self.__class__(
+			self._id,
+			self._text.Copy(),
+			self._placement,
+			position=self._position,
+			margin=self._margin,
+			rotation=self._rotation
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this path label for :func:`copy.deepcopy`.
+
+		The copy has no parent. It holds a deep copy of the text, and the same ID, placement, position, margin and rotation.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this label.
+		"""
+		return self.__class__(
+			deepcopy(self._id, memo),
+			deepcopy(self._text, memo),
+			self._placement,
+			position=self._position,
+			margin=self._margin,
+			rotation=self._rotation
+		)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the label's ID, text, placement and position.
+
+		:returns: Raw representation of the label.
+		"""
+		return f"PathLabel({self._id!r}, {self._text._content!r}, {self._placement}, {self._position!r})"
+
+
+PathLabel._PARENT_TYPE = (Shape, )
 
 
 @export
