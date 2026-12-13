@@ -3078,16 +3078,20 @@ does a shape converted into another one, like a polygon into a polyline.
 A :class:`~pyTooling.Cartesian2D.Shapes.PathLabel` is placed on the :ref:`outline <STRUCT/Cartesian2D/Outline>` of
 its shape - a group has no outline, so a path label of a group raises :exc:`TypeError`. Its ``position``, a
 :class:`~pyTooling.Cartesian2D.Shapes.PathPosition` (default :attr:`PathPosition.Center
-<pyTooling.Cartesian2D.Shapes.PathPosition.Center>`), names the point on the outline:
+<pyTooling.Cartesian2D.Shapes.PathPosition.Center>`), names the point on the outline. Each way to name it is a class of
+its own, holding only its own values:
 
-* :meth:`PathPosition.OfPath(f) <pyTooling.Cartesian2D.Shapes.PathPosition.OfPath>` - a fraction of the whole
-  outline's length; :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Start`,
+* :class:`~pyTooling.Cartesian2D.Shapes.PathFraction` - a fraction of the whole outline's length, also created by
+  :meth:`PathPosition.OfPath(f) <pyTooling.Cartesian2D.Shapes.PathPosition.OfPath>`;
+  :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Start`,
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Center` and :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.End`
   are 0, 0.5 and 1, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``;
-* :meth:`PathPosition.OfSegment(k, t) <pyTooling.Cartesian2D.Shapes.PathPosition.OfSegment>` - a fraction of segment
-  ``k``'s length: ``t = 0.5`` is the middle of that segment, whatever its length;
-* :meth:`PathPosition.AtBend(k) <pyTooling.Cartesian2D.Shapes.PathPosition.AtBend>` - the joint where segment ``k - 1``
-  ends and segment ``k`` starts; a closed outline also has bend 0 at its start point.
+* :class:`~pyTooling.Cartesian2D.Shapes.SegmentFraction` - a fraction of segment ``k``'s length, also created by
+  :meth:`PathPosition.OfSegment(k, t) <pyTooling.Cartesian2D.Shapes.PathPosition.OfSegment>`: ``t = 0.5`` is the middle
+  of that segment, whatever its length;
+* :class:`~pyTooling.Cartesian2D.Shapes.BendPosition` - the joint where segment ``k - 1`` ends and segment ``k``
+  starts, also created by :meth:`PathPosition.AtBend(k) <pyTooling.Cartesian2D.Shapes.PathPosition.AtBend>`; a closed
+  outline also has bend 0 at its start point.
 
 Its placement, a :class:`~pyTooling.Cartesian2D.Shapes.PathLabelPlacement` (default ``On``), names the side: ``Left``,
 ``On`` or ``Right`` of the outline, seen in its direction on the canvas - on a segment running to the right, above, on
