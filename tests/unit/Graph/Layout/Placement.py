@@ -34,9 +34,11 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Placement`: the coordinate assignmen
 from random                         import Random
 
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection
 from pyTooling.Graph.Layout.Layered import NodePlacement, LayeredLayout
 from pyTooling.Testing              import Testcase
+
+from tests.unit.Graph.Layout.Corpus import boxOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -95,26 +97,6 @@ def width(along: list[float], leftExtent: list[float], rightExtent: list[float])
 	return max(a + r for a, r in zip(along, rightExtent)) - min(a - l for a, l in zip(along, leftExtent))
 
 
-def overlapping(layout: GraphLayout) -> int:
-	"""
-	Return the number of overlapping pairs of boxes.
-
-	:param layout: The layout.
-	:returns:      The number of pairs.
-	"""
-	boxes = [placement.BoundingBox for placement in layout.Placements]
-	count = 0
-	for number, first in enumerate(boxes):
-		for second in boxes[number + 1:]:
-			if (
-				min(first.MaxX, second.MaxX) - max(first.MinX, second.MinX) > 1e-6 and
-				min(first.MaxY, second.MaxY) - max(first.MinY, second.MinY) > 1e-6
-			):
-				count += 1
-
-	return count
-
-
 class Placements(Testcase):
 	def test_Default(self) -> None:
 		self.assertIs(NodePlacement.NetworkSimplex, LayeredLayout().NodePlacement)
@@ -129,7 +111,7 @@ class Placements(Testcase):
 		for placement in NodePlacement:
 			for direction in LayoutDirection:
 				with self.subTest(placement=placement.name, direction=direction.name):
-					self.assertEqual(0, overlapping(LayeredLayout(nodePlacement=placement, direction=direction).Compute(graph)))
+					self.assertEqual([], boxOverlaps(LayeredLayout(nodePlacement=placement, direction=direction).Compute(graph)))
 
 	def test_StraightChain(self) -> None:
 		"""A chain of boxes of different widths: their ports align, every edge is one vertical line."""
@@ -230,7 +212,7 @@ class Compaction(Testcase):
 		brandesKoepf = LayeredLayout(nodePlacement=NodePlacement.BrandesKoepf).Compute(graph)
 
 		self.assertLessEqual(compacted.BoundingBox.Width, brandesKoepf.BoundingBox.Width)
-		self.assertEqual(0, overlapping(compacted))
+		self.assertEqual([], boxOverlaps(compacted))
 
 
 class NetworkSimplex(Testcase):
