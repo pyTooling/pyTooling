@@ -125,12 +125,14 @@ Version 10.x (2026)
        and a marker - a shape or a group of shapes - the renderers draw.
        :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a dictionary by ID, filled by a port's ``parent`` or
        the ``ports`` parameter of every shape and group; ports move, mirror and copy with their shape or group.
-     * A :class:`~pyTooling.Cartesian2D.Shapes.Label` attaches a :class:`~pyTooling.Cartesian2D.Drawing.Text` to a
-       shape or group, placed by a :class:`~pyTooling.Cartesian2D.Shapes.LabelPlacement`: inside or outside the
-       bounding box (corners, sides, center), on or left / right of the outline at a fraction of its length, or free
-       at an offset. :attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels` holds several labels in insertion order,
-       filled by a label's ``parent`` or the ``labels`` parameter of a group; labels keep their glyphs readable and
-       upright, count for the decorated bounding box and are drawn by every renderer after their shape or group.
+     * Labels attach a :class:`~pyTooling.Cartesian2D.Drawing.Text` to a shape or group: an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` is placed by an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabelPlacement` inside or outside the bounding box (corners, sides,
+       center), or free at the reference point; the text's position is its offset. Labels have an ID:
+       :attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels` is a dictionary by ID, filled by a label's ``parent``
+       or the ``labels`` parameter of a group (:exc:`~pyTooling.Cartesian2D.DuplicateLabelError`). Labels turn with
+       their element, a group's are in its children's coordinates; they count for the decorated bounding box and are
+       drawn by every renderer after their shape, or inside their group.
      * :attr:`~pyTooling.Cartesian2D.Shapes.Shape.Outline` traces a shape's outline as a new path: a closed polyline
        through a polygon's corners, two arcs for a circle, four cubic Bezier curves approximating an ellipse, a copy of
        a path. :meth:`~pyTooling.Cartesian2D.Shapes.Path.PointAtFraction`,

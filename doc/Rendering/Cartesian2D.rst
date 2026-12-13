@@ -74,9 +74,9 @@ Every renderer draws a drawing alike:
   stays.
 * **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
   The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
-* **Labels** of a shape or group are drawn after it and the markers of its ports, in insertion order, at the label's
-  position: in the frame of the shape, or of the group outside its own rotation. The decorated bounding box includes
-  their estimated boxes.
+* **Labels** of a shape are drawn after the shape and the markers of its ports, those of a group inside the group after
+  the markers of its ports, in insertion order, at the label's position. The decorated bounding box includes their
+  estimated boxes.
 
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
 writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
