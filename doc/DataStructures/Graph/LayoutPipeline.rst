@@ -207,7 +207,7 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - few reversed edges
    * - :ref:`Rank assignment <STRUCT/Graph/Layout/Pipeline/Ranks>`
      - the acyclic edges
-     - a rank per vertex; with edge labels, every edge spans at least two ranks
+     - a rank per vertex; an edge with a label spans at least two ranks
      - ``ranking``, ``exitPointRanking``, ``edgeLabel``
      - total span of the edges (network simplex)
    * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
@@ -353,9 +353,9 @@ the crossing reduction and the coordinate assignment like vertices without a box
 edges with the same ports share one chain, unless one of them has a label.
 
 An edge's label is the extent of its chain's middle node beside the line, so the coordinate assignment keeps the room
-free, and its rank is as thick as the label. For this, the rank assignment lets every edge span at least two ranks,
-once an edge of the graph has a label (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's side is selected after the
-crossing reduction, from the order of its rank: labels next to each other turn away from each other's lines.
+free, and its rank is as thick as the label. For this, the rank assignment lets an edge with a label span at least two
+ranks (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's side is selected after the crossing reduction, from the
+order of its rank: labels next to each other turn away from each other's lines.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:

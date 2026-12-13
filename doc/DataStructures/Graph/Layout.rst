@@ -215,11 +215,9 @@ ends at a point, which is as wide as the label, and the label's box is beside th
 ``edgeLabelSpacing`` away from it. Crossing reduction, coordinate assignment and routing treat this point like the
 other points of long edges, so the label overlaps no box, no line and no other label.
 
-Once an edge of the graph has a label, every edge spans at least two ranks, also an edge without label, and the gap
-between two ranks of polyline routes is half of ``rankSpacing``: Graphviz' dot gives each edge a minimum length of two
-ranks and halves the rank separation, too. So the ranks keep their pitch, each edge has a rank between its ends for its
-label, and the graph has about twice as many ranks as without labels. An orthogonal channel is still as high as its
-tracks need; a channel without track, which lines only pass straight through, is half of ``rankSpacing`` high.
+An edge with a label spans at least two ranks: an edge between neighbouring ranks pushes its destination one rank
+further, like the Eclipse Layout Kernel's label node before the rank assignment. An edge without label may still span a
+single rank, so the parts of a graph without labels keep their size, and the ranks keep ``rankSpacing``.
 
 * A label's side is selected after the crossing reduction, like the side selection ``SMART_DOWN`` of the Eclipse Layout
   Kernel: the labels next to each other in a rank form a run, the first half of a run is placed before its lines (left

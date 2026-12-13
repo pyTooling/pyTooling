@@ -376,7 +376,7 @@ class EdgeLabels(Testcase):
 		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
 		box =    layout.GetRoute(edge).Labels[0].BoundingBox
 
-		self.assertEqual(8, layout.GetPlacement(vertices[-1]).Rank)
+		self.assertEqual(4, layout.GetPlacement(vertices[-1]).Rank)
 		self.assertTrue(layout.GetPlacement(vertices[1]).BoundingBox.MaxY < box.MinY)
 		self.assertTrue(box.MaxY < layout.GetPlacement(vertices[3]).BoundingBox.MinY)
 		self.assertEqual([], labelOverlaps(layout))
@@ -393,27 +393,34 @@ class EdgeLabels(Testcase):
 
 				layout = LayeredLayout(ranking=ranking, edgeLabel=lambda edge: edge.Value).Compute(graph)
 
-				self.assertEqual([0, 2, 4], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c)])
+				self.assertEqual([0, 2, 3], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c)])
 
 	def test_Ranking_Unlabelled(self) -> None:
-		"""Once an edge has a label, every edge spans two ranks; a gap without track is half the rank spacing."""
+		"""An edge without label spans one rank, also beside labelled edges; the ranks keep the rank spacing."""
 		graph = Graph()
 		a =     Vertex(vertexID="A", graph=graph)
 		b =     Vertex(vertexID="B", graph=graph)
 		c =     Vertex(vertexID="C", graph=graph)
 		d =     Vertex(vertexID="D", graph=graph)
-		a.EdgeToVertex(b, edgeValue="x")
+		edge =  a.EdgeToVertex(b, edgeValue="x")
 		c.EdgeToVertex(d)
 
 		for routing in EdgeRouting:
 			with self.subTest(routing=routing.name):
-				layout = LayeredLayout(edgeRouting=routing, rankSpacing=30, edgeLabel=lambda edge: edge.Value).Compute(graph)
-				upper =  layout.GetPlacement(c).BoundingBox
-				lower =  layout.GetPlacement(d).BoundingBox
+				layout = LayeredLayout(edgeRouting=routing, edgeLabel=lambda edge: edge.Value).Compute(graph)
 
-				self.assertEqual([0, 2, 0, 2], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c, d)])
+				self.assertEqual([0, 2, 0, 1], [layout.GetPlacement(vertex).Rank for vertex in (a, b, c, d)])
 				self.assertEqual(3, layout.RankCount)
-				self.assertAlmostEqual(upper.Height + 2 * 30 / 2, lower.MinY - upper.MinY)
+
+		settings = LayeredLayout(edgeRouting=EdgeRouting.Polyline, rankSpacing=30, edgeLabel=lambda edge: edge.Value)
+		layout =   settings.Compute(graph)
+		top =      layout.GetPlacement(a).BoundingBox
+		label =    layout.GetRoute(edge).Labels[0].BoundingBox
+		upper =    layout.GetPlacement(c).BoundingBox
+		lower =    layout.GetPlacement(d).BoundingBox
+
+		self.assertAlmostEqual(upper.Height + 30, lower.MinY - upper.MinY)
+		self.assertAlmostEqual(30 + label.Height + 30, layout.GetPlacement(b).BoundingBox.MinY - top.MaxY)
 
 	def test_Reversed(self) -> None:
 		graph = Graph()
