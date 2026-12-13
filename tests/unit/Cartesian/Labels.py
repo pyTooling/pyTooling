@@ -31,10 +31,12 @@
 """
 Unit tests for :class:`pyTooling.Cartesian2D.Shapes.Label` - labels of shapes and groups.
 """
-from pyTooling.Cartesian2D         import Point2D, Offset2D, AlreadyOwnedError, DuplicateLabelError
-from pyTooling.Cartesian2D.Shapes  import Label, AreaLabel, AreaLabelPlacement, Rectangle, Circle
+from copy                          import copy, deepcopy
+
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Line2D, AlreadyOwnedError, DuplicateLabelError
+from pyTooling.Cartesian2D.Shapes  import Label, AreaLabel, AreaLabelPlacement, Polygon, Rectangle, Circle
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, Text
+from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, Text, Rectangle as DrawableRectangle
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Testing             import Testcase
 
@@ -307,6 +309,68 @@ class ShapeLabels(Testcase):
 		self.assertListEqual([first, second], list(rectangle.Labels.values()))
 		self.assertIs(rectangle, first.Parent)
 
+	def test_LabelsParameter(self) -> None:
+		first =     AreaLabel("first", _Text("a"))
+		second =    AreaLabel("second", _Text("b"), AreaLabelPlacement.OutsideTop)
+		rectangle = _Rectangle(labels=(first, second))
+
+		self.assertDictEqual({"first": first, "second": second}, rectangle.Labels)
+		self.assertIs(rectangle, first.Parent)
+		self.assertIs(rectangle, second.Parent)
+
+	def test_EmptyLabels(self) -> None:
+		self.assertIsNone(_Rectangle(labels=()).Labels)
+
+	def test_LabelsInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Rectangle(labels=1)
+
+		self.assertEqual("Parameter 'labels' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_LabelsElementNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Rectangle(labels=(None, ))
+
+		self.assertEqual("An element of parameter 'labels' is None.", str(context.exception))
+
+	def test_LabelsElementText(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Rectangle(labels=(_Text(), ))
+
+		self.assertEqual("An element of parameter 'labels' is not of type 'Label'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Drawing.Text'."], context.exception.__notes__)
+
+	def test_LabelsElementOwned(self) -> None:
+		owner = _Rectangle()
+		label = AreaLabel("owned", _Text(), parent=owner)
+
+		with self.assertRaises(AlreadyOwnedError) as context:
+			_ = _Rectangle(labels=(label, ))
+
+		self.assertEqual("Label is owned by another element already.", str(context.exception))
+		self.assertListEqual([f"Got {label!r} owned by {owner!r}."], context.exception.__notes__)
+
+	def test_LabelsDuplicateID(self) -> None:
+		with self.assertRaises(DuplicateLabelError) as context:
+			_ = _Rectangle(labels=(AreaLabel("name", _Text("a")), AreaLabel("name", _Text("b"))))
+
+		self.assertEqual("Element has a label with this ID already.", str(context.exception))
+		self.assertListEqual(["Got ID 'name'."], context.exception.__notes__)
+		self.assertEqual("Two elements of parameter 'labels' have the same ID.", str(context.exception.__cause__))
+
+	def test_Drawable(self) -> None:
+		label =     AreaLabel("name", _Text())
+		rectangle = DrawableRectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), labels=(label, ))
+
+		self.assertIs(rectangle, label.Parent)
+
+	def test_CircleFromPoints(self) -> None:
+		label =  AreaLabel("name", _Text())
+		circle = Circle.FromPoints((Point2D(0, 0), Point2D(10, 0), Point2D(5, 5)), labels=(label, ))
+
+		self.assertIs(circle, label.Parent)
+
 
 class GroupLabels(Testcase):
 	def test_NoLabels(self) -> None:
@@ -493,6 +557,195 @@ class Positions(Testcase):
 		rectangle.Move(Offset2D(10, 5))
 
 		self.assertTupleEqual((30, 15), label.Position.ToTuple())
+
+
+class Transformations(Testcase):
+	def test_MirrorX(self) -> None:
+		rectangle = _Rectangle()
+		label =     AreaLabel("name", _Text(), AreaLabelPlacement.TopLeft, margin=2, parent=rectangle)
+
+		rectangle.MirrorX()
+
+		self.assertIs(AreaLabelPlacement.TopRight, label.Placement)
+		self.assertIs(TextAlignment.Right, label.Text.Alignment)
+		self.assertTupleEqual((38, 18), label.Position.ToTuple())
+
+	def test_MirrorX_Free(self) -> None:
+		rectangle = _Rectangle()
+		label =     AreaLabel("name", _Text(x=5, y=3), AreaLabelPlacement.Free, parent=rectangle)
+
+		rectangle.MirrorX()
+
+		self.assertIs(AreaLabelPlacement.Free, label.Placement)
+		self.assertIs(TextAlignment.Right, label.Text.Alignment)
+		self.assertEqual(Offset2D(-5, 3), label.Offset)
+		self.assertTupleEqual((40, 0), label.Position.ToTuple())
+
+	def test_MirrorX_Rotation(self) -> None:
+		"""The label's rotation is negated; the glyph angle is the text's own."""
+		label = AreaLabel("name", _Text(), rotation=30, parent=_Rectangle())
+
+		label.Parent.MirrorX()
+
+		self.assertEqual(330, label.Rotation)
+		self.assertEqual(0, label.Text.Rotation)
+
+	def test_MirrorY(self) -> None:
+		"""The placement and the anchor stay, like for 'Text.FlipY()'; the rotation is negated."""
+		rectangle = _Rectangle()
+		top =       AreaLabel("top", _Text(), AreaLabelPlacement.TopLeft, rotation=30, parent=rectangle)
+		free =      AreaLabel("free", _Text(x=5, y=3), AreaLabelPlacement.Free, parent=rectangle)
+
+		rectangle.MirrorY()
+
+		self.assertIs(AreaLabelPlacement.TopLeft, top.Placement)
+		self.assertIs(VerticalAnchor.Top, top.Text.Anchor)
+		self.assertEqual(330, top.Rotation)
+		self.assertEqual(Offset2D(5, -3), free.Offset)
+
+	def test_MirrorAt_Vertical(self) -> None:
+		rectangle = _Rectangle()
+		label =     AreaLabel("name", _Text(), AreaLabelPlacement.Left, parent=rectangle)
+
+		rectangle.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(0, 1)))
+
+		self.assertIs(AreaLabelPlacement.Right, label.Placement)
+
+	def test_MirrorAt_Oblique(self) -> None:
+		"""At the diagonal (direction 45 degrees), an angle r becomes 90 - r."""
+		rectangle = _Rectangle()
+		left =      AreaLabel("left", _Text(), AreaLabelPlacement.Left, rotation=30, parent=rectangle)
+		free =      AreaLabel("free", _Text(x=5), AreaLabelPlacement.Free, parent=rectangle)
+
+		rectangle.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertIs(AreaLabelPlacement.Left, left.Placement)
+		self.assertAlmostEqual(60, left.Rotation)
+		self.assertAlmostEqual(90, left.Text.Rotation)
+		self.assertAlmostEqual(0, free.Offset.XOffset)
+		self.assertAlmostEqual(5, free.Offset.YOffset)
+
+	def test_Rotate(self) -> None:
+		"""The label turns with the rectangle: placement, offset and glyphs."""
+		rectangle = _Rectangle()
+		top =       AreaLabel("top", _Text(), AreaLabelPlacement.TopLeft, margin=2, parent=rectangle)
+		free =      AreaLabel("free", _Text(x=5, y=3), AreaLabelPlacement.Free, parent=rectangle)
+
+		rectangle.Rotate(90, Point2D(0, 0))
+
+		self.assertTupleEqual((-18, 2), top.Position.ToTuple())
+		self.assertEqual(90, top.Rotation)
+		self.assertEqual(90, top.Text.Rotation)
+		self.assertEqual(Offset2D(-3, 5), free.Offset)
+		self.assertTupleEqual((0, 0), free.Position.ToTuple())
+
+	def test_Rotate_Group(self) -> None:
+		"""A rotated group keeps its labels' coordinates; they turn with its children."""
+		group = Group2D(Offset2D(10, 0), (_Rectangle(), ))
+		free =  AreaLabel("free", _Text(x=5), AreaLabelPlacement.Free, parent=group)
+
+		group.Rotate(90, Point2D(0, 0))
+
+		self.assertEqual(0, free.Rotation)
+		self.assertEqual(Offset2D(5, 0), free.Offset)
+		self.assertEqual(90, free.AbsoluteRotation)
+
+	def test_MirrorX_Group(self) -> None:
+		group = Group2D(Offset2D(10, 0), (_Rectangle(), ))
+		label = AreaLabel("name", _Text(), AreaLabelPlacement.OutsideLeft, parent=group)
+
+		group.MirrorX()
+
+		self.assertIs(AreaLabelPlacement.OutsideRight, label.Placement)
+
+	def test_MirrorY_Group(self) -> None:
+		group = Group2D(Offset2D(10, 0), (_Rectangle(), ))
+		label = AreaLabel("name", _Text(x=5, y=3), AreaLabelPlacement.Free, parent=group)
+
+		group.MirrorY()
+
+		self.assertEqual(Offset2D(5, -3), label.Offset)
+
+	def test_MirrorAt_Group(self) -> None:
+		group = Group2D(Offset2D(10, 0), (_Rectangle(), ))
+		label = AreaLabel("name", _Text(x=5), AreaLabelPlacement.Free, parent=group)
+
+		group.MirrorAt(Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertAlmostEqual(5, label.Offset.YOffset)
+
+	def test_CanvasMirror(self) -> None:
+		"""The label stays on top of the drawing."""
+		canvas =    Canvas2D()
+		rectangle = _Rectangle(parent=canvas)
+		label =     AreaLabel("name", _Text(), AreaLabelPlacement.Top, parent=rectangle)
+
+		canvas.Mirror()
+
+		self.assertIs(AreaLabelPlacement.Top, label.Placement)
+		self.assertTupleEqual((20, -20), label.Position.ToTuple())
+
+	def test_Mirrorable(self) -> None:
+		"""A label's text doesn't block mirroring the shape or group."""
+		rectangle = _Rectangle()
+		_ =         AreaLabel("name", _Text(), parent=rectangle)
+		group =     Group2D(children=(rectangle, ), labels=(AreaLabel("name", _Text()), ))
+
+		group.MirrorX()
+
+
+class Copies(Testcase):
+	def test_Label_Copy(self) -> None:
+		label = AreaLabel("name", _Text(x=5), AreaLabelPlacement.OutsideTop, margin=2, rotation=30, parent=_Rectangle())
+
+		for duplicate in (label.Copy(), copy(label), deepcopy(label)):
+			with self.subTest(duplicate=duplicate):
+				self.assertIsNone(duplicate.Parent)
+				self.assertEqual("name", duplicate.ID)
+				self.assertIsNot(label.Text, duplicate.Text)
+				self.assertIs(duplicate, duplicate.Text.Parent)
+				self.assertEqual("ab", duplicate.Text.Content)
+				self.assertEqual(Offset2D(5, 0), duplicate.Offset)
+				self.assertIs(AreaLabelPlacement.OutsideTop, duplicate.Placement)
+				self.assertEqual(2, duplicate.Margin)
+				self.assertEqual(30, duplicate.Rotation)
+
+	def test_Shape_Copy(self) -> None:
+		label =     AreaLabel("name", _Text(), AreaLabelPlacement.OutsideTop)
+		rectangle = _Rectangle(labels=(label, ))
+
+		for duplicate in (rectangle.Copy(), copy(rectangle), deepcopy(rectangle)):
+			with self.subTest(duplicate=duplicate):
+				self.assertListEqual(["name"], list(duplicate.Labels))
+				self.assertIsNot(label, duplicate.Labels["name"])
+				self.assertIs(duplicate, duplicate.Labels["name"].Parent)
+				self.assertIs(AreaLabelPlacement.OutsideTop, duplicate.Labels["name"].Placement)
+
+	def test_Shape_CopyWithoutLabels(self) -> None:
+		self.assertIsNone(_Rectangle().Copy().Labels)
+
+	def test_Conversions(self) -> None:
+		polygon =  Polygon((Point2D(0, 0), Point2D(10, 0), Point2D(10, 10)), labels=(AreaLabel("name", _Text()), ))
+		polyline = polygon.ToPolyline()
+
+		self.assertListEqual(["name"], list(polyline.Labels))
+		self.assertIs(polyline, polyline.Labels["name"].Parent)
+
+	def test_Drawable_Copy(self) -> None:
+		label =     AreaLabel("name", _Text())
+		rectangle = DrawableRectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), labels=(label, ))
+
+		self.assertListEqual(["name"], list(rectangle.Copy().Labels))
+		self.assertListEqual(["name"], list(deepcopy(rectangle).Labels))
+
+	def test_Group_Copy(self) -> None:
+		group = Group2D(Offset2D(100, 50), (_Rectangle(), ), labels=(AreaLabel("name", _Text()), ))
+
+		for duplicate in (group.Copy(), deepcopy(group)):
+			with self.subTest(duplicate=duplicate):
+				self.assertListEqual(["name"], list(duplicate.Labels))
+				self.assertIs(duplicate, duplicate.Labels["name"].Parent)
+				self.assertIsNot(group.Labels["name"], duplicate.Labels["name"])
 
 
 class DecoratedBoundingBoxes(Testcase):
