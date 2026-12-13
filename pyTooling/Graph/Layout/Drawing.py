@@ -32,8 +32,9 @@
 Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
-:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, its arrowhead and its label, and a rectangle per
-vertex with its label and its ports. A renderer then writes the canvas in a picture format.
+:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and its
+arrowhead, and a rectangle per vertex with its label and its ports. A renderer then writes the canvas in a picture
+format.
 
 .. code-block:: python
 
@@ -81,10 +82,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
 	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
 	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
-	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus, and per label of
-	  the edge a :class:`~pyTooling.Cartesian2D.Drawing.Text` in the layout's font, centered in the label's box. The line
-	  starts at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports'
-	  absolute positions.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus. The line starts
+	  at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports' absolute
+	  positions. The line has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, whose ID is the
+	  label's index in :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: its text in the layout's font
+	  is centered in the label's box.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose value is
 	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
 	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
@@ -381,11 +383,16 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		yOffset:     float
 	) -> Group2D[float]:
 		"""
-		Return the group an edge's route becomes: a line, an arrowhead at its end, a dot per junction, and its label.
+		Return the group an edge's route becomes: a line with the edge's labels, an arrowhead at its end, and a dot per
+		junction.
 
 		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
 		out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the route's point
-		next to the port takes the port's coordinate on that axis.
+		next to the port takes the port's coordinate on that axis. Each label of the route becomes an
+		:class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the line, whose ID is the label's index in
+		:attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: at
+		:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, its text's position is the
+		offset of the label box' center from the line's start.
 
 		:param route:        The edge's route.
 		:param start:        Absolute position of the source's port, where the line starts.
@@ -434,8 +441,28 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		baseY =      end._y - uy * headLength
 		halfWidth =  self._arrowWidth / 2
 
+		labels = []
+		for number, label in enumerate(route._labels):
+			box = label._boundingBox
+			labels.append(AreaLabel(
+				number,
+				Text(
+					Point2D(
+						(box._minX + box._maxX) / 2 + xOffset - start._x,
+						(box._minY + box._maxY) / 2 + yOffset - start._y
+					),
+					label._label,
+					copyPoints=False,
+					font=layout._font,
+					alignment=TextAlignment.Center,
+					anchor=VerticalAnchor.Middle,
+					fill=self._EdgeLabelFill(label)
+				),
+				AreaLabelPlacement.Free
+			))
+
 		linePoints.append(Point2D(baseX, baseY))
-		line = Polyline(linePoints, copyPoints=False, stroke=stroke)
+		line = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
 		arrowhead = Polygon(
 			(
 				end,
@@ -454,18 +481,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				self._junctionSize / 2,
 				copyPoints=False,
 				fill=Fill(stroke.Color)
-			))
-
-		for label in route._labels:
-			box = label._boundingBox
-			shapes.append(Text(
-				Point2D((box._minX + box._maxX) / 2 + xOffset, (box._minY + box._maxY) / 2 + yOffset),
-				label._label,
-				copyPoints=False,
-				font=layout._font,
-				alignment=TextAlignment.Center,
-				anchor=VerticalAnchor.Middle,
-				fill=self._EdgeLabelFill(label)
 			))
 
 		return Group2D(None, shapes, value=route._edge)

@@ -298,15 +298,21 @@ Drawing on a Canvas
 
 :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis
 points down, as large as the layout plus a margin. Each edge becomes a group of a
-:class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` and a
-dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, and its label as a
-:class:`~pyTooling.Cartesian2D.Drawing.Text` centered in the label's box; each vertex a
-:class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its :ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The
-edges come first, so the boxes are drawn on top of them; each group's or rectangle's value is its edge or vertex. All of
-them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift. An arrowhead is as long as the
-room the layout reserved for it (:attr:`GraphLayout.ArrowLength <pyTooling.Graph.Layout.GraphLayout.ArrowLength>`),
-like a label is written in the layout's font; the builder's ``arrowLength`` draws shorter heads, and
+:class:`~pyTooling.Cartesian2D.Drawing.Polyline` with the edge's labels, an arrowhead
+:class:`~pyTooling.Cartesian2D.Drawing.Polygon` and a dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction
+of its bus, each vertex a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its
+:ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The edges come first, so the boxes are drawn on top of them;
+each group's or rectangle's value is its edge or vertex. All of them are in the canvas' coordinates: a coordinate of the
+layout plus the margin's shift. An arrowhead is as long as the room the layout reserved for it
+(:attr:`GraphLayout.ArrowLength <pyTooling.Graph.Layout.GraphLayout.ArrowLength>`), like a label is written in the
+layout's font; the builder's ``arrowLength`` draws shorter heads, and
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` raises :exc:`ValueError` for a head longer than the room.
+
+An edge's line has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the route, whose ID is the label's
+index in :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels`. Its placement is :attr:`AreaLabelPlacement.Free
+<pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`: the text's position is the offset of the label box' center from
+the line's start, so the text in the layout's font is centered in the box the layout reserved, and it moves, mirrors and
+turns with the line.
 
 A vertex' rectangle has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` with the ID ``"label"``, which writes the
 vertex' label in the layout's font, centered in the box (:attr:`AreaLabelPlacement.Center

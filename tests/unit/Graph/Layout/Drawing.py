@@ -36,7 +36,7 @@ from typing                         import Hashable, Iterable, Optional as Nulla
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, Text, \
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, \
                                            TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
@@ -247,15 +247,49 @@ class Build(Testcase):
 		box =    layout.Routes[0].Labels[0].BoundingBox
 		group =  CanvasBuilder(margin=5).Build(layout).Children[0]
 
-		line, arrowhead, text = group.Children
-		self.assertIsInstance(text, Text)
-		self.assertEqual("go", text.Content)
-		self.assertIs(layout.Font, text.Font)
-		self.assertIs(TextAlignment.Center, text.Alignment)
-		self.assertIs(VerticalAnchor.Middle, text.Anchor)
-		self.assertAlmostEqual((box.MinX + box.MaxX) / 2 + 5, text.Position.X)
-		self.assertAlmostEqual((box.MinY + box.MaxY) / 2 + 5, text.Position.Y)
-		self.assertEqual(Fill(RGBAColor(0, 0, 0)), text.Fill)
+		line, arrowhead = group.Children
+		label =    line.Labels[0]
+		position = label.Position
+
+		self.assertEqual([0], list(line.Labels))
+		self.assertIsInstance(label, AreaLabel)
+		self.assertIs(AreaLabelPlacement.Free, label.Placement)
+		self.assertEqual("go", label.Text.Content)
+		self.assertIs(layout.Font, label.Text.Font)
+		self.assertIs(TextAlignment.Center, label.Text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+		self.assertEqual((line.Points[0].X, line.Points[0].Y), (position.X, position.Y))
+		self.assertAlmostEqual((box.MinX + box.MaxX) / 2 + 5, position.X + label.Offset.XOffset)
+		self.assertAlmostEqual((box.MinY + box.MaxY) / 2 + 5, position.Y + label.Offset.YOffset)
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), label.Text.Fill)
+
+	def test_EdgeLabel_Several(self) -> None:
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(0, 40, 10, 50), 1, 0, parent=layout)
+		route =       EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 40)), parent=layout)
+		EdgeLabelPlacement("head", BoundingBox2D(9, 11, 33, 21), parent=route)
+		EdgeLabelPlacement("tail", BoundingBox2D(9, 29, 33, 39), parent=route)
+
+		line =   CanvasBuilder(margin=0).Build(layout).Children[0].Children[0]
+		labels = line.Labels
+
+		self.assertEqual([0, 1], list(labels))
+		self.assertEqual(["head", "tail"], [label.Text.Content for label in labels.values()])
+		self.assertEqual((16, 6), (labels[0].Offset.XOffset, labels[0].Offset.YOffset))
+		self.assertEqual((16, 24), (labels[1].Offset.XOffset, labels[1].Offset.YOffset))
+
+	def test_EdgeLabel_None(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+
+		layout = LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)
+		group =  CanvasBuilder().Build(layout).Children[0]
+
+		self.assertIsNone(group.Children[0].Labels)
 
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
@@ -542,10 +576,10 @@ class Styling(Testcase):
 
 		children = KindBuilder().Build(LayeredLayout(edgeLabel=lambda edge: edge.Value).Compute(graph)).Children
 
-		line, arrowhead, text = children[0].Children
+		line, arrowhead = children[0].Children
 		self.assertEqual(Stroke(3, RED), line.Stroke)
 		self.assertEqual(Fill(RED), arrowhead.Fill)
-		self.assertEqual(Fill(RGBAColor(0, 255, 0)), text.Fill)
+		self.assertEqual(Fill(RGBAColor(0, 255, 0)), line.Labels[0].Text.Fill)
 		self.assertEqual(Fill(RED), children[1].Fill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Fill)
 		self.assertEqual(Stroke(2, RED), children[1].Stroke)

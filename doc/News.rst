@@ -353,7 +353,8 @@ Version 10.x (2026)
        ``edgeLabelSpacing`` away from the line, and returns it as an
        :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` in
        :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`;
-       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it.
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the edge's line.
 
    * :mod:`pyTooling.Licensing`
 
