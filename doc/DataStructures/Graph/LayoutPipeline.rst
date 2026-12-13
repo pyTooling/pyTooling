@@ -390,7 +390,8 @@ where the route leaves or enters the box perpendicular to the side.
 After the crossing reduction, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignPorts` spreads the ports of
 a side evenly and sorts them by the position of their other end, its port included, unless their order or offset is
 given. A box grows, if its ports need more than ``portSpacing`` each. A port on a side facing along the rank, or on the
-side facing away from the other end, is connected through a lane beside the box, for which the box reserves room. The
+side facing away from the other end, is connected through a lane beside the box, for which the box reserves room; the
+innermost lane is ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart. The
 result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
 :attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`; each route reports its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide`, :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`, and
@@ -447,14 +448,16 @@ The space between two ranks is a channel.
   enters a box: the nearest track keeps ``channelMargin`` from the arrowhead's base. A route leading around a box to
   enter it from the far side starts behind the arrowhead too. A long edge passes each rank vertically at its own point.
 * :attr:`EdgeRouting.Polyline <pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline>`: a straight line from port to
-  port across a channel ``rankSpacing`` high, and a vertical line through each rank a long edge passes.
+  port across a channel ``rankSpacing`` high (at least ``arrowLength``), and a vertical line through each rank a long
+  edge passes.
 
 **Buses:** with ``mergeEdges=True``, edges sharing a port share the line from the port to the track and the track
 itself (:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignChannels`); where a route branches off its bus is one
 of its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. Without merging, each edge keeps its own line and track.
 
-**Self-loops** are nested rectangular loops on the east side of their box, ``edgeSpacing`` apart; the box reserves the
-room. **Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
+**Self-loops** are nested rectangular loops on the east side of their box, the innermost one
+``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart; the box reserves the room.
+**Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Direction:

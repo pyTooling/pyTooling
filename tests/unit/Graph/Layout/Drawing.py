@@ -456,10 +456,7 @@ class Ports(Testcase):
 				self.assertAxisParallel(layout, canvas)
 
 	def test_Exact_ArrowLength(self) -> None:
-		"""
-		An arrowhead ends exactly at its port and points exactly along its end segment; it has the layout's arrow length,
-		unless it ends a self-loop.
-		"""
+		"""An arrowhead ends exactly at its port, points exactly along its end segment and has the layout's arrow length."""
 		graph =    Graph()
 		vertices = [Vertex(vertexID=number, graph=graph) for number in range(30)]
 		for number in range(1, 30):
@@ -486,8 +483,7 @@ class Ports(Testcase):
 					else:
 						self.assertEqual(tip.Y, base.Y)
 
-					if route.Edge.Source is not route.Edge.Destination:
-						self.assertAlmostEqual(11.7, abs(tip.X - base.X) + abs(tip.Y - base.Y))
+					self.assertAlmostEqual(11.7, abs(tip.X - base.X) + abs(tip.Y - base.Y))
 
 	def test_MergeEdges(self) -> None:
 		graph =  Graph()

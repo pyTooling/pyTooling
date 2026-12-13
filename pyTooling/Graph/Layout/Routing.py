@@ -592,7 +592,9 @@ class RoutingMixin(
 					endPosition[end] = value
 
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
-		# the ports leading around the box.
+		# the ports leading around the box. The innermost lane is max(edgeSpacing, arrowLength) from the box, the others
+		# edgeSpacing apart; on the east side, the lanes follow the self-loops.
+		innermost = max(self._edgeSpacing, self._arrowLength)
 		for node in range(vertexCount):
 			for laneSide in (PortSide.West, PortSide.East):
 				direct = [key for key in lines.get((node, laneSide), ()) if key in lane]
@@ -600,7 +602,7 @@ class RoutingMixin(
 				up =     sorted((key for key in direct if slots[key][0] % 2 == 1), key=lambda key: endPosition[slots[key][0]])
 				first =  loops[node] if laneSide is PortSide.East else 0
 				for number, key in enumerate(down + up, start=first + 1):
-					distance = sizes[node] / 2 + number * self._edgeSpacing
+					distance = sizes[node] / 2 + innermost + (number - 1) * self._edgeSpacing
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 
@@ -619,11 +621,18 @@ class RoutingMixin(
 
 				around.sort(key=lambda key: endAround[slots[key][0]])
 				for number, key in enumerate(around, start=first + len(down) + len(up) + 1):
-					distance = sizes[node] / 2 + number * self._edgeSpacing
+					distance = sizes[node] / 2 + innermost + (number - 1) * self._edgeSpacing
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 
-				room = (len(down) + len(up) + len(around)) * self._edgeSpacing
+				laneCount = len(down) + len(up) + len(around)
+				if laneCount == 0:
+					room = 0.0
+				elif first == 0:
+					room = innermost + (laneCount - 1) * self._edgeSpacing
+				else:
+					room = laneCount * self._edgeSpacing
+
 				if laneSide is PortSide.East:
 					highRoom[node] = room
 				else:

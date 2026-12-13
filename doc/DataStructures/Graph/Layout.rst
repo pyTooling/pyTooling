@@ -126,8 +126,9 @@ its port in one of three ways; the first one giving a port wins:
 A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and optionally its order among the ports of the side, or
 its offset from the side's first corner. The ports of a side are spread evenly, sorted by their order or by the position
 of their other end, its port included, and a box grows, if its ports need more room than ``portSpacing`` between two of
-them. A port on a side facing along the rank, or on the side facing away from the edge's other end, is connected
-through a lane beside the box; the ports of a side are sorted, so that their lines don't cross beside the box.
+them. A port on a side facing along the rank, or on the side facing away from the edge's other end, is connected through
+a lane beside the box; the ports of a side are sorted, so that their lines don't cross beside the box. The innermost
+lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
 
 .. code-block:: python
 

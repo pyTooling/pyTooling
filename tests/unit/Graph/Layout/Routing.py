@@ -766,6 +766,65 @@ class Arrowheads(Testcase):
 		self.assertTrue(any(route.IsReversed for route in layout.Routes))
 		self.assertEqual([], crossedArrowheads(layout))
 
+	def _Lanes(self, arrowLength: float) -> list[float]:
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		a.EdgeToVertex(b)
+		a.EdgeToVertex(c)
+		b.EdgeToVertex(c)
+		layout = LayeredLayout(
+			arrowLength=arrowLength,
+			port=lambda vertex, edge: Port(PortSide.East) if vertex is c else None
+		).Compute(graph)
+		box =    layout.GetPlacement(c).BoundingBox
+
+		return sorted(route.Points[-2].X - box.MaxX for route in layout.Routes if route.Edge.Destination is c)
+
+	def test_Lanes(self) -> None:
+		"""An arrowhead longer than the edge spacing fits between a box and its innermost lane."""
+		self.assertEqual([14, 24], self._Lanes(14))
+
+	def test_Lanes_Default(self) -> None:
+		"""An arrowhead shorter than the edge spacing leaves the lanes where the edge spacing puts them."""
+		self.assertEqual([10, 20], self._Lanes(8))
+
+	def _SelfLoops(self, arrowLength: float) -> list[float]:
+		graph =  Graph()
+		vertex = Vertex(vertexID="A", graph=graph)
+		vertex.EdgeToVertex(vertex)
+		vertex.EdgeToVertex(vertex)
+		layout = LayeredLayout(arrowLength=arrowLength).Compute(graph)
+		box =    layout.GetPlacement(vertex).BoundingBox
+
+		return sorted(route.BoundingBox.MaxX - box.MaxX for route in layout.Routes)
+
+	def test_SelfLoops(self) -> None:
+		"""An arrowhead longer than the edge spacing fits between a box and its innermost self-loop."""
+		self.assertEqual([14, 24], self._SelfLoops(14))
+
+	def test_SelfLoops_Default(self) -> None:
+		"""An arrowhead shorter than the edge spacing leaves the self-loops where the edge spacing puts them."""
+		self.assertEqual([10, 20], self._SelfLoops(8))
+
+	def _PolylineGap(self, arrowLength: float) -> float:
+		graph = Graph()
+		upper = Vertex(vertexID="upper", graph=graph)
+		lower = Vertex(vertexID="lower", graph=graph)
+		upper.EdgeToVertex(lower)
+		layout = LayeredLayout(edgeRouting=EdgeRouting.Polyline, rankSpacing=5, arrowLength=arrowLength).Compute(graph)
+
+		return layout.GetPlacement(lower).BoundingBox.MinY - layout.GetPlacement(upper).BoundingBox.MaxY
+
+	def test_Polyline(self) -> None:
+		"""Polyline ranks are at least an arrowhead apart."""
+		self.assertEqual(14, self._PolylineGap(14))
+
+	def test_Polyline_Default(self) -> None:
+		"""An arrowhead shorter than the rank spacing leaves the ranks the rank spacing apart."""
+		self.assertEqual(5, self._PolylineGap(4))
+
 
 class Tracks(Testcase):
 	def test_Disjoint(self) -> None:
