@@ -538,6 +538,49 @@ class Elements(Testcase):
 		self.assertEqual(1, len(list(_Render(circle))))
 
 
+	def test_Label(self) -> None:
+		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
+		_ =         Shapes.Label(Text(Point2D(0, 0), "ab"), Shapes.LabelPlacement.OutsideTop, margin=2, parent=rectangle)
+
+		elements = list(_Render(rectangle))
+		label =    elements[1]
+		text =     list(label)[0]
+		self.assertEqual(f"{NS}polygon", elements[0].tag)
+		self.assertEqual(f"{NS}g", label.tag)
+		self.assertEqual("translate(20,-2)", label.get("transform"))
+		self.assertEqual(f"{NS}text", text.tag)
+		self.assertEqual("middle", text.get("text-anchor"))
+		self.assertEqual("-2", text.get("y"))
+		self.assertEqual("ab", text.text)
+
+	def test_Label_Up(self) -> None:
+		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
+		_ =         Shapes.Label(Text(Point2D(0, 0), "ab"), Shapes.LabelPlacement.OutsideTop, margin=2, parent=rectangle)
+
+		self.assertEqual("translate(20,-22)", list(_Render(rectangle, direction=YAxisDirection.Up))[1].get("transform"))
+
+	def test_Label_AfterMarker(self) -> None:
+		circle = Circle(Point2D(5, 5), 3, stroke=BLACK)
+		_ =      Shapes.Label(Text(Point2D(0, 0), "c"), parent=circle)
+		_ =      Shapes.Port("north", Offset2D(0, 3), marker=Circle(Point2D(0, 0), 1, stroke=BLACK), parent=circle)
+
+		elements = list(_Render(circle))
+		self.assertEqual(3, len(elements))
+		self.assertEqual("translate(5,8)", elements[1].get("transform"))
+		self.assertEqual("translate(5,5)", elements[2].get("transform"))
+		self.assertEqual(f"{NS}text", list(elements[2])[0].tag)
+
+	def test_Label_OfGroup(self) -> None:
+		"""A group's label is drawn after the group, in the group's frame."""
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1, stroke=BLACK), ), rotation=90)
+		_ =     Shapes.Label(Text(Point2D(0, 0), "g"), parent=group)
+
+		elements = list(_Render(group))
+		self.assertEqual(2, len(elements))
+		self.assertEqual("translate(10,20) rotate(90)", elements[0].get("transform"))
+		self.assertEqual("translate(10,20)", elements[1].get("transform"))
+
+
 class Styles(Testcase):
 	def test_NoStroke(self) -> None:
 		circle = _Child(Circle(Point2D(0, 0), 1))

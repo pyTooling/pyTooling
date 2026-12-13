@@ -507,6 +507,28 @@ class Elements(Testcase):
 		self.assertEqual("\t\\end{scope}", lines[7])
 
 
+	def test_Label(self) -> None:
+		rectangle = Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=BLACK)
+		_ =         Shapes.Label(Text(Point2D(0, 0), "ab"), Shapes.LabelPlacement.OutsideTop, margin=2, parent=rectangle)
+		lines =     _Lines(rectangle)
+
+		self.assertEqual("\t\\begin{scope}[shift={(20,22)}]", lines[3])
+		self.assertTrue(lines[4].startswith("\t\t\\node[anchor=base, "))
+		self.assertTrue(lines[4].endswith("at (0,2) {ab};"))
+		self.assertEqual("\t\\end{scope}", lines[5])
+
+	def test_Label_OfGroup(self) -> None:
+		group = Group2D(Offset2D(10, 20), (Circle(Point2D(0, 0), 1), ))
+		_ =     Shapes.Label(Text(Point2D(0, 0), "g"), parent=group)
+		lines = _Lines(group)
+
+		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[2])
+		self.assertEqual("\t\\end{scope}", lines[4])
+		self.assertEqual("\t\\begin{scope}[shift={(10,20)}]", lines[5])
+		self.assertTrue(lines[6].endswith("{g};"))
+		self.assertEqual("\t\\end{scope}", lines[7])
+
+
 class Styles(Testcase):
 	def test_NoStyle(self) -> None:
 		self.assertEqual("\\path (0,0) circle[radius=1];", _Child(Circle(Point2D(0, 0), 1)))
