@@ -93,9 +93,9 @@ The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph
 (``TopToBottom``, ``BottomToTop``, ``LeftToRight``, ``RightToLeft``), the
 :class:`~pyTooling.Graph.Layout.Layered.CycleBreaking`, :class:`~pyTooling.Graph.Layout.Layered.Ranking`,
 :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` and :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the
-font and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the channel margin
-(distance of the outer tracks from the ranks) and components, the room of an arrowhead, and the number of crossing
-reduction sweeps.
+font and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the distance of an
+edge's label from its route, the channel margin (distance of the outer tracks from the ranks) and components, the room
+of an arrowhead, and the number of crossing reduction sweeps.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -211,9 +211,9 @@ several lines; its box is as large as its text in the layout's font.
        print(label.Label, label.BoundingBox)
 
 The layout reserves the label's room like Graphviz' dot: an edge with a label passes the rank in the middle between its
-ends at a point, which is as wide as the label, and the label's box is beside the edge's line there, ``padding`` away
-from it. Crossing reduction, coordinate assignment and routing treat this point like the other points of long edges, so
-the label overlaps no box, no line and no other label. An edge with a label spans at least two ranks: an edge between
+ends at a point, which is as wide as the label, and the label's box is beside the edge's line there,
+``edgeLabelSpacing`` away from it. Crossing reduction, coordinate assignment and routing treat this point like the
+other points of long edges, so the label overlaps no box, no line and no other label. An edge with a label spans at least two ranks: an edge between
 neighbouring ranks pushes its destination one rank further, which makes a graph, whose edges all have labels, up to
 about twice as high. An edge without label may still span a single rank.
 

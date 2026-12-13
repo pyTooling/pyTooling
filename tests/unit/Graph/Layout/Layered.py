@@ -123,6 +123,7 @@ class Settings(Testcase):
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
 		self.assertEqual(10, layout.EdgeSpacing)
+		self.assertEqual(4, layout.EdgeLabelSpacing)
 		self.assertEqual(7, layout.ChannelMargin)
 		self.assertEqual(8, layout.ArrowLength)
 		self.assertEqual(10, layout.PortSpacing)
@@ -154,6 +155,9 @@ class Settings(Testcase):
 			({"rankSpacing": "30"},     TypeError,  "Parameter 'rankSpacing' is not of type 'float' or 'int'."),
 			({"rankSpacing": 0},        ValueError, "Parameter 'rankSpacing' isn't positive."),
 			({"edgeSpacing": 0},         ValueError, "Parameter 'edgeSpacing' isn't positive."),
+			({"edgeLabelSpacing": None}, ValueError, "Parameter 'edgeLabelSpacing' is None."),
+			({"edgeLabelSpacing": "4"},  TypeError,  "Parameter 'edgeLabelSpacing' is not of type 'float' or 'int'."),
+			({"edgeLabelSpacing": -1},   ValueError, "Parameter 'edgeLabelSpacing' is negative."),
 			({"channelMargin": None},    ValueError, "Parameter 'channelMargin' is None."),
 			({"channelMargin": -1},      ValueError, "Parameter 'channelMargin' is negative."),
 			({"arrowLength": None},      ValueError, "Parameter 'arrowLength' is None."),
@@ -310,12 +314,24 @@ class EdgeLabels(Testcase):
 		self.assertEqual(0, layout.GetPlacement(a).Rank)
 		self.assertEqual(2, layout.GetPlacement(b).Rank)
 		self.assertEqual(2, len(route.Points))
-		self.assertAlmostEqual(route.Start.X + settings.Padding, box.MinX)
+		self.assertAlmostEqual(route.Start.X + settings.EdgeLabelSpacing, box.MinX)
 		self.assertAlmostEqual(2 * layout.Font.CharacterWidth * layout.Font.Size, box.Width)
 		self.assertAlmostEqual(layout.Font.Size, box.Height)
 		self.assertLess(route.Start.Y, box.MinY)
 		self.assertLess(box.MaxY, route.End.Y)
 		self.assertEqual(layout.BoundingBox, layout.BoundingBox.Union(box))
+
+	def test_Spacing(self) -> None:
+		graph = Graph()
+		edge =  Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph), edgeValue="go")
+
+		for spacing in (0, 4, 12.5):
+			with self.subTest(spacing=spacing):
+				layout = LayeredLayout(edgeLabelSpacing=spacing, edgeLabel=eventLabel).Compute(graph)
+				route =  layout.GetRoute(edge)
+
+				self.assertAlmostEqual(route.Start.X + spacing, route.Labels[0].BoundingBox.MinX)
+				self.assertEqual([], labelOverlaps(layout))
 
 	def test_Label_MultiLine(self) -> None:
 		graph = Graph()
@@ -410,8 +426,8 @@ class EdgeLabels(Testcase):
 		outerBox = outerRoute.Labels[0].BoundingBox
 
 		self.assertEqual([], middleRoute.Labels)
-		self.assertAlmostEqual(innerRoute.BoundingBox.MaxX + settings.Padding, innerBox.MinX)
-		self.assertAlmostEqual(outerRoute.BoundingBox.MaxX + settings.Padding, outerBox.MinX)
+		self.assertAlmostEqual(innerRoute.BoundingBox.MaxX + settings.EdgeLabelSpacing, innerBox.MinX)
+		self.assertAlmostEqual(outerRoute.BoundingBox.MaxX + settings.EdgeLabelSpacing, outerBox.MinX)
 		self.assertLess(innerBox.MaxX, middleRoute.BoundingBox.MaxX)
 		self.assertLess(middleRoute.BoundingBox.MinY, innerBox.MinY)
 		self.assertLess(innerBox.MaxY, middleRoute.BoundingBox.MaxY)

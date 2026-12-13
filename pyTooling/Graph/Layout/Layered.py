@@ -262,7 +262,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	The settings are given once; :meth:`Compute` lays out any number of graphs with them. A vertex' box is as large as its
 	label in :attr:`Font`, plus :attr:`Padding` on each side. The label is the vertex' value, its ID, or an empty text,
 	unless a function computing it is given. An edge has a label, if a function computing it is given; the label's box
-	is as large as its text and :attr:`Padding` away from the edge's route.
+	is as large as its text and :attr:`EdgeLabelSpacing` away from the edge's route.
 	"""
 
 	_LINE_HEIGHT:      ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
@@ -280,6 +280,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 	_componentSpacing: float                              #: Gap between two components.
 	_rankSpacing:      float                              #: Gap between two ranks.
 	_edgeSpacing:      float                              #: Smallest gap between a long edge and its neighbours.
+	_edgeLabelSpacing: float                              #: Distance between an edge's label and its route.
 	_channelMargin:    float                              #: Distance between a rank and the nearest track.
 	_arrowLength:      float                              #: Room of an arrowhead at the box, which its edge enters.
 	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
@@ -306,6 +307,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		componentSpacing: float = 30,
 		rankSpacing:      float = 30,
 		edgeSpacing:      float = 10,
+		edgeLabelSpacing: float = 4,
 		channelMargin:    float = 7,
 		arrowLength:      float = 8,
 		portSpacing:      float = 10,
@@ -332,8 +334,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		                         ``NodePlacement.NetworkSimplex``.
 		:param edgeRouting:      Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
 		:param font:             Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
-		:param padding:          Optional, distance between a label and the border of its box, and between an edge's
-		                         label and its route. Default: ``4``.
+		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
 		:param rankSpacing:      Optional, gap between two ranks of polyline routes; an orthogonal channel is as high as
@@ -341,6 +342,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
 		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
 		                         Default: ``10``.
+		:param edgeLabelSpacing: Optional, distance between an edge's label and its route, and between a self-loop's
+		                         label and the loops around it. Default: ``4``.
 		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; between an
 		                         arrowhead's base and the nearest track, where an edge enters a box. Default: ``7``.
 		:param arrowLength:      Optional, room of an arrowhead along its edge, which a channel reserves at a box, where
@@ -395,6 +398,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:raises ValueError:      If parameter 'edgeSpacing' is None.
 		:raises TypeError:       If parameter 'edgeSpacing' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'edgeSpacing' isn't positive.
+		:raises ValueError:      If parameter 'edgeLabelSpacing' is None.
+		:raises TypeError:       If parameter 'edgeLabelSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'edgeLabelSpacing' is negative.
 		:raises ValueError:      If parameter 'channelMargin' is None.
 		:raises TypeError:       If parameter 'channelMargin' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'channelMargin' is negative.
@@ -468,6 +474,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			("padding",          padding),
 			("vertexSpacing",    vertexSpacing),
 			("componentSpacing", componentSpacing),
+			("edgeLabelSpacing", edgeLabelSpacing),
 			("channelMargin",    channelMargin),
 			("portSpacing",      portSpacing)
 		):
@@ -540,6 +547,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		self._componentSpacing = componentSpacing
 		self._rankSpacing =      rankSpacing
 		self._edgeSpacing =      edgeSpacing
+		self._edgeLabelSpacing = edgeLabelSpacing
 		self._channelMargin =    channelMargin
 		self._arrowLength =      arrowLength
 		self._portSpacing =      portSpacing
@@ -619,8 +627,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		"""
 		Read-only property to access the distance between a label and the border of its box (:attr:`_padding`).
 
-		An edge's label keeps the same distance from the edge's route.
-
 		:returns: The padding.
 		"""
 		return self._padding
@@ -662,6 +668,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		:returns: The edge spacing.
 		"""
 		return self._edgeSpacing
+
+	@readonly
+	def EdgeLabelSpacing(self) -> float:
+		"""
+		Read-only property to access the distance between an edge's label and its route (:attr:`_edgeLabelSpacing`).
+
+		A self-loop's label keeps this distance from the loops around it, too.
+
+		:returns: The edge label spacing.
+		"""
+		return self._edgeLabelSpacing
 
 	@readonly
 	def ChannelMargin(self) -> float:
@@ -1162,11 +1179,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			for loop, edge in enumerate(edgeLoops, start=1):
 				if edge in edgeLabels:
 					_, labelAlong, labelAcross = edgeLabels[edge]
-					room += self._padding + labelAlong
+					room += self._edgeLabelSpacing + labelAlong
 					depths[number] = max(depths[number], labelAcross)
 					if loop < len(edgeLoops):
 						depths[number] = max(
-							depths[number], (labelAcross + 2 * self._padding) * (len(edgeLoops) + 1) / (loop + 1)
+							depths[number], (labelAcross + 2 * self._edgeLabelSpacing) * (len(edgeLoops) + 1) / (loop + 1)
 						)
 
 			loopRoom.append(room)
@@ -1221,7 +1238,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			sizes[number] / 2 + loopRoom[number] + highRoom[number] for number in range(count)
 		] + [0.0] * (len(rank) - count)
 		for number, node in labelNodes.items():
-			rightExtent[node] = self._padding + edgeLabels[chainEdges[number][0]][1]
+			rightExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
 
 		segments = []
 		for number, chain in enumerate(chains):
@@ -1315,9 +1332,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 			text, labelAlong, labelAcross = edgeLabels[chainEdges[number][0]]
 			chainLabels[number] = (
 				text,
-				along[node] + self._padding,
+				along[node] + self._edgeLabelSpacing,
 				middle - labelAcross / 2,
-				along[node] + self._padding + labelAlong,
+				along[node] + self._edgeLabelSpacing + labelAlong,
 				middle + labelAcross / 2
 			)
 
@@ -1387,12 +1404,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 					text, labelAlong, labelAcross = edgeLabels[edge]
 					label = (
 						text,
-						reach + self._padding,
+						reach + self._edgeLabelSpacing,
 						center - labelAcross / 2,
-						reach + self._padding + labelAlong,
+						reach + self._edgeLabelSpacing + labelAlong,
 						center + labelAcross / 2
 					)
-					labelRoom += self._padding + labelAlong
+					labelRoom += self._edgeLabelSpacing + labelAlong
 				else:
 					label = None
 
