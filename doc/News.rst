@@ -132,7 +132,9 @@ Version 10.x (2026)
      * Labels attach a :class:`~pyTooling.Cartesian2D.Drawing.Text` to a shape or group: an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` is placed by an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabelPlacement` inside or outside the bounding box (corners, sides,
-       center), or free at the reference point; the text's position is its offset. Labels have an ID:
+       center), or free at the reference point; a :class:`~pyTooling.Cartesian2D.Shapes.PathLabel` on or left / right
+       of a shape's outline at a :class:`~pyTooling.Cartesian2D.Shapes.PathPosition` - a fraction of the whole
+       outline, of one segment, or a bend. The text's position is a label's offset. Labels have an ID:
        :attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels` is a dictionary by ID, filled by a label's ``parent``
        or the ``labels`` parameter of every shape and group (:exc:`~pyTooling.Cartesian2D.DuplicateLabelError`). Labels
        move, mirror, turn and copy with their element, keeping their glyphs readable; a group's are in its children's

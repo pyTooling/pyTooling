@@ -71,8 +71,9 @@ Features
   or ends, with an optional direction and a marker drawn at its position. It moves and mirrors with its shape or group,
   so shapes composed in a group expose their connection points at the group.
 * **Labels** - a label attaches a text to a shape or group, inside or outside its bounding box or at its reference
-  point (:class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`). Labels have an ID, like ports; they move with their shape
-  or group, turn with it, and every renderer draws them.
+  point (:class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`), or on or beside a shape's outline - at a fraction of the
+  whole outline, of one segment, or at a bend (:class:`~pyTooling.Cartesian2D.Shapes.PathLabel`). Labels have an ID,
+  like ports; they move with their shape or group, turn with it, and every renderer draws them.
 * **Lines in Hesse normal form** - a :class:`~pyTooling.Cartesian2D.Line2D` from two points, a point and a direction,
   or a point and a normal; it measures the signed distance of a point, projects a point onto it and intersects a ray.
 * **Mirroring at a shared line** - a :class:`~pyTooling.Cartesian2D.Line2D`, like a
@@ -169,6 +170,7 @@ Base2D
        - :class:`~pyTooling.Cartesian2D.Shapes.Port`
        - :class:`~pyTooling.Cartesian2D.Shapes.Label`
          - :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`
+         - :class:`~pyTooling.Cartesian2D.Shapes.PathLabel`
      - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
        - :class:`~pyTooling.Cartesian2D.Segment2D`
        - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + LabelsMixin, PortsMixin
@@ -3073,7 +3075,47 @@ A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`,
 does a shape converted into another one, like a polygon into a polyline.
 :meth:`~pyTooling.Cartesian2D.Shapes.Label.Copy` copies a single label, without a parent and with a copy of its text.
 
+A :class:`~pyTooling.Cartesian2D.Shapes.PathLabel` is placed on the :ref:`outline <STRUCT/Cartesian2D/Outline>` of
+its shape - a group has no outline, so a path label of a group raises :exc:`TypeError`. Its ``position``, a
+:class:`~pyTooling.Cartesian2D.Shapes.PathPosition` (default :attr:`PathPosition.Center
+<pyTooling.Cartesian2D.Shapes.PathPosition.Center>`), names the point on the outline:
+
+* :meth:`PathPosition.OfPath(f) <pyTooling.Cartesian2D.Shapes.PathPosition.OfPath>` - a fraction of the whole
+  outline's length; :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Start`,
+  :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Center` and :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.End`
+  are 0, 0.5 and 1, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``;
+* :meth:`PathPosition.OfSegment(k, t) <pyTooling.Cartesian2D.Shapes.PathPosition.OfSegment>` - a fraction of segment
+  ``k``'s length: ``t = 0.5`` is the middle of that segment, whatever its length;
+* :meth:`PathPosition.AtBend(k) <pyTooling.Cartesian2D.Shapes.PathPosition.AtBend>` - the joint where segment ``k - 1``
+  ends and segment ``k`` starts; a closed outline also has bend 0 at its start point.
+
+Its placement, a :class:`~pyTooling.Cartesian2D.Shapes.PathLabelPlacement` (default ``On``), names the side: ``Left``,
+``On`` or ``Right`` of the outline, seen in its direction on the canvas - on a segment running to the right, above, on
+and below it. Beside the outline, the label is moved along the outline's normal, so the text's estimated box is
+``margin`` away; at a bend, along the bisector of both segments' normals. The text is centered at the position. The
+segment or bend index is checked, when the position is computed: an outline without that segment or bend raises
+:exc:`~pyTooling.Exceptions.InvalidOperationError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D         import Point2D
+   from pyTooling.Cartesian2D.Shapes  import PathLabel, PathLabelPlacement, PathPosition
+   from pyTooling.Cartesian2D.Groups  import Canvas2D, YAxisDirection
+   from pyTooling.Cartesian2D.Drawing import Polyline, Text
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   line =   Polyline((Point2D(0, 0), Point2D(100, 0), Point2D(100, 40), Point2D(160, 40)), parent=canvas)
+   rate =   PathLabel("rate", Text(Point2D(0, 0), "115200"), PathLabelPlacement.Left,
+                      position=PathPosition.OfPath(0.25), margin=1, parent=line)
+   tx =     PathLabel("tx", Text(Point2D(0, 0), "TX"), PathLabelPlacement.Right,
+                      position=PathPosition.OfSegment(2, 0.5), margin=1, parent=line)
+
+   rate.Position                      # Point2D(50.0, -6.0)
+   tx.Position                        # Point2D(130.0, 46.0)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Port`
       |rarr| Named points of shapes and groups, attached the same way.
+   :ref:`STRUCT/Cartesian2D/Outline`
+      |rarr| The path a path label is placed on.
