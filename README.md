@@ -165,7 +165,7 @@ implementations are provided as well.
 pyTooling also provides [fast and powerful data structures](https://pytooling.github.io/pyTooling/DataStructures/index.html)
 offering object-oriented APIs:
 
-* [Graph data structure](https://pytooling.github.io/pyTooling/DataStructures/Graph.html)  
+* [Graph data structure](https://pytooling.github.io/pyTooling/DataStructures/Graph/index.html)  
   &rarr; A directed graph implementation using a `Vertex` and an `Edge` class.
 * [Path data structure](https://pytooling.github.io/pyTooling/DataStructures/Path/index.html)  
   &rarr; To be documented.
