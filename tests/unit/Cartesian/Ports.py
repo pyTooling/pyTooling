@@ -35,10 +35,11 @@ from copy                          import copy, deepcopy
 
 from pyTooling.Cartesian2D         import Point2D, Vector2D, Offset2D, Line2D, LineSegment2D, AlreadyOwnedError, \
                                           DuplicatePortError
-from pyTooling.Cartesian2D.Shapes  import Port, Polygon, Rectangle, Circle, Ellipse, Path, Polyline
+from pyTooling.Cartesian2D.Shapes  import Decoration, Port, Polygon, Rectangle, Circle, Ellipse, Path, Polyline
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import Square as DrawableSquare, Rectangle as DrawableRectangle, \
                                           Circle as DrawableCircle, Stroke, RGBAColor
+from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Testing             import Testcase
 
 
@@ -723,6 +724,32 @@ class Copies(Testcase):
 		self.assertTupleEqual((90, 55), other.Ports["in"].AbsolutePosition.ToTuple())
 		self.assertIs(deep, deep.Ports["in"].Parent)
 		self.assertIsNot(port.Marker, deep.Ports["in"].Marker)
+
+
+class Decorations(Testcase):
+	def test_Port(self) -> None:
+		"""A port is a decoration of its shape or group."""
+		port = Port("east", Offset2D(40, 10))
+
+		self.assertIsInstance(port, Decoration)
+		self.assertIs(port, port._ChildFrame)
+
+	def test_Decoration(self) -> None:
+		with self.assertRaises(AbstractClassError):
+			_ = Decoration("east")
+
+	def test_ParentReadOnly(self) -> None:
+		"""The read-only parent of a decoration names its kind in the note."""
+		port = Port("east", Offset2D(40, 10), parent=_Rectangle())
+
+		with self.assertRaises(TypeError) as context:
+			port.Parent = None
+
+		self.assertEqual("The parent of a 'pyTooling.Cartesian2D.Shapes.Port' is read-only.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'NoneType'.", "A port is added to a shape or group, when it's created with it as parent."],
+			context.exception.__notes__
+		)
 
 
 class Representations(Testcase):

@@ -125,6 +125,10 @@ Version 10.x (2026)
        and a marker - a shape or a group of shapes - the renderers draw.
        :attr:`~pyTooling.Cartesian2D.Shapes.PortsMixin.Ports` is a dictionary by ID, filled by a port's ``parent`` or
        the ``ports`` parameter of every shape and group; ports move, mirror and copy with their shape or group.
+     * :class:`~pyTooling.Cartesian2D.Shapes.Decoration` is the abstract base-class of an item attached to a shape or
+       group, like a port or a label: its ID (checked, unique among its kind), its read-only parent, its computed
+       position, the frame of what it draws (:attr:`~pyTooling.Cartesian2D.Shapes.Decoration.AbsoluteOffset`,
+       :attr:`~pyTooling.Cartesian2D.Shapes.Decoration.AbsoluteRotation`) and the copy protocol.
      * Labels attach a :class:`~pyTooling.Cartesian2D.Drawing.Text` to a shape or group: an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` is placed by an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabelPlacement` inside or outside the bounding box (corners, sides,

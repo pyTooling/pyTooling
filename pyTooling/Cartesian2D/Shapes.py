@@ -733,7 +733,160 @@ Segment2D._PARENT_TYPE = (Shape, )
 
 
 @export
-class Port(Base2D[Coordinate], Generic[Coordinate]):
+@abstractclass
+class Decoration(Base2D[Coordinate], Generic[Coordinate]):
+	"""
+	Abstract base-class of an item attached to a shape or group, like a :class:`Port`.
+
+	A decoration has an :attr:`ID`, unique among its kind within its shape or group, and belongs to the shape or group it
+	was created with: its :attr:`~pyTooling.Cartesian2D.Base2D.Parent` is read-only. Its :attr:`Position` is computed from
+	its shape or group, so it moves, mirrors and rotates with it. A decoration is the frame of what it draws, like a
+	port's marker: :attr:`AbsoluteOffset` and :attr:`AbsoluteRotation` place it relative to the origin. Decorations are
+	part of an element's :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox`.
+
+	A derived class names its kind in :attr:`_KIND_NAME`, implements :attr:`Position`, :meth:`Copy`, the mirror methods
+	and :meth:`_Rotate`, and registers itself in its shape or group.
+	"""
+
+	_KIND_NAME: ClassVar[str]  #: Name of the derived class' kind in messages, like ``port``.
+
+	_id: Hashable  #: ID of the decoration, unique among its kind within its shape or group.
+
+	def __init__(self, decorationID: Hashable, *, parent: Nullable[Base2D[Coordinate]] = None) -> None:
+		"""
+		Initializes a decoration with its ID; the derived class registers it in its shape or group.
+
+		The messages name the derived class' ID parameter, like ``portID``.
+
+		:param decorationID: ID of the decoration, unique among its kind within its shape or group.
+		:param parent:       Optional, the shape or group the decoration is added to. Default: ``None``, no parent.
+		:raises ValueError:  If parameter 'decorationID' is None.
+		:raises TypeError:   If parameter 'decorationID' is not hashable.
+		:raises TypeError:   If parameter 'parent' is not of a type in :attr:`_PARENT_TYPE`.
+		"""
+		super().__init__(parent=parent)
+
+		if decorationID is None:
+			raise ValueError(f"Parameter '{self._KIND_NAME}ID' is None.")
+		elif not isinstance(decorationID, Hashable):
+			ex = TypeError(f"Parameter '{self._KIND_NAME}ID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(decorationID)}'.")
+			raise ex
+
+		self._id = decorationID
+
+	@Base2D.Parent.setter
+	def Parent(self, parent: Nullable[Base2D[Coordinate]]) -> None:
+		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+		ex.add_note(f"A {self._KIND_NAME} is added to a shape or group, when it's created with it as parent.")
+		raise ex
+
+	@readonly
+	def ID(self) -> Hashable:
+		"""
+		Read-only property to access the decoration's ID (:attr:`_id`).
+
+		:returns: ID of the decoration, unique among its kind within its shape or group.
+		"""
+		return self._id
+
+	@readonly
+	@abstractmethod
+	def Position(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the decoration's position in its frame.
+
+		:returns: A new 2D-point without parent.
+		"""
+
+	@readonly
+	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
+		"""
+		Read-only property to return the offset of the decoration's position relative to the origin.
+
+		The decoration is the frame of what it draws, so this is the offset those coordinates are moved by, after they are
+		rotated by :attr:`AbsoluteRotation`.
+
+		:returns: A new 2D-offset.
+		"""
+		position = self.Position
+		offset =   Offset2D(position._x, position._y)
+		if (frame := self.Frame) is None:
+			return offset
+		elif (rotation := frame.AbsoluteRotation) == 0:
+			return offset + frame.AbsoluteOffset
+
+		return offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
+
+	@readonly
+	def AbsoluteRotation(self) -> float:
+		"""
+		Read-only property to return the rotation of the decoration's frame relative to the origin.
+
+		The decoration is the frame of what it draws, so that is rotated by this angle. It's the sum of the
+		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain.
+
+		:returns: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
+
+	@readonly
+	def _ChildFrame(self) -> Decoration[Coordinate]:
+		"""
+		Read-only property to access the frame the coordinates of what the decoration draws are relative to: itself.
+
+		:returns: This decoration.
+		"""
+		return self
+
+	@abstractmethod
+	def _MirrorX(self) -> None:
+		"""
+		Mirror the decoration at a vertical axis, as its shape or group is mirrored (inplace).
+		"""
+
+	@abstractmethod
+	def _MirrorY(self) -> None:
+		"""
+		Mirror the decoration at a horizontal axis, as its shape or group is mirrored (inplace).
+		"""
+
+	@abstractmethod
+	def _MirrorAt(self, normal: Vector2D[float]) -> None:
+		"""
+		Mirror the decoration at a line, as its shape or group is mirrored (inplace).
+
+		:param normal: The normal of the line, of length 1.
+		"""
+
+	@abstractmethod
+	def _Rotate(self, angle: float) -> None:
+		"""
+		Rotate the decoration, as its shape or group is rotated (inplace).
+
+		:param angle: The angle in degrees, counterclockwise with the y-axis up.
+		"""
+
+	@abstractmethod
+	def Copy(self) -> Self:
+		"""
+		Create a new decoration as a copy of this decoration, without a parent.
+
+		:returns: Copy of this decoration.
+		"""
+
+	def __copy__(self) -> Self:
+		"""
+		Returns a copy of this decoration for :func:`copy.copy`.
+
+		:returns: Copy of this decoration.
+		"""
+		return self.Copy()
+
+
+@export
+class Port(Decoration[Coordinate], Generic[Coordinate]):
 	"""
 	A port is a named point of a shape or group, where a line can start or end.
 
@@ -745,9 +898,9 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 	combines several shapes, like a circle with a cross. Its coordinates are relative to the port's position.
 	"""
 
+	_KIND_NAME:   ClassVar[str] = "port"      #: Name of the kind in messages.
 	_MARKER_TYPE: ClassVar[tuple[type, ...]]  #: Types a marker can have: a shape, or a group of shapes.
 
-	_id:        Hashable                     #: ID of the port, unique within its shape or group.
 	_offset:    Offset2D[Coordinate]         #: Position of the port, relative to the reference point.
 	_direction: Nullable[Vector2D[float]]    #: Direction of a line leaving the shape at the port, or ``None``.
 	_marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]  #: Drawn at the port's position, or ``None``.
@@ -785,14 +938,7 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
 		:raises DuplicatePortError: If parameter 'parent' has a port with the same ID.
 		"""
-		super().__init__(parent=parent)
-
-		if portID is None:
-			raise ValueError("Parameter 'portID' is None.")
-		elif not isinstance(portID, Hashable):
-			ex = TypeError("Parameter 'portID' is not hashable.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(portID)}'.")
-			raise ex
+		super().__init__(portID, parent=parent)
 
 		if offset is None:
 			raise ValueError("Parameter 'offset' is None.")
@@ -833,7 +979,6 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 
 			ports[portID] = self
 
-		self._id =        portID
 		self._offset =    offset.Copy()
 		self._direction = direction
 		self._marker =    marker
@@ -914,22 +1059,6 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 			parent=shape
 		)
 
-	@Base2D.Parent.setter
-	def Parent(self, parent: Nullable[PortsMixin]) -> None:
-		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
-		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-		ex.add_note("A port is added to a shape or group, when it's created with it as parent.")
-		raise ex
-
-	@readonly
-	def ID(self) -> Hashable:
-		"""
-		Read-only property to access the port's ID (:attr:`_id`).
-
-		:returns: ID of the port, unique within its shape or group.
-		"""
-		return self._id
-
 	@readonly
 	def Offset(self) -> Offset2D[Coordinate]:
 		"""
@@ -992,37 +1121,6 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 		return Point2D(offset._xOffset, offset._yOffset)
 
 	@readonly
-	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
-		"""
-		Read-only property to return the offset of the port's position relative to the origin.
-
-		The port is the frame of its marker, so this is the offset the marker's coordinates are moved by, after they are
-		rotated by :attr:`AbsoluteRotation`.
-
-		:returns: A new 2D-offset.
-		"""
-		position = self.Position
-		offset =   Offset2D(position._x, position._y)
-		if (frame := self.Frame) is None:
-			return offset
-		elif (rotation := frame.AbsoluteRotation) == 0:
-			return offset + frame.AbsoluteOffset
-
-		return offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
-
-	@readonly
-	def AbsoluteRotation(self) -> float:
-		"""
-		Read-only property to return the rotation of the port's frame relative to the origin.
-
-		The port is the frame of its marker, so the marker is rotated by this angle. It's the sum of the
-		:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain.
-
-		:returns: The angle in degrees, counterclockwise with the y-axis up.
-		"""
-		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
-
-	@readonly
 	def AbsoluteDirection(self) -> Nullable[Vector2D[float]]:
 		"""
 		Read-only property to return the direction of a line leaving the shape at the port, relative to the origin.
@@ -1037,15 +1135,6 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 			return direction
 
 		return direction._Rotated(*toSineAndCosine(rotation))
-
-	@readonly
-	def _ChildFrame(self) -> Port[Coordinate]:
-		"""
-		Read-only property to access the frame the coordinates of the port's marker are relative to: the port itself.
-
-		:returns: This port.
-		"""
-		return self
 
 	def _MirrorX(self) -> None:
 		"""
@@ -1127,14 +1216,6 @@ class Port(Base2D[Coordinate], Generic[Coordinate]):
 			marker=None if self._marker is None else self._marker.Copy()
 		)
 
-	def __copy__(self) -> Self:
-		"""
-		Returns a copy of this port for :func:`copy.copy`.
-
-		:returns: Copy of this port.
-		"""
-		return self.Copy()
-
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
 		Returns a copy of this port for :func:`copy.deepcopy`.
@@ -1169,18 +1250,20 @@ Port._MARKER_TYPE = (Shape, )
 
 @export
 @abstractclass
-class Label(Base2D[Coordinate], Generic[Coordinate]):
+class Label(Decoration[Coordinate], Generic[Coordinate]):
 	"""
 	Abstract base-class of a label: a text attached to a shape or group, placed relative to it.
 
-	A label has an :attr:`ID`, unique within its shape or group, and owns a :class:`~pyTooling.Cartesian2D.Drawing.Text`.
+	A label is a :class:`Decoration`: it has an :attr:`~Decoration.ID`, unique among the labels of its shape or group, and
+	a read-only parent. It owns a :class:`~pyTooling.Cartesian2D.Drawing.Text`.
 	It's the text's frame: the text's position is the label's :attr:`Offset` from its :attr:`Position`, which a derived
 	class computes from the element, in the coordinates of the element's ports. So the label moves and mirrors with the
 	element, and turns with it: rotating the element adds the angle to :attr:`Rotation` and to the text's glyph angle. The
 	glyphs are never mirrored.
 	"""
 
-	_id:       Hashable  #: ID of the label, unique within its shape or group.
+	_KIND_NAME: ClassVar[str] = "label"  #: Name of the kind in messages.
+
 	_text:     _Text     #: The label's text, its position relative to the label's position.
 	_margin:   float     #: Distance of the text from the bounding box or the outline.
 	_rotation: float     #: Angle the label is turned by with its element, counterclockwise with the y-axis up.
@@ -1217,16 +1300,9 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		:raises TypeError:         If parameter 'rotation' is not of type :class:`float` or :class:`int`.
 		:raises TypeError:         If parameter 'parent' is not of a type in :attr:`_PARENT_TYPE`.
 		"""
-		super().__init__(parent=parent)
+		super().__init__(labelID, parent=parent)
 
 		from pyTooling.Cartesian2D.Drawing import Text
-
-		if labelID is None:
-			raise ValueError("Parameter 'labelID' is None.")
-		elif not isinstance(labelID, Hashable):
-			ex = TypeError("Parameter 'labelID' is not hashable.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(labelID)}'.")
-			raise ex
 
 		if text is None:
 			raise ValueError("Parameter 'text' is None.")
@@ -1257,27 +1333,10 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
 			raise ex
 
-		self._id =       labelID
 		self._text =     text
 		self._margin =   margin
 		self._rotation = rotation % 360
 		text._parent =   self
-
-	@Base2D.Parent.setter
-	def Parent(self, parent: Nullable[LabelsMixin]) -> None:
-		ex = TypeError(f"The parent of a '{getFullyQualifiedName(self)}' is read-only.")
-		ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-		ex.add_note("A label is added to a shape or group, when it's created with it as parent.")
-		raise ex
-
-	@readonly
-	def ID(self) -> Hashable:
-		"""
-		Read-only property to access the label's ID (:attr:`_id`).
-
-		:returns: ID of the label, unique within its shape or group.
-		"""
-		return self._id
 
 	@readonly
 	def Text(self) -> _Text:
@@ -1324,18 +1383,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		return self._rotation
 
 	@readonly
-	@abstractmethod
-	def Position(self) -> Point2D[float]:
-		"""
-		Read-only property to return the label's position in the coordinates of its shape's or group's ports.
-
-		The position is computed on each access, so it follows changes of the element. A label without a parent is at the
-		origin.
-
-		:returns: A new 2D-point without parent.
-		"""
-
-	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
 		Read-only property to return an estimate of the smallest axis-aligned bounding box enclosing the label's text.
@@ -1346,46 +1393,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		position = self.Position
 		return self._text.BoundingBox + Offset2D(position._x, position._y)
-
-	@readonly
-	def AbsoluteOffset(self) -> Offset2D[float]:
-		"""
-		Read-only property to return the offset of the label's position relative to the origin.
-
-		The label is the frame of its text, so this is the offset the text's coordinates are moved by, after they are
-		rotated by :attr:`AbsoluteRotation`.
-
-		:returns: A new 2D-offset.
-		"""
-		position = self.Position
-		offset =   Offset2D(position._x, position._y)
-		if (frame := self.Frame) is None:
-			return offset
-		elif (rotation := frame.AbsoluteRotation) == 0:
-			return offset + frame.AbsoluteOffset
-
-		return offset._Rotated(*toSineAndCosine(rotation)) + frame.AbsoluteOffset
-
-	@readonly
-	def AbsoluteRotation(self) -> float:
-		"""
-		Read-only property to return the rotation of the label's frame relative to the origin.
-
-		It's the sum of the :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Rotation` of all groups up the parent chain; the
-		label's own :attr:`Rotation` is in its text's glyph angle.
-
-		:returns: The angle in degrees, counterclockwise with the y-axis up.
-		"""
-		return 0.0 if (frame := self.Frame) is None else frame.AbsoluteRotation
-
-	@readonly
-	def _ChildFrame(self) -> Label[Coordinate]:
-		"""
-		Read-only property to access the frame the coordinates of the label's text are relative to: the label itself.
-
-		:returns: This label.
-		"""
-		return self
 
 	def _Up(self) -> int:
 		"""
@@ -1467,24 +1474,6 @@ class Label(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		self._rotation = (self._rotation + angle) % 360
 		self._text._Rotate(angle)
-
-	@abstractmethod
-	def Copy(self) -> Self:
-		"""
-		Create a new label as a copy of this label.
-
-		The copy has no parent. It holds a copy of the text, and the same ID, placement, margin and rotation.
-
-		:returns: Copy of this label.
-		"""
-
-	def __copy__(self) -> Self:
-		"""
-		Returns a copy of this label for :func:`copy.copy`.
-
-		:returns: Copy of this label.
-		"""
-		return self.Copy()
 
 	def __str__(self) -> str:
 		"""
