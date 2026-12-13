@@ -1,0 +1,35 @@
+{
+	"vertices": [
+		"lib_utilities.counter",
+		"lib_utilities.sync_bits",
+		"lib_utilities.debouncer",
+		"lib_utilities.counter(rtl)",
+		"lib_utilities.counter(sim)",
+		"lib_utilities.sync_bits(rtl)",
+		"lib_utilities.debouncer(rtl)",
+		"lib_stopwatch.seg7_encoder",
+		"lib_stopwatch.seg7_display",
+		"lib_stopwatch.stopwatch",
+		"lib_stopwatch.toplevel",
+		"lib_stopwatch.seg7_encoder(rtl)",
+		"lib_stopwatch.seg7_display(rtl)",
+		"lib_stopwatch.stopwatch(rtl)",
+		"lib_stopwatch.toplevel(rtl)"
+	],
+	"edges": [
+		["lib_utilities.counter", "lib_utilities.counter(rtl)", 1],
+		["lib_utilities.counter", "lib_utilities.counter(sim)", 1],
+		["lib_utilities.sync_bits", "lib_utilities.sync_bits(rtl)", 1],
+		["lib_utilities.debouncer", "lib_utilities.debouncer(rtl)", 1],
+		["lib_utilities.debouncer(rtl)", "lib_utilities.sync_bits", 1],
+		["lib_stopwatch.seg7_encoder", "lib_stopwatch.seg7_encoder(rtl)", 1],
+		["lib_stopwatch.seg7_display", "lib_stopwatch.seg7_display(rtl)", 1],
+		["lib_stopwatch.stopwatch", "lib_stopwatch.stopwatch(rtl)", 1],
+		["lib_stopwatch.toplevel", "lib_stopwatch.toplevel(rtl)", 1],
+		["lib_stopwatch.seg7_display(rtl)", "lib_stopwatch.seg7_encoder", 1],
+		["lib_stopwatch.stopwatch(rtl)", "lib_utilities.counter", 1],
+		["lib_stopwatch.toplevel(rtl)", "lib_utilities.debouncer", 1],
+		["lib_stopwatch.toplevel(rtl)", "lib_stopwatch.stopwatch", 1],
+		["lib_stopwatch.toplevel(rtl)", "lib_stopwatch.seg7_display", 1]
+	]
+}
