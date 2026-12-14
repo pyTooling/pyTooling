@@ -139,8 +139,8 @@ class JSONWriter(Visitor):
 
 	**Grouped records** are a JSON object: the format version (``format``), the table's ID and title, if it has them, the
 	column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``).
-	The rows of several row groups of one kind are one list; a kind without rows is an empty list. Besides the needs of
-	records, the row groups must be in the order header, body, footer (:meth:`IsValid`).
+	The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title.
+	Besides the needs of records, the row groups must be in the order header, body, footer (:meth:`IsValid`).
 
 	A value is written as the :mod:`json` module writes it: a tuple as an array, the keys of a dictionary as texts. A
 	value JSON can't encode - a :class:`~datetime.datetime`, a :class:`~pathlib.Path`, an own class, a ``NaN`` - raises
@@ -389,6 +389,11 @@ class JSONWriter(Visitor):
 		self._cells =        []
 		self._columnIDs =    []
 		table.Visit(self)
+
+		if self._form is JSONForm.GroupedRecords:
+			for key in _GROUPED_RECORDS_KEYS.values():
+				if len(self._document[key]) == 0:
+					del self._document[key]
 
 		return json_dumps(self._document, indent=self._indent, ensure_ascii=False, allow_nan=False)
 

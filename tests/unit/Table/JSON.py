@@ -361,9 +361,7 @@ class Writing(Testcase):
 			{
 				"format":  "1.0",
 				"columns": ["name", "min", "max"],
-				"headers": [],
-				"body":    [{"name": "alpha", "min": 1, "max": 2.5}, {"name": "beta", "min": None, "max": True}],
-				"footers": []
+				"body":    [{"name": "alpha", "min": 1, "max": 2.5}, {"name": "beta", "min": None, "max": True}]
 			},
 			json_loads(JSONWriter(JSONForm.GroupedRecords).Render(table))
 		)
@@ -428,7 +426,7 @@ class Writing(Testcase):
 
 	def test_GroupedRecords_Empty(self) -> None:
 		self.assertEqual(
-			"{\"format\": \"1.0\", \"columns\": [], \"headers\": [], \"body\": [], \"footers\": []}",
+			"{\"format\": \"1.0\", \"columns\": []}",
 			JSONWriter(JSONForm.GroupedRecords, None).Render(Table())
 		)
 
