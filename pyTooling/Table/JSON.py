@@ -639,36 +639,36 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 	A reader is configured once and reads many texts and files.
 	"""
 
-	_form: JSONForm  #: Form of the JSON texts read.
+	_dialect: JSONDialect  #: Dialect of the JSON texts read.
 
-	def __init__(self, form: JSONForm = JSONForm.DEFAULT) -> None:
+	def __init__(self, dialect: JSONDialect = JSONDialect.DEFAULT) -> None:
 		"""
 		Initializes a reader of JSON documents and files.
 
-		:param form:        Optional, form of the JSON texts read. Default: :attr:`JSONForm.Document
-		                    <pyTooling.Table.JSON.JSONForm.Document>`.
-		:raises ValueError: If parameter 'form' is None.
-		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSON.JSONForm`.
+		:param dialect:     Optional, dialect of the JSON texts read. Default: :attr:`JSONDialect.Document
+		                    <pyTooling.Table.JSON.JSONDialect.Document>`.
+		:raises ValueError: If parameter 'dialect' is None.
+		:raises TypeError:  If parameter 'dialect' is not of type :class:`~pyTooling.Table.JSON.JSONDialect`.
 		"""
 		super().__init__()
 
-		if form is None:
-			raise ValueError("Parameter 'form' is None.")
-		elif not isinstance(form, JSONForm):
-			ex = TypeError("Parameter 'form' is not of type 'JSONForm'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(form)}'.")
+		if dialect is None:
+			raise ValueError("Parameter 'dialect' is None.")
+		elif not isinstance(dialect, JSONDialect):
+			ex = TypeError("Parameter 'dialect' is not of type 'JSONDialect'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dialect)}'.")
 			raise ex
 
-		self._form = form
+		self._dialect = dialect
 
 	@readonly
-	def Form(self) -> JSONForm:
+	def Dialect(self) -> JSONDialect:
 		"""
-		Read-only property to access the form of the JSON texts read (:attr:`_form`).
+		Read-only property to access the dialect of the JSON texts read (:attr:`_dialect`).
 
-		:returns: The form of the reader.
+		:returns: The dialect of the reader.
 		"""
-		return self._form
+		return self._dialect
 
 	def Parse(self, text: str) -> Table:
 		"""
@@ -723,9 +723,9 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 			ex.add_note(str(cause))
 			raise ex from cause
 
-		if self._form is JSONForm.Records:
+		if self._dialect is JSONDialect.Records:
 			return self._ParseRecords(document)
-		elif self._form is JSONForm.GroupedRecords:
+		elif self._dialect is JSONDialect.GroupedRecords:
 			return self._ParseGroupedRecords(document)
 
 		return self._ParseDocument(document)

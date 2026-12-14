@@ -738,11 +738,11 @@ The reader validates a document against the JSON Schema of the format version it
 
 .. rubric:: Records
 
-As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer and the reader use
-**records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column. A
-writer needs an ID of type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
-A reader creates a column per key, in the order the keys appear first; a record without a key gets a cell without a
-value in that column.
+As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer and the reader
+use **records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column.
+A writer needs an ID of type :class:`str` for each column and no spans
+(:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`). A reader creates a column per key, in the order the keys appear
+first; a record without a key gets a cell without a value in that column.
 
 .. code-block:: Python
 
@@ -761,9 +761,9 @@ value in that column.
 
 .. rubric:: Grouped Records
 
-As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer and the
-reader use **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has
-them, the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``,
+As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer
+and the reader use **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if
+it has them, the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``,
 ``footers``). The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing
 ID or title. As for records, a writer needs an ID of type :class:`str` for each column and no spans, and the row groups
 in the order header, body, footer. A table with a header row group between two body row groups doesn't fit
@@ -835,7 +835,7 @@ in the order header, body, footer. A table with a header row group between two b
 A reader creates a table of the ID and title stated, a body column group of a column per column ID, and a header, a body
 and a footer row group; the body row group always, the header and footer row groups only if they have records. Missing
 ``headers``, ``body`` and ``footers`` are read as empty lists, a record without a column's key gets a cell without a
-value in that column. A key the form doesn't know, in the object or in a record, raises a
+value in that column. A key the dialect doesn't know, in the object or in a record, raises a
 :exc:`~pyTooling.Table.JSON.JSONTableError`.
 
 .. attention::
