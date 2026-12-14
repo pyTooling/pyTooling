@@ -90,19 +90,15 @@ gives equal output: every decision is made in the order of the graph's vertices 
 
 .. [#Sugiyama1981] K. Sugiyama, S. Tagawa, M. Toda: *Methods for Visual Understanding of Hierarchical System
    Structures*. IEEE Transactions on Systems, Man, and Cybernetics 11 (2), 1981, pp. 109-125,
-   `doi:10.1109/TSMC.1981.4308636 <https://doi.org/10.1109/TSMC.1981.4308636>`__.
+   :doi:`10.1109/TSMC.1981.4308636`.
 .. [#Eades1993] P. Eades, X. Lin, W. F. Smyth: *A fast and effective heuristic for the feedback arc set problem*.
-   Information Processing Letters 47 (6), 1993, pp. 319-323,
-   `doi:10.1016/0020-0190(93)90079-O <https://doi.org/10.1016/0020-0190(93)90079-O>`__.
+   Information Processing Letters 47 (6), 1993, pp. 319-323, :doi:`10.1016/0020-0190(93)90079-O`.
 .. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
-   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
-   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230, :doi:`10.1109/32.221135`.
 .. [#Brandes2001] U. Brandes, B. Koepf: *Fast and Simple Horizontal Coordinate Assignment*. Graph Drawing (GD 2001),
-   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44,
-   `doi:10.1007/3-540-45848-4_3 <https://doi.org/10.1007/3-540-45848-4_3>`__.
+   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44, :doi:`10.1007/3-540-45848-4_3`.
 .. [#Schulze2014] C. D. Schulze, M. Spoenemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
-   Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106,
-   `doi:10.1016/j.jvlc.2013.11.005 <https://doi.org/10.1016/j.jvlc.2013.11.005>`__.
+   Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
 """
 from __future__                       import annotations
 
@@ -1528,10 +1524,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, metaclass=Extend
 		.. rubric:: References
 
 		.. [#Barth2004] W. Barth, P. Mutzel, M. Juenger: *Simple and Efficient Bilayer Cross Counting*. Journal of Graph
-		   Algorithms and Applications 8 (2), 2004, pp. 179-194,
-		   `doi:10.7155/jgaa.00088 <https://doi.org/10.7155/jgaa.00088>`__.
+		   Algorithms and Applications 8 (2), 2004, pp. 179-194, :doi:`10.7155/jgaa.00088`.
 		.. [#Fenwick1994] P. M. Fenwick: *A new data structure for cumulative frequency tables*. Software: Practice and
-		   Experience 24 (3), 1994, pp. 327-336, `doi:10.1002/spe.4380240306 <https://doi.org/10.1002/spe.4380240306>`__.
+		   Experience 24 (3), 1994, pp. 327-336, :doi:`10.1002/spe.4380240306`.
 
 		:param ranks:     The nodes of each rank, in order.
 		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below; the edge's end

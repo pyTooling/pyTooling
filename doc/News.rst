@@ -23,6 +23,12 @@ Version 10.x (2026)
        :class:`~pyTooling.Table.CSV.Dialect` states delimiter, quoting and line terminator; Excel's, Excel's
        tab-separated and Unix's dialects are classmethods, :meth:`~pyTooling.Table.CSV.Dialect.With` derives others.
 
+   .. rubric:: Documentation
+
+   * The references of :ref:`STRUCT/Graph/Layout/Pipeline` and of the :mod:`pyTooling.Graph.Layout` modules link their
+     Digital Object Identifiers with pyTooling.Sphinx' role ``:doi:`` instead of a hand-written ``https://doi.org/``
+     link.
+
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 
    .. rubric:: New Features

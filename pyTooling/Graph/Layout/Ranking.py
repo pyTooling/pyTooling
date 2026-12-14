@@ -53,8 +53,7 @@ forwards in an order of the nodes (cycles broken).
 .. rubric:: References
 
 .. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
-   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
-   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230, :doi:`10.1109/32.221135`.
 """
 from bisect                import bisect_left
 from typing                import ClassVar

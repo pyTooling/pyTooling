@@ -632,86 +632,69 @@ References
 
 .. [#Sugiyama1981] K. Sugiyama, S. Tagawa, M. Toda: *Methods for Visual Understanding of Hierarchical System
    Structures*. IEEE Transactions on Systems, Man, and Cybernetics 11 (2), 1981, pp. 109-125,
-   `doi:10.1109/TSMC.1981.4308636 <https://doi.org/10.1109/TSMC.1981.4308636>`__.
+   :doi:`10.1109/TSMC.1981.4308636`.
 .. [#Eades1993] P. Eades, X. Lin, W. F. Smyth: *A fast and effective heuristic for the feedback arc set problem*.
-   Information Processing Letters 47 (6), 1993, pp. 319-323,
-   `doi:10.1016/0020-0190(93)90079-O <https://doi.org/10.1016/0020-0190(93)90079-O>`__.
+   Information Processing Letters 47 (6), 1993, pp. 319-323, :doi:`10.1016/0020-0190(93)90079-O`.
 .. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
-   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
-   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230, :doi:`10.1109/32.221135`.
 .. [#Brandes2001] U. Brandes, B. Koepf: *Fast and Simple Horizontal Coordinate Assignment*. Graph Drawing (GD 2001),
-   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44,
-   `doi:10.1007/3-540-45848-4_3 <https://doi.org/10.1007/3-540-45848-4_3>`__.
+   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44, :doi:`10.1007/3-540-45848-4_3`.
 .. [#Brandes2020] U. Brandes, J. Walter, J. Zink: *Erratum: Fast and Simple Horizontal Coordinate Assignment*. arXiv
-   preprint 2008.01252, 2020, `doi:10.48550/arXiv.2008.01252 <https://doi.org/10.48550/arXiv.2008.01252>`__.
+   preprint 2008.01252, 2020, :doi:`10.48550/arXiv.2008.01252`.
 .. [#Sander2004] G. Sander: *Layout of Directed Hypergraphs with Orthogonal Hyperedges*. Graph Drawing (GD 2003),
-   Lecture Notes in Computer Science 2912, Springer, 2004, pp. 381-386,
-   `doi:10.1007/978-3-540-24595-7_35 <https://doi.org/10.1007/978-3-540-24595-7_35>`__.
+   Lecture Notes in Computer Science 2912, Springer, 2004, pp. 381-386, :doi:`10.1007/978-3-540-24595-7_35`.
 .. [#Healy2013] P. Healy, N. S. Nikolov: *Hierarchical Drawing Algorithms*. In: R. Tamassia (ed.): Handbook of Graph
-   Drawing and Visualization, CRC Press, 2013, pp. 424-469,
-   `doi:10.1201/b15385-16 <https://doi.org/10.1201/b15385-16>`__.
+   Drawing and Visualization, CRC Press, 2013, pp. 424-469, :doi:`10.1201/b15385-16`.
 .. [#Coffman1972] E. G. Coffman, R. L. Graham: *Optimal scheduling for two-processor systems*. Acta Informatica 1 (3),
-   1972, pp. 200-213, `doi:10.1007/BF00288685 <https://doi.org/10.1007/BF00288685>`__.
+   1972, pp. 200-213, :doi:`10.1007/BF00288685`.
 .. [#Healy2002] P. Healy, N. S. Nikolov: *How to Layer a Directed Acyclic Graph*. Graph Drawing (GD 2001), Lecture
-   Notes in Computer Science 2265, Springer, 2002, pp. 16-30,
-   `doi:10.1007/3-540-45848-4_2 <https://doi.org/10.1007/3-540-45848-4_2>`__.
+   Notes in Computer Science 2265, Springer, 2002, pp. 16-30, :doi:`10.1007/3-540-45848-4_2`.
 .. [#Eades1994] P. Eades, N. C. Wormald: *Edge crossings in drawings of bipartite graphs*. Algorithmica 11 (4), 1994,
-   pp. 379-403, `doi:10.1007/BF01187020 <https://doi.org/10.1007/BF01187020>`__.
+   pp. 379-403, :doi:`10.1007/BF01187020`.
 .. [#Matuszewski1999] C. Matuszewski, R. Schönfeld, P. Molitor: *Using Sifting for k-Layer Straightline Crossing
    Minimization*. Graph Drawing (GD 1999), Lecture Notes in Computer Science 1731, Springer, 1999, pp. 217-224,
-   `doi:10.1007/3-540-46648-7_22 <https://doi.org/10.1007/3-540-46648-7_22>`__.
+   :doi:`10.1007/3-540-46648-7_22`.
 .. [#Juenger1997] M. Jünger, P. Mutzel: *2-Layer Straightline Crossing Minimization: Performance of Exact and Heuristic
-   Algorithms*. Journal of Graph Algorithms and Applications 1 (1), 1997, pp. 1-25,
-   `doi:10.7155/jgaa.00001 <https://doi.org/10.7155/jgaa.00001>`__.
+   Algorithms*. Journal of Graph Algorithms and Applications 1 (1), 1997, pp. 1-25, :doi:`10.7155/jgaa.00001`.
 .. [#Schulze2014] C. D. Schulze, M. Spönemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
-   Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106,
-   `doi:10.1016/j.jvlc.2013.11.005 <https://doi.org/10.1016/j.jvlc.2013.11.005>`__.
+   Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
 .. [#Rueegg2015] U. Rüegg, C. D. Schulze, J. J. Carstens, R. von Hanxleden: *Size- and Port-Aware Horizontal Node
    Coordinate Assignment*. Graph Drawing and Network Visualization (GD 2015), Lecture Notes in Computer Science 9411,
-   Springer, 2015, pp. 139-150, `doi:10.1007/978-3-319-27261-0_12 <https://doi.org/10.1007/978-3-319-27261-0_12>`__.
+   Springer, 2015, pp. 139-150, :doi:`10.1007/978-3-319-27261-0_12`.
 .. [#Dobkin1997] D. P. Dobkin, E. R. Gansner, E. Koutsofios, S. C. North: *Implementing a general-purpose edge router*.
    Graph Drawing (GD 1997), Lecture Notes in Computer Science 1353, Springer, 1997, pp. 262-271,
-   `doi:10.1007/3-540-63938-1_68 <https://doi.org/10.1007/3-540-63938-1_68>`__.
+   :doi:`10.1007/3-540-63938-1_68`.
 .. [#Wybrow2010] M. Wybrow, K. Marriott, P. J. Stuckey: *Orthogonal Connector Routing*. Graph Drawing (GD 2009), Lecture
-   Notes in Computer Science 5849, Springer, 2010, pp. 219-231,
-   `doi:10.1007/978-3-642-11805-0_22 <https://doi.org/10.1007/978-3-642-11805-0_22>`__.
+   Notes in Computer Science 5849, Springer, 2010, pp. 219-231, :doi:`10.1007/978-3-642-11805-0_22`.
 .. [#Lee1961] C. Y. Lee: *An Algorithm for Path Connections and Its Applications*. IRE Transactions on Electronic
-   Computers EC-10 (3), 1961, pp. 346-365,
-   `doi:10.1109/TEC.1961.5219222 <https://doi.org/10.1109/TEC.1961.5219222>`__.
+   Computers EC-10 (3), 1961, pp. 346-365, :doi:`10.1109/TEC.1961.5219222`.
 .. [#Sander1996] G. Sander: *Layout of compound directed graphs*. Technical Report A/03/96, Universität des Saarlandes,
-   1996, `doi:10.22028/D291-25806 <https://doi.org/10.22028/D291-25806>`__.
+   1996, :doi:`10.22028/D291-25806`.
 .. [#Sugiyama1991] K. Sugiyama, K. Misue: *Visualization of structural information: automatic drawing of compound
-   digraphs*. IEEE Transactions on Systems, Man, and Cybernetics 21 (4), 1991, pp. 876-892,
-   `doi:10.1109/21.108304 <https://doi.org/10.1109/21.108304>`__.
+   digraphs*. IEEE Transactions on Systems, Man, and Cybernetics 21 (4), 1991, pp. 876-892, :doi:`10.1109/21.108304`.
 .. [#Reingold1981] E. M. Reingold, J. S. Tilford: *Tidier Drawings of Trees*. IEEE Transactions on Software Engineering
-   SE-7 (2), 1981, pp. 223-228, `doi:10.1109/TSE.1981.234519 <https://doi.org/10.1109/TSE.1981.234519>`__.
+   SE-7 (2), 1981, pp. 223-228, :doi:`10.1109/TSE.1981.234519`.
 .. [#Buchheim2002] C. Buchheim, M. Jünger, S. Leipert: *Improving Walker's Algorithm to Run in Linear Time*. Graph
    Drawing (GD 2002), Lecture Notes in Computer Science 2528, Springer, 2002, pp. 344-353,
-   `doi:10.1007/3-540-36151-0_32 <https://doi.org/10.1007/3-540-36151-0_32>`__.
+   :doi:`10.1007/3-540-36151-0_32`.
 .. [#Fruchterman1991] T. M. J. Fruchterman, E. M. Reingold: *Graph drawing by force-directed placement*. Software:
-   Practice and Experience 21 (11), 1991, pp. 1129-1164,
-   `doi:10.1002/spe.4380211102 <https://doi.org/10.1002/spe.4380211102>`__.
+   Practice and Experience 21 (11), 1991, pp. 1129-1164, :doi:`10.1002/spe.4380211102`.
 .. [#Kamada1989] T. Kamada, S. Kawai: *An algorithm for drawing general undirected graphs*. Information Processing
-   Letters 31 (1), 1989, pp. 7-15, `doi:10.1016/0020-0190(89)90102-6 <https://doi.org/10.1016/0020-0190(89)90102-6>`__.
+   Letters 31 (1), 1989, pp. 7-15, :doi:`10.1016/0020-0190(89)90102-6`.
 .. [#Gansner2005] E. R. Gansner, Y. Koren, S. North: *Graph Drawing by Stress Majorization*. Graph Drawing (GD 2004),
-   Lecture Notes in Computer Science 3383, Springer, 2005, pp. 239-250,
-   `doi:10.1007/978-3-540-31843-9_25 <https://doi.org/10.1007/978-3-540-31843-9_25>`__.
+   Lecture Notes in Computer Science 3383, Springer, 2005, pp. 239-250, :doi:`10.1007/978-3-540-31843-9_25`.
 .. [#Tamassia1987] R. Tamassia: *On Embedding a Graph in the Grid with the Minimum Number of Bends*. SIAM Journal on
-   Computing 16 (3), 1987, pp. 421-444, `doi:10.1137/0216030 <https://doi.org/10.1137/0216030>`__.
+   Computing 16 (3), 1987, pp. 421-444, :doi:`10.1137/0216030`.
 .. [#Six1999] J. M. Six, I. G. Tollis: *A Framework for Circular Drawings of Networks*. Graph Drawing (GD 1999),
-   Lecture Notes in Computer Science 1731, Springer, 1999, pp. 107-116,
-   `doi:10.1007/3-540-46648-7_11 <https://doi.org/10.1007/3-540-46648-7_11>`__.
+   Lecture Notes in Computer Science 1731, Springer, 1999, pp. 107-116, :doi:`10.1007/3-540-46648-7_11`.
 .. [#Castello2001] R. Castelló, R. Mili, I. G. Tollis: *An Algorithmic Framework for Visualizing Statecharts*. Graph
    Drawing (GD 2000), Lecture Notes in Computer Science 1984, Springer, 2001, pp. 139-149,
-   `doi:10.1007/3-540-44541-2_13 <https://doi.org/10.1007/3-540-44541-2_13>`__.
+   :doi:`10.1007/3-540-44541-2_13`.
 .. [#Purchase1997] H. Purchase: *Which aesthetic has the greatest effect on human understanding?* Graph Drawing (GD
-   1997), Lecture Notes in Computer Science 1353, Springer, 1997, pp. 248-261,
-   `doi:10.1007/3-540-63938-1_67 <https://doi.org/10.1007/3-540-63938-1_67>`__.
+   1997), Lecture Notes in Computer Science 1353, Springer, 1997, pp. 248-261, :doi:`10.1007/3-540-63938-1_67`.
 .. [#Ware2002] C. Ware, H. Purchase, L. Colpoys, M. McGill: *Cognitive Measurements of Graph Aesthetics*. Information
-   Visualization 1 (2), 2002, pp. 103-110,
-   `doi:10.1057/palgrave.ivs.9500013 <https://doi.org/10.1057/palgrave.ivs.9500013>`__.
+   Visualization 1 (2), 2002, pp. 103-110, :doi:`10.1057/palgrave.ivs.9500013`.
 .. [#Huang2008] W. Huang, S.-H. Hong, P. Eades: *Effects of Crossing Angles*. IEEE Pacific Visualization Symposium
-   (PacificVis 2008), 2008, pp. 41-46,
-   `doi:10.1109/PACIFICVIS.2008.4475457 <https://doi.org/10.1109/PACIFICVIS.2008.4475457>`__.
+   (PacificVis 2008), 2008, pp. 41-46, :doi:`10.1109/PACIFICVIS.2008.4475457`.
 .. [#Purchase2002] H. C. Purchase: *Metrics for Graph Drawing Aesthetics*. Journal of Visual Languages and Computing
-   13 (5), 2002, pp. 501-516, `doi:10.1006/jvlc.2002.0232 <https://doi.org/10.1006/jvlc.2002.0232>`__.
+   13 (5), 2002, pp. 501-516, :doi:`10.1006/jvlc.2002.0232`.
