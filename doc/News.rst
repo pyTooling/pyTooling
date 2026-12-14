@@ -31,10 +31,10 @@ Version 10.x (2026)
    * :ref:`STRUCT/Cartesian2D`, :ref:`STRUCT/Cartesian2D/Drawing` and :ref:`RENDER/Cartesian2D` show 28 drawings of the
      explained shapes, derived elements, ports, labels and groups, drawn by pyTooling.Sphinx' directive
      ``pytooling:canvas`` from :mod:`pyTooling.Cartesian2D` code. A drawing replaces the text sketch of an arc's height.
-   * The class hierarchies of :ref:`STRUCT/Cartesian2D` and :ref:`STRUCT/Cartesian3D` are read from the classes by
-     pyTooling.Sphinx' directive ``class-tree``. The hand-written overviews missed
-     :class:`~pyTooling.Cartesian2D.DerivedPoint2D`, the axis-parallel lines and planes, and the cuboid and cube.
-     :ref:`TRACING/Model` names :class:`~pyTooling.Tracing.Fragment` too.
+   * The class hierarchies of :ref:`STRUCT/Cartesian2D`, :ref:`STRUCT/Cartesian3D` and :ref:`TRACING/Model` are read
+     from the classes by pyTooling.Sphinx' directive ``class-tree``. The hand-written trees missed
+     :class:`~pyTooling.Cartesian2D.DerivedPoint2D`, the axis-parallel lines and planes, the cuboid and cube, and
+     :class:`~pyTooling.Tracing.Fragment`.
 
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 
