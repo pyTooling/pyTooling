@@ -1,0 +1,37 @@
+{
+	"vertices": [
+		"Utilities.pkg.vhdl",
+		"Utilities.ctx.vhdl",
+		"Counter.vhdl",
+		"sync_Bits.vhdl",
+		"Debouncer.vhdl",
+		"StopWatch.pkg.vhdl",
+		"StopWatch.ctx.vhdl",
+		"seg7_Encoder.vhdl",
+		"seg7_Display.vhdl",
+		"seg7_Display.cfg.vhdl",
+		"StopWatch.vhdl",
+		"toplevel.vhdl"
+	],
+	"edges": [
+		["Utilities.ctx.vhdl", "Utilities.pkg.vhdl", 1],
+		["Counter.vhdl", "Utilities.pkg.vhdl", 1],
+		["Debouncer.vhdl", "Utilities.ctx.vhdl", 1],
+		["Debouncer.vhdl", "sync_Bits.vhdl", 1],
+		["StopWatch.ctx.vhdl", "StopWatch.pkg.vhdl", 1],
+		["StopWatch.ctx.vhdl", "Utilities.ctx.vhdl", 1],
+		["seg7_Encoder.vhdl", "StopWatch.ctx.vhdl", 1],
+		["seg7_Display.vhdl", "Utilities.pkg.vhdl", 1],
+		["seg7_Display.vhdl", "StopWatch.pkg.vhdl", 1],
+		["seg7_Display.vhdl", "seg7_Encoder.vhdl", 1],
+		["seg7_Display.cfg.vhdl", "StopWatch.ctx.vhdl", 1],
+		["StopWatch.vhdl", "Utilities.pkg.vhdl", 1],
+		["StopWatch.vhdl", "StopWatch.pkg.vhdl", 1],
+		["StopWatch.vhdl", "Counter.vhdl", 1],
+		["toplevel.vhdl", "Utilities.pkg.vhdl", 1],
+		["toplevel.vhdl", "StopWatch.pkg.vhdl", 1],
+		["toplevel.vhdl", "Debouncer.vhdl", 1],
+		["toplevel.vhdl", "StopWatch.vhdl", 1],
+		["toplevel.vhdl", "seg7_Display.vhdl", 1]
+	]
+}

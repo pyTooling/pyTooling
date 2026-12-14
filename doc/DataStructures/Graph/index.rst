@@ -59,6 +59,13 @@ The following example code demonstrates a few features in a compact form:
 
 
 
+.. toctree::
+   :hidden:
+
+   Layout
+   LayoutPipeline
+
+
 .. _STRUCT/Graph/Features:
 
 Features
@@ -73,6 +80,7 @@ Features
 * A vertex knows its inbound and outbound edges.
 * An edge can have a weight.
 * A directed acyclic graph can be reduced to its transitive reduction.
+* A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in layers and drawn on a canvas.
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
 
@@ -99,8 +107,9 @@ Out of Scope
   modification, which might leave the graph in a corrupted state.
 * Export the graph data structure to various file formats like JSON, YAML, TOML, ...
 * Import a graph data structure from various file formats like JSON, YAML, TOML, ...
-* Laying out or drawing a graph: :ref:`exporting <STRUCT/Graph/Export>` it to GraphML or Graphviz' DOT language is
-  in scope, the layout and the drawing are Graphviz', yEd's or another tool's job.
+* Layouts other than the :ref:`layered layout <STRUCT/Graph/Layout>`, e.g. force-directed or orthogonal layouts: they
+  are Graphviz', yEd's or another tool's job, which reads a graph :ref:`exported <STRUCT/Graph/Export>` to GraphML or
+  Graphviz' DOT language.
 
 
 .. _STRUCT/Graph/ByFeature:
@@ -195,6 +204,37 @@ Graph Reference
 ===============
 
 .. todo:: GRAPH: reference to the graph
+
+
+.. _STRUCT/Graph/EntryPoints:
+
+Entry and Exit Points
+=====================
+
+An *entry point* is a vertex, where a graph starts, like a state machine's start state or a control flow graph's entry
+block; an *exit point* is a vertex, where it ends. Unlike a root (:attr:`~pyTooling.Graph.Vertex.IsRoot`, no inbound
+edges) or a leaf (:attr:`~pyTooling.Graph.Vertex.IsLeaf`, no outbound edges), they are named, not derived from the
+edges: a start state, which the states return to, has inbound edges. A graph or subgraph names them in
+:attr:`~pyTooling.Graph.BaseGraph.EntryPoints` and :attr:`~pyTooling.Graph.BaseGraph.ExitPoints`, assigned as an
+iterable of its own vertices, or ``None``, if they aren't known. Each property returns a read-only view in the
+assigned order, so an assignment is the only way to change them. :attr:`~pyTooling.Graph.Vertex.IsEntryPoint` and
+:attr:`~pyTooling.Graph.Vertex.IsExitPoint` look a vertex up in the entry and exit points of its graph or subgraph.
+
+.. code-block:: python
+
+   graph = Graph()
+   idle, read, done = (Vertex(vertexID=name, graph=graph) for name in ("Idle", "Read", "Done"))
+   idle.EdgeToVertex(read)
+   read.EdgeToVertex(idle)
+   read.EdgeToVertex(done)
+
+   graph.EntryPoints = [idle]
+   graph.ExitPoints = [done]
+
+   print(idle.IsEntryPoint, idle.IsRoot)   # True False
+
+Deleting a vertex removes it from both lists. :meth:`~pyTooling.Graph.Graph.CopyVertices` carries them to the copies,
+and :mod:`~pyTooling.Graph.GraphML` writes them as boolean data items ``entryPoint`` and ``exitPoint``.
 
 
 .. _STRUCT/Graph/TransitiveReduction:

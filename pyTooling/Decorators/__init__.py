@@ -45,9 +45,12 @@ from __future__ import annotations
 
 from enum       import Enum, unique
 from functools  import wraps
-from sys        import modules
+from inspect    import iscoroutinefunction
+from sys        import modules, version_info
+from types      import MethodType
 from typing     import TYPE_CHECKING, Any, Union, TypeVar, Callable, Generic, NoReturn, ParamSpec, overload, \
                        Optional as Nullable
+from warnings   import warn
 
 __all__ = ["export", "Param", "RetType", "Func", "T"]
 
@@ -178,6 +181,205 @@ def notimplemented(message: str) -> Callable[..., Any]:
 		return func
 
 	return decorator
+
+
+if TYPE_CHECKING:  # pragma: no cover - type checkers read the declaration of PEP 702
+	from typing_extensions import deprecated as deprecated
+else:
+	@export
+	def deprecated(
+		message:    str,
+		/,
+		*,
+		category:   Nullable[type[Warning]] = DeprecationWarning,
+		stacklevel: int = 1
+	) -> Callable[[T], T]:
+		"""
+		Mark a class, function, method or property as *deprecated*, so using it emits a warning.
+
+		The decorator follows :pep:`702` and behaves like :deco:`warnings.deprecated`, on every Python version pyTooling
+		supports. A deprecated function or method emits the warning each time it's called. A deprecated class emits it,
+		when the class itself is instantiated and when a class is derived from it. A property is deprecated by decorating
+		its getter-method below :deco:`readonly` or :deco:`property`: reading the property emits the warning. A deprecated
+		setter-method emits it on each assignment.
+
+		The warning is attributed to the code using the deprecated entity, so the default warning filters show a
+		:exc:`DeprecationWarning` for a use in ``__main__``. Test runners like pytest and unittest show all of them.
+
+		The message is stored in the field ``__deprecated__`` of the decorated entity and of its replacement. Static type
+		checkers (mypy, pyright) see the decorator of :pep:`702` and report each use of the deprecated entity as well.
+
+		.. admonition:: ``example.py``
+
+		   .. code-block:: python
+
+		      from pyTooling.Decorators import deprecated, readonly
+
+		      class Data:
+		        @readonly
+		        def Length(self) -> int:
+		          '''Read-only property to return the length.'''
+		          return 2
+
+		        @readonly
+		        @deprecated("Property 'Data.Size' is deprecated, use 'Data.Length'.")
+		        def Size(self) -> int:
+		          '''Read-only property to return the length.'''
+		          return 2
+
+		:param message:     Text of the warning, which is stored in the field ``__deprecated__``.
+		:param category:    Optional, class of the warning emitted at runtime, or ``None`` to emit no warning at runtime.
+		                    Default: :exc:`DeprecationWarning`.
+		:param stacklevel:  Optional, stack frame the warning is attributed to: ``1`` is the code using the deprecated
+		                    entity, ``2`` that code's caller. Default: ``1``.
+		:returns:           Decorator function that replaces the deprecated entity.
+		:raises ValueError: If parameter ``message`` is None.
+		:raises TypeError:  If parameter ``message`` is not of type :class:`str`.
+		:raises ValueError: If parameter ``message`` is empty.
+		:raises TypeError:  If parameter ``category`` is not a subclass of :exc:`Warning`.
+		:raises ValueError: If parameter ``stacklevel`` is None.
+		:raises TypeError:  If parameter ``stacklevel`` is not of type :class:`int`.
+		:raises ValueError: If parameter ``stacklevel`` is less than 1.
+
+		.. seealso::
+
+		   :deco:`warnings.deprecated`
+		      |rarr| The decorator of :pep:`702` in the standard library, since Python 3.13.
+		   :deco:`notimplemented`
+		      |rarr| Mark a method as *not implemented* and raise a :exc:`NotImplementedError` when called.
+		"""
+		# Imported here, because 'pyTooling.Common' imports 'export' from this module.
+		from pyTooling.Common import getFullyQualifiedName
+
+		if message is None:
+			raise ValueError("Parameter 'message' is None.")
+		elif not isinstance(message, str):
+			ex = TypeError("Parameter 'message' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(message)}'.")
+			raise ex
+		elif message == "":
+			raise ValueError("Parameter 'message' is empty.")
+
+		if category is not None and not (isinstance(category, type) and issubclass(category, Warning)):
+			ex = TypeError("Parameter 'category' is not a subclass of 'Warning'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(category)}'.")
+			raise ex
+
+		if stacklevel is None:
+			raise ValueError("Parameter 'stacklevel' is None.")
+		elif not isinstance(stacklevel, int):
+			ex = TypeError("Parameter 'stacklevel' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(stacklevel)}'.")
+			raise ex
+		elif stacklevel < 1:
+			ex = ValueError("Parameter 'stacklevel' is less than 1.")
+			ex.add_note(f"Got value '{stacklevel}'.")
+			raise ex
+
+		def decorator(entity: T) -> T:
+			"""
+			Decorator function, which replaces the deprecated entity by one emitting the warning.
+
+			A class is kept, but its methods ``__new__`` and ``__init_subclass__`` are replaced.
+
+			:param entity:     Class, function or method to be marked as deprecated.
+			:returns:          The class with replaced methods, or a replacement function.
+			:raises TypeError: If parameter ``entity`` is neither a class nor callable, and a warning is to be emitted. |br|
+			                   Apply :deco:`deprecated` to the getter-method below :deco:`property` or :deco:`readonly`.
+			"""
+			if category is None:
+				entity.__deprecated__ = message
+				return entity
+
+			elif isinstance(entity, type):
+				originalNew = entity.__new__
+
+				@wraps(originalNew)
+				def replacementNew(cls: type, /, *args: Any, **kwargs: Any) -> Any:
+					"""
+					Replacement ``__new__`` method, which emits the warning, when the deprecated class itself is instantiated.
+
+					:param cls:        The class an instance was requested of.
+					:param args:       Positional parameters of the instantiation.
+					:param kwargs:     Keyword parameters of the instantiation.
+					:returns:          The new instance.
+					:raises TypeError: If parameters are given, but neither ``__new__`` nor ``__init__`` takes them.
+					"""
+					if cls is entity:
+						warn(message, category=category, stacklevel=stacklevel + 1)
+
+					if originalNew is not object.__new__:
+						return originalNew(cls, *args, **kwargs)
+					elif cls.__init__ is object.__init__ and (len(args) > 0 or len(kwargs) > 0):
+						raise TypeError(f"{cls.__name__}() takes no arguments")
+
+					return originalNew(cls)
+
+				entity.__new__ = staticmethod(replacementNew)
+
+				if "__init_subclass__" in entity.__dict__:
+					originalInitSubclass = entity.__init_subclass__
+					if isinstance(originalInitSubclass, MethodType):
+						originalInitSubclass = originalInitSubclass.__func__
+
+					@wraps(originalInitSubclass)
+					def replacementInitSubclass(*args: Any, **kwargs: Any) -> None:
+						"""
+						Replacement ``__init_subclass__`` method, which emits the warning, when a class is derived.
+
+						:param args:   Positional parameters, the derived class first.
+						:param kwargs: Keyword parameters of the class declaration.
+						"""
+						warn(message, category=category, stacklevel=stacklevel + 1)
+						originalInitSubclass(*args, **kwargs)
+
+				else:
+					def replacementInitSubclass(cls: type, *args: Any, **kwargs: Any) -> None:
+						"""
+						Replacement ``__init_subclass__`` method, which emits the warning, when a class is derived.
+
+						:param cls:    The derived class.
+						:param args:   Positional parameters of the class declaration.
+						:param kwargs: Keyword parameters of the class declaration.
+						"""
+						warn(message, category=category, stacklevel=stacklevel + 1)
+						super(entity, cls).__init_subclass__(*args, **kwargs)
+
+				entity.__init_subclass__ = classmethod(replacementInitSubclass)
+
+				entity.__deprecated__ =                  message
+				replacementNew.__deprecated__ =          message
+				replacementInitSubclass.__deprecated__ = message
+				return entity
+
+			elif callable(entity):
+				@wraps(entity)
+				def replacement(*args: Any, **kwargs: Any) -> Any:
+					"""
+					Replacement function, which emits the warning and calls the deprecated function.
+
+					:param args:   Positional parameters of the call.
+					:param kwargs: Keyword parameters of the call.
+					:returns:      The deprecated function's return value.
+					"""
+					warn(message, category=category, stacklevel=stacklevel + 1)
+					return entity(*args, **kwargs)
+
+				if iscoroutinefunction(entity) and version_info >= (3, 12):
+					from inspect import markcoroutinefunction
+
+					replacement = markcoroutinefunction(replacement)
+
+				entity.__deprecated__ =      message
+				replacement.__deprecated__ = message
+				return replacement
+
+			ex = TypeError("Parameter 'entity' is neither a class nor callable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(entity)}'.")
+			ex.add_note("Apply '@deprecated' to the getter-method below '@property' or '@readonly'.")
+			raise ex
+
+		return decorator
 
 
 _ReturnType = TypeVar("_ReturnType")

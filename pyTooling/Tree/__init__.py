@@ -49,7 +49,7 @@ from typing                import TypeVar, Generic, Deque, Union, Optional as Nu
 from pyTooling.Decorators  import export, readonly
 from pyTooling.MetaClasses import ExtendedType
 from pyTooling.Exceptions  import AlreadyInHierarchyError, NotInSameHierarchyError, ToolingException, \
-                                  NotAChildError as CommonNotAChildError
+                                  NotAChildError as CommonNotAChildError, InternalError as CommonInternalError
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 
@@ -67,9 +67,12 @@ class TreeError(ToolingException):
 
 
 @export
-class InternalError(TreeError):
+class InternalError(TreeError, CommonInternalError):
 	"""
 	The exception is raised when a data structure corruption is detected.
+
+	It's a :exc:`pyTooling.Exceptions.InternalError` too, so a caller catches the internal errors of all packages by one
+	clause.
 
 	.. danger::
 

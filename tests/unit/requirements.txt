@@ -1,28 +1,28 @@
 -r ../../requirements.txt
 
 # Coverage collection
-Coverage ~= 7.15
+Coverage ~= 7.18
 
 # Test Runner
-pytest ~= 9.1
+pytest ~= 9.2
 pytest-cov ~= 7.1
 pytest-xdist ~= 3.8
 
 # For pyTooling.Dependency.Python testing
-aiohttp >= 3.12    # aiohttp limited on MSYS2 to 3.12.x
-requests >= 2.32
+aiohttp ~= 3.14
+requests ~= 2.34
 
 # For pyTooling.URI testing - reading an IRI with an internationalized domain name (IDNA 2008)
-idna >= 3.20
+idna >= 3.21
 
 # For pyTooling.Configuration.YAML testing
 ruamel.yaml ~= 0.19.1
 
 # For pyTooling.Packaging testing
-setuptools >= 83.0
+setuptools ~= 84.2
 
 # For pyTooling.Licensing testing - PyPI's canonical classifier list
-trove-classifiers >= 2025.1
+trove-classifiers ~= 2026.9
 
 # For pyTooling.TerminalUI testing
 colorama ~= 0.4.6
@@ -37,7 +37,7 @@ colorama ~= 0.4.6
 matplotlib >= 3.10 ; implementation_name != "pypy" or (sys_platform != "win32" and implementation_version < "8")
 
 # For pyTooling.Tracing.Render.Plotly testing
-plotly >= 6.0
+plotly ~= 7.2
 
 # For pyTooling.Testing.ReportWriter testing - validates the report against its schema
 xmlschema ~= 4.3
@@ -48,3 +48,6 @@ xmlschema ~= 4.3
 # * PyPy on Windows: 'rpds-py' has no PyPy wheel for Windows, and building it from source fails to link. The schema
 #   testcases are skipped there.
 jsonschema ~= 4.26 ; implementation_name != "pypy" or sys_platform != "win32"
+
+# For pyTooling.Table.ReST testing - parses the rendered grid tables
+docutils >= 0.21

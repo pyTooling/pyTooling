@@ -641,9 +641,13 @@ Glossary
      <https://spdx.github.io/spdx-spec/v3.0.1/annexes/spdx-license-expressions/>`__
 
    matplotlib
-     A Python library drawing static charts, e.g. as SVG, PNG or PDF files.
+     A Python library drawing static charts, e.g. as :term:`SVG`, PNG or PDF files.
 
      Website: https://matplotlib.org/
+
+     GitHub: :gh:`matplotlib/matplotlib`
+
+     PyPI: https://pypi.org/project/matplotlib/
 
    Matrix
      A *matrix* is a :term:`job` written once and run several times, once per combination of the values it is
@@ -866,6 +870,10 @@ Glossary
      page.
 
      Website: https://plotly.com/python/
+
+     GitHub: :gh:`plotly/plotly.py`
+
+     PyPI: https://pypi.org/project/plotly/
 
    Post-Order
      :wiki:`Post-order <Tree_traversal#Post-order,_LRN>` is a depth-first traversal of a :term:`tree` visiting a
@@ -1157,6 +1165,16 @@ Glossary
 
      Wikipedia: :wiki:`Glossary of graph theory: subgraph <Glossary_of_graph_theory#subgraph>`
 
+   SVG
+     *Scalable Vector Graphics* is an XML format for two-dimensional vector graphics, standardized by the W3C. Web
+     browsers show it, and HTML pages and documents embed it.
+
+     :mod:`pyTooling.Cartesian2D.Render.SVG` writes a drawing as an SVG 1.1 image.
+
+     Specification: `Scalable Vector Graphics (SVG) 1.1 <https://www.w3.org/TR/SVG11/>`__
+
+     Wikipedia: :wiki:`SVG <SVG>`
+
    Test Suite
    Testcase
    Marker
@@ -1166,6 +1184,18 @@ Glossary
      pyTooling *marks* them instead of naming them: :deco:`~pyTooling.Testing.testsuite` and
      :deco:`~pyTooling.Testing.testcase` are the **markers**, and they carry the title a report shows, which
      frees the class' and method's names from having to read as prose. See :ref:`TESTING/Markers`.
+
+   TikZ
+     A LaTeX package drawing graphics from a description in the document's source; it's the user interface of the PGF
+     graphics system, so a drawing has the document's fonts and is typeset with it.
+
+     :mod:`pyTooling.Cartesian2D.Render.TikZ` writes a drawing as a ``tikzpicture`` environment.
+
+     CTAN: `pgf <https://ctan.org/pkg/pgf>`__ (package and manual)
+
+     GitHub: :gh:`pgf-tikz/pgf`
+
+     Wikipedia: :wiki:`PGF/TikZ <PGF/TikZ>`
 
    Trace
      A *trace* is the record of one execution: a tree of :term:`spans <span>` with their times, and the attributes

@@ -460,6 +460,54 @@ class pyToolingGraph(Testcase):
 		self.assertIn('<data key="nodelicense">BSD-3-Clause</data>', text)
 		self.assertIn('<data key="edgekind">test</data>', text)
 
+	def test_ConvertGraph_EntryAndExitPoints(self) -> None:
+		"""Entry and exit points of the graph and of a subgraph get a boolean data item, declared by one key each."""
+		graph =    pyTooling_Graph(name="g1")
+		subgraph = pyTooling_Subgraph(name="sg1", graph=graph)
+		vertex1 =  Vertex(vertexID="n1", graph=graph)
+		vertex2 =  Vertex(vertexID="n2", graph=graph)
+		vertex3 =  Vertex(vertexID="n3", subgraph=subgraph)
+		vertex4 =  Vertex(vertexID="n4", subgraph=subgraph)
+		vertex1.EdgeToVertex(vertex2)
+		vertex3.EdgeToVertex(vertex4)
+		graph.EntryPoints =    [vertex1]
+		graph.ExitPoints =     [vertex2]
+		subgraph.EntryPoints = [vertex3]
+		subgraph.ExitPoints =  [vertex3, vertex4]
+
+		doc = GraphMLDocument()
+		doc.FromGraph(graph)
+		text = "".join(doc.ToStringLines())
+		dom =  parseString(text)
+
+		self.assertEqual(1, text.count('<key id="entryPoint" for="node" attr.name="entryPoint" attr.type="boolean"'))
+		self.assertEqual(1, text.count('<key id="exitPoint" for="node" attr.name="exitPoint" attr.type="boolean"'))
+		entryPoints = [
+			data.parentNode.getAttribute("id") for data in dom.getElementsByTagName("data")
+			if data.getAttribute("key") == "entryPoint" and data.firstChild.data == "true"
+		]
+		exitPoints = [
+			data.parentNode.getAttribute("id") for data in dom.getElementsByTagName("data")
+			if data.getAttribute("key") == "exitPoint" and data.firstChild.data == "true"
+		]
+		self.assertListEqual(["n3", "n1"], entryPoints)
+		self.assertListEqual(["n3", "n4", "n2"], exitPoints)
+
+	def test_ConvertGraph_NoEntryPoints(self) -> None:
+		"""A graph without entry and exit points declares no key for them."""
+		graph =   pyTooling_Graph(name="g1")
+		vertex1 = Vertex(vertexID="n1", graph=graph)
+		vertex2 = Vertex(vertexID="n2", graph=graph)
+		vertex1.EdgeToVertex(vertex2)
+		graph.EntryPoints = []
+
+		doc = GraphMLDocument()
+		doc.FromGraph(graph)
+		text = "".join(doc.ToStringLines())
+
+		self.assertNotIn("entryPoint", text)
+		self.assertNotIn("exitPoint", text)
+
 	def test_ConvertGraph_Escaping(self) -> None:
 		"""IDs and values with XML's special characters give a well-formed document, which reads back unchanged."""
 		graph = pyTooling_Graph(name="a & b")

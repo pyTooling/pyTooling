@@ -685,6 +685,58 @@ class Overriding(Testcase):
 		self.assertEqual(("Missing 'Parser'.", ), tuple(exceptionCapture.exception.__notes__)[:1])
 		self.assertNotIn("Missing 'MainParser'.", exceptionCapture.exception.__notes__)
 
+	def test_Override_Super(self) -> None:
+		"""An override calls the overridden method through super() in a class providing the members."""
+
+		class Application(Terminal, ParserMixin):
+			def __init__(self) -> None:
+				self.MainParser = "main"
+
+			def PrintHelp(self) -> str:
+				return super().PrintHelp().upper()
+
+		self.assertEqual("HELP FROM MAIN", Application().PrintHelp())
+
+	def test_Override_SuperTwoMethods(self) -> None:
+		"""Each replacement reached through super() calls its own original method."""
+
+		class Tool(metaclass=ExtendedType, slots=True):
+			@expects("MainParser")
+			def First(self) -> str:
+				return "first"
+
+			@expects("MainParser")
+			def Second(self) -> str:
+				return "second"
+
+		class Application(Tool, ParserMixin):
+			def First(self) -> str:
+				return super().First()
+
+			def Second(self) -> str:
+				return super().Second()
+
+		application = Application()
+
+		self.assertEqual("first", application.First())
+		self.assertEqual("second", application.Second())
+
+	def test_Override_SuperUnfulfilled(self) -> None:
+		"""An override calls the overridden method through super() in a class lacking the members."""
+
+		class Derived(Terminal):
+			def PrintHelp(self) -> str:
+				return super().PrintHelp()
+
+		with self.assertRaises(UnfulfilledExpectationError) as exceptionCapture:
+			Derived().PrintHelp()
+
+		self.assertEqual(
+			"Method 'Derived.PrintHelp()' expects members this class doesn't provide.",
+			str(exceptionCapture.exception)
+		)
+		self.assertEqual(("MainParser", "SubParsers"), exceptionCapture.exception.MissingMembers)
+
 	def test_Override_Mixin(self) -> None:
 		"""A mixin-class overriding the method without the marker."""
 

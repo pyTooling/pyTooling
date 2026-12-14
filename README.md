@@ -165,7 +165,7 @@ implementations are provided as well.
 pyTooling also provides [fast and powerful data structures](https://pytooling.github.io/pyTooling/DataStructures/index.html)
 offering object-oriented APIs:
 
-* [Graph data structure](https://pytooling.github.io/pyTooling/DataStructures/Graph.html)  
+* [Graph data structure](https://pytooling.github.io/pyTooling/DataStructures/Graph/index.html)  
   &rarr; A directed graph implementation using a `Vertex` and an `Edge` class.
 * [Path data structure](https://pytooling.github.io/pyTooling/DataStructures/Path/index.html)  
   &rarr; To be documented.
@@ -177,6 +177,8 @@ offering object-oriented APIs:
   &rarr; The functions of a program and the calls between them, using a `Function` and a `Call` class.
 * [Tree data structure](https://pytooling.github.io/pyTooling/DataStructures/Tree.html)  
   &rarr; A fast and simple implementation using a single `Node` class.
+* [Table data structure](https://pytooling.github.io/pyTooling/DataStructures/Table.html)  
+  &rarr; Rows and columns sharing their `Cell` objects, grouped into headers, bodies and footers.
 
 
 ### Decorators

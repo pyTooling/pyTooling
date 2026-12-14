@@ -1,20 +1,20 @@
 -r ../../requirements.txt
 
 # Coverage collection
-Coverage ~= 7.15
+Coverage ~= 7.18
 
 # Test Runner
-pytest ~= 9.1
+pytest ~= 9.2
 pytest-cov ~= 7.1
 
 # For performance testing of Node (tree)
 anytree ~= 2.13
-itertree ~= 1.1
-treelib ~= 1.7
+itertree ~= 1.2
+treelib ~= 1.8
 
 # For performance testing of Graph/Vertex (graph)
-networkx ~= 3.4
-igraph ~= 0.11.0
+networkx ~= 3.7
+igraph ~= 1.0.0
 
 # For performance testing of LinkedList/Node (linked list)
 doubly-py-linked-list ~= 1.1

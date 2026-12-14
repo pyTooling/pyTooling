@@ -136,6 +136,50 @@ class ToGraph(Testcase):
 		self.assertTrue(graph.HasCycle())
 		self.assertListEqual(["body", "exit"], [vertex.ID for vertex in graph.GetVertexByID("while").Successors])
 
+	def test_EntryPoints(self) -> None:
+		"""The entry block's vertex is the graph's entry point."""
+		cfg =   ControlFlowGraph("main")
+		block = BasicBlock(cfg, 2)
+		Edge(cfg.Entry, block)
+		Edge(block, cfg.Exit)
+
+		graph = cfg.ToGraph()
+
+		self.assertListEqual(["entry"], [vertex.ID for vertex in graph.EntryPoints])
+		self.assertTrue(graph.GetVertexByID("entry").IsEntryPoint)
+		self.assertFalse(graph.GetVertexByID(2).IsEntryPoint)
+		self.assertFalse(graph.GetVertexByID("exit").IsEntryPoint)
+
+	def test_ExitPoints(self) -> None:
+		"""The exit block's vertex is the graph's exit point."""
+		cfg =   ControlFlowGraph("main")
+		block = BasicBlock(cfg, 2)
+		Edge(cfg.Entry, block)
+		Edge(block, cfg.Exit)
+
+		graph = cfg.ToGraph()
+
+		self.assertListEqual(["exit"], [vertex.ID for vertex in graph.ExitPoints])
+		self.assertTrue(graph.GetVertexByID("exit").IsExitPoint)
+		self.assertFalse(graph.GetVertexByID(2).IsExitPoint)
+		self.assertFalse(graph.GetVertexByID("entry").IsExitPoint)
+
+	def test_ExitPoints_Unwind(self) -> None:
+		"""The unwind block's vertex is an exit point after the exit block's vertex."""
+		cfg =    ControlFlowGraph("main")
+		unwind = BasicBlock(cfg, "unwind", kind=BlockKind.Unwind)
+		block =  BasicBlock(cfg, 2)
+		Edge(cfg.Entry, block)
+		Edge(block, cfg.Exit)
+		Edge(block, unwind, EdgeKind.Exception)
+
+		graph = cfg.ToGraph()
+
+		self.assertListEqual(["exit", "unwind"], [vertex.ID for vertex in graph.ExitPoints])
+		self.assertTrue(graph.GetVertexByID("unwind").IsExitPoint)
+		self.assertFalse(graph.GetVertexByID("unwind").IsEntryPoint)
+		self.assertListEqual(["entry"], [vertex.ID for vertex in graph.EntryPoints])
+
 
 class GraphML(Testcase):
 	def test_Document(self) -> None:
@@ -158,12 +202,14 @@ class GraphML(Testcase):
 		}
 		self.assertDictEqual(
 			{
-				"nodeValue": ("node", "value"),
-				"edgeValue": ("edge", "value"),
-				"nodekind":  ("node", "kind"),
-				"nodecount": ("node", "count"),
-				"edgekind":  ("edge", "kind"),
-				"edgecount": ("edge", "count")
+				"nodeValue":  ("node", "value"),
+				"edgeValue":  ("edge", "value"),
+				"entryPoint": ("node", "entryPoint"),
+				"nodekind":   ("node", "kind"),
+				"nodecount":  ("node", "count"),
+				"exitPoint":  ("node", "exitPoint"),
+				"edgekind":   ("edge", "kind"),
+				"edgecount":  ("edge", "count")
 			},
 			keys
 		)
@@ -179,10 +225,10 @@ class GraphML(Testcase):
 		}
 		self.assertDictEqual(
 			{
-				"0": {"nodekind": "Entry", "nodecount": "2"},
-				"1": {"nodekind": "Exit"},
+				"0": {"entryPoint": "true", "nodekind": "Entry", "nodecount": "2"},
+				"1": {"exitPoint": "true", "nodekind": "Exit"},
 				"2": {"nodeValue": "if (x < 0)", "nodekind": "Code", "nodecount": "2"},
-				"3": {"nodekind": "Unwind"}
+				"3": {"exitPoint": "true", "nodekind": "Unwind"}
 			},
 			nodes
 		)

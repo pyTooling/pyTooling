@@ -199,16 +199,18 @@ class Attribute:  # (metaclass=ExtendedType, slots=True):
 
 		.. hint::
 
-		   This method can be used in attribute groups to apply multiple attributes within ``__call__`` method.
+		   This method can be used in attribute groups to apply multiple attributes within ``__call__`` method. It
+		   registers only the attribute passed to it; :pycode:`super().__call__(entity)` registers the group itself, so
+		   the entity is found through the group too (see :ref:`ATTR/Grouping`).
 
 		   .. code-block:: Python
 
 		      class GroupAttribute(Attribute):
-		        def __call__(self, entity: Entity) -> Entity:
-		          self._AppendAttribute(entity, SimpleAttribute(...))
-		          self._AppendAttribute(entity, SimpleAttribute(...))
+		         def __call__(self, entity: Entity) -> Entity:
+		            self._AppendAttribute(entity, SimpleAttribute(...))
+		            self._AppendAttribute(entity, SimpleAttribute(...))
 
-		          return entity
+		            return super().__call__(entity)
 
 		A function defined in a class body is a method, although it is a plain function while the decorator runs: its
 		qualified name is ``<Class>.<name>``, while a module's function is named ``<name>`` and a nested function

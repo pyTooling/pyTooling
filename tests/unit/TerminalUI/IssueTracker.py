@@ -194,7 +194,7 @@ class VersionInformation(Testcase):
 
 		application = Application()
 		application._PrintVersion()
-		red = Application.FOREGROUND["DARK_RED"]
+		red = application.StdOutColors["DARK_RED"]
 
 		self.assertEqual(
 			[

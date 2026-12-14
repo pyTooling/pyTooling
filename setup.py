@@ -49,8 +49,7 @@ packageDirectory =       packageName[:-2]
 packageInformationFile = Path(f"{packageDirectory}/Common/__init__.py")
 
 additionalRequirements = {
-	# aiohttp limited on MSYS2 to 3.12.x
-	"dependencies": ["aiohttp >= 3.12", "packaging >= 25.0", "requests >= 2.32", "ruamel.yaml ~= 0.19"],
+	"dependencies": ["aiohttp ~= 3.14", "packaging >= 25.0", "requests >= 2.32", "ruamel.yaml ~= 0.19"],
 	"diagram":      ["matplotlib >= 3.10", "plotly >= 6.0"],
 	"idna":         ["idna >= 3.20"],
 	"packaging":    ["setuptools >= 83.0"],
@@ -74,7 +73,7 @@ with WarningCollector() as warnings:
 			pythonVersions=("3.11", "3.12", "3.13", "3.14", "3.15"),
 			dataFiles={
 				packageName[:-1] + "Common": ["../py.typed"],
-				packageName[:-1] + "Resources": ["*.xsd", "*.json"],
+				packageName[:-1] + "Resources": ["*.xsd", "*.json", "*.yaml"],
 				packageName[:-1] + "Resources.Tracing": ["*.css", "*.js"]
 			},
 			pytestPlugins={

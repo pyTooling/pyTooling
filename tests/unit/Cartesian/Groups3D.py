@@ -595,6 +595,18 @@ class Bounds(Testcase):
 
 
 class Moving(Testcase):
+	def test_Move_Chaining(self) -> None:
+		"""Move and the Mirror methods return the element, so calls can be chained."""
+		line =  LineSegment3D(Point3D(1, 2, 3), Point3D(4, 6, 8))
+		group = Group3D()
+
+		self.assertIs(group, group.Move(Offset3D(1, 1, 1)))
+		self.assertIs(line, line.Move(Offset3D(1, 1, 1)))
+		self.assertIs(line, line.MirrorX())
+		self.assertIs(line, line.MirrorY())
+		self.assertIs(line, line.MirrorZ())
+		self.assertIs(line, line.MirrorAt(XYPlane3D(0)))
+
 	def test_Move(self) -> None:
 		"""Moving a group changes its offset only."""
 		line =  LineSegment3D(Point3D(1, 2, 3), Point3D(4, 6, 8))

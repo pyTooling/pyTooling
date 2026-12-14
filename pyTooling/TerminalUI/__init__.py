@@ -43,23 +43,26 @@ Colors need the optional package colorama (extra ``terminal``); without it, the 
    :mod:`pyTooling.Warning`
       |rarr| Collecting warnings that the application then writes.
 """
-from __future__            import annotations
+from __future__             import annotations
 
-from datetime              import datetime
-from enum                  import Enum, unique
-from io                    import TextIOWrapper
-from os                    import getenv
-from sys                   import stdin, stdout, stderr
-from textwrap              import dedent
-from types                 import ModuleType
-from typing                import NoReturn, Any, Optional as Nullable, Callable, ClassVar, Protocol
+from datetime               import datetime
+from enum                   import Enum, unique
+from io                     import TextIOWrapper
+from os                     import getenv
+from sys                    import stdin, stdout, stderr
+from types                  import ModuleType
+from typing                 import TYPE_CHECKING, NoReturn, Any, Optional as Nullable, Callable, ClassVar, Protocol
 
-from pyTooling.Decorators  import export, readonly, InheritDocString
-from pyTooling.MetaClasses import ExtendedType, mixin
-from pyTooling.Exceptions  import MissingDependencyError, PlatformNotSupportedError, ExceptionBase
-from pyTooling.Common      import lastItem, getFullyQualifiedName
-from pyTooling.Platform    import Platform
-from pyTooling.Versioning  import PythonVersion
+from pyTooling.Decorators   import export, readonly, InheritDocString
+from pyTooling.MetaClasses  import ExtendedType, mixin
+from pyTooling.Exceptions   import MissingDependencyError, PlatformNotSupportedError, ExceptionBase
+from pyTooling.Common       import lastItem, getFullyQualifiedName
+from pyTooling.Platform     import Platform
+from pyTooling.Versioning   import PythonVersion
+
+if TYPE_CHECKING:
+	from pyTooling.Table      import Table
+	from pyTooling.Table.Text import TextRenderer
 
 
 @export
@@ -71,10 +74,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 	terminal's width.
 	"""
 
-	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called.
-	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler.
-	MISSING_DEPENDENCY_EXIT_CODE:        ClassVar[int] = MissingDependencyError.EXIT_CODE  #: Return code (242), if an optional dependency is missing; the value lives on the exception - see :meth:`PrintMissingDependencyError`.
-	FATAL_EXIT_CODE:                     ClassVar[int] = 255                               #: Return code for fatal exits.
+	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`. See :ref:`TERM/ExitCodes`.
+	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called. See :ref:`TERM/ExitCodes`.
+	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler. See :ref:`TERM/ExitCodes`.
+	MISSING_DEPENDENCY_EXIT_CODE:        ClassVar[int] = MissingDependencyError.EXIT_CODE  #: Return code (242), if an optional dependency is missing; the value lives on the exception - see :meth:`PrintMissingDependencyError`. See :ref:`TERM/ExitCodes`.
+	FATAL_EXIT_CODE:                     ClassVar[int] = 255                               #: Return code for fatal exits. See :ref:`TERM/ExitCodes`.
 	INDENT:                              ClassVar[str] = "  "                              #: Indentation. Default: ``"  "`` (2 spaces)
 	DUNDER_MODULE:                       ClassVar[Nullable[ModuleType]] = None             #: Module declaring the application's dunder variables, e.g. ``__version__``, read by :meth:`TerminalApplication._PrintVersion` and the exception printers. Default: ``None``, i.e. none declared.
 
@@ -124,11 +128,13 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			"WARNING":     ""
 		}               #: Terminal colors
 
-	_stdin:  TextIOWrapper  #: STDIN
-	_stdout: TextIOWrapper  #: STDOUT
-	_stderr: TextIOWrapper  #: STDERR
-	_width:  int            #: Terminal width in characters
-	_height: int            #: Terminal height in characters
+	_stdin:        TextIOWrapper   #: STDIN
+	_stdout:       TextIOWrapper   #: STDOUT
+	_stderr:       TextIOWrapper   #: STDERR
+	_stdoutColors: dict[str, str]  #: Colors of messages written to ``STDOUT``: :attr:`FOREGROUND` or empty strings.
+	_stderrColors: dict[str, str]  #: Colors of messages written to ``STDERR``: :attr:`FOREGROUND` or empty strings.
+	_width:        int             #: Terminal width in characters
+	_height:       int             #: Terminal height in characters
 
 	def __init__(self) -> None:
 		"""
@@ -137,16 +143,43 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		If the Python package `colorama <https://pypi.org/project/colorama/>`_ [#f_colorama]_ is available, then initialize
 		it for colored outputs.
 
+		Messages written to ``STDOUT`` are colored, if ``STDOUT`` is a terminal; messages written to ``STDERR`` are
+		colored, if ``STDERR`` is a terminal. A non-empty environment variable ``NO_COLOR`` [#f_nocolor]_ switches colors
+		off for both streams, otherwise a non-empty environment variable ``FORCE_COLOR`` [#f_forcecolor]_ switches them
+		on for both streams.
+
+		If ``STDOUT`` or ``STDERR`` is no terminal, e.g. a pipe or a file, the stream is reconfigured to write UTF-8.
+
 		.. [#f_colorama] Colorama on GitHub: :gh:`tartley/colorama`
+		.. [#f_nocolor] NO_COLOR: https://no-color.org/
+		.. [#f_forcecolor] FORCE_COLOR: https://force-color.org/
 		"""
 
 		self._stdin =  stdin
 		self._stdout = stdout
 		self._stderr = stderr
+		if isinstance(stdout, TextIOWrapper) and not stdout.isatty():
+			stdout.reconfigure(encoding="utf-8")
+
+		if isinstance(stderr, TextIOWrapper) and not stderr.isatty():
+			stderr.reconfigure(encoding="utf-8")
+
 		if stdout.isatty():
 			self.InitializeColors()
 		else:
 			self.UninitializeColors()
+
+		uncolored = dict.fromkeys(self.FOREGROUND, "")
+		if getenv("NO_COLOR", "") != "":
+			self._stdoutColors = uncolored
+			self._stderrColors = uncolored
+		elif getenv("FORCE_COLOR", "") != "":
+			self._stdoutColors = self.FOREGROUND
+			self._stderrColors = self.FOREGROUND
+		else:
+			self._stdoutColors = self.FOREGROUND if stdout.isatty() else uncolored
+			self._stderrColors = self.FOREGROUND if stderr.isatty() else uncolored
+
 		self._width, self._height = self.GetTerminalSize()
 
 	def InitializeColors(self) -> bool:
@@ -194,6 +227,28 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		:returns: The terminal window's height in characters.
 		"""
 		return self._height
+
+	@readonly
+	def StdOutColors(self) -> dict[str, str]:
+		"""
+		Read-only property to access the colors of messages written to ``STDOUT`` (:attr:`_stdoutColors`).
+
+		Every color is an empty string, if colors are switched off for ``STDOUT``.
+
+		:returns: The color palette used for ``STDOUT``.
+		"""
+		return self._stdoutColors
+
+	@readonly
+	def StdErrColors(self) -> dict[str, str]:
+		"""
+		Read-only property to access the colors of messages written to ``STDERR`` (:attr:`_stderrColors`).
+
+		Every color is an empty string, if colors are switched off for ``STDERR``.
+
+		:returns: The color palette used for ``STDERR``.
+		"""
+		return self._stderrColors
 
 	@staticmethod
 	def GetTerminalSize() -> tuple[int, int]:
@@ -374,6 +429,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Exit the terminal application by uninitializing color support and returning a fatal Exit code.
 
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+
 		:param returnCode: Optional, return code for application exit.
 		"""
 		self.Exit(self.FATAL_EXIT_CODE if returnCode == 0 else returnCode)
@@ -382,31 +442,126 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Exit the terminal application by uninitializing color support and returning an Exit code.
 
+		``STDOUT`` is flushed first: if its reader closed the pipe meanwhile, e.g. ``| head``, the application exits
+		quietly with :attr:`BROKEN_PIPE_EXIT_CODE` (see :meth:`ExitOnBrokenPipe`) instead of an error message at the end of
+		the interpreter.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+
 		:param returnCode: Optional, return code for application exit.
 		"""
+		try:
+			self._stdout.flush()
+		except BrokenPipeError:
+			self.ExitOnBrokenPipe()
+
 		self.UninitializeColors()
 		exit(returnCode)
+
+	def ExitOnBrokenPipe(self) -> NoReturn:
+		"""
+		Exit the terminal application quietly, because the reader of ``STDOUT`` closed the pipe.
+
+		The reader of a pipe closes it early, e.g. ``program | head``: the output just isn't wanted anymore, so nothing is
+		written: ``STDOUT`` is pointed to the null device, so the output left in its buffer can't fail again, and the
+		application exits with :attr:`BROKEN_PIPE_EXIT_CODE`, as a shell reports for a program ended by ``SIGPIPE``. A
+		topmost exception handler calls it for a :exc:`BrokenPipeError`; :meth:`PrintException` calls it, if the error was
+		raised while writing to ``STDOUT``.
+
+		.. seealso::
+
+		   `Note on SIGPIPE <https://docs.python.org/3/library/signal.html#note-on-sigpipe>`__
+		      |rarr| The recommendation of the Python documentation, which this method follows.
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+
+		:returns: Never - the method exits the application with :attr:`BROKEN_PIPE_EXIT_CODE`.
+		"""
+		from os import O_WRONLY, devnull, dup2, open as os_open
+
+		try:
+			fileDescriptor = self._stdout.fileno()
+		except (OSError, ValueError):
+			pass
+		else:
+			dup2(os_open(devnull, O_WRONLY), fileDescriptor)
+
+		self.Exit(self.BROKEN_PIPE_EXIT_CODE)
 
 	def PrintException(self, ex: Exception) -> NoReturn:
 		"""
 		Prints an exception of type :exc:`Exception` and its traceback.
 
-		If the exception as a nested action, the cause is printed as well.
+		The cause is reported like the exception, with its notes, where it was raised and its traceback - for a
+		:exc:`~pyTooling.Warning.SupervisedThreadError`, the traceback in the supervised thread.
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
 
+		A :exc:`BrokenPipeError` raised while the application wrote to ``STDOUT`` (:meth:`WriteToStdOut`,
+		:meth:`WriteLineToStdOut`) isn't printed: the reader of ``STDOUT`` closed the pipe, so the application exits
+		quietly via :meth:`ExitOnBrokenPipe`. Other broken pipes, e.g. to a subprocess, are printed as any exception.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+
 		:param ex: The exception to print.
+		"""
+		from traceback import walk_tb
+
+		if isinstance(ex, BrokenPipeError):
+			for frame, _ in walk_tb(ex.__traceback__):
+				if frame.f_code.co_name in ("WriteToStdOut", "WriteLineToStdOut") and frame.f_locals.get("self") is self:
+					self.ExitOnBrokenPipe()
+
+		message = self._ExceptionReport(
+			ex,
+			"{RED}[FATAL] An unknown or unhandled exception reached the topmost exception handler!{NOCOLOR}\n"
+		)
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
+		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
+
+	def _ExceptionReport(self, ex: BaseException, headline: str) -> str:
+		"""
+		Compose the report of an exception, which reached the topmost exception handler.
+
+		The report names the exception's type, message and notes, and where it was raised; for its cause the same. Both
+		tracebacks follow: an exception re-raised in another thread, like a :exc:`~pyTooling.Warning.SupervisedThreadError`,
+		was raised by its cause, so the cause's traceback shows where the error happened.
+
+		:param ex:       The exception to report.
+		:param headline: The first line of the report.
+		:returns:        The report, with placeholders for the indentations and colors.
 		"""
 		from traceback import format_tb, walk_tb
 
-		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
-		filename = frame.f_code.co_filename
-		funcName = frame.f_code.co_name
+		def location(exception: BaseException) -> str:
+			"""
+			Nested function naming the function, file and line, where an exception was raised.
+
+			:param exception: The exception.
+			:returns:         Function, file and line.
+			"""
+			frame, sourceLine = lastItem(walk_tb(exception.__traceback__))
+			return f"{frame.f_code.co_name}(...) in file '{frame.f_code.co_filename}' at line {sourceLine}"
+
+		def traceback(exception: BaseException) -> str:
+			"""
+			Nested function formatting the traceback of an exception, with its braces escaped for :meth:`str.format`.
+
+			:param exception: The exception.
+			:returns:         The traceback's lines.
+			"""
+			return "".join(line.replace("{", "{{").replace("}", "}}") for line in format_tb(exception.__traceback__))
 
 		exceptionType = getFullyQualifiedName(ex)
 
-		message  = "{RED}[FATAL] An unknown or unhandled exception reached the topmost exception handler!{NOCOLOR}\n"
+		message  = headline
 		message += f"{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}\n"
 		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}\n"
 
@@ -416,31 +571,36 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			for note in iterator:
 				message += f"{{indent}}                      {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
 
-		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\n"
+		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {location(ex)}\n"
 
-		if (ex2 := ex.__cause__) is not None:
-			causeType = getFullyQualifiedName(ex2)
+		if (cause := ex.__cause__) is not None:
+			causeType = getFullyQualifiedName(cause)
 
 			message += f"{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}\n"
-			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {ex2!s}{{NOCOLOR}}\n"
+			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{cause!s}{{NOCOLOR}}\n"
 
-			if hasattr(ex2, "__notes__") and len(ex2.__notes__) > 0:
-				note = next(iterator := iter(ex2.__notes__))
+			if hasattr(cause, "__notes__") and len(cause.__notes__) > 0:
+				note = next(iterator := iter(cause.__notes__))
 				message += f"{{indent2}}{{DARK_YELLOW}}Notes:{{NOCOLOR}}              {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
 				for note in iterator:
 					message += f"{{indent2}}                    {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
 
+			if cause.__traceback__ is not None:
+				message += f"{{indent2}}{{DARK_YELLOW}}Caused in:{{NOCOLOR}}          {location(cause)}\n"
+
 		message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}\n"
-		for line in format_tb(ex.__traceback__):
-			message += f"{line.replace('{', '{{').replace('}', '}}')}"
+		message += traceback(ex)
+		if cause is not None and cause.__traceback__ is not None:
+			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}\n"
+			message += "{indent}{YELLOW}Traceback of the cause:{NOCOLOR}\n"
+			message += traceback(cause)
 		message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
 		if (issueTrackerURL := getattr(self.DUNDER_MODULE, "__issue_tracker_url__", None)) is not None:
 			message += f"\n{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}\n"
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT*2, **self.FOREGROUND))
-		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
+		return message
 
 	def PrintMissingDependencyError(self, ex: MissingDependencyError) -> NoReturn:
 		"""
@@ -476,6 +636,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		      |rarr| Print an unhandled exception and its traceback.
 		   :meth:`PrintNotImplementedError`
 		      |rarr| Print a call to an unimplemented function or abstract method.
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 		"""
 		message  = "{RED}[MISSING DEPENDENCY] An optional dependency is not installed!{NOCOLOR}\n"
 		message += f"{{indent}}{{YELLOW}}Missing package:{{NOCOLOR}}      {{DARK_RED}}{ex.Dependency}{{NOCOLOR}}\n"
@@ -488,7 +650,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		if (cause := ex.__cause__) is not None:
 			message += f"{{indent}}{{YELLOW}}Caused by:{{NOCOLOR}}            {{RED}}{cause!s}{{NOCOLOR}}\n"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self.FOREGROUND))
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.MISSING_DEPENDENCY_EXIT_CODE)
 
 	def PrintNotImplementedError(self, ex: NotImplementedError) -> NoReturn:
@@ -497,6 +659,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param ex: The exception to print.
 		"""
@@ -522,53 +689,31 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"\n{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}\n"
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
-		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self.FOREGROUND))
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE)
 
 	def PrintExceptionBase(self, ex: Exception) -> NoReturn:
 		"""
 		Prints an exception of type :exc:`~pyTooling.Exceptions.ExceptionBase` and its traceback.
 
-		If the exception as a nested action, the cause is printed as well.
+		The cause is reported like the exception, with its notes, where it was raised and its traceback - for a
+		:exc:`~pyTooling.Warning.SupervisedThreadError`, the traceback in the supervised thread.
 
 		If :attr:`DUNDER_MODULE` defines ``__issue_tracker_url__``, the output ends with an invitation to report the bug at
 		that URL.
 
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+
 		:param ex: The exception to print.
 		"""
-		from traceback import print_tb, walk_tb
-
-		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
-		filename = frame.f_code.co_filename
-		funcName = frame.f_code.co_name
-
-		exceptionType = getFullyQualifiedName(ex)
-
-		self.WriteLineToStdErr(dedent(f"""\
-			{{RED}}[FATAL] A known but unhandled exception reached the topmost exception handler!{{NOCOLOR}}
-			{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}
-			{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}
-			{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\
-			""").format(indent=self.INDENT, **self.FOREGROUND))
-
-		if ex.__cause__ is not None:
-			causeType = getFullyQualifiedName(ex.__cause__)
-
-			self.WriteLineToStdErr(dedent(f"""\
-				{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}
-				{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{ex.__cause__!s}{{NOCOLOR}}\
-				""").format(indent2=self.INDENT * 2, **self.FOREGROUND))
-
-		self.WriteLineToStdErr(f"""{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}""".format(indent=self.INDENT, **self.FOREGROUND))
-		print_tb(ex.__traceback__, file=self._stderr)
-		self.WriteLineToStdErr(f"""{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}""".format(indent=self.INDENT, **self.FOREGROUND))
-
-		if (issueTrackerURL := getattr(self.DUNDER_MODULE, "__issue_tracker_url__", None)) is not None:
-			self.WriteLineToStdErr(dedent(f"""\
-				{{indent}}{{DARK_CYAN}}Please report this bug at GitHub: {issueTrackerURL}{{NOCOLOR}}
-				{{indent}}{{RED}}{'-' * 80}{{NOCOLOR}}\
-				""").format(indent=self.INDENT, **self.FOREGROUND))
-
+		message = self._ExceptionReport(
+			ex,
+			"{RED}[FATAL] A known but unhandled exception reached the topmost exception handler!{NOCOLOR}\n"
+		)
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.UNHANDLED_EXCEPTION_EXIT_CODE)
 
 
@@ -1025,7 +1170,7 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		Severity.Debug:          "{DARK_GRAY}{message}{NOCOLOR}"
 	}                          #: Message formatting rules.
 
-	_LOG_LEVEL_ROUTING__: dict[Severity, tuple[Callable[[str, str], int]]]  #: Message routing rules.
+	_LOG_LEVEL_ROUTING__: dict[Severity, tuple[tuple[Callable[[str, str], int], dict[str, str], tuple[str, ...]], ...]]  #: Message routing rules.
 	_verbose:       bool        #: ``True``, if verbose messages are written.
 	_debug:         bool        #: ``True``, if debug messages are written.
 	_silent:        bool        #: ``True``, if no messages are written at all.
@@ -1073,22 +1218,32 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		"""
 		Expand a routing mode into a routing table containing one writing method per severity level.
 
+		Each route holds the writing method, the colors of its stream and the message format of the severity with these
+		colors filled in, split at the message. :meth:`WriteLine` joins a message with these parts, instead of formatting
+		the color table into every line.
+
 		:param mode:           Optional, routing mode to expand.
 		:raises ExceptionBase: If the routing mode is not supported. |br|
 		                       The note lists the modes that are supported.
 		"""
+		def route(severity: Severity, method: Callable[[str, str], int], colors: dict[str, str]) -> tuple:
+			"""Nested function creating the route of a severity to a writing method with the colors of its stream."""
+			messageFormat = self._LOG_MESSAGE_FORMAT__.get(severity, "{message}")
+			parts =         tuple(messageFormat.format(message="\x00", **colors).split("\x00"))
+			return ((method, colors, parts), )
+
 		if mode is Mode.TextToStdOut_ErrorsToStdErr:
 			for severity in Severity:
 				if severity >= Severity.Silent and severity != Severity.Quiet:
-					self._LOG_LEVEL_ROUTING__[severity] = (self.WriteLineToStdErr,)
+					self._LOG_LEVEL_ROUTING__[severity] = route(severity, self.WriteLineToStdErr, self._stderrColors)
 				else:
-					self._LOG_LEVEL_ROUTING__[severity] = (self.WriteLineToStdOut,)
+					self._LOG_LEVEL_ROUTING__[severity] = route(severity, self.WriteLineToStdOut, self._stdoutColors)
 		elif mode is Mode.AllLinearToStdOut:
 			for severity in Severity:
-				self._LOG_LEVEL_ROUTING__[severity] =   (self.WriteLineToStdOut, )
+				self._LOG_LEVEL_ROUTING__[severity] =   route(severity, self.WriteLineToStdOut, self._stdoutColors)
 		elif mode is Mode.DataToStdOut_OtherToStdErr:
 			for severity in Severity:
-				self._LOG_LEVEL_ROUTING__[severity] =   (self.WriteLineToStdErr, )
+				self._LOG_LEVEL_ROUTING__[severity] =   route(severity, self.WriteLineToStdErr, self._stderrColors)
 		else:  # pragma: no cover
 			ex = ExceptionBase(f"Unsupported mode '{mode}'.")
 			ex.add_note(f"Unsupported modes '{', '.join(m.name for m in Mode)}'.")
@@ -1097,6 +1252,9 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	def _PrintHeadline(self, width: int = 80) -> None:
 		"""
 		Helper method to print the program headline.
+
+		Each line is colored with ``HEADLINE`` of the colors of the stream normal messages are written to, and ends with
+		``NOCOLOR``.
 
 		:param width: Optional, number of characters for horizontal lines.
 
@@ -1111,9 +1269,14 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		if width == 0:
 			width = self._width
 
-		self.WriteNormal(f"{{HEADLINE}}{'=' * width}".format(**TerminalApplication.FOREGROUND))
-		self.WriteNormal(f"{{HEADLINE}}{{headline: ^{width}s}}".format(headline=self.HEADLINE, **TerminalApplication.FOREGROUND))
-		self.WriteNormal(f"{{HEADLINE}}{'=' * width}".format(**TerminalApplication.FOREGROUND))
+		_, colors, _ = self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
+
+		headline = colors["HEADLINE"]
+		reset =    colors["NOCOLOR"]
+
+		self.WriteNormal(f"{headline}{'=' * width}{reset}")
+		self.WriteNormal(f"{headline}{self.HEADLINE: ^{width}s}{reset}")
+		self.WriteNormal(f"{headline}{'=' * width}{reset}")
 
 	def _PrintVersion(self, packageName: Nullable[str] = None, versionCheckTimeout: int = 1) -> None:
 		"""
@@ -1149,8 +1312,9 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 				ex.add_note("A module with dunder variables is set as class constant 'DUNDER_MODULE'.")
 			raise ex
 
+		_, colors, _ = self._LOG_LEVEL_ROUTING__[Severity.Normal][0]
 		dunderModule = self.DUNDER_MODULE
-		red =          self.FOREGROUND["DARK_RED"]
+		red =          colors["DARK_RED"]
 
 		copyrights = getattr(dunderModule, "__copyright__", "{RED}Copyright not set!".format(RED=red)).split("\n", 1)
 		self.WriteNormal(f"Copyright:     {copyrights[0]}")
@@ -1360,6 +1524,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	def ExitOnPreviousErrors(self) -> None:
 		"""
 		Exit application if errors have been printed.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 		"""
 		if self._errorCount > 0:
 			self.WriteFatal("Too many errors in previous steps.")
@@ -1370,6 +1539,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	) -> None:
 		"""
 		Exit application if error or critical warnings have been printed.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param includeErrors: Optional, if ``True``, count previous errors as well as critical warnings.
 		"""
@@ -1388,6 +1562,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 	) -> None:
 		"""
 		Exit application if error or (critical) warnings have been printed.
+
+		.. seealso::
+
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
 
 		:param includeCriticalWarnings: Optional, if ``True``, count previous critical warnings as well as warnings.
 		:param includeErrors:           Optional, if ``True``, count previous errors as well.
@@ -1424,9 +1603,10 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 			return False
 
 		self._lines.append(line)
-		for method in self._LOG_LEVEL_ROUTING__[line.Severity]:
-			indentedMessage = self.INDENT * line.Indent + line.Message
-			method(self._LOG_MESSAGE_FORMAT__[line.Severity].format(message=indentedMessage, **self.FOREGROUND), end="\n" if line.AppendLinebreak else "")
+		indentedMessage = self.INDENT * line.Indent + line.Message
+		end =             "\n" if line.AppendLinebreak else ""
+		for method, _, parts in self._LOG_LEVEL_ROUTING__[line.Severity]:
+			method(indentedMessage.join(parts), end=end)
 
 		return True
 
@@ -1645,6 +1825,43 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		"""
 		return self.WriteLine(Line(message, Severity.Normal, indent=self._baseIndent + indent, appendLinebreak=appendLinebreak))
 
+	def WriteTable(self, table: Table, renderer: Nullable[TextRenderer] = None) -> None:
+		"""
+		Write a table as plain text, a normal message per line.
+
+		A :class:`~pyTooling.Table.Text.TextRenderer` renders the table (see :ref:`plain-text tables
+		<STRUCT/Table/Text>`), :meth:`WriteNormal` writes each line, so the base indentation, the stream and its colors
+		apply. A table without columns or without rows writes nothing.
+
+		:param table:       The table to write.
+		:param renderer:    Optional, the renderer, e.g. with another separator or a header rule. Default: ``None``, a new
+		                    :class:`~pyTooling.Table.Text.TextRenderer`.
+		:raises ValueError: If parameter 'table' is None.
+		:raises TypeError:  If parameter 'table' is not of type :class:`~pyTooling.Table.Table`.
+		:raises TypeError:  If parameter 'renderer' is not of type :class:`~pyTooling.Table.Text.TextRenderer`.
+		:raises TypeError:  If a value of the table has no length.
+		:raises ValueError: If the text of a cell has a line break.
+		"""
+		from pyTooling.Table      import Table
+		from pyTooling.Table.Text import TextRenderer
+
+		if table is None:
+			raise ValueError("Parameter 'table' is None.")
+		elif not isinstance(table, Table):
+			ex = TypeError("Parameter 'table' is not of type 'Table'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(table)}'.")
+			raise ex
+
+		if renderer is None:
+			renderer = TextRenderer()
+		elif not isinstance(renderer, TextRenderer):
+			ex = TypeError("Parameter 'renderer' is not of type 'TextRenderer'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(renderer)}'.")
+			raise ex
+
+		for line in renderer.Render(table).splitlines():
+			self.WriteNormal(line)
+
 	def WriteVerbose(
 		self,
 		message: str,
@@ -1752,6 +1969,10 @@ class TerminalApplicationProtocol(Protocol):
 
 	@InheritDocString(TerminalApplication)
 	def Exit(self, returnCode: int = 0) -> NoReturn:
+		...
+
+	@InheritDocString(TerminalApplication)
+	def ExitOnBrokenPipe(self) -> NoReturn:
 		...
 
 	@InheritDocString(TerminalApplication)

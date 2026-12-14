@@ -1,0 +1,607 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____                 _                                                 #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|_ __ __ _ _ __ | |__                                              #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |  _| '__/ _` | '_ \| '_ \                                             #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |_| | | | (_| | |_) | | | |                                            #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____|_|  \__,_| .__/|_| |_|                                            #
+# |_|    |___/                          |___/                 |_|                                                      #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+
+:class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
+:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line and its arrowhead, and a rectangle per vertex with
+its label and its ports. A renderer then writes the canvas in a picture format.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   layout = LayeredLayout().Compute(graph)
+   canvas = CanvasBuilder().Build(layout)
+
+.. seealso::
+
+   :mod:`pyTooling.Graph.Layout`
+      |rarr| The layout's data model.
+   :mod:`pyTooling.Cartesian2D.Drawing`
+      |rarr| Drawable shapes, texts and their styles.
+"""
+from __future__                    import annotations
+
+from math                          import hypot
+from typing                        import Hashable, Iterable, Optional as Nullable, Union
+
+from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Decorators          import export, readonly
+from pyTooling.MetaClasses         import ExtendedType
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D
+from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
+from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing import RGBAColor, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, Text
+from pyTooling.Graph               import Vertex
+from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute
+
+
+@export
+class CanvasBuilder(metaclass=ExtendedType, slots=True):
+	"""
+	Builds a canvas from a graph layout.
+
+	The canvas' y-axis points down, like the layout's, and the canvas is as large as the layout plus :attr:`Margin` on
+	each side. The edges come first in the canvas' children, so a renderer drawing in this order puts the boxes on top
+	of them.
+
+	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
+	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
+	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
+	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
+	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus. The line starts
+	  at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports' absolute
+	  positions.
+	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose value is
+	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
+	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
+	  on the box, pointing out of its side: first the named ports, by their name, then the ends of edges at no named port,
+	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
+	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
+
+	The styles of a box, a label and an edge are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`,
+	:meth:`_LabelFill` and :meth:`_EdgeStroke`, which a derived class overrides to style each element, e.g. by a vertex'
+	key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`.
+	"""
+
+	_margin:       float           #: Distance between the layout and the canvas' border.
+	_vertexStroke: Stroke          #: Outline of the boxes.
+	_vertexFill:   Nullable[Fill]  #: Area of the boxes.
+	_labelFill:    Fill            #: Glyphs of the labels.
+	_edgeStroke:   Stroke          #: Line of the edges, and outline of the arrowheads.
+	_arrowLength:  Nullable[float] #: Length of an arrowhead, if shorter than the layout's arrow length.
+	_arrowWidth:   float           #: Width of an arrowhead.
+	_junctionSize: float           #: Diameter of a junction's dot.
+
+	def __init__(
+		self,
+		*,
+		margin:       float = 10,
+		vertexStroke: Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		vertexFill:   Nullable[Fill] = None,
+		labelFill:    Fill = Fill(RGBAColor(0, 0, 0)),
+		edgeStroke:   Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		arrowLength:  Nullable[float] = None,
+		arrowWidth:   float = 6,
+		junctionSize: float = 5
+	) -> None:
+		"""
+		Initializes a canvas builder with its styles.
+
+		:param margin:       Optional, distance between the layout and the canvas' border. Default: ``10``.
+		:param vertexStroke: Optional, outline of the boxes. Default: a black line of width ``1``.
+		:param vertexFill:   Optional, area of the boxes. Default: ``None``, transparent.
+		:param labelFill:    Optional, glyphs of the labels. Default: black.
+		:param edgeStroke:   Optional, line of the edges, and outline of the arrowheads, which are filled in its color.
+		                     Default: a black line of width ``1``.
+		:param arrowLength:  Optional, length of an arrowhead along its edge; at most the layout's arrow length. Default:
+		                     ``None``, the layout's :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`.
+		:param arrowWidth:   Optional, width of an arrowhead across its edge. Default: ``6``.
+		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
+		:raises ValueError:  If parameter 'margin' is None.
+		:raises TypeError:   If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'margin' is negative.
+		:raises ValueError:  If parameter 'vertexStroke' is None.
+		:raises TypeError:   If parameter 'vertexStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:   If parameter 'vertexFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises ValueError:  If parameter 'labelFill' is None.
+		:raises TypeError:   If parameter 'labelFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises ValueError:  If parameter 'edgeStroke' is None.
+		:raises TypeError:   If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:   If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'arrowLength' isn't positive.
+		:raises ValueError:  If parameter 'arrowWidth' is None.
+		:raises TypeError:   If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'arrowWidth' isn't positive.
+		:raises ValueError:  If parameter 'junctionSize' is None.
+		:raises TypeError:   If parameter 'junctionSize' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'junctionSize' isn't positive.
+		"""
+		if margin is None:
+			raise ValueError("Parameter 'margin' is None.")
+		elif not isinstance(margin, (float, int)):
+			ex = TypeError("Parameter 'margin' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(margin)}'.")
+			raise ex
+		elif margin < 0:
+			ex = ValueError("Parameter 'margin' is negative.")
+			ex.add_note(f"Got value '{margin}'.")
+			raise ex
+
+		if vertexStroke is None:
+			raise ValueError("Parameter 'vertexStroke' is None.")
+		elif not isinstance(vertexStroke, Stroke):
+			ex = TypeError("Parameter 'vertexStroke' is not of type 'Stroke'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(vertexStroke)}'.")
+			raise ex
+
+		if vertexFill is not None and not isinstance(vertexFill, Fill):
+			ex = TypeError("Parameter 'vertexFill' is not of type 'Fill'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(vertexFill)}'.")
+			raise ex
+
+		if labelFill is None:
+			raise ValueError("Parameter 'labelFill' is None.")
+		elif not isinstance(labelFill, Fill):
+			ex = TypeError("Parameter 'labelFill' is not of type 'Fill'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(labelFill)}'.")
+			raise ex
+
+		if edgeStroke is None:
+			raise ValueError("Parameter 'edgeStroke' is None.")
+		elif not isinstance(edgeStroke, Stroke):
+			ex = TypeError("Parameter 'edgeStroke' is not of type 'Stroke'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edgeStroke)}'.")
+			raise ex
+
+		if arrowLength is not None:
+			if not isinstance(arrowLength, (float, int)):
+				ex = TypeError("Parameter 'arrowLength' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(arrowLength)}'.")
+				raise ex
+			elif arrowLength <= 0:
+				ex = ValueError("Parameter 'arrowLength' isn't positive.")
+				ex.add_note(f"Got value '{arrowLength}'.")
+				raise ex
+
+		for name, size in (
+			("arrowWidth",   arrowWidth),
+			("junctionSize", junctionSize)
+		):
+			if size is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(size, (float, int)):
+				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
+				raise ex
+			elif size <= 0:
+				ex = ValueError(f"Parameter '{name}' isn't positive.")
+				ex.add_note(f"Got value '{size}'.")
+				raise ex
+
+		self._margin =       margin
+		self._vertexStroke = vertexStroke
+		self._vertexFill =   vertexFill
+		self._labelFill =    labelFill
+		self._edgeStroke =   edgeStroke
+		self._arrowLength =  arrowLength
+		self._arrowWidth =   arrowWidth
+		self._junctionSize = junctionSize
+
+	@readonly
+	def Margin(self) -> float:
+		"""
+		Read-only property to access the distance between the layout and the canvas' border (:attr:`_margin`).
+
+		:returns: The margin.
+		"""
+		return self._margin
+
+	@readonly
+	def VertexStroke(self) -> Stroke:
+		"""
+		Read-only property to access the outline of the boxes (:attr:`_vertexStroke`).
+
+		:returns: The stroke.
+		"""
+		return self._vertexStroke
+
+	@readonly
+	def VertexFill(self) -> Nullable[Fill]:
+		"""
+		Read-only property to access the area of the boxes (:attr:`_vertexFill`).
+
+		:returns: The fill, or ``None`` for transparent boxes.
+		"""
+		return self._vertexFill
+
+	@readonly
+	def LabelFill(self) -> Fill:
+		"""
+		Read-only property to access the glyphs of the labels (:attr:`_labelFill`).
+
+		:returns: The fill.
+		"""
+		return self._labelFill
+
+	@readonly
+	def EdgeStroke(self) -> Stroke:
+		"""
+		Read-only property to access the line of the edges (:attr:`_edgeStroke`).
+
+		:returns: The stroke.
+		"""
+		return self._edgeStroke
+
+	@readonly
+	def ArrowLength(self) -> Nullable[float]:
+		"""
+		Read-only property to access the length of an arrowhead (:attr:`_arrowLength`).
+
+		:returns: The length along the edge, or ``None``, if an arrowhead is as long as the layout's arrow length.
+		"""
+		return self._arrowLength
+
+	@readonly
+	def ArrowWidth(self) -> float:
+		"""
+		Read-only property to access the width of an arrowhead (:attr:`_arrowWidth`).
+
+		:returns: The width across the edge.
+		"""
+		return self._arrowWidth
+
+	@readonly
+	def JunctionSize(self) -> float:
+		"""
+		Read-only property to access the diameter of a junction's dot (:attr:`_junctionSize`).
+
+		:returns: The diameter.
+		"""
+		return self._junctionSize
+
+	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
+		"""
+		Build a canvas from a graph layout.
+
+		:param layout:       The layout to draw.
+		:returns:            A new canvas, whose y-axis points down.
+		:raises ValueError:  If parameter 'layout' is None.
+		:raises TypeError:   If parameter 'layout' is not of type :class:`~pyTooling.Graph.Layout.GraphLayout`.
+		:raises ValueError:  If the builder's :attr:`ArrowLength` is longer than the layout's
+		                     :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`. |br|
+		                     Compute the layout with an arrow length at least as long, or shorten the builder's.
+		:raises LayoutError: If all points of a route are the same point.
+		"""
+		if layout is None:
+			raise ValueError("Parameter 'layout' is None.")
+		elif not isinstance(layout, GraphLayout):
+			ex = TypeError("Parameter 'layout' is not of type 'GraphLayout'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(layout)}'.")
+			raise ex
+		elif self._arrowLength is not None and self._arrowLength > layout._arrowLength:
+			ex = ValueError("Parameter 'layout' reserves less room than the builder's arrowhead length.")
+			ex.add_note(f"Got arrow length '{layout._arrowLength}' of the layout.")
+			ex.add_note(f"Got arrow length '{self._arrowLength}' of the builder.")
+			ex.add_note("Compute the layout with an arrow length at least as long, or shorten the builder's.")
+			raise ex
+
+		arrowLength = layout._arrowLength if self._arrowLength is None else self._arrowLength
+
+		box = layout.BoundingBox
+		canvas = Canvas2D(
+			YAxisDirection.Down,
+			Size2D(box._maxX - box._minX + 2 * self._margin, box._maxY - box._minY + 2 * self._margin)
+		)
+		xOffset = self._margin - box._minX
+		yOffset = self._margin - box._minY
+
+		routeEnds: list[tuple[EdgeRoute, Hashable, Hashable]]                    = []
+		edgeEnds:  dict[Vertex, list[tuple[Hashable, PortSide, Point2D[float]]]] = {}
+		for route in layout._routes.values():
+			edge = route._edge
+			if route._sourcePort is None:
+				sourceID: Hashable = (edge, EdgeEnd.Source)
+				edgeEnds.setdefault(edge._source, []).append((sourceID, route._sourceSide, route._points[0]))
+			else:
+				sourceID = route._sourcePort._name
+
+			if route._destinationPort is None:
+				destinationID: Hashable = (edge, EdgeEnd.Destination)
+				edgeEnds.setdefault(edge._destination, []).append((destinationID, route._destinationSide, route._points[-1]))
+			else:
+				destinationID = route._destinationPort._name
+
+			routeEnds.append((route, sourceID, destinationID))
+
+		vertexShapes = {
+			vertex: self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
+			for vertex, placement in layout._placements.items()
+		}
+
+		for route, sourceID, destinationID in routeEnds:
+			edge = route._edge
+			canvas.AddChild(self._DrawEdge(
+				route,
+				vertexShapes[edge._source]._ports[sourceID].AbsolutePosition,
+				vertexShapes[edge._destination]._ports[destinationID].AbsolutePosition,
+				arrowLength,
+				xOffset,
+				yOffset
+			))
+
+		for shape in vertexShapes.values():
+			canvas.AddChild(shape)
+
+		return canvas
+
+	def _DrawEdge(
+		self,
+		route:       EdgeRoute,
+		start:       Point2D[float],
+		end:         Point2D[float],
+		arrowLength: float,
+		xOffset:     float,
+		yOffset:     float
+	) -> Group2D[float]:
+		"""
+		Return the group an edge's route becomes: a line, an arrowhead at its end, and a dot per junction.
+
+		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
+		out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the route's point
+		next to the port takes the port's coordinate on that axis.
+
+		:param route:        The edge's route.
+		:param start:        Absolute position of the source's port, where the line starts.
+		:param end:          Absolute position of the destination's port, where the arrowhead's tip is.
+		:param arrowLength:  Length of the arrowhead along the edge.
+		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
+		:returns:            The group, whose value is the edge.
+		:raises LayoutError: If all points of the route are the same point.
+		"""
+		stroke = self._EdgeStroke(route)
+		points = route._points
+		innerX = [point._x + xOffset for point in points[1:-1]]
+		innerY = [point._y + yOffset for point in points[1:-1]]
+		if len(innerX) > 0:
+			if points[0]._x == points[1]._x:
+				innerX[0] = start._x
+			elif points[0]._y == points[1]._y:
+				innerY[0] = start._y
+
+			if points[-2]._x == points[-1]._x:
+				innerX[-1] = end._x
+			elif points[-2]._y == points[-1]._y:
+				innerY[-1] = end._y
+
+		linePoints = [start]
+		for x, y in zip(innerX, innerY):
+			linePoints.append(Point2D(x, y))
+
+		for last in reversed(linePoints):
+			dx =     end._x - last._x
+			dy =     end._y - last._y
+			length = hypot(dx, dy)
+			if length > 0:
+				break
+		else:
+			ex = LayoutError("Route of an edge has no length.")
+			ex.add_note(f"Got route {route!r}.")
+			raise ex
+
+		headLength = min(arrowLength, length)
+		ux =         dx / length
+		uy =         dy / length
+		baseX =      end._x - ux * headLength
+		baseY =      end._y - uy * headLength
+		halfWidth =  self._arrowWidth / 2
+
+		linePoints.append(Point2D(baseX, baseY))
+		line = Polyline(linePoints, copyPoints=False, stroke=stroke)
+		arrowhead = Polygon(
+			(
+				end,
+				Point2D(baseX - uy * halfWidth, baseY + ux * halfWidth),
+				Point2D(baseX + uy * halfWidth, baseY - ux * halfWidth)
+			),
+			copyPoints=False,
+			stroke=stroke,
+			fill=Fill(stroke.Color)
+		)
+
+		dots = [
+			Circle(
+				Point2D(junction._x + xOffset, junction._y + yOffset),
+				self._junctionSize / 2,
+				copyPoints=False,
+				fill=Fill(stroke.Color)
+			)
+			for junction in route._junctions
+		]
+
+		return Group2D(None, (line, arrowhead, *dots), value=route._edge)
+
+	def _DrawVertex(
+		self,
+		placement: VertexPlacement,
+		edgeEnds:  Iterable[tuple[Hashable, PortSide, Point2D[float]]],
+		layout:    GraphLayout,
+		xOffset:   float,
+		yOffset:   float
+	) -> Shape[float]:
+		"""
+		Return the shape a vertex' placement becomes: its box with its label, centered in the box, and its ports.
+
+		The box' corners are the layout's corners moved by the offsets.
+
+		:param placement: The vertex' placement.
+		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
+		:param layout:    The layout, whose font the label is written in.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The rectangle in the canvas' coordinates, whose value is the vertex.
+		"""
+		box =    placement._boundingBox
+		left =   box._minX + xOffset
+		top =    box._minY + yOffset
+		right =  box._maxX + xOffset
+		bottom = box._maxY + yOffset
+		text =   Text(
+			Point2D(0, 0),
+			placement._label,
+			copyPoints=False,
+			font=layout._font,
+			fill=self._LabelFill(placement)
+		)
+
+		ports = []
+		if placement._ports is not None:
+			for port in placement._ports.values():
+				ports.append(self._DrawPort(placement, port._name, port._side, port._position, xOffset, yOffset))
+
+		for portID, side, position in edgeEnds:
+			ports.append(self._DrawPort(placement, portID, side, position, xOffset, yOffset))
+
+		return Rectangle(
+			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+			stroke=self._VertexStroke(placement),
+			fill=self._VertexFill(placement),
+			labels=[AreaLabel("label", text, AreaLabelPlacement.Center)],
+			ports=ports,
+			value=placement._vertex
+		)
+
+	def _DrawPort(
+		self,
+		placement: VertexPlacement,
+		portID:    Hashable,
+		side:      PortSide,
+		position:  Point2D[float],
+		xOffset:   float,
+		yOffset:   float
+	) -> Port[float]:
+		"""
+		Return the port of a vertex' shape at a position on the box' border, pointing out of the box' side.
+
+		The port's offset is the difference between its position and the box' top left corner, both moved by the offsets.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port.
+		:param side:      The side of the box, the port is on.
+		:param position:  Position of the port in the layout's coordinates.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The port, relative to the box' top left corner (the rectangle's reference point), with the
+		                  marker of :meth:`_PortMarker`.
+		"""
+		if side is PortSide.North:
+			direction = Vector2D(0, -1)
+		elif side is PortSide.East:
+			direction = Vector2D(1, 0)
+		elif side is PortSide.South:
+			direction = Vector2D(0, 1)
+		else:
+			direction = Vector2D(-1, 0)
+
+		box = placement._boundingBox
+		return Port(
+			portID,
+			Offset2D((position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)),
+			direction=direction,
+			marker=self._PortMarker(placement, portID, side)
+		)
+
+	def _VertexStroke(self, placement: VertexPlacement) -> Stroke:
+		"""
+		Return the outline of a vertex' box.
+
+		A derived class overrides this method to style each box, e.g. by the vertex' key-value-pairs.
+
+		:param placement: The vertex' placement.
+		:returns:         The stroke, :attr:`VertexStroke` by default.
+		"""
+		return self._vertexStroke
+
+	def _VertexFill(self, placement: VertexPlacement) -> Nullable[Fill]:
+		"""
+		Return the area of a vertex' box.
+
+		A derived class overrides this method to style each box, e.g. by the vertex' key-value-pairs.
+
+		:param placement: The vertex' placement.
+		:returns:         The fill, :attr:`VertexFill` by default; ``None`` for a transparent box.
+		"""
+		return self._vertexFill
+
+	def _LabelFill(self, placement: VertexPlacement) -> Fill:
+		"""
+		Return the glyphs of a vertex' label.
+
+		A derived class overrides this method to style each label, e.g. by the vertex' key-value-pairs.
+
+		:param placement: The vertex' placement.
+		:returns:         The fill, :attr:`LabelFill` by default.
+		"""
+		return self._labelFill
+
+	def _PortMarker(
+		self,
+		placement: VertexPlacement,
+		portID:    Hashable,
+		side:      PortSide
+	) -> Nullable[Union[Shape[float], Group2D[float]]]:
+		"""
+		Return the marker drawn at a port of a vertex' box.
+
+		A derived class overrides this method to draw pins, e.g. a small square at each named port. A marker belongs to one
+		port, so each call returns a new shape or group. Its coordinates are relative to the port's position.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
+		:param side:      The side of the box, the port is on.
+		:returns:         The marker, ``None`` by default for no marker.
+		"""
+		return None
+
+	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
+		"""
+		Return the line of an edge; its arrowhead is filled in the line's color.
+
+		A derived class overrides this method to style each edge, e.g. by the edge's key-value-pairs or by
+		:attr:`EdgeRoute.IsReversed <pyTooling.Graph.Layout.EdgeRoute.IsReversed>`.
+
+		:param route: The edge's route.
+		:returns:     The stroke, :attr:`EdgeStroke` by default.
+		"""
+		return self._edgeStroke

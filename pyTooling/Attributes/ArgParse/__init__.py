@@ -43,9 +43,9 @@ the command line's structure is written down once - next to the code implementin
    :class:`~pyTooling.Attributes.ArgParse.CommandHandler`
       |rarr| Marks the method implementing a sub-command.
 """
-from argparse              import ArgumentParser, Namespace
+from argparse              import ArgumentError, ArgumentParser, Namespace
 from pathlib               import Path
-from typing                import Callable, Any, TypeVar, Optional as Nullable
+from typing                import Callable, Any, Sequence, TypeVar, Optional as Nullable
 from pyTooling.Decorators  import export, readonly
 from pyTooling.MetaClasses import ExtendedType, expects
 from pyTooling.Exceptions  import ToolingException
@@ -170,6 +170,8 @@ class CommandLineArgument(ArgParseAttribute, _HandlerMixin):
 	* names and values |br|
 	  |rarr| :class:`~pyTooling.Attributes.ArgParse.ValuedFlag.ValuedFlag`,
 	  :class:`~pyTooling.Attributes.ArgParse.OptionalValuedFlag.OptionalValuedFlag`
+	* repeated names and values |br|
+	  |rarr| :class:`~pyTooling.Attributes.ArgParse.ValuedFlagList.ValuedFlagList`
 	* key-value pairs |br|
 	  |rarr| :class:`~pyTooling.Attributes.ArgParse.KeyValueFlag.NamedKeyValuePairsArgument`
 	"""
@@ -377,28 +379,126 @@ class CommandHandler(ArgParseAttribute, _HandlerMixin):  #, _KwArgsMixin):
 
 
 @export
+class ComposeArguments(metaclass=ExtendedType, slots=True):
+	"""
+	A decorator applying a composition of command line argument attributes to a handler method.
+
+	A program offering the same options on several commands declares them once as a composition, and decorates each
+	handler method with it. The composition calls its factories for every handler method it decorates, so each method
+	gets its own attribute instances. It applies them in the written order (outermost first), so the help page lists
+	them in that order. A composition may contain compositions.
+
+	.. admonition:: ``Program.py``
+
+	   .. code-block:: python
+
+	      RepoOptions = ComposeArguments(
+	        lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+	        lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+	      )
+
+	      class Program(TerminalApplication, ArgParseHelperMixin):
+	        @CommandHandler("list", help="List items.")
+	        @RepoOptions
+	        def HandleList(self, args: Namespace) -> None:
+	          ...
+	"""
+
+	_factories: tuple[Callable[..., Any], ...]  #: Attribute factories and nested compositions, outermost first.
+
+	def __init__(self, *factories: Callable[[], CommandLineArgument] | "ComposeArguments") -> None:
+		"""
+		Initializes a composition of command line argument attributes.
+
+		:param factories:   Callables without parameters, each creating one command line argument attribute, or nested
+		                    compositions; outermost first.
+		:raises ValueError: If parameter 'factories' is empty.
+		:raises TypeError:  If parameter 'factories' contains an attribute instead of a factory creating it. |br|
+		                    Write :pycode:`lambda: <Attribute>(...)`, so every method gets its own attribute.
+		:raises TypeError:  If parameter 'factories' contains an element, which is not callable.
+		"""
+		super().__init__()
+
+		if len(factories) == 0:
+			raise ValueError("Parameter 'factories' is empty.")
+
+		for factory in factories:
+			if isinstance(factory, ArgParseAttribute):
+				ex = TypeError("Parameter 'factories' contains an attribute instead of a factory creating it.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(factory)}'.")
+				ex.add_note("Write 'lambda: <Attribute>(...)', so every method gets its own attribute.")
+				raise ex
+			elif not callable(factory):
+				ex = TypeError("Parameter 'factories' contains an element, which is not callable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(factory)}'.")
+				raise ex
+
+		self._factories = factories
+
+	def __call__(self, func: M) -> M:
+		"""
+		Apply the composed attributes to a handler method.
+
+		Each factory is called to create a new attribute for this method; a nested composition applies its attributes at
+		its position.
+
+		:param func:       The handler method.
+		:returns:          The same method, now carrying the composed attributes.
+		:raises TypeError: If a factory doesn't create a command line argument attribute.
+		"""
+		for factory in reversed(self._factories):
+			if isinstance(factory, ComposeArguments):
+				func = factory(func)
+			else:
+				attribute = factory()
+				if not isinstance(attribute, CommandLineArgument):
+					ex = TypeError("Factory didn't create a command line argument attribute.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(attribute)}'.")
+					raise ex
+
+				func = attribute(func)
+
+		return func
+
+
+@export
 class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 	"""
 	Mixin-class to implement an :mod:`argparse`-base command line argument processor.
 	"""
-	_mainParser: ArgumentParser             #: The main argument parser of the application.
+	_mainParser:            ArgumentParser             #: The main argument parser of the application.
 	# TODO: Find type
-	_formatter:  Any                        #: Help page formatter class used by every parser.
+	_formatter:             Any                        #: Help page formatter class used by every parser.
 	# TODO: Find type
-	_subParser:  Any                        #: The sub-parser action the sub-commands are registered at.
-	_subParsers: dict[str, ArgumentParser]  #: Sub-command name to its argument parser.
+	_subParser:             Any                        #: The sub-parser action the sub-commands are registered at.
+	_subParsers:            dict[str, ArgumentParser]  #: Sub-command name to its argument parser.
+	_allowUnknownArguments: bool                       #: If ``True``, unknown arguments are passed to the handler method.
 
-	def __init__(self, **kwargs: Any) -> None:
+	def __init__(self, allowUnknownArguments: bool = True, **kwargs: Any) -> None:
 		"""
 		The mixin-constructor expects an optional list of named parameters which are passed without modification to the
 		:class:`ArgumentParser` constructor.
 
-		:param kwargs:         Named parameters forwarded to the :class:`~argparse.ArgumentParser` constructor.
-		:raises ArgParseError: If more than one method is marked as the default handler.
+		:param allowUnknownArguments: Optional, if ``True``, arguments no parser knows are passed to the handler method
+		                              as list ``unknown`` in the :class:`~argparse.Namespace`; otherwise they are an
+		                              error. Default: ``True``.
+		:param kwargs:                Named parameters forwarded to the :class:`~argparse.ArgumentParser` constructor.
+		:raises ValueError:           If parameter 'allowUnknownArguments' is ``None``.
+		:raises TypeError:            If parameter 'allowUnknownArguments' is not of type :class:`bool`.
+		:raises ArgParseError:        If more than one method is marked as the default handler.
 		"""
 		from .Argument import CommandLineArgument
 
 		super().__init__()
+
+		if allowUnknownArguments is None:
+			raise ValueError("Parameter 'allowUnknownArguments' is None.")
+		elif not isinstance(allowUnknownArguments, bool):
+			ex = TypeError("Parameter 'allowUnknownArguments' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(allowUnknownArguments)}'.")
+			raise ex
+
+		self._allowUnknownArguments = allowUnknownArguments
 
 		self._subParser = None
 		self._subParsers = {}
@@ -451,6 +551,9 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 
 			kwArgs["allow_abbrev"] = False if "allow_abbrev" not in kwargs else kwargs["allow_abbrev"]
 
+			if "exit_on_error" not in kwArgs:
+				kwArgs["exit_on_error"] = kwargs["exit_on_error"]
+
 			subParser = self._subParser.add_parser(attribute.Command, **kwArgs)
 			subParser.set_defaults(func=attribute.Handler)
 
@@ -461,10 +564,14 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 
 			self._subParsers[attribute.Command] = subParser
 
-	@expects("WriteWarning", "WriteError")
+	@expects("WriteToStdOut", "WriteWarning", "WriteError")
 	def _PrintHelp(self, command: Nullable[str] = None) -> None:
 		"""
 		Helper method to print the command line parser's help page, or the help page of one sub-command.
+
+		argparse formats the help page, :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.WriteToStdOut` writes it: to
+		the application's ``STDOUT`` stream, without a message prefix, and also with ``--quiet``, because the help page is
+		what the user asked for. A pipe closed by its reader raises :exc:`BrokenPipeError`, like any other output.
 
 		.. attention::
 
@@ -478,26 +585,58 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		                                     :class:`~pyTooling.TerminalUI.TerminalApplication`.
 		"""
 		if command is None:
-			self._mainParser.print_help()
+			self.WriteToStdOut(self._mainParser.format_help())
 		elif command == "help":
 			self.WriteWarning("This is a recursion ...")
 		else:
 			try:
-				self._subParsers[command].print_help()
+				parser = self._subParsers[command]
 			except KeyError:
 				self.WriteError(f"Command {command} is unknown.")
+			else:
+				self.WriteToStdOut(parser.format_help())
 
-	def Run(self, enableAutoComplete: bool = True) -> None:
+	def Run(self, argv: Nullable[Sequence[str]] = None, *, enableAutoComplete: bool = True) -> None:
 		"""
 		Parse the command line arguments and call the handler method the command selects.
 
+		Arguments no parser knows are passed to the handler method as list ``unknown``. An application created with
+		``allowUnknownArguments=False`` treats them as an error: ``--lable=bug`` raises :exc:`~argparse.ArgumentError`.
+
+		A :class:`bool` given as the first positional parameter is taken as ``enableAutoComplete``: the call form
+		``Run(self, enableAutoComplete)`` of earlier pyTooling versions keeps working.
+
+		:param argv:               Optional, the command line arguments to parse, without the program name. If ``None``,
+		                           :data:`sys.argv` is parsed. Default: ``None``.
 		:param enableAutoComplete: Optional, if ``True``, register the parser with ``argcomplete``, if that package is
-		                           installed.
+		                           installed. Default: ``True``.
+		:raises TypeError:         If parameter 'argv' is not a sequence of strings.
+		:raises ValueError:        If parameter 'enableAutoComplete' is ``None``.
+		:raises TypeError:         If parameter 'enableAutoComplete' is not of type :class:`bool`.
+		:raises ArgumentError:     If the command line contains arguments no parser knows, and unknown arguments aren't
+		                           allowed.
 		"""
+		# WORKAROUND: until pyTooling v11.0.0
+		if isinstance(argv, bool):
+			enableAutoComplete = argv
+			argv =               None
+
+		if argv is not None and (isinstance(argv, str) or not isinstance(argv, Sequence)):
+			ex = TypeError("Parameter 'argv' is not a sequence of strings.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(argv)}'.")
+			raise ex
+
+		if enableAutoComplete is None:
+			raise ValueError("Parameter 'enableAutoComplete' is None.")
+		elif not isinstance(enableAutoComplete, bool):
+			ex = TypeError("Parameter 'enableAutoComplete' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(enableAutoComplete)}'.")
+			raise ex
+
 		if enableAutoComplete:
 			self._EnabledAutoComplete()
 
-		self._ParseArguments()
+		self._ParseArguments(argv)
 
 	def _EnabledAutoComplete(self) -> None:
 		"""
@@ -511,12 +650,30 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		except ImportError:  # pragma: no cover
 			pass
 
-	def _ParseArguments(self) -> None:
+	def _ParseArguments(self, argv: Nullable[Sequence[str]]) -> None:
 		"""
 		Parse the command line arguments and route them to the selected handler method.
+
+		If unknown arguments are allowed (:attr:`_allowUnknownArguments`), arguments no parser knows are stored as list
+		``unknown`` in the :class:`~argparse.Namespace`. Otherwise, they are reported like
+		:meth:`~argparse.ArgumentParser.parse_args` does with the main parser's ``exit_on_error`` setting: as
+		:exc:`~argparse.ArgumentError`, or by exiting the program.
+
+		:param argv:           The command line arguments to parse, without the program name. If ``None``,
+		                       :data:`sys.argv` is parsed.
+		:raises ArgumentError: If the command line contains arguments no parser knows, and unknown arguments aren't
+		                       allowed.
 		"""
-		# parse command line options and process split arguments in callback functions
-		parsed, args = self._mainParser.parse_known_args()
+		parsed, unknownArguments = self._mainParser.parse_known_args(argv)
+		if self._allowUnknownArguments:
+			parsed.unknown = unknownArguments
+		elif len(unknownArguments) > 0:
+			message = f"unrecognized arguments: {' '.join(unknownArguments)}"
+			if self._mainParser.exit_on_error:
+				self._mainParser.error(message)
+			else:
+				raise ArgumentError(None, message)
+
 		self._RouteToHandler(parsed)
 
 	def _RouteToHandler(self, args: Namespace) -> None:
@@ -540,6 +697,16 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		return self._mainParser
 
 	@readonly
+	def AllowUnknownArguments(self) -> bool:
+		"""
+		Read-only property to access whether unknown arguments are passed to the handler method
+		(:attr:`_allowUnknownArguments`).
+
+		:returns: ``True``, if arguments no parser knows are passed to the handler method as list ``unknown``.
+		"""
+		return self._allowUnknownArguments
+
+	@readonly
 	def SubParsers(self) -> dict[str, ArgumentParser]:
 		"""
 		Read-only property to access the sub-parsers (:attr:`_subParser`).
@@ -555,6 +722,5 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 # PathList
 # Delimiter
 # ValuedFlag --option=value
-# ValuedFlagList --option=foo --option=bar
 # OptionalValued --option --option=foo
 # ValuedTuple

@@ -48,7 +48,7 @@ from math                  import atan2, sqrt
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, Union
 
-from pyTooling.Decorators  import readonly, export
+from pyTooling.Decorators  import readonly, export, deprecated
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Exceptions  import InvalidOperationError
 from pyTooling.Common      import getFullyQualifiedName
@@ -236,7 +236,8 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 		"""
 		Property to access the x-direction coordinate (:attr:`_x`).
 
-		``x`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``x`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``x`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The x-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -255,14 +256,24 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 		self._x = x
 
-	x = X
+	x = property(
+		deprecated(
+			"Property 'Point3D.x' is deprecated since pyTooling v10.2.0, use 'Point3D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fget),
+		deprecated(
+			"Property 'Point3D.x' is deprecated since pyTooling v10.2.0, use 'Point3D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fset)
+	)
 
 	@property
 	def Y(self) -> Coordinate:
 		"""
 		Property to access the y-direction coordinate (:attr:`_y`).
 
-		``y`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``y`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``y`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The y-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -281,14 +292,24 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 		self._y = y
 
-	y = Y
+	y = property(
+		deprecated(
+			"Property 'Point3D.y' is deprecated since pyTooling v10.2.0, use 'Point3D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fget),
+		deprecated(
+			"Property 'Point3D.y' is deprecated since pyTooling v10.2.0, use 'Point3D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fset)
+	)
 
 	@property
 	def Z(self) -> Coordinate:
 		"""
 		Property to access the z-direction coordinate (:attr:`_z`).
 
-		``z`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``z`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``z`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The z-direction coordinate.
 		:raises ValueError: If ``None`` is assigned.
@@ -307,7 +328,16 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 		self._z = z
 
-	z = Z
+	z = property(
+		deprecated(
+			"Property 'Point3D.z' is deprecated since pyTooling v10.2.0, use 'Point3D.Z'. "
+			"It's removed in pyTooling v11."
+		)(Z.fget),
+		deprecated(
+			"Property 'Point3D.z' is deprecated since pyTooling v10.2.0, use 'Point3D.Z'. "
+			"It's removed in pyTooling v11."
+		)(Z.fset)
+	)
 
 	@readonly
 	def Absolute(self) -> Point3D[Coordinate]:
@@ -654,14 +684,15 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		return self.BoundingBox if frame is None else self.BoundingBox + frame.AbsoluteOffset
 
 	@abstractmethod
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the element by an offset in its frame (inplace).
 
 		:param offset: The 3D-vector or 3D-offset to move by.
+		:returns:      The element itself.
 		"""
 
-	def MirrorX(self, plane: Alignment3D = Alignment3D.CenterX, offset: Coordinate = 0) -> None:
+	def MirrorX(self, plane: Alignment3D = Alignment3D.CenterX, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the yz-plane through its bounding box (inplace).
 
@@ -687,6 +718,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterX``.
 		:param offset:      Optional, the distance of the plane from that edge or center in x-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinX``, ``CenterX`` or ``MaxX``.
@@ -721,6 +753,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorX(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -729,7 +763,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the x-coordinate of the plane.
 		"""
 
-	def MirrorY(self, plane: Alignment3D = Alignment3D.CenterY, offset: Coordinate = 0) -> None:
+	def MirrorY(self, plane: Alignment3D = Alignment3D.CenterY, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the xz-plane through its bounding box (inplace).
 
@@ -754,6 +788,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterY``.
 		:param offset:      Optional, the distance of the plane from that edge or center in y-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinY``, ``CenterY`` or ``MaxY``.
@@ -788,6 +823,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorY(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -796,7 +833,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param twiceAxis: Twice the y-coordinate of the plane.
 		"""
 
-	def MirrorZ(self, plane: Alignment3D = Alignment3D.CenterZ, offset: Coordinate = 0) -> None:
+	def MirrorZ(self, plane: Alignment3D = Alignment3D.CenterZ, offset: Coordinate = 0) -> Self:
 		r"""
 		Mirror the element at a plane parallel to the xy-plane through its bounding box (inplace).
 
@@ -822,6 +859,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param plane:       Optional, the edge or center of the bounding box the plane runs through. Default:
 		                    ``Alignment3D.CenterZ``.
 		:param offset:      Optional, the distance of the plane from that edge or center in z-direction. Default: ``0``.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Alignment3D`.
 		:raises ValueError: If parameter 'plane' is not ``MinZ``, ``CenterZ`` or ``MaxZ``.
@@ -856,6 +894,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 
 		self._MirrorZ(twiceAxis + 2 * offset)
 
+		return self
+
 	@abstractmethod
 	def _MirrorZ(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -873,7 +913,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param distance: The signed distance of the plane from the frame's origin.
 		"""
 
-	def MirrorAt(self, plane: Plane3D[Coordinate]) -> None:
+	def MirrorAt(self, plane: Plane3D[Coordinate]) -> Self:
 		r"""
 		Mirror the element at a plane (inplace).
 
@@ -899,6 +939,7 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		        before                   after
 
 		:param plane:       The plane to mirror at, like a :class:`YZPlane3D`, :class:`XZPlane3D` or :class:`XYPlane3D`.
+		:returns:           The element itself.
 		:raises ValueError: If parameter 'plane' is None.
 		:raises TypeError:  If parameter 'plane' is not of type :class:`Plane3D`.
 		"""
@@ -910,6 +951,8 @@ class Element3D(Base3D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			raise ex
 
 		plane._MirrorElement(self)
+
+		return self
 
 	def MoveTo(self, parent: Nullable[Group3D], keepPosition: bool = True) -> None:
 		"""
@@ -1388,7 +1431,8 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 		"""
 		Property to access the x-direction offset (:attr:`_xOffset`).
 
-		``xOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``xOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``xOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The x-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1407,14 +1451,24 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 
 		self._xOffset = xOffset
 
-	xOffset = XOffset
+	xOffset = property(
+		deprecated(
+			"Property 'Offset3D.xOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.XOffset'. "
+			"It's removed in pyTooling v11."
+		)(XOffset.fget),
+		deprecated(
+			"Property 'Offset3D.xOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.XOffset'. "
+			"It's removed in pyTooling v11."
+		)(XOffset.fset)
+	)
 
 	@property
 	def YOffset(self) -> Coordinate:
 		"""
 		Property to access the y-direction offset (:attr:`_yOffset`).
 
-		``yOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``yOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``yOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The y-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1433,14 +1487,24 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 
 		self._yOffset = yOffset
 
-	yOffset = YOffset
+	yOffset = property(
+		deprecated(
+			"Property 'Offset3D.yOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.YOffset'. "
+			"It's removed in pyTooling v11."
+		)(YOffset.fget),
+		deprecated(
+			"Property 'Offset3D.yOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.YOffset'. "
+			"It's removed in pyTooling v11."
+		)(YOffset.fset)
+	)
 
 	@property
 	def ZOffset(self) -> Coordinate:
 		"""
 		Property to access the z-direction offset (:attr:`_zOffset`).
 
-		``zOffset`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``zOffset`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``zOffset`` emits
+		a :exc:`DeprecationWarning`.
 
 		:returns:           The z-direction offset.
 		:raises ValueError: If ``None`` is assigned.
@@ -1459,7 +1523,16 @@ class Offset3D(BaseVector3D[Coordinate], Generic[Coordinate]):
 
 		self._zOffset = zOffset
 
-	zOffset = ZOffset
+	zOffset = property(
+		deprecated(
+			"Property 'Offset3D.zOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.ZOffset'. "
+			"It's removed in pyTooling v11."
+		)(ZOffset.fget),
+		deprecated(
+			"Property 'Offset3D.zOffset' is deprecated since pyTooling v10.2.0, use 'Offset3D.ZOffset'. "
+			"It's removed in pyTooling v11."
+		)(ZOffset.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -1614,7 +1687,8 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Property to access the width in x-direction (:attr:`_width`).
 
-		``width`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``width`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``width`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The width in x-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -1633,14 +1707,24 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._width = width
 
-	width = Width
+	width = property(
+		deprecated(
+			"Property 'Size3D.width' is deprecated since pyTooling v10.2.0, use 'Size3D.Width'. "
+			"It's removed in pyTooling v11."
+		)(Width.fget),
+		deprecated(
+			"Property 'Size3D.width' is deprecated since pyTooling v10.2.0, use 'Size3D.Width'. "
+			"It's removed in pyTooling v11."
+		)(Width.fset)
+	)
 
 	@property
 	def Height(self) -> Coordinate:
 		"""
 		Property to access the height in y-direction (:attr:`_height`).
 
-		``height`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``height`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``height`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The height in y-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -1659,14 +1743,24 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._height = height
 
-	height = Height
+	height = property(
+		deprecated(
+			"Property 'Size3D.height' is deprecated since pyTooling v10.2.0, use 'Size3D.Height'. "
+			"It's removed in pyTooling v11."
+		)(Height.fget),
+		deprecated(
+			"Property 'Size3D.height' is deprecated since pyTooling v10.2.0, use 'Size3D.Height'. "
+			"It's removed in pyTooling v11."
+		)(Height.fset)
+	)
 
 	@property
 	def Depth(self) -> Coordinate:
 		"""
 		Property to access the depth in z-direction (:attr:`_depth`).
 
-		``depth`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``depth`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``depth`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:           The depth in z-direction.
 		:raises ValueError: If ``None`` is assigned.
@@ -1685,7 +1779,16 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 
 		self._depth = depth
 
-	depth = Depth
+	depth = property(
+		deprecated(
+			"Property 'Size3D.depth' is deprecated since pyTooling v10.2.0, use 'Size3D.Depth'. "
+			"It's removed in pyTooling v11."
+		)(Depth.fget),
+		deprecated(
+			"Property 'Size3D.depth' is deprecated since pyTooling v10.2.0, use 'Size3D.Depth'. "
+			"It's removed in pyTooling v11."
+		)(Depth.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -1886,6 +1989,76 @@ class BoundingBox3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 				minZ = z
 			elif z > maxZ:
 				maxZ = z
+
+		return cls(minX, minY, minZ, maxX, maxY, maxZ)
+
+	@classmethod
+	def FromBoxes(cls, boxes: Iterable[BoundingBox3D[Coordinate]]) -> Self:
+		"""
+		Create the smallest bounding box enclosing all given bounding boxes.
+
+		Unlike a chain of :meth:`Union` calls, it creates a single bounding box.
+
+		:param boxes:       Bounding boxes to enclose.
+		:returns:           Bounding box enclosing all bounding boxes.
+		:raises ValueError: If parameter 'boxes' is None.
+		:raises TypeError:  If parameter 'boxes' is not iterable.
+		:raises ValueError: If an element of parameter 'boxes' is None.
+		:raises TypeError:  If an element of parameter 'boxes' is not of type :class:`BoundingBox3D`.
+		:raises ValueError: If parameter 'boxes' is empty.
+		"""
+		if boxes is None:
+			raise ValueError("Parameter 'boxes' is None.")
+		elif not isinstance(boxes, Iterable):
+			ex = TypeError("Parameter 'boxes' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boxes)}'.")
+			raise ex
+
+		iterator = iter(boxes)
+		try:
+			box = next(iterator)
+		except StopIteration as ex:
+			raise ValueError("Parameter 'boxes' is empty.") from ex
+
+		if box is None:
+			raise ValueError("An element of parameter 'boxes' is None.")
+		elif not isinstance(box, BoundingBox3D):
+			ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox3D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+			raise ex
+
+		minX = box._minX
+		maxX = box._maxX
+		minY = box._minY
+		maxY = box._maxY
+		minZ = box._minZ
+		maxZ = box._maxZ
+
+		for box in iterator:
+			if box is None:
+				raise ValueError("An element of parameter 'boxes' is None.")
+			elif not isinstance(box, BoundingBox3D):
+				ex = TypeError("An element of parameter 'boxes' is not of type 'BoundingBox3D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(box)}'.")
+				raise ex
+
+			if box._minX < minX:
+				minX = box._minX
+
+			if box._maxX > maxX:
+				maxX = box._maxX
+
+			if box._minY < minY:
+				minY = box._minY
+
+			if box._maxY > maxY:
+				maxY = box._maxY
+
+			if box._minZ < minZ:
+				minZ = box._minZ
+
+			if box._maxZ > maxZ:
+				maxZ = box._maxZ
 
 		return cls(minX, minY, minZ, maxX, maxY, maxZ)
 
@@ -2100,6 +2273,63 @@ class BoundingBox3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 			self._maxY + other._yOffset,
 			self._maxZ + other._zOffset
 		)
+
+	def __or__(self, other: Any) -> BoundingBox3D[Coordinate]:
+		"""
+		Unites this bounding box with another bounding box and creates a new bounding box, like :meth:`Union`.
+
+		:param other:      The second bounding box.
+		:returns:          A new bounding box enclosing both bounding boxes.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox3D`.
+		"""
+		if not isinstance(other, BoundingBox3D):
+			ex = TypeError("Second operand is not supported by | operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox3D")
+			raise ex
+
+		return self.__class__(
+			min(self._minX, other._minX),
+			min(self._minY, other._minY),
+			min(self._minZ, other._minZ),
+			max(self._maxX, other._maxX),
+			max(self._maxY, other._maxY),
+			max(self._maxZ, other._maxZ)
+		)
+
+	def __ior__(self, other: Any) -> Self:
+		"""
+		Unites this bounding box with another bounding box (inplace).
+
+		:param other:      The second bounding box.
+		:returns:          This bounding box, enlarged to enclose the second one.
+		:raises TypeError: If the second operand is not of type :class:`BoundingBox3D`.
+		"""
+		if not isinstance(other, BoundingBox3D):
+			ex = TypeError("Second operand is not supported by |= operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoundingBox3D")
+			raise ex
+
+		if other._minX < self._minX:
+			self._minX = other._minX
+
+		if other._maxX > self._maxX:
+			self._maxX = other._maxX
+
+		if other._minY < self._minY:
+			self._minY = other._minY
+
+		if other._maxY > self._maxY:
+			self._maxY = other._maxY
+
+		if other._minZ < self._minZ:
+			self._minZ = other._minZ
+
+		if other._maxZ > self._maxZ:
+			self._maxZ = other._maxZ
+
+		return self
 
 	def Copy(self) -> Self:
 		"""
@@ -3755,7 +3985,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the segment takes ownership of it and releases the previous start
 		point.
 
-		``start`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``start`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``start`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    Start point of the segment.
 		:raises ValueError:          If ``None`` is assigned.
@@ -3788,7 +4019,16 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		start._parent =       self
 		self._start =         start
 
-	start = Start
+	start = property(
+		deprecated(
+			"Property 'Segment3D.start' is deprecated since pyTooling v10.2.0, use 'Segment3D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fget),
+		deprecated(
+			"Property 'Segment3D.start' is deprecated since pyTooling v10.2.0, use 'Segment3D.Start'. "
+			"It's removed in pyTooling v11."
+		)(Start.fset)
+	)
 
 	@property
 	def End(self) -> Point3D[Coordinate]:
@@ -3798,7 +4038,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		An assigned point is referenced, not copied: the segment takes ownership of it and releases the previous end
 		point.
 
-		``end`` is a deprecated alias of this property; it is removed in v11.0.0.
+		``end`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``end`` emits a
+		:exc:`DeprecationWarning`.
 
 		:returns:                    End point of the segment.
 		:raises ValueError:          If ``None`` is assigned.
@@ -3831,7 +4072,16 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 		end._parent =       self
 		self._end =         end
 
-	end = End
+	end = property(
+		deprecated(
+			"Property 'Segment3D.end' is deprecated since pyTooling v10.2.0, use 'Segment3D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fget),
+		deprecated(
+			"Property 'Segment3D.end' is deprecated since pyTooling v10.2.0, use 'Segment3D.End'. "
+			"It's removed in pyTooling v11."
+		)(End.fset)
+	)
 
 	@readonly
 	def BoundingBox(self) -> BoundingBox3D[Coordinate]:
@@ -3851,11 +4101,12 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 			max(start._z, end._z)
 		)
 
-	def Move(self, offset: BaseVector3D[Coordinate]) -> None:
+	def Move(self, offset: BaseVector3D[Coordinate]) -> Self:
 		"""
 		Move the segment by moving its start and end point (inplace).
 
 		:param offset:      The 3D-vector or 3D-offset to move by.
+		:returns:           The segment itself.
 		:raises ValueError: If parameter 'offset' is None.
 		:raises TypeError:  If parameter 'offset' is not of type :class:`BaseVector3D`.
 		"""
@@ -3868,6 +4119,8 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 
 		self._start += offset
 		self._end +=   offset
+
+		return self
 
 	def _MirrorX(self, twiceAxis: Coordinate) -> None:
 		"""

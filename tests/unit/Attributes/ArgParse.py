@@ -33,22 +33,26 @@
 Unit tests for :mod:`pyTooling.Attributes.ArgParse`: an application declaring its commands and options as
 decorated methods, and the command line it accepts as a result.
 """
-from argparse                                         import ArgumentError
+from argparse                                         import ArgumentError, Namespace
+from contextlib                                       import redirect_stderr, redirect_stdout
 from io                                               import StringIO
 from pathlib                                          import Path
+from sys                                              import version_info
 from typing                                           import Callable, Any, Tuple, NoReturn
+from unittest                                         import skipIf
 from unittest.mock                                    import patch
 
 from pyTooling.Common                                 import StringEnum
 from pyTooling.MetaClasses                            import UnfulfilledExpectationError
 from pyTooling.Attributes.ArgParse                    import ArgParseHelperMixin, DefaultHandler, CommandHandler, \
-                                                             CommandLineArgument, splitFormat
+                                                             CommandLineArgument, ComposeArguments, splitFormat
 from pyTooling.Attributes.ArgParse.Argument           import StringArgument, StringListArgument, PositionalArgument, \
                                                              PathArgument, PathListArgument, ListArgument, \
                                                              IntegerArgument, IntegerListArgument, FloatArgument, \
                                                              FloatListArgument
 from pyTooling.Attributes.ArgParse.Flag               import FlagArgument, ShortFlag, LongFlag
 from pyTooling.Attributes.ArgParse.ValuedFlag         import ValuedFlag, ShortValuedFlag, LongValuedFlag
+from pyTooling.Attributes.ArgParse.ValuedFlagList     import ValuedFlagList, ShortValuedFlagList, LongValuedFlagList
 from pyTooling.Attributes.ArgParse.KeyValueFlag       import NamedKeyValuePairsArgument, ShortKeyValueFlag, \
                                                              LongKeyValueFlag
 from pyTooling.Attributes.ArgParse.OptionalValuedFlag import OptionalValuedFlag, ShortOptionalValuedFlag, \
@@ -67,8 +71,8 @@ class ProgramBase(ArgParseHelperMixin, mixin=True):
 	handler: Callable
 	args: Any
 
-	def __init__(self) -> None:
-		super().__init__(prog="Program.py")
+	def __init__(self, allowUnknownArguments: bool = True) -> None:
+		super().__init__(allowUnknownArguments, prog="Program.py")
 
 
 class Common(Testcase):
@@ -1331,6 +1335,568 @@ class OptionalValuedFlags(Testcase):
 		self.assertIn("--repeat [COUNT]", Program().MainParser.format_help())
 
 
+class ValuedFlagLists(Testcase):
+	"""Every occurrence of a repeatable valued option appends its value to a list."""
+
+	def test_ValuedFlagList(self) -> None:
+		attribute = ValuedFlagList(short="-l", long="--label", dest="labels", metaName="LABEL", help="Add a label.")
+
+		self.assertTupleEqual(("-l", "--label"), attribute.Args)
+		self.assertDictEqual(
+			{
+				"dest":     "labels",
+				"action":   "append",
+				"metavar":  "LABEL",
+				"default":  [],
+				"help":     "Add a label.",
+				"required": True
+			},
+			attribute.KWArgs
+		)
+
+	def test_ValuedFlagList_Optional(self) -> None:
+		attribute = ValuedFlagList(long="--label", dest="labels", optional=True)
+
+		self.assertTupleEqual(("--label", ), attribute.Args)
+		self.assertFalse(attribute.KWArgs["required"])
+
+	def test_ShortValuedFlagList(self) -> None:
+		attribute = ShortValuedFlagList("-l", dest="labels", metaName="LABEL", optional=True, help="Add a label.")
+
+		self.assertTupleEqual(("-l", ), attribute.Args)
+		self.assertEqual("labels", attribute.KWArgs["dest"])
+		self.assertEqual("LABEL", attribute.KWArgs["metavar"])
+		self.assertFalse(attribute.KWArgs["required"])
+		self.assertEqual("Add a label.", attribute.KWArgs["help"])
+
+	def test_LongValuedFlagList(self) -> None:
+		attribute = LongValuedFlagList("--label", dest="labels", metaName="LABEL", optional=True, help="Add a label.")
+
+		self.assertTupleEqual(("--label", ), attribute.Args)
+		self.assertEqual("labels", attribute.KWArgs["dest"])
+		self.assertEqual("LABEL", attribute.KWArgs["metavar"])
+		self.assertFalse(attribute.KWArgs["required"])
+		self.assertEqual("Add a label.", attribute.KWArgs["help"])
+
+	def test_WrongType(self) -> None:
+		for name in ("short", "long", "dest", "metaName", "help"):
+			with self.subTest(parameter=name):
+				with self.assertRaises(TypeError) as context:
+					_ = ValuedFlagList(**{name: 1})
+
+				self.assertEqual(f"Parameter '{name}' is not of type 'str'.", str(context.exception))
+				self.assertIn("Got type 'int'.", context.exception.__notes__)
+
+	def test_None_Optional(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ValuedFlagList(long="--label", optional=None)
+
+		self.assertEqual("Parameter 'optional' is None.", str(context.exception))
+
+	def test_WrongType_Optional(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ValuedFlagList(long="--label", optional="yes")
+
+		self.assertEqual("Parameter 'optional' is not of type 'bool'.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_Parse(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@ValuedFlagList(short="-l", long="--label", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+		prog = Program()
+
+		arguments = ["--label=bug", "--label", "uart", "-l", "spi", "-lfpga"]
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(arguments)
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleDefault)
+		self.assertListEqual(["bug", "uart", "spi", "fpga"], prog.args.labels)
+
+	def test_Parse_NotGiven(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, _ = prog.MainParser.parse_known_args([])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], prog.args.labels)
+
+	def test_Parse_DefaultIsNotModified(self) -> None:
+		"""A parse appending values leaves the default list empty for the next parse."""
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, _ = prog.MainParser.parse_known_args(["--label=bug"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual(["bug"], prog.args.labels)
+
+		parsed, _ = prog.MainParser.parse_known_args([])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], prog.args.labels)
+
+	def test_Parse_Required(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels")
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, _ = prog.MainParser.parse_known_args(["--label=bug"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual(["bug"], prog.args.labels)
+
+	def test_ShortValuedFlagList_Parse(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@ShortValuedFlagList("-l", dest="labels", optional=True)
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["-l", "bug", "--label=uart"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual(["bug"], prog.args.labels)
+		self.assertListEqual(["--label=uart"], nonProcessedArgs)
+
+	def test_CommandHandler(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+			@CommandHandler("add", help="Add an item.")
+			@LongValuedFlagList("--label", dest="labels", optional=True)
+			def HandleAdd(self, args) -> None:
+				self.handler = self.HandleAdd
+				self.args =    args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["add", "--label=bug", "--label=uart"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleAdd)
+		self.assertListEqual(["bug", "uart"], prog.args.labels)
+
+	def test_HelpPage(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@LongValuedFlagList("--label", dest="labels", metaName="LABEL", optional=True, help="Add a label.")
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		self.assertIn("--label LABEL", Program().MainParser.format_help())
+
+
+class RunArguments(Testcase):
+	"""'Run()' parses a given argument list or 'sys.argv', and rejects arguments no parser knows."""
+
+	def _Program(self, allowUnknownArguments: bool = True) -> Any:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@FlagArgument(short="-v", long="--verbose", dest="verbose", help="Show verbose messages.")
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+			@CommandHandler("new-user", help="Add a new user.")
+			@StringArgument(dest="username", metaName="username", help="Name of the new user.")
+			@LongValuedFlag("--quota", dest="quota", optional=True, help="Max usable disk space.")
+			def NewUserHandler(self, args) -> None:
+				self.handler = self.NewUserHandler
+				self.args =    args
+
+		return Program(allowUnknownArguments)
+
+	def test_Run(self) -> None:
+		prog = self._Program(False)
+		prog.Run(["-v"], enableAutoComplete=False)
+
+		self.assertFalse(prog.AllowUnknownArguments)
+		self.assertEqual("HandleDefault", prog.handler.__name__)
+		self.assertTrue(prog.args.verbose)
+		self.assertFalse(hasattr(prog.args, "unknown"))
+
+	def test_Run_Command(self) -> None:
+		prog = self._Program()
+		prog.Run(["new-user", "alice", "--quota=17"], enableAutoComplete=False)
+
+		self.assertEqual("NewUserHandler", prog.handler.__name__)
+		self.assertEqual("alice", prog.args.username)
+		self.assertEqual("17", prog.args.quota)
+
+	def test_Run_Tuple(self) -> None:
+		prog = self._Program()
+		prog.Run(("new-user", "alice"), enableAutoComplete=False)
+
+		self.assertEqual("NewUserHandler", prog.handler.__name__)
+		self.assertEqual("alice", prog.args.username)
+
+	@patch("sys.argv", ["Program.py", "new-user", "bob"])
+	def test_Run_SysArgv(self) -> None:
+		prog = self._Program()
+		prog.Run(enableAutoComplete=False)
+
+		self.assertEqual("NewUserHandler", prog.handler.__name__)
+		self.assertEqual("bob", prog.args.username)
+
+	def test_Run_Default(self) -> None:
+		"""Unknown arguments are allowed by default and passed to the handler method."""
+		prog = self._Program()
+		prog.Run(["-v", "--extra"], enableAutoComplete=False)
+
+		self.assertTrue(prog.AllowUnknownArguments)
+		self.assertTrue(prog.args.verbose)
+		self.assertListEqual(["--extra"], prog.args.unknown)
+
+	def test_Run_EnableAutoComplete_Positional(self) -> None:
+		"""A bool as first positional parameter is taken as 'enableAutoComplete' (earlier call form)."""
+		from unittest.mock import patch
+
+		prog = self._Program()
+		with patch("sys.argv", ["Program.py", "-v"]):
+			prog.Run(False)
+
+		self.assertTrue(prog.args.verbose)
+		self.assertListEqual([], prog.args.unknown)
+
+	def test_Run_UnknownArgument(self) -> None:
+		prog = self._Program(False)
+		with self.assertRaises(ArgumentError) as context:
+			prog.Run(["--verbos"], enableAutoComplete=False)
+
+		self.assertEqual("unrecognized arguments: --verbos", str(context.exception))
+		self.assertFalse(hasattr(prog, "handler"))
+
+	def test_Run_UnknownArgument_Command(self) -> None:
+		prog = self._Program(False)
+		with self.assertRaises(ArgumentError) as context:
+			prog.Run(["new-user", "alice", "--qouta=17", "carol"], enableAutoComplete=False)
+
+		self.assertEqual("unrecognized arguments: --qouta=17 carol", str(context.exception))
+		self.assertFalse(hasattr(prog, "handler"))
+
+	def test_Run_UnknownArgument_ExitOnError(self) -> None:
+		class Program(ArgParseHelperMixin):
+			args: Any
+
+			def __init__(self) -> None:
+				super().__init__(False, prog="Program.py", exit_on_error=True)
+
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		with redirect_stderr(StringIO()) as stderr:
+			with self.assertRaises(SystemExit) as context:
+				prog.Run(["--verbose"], enableAutoComplete=False)
+
+		self.assertEqual(2, context.exception.code)
+		self.assertIn("Program.py: error: unrecognized arguments: --verbose", stderr.getvalue())
+
+	def test_Run_AllowUnknownArguments(self) -> None:
+		class Program(ArgParseHelperMixin):
+			args: Any
+
+			def __init__(self) -> None:
+				super().__init__(True, prog="Program.py")
+
+			@DefaultHandler()
+			@FlagArgument(short="-v", long="--verbose", dest="verbose", help="Show verbose messages.")
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		prog.Run(["-v", "--lable=bug", "extra"], enableAutoComplete=False)
+
+		self.assertTrue(prog.AllowUnknownArguments)
+		self.assertTrue(prog.args.verbose)
+		self.assertListEqual(["--lable=bug", "extra"], prog.args.unknown)
+
+		prog.Run([], enableAutoComplete=False)
+
+		self.assertFalse(prog.args.verbose)
+		self.assertListEqual([], prog.args.unknown)
+
+	def test_AllowUnknownArguments_None(self) -> None:
+		class Program(ArgParseHelperMixin):
+			def __init__(self) -> None:
+				super().__init__(None, prog="Program.py")
+
+		with self.assertRaises(ValueError) as context:
+			_ = Program()
+
+		self.assertEqual("Parameter 'allowUnknownArguments' is None.", str(context.exception))
+
+	def test_AllowUnknownArguments_WrongType(self) -> None:
+		class Program(ArgParseHelperMixin):
+			def __init__(self) -> None:
+				super().__init__("yes", prog="Program.py")
+
+		with self.assertRaises(TypeError) as context:
+			_ = Program()
+
+		self.assertEqual("Parameter 'allowUnknownArguments' is not of type 'bool'.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_Run_WrongType(self) -> None:
+		for argv in ("-v", 1):
+			with self.subTest(argv=argv):
+				with self.assertRaises(TypeError) as context:
+					self._Program().Run(argv)
+
+				self.assertEqual("Parameter 'argv' is not a sequence of strings.", str(context.exception))
+				self.assertIn(f"Got type '{type(argv).__name__}'.", context.exception.__notes__)
+
+	def test_Run_None_EnableAutoComplete(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			self._Program().Run([], enableAutoComplete=None)
+
+		self.assertEqual("Parameter 'enableAutoComplete' is None.", str(context.exception))
+
+	def test_Run_WrongType_EnableAutoComplete(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			self._Program().Run([], enableAutoComplete="yes")
+
+		self.assertEqual("Parameter 'enableAutoComplete' is not of type 'bool'.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+
+class CommandErrors(Testcase):
+	"""Errors in a command's own arguments are reported like those of the main parser (``exit_on_error``)."""
+
+	def _Program(self, exitOnError: bool = False, commandExitOnError: Any = None) -> Any:
+		commandArguments = {} if commandExitOnError is None else {"exit_on_error": commandExitOnError}
+
+		class Program(ArgParseHelperMixin):
+			args: Any
+
+			def __init__(self) -> None:
+				super().__init__(False, prog="Program.py", exit_on_error=exitOnError)
+
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+			@CommandHandler("add", help="Add an item.", **commandArguments)
+			@LongValuedFlag("--title", dest="title", metaName="TEXT", help="Title.")
+			def HandleAdd(self, args) -> None:
+				self.args = args
+
+		return Program()
+
+	def test_UnknownArgument(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["add", "--title=x", "--nothing"], enableAutoComplete=False)
+
+		self.assertEqual("unrecognized arguments: --nothing", str(context.exception))
+
+	def test_UnknownCommand(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["nothing"], enableAutoComplete=False)
+
+		self.assertTrue(str(context.exception).startswith("argument {add}: invalid choice: 'nothing'"))
+
+	def test_MissingValue(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["add", "--title"], enableAutoComplete=False)
+
+		self.assertEqual("argument --title: expected one argument", str(context.exception))
+
+	@skipIf(version_info < (3, 12, 5), "argparse exits for a missing required argument (CPython gh-121018).")
+	def test_MissingRequired(self) -> None:
+		with self.assertRaises(ArgumentError) as context:
+			self._Program().Run(["add"], enableAutoComplete=False)
+
+		self.assertEqual("the following arguments are required: --title", str(context.exception))
+
+	def test_ExitOnError(self) -> None:
+		with redirect_stderr(StringIO()) as stderr:
+			with self.assertRaises(SystemExit) as context:
+				self._Program(exitOnError=True).Run(["add", "--title"], enableAutoComplete=False)
+
+		self.assertEqual(2, context.exception.code)
+		self.assertIn("Program.py add: error: argument --title: expected one argument", stderr.getvalue())
+
+	def test_CommandSetting(self) -> None:
+		with redirect_stderr(StringIO()):
+			with self.assertRaises(SystemExit) as context:
+				self._Program(commandExitOnError=True).Run(["add", "--title"], enableAutoComplete=False)
+
+		self.assertEqual(2, context.exception.code)
+
+
+RepoOptions = ComposeArguments(
+	lambda: LongValuedFlag("--repo", dest="repo", metaName="NAME", optional=True, help="Repository."),
+	lambda: LongValuedFlag("--dir", dest="dir", metaName="DIR", optional=True, help="Data directory.")
+)
+
+ListOptions = ComposeArguments(
+	RepoOptions,
+	lambda: LongFlag("--all", dest="all", help="Include closed items.")
+)
+
+
+class ComposedArguments(Testcase):
+	"""A composition of argument attributes is declared once and decorates several handler methods."""
+
+	def test_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ComposeArguments()
+
+		self.assertEqual("Parameter 'factories' is empty.", str(context.exception))
+
+	def test_AttributeInstance(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ComposeArguments(LongFlag("--all", dest="all"))
+
+		self.assertEqual(
+			"Parameter 'factories' contains an attribute instead of a factory creating it.",
+			str(context.exception)
+		)
+		self.assertIn("Got type 'pyTooling.Attributes.ArgParse.Flag.LongFlag'.", context.exception.__notes__)
+
+	def test_NotCallable(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ComposeArguments(lambda: LongFlag("--all", dest="all"), "--repo")
+
+		self.assertEqual("Parameter 'factories' contains an element, which is not callable.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_FactoryResult(self) -> None:
+		composition = ComposeArguments(lambda: "--all")
+
+		with self.assertRaises(TypeError) as context:
+			class Program(ProgramBase):
+				@DefaultHandler()
+				@composition
+				def HandleDefault(self, args) -> None:
+					pass
+
+		self.assertEqual("Factory didn't create a command line argument attribute.", str(context.exception))
+		self.assertIn("Got type 'str'.", context.exception.__notes__)
+
+	def test_Commands(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			def HandleDefault(self, args) -> None:
+				self.handler = self.HandleDefault
+				self.args =    args
+
+			@CommandHandler("list", help="List items.")
+			@RepoOptions
+			def HandleList(self, args) -> None:
+				self.handler = self.HandleList
+				self.args =    args
+
+			@CommandHandler("show", help="Show an item.")
+			@RepoOptions
+			@StringArgument(dest="id", metaName="ID", help="Item to show.")
+			def HandleShow(self, args) -> None:
+				self.handler = self.HandleShow
+				self.args =    args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["list", "--repo=pyTooling", "--dir=data"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleList)
+		self.assertEqual("pyTooling", prog.args.repo)
+		self.assertEqual("data", prog.args.dir)
+
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["show", "--repo=pyVHDLModel", "T1"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertIs(prog.handler.__func__, Program.HandleShow)
+		self.assertEqual("pyVHDLModel", prog.args.repo)
+		self.assertIsNone(prog.args.dir)
+		self.assertEqual("T1", prog.args.id)
+
+	def test_NewInstances(self) -> None:
+		"""Each decorated method gets its own attribute instances."""
+		class Program(ProgramBase):
+			@CommandHandler("list", help="List items.")
+			@RepoOptions
+			def HandleList(self, args) -> None:
+				pass
+
+			@CommandHandler("show", help="Show an item.")
+			@RepoOptions
+			def HandleShow(self, args) -> None:
+				pass
+
+		listAttributes = CommandLineArgument.GetAttributes(Program.HandleList)
+		showAttributes = CommandLineArgument.GetAttributes(Program.HandleShow)
+
+		self.assertEqual(2, len(listAttributes))
+		self.assertEqual(2, len(showAttributes))
+		for listAttribute, showAttribute in zip(listAttributes, showAttributes):
+			self.assertIsNot(listAttribute, showAttribute)
+			self.assertTupleEqual(listAttribute.Args, showAttribute.Args)
+
+	def test_Order(self) -> None:
+		"""The attributes are applied in the written order, and placed where the composition is written."""
+		class Program(ProgramBase):
+			@CommandHandler("list", help="List items.")
+			@LongFlag("--first", dest="first")
+			@ListOptions
+			@LongFlag("--last", dest="last")
+			def HandleList(self, args) -> None:
+				pass
+
+		attributes = CommandLineArgument.GetAttributes(Program.HandleList)
+
+		self.assertListEqual(
+			["--first", "--repo", "--dir", "--all", "--last"],
+			[attribute.Args[0] for attribute in attributes]
+		)
+
+		helpPage = Program().SubParsers["list"].format_help()
+		self.assertLess(helpPage.index("--first"), helpPage.index("--repo"))
+		self.assertLess(helpPage.index("--repo"), helpPage.index("--dir"))
+		self.assertLess(helpPage.index("--dir"), helpPage.index("--all"))
+		self.assertLess(helpPage.index("--all"), helpPage.index("--last"))
+
+	def test_Nested(self) -> None:
+		class Program(ProgramBase):
+			@DefaultHandler()
+			@ListOptions
+			def HandleDefault(self, args) -> None:
+				self.args = args
+
+		prog = Program()
+		parsed, nonProcessedArgs = prog.MainParser.parse_known_args(["--all", "--repo=pyTooling"])
+		prog._RouteToHandler(parsed)
+
+		self.assertListEqual([], nonProcessedArgs)
+		self.assertTrue(prog.args.all)
+		self.assertEqual("pyTooling", prog.args.repo)
+		self.assertIsNone(prog.args.dir)
+
+
 class Program(ProgramBase, mixin=True):
 	@DefaultHandler()
 	@FlagArgument(short="-v", long="--verbose", dest="verbose", help="Show verbose messages.")
@@ -1448,6 +2014,7 @@ class PrintHelpWithoutATerminal(Testcase):
 			"Method 'Application._PrintHelp()' expects members this class doesn't provide.",
 			str(exceptionCapture.exception)
 		)
+		self.assertIn("Missing 'WriteToStdOut'.", exceptionCapture.exception.__notes__)
 		self.assertIn("Missing 'WriteWarning'.", exceptionCapture.exception.__notes__)
 		self.assertIn("Missing 'WriteError'.", exceptionCapture.exception.__notes__)
 
@@ -1468,6 +2035,71 @@ class PrintHelpWithoutATerminal(Testcase):
 			pass
 
 		self.assertFalse(hasattr(Application._PrintHelp, "__raises_unfulfilled_expectation_error__"))
+
+
+class ClosedPipe(StringIO):
+	"""A stream, whose reader has closed it."""
+
+	def write(self, message: str) -> int:
+		raise BrokenPipeError(32, "Broken pipe")
+
+
+class PrintHelp(Testcase):
+	"""'_PrintHelp()' formats the help page with argparse and writes it through 'WriteToStdOut()' (#805)."""
+
+	@staticmethod
+	def _Application() -> TerminalApplication:
+		class Application(TerminalApplication, ArgParseHelperMixin):    # own class per test: the base class is a singleton
+			def __init__(self) -> None:
+				TerminalApplication.__init__(self)
+				ArgParseHelperMixin.__init__(self, prog="app", add_help=False)
+
+			@CommandHandler("list", help="List something.")
+			def HandleList(self, args: Namespace) -> None:
+				pass
+
+		application =         Application()
+		application._stdout = StringIO()
+		application._stderr = StringIO()
+		return application
+
+	def test_MainParser(self) -> None:
+		application = self._Application()
+		with redirect_stdout(StringIO()) as terminal:
+			application._PrintHelp()
+
+		self.assertIn("usage: app", application._stdout.getvalue())
+		self.assertEqual("", terminal.getvalue())
+
+	def test_Command(self) -> None:
+		application = self._Application()
+		with redirect_stdout(StringIO()) as terminal:
+			application._PrintHelp("list")
+
+		self.assertIn("usage: app list", application._stdout.getvalue())
+		self.assertEqual("", terminal.getvalue())
+
+	def test_Command_Unknown(self) -> None:
+		application = self._Application()
+		application._PrintHelp("unknown")
+
+		self.assertIn("Command unknown is unknown.", application._stdout.getvalue() + application._stderr.getvalue())
+
+	def test_Quiet(self) -> None:
+		"""The help page is what the user asked for: quiet mode doesn't suppress it."""
+		application =        self._Application()
+		application._quiet = True
+		application._PrintHelp()
+
+		self.assertIn("usage: app", application._stdout.getvalue())
+
+	def test_ClosedPipe(self) -> None:
+		"""A pipe closed by its reader isn't ignored, like argparse's print_help() does."""
+		application =         self._Application()
+		application._stdout = ClosedPipe()
+
+		with self.assertRaises(BrokenPipeError):
+			application._PrintHelp()
 
 
 class ReportFormat(StringEnum):

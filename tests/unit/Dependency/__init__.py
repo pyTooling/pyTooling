@@ -481,6 +481,7 @@ class ToGraph(Testcase):
 		known = PackageVersion(SemanticVersion.Parse("0.4.6"), package, releasedAt=datetime(2022, 10, 25, 2, 30, 23))
 		known._licenseExpression = LicenseExpression.Parse("BSD-3-Clause")
 		known._licenseURL =        URL.Parse("https://github.com/tartley/colorama/blob/master/LICENSE.txt")
+		known._finding =           "LICENSE.txt rewords the third clause."
 		known._repositoryURL =     URL.Parse("https://github.com/tartley/colorama")
 		known._documentationURL =  URL.Parse("https://github.com/tartley/colorama#readme")
 		known._issueTrackerURL =   URL.Parse("https://github.com/tartley/colorama/issues")
@@ -493,6 +494,7 @@ class ToGraph(Testcase):
 		self.assertDictEqual({
 			"license":          known._licenseExpression,
 			"releasedAt":       known._releasedAt,
+			"finding":          known._finding,
 			"licenseURL":       known._licenseURL,
 			"repositoryURL":    known._repositoryURL,
 			"documentationURL": known._documentationURL,
