@@ -10,6 +10,17 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.6.0 - unreleased <pyTooling/pyTooling/releases/v10.6.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Table`
+
+     * A table is written as a CSV file: :meth:`~pyTooling.Table.Table.ToCSV`, a shortcut for a
+       :class:`~pyTooling.Table.CSV.CSVWriter`, which also writes CSV texts. A :class:`~pyTooling.Table.CSV.Dialect`
+       states delimiter, quoting and line terminator; Excel's, Excel's tab-separated and Unix's dialects are
+       classmethods, :meth:`~pyTooling.Table.CSV.Dialect.With` derives others.
+
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 
    .. rubric:: New Features

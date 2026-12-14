@@ -54,7 +54,8 @@ of :mod:`pyTooling.Table.Markdown` or :mod:`pyTooling.Table.ReST`.
 from __future__            import annotations
 
 from enum                  import Enum
-from typing                import Any, Generator, Hashable, Iterable, Mapping, Optional as Nullable
+from pathlib               import Path
+from typing                import TYPE_CHECKING, Any, Generator, Hashable, Iterable, Mapping, Optional as Nullable
 
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
@@ -62,6 +63,9 @@ from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
                                   ToolingException
 from pyTooling.MetaClasses import ExtendedType, abstractclass
+
+if TYPE_CHECKING:  # pragma: no cover
+	from pyTooling.Table.CSV import Dialect
 
 
 @export
@@ -2061,6 +2065,33 @@ class Table(Base, AlignmentMixin):
 		self._rowGroups.append(footer)
 
 		return footer
+
+	def ToCSV(self, path: Path, dialect: Nullable[Dialect] = None, encoding: str = "utf-8") -> None:
+		"""
+		Write the table as a CSV file.
+
+		A shortcut for :pycode:`CSVWriter(dialect).Write(table, path, encoding)`: see
+		:class:`~pyTooling.Table.CSV.CSVWriter` for how a table becomes a CSV file.
+
+		:param path:           Path of the CSV file.
+		:param dialect:        Optional, the syntax of the CSV file. Default: ``None``, :meth:`Dialect.Excel()
+		                       <pyTooling.Table.CSV.Dialect.Excel>`.
+		:param encoding:       Optional, encoding of the file. Default: ``utf-8``.
+		:raises ValueError:    If parameter 'path' is None.
+		:raises TypeError:     If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises TypeError:     If parameter 'dialect' is not of type :class:`~pyTooling.Table.CSV.Dialect`.
+		:raises ValueError:    If parameter 'encoding' is None.
+		:raises TypeError:     If parameter 'encoding' is not of type :class:`str`.
+		:raises ValueError:    If parameter 'encoding' names no known encoding.
+		:raises CSVTableError: If the table can't be written as CSV, see :meth:`CSVWriter.Render()
+		                       <pyTooling.Table.CSV.CSVWriter.Render>`.
+		:raises CSVTableError: If the CSV text can't be encoded in parameter 'encoding'.
+		:raises CSVTableError: If the parent directories couldn't be created.
+		:raises CSVTableError: If the file couldn't be written.
+		"""
+		from pyTooling.Table.CSV import CSVWriter, Dialect
+
+		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
 
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""
