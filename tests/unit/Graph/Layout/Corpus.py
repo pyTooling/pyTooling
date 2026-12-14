@@ -44,8 +44,7 @@ from math                           import hypot
 from pathlib                        import Path
 from random                         import Random
 from sys                            import gettrace
-from typing                         import Any, Callable, ClassVar, Hashable, Iterable, Mapping, NamedTuple, \
-                                           Optional as Nullable
+from typing                         import Any, Callable, Hashable, Iterable, Mapping, NamedTuple, Optional as Nullable
 
 from pytest                         import mark
 
@@ -1202,10 +1201,6 @@ class Metrics(Testcase):
 class Invariants(Testcase):
 	"""Each graph of the corpus, laid out with every node placement and edge routing."""
 
-	_OVERLAPPING: ClassVar[frozenset[str]] = frozenset((
-		"K3,3", "K5,5", "CliquesInChain", "Random300x1.5", "Random300x3.0"
-	))  #: Orthogonal routes overlap.
-
 	def _Check(self, group: str, randomSizes: Iterable[int] = (5, 30)) -> None:
 		"""
 		Lay out each graph of a group of the corpus and check the invariants of a layout.
@@ -1229,9 +1224,7 @@ class Invariants(Testcase):
 						self.assertEqual([], routesThroughBoxes(layout))
 						self.assertEqual([], endsOffBorders(layout))
 						self.assertEqual([], portsOffSides(layout))
-						if not corpusGraph.Settings.get("mergeEdges", False) and not (
-							routing is EdgeRouting.Orthogonal and corpusGraph.Name in self._OVERLAPPING
-						):
+						if not corpusGraph.Settings.get("mergeEdges", False):
 							self.assertEqual([], routeOverlaps(layout))
 
 						self.assertEqual(
