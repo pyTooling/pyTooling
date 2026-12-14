@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Table.JSON`: writing tables as JSON documents and records.
+Unit tests for :mod:`pyTooling.Table.JSON`: writing tables as JSON documents, records and grouped records.
 """
 from datetime             import datetime
 from json                 import dumps as json_dumps, loads as json_loads
@@ -40,8 +40,8 @@ from pytest               import mark
 
 from pyTooling            import Resources
 from pyTooling.Common     import readResourceFile
-from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, Row, Column, RowGroup, \
-                                 ColumnGroup, Table
+from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, JSONForm, Cell, Row, Column, \
+                                 RowGroup, ColumnGroup, Table
 from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONWriter
 from pyTooling.Testing    import Testcase
 
@@ -113,6 +113,26 @@ def createFullTable() -> Table:
 	table.Rows[3].Cells[1].SetSpan(2, 1)
 
 	return table
+
+
+def createGroceries() -> Table:
+	"""
+	Create a table of groceries with a header row group, two body row groups - fruit and vegetables - and a footer row
+	group.
+
+	:returns: The table.
+	"""
+	return Table(
+		"groceries",
+		"Groceries",
+		(ColumnGroup(GroupKind.Body, (Column(columnID="item"), Column(columnID="count"), Column(columnID="price"))), ),
+		(
+			RowGroup(GroupKind.Header, (Row((Cell("Item"), Cell("Count"), Cell("Price"))), )),
+			RowGroup(GroupKind.Body, (Row((Cell("apple"), Cell(6), Cell(0.5))), Row((Cell("pear"), Cell(2), Cell(0.7))))),
+			RowGroup(GroupKind.Body, (Row((Cell("carrot"), Cell(10), Cell(0.1))), )),
+			RowGroup(GroupKind.Footer, (Row((Cell("total"), Cell(18), Cell(5.4))), ))
+		)
+	)
 
 
 class Writing(Testcase):
@@ -258,7 +278,7 @@ class Writing(Testcase):
 		self.assertEqual("Row 1 has an ID JSON can't encode.", str(context.exception))
 
 	def test_Records(self) -> None:
-		writer = JSONWriter(records=True)
+		writer = JSONWriter(JSONForm.Records)
 		table =  createTable()
 		table.Rows[1]["format"] = {"bold"}
 		table.Rows[0].Cells[0].Value = datetime(2026, 12, 14)
@@ -274,25 +294,25 @@ class Writing(Testcase):
 		table.Rows[2].Cells[0].Value = datetime(2026, 12, 14)
 
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(records=True).Render(table)
+			_ = JSONWriter(JSONForm.Records).Render(table)
 		self.assertEqual("Cell in row 2, column 0 has a value JSON can't encode.", str(context.exception))
 
 	def test_Records_IDs(self) -> None:
 		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="a"), Column(columnID=1))), ))
 
-		self.assertFalse(JSONWriter(records=True).IsValid(table))
+		self.assertFalse(JSONWriter(JSONForm.Records).IsValid(table))
 		self.assertTrue(JSONWriter().IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(records=True).Render(table)
+			_ = JSONWriter(JSONForm.Records).Render(table)
 		self.assertEqual("Column 1 has no ID of type 'str', which records need as key.", str(context.exception))
 
 	def test_Records_Spans(self) -> None:
 		table = createTable()
 		table.Rows[2].Cells[0].ColumnSpan = 2
 
-		self.assertFalse(JSONWriter(records=True).IsValid(table))
+		self.assertFalse(JSONWriter(JSONForm.Records).IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(records=True).Render(table)
+			_ = JSONWriter(JSONForm.Records).Render(table)
 		self.assertEqual(
 			"Table has a cell spanning several columns or rows, which records can't hold.",
 			str(context.exception)
@@ -300,7 +320,117 @@ class Writing(Testcase):
 		self.assertIn("Got the cell in row 2, column 0 spanning 2 columns and 1 rows.", context.exception.__notes__)
 
 	def test_Records_Empty(self) -> None:
-		self.assertEqual("[]", JSONWriter(records=True).Render(Table()))
+		self.assertEqual("[]", JSONWriter(JSONForm.Records).Render(Table()))
+
+	def test_GroupedRecords(self) -> None:
+		writer = JSONWriter(JSONForm.GroupedRecords)
+		table =  createGroceries()
+
+		self.assertTrue(writer.IsValid(table))
+		self.assertEqual(
+			{
+				"format":  "1.0",
+				"id":      "groceries",
+				"title":   "Groceries",
+				"columns": ["item", "count", "price"],
+				"headers": [
+					{"item": "Item",   "count": "Count", "price": "Price"}
+				],
+				"body": [
+					{"item": "apple",  "count": 6,       "price": 0.5},
+					{"item": "pear",   "count": 2,       "price": 0.7},
+					{"item": "carrot", "count": 10,      "price": 0.1}
+				],
+				"footers": [
+					{"item": "total",  "count": 18,      "price": 5.4}
+				]
+			},
+			json_loads(writer.Render(table))
+		)
+		self.assertEqual(
+			["format", "id", "title", "columns", "headers", "body", "footers"],
+			list(json_loads(writer.Render(table)))
+		)
+
+	def test_GroupedRecords_NoIDNoTitle(self) -> None:
+		table = createTable()
+		table.RemoveRowGroup(table.RowGroups[2])
+		table.RemoveRowGroup(table.RowGroups[0])
+
+		self.assertEqual(
+			{
+				"format":  "1.0",
+				"columns": ["name", "min", "max"],
+				"headers": [],
+				"body":    [{"name": "alpha", "min": 1, "max": 2.5}, {"name": "beta", "min": None, "max": True}],
+				"footers": []
+			},
+			json_loads(JSONWriter(JSONForm.GroupedRecords).Render(table))
+		)
+
+	def test_GroupedRecords_Order(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="item"), )), ),
+			rowGroups=(
+				RowGroup(GroupKind.Body, (Row((Cell("apple"), )), )),
+				RowGroup(GroupKind.Header, (Row((Cell("Vegetables"), )), )),
+				RowGroup(GroupKind.Body, (Row((Cell("carrot"), )), ))
+			)
+		)
+
+		self.assertFalse(JSONWriter(JSONForm.GroupedRecords).IsValid(table))
+		self.assertTrue(JSONWriter(JSONForm.Records).IsValid(table))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+		self.assertEqual(
+			"Row group 1 of kind 'Header' follows one of kind 'Body', which grouped records can't hold.",
+			str(context.exception)
+		)
+		self.assertIn(
+			"Grouped records hold the header rows first, then the body rows, then the footer rows.",
+			context.exception.__notes__
+		)
+
+	def test_GroupedRecords_Value(self) -> None:
+		table = createGroceries()
+		table.Rows[0].Cells[2].Value = datetime(2026, 12, 14)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+		self.assertEqual("Cell in row 0, column 2 has a value JSON can't encode.", str(context.exception))
+
+	def test_GroupedRecords_IDs(self) -> None:
+		table = Table(("groceries", 2026))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+		self.assertEqual("Table has an ID JSON can't encode.", str(context.exception))
+
+		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="a"), Column())), ))
+
+		self.assertFalse(JSONWriter(JSONForm.GroupedRecords).IsValid(table))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+		self.assertEqual("Column 1 has no ID of type 'str', which records need as key.", str(context.exception))
+
+	def test_GroupedRecords_Spans(self) -> None:
+		table = createGroceries()
+		table.Rows[4].Cells[1].Value = None
+		table.Rows[4].Cells[0].ColumnSpan = 2
+
+		self.assertFalse(JSONWriter(JSONForm.GroupedRecords).IsValid(table))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+		self.assertEqual(
+			"Table has a cell spanning several columns or rows, which records can't hold.",
+			str(context.exception)
+		)
+
+	def test_GroupedRecords_Empty(self) -> None:
+		self.assertEqual(
+			"{\"format\": \"1.0\", \"columns\": [], \"headers\": [], \"body\": [], \"footers\": []}",
+			JSONWriter(JSONForm.GroupedRecords, None).Render(Table())
+		)
 
 	def test_Reuse(self) -> None:
 		writer = JSONWriter()
@@ -331,19 +461,26 @@ class Writing(Testcase):
 	def test_Table_ToJSON(self) -> None:
 		with TemporaryDirectory() as directory:
 			path = Path(directory) / "Results.json"
-			createTable().ToJSON(path, True, None)
+			createTable().ToJSON(path, JSONForm.Records, None)
 
-			self.assertEqual(JSONWriter(True, None).Render(createTable()), path.read_text(encoding="utf-8"))
+			self.assertEqual(JSONWriter(JSONForm.Records, None).Render(createTable()), path.read_text(encoding="utf-8"))
+
+			createGroceries().ToJSON(path, JSONForm.GroupedRecords)
+			self.assertEqual(
+				JSONWriter(JSONForm.GroupedRecords).Render(createGroceries()),
+				path.read_text(encoding="utf-8")
+			)
 
 			createTable().ToJSON(path)
 			self.assertEqual(JSONWriter().Render(createTable()), path.read_text(encoding="utf-8"))
 
 	def test_Properties(self) -> None:
-		writer = JSONWriter(True, 4)
+		writer = JSONWriter(JSONForm.GroupedRecords, 4)
 
-		self.assertTrue(writer.Records)
+		self.assertIs(JSONForm.GroupedRecords, writer.Form)
 		self.assertEqual(4, writer.Indent)
-		self.assertFalse(JSONWriter().Records)
+		self.assertIs(JSONForm.Document, JSONWriter().Form)
+		self.assertIs(JSONForm.Document, JSONForm.DEFAULT)
 		self.assertEqual(2, JSONWriter().Indent)
 		self.assertEqual("Table-v1.0.schema.json", FormatVersion.Version1_0.Schema.name)
 		self.assertEqual({FormatVersion.Version1_0: Path("Table-v1.0.schema.json")}, SCHEMA_FILES)
@@ -351,11 +488,19 @@ class Writing(Testcase):
 	def test_Parameters(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = JSONWriter(None)
-		self.assertEqual("Parameter 'records' is None.", str(context.exception))
+		self.assertEqual("Parameter 'form' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			_ = JSONWriter(1)
-		self.assertEqual("Parameter 'records' is not of type 'bool'.", str(context.exception))
+			_ = JSONWriter("records")
+		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONWriter(True)
+		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			createTable().ToJSON(Path("Results.json"), None)
+		self.assertEqual("Parameter 'form' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = JSONWriter(indent="\t")

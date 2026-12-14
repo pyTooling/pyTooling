@@ -9,7 +9,7 @@ groups with their kinds, columns, rows and cells, spans, alignment, values and k
 
 It states the format version (``format``), the structure of each element, the kinds of groups and the names of
 alignments. A value is any JSON value, an ID a text, a number or a boolean, and a position covered by a span is
-``null``. Records - the writer's other form - have no schema.
+``null``. Records and grouped records - the writer's other forms - have no schema.
 
 What a schema can't state: a row with not one cell per column, two rows or two columns with the same ID, a span leaving
 the table or its row group, a ``null`` no span covers, and a span covering a cell which isn't ``null``.

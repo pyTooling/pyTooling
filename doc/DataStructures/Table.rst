@@ -28,7 +28,8 @@ Features
 * A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
 * A table is read from and written as a CSV file, in a dialect like Excel's or Unix's, converting a column's texts
   on reading.
-* A table is written as a JSON file: the whole table, described by a JSON Schema, or records.
+* A table is written as a JSON file: the whole table, described by a JSON Schema, records, or records grouped by
+  row-group kind.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -731,13 +732,15 @@ A document follows the JSON Schema of its format version, :ref:`Table v1.0 <SCHE
 
 .. rubric:: Records
 
-As an option (``records=True``), the writer writes **records**: a JSON array of objects, one per body row, mapping
-each column's ID to the row's value in that column. It needs an ID of type :class:`str` for each column and no spans
-(:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+As another form (:attr:`JSONForm.Records <pyTooling.Table.JSONForm.Records>`), the writer writes **records**: a JSON
+array of objects, one per body row, mapping each column's ID to the row's value in that column. It needs an ID of type
+:class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
 
 .. code-block:: Python
 
-   print(JSONWriter(records=True, indent=None).Render(table))
+   from pyTooling.Table import JSONForm
+
+   print(JSONWriter(JSONForm.Records, indent=None).Render(table))
 
 .. code-block:: JSON
 
@@ -747,6 +750,84 @@ each column's ID to the row's value in that column. It needs an ID of type :clas
 
    Records hold the body rows' values only: no title, no groups, no row IDs, no alignment and no key-value-pairs, no
    header and no footer rows.
+
+.. rubric:: Grouped Records
+
+As a third form (:attr:`JSONForm.GroupedRecords <pyTooling.Table.JSONForm.GroupedRecords>`), the writer writes
+**grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them, the
+column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``). The
+rows of several row groups of one kind are one list; a kind without rows is an empty list. Like records, it needs an ID
+of type :class:`str` for each column and no spans, and the row groups in the order header, body, footer. A table with a
+header row group between two body row groups doesn't fit (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+
+.. code-block:: Python
+
+   from pyTooling.Table      import GroupKind, JSONForm, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.JSON import JSONWriter
+
+   groceries = Table(
+     "groceries",
+     "Groceries",
+     (ColumnGroup(GroupKind.Body, (Column(columnID="item"), Column(columnID="count"), Column(columnID="price"))), ),
+     (
+       RowGroup(GroupKind.Header, (Row((Cell("Item"), Cell("Count"), Cell("Price"))), )),
+       RowGroup(GroupKind.Body, (Row((Cell("apple"), Cell(6), Cell(0.5))), Row((Cell("pear"), Cell(2), Cell(0.7))))),
+       RowGroup(GroupKind.Body, (Row((Cell("carrot"), Cell(10), Cell(0.1))), )),
+       RowGroup(GroupKind.Footer, (Row((Cell("total"), Cell(18), Cell(5.4))), ))
+     )
+   )
+
+   print(JSONWriter(JSONForm.GroupedRecords).Render(groceries))
+
+.. code-block:: JSON
+
+   {
+     "format": "1.0",
+     "id": "groceries",
+     "title": "Groceries",
+     "columns": [
+       "item",
+       "count",
+       "price"
+     ],
+     "headers": [
+       {
+         "item": "Item",
+         "count": "Count",
+         "price": "Price"
+       }
+     ],
+     "body": [
+       {
+         "item": "apple",
+         "count": 6,
+         "price": 0.5
+       },
+       {
+         "item": "pear",
+         "count": 2,
+         "price": 0.7
+       },
+       {
+         "item": "carrot",
+         "count": 10,
+         "price": 0.1
+       }
+     ],
+     "footers": [
+       {
+         "item": "total",
+         "count": 18,
+         "price": 5.4
+       }
+     ]
+   }
+
+.. attention::
+
+   Grouped records hold the table's ID and title, the column IDs and all rows' values by row-group kind: no boundaries
+   between row groups of one kind (the fruit and the vegetables are one list), no column groups, no row IDs, no values
+   of the table, its groups, rows and columns, no alignment and no key-value-pairs.
 
 .. rubric:: Values
 

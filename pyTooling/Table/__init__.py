@@ -58,7 +58,7 @@ from pathlib               import Path
 from typing                import TYPE_CHECKING, Any, Callable, Generator, Hashable, Iterable, Mapping, \
                                   Optional as Nullable
 
-from pyTooling.Common      import getFullyQualifiedName
+from pyTooling.Common      import StringEnum, getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
@@ -199,6 +199,24 @@ _HorizontalAlignment = HorizontalAlignment
 
 _VerticalAlignment = VerticalAlignment
 """Alias of :class:`VerticalAlignment` for annotations in a class with a property named ``VerticalAlignment``."""
+
+
+@export
+class JSONForm(StringEnum):
+	"""
+	Form of the JSON text a :class:`~pyTooling.Table.JSON.JSONWriter` writes.
+
+	.. seealso::
+
+	   :ref:`STRUCT/Table/JSON`
+	      |rarr| The forms with examples.
+	"""
+
+	Document =       "document"         #: A JSON object holding the whole table, as its JSON Schema describes it.
+	Records =        "records"          #: A JSON array of objects, one per body row, keyed by column ID.
+	GroupedRecords = "grouped-records"  #: A JSON object of the column IDs and the records of each row-group kind.
+
+	DEFAULT = Document                  #: The form used if none is given.
 
 
 @export
@@ -2138,21 +2156,21 @@ class Table(Base, AlignmentMixin):
 
 		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
 
-	def ToJSON(self, path: Path, records: bool = False, indent: Nullable[int] = 2) -> None:
+	def ToJSON(self, path: Path, form: JSONForm = JSONForm.DEFAULT, indent: Nullable[int] = 2) -> None:
 		"""
-		Write the table as a JSON file: a document or records.
+		Write the table as a JSON file: a document, records or grouped records.
 
-		A shortcut for :pycode:`JSONWriter(records, indent).Write(table, path)`: see
+		A shortcut for :pycode:`JSONWriter(form, indent).Write(table, path)`: see
 		:class:`~pyTooling.Table.JSON.JSONWriter` for how a table becomes a JSON file.
 
 		:param path:            Path of the JSON file.
-		:param records:         Optional, write records instead of a document. Default: ``False``.
+		:param form:            Optional, form of the JSON file. Default: :attr:`JSONForm.Document`.
 		:param indent:          Optional, number of blanks indenting a nesting level, or ``None`` for one line. Default:
 		                        ``2``.
 		:raises ValueError:     If parameter 'path' is None.
 		:raises TypeError:      If parameter 'path' is not of type :class:`~pathlib.Path`.
-		:raises ValueError:     If parameter 'records' is None.
-		:raises TypeError:      If parameter 'records' is not of type :class:`bool`.
+		:raises ValueError:     If parameter 'form' is None.
+		:raises TypeError:      If parameter 'form' is not of type :class:`JSONForm`.
 		:raises TypeError:      If parameter 'indent' is not of type :class:`int`.
 		:raises ValueError:     If parameter 'indent' is negative.
 		:raises JSONTableError: If the table can't be written as JSON, see :meth:`JSONWriter.Render()
@@ -2162,7 +2180,7 @@ class Table(Base, AlignmentMixin):
 		"""
 		from pyTooling.Table.JSON import JSONWriter
 
-		JSONWriter(records, indent).Write(self, path)
+		JSONWriter(form, indent).Write(self, path)
 
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""
