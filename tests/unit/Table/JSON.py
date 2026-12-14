@@ -821,6 +821,7 @@ class Reading(Testcase):
 			path = Path(directory) / "Results.json"
 			createFullTable().ToJSON(path)
 			self.assertEqual("Results", Table.FromJSON(path).Title)
+			self.assertEqual("Results", Table.FromJSON(path, None).Title)
 
 			createTable().ToJSON(path, JSONForm.Records)
 			self.assertEqual([["alpha", 1, 2.5], ["beta", None, True]], rowValues(Table.FromJSON(path, JSONForm.Records)))
@@ -844,10 +845,6 @@ class Reading(Testcase):
 		with self.assertRaises(TypeError) as context:
 			_ = JSONReader(True)
 		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
-
-		with self.assertRaises(ValueError) as context:
-			_ = Table.FromJSON(Path("Results.json"), None)
-		self.assertEqual("Parameter 'form' is None.", str(context.exception))
 
 		with self.assertRaises(ValueError) as context:
 			_ = JSONReader().Parse(None)

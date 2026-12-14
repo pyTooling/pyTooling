@@ -2140,7 +2140,7 @@ class Table(Base, AlignmentMixin):
 		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
 
 	@classmethod
-	def FromJSON(cls, path: Path, form: JSONForm = JSONForm.DEFAULT) -> Table:
+	def FromJSON(cls, path: Path, form: Nullable[JSONForm] = None) -> Table:
 		"""
 		Read a table from a JSON file: a document, records or grouped records.
 
@@ -2148,12 +2148,12 @@ class Table(Base, AlignmentMixin):
 		JSON file becomes a table.
 
 		:param path:                    Path of the JSON file.
-		:param form:                    Optional, form of the JSON file. Default: :attr:`JSONForm.Document`.
+		:param form:                    Optional, form of the JSON file. Default: ``None``, :attr:`JSONForm.Document
+		                                <pyTooling.Table.JSON.JSONForm.Document>`.
 		:returns:                       The table.
 		:raises ValueError:             If parameter 'path' is None.
 		:raises TypeError:              If parameter 'path' is not of type :class:`~pathlib.Path`.
-		:raises ValueError:             If parameter 'form' is None.
-		:raises TypeError:              If parameter 'form' is not of type :class:`JSONForm`.
+		:raises TypeError:              If parameter 'form' is not of type :class:`~pyTooling.Table.JSON.JSONForm`.
 		:raises JSONTableError:         If the file couldn't be read.
 		:raises JSONTableError:         If the file isn't encoded in UTF-8.
 		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
@@ -2161,9 +2161,9 @@ class Table(Base, AlignmentMixin):
 		:raises JSONTableError:         If the file's text can't be read as a table, see :meth:`JSONReader.Parse()
 		                                <pyTooling.Table.JSON.JSONReader.Parse>`.
 		"""
-		from pyTooling.Table.JSON import JSONReader
+		from pyTooling.Table.JSON import JSONForm, JSONReader
 
-		return JSONReader(form).Read(path)
+		return JSONReader(JSONForm.DEFAULT if form is None else form).Read(path)
 
 	def ToJSON(self, path: Path, dialect: Nullable[JSONDialect] = None, indent: Nullable[int] = 2) -> None:
 		"""

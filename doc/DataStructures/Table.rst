@@ -761,12 +761,12 @@ value in that column.
 
 .. rubric:: Grouped Records
 
-As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer and the reader
-use **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them, the
-column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``). The
-rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title. As
-for records, a writer needs an ID of type :class:`str` for each column and no spans, and the row groups in the order
-header, body, footer. A table with a header row group between two body row groups doesn't fit
+As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer and the
+reader use **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has
+them, the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``,
+``footers``). The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing
+ID or title. As for records, a writer needs an ID of type :class:`str` for each column and no spans, and the row groups
+in the order header, body, footer. A table with a header row group between two body row groups doesn't fit
 (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
 
 .. code-block:: Python

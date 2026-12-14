@@ -35,8 +35,8 @@ A :class:`JSONWriter` writes a table as a JSON document, a :class:`JSONReader` r
 :meth:`Table.ToJSON() <pyTooling.Table.Table.ToJSON>` and :meth:`Table.FromJSON() <pyTooling.Table.Table.FromJSON>` are
 shortcuts for both. The document holds the whole table - title, IDs, groups with their kinds, spans, alignment, values
 and key-value-pairs - and states its format version (:class:`FormatVersion`), so a table is read back as it was written.
-As other dialects (:class:`~pyTooling.Table.JSON.JSONDialect`), both write and read **records** - a list of objects, one per body
-row, keyed by column ID - and **grouped records** - the column IDs and a list of records per row-group kind.
+As other dialects (:class:`JSONDialect`), both write and read **records** - a list of objects, one per body row, keyed
+by column ID - and **grouped records** - the column IDs and a list of records per row-group kind.
 
 .. hint::
 
@@ -646,9 +646,9 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 		Initializes a reader of JSON documents and files.
 
 		:param form:        Optional, form of the JSON texts read. Default: :attr:`JSONForm.Document
-		                    <pyTooling.Table.JSONForm.Document>`.
+		                    <pyTooling.Table.JSON.JSONForm.Document>`.
 		:raises ValueError: If parameter 'form' is None.
-		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSONForm`.
+		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSON.JSONForm`.
 		"""
 		super().__init__()
 
