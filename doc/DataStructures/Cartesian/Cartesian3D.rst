@@ -25,7 +25,7 @@ Base3D
 ======
 
 .. class-tree:: pyTooling.Cartesian3D.Base3D
-   :descendants: 2
+   :descendants: 3
    :modules:     pyTooling.Cartesian3D
                  pyTooling.Cartesian3D.Groups
                  pyTooling.Cartesian3D.Volumes

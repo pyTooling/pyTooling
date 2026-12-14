@@ -162,7 +162,7 @@ Base2D
 ======
 
 .. class-tree:: pyTooling.Cartesian2D.Base2D
-   :descendants: 2
+   :descendants: 3
    :modules:     pyTooling.Cartesian2D
                  pyTooling.Cartesian2D.Shapes
                  pyTooling.Cartesian2D.Groups
