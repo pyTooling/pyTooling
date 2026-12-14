@@ -56,7 +56,8 @@ dictionary with ``SCHEMA_VERSION_LATEST`` naming the newest.
   :attr:`~pyTooling.Tracing.TraceCollection.SCHEMA_FILES` and
   :attr:`~pyTooling.Tracing.TraceCollection.SCHEMA_VERSION_LATEST`.
 * :file:`Table-v1.0.schema.json` - the schema of a table's JSON document, which
-  :class:`~pyTooling.Table.JSON.JSONWriter` writes. Named by :data:`~pyTooling.Table.JSON.SCHEMA_FILES` and
+  :class:`~pyTooling.Table.JSON.JSONWriter` writes and :class:`~pyTooling.Table.JSON.JSONReader` validates a document
+  against before reading it. Named by :data:`~pyTooling.Table.JSON.SCHEMA_FILES` and
   :data:`~pyTooling.Table.JSON.SCHEMA_VERSION_LATEST`.
 
 .. rubric:: Data Files

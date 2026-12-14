@@ -29,13 +29,14 @@
 # ==================================================================================================================== #
 #
 """
-Writing a :class:`~pyTooling.Table.Table` as JSON.
+Reading and writing a :class:`~pyTooling.Table.Table` as JSON.
 
-A :class:`JSONWriter` writes a table as a JSON document. :meth:`Table.ToJSON() <pyTooling.Table.Table.ToJSON>` is a
-shortcut for it. The document holds the whole table - title, IDs, groups with their kinds, spans, alignment, values and
-key-value-pairs - and states its format version (:class:`FormatVersion`). As other dialects (:class:`JSONDialect`),
-the writer writes **records** - a list of objects, one per body row, keyed by column ID - and **grouped records** - the
-column IDs and a list of records per row-group kind.
+A :class:`JSONWriter` writes a table as a JSON document, a :class:`JSONReader` reads one into a table.
+:meth:`Table.ToJSON() <pyTooling.Table.Table.ToJSON>` and :meth:`Table.FromJSON() <pyTooling.Table.Table.FromJSON>` are
+shortcuts for both. The document holds the whole table - title, IDs, groups with their kinds, spans, alignment, values
+and key-value-pairs - and states its format version (:class:`FormatVersion`), so a table is read back as it was written.
+As other dialects (:class:`JSONDialect`), both write and read **records** - a list of objects, one per body row, keyed
+by column ID - and **grouped records** - the column IDs and a list of records per row-group kind.
 
 .. hint::
 
@@ -48,15 +49,19 @@ column IDs and a list of records per row-group kind.
    :mod:`pyTooling.Table.CSV`
       |rarr| Reading and writing a table as CSV.
 """
-from json                 import dumps as json_dumps
-from math                 import isfinite
-from pathlib              import Path
-from typing               import Any, Generator, Hashable, Optional as Nullable, Self
+from json                  import JSONDecodeError, dumps as json_dumps, loads as json_loads
+from math                  import isfinite
+from pathlib               import Path
+from typing                import Any, Generator, Hashable, Optional as Nullable, Self
 
-from pyTooling.Common     import StringEnum, getFullyQualifiedName
-from pyTooling.Decorators import export, readonly
-from pyTooling.Table      import GroupKind, TableError, Base, AlignmentMixin, Cell, SpannedCell, Row, Column, \
-                                 RowGroup, ColumnGroup, Table, Visitor
+from pyTooling             import Resources
+from pyTooling.Common      import StringEnum, getFullyQualifiedName, readResourceFile
+from pyTooling.Decorators  import export, readonly
+from pyTooling.Exceptions  import MissingDependencyError, ToolingException
+from pyTooling.MetaClasses import ExtendedType
+from pyTooling.Table       import GroupKind, HorizontalAlignment, VerticalAlignment, TableError, DuplicateRowError, \
+                                  DuplicateColumnError, SpanError, Base, AlignmentMixin, Cell, SpannedCell, Row, \
+                                  Column, RowGroup, ColumnGroup, Table, Visitor
 
 
 __all__ = ["SCHEMA_VERSION_LATEST", "SCHEMA_FILES"]
@@ -65,9 +70,10 @@ __all__ = ["SCHEMA_VERSION_LATEST", "SCHEMA_FILES"]
 @export
 class JSONTableError(TableError):
 	"""
-	The exception is raised when a table can't be written as JSON.
+	The exception is raised when a table can't be written as JSON or read from a JSON document.
 
-	For example, a cell's value JSON can't encode - like a :class:`~datetime.datetime` - can't be written.
+	For example, a cell's value JSON can't encode - like a :class:`~datetime.datetime` - can't be written, and a document
+	of an unknown format version can't be read.
 	"""
 
 
@@ -111,7 +117,7 @@ class FormatVersion(StringEnum):
 @export
 class JSONDialect(StringEnum):
 	"""
-	Dialect of the JSON text a :class:`JSONWriter` writes.
+	Dialect of the JSON text a :class:`JSONWriter` writes and a :class:`JSONReader` reads.
 
 	.. seealso::
 
@@ -610,3 +616,477 @@ class JSONWriter(Visitor):
 		:param cell: The spanned cell.
 		"""
 		self._cells.append(None)
+
+
+@export
+class JSONReader(metaclass=ExtendedType, slots=True):
+	"""
+	A reader of JSON documents and files into tables.
+
+	A **document** is read as :class:`JSONWriter` writes it. It's validated against the JSON Schema of the format version
+	it states (:data:`SCHEMA_FILES`), so reading a document needs the package ``jsonschema``. Then the table is built
+	as the document describes it.
+
+	**Records** - a JSON array of objects - are read into a table of a body column group and a body row group: one
+	column per key, in the order the keys appear first, and one row per record. A record without a key gets a cell
+	without a value in that key's column.
+
+	**Grouped records** are read as :class:`JSONWriter` writes them, into a table of the ID and title they state, a body
+	column group of a column per column ID, and a header, a body and a footer row group. The body row group is always
+	created, the header and footer row groups only if their list has records. Missing ``headers``, ``body`` and
+	``footers`` are read as empty lists; a record without a column's key gets a cell without a value in that column.
+
+	A reader is configured once and reads many texts and files.
+	"""
+
+	_dialect: JSONDialect  #: Dialect of the JSON texts read.
+
+	def __init__(self, dialect: JSONDialect = JSONDialect.DEFAULT) -> None:
+		"""
+		Initializes a reader of JSON documents and files.
+
+		:param dialect:     Optional, dialect of the JSON texts read. Default: :attr:`JSONDialect.Document
+		                    <pyTooling.Table.JSON.JSONDialect.Document>`.
+		:raises ValueError: If parameter 'dialect' is None.
+		:raises TypeError:  If parameter 'dialect' is not of type :class:`~pyTooling.Table.JSON.JSONDialect`.
+		"""
+		super().__init__()
+
+		if dialect is None:
+			raise ValueError("Parameter 'dialect' is None.")
+		elif not isinstance(dialect, JSONDialect):
+			ex = TypeError("Parameter 'dialect' is not of type 'JSONDialect'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dialect)}'.")
+			raise ex
+
+		self._dialect = dialect
+
+	@readonly
+	def Dialect(self) -> JSONDialect:
+		"""
+		Read-only property to access the dialect of the JSON texts read (:attr:`_dialect`).
+
+		:returns: The dialect of the reader.
+		"""
+		return self._dialect
+
+	def Parse(self, text: str) -> Table:
+		"""
+		Read a JSON text - a document, records or grouped records - into a new table.
+
+		:param text:                    The JSON text.
+		:returns:                       The table.
+		:raises ValueError:             If parameter 'text' is None.
+		:raises TypeError:              If parameter 'text' is not of type :class:`str`.
+		:raises JSONTableError:         If the text isn't valid JSON.
+		:raises JSONTableError:         If records aren't an array of objects.
+		:raises JSONTableError:         If grouped records aren't an object.
+		:raises JSONTableError:         If grouped records state no format version, or an unknown one. |br|
+		                                The note lists the known format versions.
+		:raises JSONTableError:         If grouped records have an unknown key. |br|
+		                                The note lists the known keys.
+		:raises JSONTableError:         If grouped records have an ID, which isn't a text, a number or a boolean.
+		:raises JSONTableError:         If grouped records have a title, which isn't a text.
+		:raises JSONTableError:         If grouped records have no column IDs.
+		:raises JSONTableError:         If the column IDs of grouped records aren't an array.
+		:raises JSONTableError:         If a column ID of grouped records isn't a text.
+		:raises JSONTableError:         If two columns of grouped records have the same ID.
+		:raises JSONTableError:         If the records of a row-group kind aren't an array.
+		:raises JSONTableError:         If a record of grouped records isn't an object.
+		:raises JSONTableError:         If a record of grouped records has a key, which isn't a column ID. |br|
+		                                The note lists the column IDs.
+		:raises JSONTableError:         If the document isn't an object.
+		:raises JSONTableError:         If the document states no format version, or an unknown one. |br|
+		                                The note lists the known format versions.
+		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
+		                                Install the extra ``pyTooling[table]``.
+		:raises JSONTableError:         If the JSON Schema can't be read from the package resources.
+		:raises JSONTableError:         If the document isn't valid according to the JSON Schema. |br|
+		                                A note per violation names its position in the document.
+		:raises JSONTableError:         If a row has not one cell per column.
+		:raises JSONTableError:         If two rows or two columns have the same ID.
+		:raises JSONTableError:         If a cell's span leaves the table or the row group, or covers another span.
+		:raises JSONTableError:         If a position is ``null``, but no span covers it.
+		:raises JSONTableError:         If a span covers a position, which isn't ``null``.
+		"""
+		if text is None:
+			raise ValueError("Parameter 'text' is None.")
+		elif not isinstance(text, str):
+			ex = TypeError("Parameter 'text' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
+			raise ex
+
+		try:
+			document = json_loads(text)
+		except JSONDecodeError as cause:
+			ex = JSONTableError("Text isn't valid JSON.")
+			ex.add_note(str(cause))
+			raise ex from cause
+
+		if self._dialect is JSONDialect.Records:
+			return self._ParseRecords(document)
+		elif self._dialect is JSONDialect.GroupedRecords:
+			return self._ParseGroupedRecords(document)
+
+		return self._ParseDocument(document)
+
+	def Read(self, path: Path) -> Table:
+		"""
+		Read a JSON file - a document, records or grouped records, encoded in UTF-8 - into a new table.
+
+		The file is read as a whole, then parsed by :meth:`Parse`.
+
+		:param path:            Path of the JSON file.
+		:returns:               The table.
+		:raises ValueError:     If parameter 'path' is None.
+		:raises TypeError:      If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises JSONTableError: If the file couldn't be read.
+		:raises JSONTableError: If the file isn't encoded in UTF-8.
+		:raises JSONTableError: If the file's text can't be read as a table, see :meth:`Parse`.
+		"""
+		if path is None:
+			raise ValueError("Parameter 'path' is None.")
+		elif not isinstance(path, Path):
+			ex = TypeError("Parameter 'path' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(path)}'.")
+			raise ex
+
+		try:
+			with path.open("r", encoding="utf-8") as file:
+				text = file.read()
+		except UnicodeDecodeError as cause:
+			ex = JSONTableError(f"File '{path}' isn't encoded in UTF-8.")
+			ex.add_note(str(cause))
+			raise ex from cause
+		except OSError as cause:
+			raise JSONTableError(f"File '{path}' couldn't be read.") from cause
+
+		return self.Parse(text)
+
+	def _ParseRecords(self, document: Any) -> Table:
+		"""
+		Read records - a JSON array of objects - into a new table.
+
+		:param document:        The records, as :func:`json.loads` returns them.
+		:returns:               The table.
+		:raises JSONTableError: If the records aren't an array of objects.
+		"""
+		if not isinstance(document, list):
+			ex = JSONTableError("Records aren't a JSON array.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(document)}'.")
+			raise ex
+
+		columnIDs: dict[str, None] = {}
+		for index, record in enumerate(document):
+			if not isinstance(record, dict):
+				ex = JSONTableError(f"Record {index} isn't a JSON object.")
+				ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(record)}'.")
+				raise ex
+
+			for key in record:
+				columnIDs[key] = None
+
+		return Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, [Column(columnID=columnID) for columnID in columnIDs]), ),
+			rowGroups=(RowGroup(
+				GroupKind.Body,
+				[Row([Cell(record.get(columnID, None)) for columnID in columnIDs]) for record in document]
+			), )
+		)
+
+	def _ParseGroupedRecords(self, document: Any) -> Table:
+		"""
+		Read grouped records - a JSON object of column IDs and records per row-group kind - into a new table.
+
+		:param document:                The grouped records, as :func:`json.loads` returns them.
+		:returns:                       The table.
+		:raises JSONTableError:         If grouped records aren't an object.
+		:raises JSONTableError:         If grouped records state no format version, or an unknown one. |br|
+		                                The note lists the known format versions.
+		:raises JSONTableError:         If grouped records have an unknown key. |br|
+		                                The note lists the known keys.
+		:raises JSONTableError:         If grouped records have an ID, which isn't a text, a number or a boolean.
+		:raises JSONTableError:         If grouped records have a title, which isn't a text.
+		:raises JSONTableError:         If grouped records have no column IDs.
+		:raises JSONTableError:         If the column IDs of grouped records aren't an array.
+		:raises JSONTableError:         If a column ID of grouped records isn't a text.
+		:raises JSONTableError:         If two columns of grouped records have the same ID.
+		:raises JSONTableError:         If the records of a row-group kind aren't an array.
+		:raises JSONTableError:         If a record of grouped records isn't an object.
+		:raises JSONTableError:         If a record of grouped records has a key, which isn't a column ID. |br|
+		                                The note lists the column IDs.
+		"""
+		if not isinstance(document, dict):
+			ex = JSONTableError("Grouped records aren't a JSON object.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(document)}'.")
+			raise ex
+
+		formatValue = document.get("format", None)
+		try:
+			formatVersion = FormatVersion.Parse(formatValue)
+		except (TypeError, ValueError) as cause:
+			ex = JSONTableError(f"Grouped records state the unknown format version '{formatValue}'.")
+			ex.add_note(f"Known format versions: {', '.join(FormatVersion)}.")
+			raise ex from cause
+
+		if formatVersion is None:
+			ex = JSONTableError("Grouped records state no format version.")
+			ex.add_note(f"Known format versions: {', '.join(FormatVersion)}.")
+			raise ex
+
+		knownKeys = ("format", "id", "title", "columns", *_GROUPED_RECORDS_KEYS.values())
+		for key in document:
+			if key not in knownKeys:
+				ex = JSONTableError(f"Grouped records have the unknown key '{key}'.")
+				ex.add_note(f"Known keys: {', '.join(knownKeys)}.")
+				raise ex
+
+		if (tableID := document.get("id", None)) is not None and not isinstance(tableID, (str, int, float)):
+			ex = JSONTableError("Grouped records have an ID, which isn't a text, a number or a boolean.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(tableID)}'.")
+			raise ex
+
+		if (title := document.get("title", None)) is not None and not isinstance(title, str):
+			ex = JSONTableError("Grouped records have a title, which isn't a text.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(title)}'.")
+			raise ex
+
+		columnIDs = document.get("columns", None)
+		if columnIDs is None:
+			raise JSONTableError("Grouped records have no column IDs ('columns').")
+		elif not isinstance(columnIDs, list):
+			ex = JSONTableError("Column IDs ('columns') of grouped records aren't a JSON array.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(columnIDs)}'.")
+			raise ex
+
+		for index, columnID in enumerate(columnIDs):
+			if not isinstance(columnID, str):
+				ex = JSONTableError(f"Column ID {index} of grouped records isn't a text.")
+				ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(columnID)}'.")
+				raise ex
+			elif columnIDs.index(columnID) != index:
+				raise JSONTableError(f"Grouped records have two columns with ID '{columnID}'.")
+
+		rowGroups = []
+		for kind, key in _GROUPED_RECORDS_KEYS.items():
+			if not isinstance(records := document.get(key, []), list):
+				ex = JSONTableError(f"Records '{key}' of grouped records aren't a JSON array.")
+				ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(records)}'.")
+				raise ex
+
+			rows = []
+			for index, record in enumerate(records):
+				if not isinstance(record, dict):
+					ex = JSONTableError(f"Record {index} of '{key}' isn't a JSON object.")
+					ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(record)}'.")
+					raise ex
+
+				for recordKey in record:
+					if recordKey not in columnIDs:
+						ex = JSONTableError(f"Record {index} of '{key}' has the key '{recordKey}', which isn't a column ID.")
+						ex.add_note(f"Column IDs: {', '.join(columnIDs)}.")
+						raise ex
+
+				rows.append(Row([Cell(record.get(columnID, None)) for columnID in columnIDs]))
+
+			if len(rows) > 0 or kind is GroupKind.Body:
+				rowGroups.append(RowGroup(kind, rows))
+
+		return Table(
+			tableID,
+			title,
+			(ColumnGroup(GroupKind.Body, [Column(columnID=columnID) for columnID in columnIDs]), ),
+			rowGroups
+		)
+
+	def _ParseDocument(self, document: Any) -> Table:
+		"""
+		Validate a document against the JSON Schema of its format version, and read it into a new table.
+
+		:param document:                The document, as :func:`json.loads` returns it.
+		:returns:                       The table.
+		:raises JSONTableError:         If the document isn't an object.
+		:raises JSONTableError:         If the document states no format version, or an unknown one.
+		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
+		                                Install the extra ``pyTooling[table]``.
+		:raises JSONTableError:         If the JSON Schema can't be read from the package resources.
+		:raises JSONTableError:         If the document isn't valid according to the JSON Schema.
+		:raises JSONTableError:         If a row has not one cell per column.
+		:raises JSONTableError:         If two rows or two columns have the same ID.
+		:raises JSONTableError:         If a cell's span leaves the table or the row group, or covers another span.
+		:raises JSONTableError:         If a position is ``null``, but no span covers it.
+		:raises JSONTableError:         If a span covers a position, which isn't ``null``.
+		"""
+		if not isinstance(document, dict):
+			ex = JSONTableError("Document isn't a JSON object.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(document)}'.")
+			raise ex
+
+		formatValue = document.get("format", None)
+		try:
+			formatVersion = FormatVersion.Parse(formatValue)
+		except (TypeError, ValueError) as cause:
+			ex = JSONTableError(f"Document states the unknown format version '{formatValue}'.")
+			ex.add_note(f"Known format versions: {', '.join(FormatVersion)}.")
+			raise ex from cause
+
+		if formatVersion is None:
+			ex = JSONTableError("Document states no format version.")
+			ex.add_note(f"Known format versions: {', '.join(FormatVersion)}.")
+			raise ex
+
+		try:
+			from jsonschema import Draft202012Validator
+		except ImportError as cause:  # pragma: no cover
+			raise MissingDependencyError(dependency="jsonschema", extra="table") from cause
+
+		schemaFile = SCHEMA_FILES[formatVersion]
+		try:
+			schema = json_loads(readResourceFile(Resources, schemaFile))
+		except (ToolingException, OSError, JSONDecodeError) as cause:
+			raise JSONTableError(f"JSON Schema '{schemaFile}' couldn't be read from the package resources.") from cause
+
+		errors = list(Draft202012Validator(schema).iter_errors(document))
+		if len(errors) > 0:
+			ex = JSONTableError(f"Document isn't valid according to JSON Schema '{schemaFile}'.")
+			for error in errors:
+				ex.add_note(f"document/{'/'.join(str(part) for part in error.absolute_path)}: {error.message}")
+			raise ex
+
+		columnGroups = []
+		for groupNode in document.get("columnGroups", []):
+			columns = []
+			for columnNode in groupNode.get("columns", []):
+				columns.append(Column(
+					columnID=columnNode.get("id", None),
+					value=columnNode.get("value", None),
+					horizontalAlignment=self._ParseHorizontalAlignment(columnNode),
+					verticalAlignment=self._ParseVerticalAlignment(columnNode),
+					keyValuePairs=columnNode.get("keyValuePairs", None)
+				))
+
+			columnGroups.append(ColumnGroup(
+				GroupKind[groupNode["kind"]],
+				columns,
+				groupNode.get("value", None),
+				groupNode.get("keyValuePairs", None)
+			))
+
+		columnCount = sum(len(columnGroup._columns) for columnGroup in columnGroups)
+		rowGroups =   []
+		anchors =     []
+		nulls =       set()
+		rowIndex =    0
+		for groupNode in document.get("rowGroups", []):
+			rows = []
+			for rowNode in groupNode.get("rows", []):
+				cellNodes = rowNode.get("cells", [])
+				if len(cellNodes) != columnCount:
+					ex = JSONTableError(f"Row {rowIndex} has {len(cellNodes)} cells, but the table has {columnCount} columns.")
+					ex.add_note("A position covered by a span is 'null'.")
+					raise ex
+
+				cells = []
+				for columnIndex, cellNode in enumerate(cellNodes):
+					if cellNode is None:
+						cells.append(Cell())
+						nulls.add((rowIndex, columnIndex))
+						continue
+
+					cell = Cell(
+						cellNode.get("value", None),
+						self._ParseHorizontalAlignment(cellNode),
+						self._ParseVerticalAlignment(cellNode),
+						cellNode.get("keyValuePairs", None)
+					)
+					columnSpan = cellNode.get("columnSpan", 1)
+					rowSpan =    cellNode.get("rowSpan", 1)
+					if columnSpan > 1 or rowSpan > 1:
+						anchors.append((cell, rowIndex, columnIndex, columnSpan, rowSpan))
+
+					cells.append(cell)
+
+				rows.append(Row(
+					cells,
+					rowNode.get("id", None),
+					rowNode.get("value", None),
+					self._ParseHorizontalAlignment(rowNode),
+					self._ParseVerticalAlignment(rowNode),
+					rowNode.get("keyValuePairs", None)
+				))
+				rowIndex += 1
+
+			rowGroups.append(RowGroup(
+				GroupKind[groupNode["kind"]],
+				rows,
+				groupNode.get("value", None),
+				groupNode.get("keyValuePairs", None)
+			))
+
+		try:
+			table = Table(
+				document.get("id", None),
+				document.get("title", None),
+				columnGroups,
+				rowGroups,
+				document.get("value", None),
+				self._ParseHorizontalAlignment(document),
+				self._ParseVerticalAlignment(document),
+				document.get("keyValuePairs", None)
+			)
+		except DuplicateRowError as cause:
+			raise JSONTableError(f"Document has two rows with ID '{cause.RowID}'.") from cause
+		except DuplicateColumnError as cause:
+			raise JSONTableError(f"Document has two columns with ID '{cause.ColumnID}'.") from cause
+
+		spanned = set()
+		for cell, rowIndex, columnIndex, columnSpan, rowSpan in anchors:
+			try:
+				cell.SetSpan(columnSpan, rowSpan)
+			except SpanError as cause:
+				ex = JSONTableError(f"Span of the cell in row {rowIndex}, column {columnIndex} doesn't fit the table.")
+				ex.add_note(f"Got a span of {columnSpan} columns and {rowSpan} rows.")
+				ex.add_note(str(cause))
+				raise ex from cause
+
+			for spannedRow in range(rowIndex, rowIndex + rowSpan):
+				for spannedColumn in range(columnIndex, columnIndex + columnSpan):
+					spanned.add((spannedRow, spannedColumn))
+
+			spanned.remove((rowIndex, columnIndex))
+
+		if len(unspanned := nulls - spanned) > 0:
+			rowIndex, columnIndex = min(unspanned)
+			raise JSONTableError(f"Cell in row {rowIndex}, column {columnIndex} is 'null', but no span covers it.")
+
+		if len(covered := spanned - nulls) > 0:
+			rowIndex, columnIndex = min(covered)
+			raise JSONTableError(f"Span covers the cell in row {rowIndex}, column {columnIndex}, which isn't 'null'.")
+
+		return table
+
+	@staticmethod
+	def _ParseHorizontalAlignment(node: dict[str, Any]) -> Nullable[HorizontalAlignment]:
+		"""
+		Return the horizontal alignment a JSON object states.
+
+		:param node: The JSON object of a table, a column, a row or a cell.
+		:returns:    The horizontal alignment, or ``None``, if the object states none.
+		"""
+		if (name := node.get("horizontalAlignment", None)) is None:
+			return None
+
+		return HorizontalAlignment[name]
+
+	@staticmethod
+	def _ParseVerticalAlignment(node: dict[str, Any]) -> Nullable[VerticalAlignment]:
+		"""
+		Return the vertical alignment a JSON object states.
+
+		:param node: The JSON object of a table, a column, a row or a cell.
+		:returns:    The vertical alignment, or ``None``, if the object states none.
+		"""
+		if (name := node.get("verticalAlignment", None)) is None:
+			return None
+
+		return VerticalAlignment[name]

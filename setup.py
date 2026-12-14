@@ -53,6 +53,8 @@ additionalRequirements = {
 	"diagram":      ["matplotlib >= 3.10", "plotly >= 6.0"],
 	"idna":         ["idna >= 3.20"],
 	"packaging":    ["setuptools >= 83.0"],
+	# 'jsonschema' needs 'rpds-py', which has no wheel for PyPy on Windows
+	"table":        ["jsonschema ~= 4.26 ; implementation_name != 'pypy' or sys_platform != 'win32'"],
 	"terminal":     ["colorama ~= 0.4.6"],
 	"testing":      ["pytest ~= 9.1"],
 	# 'jsonschema' needs 'rpds-py', which has no wheel for PyPy on Windows

@@ -28,8 +28,8 @@ Features
 * A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
 * A table is read from and written as a CSV file, in a dialect like Excel's or Unix's, converting a column's texts
   on reading.
-* A table is written as a JSON file: the whole table, described by a JSON Schema, records, or records grouped by
-  row-group kind.
+* A table is written as and read from a JSON file: the whole table, validated by a JSON Schema, records, or records
+  grouped by row-group kind.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -656,21 +656,25 @@ A dialect hands its settings to the standard library's :mod:`csv` module, which 
 JSON Files
 **********
 
-:mod:`pyTooling.Table.JSON` writes a table as JSON. :meth:`~pyTooling.Table.Table.ToJSON` writes a table as a JSON
-file:
+:mod:`pyTooling.Table.JSON` writes and reads a table as JSON. :meth:`~pyTooling.Table.Table.ToJSON` writes a table as a
+JSON file, :meth:`Table.FromJSON() <pyTooling.Table.Table.FromJSON>` reads one into a new table:
 
 .. code-block:: Python
 
-   from pathlib import Path
+   from pathlib         import Path
+   from pyTooling.Table import Table
 
    table.ToJSON(Path("Results.json"))  # the table of section Tables
+   copy = Table.FromJSON(Path("Results.json"))
 
-It is a shortcut for a :class:`~pyTooling.Table.JSON.JSONWriter`. A writer is configured once and writes many files;
-:meth:`~pyTooling.Table.JSON.JSONWriter.Render` writes a JSON text instead of a file. A file is encoded in UTF-8.
+Both are shortcuts for a :class:`~pyTooling.Table.JSON.JSONWriter` and a :class:`~pyTooling.Table.JSON.JSONReader`. A
+writer or a reader is configured once and writes or reads many files; :meth:`~pyTooling.Table.JSON.JSONWriter.Render`
+and :meth:`~pyTooling.Table.JSON.JSONReader.Parse` write and read a JSON text instead of a file. A file is encoded in
+UTF-8.
 
 .. rubric:: Documents
 
-A **document** is a JSON object holding the whole table: the format version
+A **document** is a JSON object holding the whole table, so a table is read back as it was written: the format version
 (``format``), the table's ID, title, value, alignment and key-value-pairs, its column groups with their columns and its
 row groups with their rows and cells. A group states its kind. An element states only what it has, e.g. no ``id`` for
 an element without an ID, and only its own alignment. A cell spanning several columns or rows states its
@@ -727,14 +731,18 @@ an element without an ID, and only its own alignment. A cell spanning several co
      ]
    }
 
-A document follows the JSON Schema of its format version, :ref:`Table v1.0 <SCHEMAS/Table-v1.0>`
-(:data:`~pyTooling.Table.JSON.SCHEMA_FILES`).
+The reader validates a document against the JSON Schema of the format version it states, :ref:`Table v1.0
+<SCHEMAS/Table-v1.0>` (:data:`~pyTooling.Table.JSON.SCHEMA_FILES`), so reading a document needs the package
+``jsonschema``, which the extra ``pyTooling[table]`` installs. Then it checks what a schema can't: one cell per column
+in each row, unique IDs, and spans matching the ``null`` positions.
 
 .. rubric:: Records
 
-As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer writes
-**records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column. It
-needs an ID of type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer and the reader
+use **records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column.
+A writer needs an ID of type :class:`str` for each column and no spans
+(:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`). A reader creates a column per key, in the order the keys appear
+first; a record without a key gets a cell without a value in that column.
 
 .. code-block:: Python
 
@@ -754,11 +762,11 @@ needs an ID of type :class:`str` for each column and no spans (:meth:`~pyTooling
 .. rubric:: Grouped Records
 
 As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer
-writes **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them,
-the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``).
-The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title.
-Like records, it needs an ID of type :class:`str` for each column and no spans, and the row groups in the order header,
-body, footer. A table with a header row group between two body row groups doesn't fit
+and the reader use **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if
+it has them, the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``,
+``footers``). The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing
+ID or title. As for records, a writer needs an ID of type :class:`str` for each column and no spans, and the row groups
+in the order header, body, footer. A table with a header row group between two body row groups doesn't fit
 (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
 
 .. code-block:: Python
@@ -823,6 +831,12 @@ body, footer. A table with a header row group between two body row groups doesn'
        }
      ]
    }
+
+A reader creates a table of the ID and title stated, a body column group of a column per column ID, and a header, a body
+and a footer row group; the body row group always, the header and footer row groups only if they have records. Missing
+``headers``, ``body`` and ``footers`` are read as empty lists, a record without a column's key gets a cell without a
+value in that column. A key the dialect doesn't know, in the object or in a record, raises a
+:exc:`~pyTooling.Table.JSON.JSONTableError`.
 
 .. attention::
 
