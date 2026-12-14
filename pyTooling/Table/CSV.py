@@ -452,9 +452,9 @@ class CSVReader(metaclass=ExtendedType, slots=True):
 
 	def __init__(
 		self,
-		header:     bool                                             = True,
+		header:     bool                                              = True,
 		converters: Nullable[Mapping[Hashable, Callable[[str], Any]]] = None,
-		dialect:    _Dialect                                         = Dialect.Excel()
+		dialect:    _Dialect                                          = Dialect.Excel()
 	) -> None:
 		"""
 		Initializes a reader of CSV texts and files.

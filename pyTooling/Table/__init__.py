@@ -2071,10 +2071,10 @@ class Table(Base, AlignmentMixin):
 	def FromCSV(
 		cls,
 		path:       Path,
-		header:     bool                                             = True,
+		header:     bool                                              = True,
 		converters: Nullable[Mapping[Hashable, Callable[[str], Any]]] = None,
-		dialect:    Nullable[Dialect]                                = None,
-		encoding:   str                                              = "utf-8"
+		dialect:    Nullable[Dialect]                                 = None,
+		encoding:   str                                               = "utf-8"
 	) -> Table:
 		"""
 		Read a table from a CSV file.
