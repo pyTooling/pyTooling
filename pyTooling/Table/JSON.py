@@ -81,6 +81,8 @@ class FormatVersion(StringEnum):
 
 	_schema: Path  #: The JSON Schema a document of this version is validated against.
 
+	Version1_0 = "1.0", "Table-v1.0.schema.json"  #: Format version 1.0.
+
 	def __new__(cls, value: str, schema: str) -> Self:
 		"""
 		Create a member from its value and its schema.
@@ -94,8 +96,6 @@ class FormatVersion(StringEnum):
 		member._schema = Path(schema)
 
 		return member
-
-	Version1_0 = "1.0", "Table-v1.0.schema.json"  #: Format version 1.0.
 
 	@readonly
 	def Schema(self) -> Path:
