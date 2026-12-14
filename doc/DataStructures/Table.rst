@@ -26,6 +26,7 @@ Features
 * Rows, columns and groups are removed - keeping their cells - or deleted.
 * A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
 * A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
+* A table is written as a CSV file, in a dialect like Excel's or Unix's.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -531,3 +532,89 @@ the column groups aren't written. A text with a line break raises a :exc:`ValueE
    ----------------------------------------------------
    VM1  high      Name resolution ignores context items
    VM2  low       Typo
+
+
+.. _STRUCT/Table/CSV:
+
+CSV Files
+*********
+
+:mod:`pyTooling.Table.CSV` writes a table as comma-separated values (CSV): each row is a line, each cell a field.
+:meth:`~pyTooling.Table.Table.ToCSV` writes a table as a CSV file:
+
+.. code-block:: Python
+
+   from pathlib import Path
+
+   table.ToCSV(Path("Results.csv"))  # the table of section Tables
+
+It is a shortcut for a :class:`~pyTooling.Table.CSV.CSVWriter`. A writer is configured once and writes many files;
+:meth:`~pyTooling.Table.CSV.CSVWriter.Render` writes a CSV text instead of a file.
+
+.. rubric:: Writing
+
+A written table's rows are the rows of its header row groups, then those of its body row groups, then those of its
+footer row groups. A cell's value is written as :pycode:`str(value)`, a cell without a value as an empty field. A CSV
+text has no spans: :meth:`~pyTooling.Table.CSV.CSVWriter.IsValid` checks that no cell spans several columns or rows,
+writing another table raises a :exc:`~pyTooling.Table.CSV.CSVTableError`.
+
+.. code-block:: Python
+
+   from pyTooling.Table     import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.CSV import CSVWriter
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Value"))), )),
+       RowGroup(GroupKind.Body, (Row((Cell("ALPHA"), Cell(1))), Row((Cell("BETA"), Cell(2)))))
+     )
+   )
+
+   print(CSVWriter().Render(table), end="")
+
+.. code-block:: text
+
+   Name,Value
+   ALPHA,1
+   BETA,2
+
+.. attention::
+
+   A CSV text has no title, no column groups, no IDs, no alignment and no key-value-pairs: they aren't written.
+
+.. rubric:: Dialects
+
+A :class:`~pyTooling.Table.CSV.Dialect` is the syntax of a CSV text: the delimiter between fields, the quote character
+and the escape character, the line terminator, and which fields are quoted (:class:`~pyTooling.Table.CSV.Quoting`).
+A writer takes a dialect, the default is Excel's. The standard library's dialects are classmethods:
+
++-------------------------------------------------+--------------------------+-------------+------------------+
+| Dialect                                         | Delimiter                | Line ending | Quoted fields    |
++=================================================+==========================+=============+==================+
+| :meth:`~pyTooling.Table.CSV.Dialect.Excel`      | ``,``                    | ``\r\n``    | if needed        |
++-------------------------------------------------+--------------------------+-------------+------------------+
+| :meth:`~pyTooling.Table.CSV.Dialect.ExcelTab`   | tab                      | ``\r\n``    | if needed        |
++-------------------------------------------------+--------------------------+-------------+------------------+
+| :meth:`~pyTooling.Table.CSV.Dialect.Unix`       | ``,``                    | ``\n``      | all              |
++-------------------------------------------------+--------------------------+-------------+------------------+
+
+A dialect is immutable. Its constructor takes each setting, :meth:`~pyTooling.Table.CSV.Dialect.With` derives a dialect
+with other settings:
+
+.. code-block:: Python
+
+   from pyTooling.Table.CSV import Dialect, Quoting, CSVWriter
+
+   semicolon = Dialect.Excel().With(delimiter=";")
+   escaped =   Dialect(delimiter="|", quoteCharacter=None, escapeCharacter="\\", quoting=Quoting.Never)
+
+   print(CSVWriter(semicolon).Render(table), end="")
+
+.. code-block:: text
+
+   Name;Value
+   ALPHA;1
+   BETA;2
+
+A dialect hands its settings to the standard library's :mod:`csv` module, which writes the fields.
