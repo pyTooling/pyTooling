@@ -1116,18 +1116,20 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 	:class:`PackageVersion`s.
 	"""
 
-	_package:           _Package                                               #: Reference to the corresponding package
-	_version:           SemanticVersion                                        #: :class:`SemanticVersion` of this version.
-	_releasedAt:        Nullable[datetime]                                     #: Time this package version was released.
-	_licenseExpression: _LicenseExpression                                     #: What was published about the license.
-	_licenseURL:        Nullable[URL]                                          #: URL of the license's text, if known.
-	_finding:           Nullable[str]                                          #: Caveat on the license, if stated.
-	_repositoryURL:     Nullable[URL]                                          #: URL of the source repository, if known.
-	_documentationURL:  Nullable[URL]                                          #: URL of the documentation, if known.
-	_issueTrackerURL:   Nullable[URL]                                          #: URL of the issue tracker, if known.
-	_projectURL:        Nullable[URL]                                          #: URL of the project's homepage.
-	_changelogURL:      Nullable[URL]                                          #: URL of the changelog, if known.
-	_dependsOn:         dict[_Package, dict[SemanticVersion, PackageVersion]]  #: Versioned dependencies to other packages.
+	_package:                 _Package                                               #: Reference to the corresponding package
+	_version:                 SemanticVersion                                        #: :class:`SemanticVersion` of this version.
+	_releasedAt:              Nullable[datetime]                                     #: Time this package version was released.
+	_licenseExpression:       _LicenseExpression                                     #: What was published about the license.
+	_licenseURL:              Nullable[URL]                                          #: URL of the license's text, if known.
+	_licenseJustification:    Nullable[str]                                          #: Why the license is stated by hand.
+	_finding:                 Nullable[str]                                          #: Caveat on the license, if stated.
+	_repositoryURL:           Nullable[URL]                                          #: URL of the source repository, if known.
+	_repositoryJustification: Nullable[str]                                          #: Why the repository is stated by hand.
+	_documentationURL:        Nullable[URL]                                          #: URL of the documentation, if known.
+	_issueTrackerURL:         Nullable[URL]                                          #: URL of the issue tracker, if known.
+	_projectURL:              Nullable[URL]                                          #: URL of the project's homepage.
+	_changelogURL:            Nullable[URL]                                          #: URL of the changelog, if known.
+	_dependsOn:               dict[_Package, dict[SemanticVersion, PackageVersion]]  #: Versioned dependencies to other packages.
 
 	def __init__(self, version: SemanticVersion, package: Package, releasedAt: Nullable[datetime] = None) -> None:
 		"""
@@ -1163,16 +1165,18 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(releasedAt)}'.")
 			raise ex
 
-		self._releasedAt        = releasedAt
-		self._licenseExpression = UnknownLicense()
-		self._licenseURL        = None
-		self._finding           = None
-		self._repositoryURL     = None
-		self._documentationURL  = None
-		self._issueTrackerURL   = None
-		self._projectURL        = None
-		self._changelogURL      = None
-		self._dependsOn         = {}
+		self._releasedAt =              releasedAt
+		self._licenseExpression =       UnknownLicense()
+		self._licenseURL =              None
+		self._licenseJustification =    None
+		self._finding =                 None
+		self._repositoryURL =           None
+		self._repositoryJustification = None
+		self._documentationURL =        None
+		self._issueTrackerURL =         None
+		self._projectURL =              None
+		self._changelogURL =            None
+		self._dependsOn =               {}
 
 	@readonly
 	def Package(self) -> Package:
@@ -1279,6 +1283,18 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		return self._licenseURL
 
 	@readonly
+	def LicenseJustification(self) -> Nullable[str]:
+		"""
+		Read-only property to access why this version's license is stated by hand (:attr:`_licenseJustification`).
+
+		A justification is stated beside a license statement by hand: what the package index publishes, and what the
+		project's license text says. A package index has no field for it.
+
+		:returns: The justification, or ``None`` if the license isn't stated by hand, or no justification was stated.
+		"""
+		return self._licenseJustification
+
+	@readonly
 	def Finding(self) -> Nullable[str]:
 		"""
 		Read-only property to access the caveat on this version's license (:attr:`_finding`).
@@ -1304,6 +1320,18 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		:returns: URL of the source repository, or ``None`` if this release didn't name one.
 		"""
 		return self._repositoryURL
+
+	@readonly
+	def RepositoryJustification(self) -> Nullable[str]:
+		"""
+		Read-only property to access why the source repository is stated by hand (:attr:`_repositoryJustification`).
+
+		A justification is stated beside a repository statement by hand: what the package index publishes, and where
+		the sources really are. A package index has no field for it.
+
+		:returns: The justification, or ``None`` if the repository isn't stated by hand, or no justification was stated.
+		"""
+		return self._repositoryJustification
 
 	@readonly
 	def DocumentationURL(self) -> Nullable[URL]:
@@ -1644,6 +1672,21 @@ class Package(metaclass=ExtendedType, slots=True):
 			return None
 
 		return latest.RepositoryURL
+
+	@readonly
+	def RepositoryJustification(self) -> Nullable[str]:
+		"""
+		Read-only property to return why the source repository is stated by hand, as the latest version states it.
+
+		The justification belongs to the :attr:`RepositoryURL` this mirror answers with, the latest version's.
+
+		:returns: The justification of :attr:`LatestVersion`'s repository, or ``None`` if the repository isn't stated by
+		          hand, no justification was stated, or the package has no version.
+		"""
+		if (latest := self.LatestVersion) is None:
+			return None
+
+		return latest.RepositoryJustification
 
 	@readonly
 	def DocumentationURL(self) -> Nullable[URL]:
@@ -2038,6 +2081,8 @@ class PackageDependencyGraph(metaclass=ExtendedType, slots=True):
 		* ``license`` - the :class:`~pyTooling.Licensing.LicenseExpression`, an
 		  :class:`~pyTooling.Licensing.UnknownLicense` if it's unknown;
 		* ``releasedAt`` - the release time as :class:`~datetime.datetime`;
+		* ``licenseJustification``, ``finding`` and ``repositoryJustification`` - why the license is stated by hand, a
+		  caveat on the license, and why the repository is stated by hand, each a :class:`str`;
 		* ``licenseURL``, ``repositoryURL``, ``documentationURL``, ``issueTrackerURL``, ``projectURL`` and
 		  ``changelogURL`` - each a :class:`~pyTooling.URI.URL`.
 
@@ -2063,8 +2108,13 @@ class PackageDependencyGraph(metaclass=ExtendedType, slots=True):
 					if packageVersion._releasedAt is not None:
 						keyValuePairs["releasedAt"] = packageVersion._releasedAt
 
-					if packageVersion._finding is not None:
-						keyValuePairs["finding"] = packageVersion._finding
+					for key, text in (
+						("licenseJustification",    packageVersion._licenseJustification),
+						("finding",                 packageVersion._finding),
+						("repositoryJustification", packageVersion._repositoryJustification)
+					):
+						if text is not None:
+							keyValuePairs[key] = text
 
 					for key, url in (
 						("licenseURL",       packageVersion._licenseURL),
