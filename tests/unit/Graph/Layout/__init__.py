@@ -36,7 +36,8 @@ from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
                                           DuplicatePortError, NotInSameLayoutError, PortSide, PortConstraint, Port, \
-                                          VertexPlacement, PortPlacement, EdgeRoute, GraphLayout, collectNeighbourhood
+                                          VertexPlacement, PortPlacement, EdgeRoute, EdgeLabelPlacement, GraphLayout, \
+                                          collectNeighbourhood
 from pyTooling.Testing             import Testcase
 
 
@@ -233,6 +234,7 @@ class Route(Testcase):
 		self.assertFalse(route.IsSelfLoop)
 		self.assertIsNone(route.SourcePort)
 		self.assertIsNone(route.DestinationPort)
+		self.assertEqual([], route.Labels)
 		self.assertEqual(BoundingBox2D(5, 10, 8, 30), route.BoundingBox)
 		self.assertIs(route, layout.GetRoute(edge))
 		self.assertEqual(1, layout.RouteCount)
@@ -256,6 +258,60 @@ class Route(Testcase):
 
 		self.assertTrue(route.IsSelfLoop)
 		self.assertEqual(BoundingBox2D(0, 0, 15, 40), layout.BoundingBox)
+
+	def test_Route_Label(self) -> None:
+		layout, source, destination = self._Layout()
+		route = EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+		box =   BoundingBox2D(9, 15, 27, 25)
+		label = EdgeLabelPlacement("go", box, parent=route)
+
+		self.assertIs(route, label.Parent)
+		self.assertEqual("go", label.Label)
+		self.assertIs(box, label.BoundingBox)
+		self.assertEqual((18, 20), (label.Center.X, label.Center.Y))
+		self.assertEqual([label], route.Labels)
+		self.assertEqual(BoundingBox2D(5, 10, 5, 30), route.BoundingBox)
+		self.assertEqual(BoundingBox2D(0, 0, 27, 40), layout.BoundingBox)
+		self.assertEqual("<EdgeLabelPlacement 'go' BoundingBox2D(9, 15, 27, 25)>", repr(label))
+
+	def test_Route_Label_Several(self) -> None:
+		layout, source, destination = self._Layout()
+		route =  EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+		first =  EdgeLabelPlacement("head", BoundingBox2D(9, 11, 33, 21), parent=route)
+		second = EdgeLabelPlacement("tail", BoundingBox2D(-30, 19, -6, 29), parent=route)
+
+		self.assertEqual([first, second], route.Labels)
+		self.assertEqual(BoundingBox2D(-30, 0, 33, 40), layout.BoundingBox)
+
+	def test_Route_Label_NoParent(self) -> None:
+		label = EdgeLabelPlacement("go", BoundingBox2D(0, 0, 12, 10))
+
+		self.assertIsNone(label.Parent)
+
+	def test_Route_Label_Parameters(self) -> None:
+		box = BoundingBox2D(0, 0, 12, 10)
+		for arguments, message in (
+			((None, box),  "Parameter 'label' is None."),
+			(("",   box),  "Parameter 'label' is empty."),
+			(("go", None), "Parameter 'boundingBox' is None."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(ValueError) as context:
+					EdgeLabelPlacement(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+		for arguments, message in (
+			((1,    box),          "Parameter 'label' is not of type 'str'."),
+			(("go", (0, 0, 1, 1)), "Parameter 'boundingBox' is not of type 'BoundingBox2D'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(TypeError) as context:
+					EdgeLabelPlacement(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			EdgeLabelPlacement("go", box, parent=Graph())
+		self.assertEqual("Parameter 'parent' is not of type 'EdgeRoute'.", str(context.exception))
 
 	def test_Route_Duplicate(self) -> None:
 		layout, source, destination = self._Layout()

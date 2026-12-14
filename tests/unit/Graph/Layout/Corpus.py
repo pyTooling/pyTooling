@@ -48,7 +48,7 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex, Edge
 from pyTooling.Graph.Layout        import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
-                                          GraphLayout
+                                          EdgeLabelPlacement, GraphLayout
 from pyTooling.Testing             import Testcase
 
 
@@ -356,30 +356,31 @@ def stateMachine() -> Graph:
 	"""
 	Return the state machine of :mod:`pyTooling.StateMachine`'s documentation.
 
-	:returns: A graph of 9 states and 14 transitions; the start state is ``Idle``.
+	:returns: A graph of 9 states and 14 transitions; the start state is ``Idle``, each transition's value names its
+	          event.
 	"""
 	graph =  Graph()
 	states = {
 		name: Vertex(vertexID=name, graph=graph)
 		for name in ("Idle", "Check", "Prepare", "Read", "Finished", "Write", "Retry", "WriteWait", "ReadWait")
 	}
-	for source, destination in (
-		("Idle",      "Check"),
-		("Check",     "Prepare"),
-		("Prepare",   "Write"),
-		("Write",     "WriteWait"),
-		("WriteWait", "Finished"),
-		("Check",     "Retry"),
-		("Retry",     "Check"),
-		("Retry",     "Idle"),
-		("Idle",      "Prepare"),
-		("Read",      "Idle"),
-		("Prepare",   "Read"),
-		("Read",      "ReadWait"),
-		("ReadWait",  "Finished"),
-		("Finished",  "Idle")
+	for source, destination, event in (
+		("Idle",      "Check",     "start"),
+		("Check",     "Prepare",   "ok"),
+		("Prepare",   "Write",     "write"),
+		("Write",     "WriteWait", "sent"),
+		("WriteWait", "Finished",  "ack"),
+		("Check",     "Retry",     "busy"),
+		("Retry",     "Check",     "again"),
+		("Retry",     "Idle",      "abort"),
+		("Idle",      "Prepare",   "direct"),
+		("Read",      "Idle",      "error"),
+		("Prepare",   "Read",      "read"),
+		("Read",      "ReadWait",  "sent"),
+		("ReadWait",  "Finished",  "data"),
+		("Finished",  "Idle",      "done")
 	):
-		states[source].EdgeToVertex(states[destination])
+		states[source].EdgeToVertex(states[destination], edgeValue=event)
 
 	return graph
 
@@ -921,6 +922,75 @@ def portsOffSides(layout: GraphLayout) -> list[str]:
 	return found
 
 
+def labelOverlaps(layout: GraphLayout) -> list[str]:
+	"""
+	Return the edge labels, whose box overlaps a vertex box, another label's box, or a line segment of a route.
+
+	:param layout: The layout.
+	:returns:      A description per overlap.
+	"""
+	def overlap(first: BoundingBox2D, second: BoundingBox2D) -> bool:
+		"""
+		Nested function returning, if two boxes share an area.
+
+		:param first:  The first box.
+		:param second: The second box.
+		:returns:      ``True``, if the boxes overlap.
+		"""
+		return (
+			min(first.MaxX, second.MaxX) - max(first.MinX, second.MinX) > EPSILON and
+			min(first.MaxY, second.MaxY) - max(first.MinY, second.MinY) > EPSILON
+		)
+
+	def crosses(x1: float, y1: float, x2: float, y2: float, box: BoundingBox2D) -> bool:
+		"""
+		Nested function returning, if a line segment passes through the inside of a box.
+
+		:param x1:  X-coordinate of the segment's start.
+		:param y1:  Y-coordinate of the segment's start.
+		:param x2:  X-coordinate of the segment's end.
+		:param y2:  Y-coordinate of the segment's end.
+		:param box: The box.
+		:returns:   ``True``, if a part of the segment is inside the box.
+		"""
+		low =  0.0
+		high = 1.0
+		for delta, distance in (
+			(x1 - x2, x1 - box.MinX - EPSILON),
+			(x2 - x1, box.MaxX - EPSILON - x1),
+			(y1 - y2, y1 - box.MinY - EPSILON),
+			(y2 - y1, box.MaxY - EPSILON - y1)
+		):
+			if delta == 0:
+				if distance < 0:
+					return False
+			elif delta < 0:
+				low = max(low, distance / delta)
+			else:
+				high = min(high, distance / delta)
+
+		return low < high
+
+	found =    []
+	labels =   [label for route in layout.Routes for label in route.Labels]
+	segments = routeSegments(layout)
+	for number, label in enumerate(labels):
+		box = label.BoundingBox
+		for placement in layout.Placements:
+			if overlap(box, placement.BoundingBox):
+				found.append(f"{label!r} and box of {placement!r}")
+
+		for other in labels[number + 1:]:
+			if overlap(box, other.BoundingBox):
+				found.append(f"{label!r} and {other!r}")
+
+		for route, x1, y1, x2, y2 in segments:
+			if crosses(x1, y1, x2, y2, box):
+				found.append(f"{label!r} and line of {route!r}")
+
+	return found
+
+
 class Generators(Testcase):
 	def test_Sizes(self) -> None:
 		sizes = {graph.Name: graph.Build() for graph in corpus()}
@@ -1095,6 +1165,21 @@ class Metrics(Testcase):
 		self.assertEqual([], endsOffBorders(self._Layout(((5, 10), (5, 40)), ((20, 5), (25, 5), (25, 45), (20, 45)))))
 		self.assertEqual(1, len(endsOffBorders(self._Layout(((5, 5), (5, 40))))))
 		self.assertEqual(1, len(endsOffBorders(self._Layout(((5, 10), (5, 30))))))
+
+	def test_LabelOverlaps(self) -> None:
+		"""A label beside its line overlaps nothing; one across two lines and another label overlaps three times."""
+		layout =      self._Layout()
+		source =      layout.Placements[0].Vertex
+		destination = layout.Placements[1].Vertex
+		route =       EdgeRoute(source.EdgeToVertex(destination), (Point2D(10, 10), Point2D(10, 40)), parent=layout)
+		EdgeLabelPlacement("ok", BoundingBox2D(14, 20, 34, 30), parent=route)
+
+		self.assertEqual([], labelOverlaps(layout))
+
+		route = EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 40)), parent=layout)
+		EdgeLabelPlacement("on", BoundingBox2D(0, 20, 20, 30), parent=route)
+
+		self.assertEqual(3, len(labelOverlaps(layout)))
 
 	def test_PortsOffSides(self) -> None:
 		layout = self._Layout()

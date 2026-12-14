@@ -698,30 +698,33 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
+
+	An edge's labels are :class:`EdgeLabelPlacement` objects (:attr:`Labels`), each a text and its box beside the route.
 	"""
 
-	_parent:          Nullable[GraphLayout]       #: The layout holding the route.
-	_edge:            _Edge                       #: The routed edge.
-	_points:          tuple[Point2D[float], ...]  #: The points of the route, from source to destination.
-	_reversed:        bool                        #: If ``True``, the edge was reversed to break a cycle.
-	_sourceSide:      PortSide                    #: The side of the source's box, where the route leaves it.
-	_destinationSide: PortSide                    #: The side of the destination's box, where the route enters it.
-	_sourcePort:      Nullable[PortPlacement]     #: The named port of the source, where the route starts, or ``None``.
-	_destinationPort: Nullable[PortPlacement]     #: The named port of the destination, where the route ends, or ``None``.
-	_junctions:       tuple[Point2D[float], ...]  #: Points, where the route branches off another route of its bus.
+	_parent:           Nullable[GraphLayout]           #: The layout holding the route.
+	_edge:             _Edge                           #: The routed edge.
+	_points:           tuple[Point2D[float], ...]      #: The points of the route, from source to destination.
+	_reversed:         bool                            #: If ``True``, the edge was reversed to break a cycle.
+	_sourceSide:       PortSide                        #: The side of the source's box, where the route leaves it.
+	_destinationSide:  PortSide                        #: The side of the destination's box, where the route enters it.
+	_sourcePort:       Nullable[PortPlacement]         #: Named port of the source, where it starts, or ``None``.
+	_destinationPort:  Nullable[PortPlacement]         #: Named port of the destination, where it ends, or ``None``.
+	_junctions:        tuple[Point2D[float], ...]      #: Points, where the route branches off another route of its bus.
+	_labels:           list[EdgeLabelPlacement]        #: The labels of the edge, in the order they were added.
 
 	def __init__(
 		self,
-		edge:            _Edge,
-		points:          Iterable[Point2D[float]],
-		isReversed:      bool = False,
+		edge:             _Edge,
+		points:           Iterable[Point2D[float]],
+		isReversed:       bool = False,
 		*,
-		sourceSide:      Nullable[PortSide] = None,
-		destinationSide: Nullable[PortSide] = None,
-		sourcePort:      Nullable[PortPlacement] = None,
-		destinationPort: Nullable[PortPlacement] = None,
-		junctions:       Nullable[Iterable[Point2D[float]]] = None,
-		parent:          Nullable[GraphLayout] = None
+		sourceSide:       Nullable[PortSide] = None,
+		destinationSide:  Nullable[PortSide] = None,
+		sourcePort:       Nullable[PortPlacement] = None,
+		destinationPort:  Nullable[PortPlacement] = None,
+		junctions:        Nullable[Iterable[Point2D[float]]] = None,
+		parent:           Nullable[GraphLayout] = None
 	) -> None:
 		"""
 		Initializes the route of an edge and registers it at its layout.
@@ -898,6 +901,7 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		self._sourcePort =      sourcePort
 		self._destinationPort = destinationPort
 		self._junctions =       tuple(junctionList)
+		self._labels =          []
 
 		if parent is not None:
 			parent._AddRoute(self)
@@ -1010,6 +1014,17 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		return self._junctions
 
 	@readonly
+	def Labels(self) -> list[EdgeLabelPlacement]:
+		"""
+		Read-only property to access the labels of the edge (:attr:`_labels`).
+
+		A label is added by creating it with the route as parameter ``parent``.
+
+		:returns: The labels, in the order they were added; empty, if the edge has no label.
+		"""
+		return self._labels
+
+	@readonly
 	def IsSelfLoop(self) -> bool:
 		"""
 		Read-only property to return, if the edge starts and ends at the same vertex.
@@ -1026,6 +1041,14 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:returns: A new bounding box.
 		"""
 		return BoundingBox2D.FromPoints(self._points)
+
+	def _AddLabel(self, label: EdgeLabelPlacement) -> None:
+		"""
+		Register a label, which names this route as its parent.
+
+		:param label: The label.
+		"""
+		self._labels.append(label)
 
 	@staticmethod
 	def _Heading(points: list[Point2D[float]]) -> PortSide:
@@ -1061,6 +1084,106 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 			f"<EdgeRoute {self._edge._source._id!r} -> {self._edge._destination._id!r} points={len(self._points)}"
 			f"{' reversed' if self._reversed else ''}>"
 		)
+
+
+@export
+class EdgeLabelPlacement(metaclass=ExtendedType, slots=True):
+	"""
+	A label of an edge in a layout: its text and the box beside the edge's route, which a drawer writes the text into.
+
+	The box is as large as the text in the layout's font.
+	"""
+
+	_parent:      Nullable[EdgeRoute]   #: The route of the edge having the label.
+	_label:       str                   #: The text of the label, lines separated by newlines.
+	_boundingBox: BoundingBox2D[float]  #: The box of the label.
+
+	def __init__(self, label: str, boundingBox: BoundingBox2D[float], *, parent: Nullable[EdgeRoute] = None) -> None:
+		"""
+		Initializes the placement of an edge's label and registers it at the edge's route.
+
+		:param label:       The text of the label, lines separated by newlines.
+		:param boundingBox: The box of the label.
+		:param parent:      Optional, the route of the edge having the label. Default: ``None``, no route.
+		:raises ValueError: If parameter 'label' is None.
+		:raises TypeError:  If parameter 'label' is not of type :class:`str`.
+		:raises ValueError: If parameter 'label' is empty.
+		:raises ValueError: If parameter 'boundingBox' is None.
+		:raises TypeError:  If parameter 'boundingBox' is not of type :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`EdgeRoute`.
+		"""
+		if label is None:
+			raise ValueError("Parameter 'label' is None.")
+		elif not isinstance(label, str):
+			ex = TypeError("Parameter 'label' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+			raise ex
+		elif label == "":
+			raise ValueError("Parameter 'label' is empty.")
+
+		if boundingBox is None:
+			raise ValueError("Parameter 'boundingBox' is None.")
+		elif not isinstance(boundingBox, BoundingBox2D):
+			ex = TypeError("Parameter 'boundingBox' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boundingBox)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, EdgeRoute):
+			ex = TypeError("Parameter 'parent' is not of type 'EdgeRoute'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent =      parent
+		self._label =       label
+		self._boundingBox = boundingBox
+
+		if parent is not None:
+			parent._AddLabel(self)
+
+	@readonly
+	def Parent(self) -> Nullable[EdgeRoute]:
+		"""
+		Read-only property to access the route of the edge having the label (:attr:`_parent`).
+
+		:returns: The route, or ``None``, if the label belongs to no route.
+		"""
+		return self._parent
+
+	@readonly
+	def Label(self) -> str:
+		"""
+		Read-only property to access the text of the label (:attr:`_label`).
+
+		:returns: The text, lines separated by newlines.
+		"""
+		return self._label
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to access the box of the label (:attr:`_boundingBox`).
+
+		:returns: The bounding box.
+		"""
+		return self._boundingBox
+
+	@readonly
+	def Center(self) -> Point2D[float]:
+		"""
+		Read-only property to return the center of the label's box.
+
+		:returns: A new point.
+		"""
+		box = self._boundingBox
+		return Point2D((box._minX + box._maxX) / 2, (box._minY + box._maxY) / 2)
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the edge's label.
+
+		:returns: The text and the bounding box.
+		"""
+		return f"<EdgeLabelPlacement {self._label!r} {self._boundingBox!r}>"
 
 
 @export
@@ -1272,7 +1395,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing every box and every route.
+		Read-only property to return the smallest axis-aligned bounding box enclosing every box, every route and every
+		edge label.
 
 		:returns: A new bounding box; ``(0, 0, 0, 0)`` for an empty layout.
 		"""
@@ -1282,6 +1406,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		box = BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
 		for route in self._routes.values():
 			box |= BoundingBox2D.FromPoints(route._points)
+			for label in route._labels:
+				box |= label._boundingBox
 
 		return box
 
