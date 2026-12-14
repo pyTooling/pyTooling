@@ -64,13 +64,11 @@ on each node's extent to its left and to its right, which includes the room for 
 .. rubric:: References
 
 .. [#Brandes2001] U. Brandes, B. Koepf: *Fast and Simple Horizontal Coordinate Assignment*. Graph Drawing (GD 2001),
-   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44,
-   `doi:10.1007/3-540-45848-4_3 <https://doi.org/10.1007/3-540-45848-4_3>`__.
+   Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44, :doi:`10.1007/3-540-45848-4_3`.
 .. [#Brandes2020] U. Brandes, J. Walter, J. Zink: *Erratum: Fast and Simple Horizontal Coordinate Assignment*. arXiv
-   preprint 2008.01252, 2020, `doi:10.48550/arXiv.2008.01252 <https://doi.org/10.48550/arXiv.2008.01252>`__.
+   preprint 2008.01252, 2020, :doi:`10.48550/arXiv.2008.01252`.
 .. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
-   Transactions on Software Engineering 19 (3), 1993, pp. 214-230,
-   `doi:10.1109/32.221135 <https://doi.org/10.1109/32.221135>`__.
+   Transactions on Software Engineering 19 (3), 1993, pp. 214-230, :doi:`10.1109/32.221135`.
 """
 from typing                import ClassVar
 
