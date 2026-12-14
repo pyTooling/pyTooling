@@ -28,6 +28,9 @@ Version 10.x (2026)
    * The references of :ref:`STRUCT/Graph/Layout/Pipeline` and of the :mod:`pyTooling.Graph.Layout` modules link their
      Digital Object Identifiers with pyTooling.Sphinx' role ``:doi:`` instead of a hand-written ``https://doi.org/``
      link.
+   * :ref:`STRUCT/Cartesian2D`, :ref:`STRUCT/Cartesian2D/Drawing` and :ref:`RENDER/Cartesian2D` show 28 drawings of the
+     explained shapes, derived elements, ports, labels and groups, drawn by pyTooling.Sphinx' directive
+     ``pytooling:canvas`` from :mod:`pyTooling.Cartesian2D` code. A drawing replaces the text sketch of an arc's height.
 
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 

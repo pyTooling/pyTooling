@@ -60,6 +60,21 @@ A :class:`~pyTooling.Cartesian2D.Drawing.Stroke` is the style of a line or an ou
 (the default), ``Dashed`` or ``Dotted``. A :class:`~pyTooling.Cartesian2D.Drawing.Fill` is the style of an area, its
 :attr:`~pyTooling.Cartesian2D.Drawing.Fill.Color`.
 
+.. pytooling:canvas::
+   :caption: The line styles, and two fills with an opacity of 0.5.
+
+   ink = Fill(CurrentColor())
+
+   for y, style in ((60, LineStyle.Solid), (40, LineStyle.Dashed), (20, LineStyle.Dotted)):
+     LineSegment2D(Point2D(0, y), Point2D(100, y), stroke=Stroke(1, CurrentColor(), style), parent=canvas)
+     Text(Point2D(110, y - 3), style.name, fill=ink, parent=canvas)
+
+   for x, color in ((190, RGBAColor(70, 130, 180, 0.5)), (220, RGBAColor(230, 120, 30, 0.5))):
+     Square(
+       Point2D(x, 10), Point2D(x + 50, 10), Point2D(x + 50, 60), Point2D(x, 60),
+       stroke=Stroke(1, CurrentColor()), fill=Fill(color), parent=canvas
+     )
+
 
 .. _STRUCT/Cartesian2D/Font:
 
@@ -172,6 +187,23 @@ Like every element, it takes a ``value`` and ``keyValuePairs``.
   first line (the default, as in SVG) or its ``Bottom``.
 * :attr:`~pyTooling.Cartesian2D.Drawing.Text.LineHeight` - the distance of two baselines as a factor of the font size,
   ``1.2`` by default.
+
+.. pytooling:canvas::
+   :caption: The alignments at a vertical line, and the anchors at a horizontal line; the dots are the texts' positions.
+
+   ink =    Fill(CurrentColor())
+   aux =    Stroke(1, CurrentColor(), LineStyle.Dashed)
+   accent = Fill(RGBAColor(230, 120, 30))
+
+   LineSegment2D(Point2D(60, -10), Point2D(60, 70), stroke=aux, parent=canvas)
+   for y, alignment in ((50, TextAlignment.Left), (30, TextAlignment.Center), (10, TextAlignment.Right)):
+     Text(Point2D(60, y), alignment.name, alignment=alignment, fill=ink, parent=canvas)
+     Circle(Point2D(60, y), 2, fill=accent, parent=canvas)
+
+   LineSegment2D(Point2D(130, 30), Point2D(400, 30), stroke=aux, parent=canvas)
+   for x, anchor in zip((140, 200, 270, 350), VerticalAnchor):
+     Text(Point2D(x, 30), anchor.name, anchor=anchor, fill=ink, parent=canvas)
+     Circle(Point2D(x, 30), 2, fill=accent, parent=canvas)
 
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.Content`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Font`,
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor` and
