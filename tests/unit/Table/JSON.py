@@ -29,7 +29,8 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Table.JSON`: writing tables as JSON documents, records and grouped records.
+Unit tests for :mod:`pyTooling.Table.JSON`: writing tables as JSON documents, records and grouped records, and reading
+them.
 """
 from datetime             import datetime
 from json                 import dumps as json_dumps, loads as json_loads
@@ -43,8 +44,10 @@ from pyTooling.Common     import readResourceFile
 from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, Row, Column, RowGroup, \
                                  ColumnGroup, Table
 from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONDialect, \
-                                 JSONWriter
+                                 JSONWriter, JSONReader
 from pyTooling.Testing    import Testcase
+
+from .                    import rowValues
 
 # 'jsonschema' needs 'rpds-py', a Rust extension without a PyPy wheel for Windows; its source build fails to link there.
 try:
@@ -528,3 +531,226 @@ class Writing(Testcase):
 			JSONWriter().Write(createTable(), "Results.json")
 		self.assertEqual("Parameter 'path' is not of type 'Path'.", str(context.exception))
 
+
+class Reading(Testcase):
+	@skipWithoutJSONSchema
+	def test_Parse(self) -> None:
+		table = JSONReader().Parse(JSONWriter().Render(createTable()))
+
+		self.assertEqual(rowValues(createTable()), rowValues(table))
+		self.assertEqual(["name", "min", "max"], [column.ID for column in table.Columns])
+		self.assertEqual([GroupKind.Header, GroupKind.Body, GroupKind.Footer], [group.Kind for group in table.RowGroups])
+
+	@skipWithoutJSONSchema
+	def test_Parse_Full(self) -> None:
+		text =  JSONWriter().Render(createFullTable())
+		table = JSONReader().Parse(text)
+
+		self.assertEqual(text, JSONWriter().Render(table))
+		self.assertEqual("results", table.ID)
+		self.assertEqual("Results", table.Title)
+		self.assertEqual({"source": "test"}, table.Value)
+		self.assertIs(HorizontalAlignment.Right, table.HorizontalAlignment)
+		self.assertIs(VerticalAlignment.Top, table.VerticalAlignment)
+		self.assertEqual("pyTooling", table["owner"])
+		self.assertEqual([GroupKind.Header, GroupKind.Body], [group.Kind for group in table.ColumnGroups])
+		self.assertEqual("ms", table.ColumnGroups[1]["unit"])
+		self.assertEqual("values", table.ColumnGroups[1].Value)
+		self.assertEqual(["name", 1, 2.5], [column.ID for column in table.Columns])
+		self.assertEqual([None, "a", True, None], [row.ID for row in table.Rows])
+		self.assertIs(table.Rows[1], table.GetRow("a"))
+		self.assertEqual(2, table.Rows[0].Cells[1].ColumnSpan)
+		self.assertIs(table.Rows[0].Cells[1], table.Rows[0].Cells[2].Anchor)
+		self.assertEqual(2, table.Rows[3].Cells[1].ColumnSpan)
+		self.assertIs(VerticalAlignment.Bottom, table.Rows[2].Cells[0].VerticalAlignment)
+		self.assertTrue(table.Rows[1].Cells[2]["missing"])
+
+	@skipWithoutJSONSchema
+	def test_Parse_Minimal(self) -> None:
+		table = JSONReader().Parse("{\"format\": \"1.0\"}")
+
+		self.assertEqual(0, table.ColumnCount)
+		self.assertEqual(0, table.RowCount)
+		self.assertIsNone(table.Title)
+
+	@skipWithoutJSONSchema
+	def test_Parse_RowSpan(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+			rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("a"), Cell("b"))), Row((Cell(), Cell("c"))))), )
+		)
+		table.Rows[0].Cells[0].SetSpan(1, 2)
+		text = JSONWriter().Render(table)
+
+		self.assertEqual(text, JSONWriter().Render(JSONReader().Parse(text)))
+
+	def test_Parse_InvalidJSON(self) -> None:
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse("{\"format\": ")
+		self.assertEqual("Text isn't valid JSON.", str(context.exception))
+
+	def test_Parse_NoObject(self) -> None:
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse("[]")
+		self.assertEqual("Document isn't a JSON object.", str(context.exception))
+
+	def test_Parse_FormatVersion(self) -> None:
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse("{}")
+		self.assertEqual("Document states no format version.", str(context.exception))
+		self.assertIn("Known format versions: 1.0.", context.exception.__notes__)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse("{\"format\": \"0.9\"}")
+		self.assertEqual("Document states the unknown format version '0.9'.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse("{\"format\": 1.0}")
+		self.assertEqual("Document states the unknown format version '1.0'.", str(context.exception))
+
+	@skipWithoutJSONSchema
+	def test_Parse_Schema(self) -> None:
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse("{\"format\": \"1.0\", \"rowGroups\": [{\"kind\": \"Middle\"}], \"color\": 1}")
+		self.assertEqual("Document isn't valid according to JSON Schema 'Table-v1.0.schema.json'.", str(context.exception))
+		self.assertEqual(2, len(context.exception.__notes__))
+		self.assertTrue(context.exception.__notes__[1].startswith("document/rowGroups/0/kind: 'Middle' is not one of"))
+
+	@skipWithoutJSONSchema
+	def test_Parse_CellCount(self) -> None:
+		document = {
+			"format":       "1.0",
+			"columnGroups": [{"kind": "Body", "columns": [{}, {}]}],
+			"rowGroups":    [{"kind": "Body", "rows": [{"cells": [{}, {}]}, {"cells": [{}]}]}]
+		}
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse(json_dumps(document))
+		self.assertEqual("Row 1 has 1 cells, but the table has 2 columns.", str(context.exception))
+
+	@skipWithoutJSONSchema
+	def test_Parse_DuplicateIDs(self) -> None:
+		document = {
+			"format":       "1.0",
+			"columnGroups": [{"kind": "Body", "columns": [{"id": "a"}]}],
+			"rowGroups":    [{"kind": "Body", "rows": [{"id": 1, "cells": [{}]}, {"id": 1, "cells": [{}]}]}]
+		}
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse(json_dumps(document))
+		self.assertEqual("Document has two rows with ID '1'.", str(context.exception))
+
+		document = {
+			"format":       "1.0",
+			"columnGroups": [{"kind": "Body", "columns": [{"id": "a"}]}, {"kind": "Footer", "columns": [{"id": "a"}]}]
+		}
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse(json_dumps(document))
+		self.assertEqual("Document has two columns with ID 'a'.", str(context.exception))
+
+	@skipWithoutJSONSchema
+	def test_Parse_Spans(self) -> None:
+		document = {
+			"format":       "1.0",
+			"columnGroups": [{"kind": "Body", "columns": [{}, {}]}],
+			"rowGroups":    [{"kind": "Body", "rows": [{"cells": [{"columnSpan": 3}, None]}]}]
+		}
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse(json_dumps(document))
+		self.assertEqual("Span of the cell in row 0, column 0 doesn't fit the table.", str(context.exception))
+
+		document["rowGroups"][0]["rows"][0]["cells"] = [{}, None]
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse(json_dumps(document))
+		self.assertEqual("Cell in row 0, column 1 is 'null', but no span covers it.", str(context.exception))
+
+		document["rowGroups"][0]["rows"][0]["cells"] = [{"columnSpan": 2}, {}]
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader().Parse(json_dumps(document))
+		self.assertEqual("Span covers the cell in row 0, column 1, which isn't 'null'.", str(context.exception))
+
+	def test_Records(self) -> None:
+		table = JSONReader(records=True).Parse("[{\"name\": \"alpha\", \"min\": 1}, {\"max\": 2.5, \"name\": \"beta\"}]")
+
+		self.assertEqual(["name", "min", "max"], [column.ID for column in table.Columns])
+		self.assertEqual([["alpha", 1, None], ["beta", None, 2.5]], rowValues(table))
+		self.assertEqual(1, table.RowGroupCount)
+		self.assertIs(GroupKind.Body, table.RowGroups[0].Kind)
+
+	def test_Records_RoundTrip(self) -> None:
+		text = JSONWriter(records=True).Render(createTable())
+
+		self.assertEqual(text, JSONWriter(records=True).Render(JSONReader(records=True).Parse(text)))
+
+	def test_Records_Invalid(self) -> None:
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader(records=True).Parse("{\"format\": \"1.0\"}")
+		self.assertEqual("Records aren't a JSON array.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONReader(records=True).Parse("[{}, 1]")
+		self.assertEqual("Record 1 isn't a JSON object.", str(context.exception))
+
+	def test_Records_Empty(self) -> None:
+		table = JSONReader(records=True).Parse("[]")
+
+		self.assertEqual(0, table.ColumnCount)
+		self.assertEqual(0, table.RowCount)
+
+	@skipWithoutJSONSchema
+	def test_Read(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Results.json"
+			JSONWriter().Write(createFullTable(), path)
+
+			self.assertEqual(JSONWriter().Render(createFullTable()), JSONWriter().Render(JSONReader().Read(path)))
+
+			path.write_bytes("[{\"name\": \"25 °C\"}]".encode("latin-1"))
+			with self.assertRaises(JSONTableError) as context:
+				_ = JSONReader(records=True).Read(path)
+			self.assertEqual(f"File '{path}' isn't encoded in UTF-8.", str(context.exception))
+
+			with self.assertRaises(JSONTableError) as context:
+				_ = JSONReader().Read(Path(directory) / "Missing.json")
+			self.assertEqual(f"File '{Path(directory) / 'Missing.json'}' couldn't be read.", str(context.exception))
+
+	@skipWithoutJSONSchema
+	def test_Table_FromJSON(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Results.json"
+			createFullTable().ToJSON(path)
+			self.assertEqual("Results", Table.FromJSON(path).Title)
+
+			createTable().ToJSON(path, records=True)
+			self.assertEqual([["alpha", 1, 2.5], ["beta", None, True]], rowValues(Table.FromJSON(path, True)))
+
+	def test_Properties(self) -> None:
+		self.assertTrue(JSONReader(True).Records)
+		self.assertFalse(JSONReader().Records)
+
+	def test_Parameters(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = JSONReader(None)
+		self.assertEqual("Parameter 'records' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONReader("records")
+		self.assertEqual("Parameter 'records' is not of type 'bool'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = JSONReader().Parse(None)
+		self.assertEqual("Parameter 'text' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONReader().Parse(b"{}")
+		self.assertEqual("Parameter 'text' is not of type 'str'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = JSONReader().Read(None)
+		self.assertEqual("Parameter 'path' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONReader().Read("Results.json")
+		self.assertEqual("Parameter 'path' is not of type 'Path'.", str(context.exception))

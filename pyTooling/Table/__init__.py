@@ -2139,6 +2139,32 @@ class Table(Base, AlignmentMixin):
 
 		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
 
+	@classmethod
+	def FromJSON(cls, path: Path, records: bool = False) -> Table:
+		"""
+		Read a table from a JSON file: a document or records.
+
+		A shortcut for :pycode:`JSONReader(records).Read(path)`: see :class:`~pyTooling.Table.JSON.JSONReader` for how a
+		JSON file becomes a table.
+
+		:param path:                    Path of the JSON file.
+		:param records:                 Optional, read records instead of a document. Default: ``False``.
+		:returns:                       The table.
+		:raises ValueError:             If parameter 'path' is None.
+		:raises TypeError:              If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises ValueError:             If parameter 'records' is None.
+		:raises TypeError:              If parameter 'records' is not of type :class:`bool`.
+		:raises JSONTableError:         If the file couldn't be read.
+		:raises JSONTableError:         If the file isn't encoded in UTF-8.
+		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
+		                                Install the extra ``pyTooling[tracing]``.
+		:raises JSONTableError:         If the file's text can't be read as a table, see :meth:`JSONReader.Parse()
+		                                <pyTooling.Table.JSON.JSONReader.Parse>`.
+		"""
+		from pyTooling.Table.JSON import JSONReader
+
+		return JSONReader(records).Read(path)
+
 	def ToJSON(self, path: Path, dialect: Nullable[JSONDialect] = None, indent: Nullable[int] = 2) -> None:
 		"""
 		Write the table as a JSON file: a document, records or grouped records.
