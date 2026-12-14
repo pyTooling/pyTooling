@@ -40,6 +40,7 @@ Data Model
      - :class:`~pyTooling.Tracing.Event`      | a point in time, attached to a span
      - :class:`~pyTooling.Tracing.Span`       | a timespan, holding sub-spans and events
        - :class:`~pyTooling.Tracing.Trace`    | the root timespan, holding the trace's identifier
+       - :class:`~pyTooling.Tracing.Fragment` | the root of a part of a trace, waiting for its parent
 
 * Every element has a :attr:`~pyTooling.Tracing.TraceElement.Parent` - the enclosing timespan - and attributes,
   read and written with dictionary syntax: ``span["files"] = 12``.
