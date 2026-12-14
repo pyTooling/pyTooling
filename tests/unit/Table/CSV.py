@@ -154,6 +154,24 @@ class Dialects(Testcase):
 		self.assertEqual("\n", dialect.LineTerminator)
 		self.assertIs(Quoting.All, dialect.Quoting)
 
+	def test_With_RemoveCharacters(self) -> None:
+		"""None removes the escape character or the quote character; a parameter not given keeps the setting."""
+		escaping =  Dialect.Excel().With(escapeCharacter="\\")
+		dialect =   escaping.With(escapeCharacter=None)
+		unquoted =  escaping.With(quoteCharacter=None, quoting=Quoting.Never)
+
+		self.assertIsNone(dialect.EscapeCharacter)
+		self.assertEqual("\"", dialect.QuoteCharacter)
+		self.assertIsNone(unquoted.QuoteCharacter)
+		self.assertEqual("\\", unquoted.EscapeCharacter)
+		self.assertIs(Quoting.Never, unquoted.Quoting)
+
+	def test_With_None(self) -> None:
+		"""None for a setting, which a dialect must have, is rejected like by the constructor."""
+		with self.assertRaises(ValueError) as context:
+			_ = Dialect.Excel().With(delimiter=None)
+		self.assertEqual("Parameter 'delimiter' is None.", str(context.exception))
+
 	def test_Delimiter(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = Dialect(None)

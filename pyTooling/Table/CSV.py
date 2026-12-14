@@ -86,6 +86,16 @@ _Quoting = Quoting
 
 
 @export
+class Unchanged:
+	"""
+	Sentinel for a parameter of :meth:`Dialect.With`, which isn't given: the derived dialect keeps the setting.
+
+	It's the default of every parameter of :meth:`Dialect.With`, so ``None`` can be given to remove a quote character
+	or an escape character.
+	"""
+
+
+@export
 class Dialect(metaclass=ExtendedType, slots=True):
 	"""
 	The syntax of a CSV text: the delimiter between fields, the quoting, the escaping and the line terminator.
@@ -292,31 +302,31 @@ class Dialect(metaclass=ExtendedType, slots=True):
 
 	def With(
 		self,
-		delimiter:        Nullable[str]      = None,
-		quoteCharacter:   Nullable[str]      = None,
-		escapeCharacter:  Nullable[str]      = None,
-		doubleQuote:      Nullable[bool]     = None,
-		skipInitialSpace: Nullable[bool]     = None,
-		lineTerminator:   Nullable[str]      = None,
-		quoting:          Nullable[_Quoting] = None
+		delimiter:        str | type[Unchanged]           = Unchanged,
+		quoteCharacter:   Nullable[str] | type[Unchanged] = Unchanged,
+		escapeCharacter:  Nullable[str] | type[Unchanged] = Unchanged,
+		doubleQuote:      bool | type[Unchanged]          = Unchanged,
+		skipInitialSpace: bool | type[Unchanged]          = Unchanged,
+		lineTerminator:   str | type[Unchanged]           = Unchanged,
+		quoting:          _Quoting | type[Unchanged]      = Unchanged
 	) -> Self:
 		"""
 		Derive a dialect: this dialect's settings, some of them changed.
 
-		A parameter, which isn't given (``None``), takes this dialect's setting. So :meth:`With` can't remove a quote
-		character or an escape character: the constructor creates such a dialect.
+		A parameter, which isn't given (:class:`Unchanged`), takes this dialect's setting. ``None`` removes the quote
+		character or the escape character.
 
-		:param delimiter:        Optional, character separating the fields of a line. Default: ``None``, this dialect's.
-		:param quoteCharacter:   Optional, character enclosing a quoted field. Default: ``None``, this dialect's.
-		:param escapeCharacter:  Optional, character preceding a character to take literally. Default: ``None``, this
-		                         dialect's.
-		:param doubleQuote:      Optional, a quote character in a quoted field is doubled. Default: ``None``, this
-		                         dialect's.
-		:param skipInitialSpace: Optional, reading skips the blanks following a delimiter. Default: ``None``, this
-		                         dialect's.
-		:param lineTerminator:   Optional, characters ending a written line. Default: ``None``, this dialect's.
-		:param quoting:          Optional, fields enclosed in quote characters. Default: ``None``, this dialect's.
+		:param delimiter:        Optional, character separating the fields of a line. Default: :class:`Unchanged`.
+		:param quoteCharacter:   Optional, character enclosing a quoted field, or ``None`` for none. Default:
+		                         :class:`Unchanged`.
+		:param escapeCharacter:  Optional, character preceding a character to take literally, or ``None`` for none.
+		                         Default: :class:`Unchanged`.
+		:param doubleQuote:      Optional, a quote character in a quoted field is doubled. Default: :class:`Unchanged`.
+		:param skipInitialSpace: Optional, reading skips the blanks following a delimiter. Default: :class:`Unchanged`.
+		:param lineTerminator:   Optional, characters ending a written line. Default: :class:`Unchanged`.
+		:param quoting:          Optional, fields enclosed in quote characters. Default: :class:`Unchanged`.
 		:returns:                The derived dialect.
+		:raises ValueError:      If parameter 'delimiter' is None.
 		:raises TypeError:       If parameter 'delimiter' is not of type :class:`str`.
 		:raises ValueError:      If parameter 'delimiter' isn't one character.
 		:raises ValueError:      If parameter 'delimiter' is a line break.
@@ -326,10 +336,14 @@ class Dialect(metaclass=ExtendedType, slots=True):
 		:raises TypeError:       If parameter 'escapeCharacter' is not of type :class:`str`.
 		:raises ValueError:      If parameter 'escapeCharacter' isn't one character.
 		:raises ValueError:      If parameter 'escapeCharacter' is a line break.
+		:raises ValueError:      If parameter 'doubleQuote' is None.
 		:raises TypeError:       If parameter 'doubleQuote' is not of type :class:`bool`.
+		:raises ValueError:      If parameter 'skipInitialSpace' is None.
 		:raises TypeError:       If parameter 'skipInitialSpace' is not of type :class:`bool`.
+		:raises ValueError:      If parameter 'lineTerminator' is None.
 		:raises TypeError:       If parameter 'lineTerminator' is not of type :class:`str`.
 		:raises ValueError:      If parameter 'lineTerminator' is empty.
+		:raises ValueError:      If parameter 'quoting' is None.
 		:raises TypeError:       If parameter 'quoting' is not of type :class:`Quoting`.
 		:raises ValueError:      If the derived dialect's quote character is its delimiter.
 		:raises ValueError:      If the derived dialect's escape character is its delimiter.
@@ -337,13 +351,13 @@ class Dialect(metaclass=ExtendedType, slots=True):
 		:raises ValueError:      If the derived dialect quotes fields, but has no quote character.
 		"""
 		return self.__class__(
-			self._delimiter if delimiter is None else delimiter,
-			self._quoteCharacter if quoteCharacter is None else quoteCharacter,
-			self._escapeCharacter if escapeCharacter is None else escapeCharacter,
-			self._doubleQuote if doubleQuote is None else doubleQuote,
-			self._skipInitialSpace if skipInitialSpace is None else skipInitialSpace,
-			self._lineTerminator if lineTerminator is None else lineTerminator,
-			self._quoting if quoting is None else quoting
+			self._delimiter if delimiter is Unchanged else delimiter,
+			self._quoteCharacter if quoteCharacter is Unchanged else quoteCharacter,
+			self._escapeCharacter if escapeCharacter is Unchanged else escapeCharacter,
+			self._doubleQuote if doubleQuote is Unchanged else doubleQuote,
+			self._skipInitialSpace if skipInitialSpace is Unchanged else skipInitialSpace,
+			self._lineTerminator if lineTerminator is Unchanged else lineTerminator,
+			self._quoting if quoting is Unchanged else quoting
 		)
 
 	@readonly
