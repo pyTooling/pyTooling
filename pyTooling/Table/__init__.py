@@ -2140,20 +2140,20 @@ class Table(Base, AlignmentMixin):
 		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
 
 	@classmethod
-	def FromJSON(cls, path: Path, records: bool = False) -> Table:
+	def FromJSON(cls, path: Path, form: JSONForm = JSONForm.DEFAULT) -> Table:
 		"""
-		Read a table from a JSON file: a document or records.
+		Read a table from a JSON file: a document, records or grouped records.
 
-		A shortcut for :pycode:`JSONReader(records).Read(path)`: see :class:`~pyTooling.Table.JSON.JSONReader` for how a
+		A shortcut for :pycode:`JSONReader(form).Read(path)`: see :class:`~pyTooling.Table.JSON.JSONReader` for how a
 		JSON file becomes a table.
 
 		:param path:                    Path of the JSON file.
-		:param records:                 Optional, read records instead of a document. Default: ``False``.
+		:param form:                    Optional, form of the JSON file. Default: :attr:`JSONForm.Document`.
 		:returns:                       The table.
 		:raises ValueError:             If parameter 'path' is None.
 		:raises TypeError:              If parameter 'path' is not of type :class:`~pathlib.Path`.
-		:raises ValueError:             If parameter 'records' is None.
-		:raises TypeError:              If parameter 'records' is not of type :class:`bool`.
+		:raises ValueError:             If parameter 'form' is None.
+		:raises TypeError:              If parameter 'form' is not of type :class:`JSONForm`.
 		:raises JSONTableError:         If the file couldn't be read.
 		:raises JSONTableError:         If the file isn't encoded in UTF-8.
 		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
@@ -2163,7 +2163,7 @@ class Table(Base, AlignmentMixin):
 		"""
 		from pyTooling.Table.JSON import JSONReader
 
-		return JSONReader(records).Read(path)
+		return JSONReader(form).Read(path)
 
 	def ToJSON(self, path: Path, dialect: Nullable[JSONDialect] = None, indent: Nullable[int] = 2) -> None:
 		"""

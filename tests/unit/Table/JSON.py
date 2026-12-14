@@ -672,7 +672,9 @@ class Reading(Testcase):
 		self.assertEqual("Span covers the cell in row 0, column 1, which isn't 'null'.", str(context.exception))
 
 	def test_Records(self) -> None:
-		table = JSONReader(records=True).Parse("[{\"name\": \"alpha\", \"min\": 1}, {\"max\": 2.5, \"name\": \"beta\"}]")
+		table = JSONReader(JSONForm.Records).Parse(
+			"[{\"name\": \"alpha\", \"min\": 1}, {\"max\": 2.5, \"name\": \"beta\"}]"
+		)
 
 		self.assertEqual(["name", "min", "max"], [column.ID for column in table.Columns])
 		self.assertEqual([["alpha", 1, None], ["beta", None, 2.5]], rowValues(table))
@@ -680,24 +682,121 @@ class Reading(Testcase):
 		self.assertIs(GroupKind.Body, table.RowGroups[0].Kind)
 
 	def test_Records_RoundTrip(self) -> None:
-		text = JSONWriter(records=True).Render(createTable())
+		text = JSONWriter(JSONForm.Records).Render(createTable())
 
-		self.assertEqual(text, JSONWriter(records=True).Render(JSONReader(records=True).Parse(text)))
+		self.assertEqual(text, JSONWriter(JSONForm.Records).Render(JSONReader(JSONForm.Records).Parse(text)))
 
 	def test_Records_Invalid(self) -> None:
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONReader(records=True).Parse("{\"format\": \"1.0\"}")
+			_ = JSONReader(JSONForm.Records).Parse("{\"format\": \"1.0\"}")
 		self.assertEqual("Records aren't a JSON array.", str(context.exception))
 
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONReader(records=True).Parse("[{}, 1]")
+			_ = JSONReader(JSONForm.Records).Parse("[{}, 1]")
 		self.assertEqual("Record 1 isn't a JSON object.", str(context.exception))
 
 	def test_Records_Empty(self) -> None:
-		table = JSONReader(records=True).Parse("[]")
+		table = JSONReader(JSONForm.Records).Parse("[]")
 
 		self.assertEqual(0, table.ColumnCount)
 		self.assertEqual(0, table.RowCount)
+
+	def test_GroupedRecords(self) -> None:
+		table = JSONReader(JSONForm.GroupedRecords).Parse(JSONWriter(JSONForm.GroupedRecords).Render(createGroceries()))
+
+		self.assertEqual("groceries", table.ID)
+		self.assertEqual("Groceries", table.Title)
+		self.assertEqual(["item", "count", "price"], [column.ID for column in table.Columns])
+		self.assertEqual([GroupKind.Body], [group.Kind for group in table.ColumnGroups])
+		self.assertEqual([GroupKind.Header, GroupKind.Body, GroupKind.Footer], [group.Kind for group in table.RowGroups])
+		self.assertEqual(rowValues(createGroceries()), rowValues(table))
+		self.assertEqual(3, table.RowGroups[1].RowCount)
+
+	def test_GroupedRecords_RoundTrip(self) -> None:
+		writer = JSONWriter(JSONForm.GroupedRecords)
+		text =   writer.Render(createGroceries())
+
+		self.assertEqual(text, writer.Render(JSONReader(JSONForm.GroupedRecords).Parse(text)))
+
+	def test_GroupedRecords_Minimal(self) -> None:
+		table = JSONReader(JSONForm.GroupedRecords).Parse(
+			"{\"format\": \"1.0\", \"columns\": [\"a\", \"b\"], \"body\": [{\"b\": 2}, {}]}"
+		)
+
+		self.assertIsNone(table.ID)
+		self.assertIsNone(table.Title)
+		self.assertEqual([GroupKind.Body], [group.Kind for group in table.RowGroups])
+		self.assertEqual([[None, 2], [None, None]], rowValues(table))
+
+		table = JSONReader(JSONForm.GroupedRecords).Parse("{\"format\": \"1.0\", \"columns\": [], \"headers\": []}")
+
+		self.assertEqual(0, table.ColumnCount)
+		self.assertEqual([GroupKind.Body], [group.Kind for group in table.RowGroups])
+		self.assertEqual(0, table.RowCount)
+
+	def test_GroupedRecords_Invalid(self) -> None:
+		reader = JSONReader(JSONForm.GroupedRecords)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("[]")
+		self.assertEqual("Grouped records aren't a JSON object.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"columns\": []}")
+		self.assertEqual("Grouped records state no format version.", str(context.exception))
+		self.assertIn("Known format versions: 1.0.", context.exception.__notes__)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"0.9\", \"columns\": []}")
+		self.assertEqual("Grouped records state the unknown format version '0.9'.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": [], \"footer\": []}")
+		self.assertEqual("Grouped records have the unknown key 'footer'.", str(context.exception))
+		self.assertIn("Known keys: format, id, title, columns, headers, body, footers.", context.exception.__notes__)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"id\": [1], \"columns\": []}")
+		self.assertEqual("Grouped records have an ID, which isn't a text, a number or a boolean.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"title\": 1, \"columns\": []}")
+		self.assertEqual("Grouped records have a title, which isn't a text.", str(context.exception))
+
+	def test_GroupedRecords_Columns(self) -> None:
+		reader = JSONReader(JSONForm.GroupedRecords)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"body\": []}")
+		self.assertEqual("Grouped records have no column IDs ('columns').", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": {\"a\": 1}}")
+		self.assertEqual("Column IDs ('columns') of grouped records aren't a JSON array.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": [\"a\", 1]}")
+		self.assertEqual("Column ID 1 of grouped records isn't a text.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": [\"a\", \"b\", \"a\"]}")
+		self.assertEqual("Grouped records have two columns with ID 'a'.", str(context.exception))
+
+	def test_GroupedRecords_Rows(self) -> None:
+		reader = JSONReader(JSONForm.GroupedRecords)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": [\"a\"], \"footers\": {\"a\": 1}}")
+		self.assertEqual("Records 'footers' of grouped records aren't a JSON array.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": [\"a\"], \"headers\": [{}, [\"A\"]]}")
+		self.assertEqual("Record 1 of 'headers' isn't a JSON object.", str(context.exception))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = reader.Parse("{\"format\": \"1.0\", \"columns\": [\"a\", \"b\"], \"body\": [{\"a\": 1, \"c\": 3}]}")
+		self.assertEqual("Record 0 of 'body' has the key 'c', which isn't a column ID.", str(context.exception))
+		self.assertIn("Column IDs: a, b.", context.exception.__notes__)
 
 	@skipWithoutJSONSchema
 	def test_Read(self) -> None:
@@ -709,7 +808,7 @@ class Reading(Testcase):
 
 			path.write_bytes("[{\"name\": \"25 °C\"}]".encode("latin-1"))
 			with self.assertRaises(JSONTableError) as context:
-				_ = JSONReader(records=True).Read(path)
+				_ = JSONReader(JSONForm.Records).Read(path)
 			self.assertEqual(f"File '{path}' isn't encoded in UTF-8.", str(context.exception))
 
 			with self.assertRaises(JSONTableError) as context:
@@ -723,21 +822,32 @@ class Reading(Testcase):
 			createFullTable().ToJSON(path)
 			self.assertEqual("Results", Table.FromJSON(path).Title)
 
-			createTable().ToJSON(path, records=True)
-			self.assertEqual([["alpha", 1, 2.5], ["beta", None, True]], rowValues(Table.FromJSON(path, True)))
+			createTable().ToJSON(path, JSONForm.Records)
+			self.assertEqual([["alpha", 1, 2.5], ["beta", None, True]], rowValues(Table.FromJSON(path, JSONForm.Records)))
+
+			createGroceries().ToJSON(path, JSONForm.GroupedRecords)
+			self.assertEqual(rowValues(createGroceries()), rowValues(Table.FromJSON(path, JSONForm.GroupedRecords)))
 
 	def test_Properties(self) -> None:
-		self.assertTrue(JSONReader(True).Records)
-		self.assertFalse(JSONReader().Records)
+		self.assertIs(JSONForm.GroupedRecords, JSONReader(JSONForm.GroupedRecords).Form)
+		self.assertIs(JSONForm.Document, JSONReader().Form)
 
 	def test_Parameters(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = JSONReader(None)
-		self.assertEqual("Parameter 'records' is None.", str(context.exception))
+		self.assertEqual("Parameter 'form' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = JSONReader("records")
-		self.assertEqual("Parameter 'records' is not of type 'bool'.", str(context.exception))
+		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONReader(True)
+		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = Table.FromJSON(Path("Results.json"), None)
+		self.assertEqual("Parameter 'form' is None.", str(context.exception))
 
 		with self.assertRaises(ValueError) as context:
 			_ = JSONReader().Parse(None)

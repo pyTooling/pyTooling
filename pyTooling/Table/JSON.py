@@ -117,7 +117,7 @@ class FormatVersion(StringEnum):
 @export
 class JSONDialect(StringEnum):
 	"""
-	Dialect of the JSON text a :class:`JSONWriter` writes.
+	Dialect of the JSON text a :class:`JSONWriter` writes and a :class:`JSONReader` reads.
 
 	.. seealso::
 
@@ -631,42 +631,48 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 	column per key, in the order the keys appear first, and one row per record. A record without a key gets a cell
 	without a value in that key's column.
 
+	**Grouped records** are read as :class:`JSONWriter` writes them, into a table of the ID and title they state, a body
+	column group of a column per column ID, and a header, a body and a footer row group. The body row group is always
+	created, the header and footer row groups only if their list has records. Missing ``headers``, ``body`` and
+	``footers`` are read as empty lists; a record without a column's key gets a cell without a value in that column.
+
 	A reader is configured once and reads many texts and files.
 	"""
 
-	_records: bool  #: Read records instead of a document.
+	_form: JSONForm  #: Form of the JSON texts read.
 
-	def __init__(self, records: bool = False) -> None:
+	def __init__(self, form: JSONForm = JSONForm.DEFAULT) -> None:
 		"""
 		Initializes a reader of JSON documents and files.
 
-		:param records:     Optional, read records instead of a document. Default: ``False``.
-		:raises ValueError: If parameter 'records' is None.
-		:raises TypeError:  If parameter 'records' is not of type :class:`bool`.
+		:param form:        Optional, form of the JSON texts read. Default: :attr:`JSONForm.Document
+		                    <pyTooling.Table.JSONForm.Document>`.
+		:raises ValueError: If parameter 'form' is None.
+		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSONForm`.
 		"""
 		super().__init__()
 
-		if records is None:
-			raise ValueError("Parameter 'records' is None.")
-		elif not isinstance(records, bool):
-			ex = TypeError("Parameter 'records' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(records)}'.")
+		if form is None:
+			raise ValueError("Parameter 'form' is None.")
+		elif not isinstance(form, JSONForm):
+			ex = TypeError("Parameter 'form' is not of type 'JSONForm'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(form)}'.")
 			raise ex
 
-		self._records = records
+		self._form = form
 
 	@readonly
-	def Records(self) -> bool:
+	def Form(self) -> JSONForm:
 		"""
-		Read-only property to access whether records are read instead of a document (:attr:`_records`).
+		Read-only property to access the form of the JSON texts read (:attr:`_form`).
 
-		:returns: ``True``, if records are read.
+		:returns: The form of the reader.
 		"""
-		return self._records
+		return self._form
 
 	def Parse(self, text: str) -> Table:
 		"""
-		Read a JSON text - a document or records - into a new table.
+		Read a JSON text - a document, records or grouped records - into a new table.
 
 		:param text:                    The JSON text.
 		:returns:                       The table.
@@ -674,6 +680,21 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 		:raises TypeError:              If parameter 'text' is not of type :class:`str`.
 		:raises JSONTableError:         If the text isn't valid JSON.
 		:raises JSONTableError:         If records aren't an array of objects.
+		:raises JSONTableError:         If grouped records aren't an object.
+		:raises JSONTableError:         If grouped records state no format version, or an unknown one. |br|
+		                                The note lists the known format versions.
+		:raises JSONTableError:         If grouped records have an unknown key. |br|
+		                                The note lists the known keys.
+		:raises JSONTableError:         If grouped records have an ID, which isn't a text, a number or a boolean.
+		:raises JSONTableError:         If grouped records have a title, which isn't a text.
+		:raises JSONTableError:         If grouped records have no column IDs.
+		:raises JSONTableError:         If the column IDs of grouped records aren't an array.
+		:raises JSONTableError:         If a column ID of grouped records isn't a text.
+		:raises JSONTableError:         If two columns of grouped records have the same ID.
+		:raises JSONTableError:         If the records of a row-group kind aren't an array.
+		:raises JSONTableError:         If a record of grouped records isn't an object.
+		:raises JSONTableError:         If a record of grouped records has a key, which isn't a column ID. |br|
+		                                The note lists the column IDs.
 		:raises JSONTableError:         If the document isn't an object.
 		:raises JSONTableError:         If the document states no format version, or an unknown one. |br|
 		                                The note lists the known format versions.
@@ -702,14 +723,16 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 			ex.add_note(str(cause))
 			raise ex from cause
 
-		if self._records:
+		if self._form is JSONForm.Records:
 			return self._ParseRecords(document)
+		elif self._form is JSONForm.GroupedRecords:
+			return self._ParseGroupedRecords(document)
 
 		return self._ParseDocument(document)
 
 	def Read(self, path: Path) -> Table:
 		"""
-		Read a JSON file - a document or records, encoded in UTF-8 - into a new table.
+		Read a JSON file - a document, records or grouped records, encoded in UTF-8 - into a new table.
 
 		The file is read as a whole, then parsed by :meth:`Parse`.
 
@@ -769,6 +792,111 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 				GroupKind.Body,
 				[Row([Cell(record.get(columnID, None)) for columnID in columnIDs]) for record in document]
 			), )
+		)
+
+	def _ParseGroupedRecords(self, document: Any) -> Table:
+		"""
+		Read grouped records - a JSON object of column IDs and records per row-group kind - into a new table.
+
+		:param document:                The grouped records, as :func:`json.loads` returns them.
+		:returns:                       The table.
+		:raises JSONTableError:         If grouped records aren't an object.
+		:raises JSONTableError:         If grouped records state no format version, or an unknown one. |br|
+		                                The note lists the known format versions.
+		:raises JSONTableError:         If grouped records have an unknown key. |br|
+		                                The note lists the known keys.
+		:raises JSONTableError:         If grouped records have an ID, which isn't a text, a number or a boolean.
+		:raises JSONTableError:         If grouped records have a title, which isn't a text.
+		:raises JSONTableError:         If grouped records have no column IDs.
+		:raises JSONTableError:         If the column IDs of grouped records aren't an array.
+		:raises JSONTableError:         If a column ID of grouped records isn't a text.
+		:raises JSONTableError:         If two columns of grouped records have the same ID.
+		:raises JSONTableError:         If the records of a row-group kind aren't an array.
+		:raises JSONTableError:         If a record of grouped records isn't an object.
+		:raises JSONTableError:         If a record of grouped records has a key, which isn't a column ID. |br|
+		                                The note lists the column IDs.
+		"""
+		if not isinstance(document, dict):
+			ex = JSONTableError("Grouped records aren't a JSON object.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(document)}'.")
+			raise ex
+
+		formatValue = document.get("format", None)
+		try:
+			formatVersion = FormatVersion.Parse(formatValue)
+		except (TypeError, ValueError) as cause:
+			ex = JSONTableError(f"Grouped records state the unknown format version '{formatValue}'.")
+			ex.add_note(f"Known format versions: {', '.join(FormatVersion)}.")
+			raise ex from cause
+
+		if formatVersion is None:
+			ex = JSONTableError("Grouped records state no format version.")
+			ex.add_note(f"Known format versions: {', '.join(FormatVersion)}.")
+			raise ex
+
+		knownKeys = ("format", "id", "title", "columns", *_GROUPED_RECORDS_KEYS.values())
+		for key in document:
+			if key not in knownKeys:
+				ex = JSONTableError(f"Grouped records have the unknown key '{key}'.")
+				ex.add_note(f"Known keys: {', '.join(knownKeys)}.")
+				raise ex
+
+		if (tableID := document.get("id", None)) is not None and not isinstance(tableID, (str, int, float)):
+			ex = JSONTableError("Grouped records have an ID, which isn't a text, a number or a boolean.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(tableID)}'.")
+			raise ex
+
+		if (title := document.get("title", None)) is not None and not isinstance(title, str):
+			ex = JSONTableError("Grouped records have a title, which isn't a text.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(title)}'.")
+			raise ex
+
+		columnIDs = document.get("columns", None)
+		if columnIDs is None:
+			raise JSONTableError("Grouped records have no column IDs ('columns').")
+		elif not isinstance(columnIDs, list):
+			ex = JSONTableError("Column IDs ('columns') of grouped records aren't a JSON array.")
+			ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(columnIDs)}'.")
+			raise ex
+
+		for index, columnID in enumerate(columnIDs):
+			if not isinstance(columnID, str):
+				ex = JSONTableError(f"Column ID {index} of grouped records isn't a text.")
+				ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(columnID)}'.")
+				raise ex
+			elif columnIDs.index(columnID) != index:
+				raise JSONTableError(f"Grouped records have two columns with ID '{columnID}'.")
+
+		rowGroups = []
+		for kind, key in _GROUPED_RECORDS_KEYS.items():
+			if not isinstance(records := document.get(key, []), list):
+				ex = JSONTableError(f"Records '{key}' of grouped records aren't a JSON array.")
+				ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(records)}'.")
+				raise ex
+
+			rows = []
+			for index, record in enumerate(records):
+				if not isinstance(record, dict):
+					ex = JSONTableError(f"Record {index} of '{key}' isn't a JSON object.")
+					ex.add_note(f"Got a JSON value of type '{getFullyQualifiedName(record)}'.")
+					raise ex
+
+				for recordKey in record:
+					if recordKey not in columnIDs:
+						ex = JSONTableError(f"Record {index} of '{key}' has the key '{recordKey}', which isn't a column ID.")
+						ex.add_note(f"Column IDs: {', '.join(columnIDs)}.")
+						raise ex
+
+				rows.append(Row([Cell(record.get(columnID, None)) for columnID in columnIDs]))
+
+			if len(rows) > 0 or kind is GroupKind.Body:
+				rowGroups.append(RowGroup(kind, rows))
+
+		return Table(
+			tableID,
+			title,
+			(ColumnGroup(GroupKind.Body, [Column(columnID=columnID) for columnID in columnIDs]), ),
+			rowGroups
 		)
 
 	def _ParseDocument(self, document: Any) -> Table:
