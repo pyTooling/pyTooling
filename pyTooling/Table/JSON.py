@@ -34,7 +34,7 @@ Writing a :class:`~pyTooling.Table.Table` as JSON.
 A :class:`JSONWriter` writes a table as a JSON document. :meth:`Table.ToJSON() <pyTooling.Table.Table.ToJSON>` is a
 shortcut for it. The document holds the whole table - title, IDs, groups with their kinds, spans, alignment, values and
 key-value-pairs - and states its format version (:class:`FormatVersion`). As other forms
-(:class:`~pyTooling.Table.JSONForm`), the writer writes **records** - a list of objects, one per body row, keyed by
+(:class:`~pyTooling.Table.JSON.JSONForm`), the writer writes **records** - a list of objects, one per body row, keyed by
 column ID - and **grouped records** - the column IDs and a list of records per row-group kind.
 
 .. hint::
@@ -55,8 +55,8 @@ from typing               import Any, Generator, Hashable, Optional as Nullable,
 
 from pyTooling.Common     import StringEnum, getFullyQualifiedName
 from pyTooling.Decorators import export, readonly
-from pyTooling.Table      import GroupKind, JSONForm, TableError, Base, AlignmentMixin, Cell, SpannedCell, Row, \
-                                 Column, RowGroup, ColumnGroup, Table, Visitor
+from pyTooling.Table      import GroupKind, TableError, Base, AlignmentMixin, Cell, SpannedCell, Row, Column, \
+                                 RowGroup, ColumnGroup, Table, Visitor
 
 
 __all__ = ["SCHEMA_VERSION_LATEST", "SCHEMA_FILES"]
@@ -106,6 +106,24 @@ class FormatVersion(StringEnum):
 		:returns: The schema's file name in :mod:`pyTooling.Resources`.
 		"""
 		return self._schema
+
+
+@export
+class JSONForm(StringEnum):
+	"""
+	Form of the JSON text a :class:`JSONWriter` writes.
+
+	.. seealso::
+
+	   :ref:`STRUCT/Table/JSON`
+	      |rarr| The forms with examples.
+	"""
+
+	Document =       "document"         #: A JSON object holding the whole table, as its JSON Schema describes it.
+	Records =        "records"          #: A JSON array of objects, one per body row, keyed by column ID.
+	GroupedRecords = "grouped-records"  #: A JSON object of the column IDs and the records of each row-group kind.
+
+	DEFAULT = Document                  #: The form used if none is given.
 
 
 SCHEMA_VERSION_LATEST: FormatVersion = FormatVersion.Version1_0
@@ -169,11 +187,11 @@ class JSONWriter(Visitor):
 		Initializes a writer of JSON documents and files.
 
 		:param form:        Optional, form of the JSON texts written. Default: :attr:`JSONForm.Document
-		                    <pyTooling.Table.JSONForm.Document>`.
+		                    <pyTooling.Table.JSON.JSONForm.Document>`.
 		:param indent:      Optional, number of blanks indenting a nesting level, or ``None`` for one line. Default:
 		                    ``2``.
 		:raises ValueError: If parameter 'form' is None.
-		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSONForm`.
+		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSON.JSONForm`.
 		:raises TypeError:  If parameter 'indent' is not of type :class:`int`.
 		:raises ValueError: If parameter 'indent' is negative.
 		"""

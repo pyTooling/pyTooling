@@ -25,7 +25,7 @@ Version 10.x (2026)
      * A table is written as a JSON file: :meth:`~pyTooling.Table.Table.ToJSON`, a shortcut for a
        :class:`~pyTooling.Table.JSON.JSONWriter`, which also writes JSON texts. A document holds the whole table -
        title, IDs, groups, spans, alignment, values and key-value-pairs - and states its format version; its JSON Schema
-       is :ref:`Table v1.0 <SCHEMAS/Table-v1.0>`. As other forms (:class:`~pyTooling.Table.JSONForm`), the writer
+       is :ref:`Table v1.0 <SCHEMAS/Table-v1.0>`. As other forms (:class:`~pyTooling.Table.JSON.JSONForm`), the writer
        writes records - an object per body row, keyed by column ID - and grouped records - the column IDs and the
        records of the header, body and footer rows. A value JSON can't encode raises a
        :exc:`~pyTooling.Table.JSON.JSONTableError` naming its cell.

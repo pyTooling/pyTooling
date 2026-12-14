@@ -40,9 +40,10 @@ from pytest               import mark
 
 from pyTooling            import Resources
 from pyTooling.Common     import readResourceFile
-from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, JSONForm, Cell, Row, Column, \
-                                 RowGroup, ColumnGroup, Table
-from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONWriter
+from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, Row, Column, RowGroup, \
+                                 ColumnGroup, Table
+from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONForm, \
+                                 JSONWriter
 from pyTooling.Testing    import Testcase
 
 # 'jsonschema' needs 'rpds-py', a Rust extension without a PyPy wheel for Windows; its source build fails to link there.
@@ -472,6 +473,9 @@ class Writing(Testcase):
 			createTable().ToJSON(path)
 			self.assertEqual(JSONWriter().Render(createTable()), path.read_text(encoding="utf-8"))
 
+			createTable().ToJSON(path, None)
+			self.assertEqual(JSONWriter().Render(createTable()), path.read_text(encoding="utf-8"))
+
 	def test_Properties(self) -> None:
 		writer = JSONWriter(JSONForm.GroupedRecords, 4)
 
@@ -495,10 +499,6 @@ class Writing(Testcase):
 		with self.assertRaises(TypeError) as context:
 			_ = JSONWriter(True)
 		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
-
-		with self.assertRaises(ValueError) as context:
-			createTable().ToJSON(Path("Results.json"), None)
-		self.assertEqual("Parameter 'form' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = JSONWriter(indent="\t")

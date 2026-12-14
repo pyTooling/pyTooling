@@ -732,13 +732,13 @@ A document follows the JSON Schema of its format version, :ref:`Table v1.0 <SCHE
 
 .. rubric:: Records
 
-As another form (:attr:`JSONForm.Records <pyTooling.Table.JSONForm.Records>`), the writer writes **records**: a JSON
-array of objects, one per body row, mapping each column's ID to the row's value in that column. It needs an ID of type
-:class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+As another form (:attr:`JSONForm.Records <pyTooling.Table.JSON.JSONForm.Records>`), the writer writes **records**: a
+JSON array of objects, one per body row, mapping each column's ID to the row's value in that column. It needs an ID of
+type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
 
 .. code-block:: Python
 
-   from pyTooling.Table import JSONForm
+   from pyTooling.Table.JSON import JSONForm
 
    print(JSONWriter(JSONForm.Records, indent=None).Render(table))
 
@@ -753,7 +753,7 @@ array of objects, one per body row, mapping each column's ID to the row's value 
 
 .. rubric:: Grouped Records
 
-As a third form (:attr:`JSONForm.GroupedRecords <pyTooling.Table.JSONForm.GroupedRecords>`), the writer writes
+As a third form (:attr:`JSONForm.GroupedRecords <pyTooling.Table.JSON.JSONForm.GroupedRecords>`), the writer writes
 **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them, the
 column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``). The
 rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title. Like
@@ -763,8 +763,8 @@ footer. A table with a header row group between two body row groups doesn't fit
 
 .. code-block:: Python
 
-   from pyTooling.Table      import GroupKind, JSONForm, Cell, Row, Column, RowGroup, ColumnGroup, Table
-   from pyTooling.Table.JSON import JSONWriter
+   from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.JSON import JSONForm, JSONWriter
 
    groceries = Table(
      "groceries",
