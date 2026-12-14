@@ -1,0 +1,147 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://pyTooling.GitHub.io/pyTooling/Schemas/Table-v1.0.schema.json",
+	"title": "pyTooling table",
+	"description": "A table of pyTooling.Table: column groups of columns, row groups of rows, and cells holding values of any type. Written by pyTooling.Table.JSON.JSONWriter.",
+	"type": "object",
+	"required": ["format"],
+	"additionalProperties": false,
+	"properties": {
+		"format": {
+			"description": "Format version this document is written for, one of pyTooling.Table.JSON.SCHEMA_FILES.",
+			"const": "1.0"
+		},
+		"id": {"$ref": "#/$defs/id"},
+		"title": {
+			"description": "Title of the table.",
+			"type": "string"
+		},
+		"value": {"$ref": "#/$defs/value"},
+		"horizontalAlignment": {"$ref": "#/$defs/horizontalAlignment"},
+		"verticalAlignment": {"$ref": "#/$defs/verticalAlignment"},
+		"keyValuePairs": {"$ref": "#/$defs/keyValuePairs"},
+		"columnGroups": {
+			"description": "Column groups of the table, from left to right.",
+			"type": "array",
+			"items": {"$ref": "#/$defs/columnGroup"}
+		},
+		"rowGroups": {
+			"description": "Row groups of the table, from top to bottom.",
+			"type": "array",
+			"items": {"$ref": "#/$defs/rowGroup"}
+		}
+	},
+	"$defs": {
+		"id": {
+			"description": "ID of an element, unique among the rows or the columns of the table.",
+			"type": ["string", "number", "boolean"]
+		},
+		"value": {
+			"description": "Any value attached to an element. An element without a value has no 'value'."
+		},
+		"kind": {
+			"description": "Kind of a group: the role of its rows or columns.",
+			"enum": ["Header", "Body", "Footer"]
+		},
+		"horizontalAlignment": {
+			"description": "Horizontal alignment of an element's own. An element without one has no 'horizontalAlignment'.",
+			"enum": ["Left", "Center", "Right"]
+		},
+		"verticalAlignment": {
+			"description": "Vertical alignment of an element's own. An element without one has no 'verticalAlignment'.",
+			"enum": ["Top", "Center", "Bottom"]
+		},
+		"keyValuePairs": {
+			"description": "Key-value-pairs of an element: a text as key, any value.",
+			"type": "object"
+		},
+		"columnGroup": {
+			"description": "A group of columns.",
+			"type": "object",
+			"required": ["kind"],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {"$ref": "#/$defs/kind"},
+				"value": {"$ref": "#/$defs/value"},
+				"keyValuePairs": {"$ref": "#/$defs/keyValuePairs"},
+				"columns": {
+					"description": "Columns of the group, from left to right.",
+					"type": "array",
+					"items": {"$ref": "#/$defs/column"}
+				}
+			}
+		},
+		"column": {
+			"description": "A column. Its cells are the cells of the rows at its position.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"id": {"$ref": "#/$defs/id"},
+				"value": {"$ref": "#/$defs/value"},
+				"horizontalAlignment": {"$ref": "#/$defs/horizontalAlignment"},
+				"verticalAlignment": {"$ref": "#/$defs/verticalAlignment"},
+				"keyValuePairs": {"$ref": "#/$defs/keyValuePairs"}
+			}
+		},
+		"rowGroup": {
+			"description": "A group of rows.",
+			"type": "object",
+			"required": ["kind"],
+			"additionalProperties": false,
+			"properties": {
+				"kind": {"$ref": "#/$defs/kind"},
+				"value": {"$ref": "#/$defs/value"},
+				"keyValuePairs": {"$ref": "#/$defs/keyValuePairs"},
+				"rows": {
+					"description": "Rows of the group, from top to bottom.",
+					"type": "array",
+					"items": {"$ref": "#/$defs/row"}
+				}
+			}
+		},
+		"row": {
+			"description": "A row: one cell per column of the table, in the order of the columns.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"id": {"$ref": "#/$defs/id"},
+				"value": {"$ref": "#/$defs/value"},
+				"horizontalAlignment": {"$ref": "#/$defs/horizontalAlignment"},
+				"verticalAlignment": {"$ref": "#/$defs/verticalAlignment"},
+				"keyValuePairs": {"$ref": "#/$defs/keyValuePairs"},
+				"cells": {
+					"description": "Cells of the row, one per column. A position covered by the span of another cell is null.",
+					"$comment": "The number of cells and the positions a span covers depend on other parts of the document, which a schema can't compare.",
+					"type": "array",
+					"items": {
+						"oneOf": [
+							{"$ref": "#/$defs/cell"},
+							{"type": "null"}
+						]
+					}
+				}
+			}
+		},
+		"cell": {
+			"description": "A cell: the value at a row and a column.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"value": {"$ref": "#/$defs/value"},
+				"columnSpan": {
+					"description": "Number of columns the cell spans. A cell without 'columnSpan' spans its own column.",
+					"type": "integer",
+					"minimum": 1
+				},
+				"rowSpan": {
+					"description": "Number of rows the cell spans. A cell without 'rowSpan' spans its own row.",
+					"type": "integer",
+					"minimum": 1
+				},
+				"horizontalAlignment": {"$ref": "#/$defs/horizontalAlignment"},
+				"verticalAlignment": {"$ref": "#/$defs/verticalAlignment"},
+				"keyValuePairs": {"$ref": "#/$defs/keyValuePairs"}
+			}
+		}
+	}
+}

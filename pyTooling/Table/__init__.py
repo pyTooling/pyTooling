@@ -2138,6 +2138,32 @@ class Table(Base, AlignmentMixin):
 
 		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
 
+	def ToJSON(self, path: Path, records: bool = False, indent: Nullable[int] = 2) -> None:
+		"""
+		Write the table as a JSON file: a document or records.
+
+		A shortcut for :pycode:`JSONWriter(records, indent).Write(table, path)`: see
+		:class:`~pyTooling.Table.JSON.JSONWriter` for how a table becomes a JSON file.
+
+		:param path:            Path of the JSON file.
+		:param records:         Optional, write records instead of a document. Default: ``False``.
+		:param indent:          Optional, number of blanks indenting a nesting level, or ``None`` for one line. Default:
+		                        ``2``.
+		:raises ValueError:     If parameter 'path' is None.
+		:raises TypeError:      If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises ValueError:     If parameter 'records' is None.
+		:raises TypeError:      If parameter 'records' is not of type :class:`bool`.
+		:raises TypeError:      If parameter 'indent' is not of type :class:`int`.
+		:raises ValueError:     If parameter 'indent' is negative.
+		:raises JSONTableError: If the table can't be written as JSON, see :meth:`JSONWriter.Render()
+		                        <pyTooling.Table.JSON.JSONWriter.Render>`.
+		:raises JSONTableError: If the parent directories couldn't be created.
+		:raises JSONTableError: If the file couldn't be written.
+		"""
+		from pyTooling.Table.JSON import JSONWriter
+
+		JSONWriter(records, indent).Write(self, path)
+
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""
 		Compute the index of a row group's first row among all rows of the table.

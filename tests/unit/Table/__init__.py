@@ -36,7 +36,8 @@ table and adding groups in :mod:`tests.unit.Table.Table`, adding and inserting r
 :mod:`tests.unit.Table.Insert`, removing and deleting them in :mod:`tests.unit.Table.Remove`, spanning cells in
 :mod:`tests.unit.Table.Spans`, the visitor and the renderers in :mod:`tests.unit.Table.Visitor`,
 :mod:`tests.unit.Table.Markdown` and :mod:`tests.unit.Table.ReST`, the alignment of cells in
-:mod:`tests.unit.Table.Alignment`, and the CSV format in :mod:`tests.unit.Table.CSV`.
+:mod:`tests.unit.Table.Alignment`, and the CSV and JSON formats in :mod:`tests.unit.Table.CSV`
+and :mod:`tests.unit.Table.JSON`.
 
 The helper functions return the values of a table's cells.
 """

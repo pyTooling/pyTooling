@@ -1,0 +1,387 @@
+# ==================================================================================================================== #
+#             _____           _ _             _____     _     _                                                        #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _|_   _|_ _| |__ | | ___                                                   #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` | | |/ _` | '_ \| |/ _ \                                                  #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| |_| | (_| | |_) | |  __/                                                  #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)_|\__,_|_.__/|_|\___|                                                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for :mod:`pyTooling.Table.JSON`: writing tables as JSON documents and records.
+"""
+from datetime             import datetime
+from json                 import dumps as json_dumps, loads as json_loads
+from pathlib              import Path
+from tempfile             import TemporaryDirectory
+
+from pytest               import mark
+
+from pyTooling            import Resources
+from pyTooling.Common     import readResourceFile
+from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, Row, Column, RowGroup, \
+                                 ColumnGroup, Table
+from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONWriter
+from pyTooling.Testing    import Testcase
+
+# 'jsonschema' needs 'rpds-py', a Rust extension without a PyPy wheel for Windows; its source build fails to link there.
+try:
+	from jsonschema         import Draft202012Validator
+	HAS_JSONSCHEMA = True
+except ImportError:  # pragma: no cover
+	HAS_JSONSCHEMA = False
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+skipWithoutJSONSchema = mark.skipif(
+	not HAS_JSONSCHEMA,
+	reason="Needs 'jsonschema', which can't be installed on PyPy for Windows."
+)
+"""Skip a testcase validating a document against its JSON schema, where 'jsonschema' isn't installed."""
+
+
+def createTable() -> Table:
+	"""
+	Create a table of a name column and two value columns, with a header row, two body rows and a footer row.
+
+	:returns: The table.
+	"""
+	return Table(
+		columnGroups=(
+			ColumnGroup(GroupKind.Body, (Column(columnID="name"), Column(columnID="min"), Column(columnID="max"))),
+		),
+		rowGroups=(
+			RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Min"), Cell("Max"))), )),
+			RowGroup(GroupKind.Body, (Row((Cell("alpha"), Cell(1), Cell(2.5))), Row((Cell("beta"), Cell(), Cell(True))))),
+			RowGroup(GroupKind.Footer, (Row((Cell("all"), Cell(1), Cell(2.5))), ))
+		)
+	)
+
+
+def createFullTable() -> Table:
+	"""
+	Create a table using every part of the model: IDs, a title, values, alignment, key-value-pairs, groups and spans.
+
+	:returns: The table.
+	"""
+	table = Table(
+		"results",
+		"Results",
+		(
+			ColumnGroup(GroupKind.Header, (Column(columnID="name", horizontalAlignment=HorizontalAlignment.Left), )),
+			ColumnGroup(GroupKind.Body, (Column(columnID=1, value=[1, 2]), Column(columnID=2.5)), "values", {"unit": "ms"})
+		),
+		(
+			RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Values"), Cell())), )),
+			RowGroup(GroupKind.Body, (
+				Row((Cell("alpha"), Cell(1), Cell(None, keyValuePairs={"missing": True})), "a", {"x": 1}),
+				Row((Cell("beta", verticalAlignment=VerticalAlignment.Bottom), Cell(), Cell()), True)
+			), None, {"sorted": False}),
+			RowGroup(GroupKind.Footer, (Row((Cell("sum"), Cell(1.5), Cell(None))), ))
+		),
+		{"source": "test"},
+		HorizontalAlignment.Right,
+		VerticalAlignment.Top,
+		{"owner": "pyTooling", "tags": ["a", "b"]}
+	)
+	table.Rows[0].Cells[1].ColumnSpan = 2
+	table.Rows[3].Cells[1].SetSpan(2, 1)
+
+	return table
+
+
+class Writing(Testcase):
+	def test_Render(self) -> None:
+		document = json_loads(JSONWriter().Render(createTable()))
+
+		self.assertEqual(
+			{
+				"format": "1.0",
+				"columnGroups": [{"kind": "Body", "columns": [{"id": "name"}, {"id": "min"}, {"id": "max"}]}],
+				"rowGroups": [
+					{"kind": "Header", "rows": [{"cells": [{"value": "Name"}, {"value": "Min"}, {"value": "Max"}]}]},
+					{"kind": "Body", "rows": [
+						{"cells": [{"value": "alpha"}, {"value": 1}, {"value": 2.5}]},
+						{"cells": [{"value": "beta"}, {}, {"value": True}]}
+					]},
+					{"kind": "Footer", "rows": [{"cells": [{"value": "all"}, {"value": 1}, {"value": 2.5}]}]}
+				]
+			},
+			document
+		)
+
+	def test_Render_Full(self) -> None:
+		document = json_loads(JSONWriter().Render(createFullTable()))
+
+		self.assertEqual("1.0", document["format"])
+		self.assertEqual("results", document["id"])
+		self.assertEqual("Results", document["title"])
+		self.assertEqual({"source": "test"}, document["value"])
+		self.assertEqual("Right", document["horizontalAlignment"])
+		self.assertEqual("Top", document["verticalAlignment"])
+		self.assertEqual({"owner": "pyTooling", "tags": ["a", "b"]}, document["keyValuePairs"])
+		self.assertEqual(
+			[
+				{"kind": "Header", "columns": [{"id": "name", "horizontalAlignment": "Left"}]},
+				{
+					"kind":          "Body",
+					"value":         "values",
+					"keyValuePairs": {"unit": "ms"},
+					"columns":       [{"id": 1, "value": [1, 2]}, {"id": 2.5}]
+				}
+			],
+			document["columnGroups"]
+		)
+		self.assertEqual(
+			[{"value": "Name"}, {"value": "Values", "columnSpan": 2}, None],
+			document["rowGroups"][0]["rows"][0]["cells"]
+		)
+		self.assertEqual({"sorted": False}, document["rowGroups"][1]["keyValuePairs"])
+		self.assertEqual("a", document["rowGroups"][1]["rows"][0]["id"])
+		self.assertEqual({"x": 1}, document["rowGroups"][1]["rows"][0]["value"])
+		self.assertEqual({"keyValuePairs": {"missing": True}}, document["rowGroups"][1]["rows"][0]["cells"][2])
+		self.assertIs(True, document["rowGroups"][1]["rows"][1]["id"])
+		self.assertEqual({"value": "beta", "verticalAlignment": "Bottom"}, document["rowGroups"][1]["rows"][1]["cells"][0])
+		self.assertEqual(
+			[{"value": "sum"}, {"value": 1.5, "columnSpan": 2}, None],
+			document["rowGroups"][2]["rows"][0]["cells"]
+		)
+
+	def test_Render_Empty(self) -> None:
+		self.assertEqual({"format": "1.0", "columnGroups": [], "rowGroups": []}, json_loads(JSONWriter().Render(Table())))
+
+	def test_Render_Indent(self) -> None:
+		table = Table(title="Empty")
+
+		self.assertEqual(
+			"{\"format\": \"1.0\", \"title\": \"Empty\", \"columnGroups\": [], \"rowGroups\": []}",
+			JSONWriter(indent=None).Render(table)
+		)
+		self.assertEqual(
+			"{\n \"format\": \"1.0\",\n \"title\": \"Empty\",\n \"columnGroups\": [],\n \"rowGroups\": []\n}",
+			JSONWriter(indent=1).Render(table)
+		)
+
+	@skipWithoutJSONSchema
+	def test_Render_Schema(self) -> None:
+		schema =    json_loads(readResourceFile(Resources, SCHEMA_FILES[SCHEMA_VERSION_LATEST]))
+		validator = Draft202012Validator(schema)
+
+		for table in (createTable(), createFullTable(), Table()):
+			self.assertEqual([], list(validator.iter_errors(json_loads(JSONWriter().Render(table)))))
+
+	def test_Render_Value(self) -> None:
+		table = createTable()
+		table.Rows[2].Cells[1].Value = datetime(2026, 12, 14)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Cell in row 2, column 1 has a value JSON can't encode.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, TypeError)
+
+		table.Rows[2].Cells[1].Value = float("nan")
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Cell in row 2, column 1 has a value JSON can't encode.", str(context.exception))
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+
+	def test_Render_ElementValues(self) -> None:
+		for element, message in (
+			(lambda table: table,                 "Table has a value JSON can't encode."),
+			(lambda table: table.ColumnGroups[0], "Column group 0 has a value JSON can't encode."),
+			(lambda table: table.Columns[2],      "Column 2 has a value JSON can't encode."),
+			(lambda table: table.RowGroups[2],    "Row group 2 has a value JSON can't encode."),
+			(lambda table: table.Rows[3],         "Row 3 has a value JSON can't encode.")
+		):
+			table = createTable()
+			element(table).Value = Path("Results.json")
+
+			with self.assertRaises(JSONTableError) as context:
+				_ = JSONWriter().Render(table)
+			self.assertEqual(message, str(context.exception))
+
+	def test_Render_KeyValuePairs(self) -> None:
+		table = createTable()
+		table.Rows[1]["format"] = {"bold"}
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Row 1 has a key-value-pair 'format', whose value JSON can't encode.", str(context.exception))
+
+		table = createTable()
+		table.Columns[0][1] = "first"
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Column 0 has a key-value-pair, whose key is not of type 'str'.", str(context.exception))
+
+	def test_Render_IDs(self) -> None:
+		table = Table(tableID=("a", 1))
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Table has an ID JSON can't encode.", str(context.exception))
+
+		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID=float("inf")), )), ))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Column 0 has an ID JSON can't encode.", str(context.exception))
+
+		table = Table(rowGroups=(RowGroup(GroupKind.Body, (Row(rowID=None), Row(rowID=frozenset()))), ))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter().Render(table)
+		self.assertEqual("Row 1 has an ID JSON can't encode.", str(context.exception))
+
+	def test_Records(self) -> None:
+		writer = JSONWriter(records=True)
+		table =  createTable()
+		table.Rows[1]["format"] = {"bold"}
+		table.Rows[0].Cells[0].Value = datetime(2026, 12, 14)
+
+		self.assertTrue(writer.IsValid(table))
+		self.assertEqual(
+			[{"name": "alpha", "min": 1, "max": 2.5}, {"name": "beta", "min": None, "max": True}],
+			json_loads(writer.Render(table))
+		)
+
+	def test_Records_Value(self) -> None:
+		table = createTable()
+		table.Rows[2].Cells[0].Value = datetime(2026, 12, 14)
+
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(records=True).Render(table)
+		self.assertEqual("Cell in row 2, column 0 has a value JSON can't encode.", str(context.exception))
+
+	def test_Records_IDs(self) -> None:
+		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="a"), Column(columnID=1))), ))
+
+		self.assertFalse(JSONWriter(records=True).IsValid(table))
+		self.assertTrue(JSONWriter().IsValid(table))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(records=True).Render(table)
+		self.assertEqual("Column 1 has no ID of type 'str', which records need as key.", str(context.exception))
+
+	def test_Records_Spans(self) -> None:
+		table = createTable()
+		table.Rows[2].Cells[0].ColumnSpan = 2
+
+		self.assertFalse(JSONWriter(records=True).IsValid(table))
+		with self.assertRaises(JSONTableError) as context:
+			_ = JSONWriter(records=True).Render(table)
+		self.assertEqual(
+			"Table has a cell spanning several columns or rows, which records can't hold.",
+			str(context.exception)
+		)
+		self.assertIn("Got the cell in row 2, column 0 spanning 2 columns and 1 rows.", context.exception.__notes__)
+
+	def test_Records_Empty(self) -> None:
+		self.assertEqual("[]", JSONWriter(records=True).Render(Table()))
+
+	def test_Reuse(self) -> None:
+		writer = JSONWriter()
+
+		self.assertEqual(writer.Render(createFullTable()), writer.Render(createFullTable()))
+		self.assertEqual(writer.Render(createTable()), writer.Render(createTable()))
+
+	def test_Write(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "sub" / "Results.json"
+			JSONWriter().Write(createFullTable(), path)
+
+			self.assertEqual(JSONWriter().Render(createFullTable()).encode("utf-8"), path.read_bytes())
+
+	def test_Write_Failing(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "File"
+			path.write_bytes(b"")
+
+			with self.assertRaises(JSONTableError) as context:
+				JSONWriter().Write(createTable(), path / "Results.json")
+			self.assertEqual(f"Directory '{path}' couldn't be created.", str(context.exception))
+
+			with self.assertRaises(JSONTableError) as context:
+				JSONWriter().Write(createTable(), Path(directory))
+			self.assertEqual(f"File '{directory}' couldn't be written.", str(context.exception))
+
+	def test_Table_ToJSON(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Results.json"
+			createTable().ToJSON(path, True, None)
+
+			self.assertEqual(JSONWriter(True, None).Render(createTable()), path.read_text(encoding="utf-8"))
+
+			createTable().ToJSON(path)
+			self.assertEqual(JSONWriter().Render(createTable()), path.read_text(encoding="utf-8"))
+
+	def test_Properties(self) -> None:
+		writer = JSONWriter(True, 4)
+
+		self.assertTrue(writer.Records)
+		self.assertEqual(4, writer.Indent)
+		self.assertFalse(JSONWriter().Records)
+		self.assertEqual(2, JSONWriter().Indent)
+		self.assertEqual("Table-v1.0.schema.json", FormatVersion.Version1_0.Schema.name)
+		self.assertEqual({FormatVersion.Version1_0: Path("Table-v1.0.schema.json")}, SCHEMA_FILES)
+
+	def test_Parameters(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = JSONWriter(None)
+		self.assertEqual("Parameter 'records' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONWriter(1)
+		self.assertEqual("Parameter 'records' is not of type 'bool'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONWriter(indent="\t")
+		self.assertEqual("Parameter 'indent' is not of type 'int'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONWriter(indent=True)
+		self.assertEqual("Parameter 'indent' is not of type 'int'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = JSONWriter(indent=-1)
+		self.assertEqual("Parameter 'indent' is negative.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = JSONWriter().IsValid(None)
+		self.assertEqual("Parameter 'table' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = JSONWriter().Render("table")
+		self.assertEqual("Parameter 'table' is not of type 'Table'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			JSONWriter().Write(createTable(), None)
+		self.assertEqual("Parameter 'path' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			JSONWriter().Write(createTable(), "Results.json")
+		self.assertEqual("Parameter 'path' is not of type 'Path'.", str(context.exception))
+
