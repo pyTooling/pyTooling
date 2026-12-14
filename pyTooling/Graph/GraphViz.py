@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-A data model to write Graphviz graphs in the DOT language.
+A data model to write :term:`Graphviz` graphs in the DOT language.
 
 The model is the counterpart of :mod:`pyTooling.Graph.GraphML`: a :class:`Graph` holds nodes, edges and subgraphs, every
 element carries attributes, and the graph is written as DOT text. Nothing is laid out or drawn here - that is what

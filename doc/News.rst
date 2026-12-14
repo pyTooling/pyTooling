@@ -55,6 +55,9 @@ Version 10.x (2026)
      from the classes by pyTooling.Sphinx' directive ``class-tree``. The hand-written trees missed
      :class:`~pyTooling.Cartesian2D.DerivedPoint2D`, the axis-parallel lines and planes, the cuboid and cube, and
      :class:`~pyTooling.Tracing.Fragment`.
+   * The :ref:`GLOSSARY` explains the graph tools the pages compare with or write for: :term:`ELK`, :term:`Gephi`,
+     :term:`Graphviz`, :term:`OGDF` and :term:`yEd`; the pages link their first mention, and ELK and OGDF are spelled
+     out.
 
    .. rubric:: Unit Tests
 

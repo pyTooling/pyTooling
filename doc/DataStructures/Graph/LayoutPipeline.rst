@@ -532,7 +532,8 @@ Algorithms and Alternatives
 
 The layered layout follows the framework of Sugiyama, Tagawa and Toda [#Sugiyama1981]_: cycle breaking, ranks,
 crossing reduction, coordinates, routes. Each step is a problem of its own, and most of them are NP-hard in their exact
-form, so each step has several heuristics. Healy and Nikolov survey them [#Healy2013]_.
+form, so each step has several heuristics. Healy and Nikolov survey them [#Healy2013]_. The *Alternatives* column also
+names the choices of the :term:`Eclipse Layout Kernel` (ELK) and of the :term:`Open Graph Drawing Framework` (OGDF).
 
 .. list-table::
    :header-rows: 1
@@ -568,8 +569,8 @@ form, so each step has several heuristics. Healy and Nikolov survey them [#Healy
        ``SIMPLE``.
    * - Edge routes
      - orthogonal on tracks [#Sander2004]_, polylines
-     - splines through boxes of free space (Graphviz ``dot``) [#Dobkin1997]_; orthogonal connector routing around
-       obstacles, as libavoid does [#Wybrow2010]_; maze routing on a grid [#Lee1961]_.
+     - splines through boxes of free space (:term:`Graphviz` ``dot``) [#Dobkin1997]_; orthogonal connector routing
+       around obstacles, as libavoid does [#Wybrow2010]_; maze routing on a grid [#Lee1961]_.
    * - Groups
      - \- (recursive layout of nested frames: pull request :ghpull:`757`)
      - one integrated layout of compound graphs [#Sander1996]_ [#Sugiyama1991]_.

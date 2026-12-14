@@ -3415,7 +3415,7 @@ its own, holding only its own values:
   :meth:`PathPosition.OfPath(f) <pyTooling.Cartesian2D.Shapes.PathPosition.OfPath>`;
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Start`,
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Center` and :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.End`
-  are 0, 0.5 and 1, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``;
+  are 0, 0.5 and 1, the edge label placements ``TAIL``, ``CENTER`` and ``HEAD`` of the :term:`Eclipse Layout Kernel`;
 * :class:`~pyTooling.Cartesian2D.Shapes.PathPositionOfSegment` - a fraction of segment ``k``'s length, also created by
   :meth:`PathPosition.OfSegment(k, t) <pyTooling.Cartesian2D.Shapes.PathPosition.OfSegment>`: ``t = 0.5`` is the middle
   of that segment, whatever its length;

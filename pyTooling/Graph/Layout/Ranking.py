@@ -206,10 +206,10 @@ class RankingMixin(metaclass=ExtendedType, mixin=True):
 		builds a spanning tree of edges of their minimal length (tight edges), moving parts of the tree, until every node is
 		in it. Then it exchanges a tree edge, whose cut value is negative (moving the nodes on its one side would shorten
 		the edges), with the non-tree edge of the least slack across the same cut, until no cut value is negative. Like
-		Graphviz, it takes the most negative of the next :attr:`_SEARCH_SIZE` negative cut values, searching on from the
-		previous exchange, and ends the search for the entering edge at an edge of slack ``0``. The tree is kept as a list
-		of its nodes in postorder with increasing labels, a subtree as a slice of it, so the labels tell, which side of a
-		tree edge a node is on; an exchange updates the cut values on the tree path between the entering edge's ends, and
+		:term:`Graphviz`, it takes the most negative of the next :attr:`_SEARCH_SIZE` negative cut values, searching on from
+		the previous exchange, and ends the search for the entering edge at an edge of slack ``0``. The tree is kept as a
+		list of its nodes in postorder with increasing labels, a subtree as a slice of it, so the labels tell, which side of
+		a tree edge a node is on; an exchange updates the cut values on the tree path between the entering edge's ends, and
 		moves the subtree below the leaving edge, rooted anew, into the gap before the entering edge's other end, so only
 		the subtree's nodes get new labels. All nodes get new labels, when a gap is too small.
 

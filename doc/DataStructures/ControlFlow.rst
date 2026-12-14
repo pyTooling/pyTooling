@@ -61,7 +61,7 @@ Features
   :pycode:`block["dominator"] = graph.Entry`. Their dunder methods (``len``, ``in``, ``[]``, ``del``, iteration) serve
   these pairs, as in :mod:`pyTooling.Graph`.
 * :meth:`~pyTooling.ControlFlow.ControlFlowGraph.ToGraph` converts a control flow graph into a
-  :class:`~pyTooling.Graph.Graph`, so it can be written as GraphML or Graphviz DOT, or analysed by the graph
+  :class:`~pyTooling.Graph.Graph`, so it can be written as GraphML or :term:`Graphviz` DOT, or analysed by the graph
   algorithms.
 
 
