@@ -1199,15 +1199,18 @@ class Metrics(Testcase):
 class Invariants(Testcase):
 	"""Each graph of the corpus, laid out with every node placement and edge routing."""
 
-	_OVERLAPPING: ClassVar[frozenset[str]] = frozenset(("K3,3", "K5,5", "CliquesInChain"))  #: Orthogonal routes overlap.
+	_OVERLAPPING: ClassVar[frozenset[str]] = frozenset((
+		"K3,3", "K5,5", "CliquesInChain", "Random300x1.5", "Random300x3.0"
+	))  #: Orthogonal routes overlap.
 
-	def _Check(self, group: str) -> None:
+	def _Check(self, group: str, randomSizes: Iterable[int] = (5, 30)) -> None:
 		"""
 		Lay out each graph of a group of the corpus and check the invariants of a layout.
 
-		:param group: The group.
+		:param group:       The group.
+		:param randomSizes: Optional, vertex counts of the random graphs. Default: ``(5, 30)``.
 		"""
-		graphs = [graph for graph in corpus() if graph.Group == group]
+		graphs = [graph for graph in corpus(randomSizes) if graph.Group == group]
 		self.assertGreater(len(graphs), 0)
 		for corpusGraph in graphs:
 			graph = corpusGraph.Build()
@@ -1251,3 +1254,7 @@ class Invariants(Testcase):
 
 	def test_Random(self) -> None:
 		self._Check("random")
+
+	def test_Random_300(self) -> None:
+		"""The random graphs of 300 vertices: 36 layouts, of which network simplex at density 3 takes about 7 s each."""
+		self._Check("random", (300, ))
