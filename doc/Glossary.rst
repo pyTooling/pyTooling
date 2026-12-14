@@ -394,6 +394,18 @@ Glossary
      An *edge* is a relation from :term:`vertex` to vertex in a :term:`graph` - :class:`pyTooling.Graph.Edge`, or
      :class:`~pyTooling.Graph.Link` where the relation crosses into another :term:`subgraph <Graph>`.
 
+   ELK
+   Eclipse Layout Kernel
+     The *Eclipse Layout Kernel* connects diagram editors and viewers to automatic layout algorithms, and implements a
+     number of standard layout algorithms. Its layer-based algorithm, *ELK Layered*, places the nodes into subsequent
+     layers like :mod:`pyTooling.Graph.Layout.Layered`, respects port constraints and places edge labels.
+
+     The layout pages compare pyTooling's layered layout with ELK's options, e.g. the side selection of edge labels.
+
+     Website: `eclipse.dev/elk <https://eclipse.dev/elk/>`__
+
+     GitHub: :gh:`eclipse-elk/elk`
+
    Executable
      An *executable* is a :term:`program` that this API can also **run**: :class:`~pyTooling.CLIAbstraction.Executable`
      adds process handling - starting it, sending it lines, reading its output and waiting for its exit code - to the
@@ -426,6 +438,16 @@ Glossary
      generic in several parameters at once - a node's identifier, its value and its dictionary types are separate
      variables, so a tree of one shape doesn't force the other two.
 
+   Gephi
+     Free, open source software for the visualization and analysis of networks (graphs), as a desktop application or in
+     the browser (*Gephi Lite*); it imports graphs from files like GraphML.
+
+     :mod:`pyTooling.Graph.GraphML` writes a graph as GraphML, which Gephi reads.
+
+     Website: https://gephi.org/
+
+     GitHub: :gh:`gephi/gephi`
+
    Graph
      A *graph* is a data structure made of :term:`vertices <vertex>` (nodes) and vertex-vertex relations called
      :term:`edges <edge>`.
@@ -454,6 +476,18 @@ Glossary
           I ---> E --> F --> D
 
           classDef node fill:#eee,stroke:#777,font-size:smaller;
+
+   Graphviz
+     Open source graph visualization software: it reads a graph written in its *DOT* language and lays it out with one
+     of its layout engines, e.g. ``dot`` for layered drawings of directed graphs or ``neato`` for spring models, then
+     writes the drawing as an image like :term:`SVG` or PNG.
+
+     :mod:`pyTooling.Graph.GraphViz` writes a graph in the DOT language; Sphinx' extension ``sphinx.ext.graphviz``
+     renders DOT in a document.
+
+     Website: https://graphviz.org/
+
+     GitLab: `graphviz/graphviz <https://gitlab.com/graphviz/graphviz>`__
 
    Grandchild
      *Grandchildren* are direct successors of a node's :term:`children <child>` and therefore indirect successors of
@@ -780,6 +814,17 @@ Glossary
 
      It says the value may be ``None`` - nothing more. Whether a parameter is *optional* is decided by its default,
      not by its annotation: a ``Nullable[...]`` parameter without a default is required and may be given ``None``.
+
+   OGDF
+   Open Graph Drawing Framework
+     The *Open Graph Drawing Framework* is a self-contained C++ library for graph algorithms, in particular for
+     automatic graph drawing, developed at universities like Osnabrück and Passau.
+
+     The layout pages compare pyTooling's layered layout with OGDF's algorithms, e.g. its ranking.
+
+     Website: https://www.ogdf.uni-osnabrueck.de/
+
+     GitHub: :gh:`ogdf/ogdf`
 
    OpenTelemetry
    OTLP
@@ -1322,4 +1367,12 @@ Glossary
      pyTooling reads it as a configuration format - :ref:`CONFIG/FileFormat/YAML`.
 
      Wikipedia: :wiki:`YAML <YAML>`
+
+   yEd
+     A free desktop application by yWorks to create, import, edit and automatically arrange diagrams; its standard file
+     format is GraphML.
+
+     :mod:`pyTooling.Graph.GraphML` writes a graph as GraphML, which yEd opens and lays out.
+
+     Website: https://www.yworks.com/products/yed
 

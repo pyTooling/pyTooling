@@ -108,8 +108,8 @@ Out of Scope
 * Export the graph data structure to various file formats like JSON, YAML, TOML, ...
 * Import a graph data structure from various file formats like JSON, YAML, TOML, ...
 * Layouts other than the :ref:`layered layout <STRUCT/Graph/Layout>`, e.g. force-directed or orthogonal layouts: they
-  are Graphviz', yEd's or another tool's job, which reads a graph :ref:`exported <STRUCT/Graph/Export>` to GraphML or
-  Graphviz' DOT language.
+  are :term:`Graphviz`', :term:`yEd`'s or another tool's job, which reads a graph :ref:`exported <STRUCT/Graph/Export>`
+  to GraphML or Graphviz' DOT language.
 
 
 .. _STRUCT/Graph/ByFeature:
@@ -331,8 +331,8 @@ A graph is written for other tools by two modules with the same structure: a dat
 filled with ``FromGraph()`` from a :class:`~pyTooling.Graph.Graph` or with ``FromTree()`` from a tree of
 :class:`~pyTooling.Tree.Node`, and written as text.
 
-* :mod:`pyTooling.Graph.GraphML` writes a GraphML document, read by tools like yEd or Gephi. GraphML requires a node
-  ID, so a vertex or tree node without an ID gets a generated one, like in DOT.
+* :mod:`pyTooling.Graph.GraphML` writes a GraphML document, read by tools like yEd or :term:`Gephi`. GraphML requires a
+  node ID, so a vertex or tree node without an ID gets a generated one, like in DOT.
 * :mod:`pyTooling.Graph.GraphViz` writes Graphviz' DOT language, drawn by :program:`dot` or by
   :mod:`sphinx.ext.graphviz` in a documentation.
 

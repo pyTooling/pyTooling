@@ -48,10 +48,10 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
    :class:`ExitPointRanking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends. An edge's
-   label is a box beside the point in the middle rank, as in the Eclipse Layout Kernel [#ELK]_, so the following phases
-   reserve its room; for this, an edge with a label spans at least two ranks, as in Gansner et al. After the crossing
-   reduction, a label goes to the side of its line, which faces away from the labelled lines next to it in its rank,
-   like ELK's side selection ``SMART_DOWN``.
+   label is a box beside the point in the middle rank, as in the :term:`Eclipse Layout Kernel` [#ELK]_, so the following
+   phases reserve its room; for this, an edge with a label spans at least two ranks, as in Gansner et al. After the
+   crossing reduction, a label goes to the side of its line, which faces away from the labelled lines next to it in its
+   rank, like ELK's side selection ``SMART_DOWN``.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of the ports, at which their edges
    end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
    crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which

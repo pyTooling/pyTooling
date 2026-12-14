@@ -46,7 +46,7 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
    :mod:`pyTooling.Graph.Layout.Drawing`
       |rarr| Drawing a layout on a canvas.
    :mod:`pyTooling.Graph.GraphViz`
-      |rarr| Writing a graph for Graphviz, which lays it out itself.
+      |rarr| Writing a graph for :term:`Graphviz`, which lays it out itself.
 """
 from __future__                    import annotations
 

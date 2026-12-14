@@ -42,7 +42,7 @@ Layered Layout
 :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` puts the vertices into ranks, so every edge points from a rank
 to a later one, in the style of Sugiyama, Tagawa and Toda. It fits graphs, whose edges express an order:
 dependencies, a compile order, a design hierarchy, a control flow. A rank is what the literature also calls a layer or
-level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids the layers of a drawing.
+level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) and avoids the layers of a drawing.
 
 1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left. By default
    (:attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Automatic`), a component with an
@@ -216,8 +216,8 @@ ends at a point, which is as wide as the label, and the label's box is beside th
 other points of long edges, so the label overlaps no box, no line and no other label.
 
 An edge with a label spans at least two ranks: an edge between neighbouring ranks pushes its destination one rank
-further, like the Eclipse Layout Kernel's label node before the rank assignment. An edge without label may still span a
-single rank, so the parts of a graph without labels keep their size, and the ranks keep ``rankSpacing``.
+further, like the :term:`Eclipse Layout Kernel`'s label node before the rank assignment. An edge without label may still
+span a single rank, so the parts of a graph without labels keep their size, and the ranks keep ``rankSpacing``.
 
 * A label's side is selected after the crossing reduction, like the side selection ``SMART_DOWN`` of the Eclipse Layout
   Kernel: the labels next to each other in a rank form a run, the first half of a run is placed before its lines (left
