@@ -51,22 +51,23 @@ of :mod:`pyTooling.Table.Markdown` or :mod:`pyTooling.Table.ReST`.
    :mod:`pyTooling.Graph`
       |rarr| A graph data structure.
 """
-from __future__            import annotations
+from __future__             import annotations
 
-from enum                  import Enum
-from pathlib               import Path
-from typing                import TYPE_CHECKING, Any, Callable, Generator, Hashable, Iterable, Mapping, \
-                                  Optional as Nullable
+from enum                   import Enum
+from pathlib                import Path
+from typing                 import TYPE_CHECKING, Any, Callable, Generator, Hashable, Iterable, Mapping, \
+                                   Optional as Nullable
 
-from pyTooling.Common      import getFullyQualifiedName
-from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
-from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
-                                  ToolingException
-from pyTooling.MetaClasses import ExtendedType, abstractclass
+from pyTooling.Common       import getFullyQualifiedName
+from pyTooling.DataModel    import KeyValuePairsMixin, Predicate
+from pyTooling.Decorators   import export, readonly
+from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
+                                   ToolingException
+from pyTooling.MetaClasses  import ExtendedType, abstractclass
 
 if TYPE_CHECKING:  # pragma: no cover
-	from pyTooling.Table.CSV import Dialect
+	from pyTooling.Table.CSV  import Dialect
+	from pyTooling.Table.JSON import JSONDialect
 
 
 @export
@@ -2137,6 +2138,32 @@ class Table(Base, AlignmentMixin):
 		from pyTooling.Table.CSV import CSVWriter, Dialect
 
 		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
+
+	def ToJSON(self, path: Path, dialect: Nullable[JSONDialect] = None, indent: Nullable[int] = 2) -> None:
+		"""
+		Write the table as a JSON file: a document, records or grouped records.
+
+		A shortcut for :pycode:`JSONWriter(dialect, indent).Write(table, path)`: see
+		:class:`~pyTooling.Table.JSON.JSONWriter` for how a table becomes a JSON file.
+
+		:param path:            Path of the JSON file.
+		:param dialect:         Optional, dialect of the JSON file. Default: ``None``, :attr:`JSONDialect.Document
+		                        <pyTooling.Table.JSON.JSONDialect.Document>`.
+		:param indent:          Optional, number of blanks indenting a nesting level, or ``None`` for one line. Default:
+		                        ``2``.
+		:raises ValueError:     If parameter 'path' is None.
+		:raises TypeError:      If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises TypeError:      If parameter 'dialect' is not of type :class:`~pyTooling.Table.JSON.JSONDialect`.
+		:raises TypeError:      If parameter 'indent' is not of type :class:`int`.
+		:raises ValueError:     If parameter 'indent' is negative.
+		:raises JSONTableError: If the table can't be written as JSON, see :meth:`JSONWriter.Render()
+		                        <pyTooling.Table.JSON.JSONWriter.Render>`.
+		:raises JSONTableError: If the parent directories couldn't be created.
+		:raises JSONTableError: If the file couldn't be written.
+		"""
+		from pyTooling.Table.JSON import JSONDialect, JSONWriter
+
+		JSONWriter(JSONDialect.DEFAULT if dialect is None else dialect, indent).Write(self, path)
 
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""

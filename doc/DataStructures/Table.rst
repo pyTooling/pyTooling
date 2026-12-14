@@ -28,6 +28,8 @@ Features
 * A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
 * A table is read from and written as a CSV file, in a dialect like Excel's or Unix's, converting a column's texts
   on reading.
+* A table is written as a JSON file: the whole table, described by a JSON Schema, records, or records grouped by
+  row-group kind.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -647,3 +649,191 @@ with other settings:
 A dialect hands its settings to the standard library's :mod:`csv` module, which reads and writes the fields. With
 :attr:`Quoting.NonNumeric <pyTooling.Table.CSV.Quoting.NonNumeric>`, the :mod:`csv` module reads an unquoted field as a
 :class:`float`.
+
+
+.. _STRUCT/Table/JSON:
+
+JSON Files
+**********
+
+:mod:`pyTooling.Table.JSON` writes a table as JSON. :meth:`~pyTooling.Table.Table.ToJSON` writes a table as a JSON
+file:
+
+.. code-block:: Python
+
+   from pathlib import Path
+
+   table.ToJSON(Path("Results.json"))  # the table of section Tables
+
+It is a shortcut for a :class:`~pyTooling.Table.JSON.JSONWriter`. A writer is configured once and writes many files;
+:meth:`~pyTooling.Table.JSON.JSONWriter.Render` writes a JSON text instead of a file. A file is encoded in UTF-8.
+
+.. rubric:: Documents
+
+A **document** is a JSON object holding the whole table: the format version
+(``format``), the table's ID, title, value, alignment and key-value-pairs, its column groups with their columns and its
+row groups with their rows and cells. A group states its kind. An element states only what it has, e.g. no ``id`` for
+an element without an ID, and only its own alignment. A cell spanning several columns or rows states its
+``columnSpan`` and ``rowSpan``; a position covered by a span is ``null``.
+
+.. code-block:: Python
+
+   from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.JSON import JSONWriter
+
+   table = Table(
+     title="Results",
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="name"), Column(columnID="value"))), ),
+     rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("x"), Cell(12)), "x"), )), )
+   )
+
+   print(JSONWriter().Render(table))
+
+.. code-block:: JSON
+
+   {
+     "format": "1.0",
+     "title": "Results",
+     "columnGroups": [
+       {
+         "kind": "Body",
+         "columns": [
+           {
+             "id": "name"
+           },
+           {
+             "id": "value"
+           }
+         ]
+       }
+     ],
+     "rowGroups": [
+       {
+         "kind": "Body",
+         "rows": [
+           {
+             "id": "x",
+             "cells": [
+               {
+                 "value": "x"
+               },
+               {
+                 "value": 12
+               }
+             ]
+           }
+         ]
+       }
+     ]
+   }
+
+A document follows the JSON Schema of its format version, :ref:`Table v1.0 <SCHEMAS/Table-v1.0>`
+(:data:`~pyTooling.Table.JSON.SCHEMA_FILES`).
+
+.. rubric:: Records
+
+As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer writes
+**records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column. It
+needs an ID of type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+
+.. code-block:: Python
+
+   from pyTooling.Table.JSON import JSONDialect
+
+   print(JSONWriter(JSONDialect.Records, indent=None).Render(table))
+
+.. code-block:: JSON
+
+   [{"name": "x", "value": 12}]
+
+.. attention::
+
+   Records hold the body rows' values only: no title, no groups, no row IDs, no alignment and no key-value-pairs, no
+   header and no footer rows.
+
+.. rubric:: Grouped Records
+
+As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer
+writes **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them,
+the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``).
+The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title.
+Like records, it needs an ID of type :class:`str` for each column and no spans, and the row groups in the order header,
+body, footer. A table with a header row group between two body row groups doesn't fit
+(:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+
+.. code-block:: Python
+
+   from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.JSON import JSONDialect, JSONWriter
+
+   groceries = Table(
+     "groceries",
+     "Groceries",
+     (ColumnGroup(GroupKind.Body, (Column(columnID="item"), Column(columnID="count"), Column(columnID="price"))), ),
+     (
+       RowGroup(GroupKind.Header, (Row((Cell("Item"), Cell("Count"), Cell("Price"))), )),
+       RowGroup(GroupKind.Body, (Row((Cell("apple"), Cell(6), Cell(0.5))), Row((Cell("pear"), Cell(2), Cell(0.7))))),
+       RowGroup(GroupKind.Body, (Row((Cell("carrot"), Cell(10), Cell(0.1))), )),
+       RowGroup(GroupKind.Footer, (Row((Cell("total"), Cell(18), Cell(5.4))), ))
+     )
+   )
+
+   print(JSONWriter(JSONDialect.GroupedRecords).Render(groceries))
+
+.. code-block:: JSON
+
+   {
+     "format": "1.0",
+     "id": "groceries",
+     "title": "Groceries",
+     "columns": [
+       "item",
+       "count",
+       "price"
+     ],
+     "headers": [
+       {
+         "item": "Item",
+         "count": "Count",
+         "price": "Price"
+       }
+     ],
+     "body": [
+       {
+         "item": "apple",
+         "count": 6,
+         "price": 0.5
+       },
+       {
+         "item": "pear",
+         "count": 2,
+         "price": 0.7
+       },
+       {
+         "item": "carrot",
+         "count": 10,
+         "price": 0.1
+       }
+     ],
+     "footers": [
+       {
+         "item": "total",
+         "count": 18,
+         "price": 5.4
+       }
+     ]
+   }
+
+.. attention::
+
+   Grouped records hold the table's ID and title, the column IDs and all rows' values by row-group kind: no boundaries
+   between row groups of one kind (the fruit and the vegetables are one list), no column groups, no row IDs, no values
+   of the table, its groups, rows and columns, no alignment and no key-value-pairs.
+
+.. rubric:: Values
+
+A value is written as the :mod:`json` module writes it: a tuple as an array, the keys of a dictionary as texts. An ID
+is a text, a number or a boolean, a key of a key-value-pair a text. A value or an ID JSON can't encode - a
+:class:`~datetime.datetime`, a :class:`~pathlib.Path`, an own class, a ``NaN`` - raises a
+:exc:`~pyTooling.Table.JSON.JSONTableError` naming its element, e.g. ``Cell in row 2, column 1 has a value JSON can't
+encode.``
