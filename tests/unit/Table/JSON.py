@@ -42,7 +42,7 @@ from pyTooling            import Resources
 from pyTooling.Common     import readResourceFile
 from pyTooling.Table      import GroupKind, HorizontalAlignment, VerticalAlignment, Cell, Row, Column, RowGroup, \
                                  ColumnGroup, Table
-from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONForm, \
+from pyTooling.Table.JSON import SCHEMA_VERSION_LATEST, SCHEMA_FILES, JSONTableError, FormatVersion, JSONDialect, \
                                  JSONWriter
 from pyTooling.Testing    import Testcase
 
@@ -279,7 +279,7 @@ class Writing(Testcase):
 		self.assertEqual("Row 1 has an ID JSON can't encode.", str(context.exception))
 
 	def test_Records(self) -> None:
-		writer = JSONWriter(JSONForm.Records)
+		writer = JSONWriter(JSONDialect.Records)
 		table =  createTable()
 		table.Rows[1]["format"] = {"bold"}
 		table.Rows[0].Cells[0].Value = datetime(2026, 12, 14)
@@ -295,25 +295,25 @@ class Writing(Testcase):
 		table.Rows[2].Cells[0].Value = datetime(2026, 12, 14)
 
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.Records).Render(table)
+			_ = JSONWriter(JSONDialect.Records).Render(table)
 		self.assertEqual("Cell in row 2, column 0 has a value JSON can't encode.", str(context.exception))
 
 	def test_Records_IDs(self) -> None:
 		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="a"), Column(columnID=1))), ))
 
-		self.assertFalse(JSONWriter(JSONForm.Records).IsValid(table))
+		self.assertFalse(JSONWriter(JSONDialect.Records).IsValid(table))
 		self.assertTrue(JSONWriter().IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.Records).Render(table)
+			_ = JSONWriter(JSONDialect.Records).Render(table)
 		self.assertEqual("Column 1 has no ID of type 'str', which records need as key.", str(context.exception))
 
 	def test_Records_Spans(self) -> None:
 		table = createTable()
 		table.Rows[2].Cells[0].ColumnSpan = 2
 
-		self.assertFalse(JSONWriter(JSONForm.Records).IsValid(table))
+		self.assertFalse(JSONWriter(JSONDialect.Records).IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.Records).Render(table)
+			_ = JSONWriter(JSONDialect.Records).Render(table)
 		self.assertEqual(
 			"Table has a cell spanning several columns or rows, which records can't hold.",
 			str(context.exception)
@@ -321,10 +321,10 @@ class Writing(Testcase):
 		self.assertIn("Got the cell in row 2, column 0 spanning 2 columns and 1 rows.", context.exception.__notes__)
 
 	def test_Records_Empty(self) -> None:
-		self.assertEqual("[]", JSONWriter(JSONForm.Records).Render(Table()))
+		self.assertEqual("[]", JSONWriter(JSONDialect.Records).Render(Table()))
 
 	def test_GroupedRecords(self) -> None:
-		writer = JSONWriter(JSONForm.GroupedRecords)
+		writer = JSONWriter(JSONDialect.GroupedRecords)
 		table =  createGroceries()
 
 		self.assertTrue(writer.IsValid(table))
@@ -364,7 +364,7 @@ class Writing(Testcase):
 				"columns": ["name", "min", "max"],
 				"body":    [{"name": "alpha", "min": 1, "max": 2.5}, {"name": "beta", "min": None, "max": True}]
 			},
-			json_loads(JSONWriter(JSONForm.GroupedRecords).Render(table))
+			json_loads(JSONWriter(JSONDialect.GroupedRecords).Render(table))
 		)
 
 	def test_GroupedRecords_Order(self) -> None:
@@ -377,10 +377,10 @@ class Writing(Testcase):
 			)
 		)
 
-		self.assertFalse(JSONWriter(JSONForm.GroupedRecords).IsValid(table))
-		self.assertTrue(JSONWriter(JSONForm.Records).IsValid(table))
+		self.assertFalse(JSONWriter(JSONDialect.GroupedRecords).IsValid(table))
+		self.assertTrue(JSONWriter(JSONDialect.Records).IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+			_ = JSONWriter(JSONDialect.GroupedRecords).Render(table)
 		self.assertEqual(
 			"Row group 1 of kind 'Header' follows one of kind 'Body', which grouped records can't hold.",
 			str(context.exception)
@@ -395,21 +395,21 @@ class Writing(Testcase):
 		table.Rows[0].Cells[2].Value = datetime(2026, 12, 14)
 
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+			_ = JSONWriter(JSONDialect.GroupedRecords).Render(table)
 		self.assertEqual("Cell in row 0, column 2 has a value JSON can't encode.", str(context.exception))
 
 	def test_GroupedRecords_IDs(self) -> None:
 		table = Table(("groceries", 2026))
 
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+			_ = JSONWriter(JSONDialect.GroupedRecords).Render(table)
 		self.assertEqual("Table has an ID JSON can't encode.", str(context.exception))
 
 		table = Table(columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="a"), Column())), ))
 
-		self.assertFalse(JSONWriter(JSONForm.GroupedRecords).IsValid(table))
+		self.assertFalse(JSONWriter(JSONDialect.GroupedRecords).IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+			_ = JSONWriter(JSONDialect.GroupedRecords).Render(table)
 		self.assertEqual("Column 1 has no ID of type 'str', which records need as key.", str(context.exception))
 
 	def test_GroupedRecords_Spans(self) -> None:
@@ -417,9 +417,9 @@ class Writing(Testcase):
 		table.Rows[4].Cells[1].Value = None
 		table.Rows[4].Cells[0].ColumnSpan = 2
 
-		self.assertFalse(JSONWriter(JSONForm.GroupedRecords).IsValid(table))
+		self.assertFalse(JSONWriter(JSONDialect.GroupedRecords).IsValid(table))
 		with self.assertRaises(JSONTableError) as context:
-			_ = JSONWriter(JSONForm.GroupedRecords).Render(table)
+			_ = JSONWriter(JSONDialect.GroupedRecords).Render(table)
 		self.assertEqual(
 			"Table has a cell spanning several columns or rows, which records can't hold.",
 			str(context.exception)
@@ -428,7 +428,7 @@ class Writing(Testcase):
 	def test_GroupedRecords_Empty(self) -> None:
 		self.assertEqual(
 			"{\"format\": \"1.0\", \"columns\": []}",
-			JSONWriter(JSONForm.GroupedRecords, None).Render(Table())
+			JSONWriter(JSONDialect.GroupedRecords, None).Render(Table())
 		)
 
 	def test_Reuse(self) -> None:
@@ -460,13 +460,13 @@ class Writing(Testcase):
 	def test_Table_ToJSON(self) -> None:
 		with TemporaryDirectory() as directory:
 			path = Path(directory) / "Results.json"
-			createTable().ToJSON(path, JSONForm.Records, None)
+			createTable().ToJSON(path, JSONDialect.Records, None)
 
-			self.assertEqual(JSONWriter(JSONForm.Records, None).Render(createTable()), path.read_text(encoding="utf-8"))
+			self.assertEqual(JSONWriter(JSONDialect.Records, None).Render(createTable()), path.read_text(encoding="utf-8"))
 
-			createGroceries().ToJSON(path, JSONForm.GroupedRecords)
+			createGroceries().ToJSON(path, JSONDialect.GroupedRecords)
 			self.assertEqual(
-				JSONWriter(JSONForm.GroupedRecords).Render(createGroceries()),
+				JSONWriter(JSONDialect.GroupedRecords).Render(createGroceries()),
 				path.read_text(encoding="utf-8")
 			)
 
@@ -477,12 +477,12 @@ class Writing(Testcase):
 			self.assertEqual(JSONWriter().Render(createTable()), path.read_text(encoding="utf-8"))
 
 	def test_Properties(self) -> None:
-		writer = JSONWriter(JSONForm.GroupedRecords, 4)
+		writer = JSONWriter(JSONDialect.GroupedRecords, 4)
 
-		self.assertIs(JSONForm.GroupedRecords, writer.Form)
+		self.assertIs(JSONDialect.GroupedRecords, writer.Dialect)
 		self.assertEqual(4, writer.Indent)
-		self.assertIs(JSONForm.Document, JSONWriter().Form)
-		self.assertIs(JSONForm.Document, JSONForm.DEFAULT)
+		self.assertIs(JSONDialect.Document, JSONWriter().Dialect)
+		self.assertIs(JSONDialect.Document, JSONDialect.DEFAULT)
 		self.assertEqual(2, JSONWriter().Indent)
 		self.assertEqual("Table-v1.0.schema.json", FormatVersion.Version1_0.Schema.name)
 		self.assertEqual({FormatVersion.Version1_0: Path("Table-v1.0.schema.json")}, SCHEMA_FILES)
@@ -490,15 +490,15 @@ class Writing(Testcase):
 	def test_Parameters(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = JSONWriter(None)
-		self.assertEqual("Parameter 'form' is None.", str(context.exception))
+		self.assertEqual("Parameter 'dialect' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = JSONWriter("records")
-		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
+		self.assertEqual("Parameter 'dialect' is not of type 'JSONDialect'.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = JSONWriter(True)
-		self.assertEqual("Parameter 'form' is not of type 'JSONForm'.", str(context.exception))
+		self.assertEqual("Parameter 'dialect' is not of type 'JSONDialect'.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			_ = JSONWriter(indent="\t")

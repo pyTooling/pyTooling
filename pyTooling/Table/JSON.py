@@ -33,9 +33,9 @@ Writing a :class:`~pyTooling.Table.Table` as JSON.
 
 A :class:`JSONWriter` writes a table as a JSON document. :meth:`Table.ToJSON() <pyTooling.Table.Table.ToJSON>` is a
 shortcut for it. The document holds the whole table - title, IDs, groups with their kinds, spans, alignment, values and
-key-value-pairs - and states its format version (:class:`FormatVersion`). As other forms
-(:class:`~pyTooling.Table.JSON.JSONForm`), the writer writes **records** - a list of objects, one per body row, keyed by
-column ID - and **grouped records** - the column IDs and a list of records per row-group kind.
+key-value-pairs - and states its format version (:class:`FormatVersion`). As other dialects (:class:`JSONDialect`),
+the writer writes **records** - a list of objects, one per body row, keyed by column ID - and **grouped records** - the
+column IDs and a list of records per row-group kind.
 
 .. hint::
 
@@ -109,21 +109,21 @@ class FormatVersion(StringEnum):
 
 
 @export
-class JSONForm(StringEnum):
+class JSONDialect(StringEnum):
 	"""
-	Form of the JSON text a :class:`JSONWriter` writes.
+	Dialect of the JSON text a :class:`JSONWriter` writes.
 
 	.. seealso::
 
 	   :ref:`STRUCT/Table/JSON`
-	      |rarr| The forms with examples.
+	      |rarr| The dialects with examples.
 	"""
 
 	Document =       "document"         #: A JSON object holding the whole table, as its JSON Schema describes it.
 	Records =        "records"          #: A JSON array of objects, one per body row, keyed by column ID.
 	GroupedRecords = "grouped-records"  #: A JSON object of the column IDs and the records of each row-group kind.
 
-	DEFAULT = Document                  #: The form used if none is given.
+	DEFAULT = Document                  #: The dialect used if none is given.
 
 
 SCHEMA_VERSION_LATEST: FormatVersion = FormatVersion.Version1_0
@@ -172,7 +172,7 @@ class JSONWriter(Visitor):
 	   table, its groups, rows and columns, no alignment and no key-value-pairs.
 	"""
 
-	_form:         JSONForm              #: Form of the JSON texts written.
+	_dialect:      JSONDialect           #: Dialect of the JSON texts written.
 	_indent:       Nullable[int]         #: Number of blanks indenting a nesting level, or ``None`` for one line.
 	_document:     Any                   #: The document, the records or the grouped records built by :meth:`Render`.
 	_columnGroups: list[dict[str, Any]]  #: Column groups of the document built by :meth:`Render`.
@@ -182,26 +182,26 @@ class JSONWriter(Visitor):
 	_cells:        list[Any]             #: Cells of the row being visited, or its values for records.
 	_columnIDs:    list[str]             #: IDs of the table's columns, the keys of records.
 
-	def __init__(self, form: JSONForm = JSONForm.DEFAULT, indent: Nullable[int] = 2) -> None:
+	def __init__(self, dialect: JSONDialect = JSONDialect.DEFAULT, indent: Nullable[int] = 2) -> None:
 		"""
 		Initializes a writer of JSON documents and files.
 
-		:param form:        Optional, form of the JSON texts written. Default: :attr:`JSONForm.Document
-		                    <pyTooling.Table.JSON.JSONForm.Document>`.
+		:param dialect:     Optional, dialect of the JSON texts written. Default: :attr:`JSONDialect.Document
+		                    <pyTooling.Table.JSON.JSONDialect.Document>`.
 		:param indent:      Optional, number of blanks indenting a nesting level, or ``None`` for one line. Default:
 		                    ``2``.
-		:raises ValueError: If parameter 'form' is None.
-		:raises TypeError:  If parameter 'form' is not of type :class:`~pyTooling.Table.JSON.JSONForm`.
+		:raises ValueError: If parameter 'dialect' is None.
+		:raises TypeError:  If parameter 'dialect' is not of type :class:`~pyTooling.Table.JSON.JSONDialect`.
 		:raises TypeError:  If parameter 'indent' is not of type :class:`int`.
 		:raises ValueError: If parameter 'indent' is negative.
 		"""
 		super().__init__()
 
-		if form is None:
-			raise ValueError("Parameter 'form' is None.")
-		elif not isinstance(form, JSONForm):
-			ex = TypeError("Parameter 'form' is not of type 'JSONForm'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(form)}'.")
+		if dialect is None:
+			raise ValueError("Parameter 'dialect' is None.")
+		elif not isinstance(dialect, JSONDialect):
+			ex = TypeError("Parameter 'dialect' is not of type 'JSONDialect'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dialect)}'.")
 			raise ex
 
 		if indent is not None:
@@ -214,7 +214,7 @@ class JSONWriter(Visitor):
 				ex.add_note(f"Got value '{indent}'.")
 				raise ex
 
-		self._form =         form
+		self._dialect =      dialect
 		self._indent =       indent
 		self._document =     None
 		self._columnGroups = []
@@ -225,13 +225,13 @@ class JSONWriter(Visitor):
 		self._columnIDs =    []
 
 	@readonly
-	def Form(self) -> JSONForm:
+	def Dialect(self) -> JSONDialect:
 		"""
-		Read-only property to access the form of the JSON texts written (:attr:`_form`).
+		Read-only property to access the dialect of the JSON texts written (:attr:`_dialect`).
 
-		:returns: The form of the writer.
+		:returns: The dialect of the writer.
 		"""
-		return self._form
+		return self._dialect
 
 	@readonly
 	def Indent(self) -> Nullable[int]:
@@ -244,7 +244,7 @@ class JSONWriter(Visitor):
 
 	def IsValid(self, table: Table) -> bool:
 		"""
-		Check if a table can be written in the writer's form.
+		Check if a table can be written in the writer's dialect.
 
 		A document expresses every table. Records need an ID of type :class:`str` for each column and no cell spanning
 		several columns or rows. Grouped records need the same, and the row groups in the order header, body, footer.
@@ -262,7 +262,7 @@ class JSONWriter(Visitor):
 			ex.add_note(f"Got type '{getFullyQualifiedName(table)}'.")
 			raise ex
 
-		if self._form is JSONForm.Document:
+		if self._dialect is JSONDialect.Document:
 			return True
 
 		for column in table.IterateColumns():
@@ -274,7 +274,7 @@ class JSONWriter(Visitor):
 				if cell._columnSpan > 1 or cell._rowSpan > 1:
 					return False
 
-		if self._form is JSONForm.GroupedRecords:
+		if self._dialect is JSONDialect.GroupedRecords:
 			for previousGroup, rowGroup in zip(table._rowGroups, table._rowGroups[1:]):
 				if rowGroup._kind.value < previousGroup._kind.value:
 					return False
@@ -349,8 +349,8 @@ class JSONWriter(Visitor):
 
 					rowIndex += 1
 
-		if self._form is not JSONForm.Document:
-			if self._form is JSONForm.GroupedRecords and table._id is not None and (
+		if self._dialect is not JSONDialect.Document:
+			if self._dialect is JSONDialect.GroupedRecords and table._id is not None and (
 				not isinstance(table._id, (str, int, float)) or (isinstance(table._id, float) and not isfinite(table._id))
 			):
 				ex = JSONTableError("Table has an ID JSON can't encode.")
@@ -359,7 +359,7 @@ class JSONWriter(Visitor):
 				raise ex
 
 			for rowIndex, row in enumerate(table.IterateRows()):
-				if self._form is JSONForm.Records and row._parent._kind is not GroupKind.Body:
+				if self._dialect is JSONDialect.Records and row._parent._kind is not GroupKind.Body:
 					continue
 
 				for columnIndex, cell in enumerate(row._cells):
@@ -408,7 +408,7 @@ class JSONWriter(Visitor):
 		self._columnIDs =    []
 		table.Visit(self)
 
-		if self._form is JSONForm.GroupedRecords:
+		if self._dialect is JSONDialect.GroupedRecords:
 			for key in _GROUPED_RECORDS_KEYS.values():
 				if len(self._document[key]) == 0:
 					del self._document[key]
@@ -485,7 +485,7 @@ class JSONWriter(Visitor):
 
 		:param table: The table.
 		"""
-		if self._form is JSONForm.Records:
+		if self._dialect is JSONDialect.Records:
 			self._document =  []
 			self._columnIDs = [column._id for column in table.IterateColumns()]
 			return
@@ -497,7 +497,7 @@ class JSONWriter(Visitor):
 		if table._title is not None:
 			node["title"] = table._title
 
-		if self._form is JSONForm.GroupedRecords:
+		if self._dialect is JSONDialect.GroupedRecords:
 			node["columns"] = self._columnIDs = [column._id for column in table.IterateColumns()]
 			for key in _GROUPED_RECORDS_KEYS.values():
 				node[key] = []
@@ -515,7 +515,7 @@ class JSONWriter(Visitor):
 
 		:param columnGroup: The column group.
 		"""
-		if self._form is not JSONForm.Document:
+		if self._dialect is not JSONDialect.Document:
 			return
 
 		node = {"kind": columnGroup._kind.name}
@@ -529,7 +529,7 @@ class JSONWriter(Visitor):
 
 		:param column: The column.
 		"""
-		if self._form is not JSONForm.Document:
+		if self._dialect is not JSONDialect.Document:
 			return
 
 		node = {} if column._id is None else {"id": column._id}
@@ -544,10 +544,10 @@ class JSONWriter(Visitor):
 
 		:param rowGroup: The row group.
 		"""
-		if self._form is JSONForm.GroupedRecords:
+		if self._dialect is JSONDialect.GroupedRecords:
 			self._rows = self._document[_GROUPED_RECORDS_KEYS[rowGroup._kind]]
 			return
-		elif self._form is JSONForm.Records:
+		elif self._dialect is JSONDialect.Records:
 			return
 
 		node = {"kind": rowGroup._kind.name}
@@ -562,7 +562,7 @@ class JSONWriter(Visitor):
 		:param row: The row.
 		"""
 		self._cells = []
-		if self._form is not JSONForm.Document:
+		if self._dialect is not JSONDialect.Document:
 			return
 
 		node = {} if row._id is None else {"id": row._id}
@@ -577,9 +577,9 @@ class JSONWriter(Visitor):
 
 		:param row: The row.
 		"""
-		if self._form is JSONForm.Records and row._parent._kind is GroupKind.Body:
+		if self._dialect is JSONDialect.Records and row._parent._kind is GroupKind.Body:
 			self._document.append(dict(zip(self._columnIDs, self._cells)))
-		elif self._form is JSONForm.GroupedRecords:
+		elif self._dialect is JSONDialect.GroupedRecords:
 			self._rows.append(dict(zip(self._columnIDs, self._cells)))
 
 	def VisitCell(self, cell: Cell) -> None:
@@ -588,7 +588,7 @@ class JSONWriter(Visitor):
 
 		:param cell: The cell.
 		"""
-		if self._form is not JSONForm.Document:
+		if self._dialect is not JSONDialect.Document:
 			self._cells.append(cell._value)
 			return
 

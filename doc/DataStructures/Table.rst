@@ -732,15 +732,15 @@ A document follows the JSON Schema of its format version, :ref:`Table v1.0 <SCHE
 
 .. rubric:: Records
 
-As another form (:attr:`JSONForm.Records <pyTooling.Table.JSON.JSONForm.Records>`), the writer writes **records**: a
-JSON array of objects, one per body row, mapping each column's ID to the row's value in that column. It needs an ID of
-type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer writes
+**records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column. It
+needs an ID of type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
 
 .. code-block:: Python
 
-   from pyTooling.Table.JSON import JSONForm
+   from pyTooling.Table.JSON import JSONDialect
 
-   print(JSONWriter(JSONForm.Records, indent=None).Render(table))
+   print(JSONWriter(JSONDialect.Records, indent=None).Render(table))
 
 .. code-block:: JSON
 
@@ -753,18 +753,18 @@ type :class:`str` for each column and no spans (:meth:`~pyTooling.Table.JSON.JSO
 
 .. rubric:: Grouped Records
 
-As a third form (:attr:`JSONForm.GroupedRecords <pyTooling.Table.JSON.JSONForm.GroupedRecords>`), the writer writes
-**grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them, the
-column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``). The
-rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title. Like
-records, it needs an ID of type :class:`str` for each column and no spans, and the row groups in the order header, body,
-footer. A table with a header row group between two body row groups doesn't fit
+As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer
+writes **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if it has them,
+the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``, ``footers``).
+The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing ID or title.
+Like records, it needs an ID of type :class:`str` for each column and no spans, and the row groups in the order header,
+body, footer. A table with a header row group between two body row groups doesn't fit
 (:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
 
 .. code-block:: Python
 
    from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
-   from pyTooling.Table.JSON import JSONForm, JSONWriter
+   from pyTooling.Table.JSON import JSONDialect, JSONWriter
 
    groceries = Table(
      "groceries",
@@ -778,7 +778,7 @@ footer. A table with a header row group between two body row groups doesn't fit
      )
    )
 
-   print(JSONWriter(JSONForm.GroupedRecords).Render(groceries))
+   print(JSONWriter(JSONDialect.GroupedRecords).Render(groceries))
 
 .. code-block:: JSON
 
