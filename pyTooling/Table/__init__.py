@@ -2157,7 +2157,7 @@ class Table(Base, AlignmentMixin):
 		:raises JSONTableError:         If the file couldn't be read.
 		:raises JSONTableError:         If the file isn't encoded in UTF-8.
 		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
-		                                Install the extra ``pyTooling[tracing]``.
+		                                Install the extra ``pyTooling[table]``.
 		:raises JSONTableError:         If the file's text can't be read as a table, see :meth:`JSONReader.Parse()
 		                                <pyTooling.Table.JSON.JSONReader.Parse>`.
 		"""

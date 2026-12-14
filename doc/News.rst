@@ -27,10 +27,10 @@ Version 10.x (2026)
        :class:`~pyTooling.Table.JSON.JSONWriter` and a :class:`~pyTooling.Table.JSON.JSONReader`, which also write and
        read JSON texts. A document holds the whole table - title, IDs, groups, spans, alignment, values and
        key-value-pairs - and states its format version; the reader validates it against the JSON Schema :ref:`Table v1.0
-       <SCHEMAS/Table-v1.0>`. As other dialects (:class:`~pyTooling.Table.JSON.JSONDialect`), both write and read
-       records - an object per body row, keyed by column ID - and grouped records - the column IDs and the records of
-       the header, body and footer rows. A value JSON can't encode raises a :exc:`~pyTooling.Table.JSON.JSONTableError`
-       naming its cell.
+       <SCHEMAS/Table-v1.0>`, which needs the new extra ``pyTooling[table]``. As other dialects
+       (:class:`~pyTooling.Table.JSON.JSONDialect`), both write and read records - an object per body row, keyed by
+       column ID - and grouped records - the column IDs and the records of the header, body and footer rows. A value
+       JSON can't encode raises a :exc:`~pyTooling.Table.JSON.JSONTableError` naming its cell.
 
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 

@@ -699,7 +699,7 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 		:raises JSONTableError:         If the document states no format version, or an unknown one. |br|
 		                                The note lists the known format versions.
 		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
-		                                Install the extra ``pyTooling[tracing]``.
+		                                Install the extra ``pyTooling[table]``.
 		:raises JSONTableError:         If the JSON Schema can't be read from the package resources.
 		:raises JSONTableError:         If the document isn't valid according to the JSON Schema. |br|
 		                                A note per violation names its position in the document.
@@ -908,7 +908,7 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 		:raises JSONTableError:         If the document isn't an object.
 		:raises JSONTableError:         If the document states no format version, or an unknown one.
 		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
-		                                Install the extra ``pyTooling[tracing]``.
+		                                Install the extra ``pyTooling[table]``.
 		:raises JSONTableError:         If the JSON Schema can't be read from the package resources.
 		:raises JSONTableError:         If the document isn't valid according to the JSON Schema.
 		:raises JSONTableError:         If a row has not one cell per column.
@@ -938,7 +938,7 @@ class JSONReader(metaclass=ExtendedType, slots=True):
 		try:
 			from jsonschema import Draft202012Validator
 		except ImportError as cause:  # pragma: no cover
-			raise MissingDependencyError(dependency="jsonschema", extra="tracing") from cause
+			raise MissingDependencyError(dependency="jsonschema", extra="table") from cause
 
 		schemaFile = SCHEMA_FILES[formatVersion]
 		try:

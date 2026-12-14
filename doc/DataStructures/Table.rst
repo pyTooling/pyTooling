@@ -733,8 +733,8 @@ an element without an ID, and only its own alignment. A cell spanning several co
 
 The reader validates a document against the JSON Schema of the format version it states, :ref:`Table v1.0
 <SCHEMAS/Table-v1.0>` (:data:`~pyTooling.Table.JSON.SCHEMA_FILES`), so reading a document needs the package
-``jsonschema``. Then it checks what a schema can't: one cell per column in each row, unique IDs, and spans matching the
-``null`` positions.
+``jsonschema``, which the extra ``pyTooling[table]`` installs. Then it checks what a schema can't: one cell per column
+in each row, unique IDs, and spans matching the ``null`` positions.
 
 .. rubric:: Records
 

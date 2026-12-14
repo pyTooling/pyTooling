@@ -90,6 +90,12 @@ When installed as ``pyTooling[dependencies]``:
    :caption: Dependencies added by the ``dependencies`` extra.
 
 
+When installed as ``pyTooling[table]``, for reading a table from a JSON document:
+
+.. dependency-table:: table
+   :caption: Dependencies added by the ``table`` extra.
+
+
 When installed as ``pyTooling[testing]``:
 
 .. dependency-table:: testing

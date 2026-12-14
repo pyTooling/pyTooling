@@ -302,6 +302,7 @@ pyTooling_Dependency_Requirements = {
 	"yaml":          {"package":  "pyTooling[yaml]"},
 	"diagram":       {"package":  "pyTooling[diagram]"},
 	"idna":          {"package":  "pyTooling[idna]"},
+	"table":         {"package":  "pyTooling[table]"},
 	"dependencies":  {"package":  "pyTooling[dependencies]"},
 	"testing":       {"package":  "pyTooling[testing]"},
 	"tracing":       {"package":  "pyTooling[tracing]"},
