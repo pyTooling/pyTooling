@@ -479,28 +479,32 @@ class ToGraph(Testcase):
 		storage = PackageStorage("storage", graph=dependencyGraph)
 		package = storage.CreatePackage("colorama")
 		known = PackageVersion(SemanticVersion.Parse("0.4.6"), package, releasedAt=datetime(2022, 10, 25, 2, 30, 23))
-		known._licenseExpression = LicenseExpression.Parse("BSD-3-Clause")
-		known._licenseURL =        URL.Parse("https://github.com/tartley/colorama/blob/master/LICENSE.txt")
-		known._finding =           "LICENSE.txt rewords the third clause."
-		known._repositoryURL =     URL.Parse("https://github.com/tartley/colorama")
-		known._documentationURL =  URL.Parse("https://github.com/tartley/colorama#readme")
-		known._issueTrackerURL =   URL.Parse("https://github.com/tartley/colorama/issues")
-		known._projectURL =        URL.Parse("https://pypi.org/project/colorama/")
-		known._changelogURL =      URL.Parse("https://github.com/tartley/colorama/blob/master/CHANGELOG.rst")
+		known._licenseExpression =       LicenseExpression.Parse("BSD-3-Clause")
+		known._licenseURL =              URL.Parse("https://github.com/tartley/colorama/blob/master/LICENSE.txt")
+		known._licenseJustification =    "Only the classifier 'BSD License'."
+		known._finding =                 "LICENSE.txt rewords the third clause."
+		known._repositoryURL =           URL.Parse("https://github.com/tartley/colorama")
+		known._repositoryJustification = "PyPI names the homepage only."
+		known._documentationURL =        URL.Parse("https://github.com/tartley/colorama#readme")
+		known._issueTrackerURL =         URL.Parse("https://github.com/tartley/colorama/issues")
+		known._projectURL =              URL.Parse("https://pypi.org/project/colorama/")
+		known._changelogURL =            URL.Parse("https://github.com/tartley/colorama/blob/master/CHANGELOG.rst")
 		unknown = PackageVersion(SemanticVersion.Parse("0.4.5"), package)
 
 		graph = dependencyGraph.ToGraph()
 
 		self.assertDictEqual({
-			"license":          known._licenseExpression,
-			"releasedAt":       known._releasedAt,
-			"finding":          known._finding,
-			"licenseURL":       known._licenseURL,
-			"repositoryURL":    known._repositoryURL,
-			"documentationURL": known._documentationURL,
-			"issueTrackerURL":  known._issueTrackerURL,
-			"projectURL":       known._projectURL,
-			"changelogURL":     known._changelogURL,
+			"license":                 known._licenseExpression,
+			"releasedAt":              known._releasedAt,
+			"licenseJustification":    known._licenseJustification,
+			"finding":                 known._finding,
+			"repositoryJustification": known._repositoryJustification,
+			"licenseURL":              known._licenseURL,
+			"repositoryURL":           known._repositoryURL,
+			"documentationURL":        known._documentationURL,
+			"issueTrackerURL":         known._issueTrackerURL,
+			"projectURL":              known._projectURL,
+			"changelogURL":            known._changelogURL,
 		}, graph.GetVertexByID(known)._dict)
 		self.assertListEqual(["license"], list(graph.GetVertexByID(unknown)._dict))
 		self.assertIsInstance(graph.GetVertexByID(unknown)["license"], UnknownLicense)

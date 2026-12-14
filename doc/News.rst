@@ -10,6 +10,26 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Dependency`
+
+     * A release whose license or source repository is stated by a license override keeps the override's
+       justification: :attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification` and
+       :attr:`~pyTooling.Dependency.PackageVersion.RepositoryJustification`, mirrored for the latest version by
+       :attr:`Package.RepositoryJustification <pyTooling.Dependency.Package.RepositoryJustification>`.
+       :meth:`~pyTooling.Dependency.PackageDependencyGraph.ToGraph` exports them as key-value pairs
+       ``licenseJustification`` and ``repositoryJustification``.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Dependency`
+
+     * A license override's ``licenseURL`` and ``repository`` stated for a range of versions didn't reach a release: a
+       release looked them up without its version, so only a key naming no version applied.
+
 .. topic:: :gh:`v10.4.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.4.0>`
 
    .. rubric:: New Features
