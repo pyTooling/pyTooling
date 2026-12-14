@@ -29,10 +29,11 @@
 # ==================================================================================================================== #
 #
 """
-Writing a :class:`~pyTooling.Table.Table` as comma-separated values (CSV).
+Reading and writing a :class:`~pyTooling.Table.Table` as comma-separated values (CSV).
 
-A :class:`CSVWriter` writes a table as CSV, following a :class:`Dialect`: the delimiter, the quoting and the line
-terminator. :meth:`Table.ToCSV() <pyTooling.Table.Table.ToCSV>` is a shortcut for it.
+A :class:`CSVReader` reads a CSV text or file into a table, a :class:`CSVWriter` writes a table as CSV. Both follow a
+:class:`Dialect`: the delimiter, the quoting and the line terminator. :meth:`Table.FromCSV()
+<pyTooling.Table.Table.FromCSV>` and :meth:`Table.ToCSV() <pyTooling.Table.Table.ToCSV>` are shortcuts for both.
 
 .. hint::
 
@@ -46,31 +47,32 @@ terminator. :meth:`Table.ToCSV() <pyTooling.Table.Table.ToCSV>` is a shortcut fo
       |rarr| A renderer writing a table as a Markdown table.
 """
 from csv                   import Error as csv_Error, QUOTE_ALL, QUOTE_MINIMAL, QUOTE_NONE, QUOTE_NONNUMERIC, \
-                                  writer as csv_writer
+                                  reader as csv_reader, writer as csv_writer
 from enum                  import Enum
 from io                    import StringIO
 from pathlib               import Path
-from typing                import Any, Optional as Nullable, Self
+from typing                import Any, Callable, Hashable, Mapping, Optional as Nullable, Self
 
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Decorators  import export, readonly
 from pyTooling.MetaClasses import ExtendedType
-from pyTooling.Table       import GroupKind, TableError, Cell, Row, Table, Visitor
+from pyTooling.Table       import GroupKind, TableError, Cell, Row, Column, RowGroup, ColumnGroup, Table, Visitor
 
 
 @export
 class CSVTableError(TableError):
 	"""
-	The exception is raised when a table can't be written as CSV.
+	The exception is raised when a table can't be read from a CSV text or written as CSV.
 
-	For example, a table with a cell spanning several columns can't be written as CSV.
+	For example, a CSV text with lines of different numbers of fields can't be read as a table, and a table with a cell
+	spanning several columns can't be written as CSV.
 	"""
 
 
 @export
 class Quoting(Enum):
 	"""
-	Fields a :class:`CSVWriter` encloses in quote characters.
+	Fields a :class:`CSVWriter` encloses in quote characters, and how a :class:`CSVReader` reads unquoted fields.
 
 	The members mirror the standard library's constants ``csv.QUOTE_*``.
 	"""
@@ -106,7 +108,7 @@ class Dialect(metaclass=ExtendedType, slots=True):
 
 	.. admonition:: csv parameterization
 
-	   :func:`csv.writer` is called with these named parameters:
+	   :func:`csv.reader` and :func:`csv.writer` are called with these named parameters:
 
 	   * ``delimiter=Delimiter``
 	   * ``quotechar=QuoteCharacter``
@@ -124,7 +126,7 @@ class Dialect(metaclass=ExtendedType, slots=True):
 	_skipInitialSpace: bool            #: Reading skips the blanks following a delimiter.
 	_lineTerminator:   str             #: Characters ending a written line.
 	_quoting:          _Quoting        #: Fields enclosed in quote characters.
-	_formatParameters: dict[str, Any]  #: The settings as named parameters of :func:`csv.writer`.
+	_formatParameters: dict[str, Any]  #: The settings as named parameters of :func:`csv.reader` and :func:`csv.writer`.
 
 	def __init__(
 		self,
@@ -428,6 +430,265 @@ class Dialect(metaclass=ExtendedType, slots=True):
 
 _Dialect = Dialect
 """Alias of :class:`Dialect` for annotations in a class with a property named ``Dialect``."""
+
+
+@export
+class CSVReader(metaclass=ExtendedType, slots=True):
+	"""
+	A reader of CSV texts and files: each line becomes a row of a table, each field a cell.
+
+	The table has a body column group of one column per field and a body row group of the lines. With ``header``, the
+	first line becomes a header row group, and its texts become the column IDs; an empty text gives a column without an
+	ID. Without a converter, a cell's value is the field's text. A converter per column - by column ID or by index -
+	converts the text of the column's body cells, e.g. :class:`int`.
+
+	Every line needs the same number of fields. An empty line is no row, a field without a value is an empty text. A
+	reader is configured once and reads many texts and files.
+	"""
+
+	_header:     bool                                  #: The first line becomes the header row.
+	_converters: dict[Hashable, Callable[[str], Any]]  #: Converter per column ID or column index.
+	_dialect:    _Dialect                              #: The syntax of the CSV texts.
+
+	def __init__(
+		self,
+		header:     bool                                              = True,
+		converters: Nullable[Mapping[Hashable, Callable[[str], Any]]] = None,
+		dialect:    _Dialect                                          = Dialect.Excel()
+	) -> None:
+		"""
+		Initializes a reader of CSV texts and files.
+
+		:param header:      Optional, the first line becomes the header row, and its texts the column IDs. Default:
+		                    ``True``.
+		:param converters:  Optional, mapping (dictionary) of a converter per column ID or column index. Default:
+		                    ``None``.
+		:param dialect:     Optional, the syntax of the CSV texts. Default: :meth:`Dialect.Excel`.
+		:raises ValueError: If parameter 'header' is None.
+		:raises TypeError:  If parameter 'header' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'converters' is not a mapping.
+		:raises TypeError:  If a value of parameter 'converters' is not callable.
+		:raises ValueError: If parameter 'dialect' is None.
+		:raises TypeError:  If parameter 'dialect' is not of type :class:`Dialect`.
+		"""
+		super().__init__()
+
+		if header is None:
+			raise ValueError("Parameter 'header' is None.")
+		elif not isinstance(header, bool):
+			ex = TypeError("Parameter 'header' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(header)}'.")
+			raise ex
+
+		if converters is not None and not isinstance(converters, Mapping):
+			ex = TypeError("Parameter 'converters' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(converters)}'.")
+			raise ex
+
+		if dialect is None:
+			raise ValueError("Parameter 'dialect' is None.")
+		elif not isinstance(dialect, Dialect):
+			ex = TypeError("Parameter 'dialect' is not of type 'Dialect'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(dialect)}'.")
+			raise ex
+
+		self._header =     header
+		self._converters = converterDict = {}
+		self._dialect =    dialect
+
+		if converters is None:
+			return
+
+		for key, converter in converters.items():
+			if not callable(converter):
+				ex = TypeError("A value of parameter 'converters' is not callable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(converter)}' for key '{key}'.")
+				raise ex
+
+			converterDict[key] = converter
+
+	@readonly
+	def Header(self) -> bool:
+		"""
+		Read-only property to access whether the first line becomes the header row (:attr:`_header`).
+
+		:returns: ``True``, if the first line becomes the header row, and its texts the column IDs.
+		"""
+		return self._header
+
+	@readonly
+	def Converters(self) -> dict[Hashable, Callable[[str], Any]]:
+		"""
+		Read-only property to return the converters per column ID or column index.
+
+		:returns: A copy of the mapping of converters.
+		"""
+		return dict(self._converters)
+
+	@readonly
+	def Dialect(self) -> _Dialect:
+		"""
+		Read-only property to access the syntax of the CSV texts (:attr:`_dialect`).
+
+		:returns: The dialect.
+		"""
+		return self._dialect
+
+	def Parse(self, text: str) -> Table:
+		"""
+		Read a CSV text into a new table.
+
+		An empty text gives a table without columns and rows. The column IDs are the texts of the header line. A
+		converter's key is a column ID, else a column index. With :attr:`Quoting.NonNumeric`, the :mod:`csv` module
+		converts unquoted fields to :class:`float`, before a converter gets them.
+
+		:param text:           The CSV text.
+		:returns:              The table.
+		:raises ValueError:    If parameter 'text' is None.
+		:raises TypeError:     If parameter 'text' is not of type :class:`str`.
+		:raises CSVTableError: If the text isn't valid CSV in the reader's dialect.
+		:raises CSVTableError: If a line has another number of fields than the first line.
+		:raises CSVTableError: If the header line has a text twice.
+		:raises CSVTableError: If a converter's key names no column.
+		:raises CSVTableError: If a column has a converter by its ID and one by its index.
+		:raises CSVTableError: If a converter raises an exception.
+		"""
+		if text is None:
+			raise ValueError("Parameter 'text' is None.")
+		elif not isinstance(text, str):
+			ex = TypeError("Parameter 'text' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
+			raise ex
+
+		csvReader = csv_reader(StringIO(text, newline=""), **self._dialect._formatParameters)
+		records: list[tuple[int, list[Any]]] = []
+		try:
+			for record in csvReader:
+				if len(record) > 0:
+					records.append((csvReader.line_num, record))
+		except (csv_Error, ValueError) as cause:
+			ex = CSVTableError(f"Line {csvReader.line_num} isn't valid CSV.")
+			ex.add_note(f"The csv module reports: {cause}")
+			raise ex from cause
+
+		if len(records) == 0:
+			return Table(columnGroups=(ColumnGroup(GroupKind.Body), ), rowGroups=(RowGroup(GroupKind.Body), ))
+
+		firstLine, firstRecord = records[0]
+		columnCount =            len(firstRecord)
+		for lineNumber, record in records:
+			if len(record) != columnCount:
+				ex = CSVTableError(f"Line {lineNumber} has {len(record)} fields, but line {firstLine} has {columnCount}.")
+				ex.add_note("Every line of a CSV text needs the same number of fields.")
+				raise ex
+
+		columnIDs:     list[Nullable[Hashable]] = [None] * columnCount
+		columnIndices: dict[Hashable, int]      = {}
+		if self._header:
+			for index, columnTitle in enumerate(firstRecord):
+				if columnTitle == "":
+					continue
+				elif columnTitle in columnIndices:
+					ex = CSVTableError(f"Header line {firstLine} has the text '{columnTitle}' twice.")
+					ex.add_note(f"Got it in column {columnIndices[columnTitle]} and in column {index}.")
+					raise ex
+
+				columnIDs[index] =           columnTitle
+				columnIndices[columnTitle] = index
+
+		converters: list[Nullable[Callable[[str], Any]]] = [None] * columnCount
+		for key, converter in self._converters.items():
+			if key in columnIndices:
+				index = columnIndices[key]
+			elif isinstance(key, int) and not isinstance(key, bool) and 0 <= key < columnCount:
+				index = key
+			else:
+				ex = CSVTableError(f"Converter for '{key}' names no column.")
+				ex.add_note(f"Got {columnCount} columns, {len(columnIndices)} of them with an ID.")
+				ex.add_note("A converter's key is a column ID or a column index.")
+				raise ex
+
+			if converters[index] is not None:
+				ex = CSVTableError(f"Column {index} has a converter by its ID and one by its index.")
+				ex.add_note(f"Got key '{key}'.")
+				raise ex
+
+			converters[index] = converter
+
+		rows = []
+		for lineNumber, record in records[1:] if self._header else records:
+			cells = []
+			for index, value in enumerate(record):
+				if (converter := converters[index]) is not None:
+					try:
+						value = converter(value)
+					except Exception as cause:
+						ex = CSVTableError(f"Field {index} of line {lineNumber} couldn't be converted.")
+						ex.add_note(f"Got text '{value}'.")
+						ex.add_note(f"The converter reports: {cause}")
+						raise ex from cause
+
+				cells.append(Cell(value))
+
+			rows.append(Row(cells))
+
+		rowGroups = []
+		if self._header:
+			rowGroups.append(RowGroup(GroupKind.Header, (Row([Cell(columnTitle) for columnTitle in firstRecord]), )))
+
+		rowGroups.append(RowGroup(GroupKind.Body, rows))
+		return Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, [Column(columnID=columnID) for columnID in columnIDs]), ),
+			rowGroups=rowGroups
+		)
+
+	def Read(self, path: Path, encoding: str = "utf-8") -> Table:
+		"""
+		Read a CSV file into a new table.
+
+		The file is read as a whole, then parsed by :meth:`Parse`.
+
+		:param path:           Path of the CSV file.
+		:param encoding:       Optional, encoding of the file. Default: ``utf-8``.
+		:returns:              The table.
+		:raises ValueError:    If parameter 'path' is None.
+		:raises TypeError:     If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises ValueError:    If parameter 'encoding' is None.
+		:raises TypeError:     If parameter 'encoding' is not of type :class:`str`.
+		:raises ValueError:    If parameter 'encoding' names no known encoding.
+		:raises CSVTableError: If the file couldn't be read.
+		:raises CSVTableError: If the file isn't encoded in parameter 'encoding'.
+		:raises CSVTableError: If the file's text can't be read as a table, see :meth:`Parse`.
+		"""
+		if path is None:
+			raise ValueError("Parameter 'path' is None.")
+		elif not isinstance(path, Path):
+			ex = TypeError("Parameter 'path' is not of type 'Path'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(path)}'.")
+			raise ex
+
+		if encoding is None:
+			raise ValueError("Parameter 'encoding' is None.")
+		elif not isinstance(encoding, str):
+			ex = TypeError("Parameter 'encoding' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(encoding)}'.")
+			raise ex
+
+		try:
+			with path.open("r", encoding=encoding, newline="") as file:
+				text = file.read()
+		except LookupError as cause:
+			ex = ValueError("Parameter 'encoding' names no known encoding.")
+			ex.add_note(f"Got value '{encoding}'.")
+			raise ex from cause
+		except UnicodeDecodeError as cause:
+			ex = CSVTableError(f"File '{path}' isn't encoded in '{encoding}'.")
+			ex.add_note(str(cause))
+			raise ex from cause
+		except OSError as cause:
+			raise CSVTableError(f"File '{path}' couldn't be read.") from cause
+
+		return self.Parse(text)
 
 
 @export

@@ -16,10 +16,12 @@ Version 10.x (2026)
 
    * :mod:`pyTooling.Table`
 
-     * A table is written as a CSV file: :meth:`~pyTooling.Table.Table.ToCSV`, a shortcut for a
-       :class:`~pyTooling.Table.CSV.CSVWriter`, which also writes CSV texts. A :class:`~pyTooling.Table.CSV.Dialect`
-       states delimiter, quoting and line terminator; Excel's, Excel's tab-separated and Unix's dialects are
-       classmethods, :meth:`~pyTooling.Table.CSV.Dialect.With` derives others.
+     * A table is read from and written as a CSV file: :meth:`Table.FromCSV() <pyTooling.Table.Table.FromCSV>` and
+       :meth:`~pyTooling.Table.Table.ToCSV`, shortcuts for a :class:`~pyTooling.Table.CSV.CSVReader` and a
+       :class:`~pyTooling.Table.CSV.CSVWriter`, which also read and write CSV texts. The first line becomes the header
+       row, its texts the column IDs; a converter per column converts its texts. A
+       :class:`~pyTooling.Table.CSV.Dialect` states delimiter, quoting and line terminator; Excel's, Excel's
+       tab-separated and Unix's dialects are classmethods, :meth:`~pyTooling.Table.CSV.Dialect.With` derives others.
 
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 

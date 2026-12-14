@@ -55,7 +55,8 @@ from __future__            import annotations
 
 from enum                  import Enum
 from pathlib               import Path
-from typing                import TYPE_CHECKING, Any, Generator, Hashable, Iterable, Mapping, Optional as Nullable
+from typing                import TYPE_CHECKING, Any, Callable, Generator, Hashable, Iterable, Mapping, \
+                                  Optional as Nullable
 
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
@@ -2065,6 +2066,50 @@ class Table(Base, AlignmentMixin):
 		self._rowGroups.append(footer)
 
 		return footer
+
+	@classmethod
+	def FromCSV(
+		cls,
+		path:       Path,
+		header:     bool                                              = True,
+		converters: Nullable[Mapping[Hashable, Callable[[str], Any]]] = None,
+		dialect:    Nullable[Dialect]                                 = None,
+		encoding:   str                                               = "utf-8"
+	) -> Table:
+		"""
+		Read a table from a CSV file.
+
+		A shortcut for :pycode:`CSVReader(header, converters, dialect).Read(path, encoding)`: see
+		:class:`~pyTooling.Table.CSV.CSVReader` for how a CSV file becomes a table.
+
+		:param path:           Path of the CSV file.
+		:param header:         Optional, the first line becomes the header row, and its texts the column IDs. Default:
+		                       ``True``.
+		:param converters:     Optional, mapping (dictionary) of a converter per column ID or column index. Default:
+		                       ``None``.
+		:param dialect:        Optional, the syntax of the CSV file. Default: ``None``, :meth:`Dialect.Excel()
+		                       <pyTooling.Table.CSV.Dialect.Excel>`.
+		:param encoding:       Optional, encoding of the file. Default: ``utf-8``.
+		:returns:              The table.
+		:raises ValueError:    If parameter 'path' is None.
+		:raises TypeError:     If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises ValueError:    If parameter 'header' is None.
+		:raises TypeError:     If parameter 'header' is not of type :class:`bool`.
+		:raises TypeError:     If parameter 'converters' is not a mapping.
+		:raises TypeError:     If a value of parameter 'converters' is not callable.
+		:raises TypeError:     If parameter 'dialect' is not of type :class:`~pyTooling.Table.CSV.Dialect`.
+		:raises ValueError:    If parameter 'encoding' is None.
+		:raises TypeError:     If parameter 'encoding' is not of type :class:`str`.
+		:raises ValueError:    If parameter 'encoding' names no known encoding.
+		:raises CSVTableError: If the file couldn't be read.
+		:raises CSVTableError: If the file isn't encoded in parameter 'encoding'.
+		:raises CSVTableError: If the file's text can't be read as a table, see :meth:`CSVReader.Parse()
+		                       <pyTooling.Table.CSV.CSVReader.Parse>`.
+		"""
+		from pyTooling.Table.CSV import CSVReader, Dialect
+
+		reader = CSVReader(header, converters, Dialect.Excel() if dialect is None else dialect)
+		return reader.Read(path, encoding)
 
 	def ToCSV(self, path: Path, dialect: Nullable[Dialect] = None, encoding: str = "utf-8") -> None:
 		"""

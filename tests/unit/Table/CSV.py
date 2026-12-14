@@ -29,15 +29,17 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.Table.CSV`: dialects and writing tables as CSV.
+Unit tests for :mod:`pyTooling.Table.CSV`: dialects, writing tables as CSV and reading CSV texts into tables.
 """
 from csv                 import excel, excel_tab, unix_dialect
 from pathlib             import Path
 from tempfile            import TemporaryDirectory
 
 from pyTooling.Table     import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
-from pyTooling.Table.CSV import CSVTableError, Quoting, Dialect, CSVWriter
+from pyTooling.Table.CSV import CSVTableError, Quoting, Dialect, CSVReader, CSVWriter
 from pyTooling.Testing   import Testcase
+
+from .                   import rowValues
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -453,3 +455,263 @@ class Writing(Testcase):
 		with self.assertRaises(TypeError) as context:
 			CSVWriter().Write(createTable(), Path("Results.csv"), 8)
 		self.assertEqual("Parameter 'encoding' is not of type 'str'.", str(context.exception))
+
+
+class Reading(Testcase):
+	def test_Parse(self) -> None:
+		table = CSVReader().Parse("Name,Value\r\nalpha,1\r\n\"beta, gamma\",\r\n")
+
+		self.assertEqual(2, table.RowGroupCount)
+		self.assertIs(GroupKind.Header, table.RowGroups[0].Kind)
+		self.assertIs(GroupKind.Body, table.RowGroups[1].Kind)
+		self.assertEqual(1, table.ColumnGroupCount)
+		self.assertIs(GroupKind.Body, table.ColumnGroups[0].Kind)
+		self.assertEqual(["Name", "Value"], [column.ID for column in table.Columns])
+		self.assertEqual(
+			[["Name", "Value"], ["alpha", "1"], ["beta, gamma", ""]],
+			rowValues(table)
+		)
+
+	def test_Parse_NoHeader(self) -> None:
+		table = CSVReader(header=False).Parse("Name,Value\nalpha,1\n")
+
+		self.assertEqual(1, table.RowGroupCount)
+		self.assertIs(GroupKind.Body, table.RowGroups[0].Kind)
+		self.assertEqual([None, None], [column.ID for column in table.Columns])
+		self.assertEqual([["Name", "Value"], ["alpha", "1"]], rowValues(table))
+
+	def test_Parse_HeaderOnly(self) -> None:
+		table = CSVReader().Parse("Name,Value")
+
+		self.assertEqual(1, table.RowGroups[0].RowCount)
+		self.assertEqual(0, table.RowGroups[1].RowCount)
+
+	def test_Parse_Empty(self) -> None:
+		for text in ("", "\r\n", "\n\n"):
+			table = CSVReader().Parse(text)
+
+			self.assertEqual(0, table.ColumnCount)
+			self.assertEqual(0, table.RowCount)
+
+	def test_Parse_EmptyLines(self) -> None:
+		table = CSVReader().Parse("\nName\n\nalpha\n\n\"\"\n")
+
+		self.assertEqual([["Name"], ["alpha"], [""]], rowValues(table))
+
+	def test_Parse_Quoted(self) -> None:
+		table = CSVReader(header=False).Parse("\"say \"\"hi\"\"\",\"two\nlines\"\r\n")
+
+		self.assertEqual([["say \"hi\"", "two\nlines"]], rowValues(table))
+
+	def test_Parse_EmptyHeaderText(self) -> None:
+		table = CSVReader().Parse(",Value,\nx,1,2\n")
+
+		self.assertEqual([None, "Value", None], [column.ID for column in table.Columns])
+
+	def test_Parse_DuplicateHeaderText(self) -> None:
+		with self.assertRaises(CSVTableError) as context:
+			_ = CSVReader().Parse("Name,Value,Name\nx,1,2\n")
+		self.assertEqual("Header line 1 has the text 'Name' twice.", str(context.exception))
+		self.assertIn("Got it in column 0 and in column 2.", context.exception.__notes__)
+
+	def test_Parse_FieldCount(self) -> None:
+		with self.assertRaises(CSVTableError) as context:
+			_ = CSVReader().Parse("\nName,Value\nx,1\ny\n")
+		self.assertEqual("Line 4 has 1 fields, but line 2 has 2.", str(context.exception))
+
+	def test_Parse_Invalid(self) -> None:
+		reader = CSVReader(dialect=Dialect.Excel().With(quoting=Quoting.NonNumeric))
+
+		with self.assertRaises(CSVTableError) as context:
+			_ = reader.Parse("\"Name\",\"Value\"\n\"x\",one\n")
+		self.assertEqual("Line 2 isn't valid CSV.", str(context.exception))
+
+	def test_Parse_NonNumeric(self) -> None:
+		reader = CSVReader(dialect=Dialect.Excel().With(quoting=Quoting.NonNumeric))
+		table =  reader.Parse("\"Name\",\"Value\"\n\"x\",1\n")
+
+		self.assertEqual(["x", 1.0], [cell.Value for cell in table.Rows[1].Cells])
+
+	def test_Parse_Dialect(self) -> None:
+		reader = CSVReader(dialect=Dialect(";", skipInitialSpace=True))
+		table =  reader.Parse("Name; Value\nx; 1,5\n")
+
+		self.assertEqual(["Name", "Value"], [column.ID for column in table.Columns])
+		self.assertEqual(["x", "1,5"], [cell.Value for cell in table.Rows[1].Cells])
+
+	def test_Converters(self) -> None:
+		reader = CSVReader(converters={"Value": int, 2: float, 0: str.upper})
+		table =  reader.Parse("Name,Value,Weight\nalpha,1,0.5\nbeta,2,1.5\n")
+
+		self.assertEqual(
+			[["Name", "Value", "Weight"], ["ALPHA", 1, 0.5], ["BETA", 2, 1.5]],
+			rowValues(table)
+		)
+
+	def test_Converters_NoHeader(self) -> None:
+		table = CSVReader(header=False, converters={1: int}).Parse("alpha,1\nbeta,2\n")
+
+		self.assertEqual([["alpha", 1], ["beta", 2]], rowValues(table))
+
+	def test_Converters_NoColumn(self) -> None:
+		with self.assertRaises(CSVTableError) as context:
+			_ = CSVReader(converters={"Weight": float}).Parse("Name,Value\nalpha,1\n")
+		self.assertEqual("Converter for 'Weight' names no column.", str(context.exception))
+		self.assertIn("Got 2 columns, 2 of them with an ID.", context.exception.__notes__)
+
+		for key in (2, -1, True):
+			with self.assertRaises(CSVTableError):
+				_ = CSVReader(converters={key: float}).Parse("Name,Value\nalpha,1\n")
+
+	def test_Converters_Twice(self) -> None:
+		with self.assertRaises(CSVTableError) as context:
+			_ = CSVReader(converters={"Value": int, 1: float}).Parse("Name,Value\nalpha,1\n")
+		self.assertEqual("Column 1 has a converter by its ID and one by its index.", str(context.exception))
+
+	def test_Converters_Failing(self) -> None:
+		with self.assertRaises(CSVTableError) as context:
+			_ = CSVReader(converters={"Value": int}).Parse("Name,Value\nalpha,1\nbeta,two\n")
+		self.assertEqual("Field 1 of line 3 couldn't be converted.", str(context.exception))
+		self.assertIn("Got text 'two'.", context.exception.__notes__)
+		self.assertIsInstance(context.exception.__cause__, ValueError)
+
+	def test_Converters_Property(self) -> None:
+		converters = {"Value": int}
+		reader =     CSVReader(converters=converters)
+
+		converters["Name"] = str
+
+		self.assertEqual({"Value": int}, reader.Converters)
+		self.assertEqual({}, CSVReader().Converters)
+
+	def test_Properties(self) -> None:
+		dialect = Dialect.Unix()
+		reader =  CSVReader(False, None, dialect)
+
+		self.assertFalse(reader.Header)
+		self.assertIs(dialect, reader.Dialect)
+		self.assertEqual(",", CSVReader().Dialect.Delimiter)
+
+	def test_Read(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Results.csv"
+			path.write_bytes("Name,Value\r\n25 °C,\"a\r\nb\"\r\n".encode("latin-1"))
+
+			table = CSVReader().Read(path, "latin-1")
+
+			self.assertEqual([["Name", "Value"], ["25 °C", "a\r\nb"]], rowValues(table))
+
+			with self.assertRaises(CSVTableError) as context:
+				_ = CSVReader().Read(path)
+			self.assertEqual(f"File '{path}' isn't encoded in 'utf-8'.", str(context.exception))
+
+			with self.assertRaises(ValueError) as context:
+				_ = CSVReader().Read(path, "no-encoding")
+			self.assertEqual("Parameter 'encoding' names no known encoding.", str(context.exception))
+
+			with self.assertRaises(CSVTableError) as context:
+				_ = CSVReader().Read(Path(directory) / "Missing.csv")
+			self.assertEqual(f"File '{Path(directory) / 'Missing.csv'}' couldn't be read.", str(context.exception))
+			self.assertIsInstance(context.exception.__cause__, FileNotFoundError)
+
+	def test_Table_FromCSV(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Results.csv"
+			path.write_text("Name;Value\nalpha;1\n", encoding="utf-8")
+
+			table = Table.FromCSV(path, True, {"Value": int}, Dialect.Excel().With(delimiter=";"), "utf-8")
+			self.assertEqual([["Name", "Value"], ["alpha", 1]], rowValues(table))
+
+			table = Table.FromCSV(path)
+			self.assertEqual([["Name;Value"], ["alpha;1"]], rowValues(table))
+
+	def test_Parameters(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CSVReader(None)
+		self.assertEqual("Parameter 'header' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader(1)
+		self.assertEqual("Parameter 'header' is not of type 'bool'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader(converters=[int])
+		self.assertEqual("Parameter 'converters' is not a mapping.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader(converters={"Value": "int"})
+		self.assertEqual("A value of parameter 'converters' is not callable.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = CSVReader(dialect=None)
+		self.assertEqual("Parameter 'dialect' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader(dialect="excel")
+		self.assertEqual("Parameter 'dialect' is not of type 'Dialect'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = CSVReader().Parse(None)
+		self.assertEqual("Parameter 'text' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader().Parse(b"Name")
+		self.assertEqual("Parameter 'text' is not of type 'str'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = CSVReader().Read(None)
+		self.assertEqual("Parameter 'path' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader().Read("Results.csv")
+		self.assertEqual("Parameter 'path' is not of type 'Path'.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = CSVReader().Read(Path("Results.csv"), None)
+		self.assertEqual("Parameter 'encoding' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = CSVReader().Read(Path("Results.csv"), 8)
+		self.assertEqual("Parameter 'encoding' is not of type 'str'.", str(context.exception))
+
+
+class RoundTrip(Testcase):
+	def test_Dialects(self) -> None:
+		table = Table(
+			columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column(), Column())), ),
+			rowGroups=(
+				RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Text"), Cell("Empty"))), )),
+				RowGroup(GroupKind.Body, (
+					Row((Cell("comma"), Cell("a, b"), Cell(""))),
+					Row((Cell("quote"), Cell("say \"hi\""), Cell(""))),
+					Row((Cell("lines"), Cell("one\ntwo"), Cell(""))),
+					Row((Cell("tab"), Cell("a\tb"), Cell("")))
+				))
+			)
+		)
+		values = rowValues(table)
+
+		for dialect in (
+			Dialect.Excel(),
+			Dialect.ExcelTab(),
+			Dialect.Unix(),
+			Dialect(";", "'", "\\", False, False, "\n", Quoting.All),
+			Dialect("|", None, "\\", False, False, "\n", Quoting.Never)
+		):
+			text =   CSVWriter(dialect).Render(table)
+			result = CSVReader(dialect=dialect).Parse(text)
+
+			self.assertEqual(values, rowValues(result))
+			self.assertEqual(["Name", "Text", "Empty"], [column.ID for column in result.Columns])
+			self.assertEqual(text, CSVWriter(dialect).Render(result))
+
+	def test_File(self) -> None:
+		with TemporaryDirectory() as directory:
+			path = Path(directory) / "Results.csv"
+			createTable().ToCSV(path)
+			table = Table.FromCSV(path, converters={"Value": lambda text: None if text == "" else float(text)})
+
+			self.assertEqual(
+				[["Name", "Value"], ["alpha", 1.0], ["beta, gamma", None], ["sum", 1.5]],
+				rowValues(table)
+			)

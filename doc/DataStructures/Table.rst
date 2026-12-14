@@ -26,7 +26,8 @@ Features
 * Rows, columns and groups are removed - keeping their cells - or deleted.
 * A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
 * A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
-* A table is written as a CSV file, in a dialect like Excel's or Unix's.
+* A table is read from and written as a CSV file, in a dialect like Excel's or Unix's, converting a column's texts
+  on reading.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -539,17 +540,42 @@ the column groups aren't written. A text with a line break raises a :exc:`ValueE
 CSV Files
 *********
 
-:mod:`pyTooling.Table.CSV` writes a table as comma-separated values (CSV): each row is a line, each cell a field.
+:mod:`pyTooling.Table.CSV` reads and writes a table as comma-separated values (CSV): each line is a row, each field a
+cell. :meth:`Table.FromCSV() <pyTooling.Table.Table.FromCSV>` reads a CSV file into a new table,
 :meth:`~pyTooling.Table.Table.ToCSV` writes a table as a CSV file:
 
 .. code-block:: Python
 
-   from pathlib import Path
+   from pathlib         import Path
+   from pyTooling.Table import Table
 
-   table.ToCSV(Path("Results.csv"))  # the table of section Tables
+   table = Table.FromCSV(Path("Results.csv"), converters={"Value": int})
+   table.ToCSV(Path("Copy.csv"))
 
-It is a shortcut for a :class:`~pyTooling.Table.CSV.CSVWriter`. A writer is configured once and writes many files;
-:meth:`~pyTooling.Table.CSV.CSVWriter.Render` writes a CSV text instead of a file.
+Both are shortcuts for a :class:`~pyTooling.Table.CSV.CSVReader` and a :class:`~pyTooling.Table.CSV.CSVWriter`. A
+reader or a writer is configured once and reads or writes many files; :meth:`~pyTooling.Table.CSV.CSVReader.Parse`
+and :meth:`~pyTooling.Table.CSV.CSVWriter.Render` read and write a CSV text instead of a file.
+
+.. rubric:: Reading
+
+A read table has a body column group of one column per field, and a body row group of the lines. With ``header``
+(default), the first line becomes a header row group, and its texts become the column IDs; an empty text gives a column
+without an ID. A cell's value is the field's text. A converter per column - a callable taking the text, by column ID or
+by column index - converts the texts of the column's body cells.
+
+.. code-block:: Python
+
+   from pyTooling.Table.CSV import CSVReader
+
+   reader = CSVReader(converters={"Value": int, 0: str.upper})
+   table =  reader.Parse("Name,Value\r\nalpha,1\r\nbeta,2\r\n")
+
+   print(table.GetColumn("Value").Cells[2].Value + 1)  # 3
+   print(table.Rows[1].Cells[0].Value)                 # ALPHA
+
+Every line needs the same number of fields, an empty line is no row. A line with another number of fields, a header
+text given twice, a converter naming no column and a failing converter raise a
+:exc:`~pyTooling.Table.CSV.CSVTableError` naming the line.
 
 .. rubric:: Writing
 
@@ -581,13 +607,14 @@ writing another table raises a :exc:`~pyTooling.Table.CSV.CSVTableError`.
 
 .. attention::
 
-   A CSV text has no title, no column groups, no IDs, no alignment and no key-value-pairs: they aren't written.
+   A CSV text has no title, no column groups, no IDs, no alignment and no key-value-pairs: they aren't written. Several
+   header rows are written, but reading takes the first line as the header row only.
 
 .. rubric:: Dialects
 
 A :class:`~pyTooling.Table.CSV.Dialect` is the syntax of a CSV text: the delimiter between fields, the quote character
 and the escape character, the line terminator, and which fields are quoted (:class:`~pyTooling.Table.CSV.Quoting`).
-A writer takes a dialect, the default is Excel's. The standard library's dialects are classmethods:
+A reader and a writer take a dialect, the default is Excel's. The standard library's dialects are classmethods:
 
 +-------------------------------------------------+--------------------------+-------------+------------------+
 | Dialect                                         | Delimiter                | Line ending | Quoted fields    |
@@ -617,4 +644,6 @@ with other settings:
    ALPHA;1
    BETA;2
 
-A dialect hands its settings to the standard library's :mod:`csv` module, which writes the fields.
+A dialect hands its settings to the standard library's :mod:`csv` module, which reads and writes the fields. With
+:attr:`Quoting.NonNumeric <pyTooling.Table.CSV.Quoting.NonNumeric>`, the :mod:`csv` module reads an unquoted field as a
+:class:`float`.
