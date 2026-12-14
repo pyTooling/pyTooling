@@ -23,6 +23,13 @@ Version 10.x (2026)
        :meth:`~pyTooling.Dependency.PackageDependencyGraph.ToGraph` exports them as key-value pairs
        ``licenseJustification`` and ``repositoryJustification``.
 
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Dependency`
+
+     * A license override's ``licenseURL`` and ``repository`` stated for a range of versions didn't reach a release: a
+       release looked them up without its version, so only a key naming no version applied.
+
 .. topic:: :gh:`v10.4.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.4.0>`
 
    .. rubric:: New Features

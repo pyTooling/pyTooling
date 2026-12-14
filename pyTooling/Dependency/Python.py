@@ -2227,7 +2227,7 @@ class Release(PackageVersion, LazyLoadableMixin):
 			self._licenseJustification = overrides.JustificationOf(self._package._name, self._version)
 			self._finding =              overrides.FindingOf(self._package._name, self._version)
 
-		if (licenseURL := overrides.LicenseURLOf(self._package._name)) is not None:
+		if (licenseURL := overrides.LicenseURLOf(self._package._name, self._version)) is not None:
 			self._licenseURL = URL.Parse(licenseURL)
 
 		# 'UnknownLicense' covers both: the index said 'NOASSERTION' itself, and nothing resolved at all. Either way
@@ -2336,10 +2336,11 @@ class Release(PackageVersion, LazyLoadableMixin):
 		if self._projectURL is None and (homePage := infoNode.get("home_page", None)) is not None:
 			self._projectURL = parse("home_page", homePage)
 
-		index: PythonPackageIndex = self._package._storage
-		if (repository := index._licenseOverrides.RepositoryOf(self._package._name)) is not None:
+		index:     PythonPackageIndex = self._package._storage
+		overrides: LicenseOverrides   = index._licenseOverrides
+		if (repository := overrides.RepositoryOf(self._package._name, self._version)) is not None:
 			self._repositoryURL =           URL.Parse(repository)
-			self._repositoryJustification = index._licenseOverrides.RepositoryJustificationOf(self._package._name)
+			self._repositoryJustification = overrides.RepositoryJustificationOf(self._package._name, self._version)
 		elif (repositoryURL := urlFor(_REPOSITORY_URL_ALIASES)) is not None:
 			self._repositoryURL = repositoryURL
 		else:

@@ -821,6 +821,24 @@ class ProjectURLs(Testcase):
 
 		self.assertEqual("https://forge.org/org/project", str(release.RepositoryURL))
 
+	def test_AnOverriddenRepositoryWins_PerVersion(self) -> None:
+		"""A repository stated for a range of versions reaches the releases in that range, with its justification."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project <2.0":  {"repository": "https://old.forge/project", "justification": "Before the move."},
+			"project >=2.0": {"repository": "https://new.forge/project", "justification": "After the move."}
+		})
+		project = self._project(overrides)
+		old =     self._release(project, "v1.5.0")
+		new =     self._release(project, "v2.1.0")
+
+		self._resolve(old)
+		self._resolve(new)
+
+		self.assertEqual("https://old.forge/project", str(old.RepositoryURL))
+		self.assertEqual("https://new.forge/project", str(new.RepositoryURL))
+		self.assertEqual("Before the move.", old.RepositoryJustification)
+		self.assertEqual("After the move.", new.RepositoryJustification)
+
 	def test_Override_RepositoryJustification(self) -> None:
 		"""A justification stated beside the repository is kept by the release the repository is stated for."""
 		overrides = LicenseOverrides.FromDictionary({
@@ -1227,6 +1245,21 @@ class Licenses(Testcase):
 		self._resolve(release, self._json())
 
 		self.assertEqual("https://example.org/LICENSE.txt", str(release.LicenseURL))
+
+	def test_Override_LicenseURL_PerVersion(self) -> None:
+		"""A license URL stated for a range of versions reaches the releases in that range."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project <2.0":  {"license": "MIT",        "licenseURL": "https://example.org/1.x/LICENSE.txt"},
+			"project >=2.0": {"license": "Apache-2.0", "licenseURL": "https://example.org/2.x/LICENSE.txt"}
+		})
+		old = self._release(overrides, "v1.5.0")
+		new = self._release(overrides, "v2.1.0")
+
+		self._resolve(old, self._json())
+		self._resolve(new, self._json())
+
+		self.assertEqual("https://example.org/1.x/LICENSE.txt", str(old.LicenseURL))
+		self.assertEqual("https://example.org/2.x/LICENSE.txt", str(new.LicenseURL))
 
 	def test_Override_LicenseJustification(self) -> None:
 		"""A justification stated beside the override is kept by the release the override resolves."""
