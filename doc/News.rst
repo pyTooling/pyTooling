@@ -271,13 +271,14 @@ Version 10.x (2026)
      * :attr:`NodePlacement.BrandesKoepfCompacted <pyTooling.Graph.Layout.Layered.NodePlacement.BrandesKoepfCompacted>`
        narrows the Brandes-Koepf coordinates to at most 1.5 times the widest rank: blocks of straight edges move as a
        whole, blocks on the widest paths are cut.
-     * The layered layout breaks cycles by a depth-first search from the graph's entry points
-       (:attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>`), so a state machine
-       is drawn from its start state and a loop of a control flow graph from its head.
-       :attr:`CycleBreaking.Greedy <pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy>` keeps the greedy heuristic of
-       Eades, Lin and Smyth, which reverses fewer edges. With
-       :attr:`ExitPointRanking.Last <pyTooling.Graph.Layout.Layered.ExitPointRanking.Last>`, the graph's exit points go
-       to the last rank.
+     * The layered layout breaks the cycles of a component with an entry point by a depth-first search from the graph's
+       entry points, so a state machine is drawn from its start state and a loop of a control flow graph from its head;
+       any other component by the greedy heuristic of Eades, Lin and Smyth, which reverses fewer edges
+       (:attr:`CycleBreaking.Automatic <pyTooling.Graph.Layout.Layered.CycleBreaking.Automatic>`).
+       :attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>` and
+       :attr:`CycleBreaking.Greedy <pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy>` choose one of them for every
+       component. With :attr:`ExitPointRanking.Last <pyTooling.Graph.Layout.Layered.ExitPointRanking.Last>`, the
+       graph's exit points go to the last rank.
      * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws a vertex as one
        :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`: its label is an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`, and it has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per

@@ -297,7 +297,9 @@ Cycle Breaking
 
 Ranks need edges pointing in one direction, so a cycle has to be broken. Parameter ``cycleBreaking`` chooses how:
 
-* :attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>` (default):
+* :attr:`CycleBreaking.Automatic <pyTooling.Graph.Layout.Layered.CycleBreaking.Automatic>` (default): the depth-first
+  search for a component with an entry point, the greedy heuristic for any other component.
+* :attr:`CycleBreaking.DepthFirst <pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst>`:
   :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._BreakCyclesDepthFirst` reverses the edges back to a vertex on
   the path of a depth-first search (Gansner et al. [#Gansner1993]_), so a cycle is drawn from where the graph starts.
   The search starts at the graph's :ref:`entry points <STRUCT/Graph/EntryPoints>`, then at the vertices without inbound
@@ -530,8 +532,9 @@ form, so each step has several heuristics. Healy and Nikolov survey them [#Healy
      - Implemented
      - Alternatives
    * - Cycle breaking
-     - depth-first search from the entry points, reversing the back edges (default; Gansner et al. [#Gansner1993]_);
-       greedy heuristic of Eades, Lin and Smyth [#Eades1993]_
+     - depth-first search from the entry points, reversing the back edges (Gansner et al. [#Gansner1993]_); greedy
+       heuristic of Eades, Lin and Smyth [#Eades1993]_; by default, the depth-first search for a component with an
+       entry point, else the greedy heuristic
      - an exact minimum feedback arc set by integer programming. ELK: ``GREEDY`` (default), ``DEPTH_FIRST``, model order
        strategies.
    * - Rank assignment

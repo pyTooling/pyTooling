@@ -33,13 +33,14 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Layered`: the layered layout of a di
 """
 from sys                            import gettrace
 from time                           import perf_counter
+from typing                         import Hashable
 
 from pytest                         import mark
 
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.ControlFlow          import ControlFlowGraph, BasicBlock, Edge, BlockKind, EdgeKind
 from pyTooling.Graph                import Graph, Subgraph, Vertex, NotInSameGraph
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
                                            LayeredLayout
 from pyTooling.Testing              import Testcase
@@ -78,12 +79,30 @@ def convertedControlFlowGraph() -> Graph:
 	return cfg.ToGraph()
 
 
+def layoutGeometry(
+	layout: GraphLayout
+) -> tuple[list[tuple[Hashable, int, int, float, float]], list[list[tuple[float, float]]]]:
+	"""
+	Return the placements and the route points of a layout, to compare two layouts.
+
+	:param layout: The layout.
+	:returns:      Each vertex' ID, rank, order and box corner, and each route's points.
+	"""
+	return (
+		[
+			(placement.Vertex.ID, placement.Rank, placement.Order, placement.BoundingBox.MinX, placement.BoundingBox.MinY)
+			for placement in layout.Placements
+		],
+		[[(point.X, point.Y) for point in route.Points] for route in layout.Routes]
+	)
+
+
 class Settings(Testcase):
 	def test_Defaults(self) -> None:
 		layout = LayeredLayout()
 
 		self.assertIs(LayoutDirection.TopToBottom, layout.Direction)
-		self.assertIs(CycleBreaking.DepthFirst, layout.CycleBreaking)
+		self.assertIs(CycleBreaking.Automatic, layout.CycleBreaking)
 		self.assertIs(Ranking.NetworkSimplex, layout.Ranking)
 		self.assertIs(ExitPointRanking.Free, layout.ExitPointRanking)
 		self.assertIs(NodePlacement.NetworkSimplex, layout.NodePlacement)
@@ -356,8 +375,10 @@ class Ranks(Testcase):
 		self.assertTrue(layout.GetRoute(back).IsReversed)
 		self.assertEqual(3, layout.RankCount)
 
-	def test_ExampleCycles(self) -> None:
-		layout = LayeredLayout().Compute(exampleGraph())
+	def test_ExampleCycles_DepthFirst(self) -> None:
+		layout = LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(exampleGraph())
+
+		self.assertIs(CycleBreaking.DepthFirst, LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).CycleBreaking)
 
 		self.assertEqual(3, layout.ReversedEdgeCount)
 		self.assertEqual(
@@ -374,8 +395,8 @@ class Ranks(Testcase):
 
 class EntryPoints(Testcase):
 	def test_ControlFlow(self) -> None:
-		"""The loop's back edge is reversed, the entry is on the first rank."""
-		layout = LayeredLayout().Compute(controlFlow())
+		"""The depth-first search reverses the loop's back edge; the entry is on the first rank."""
+		layout = LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(controlFlow())
 
 		self.assertEqual(
 			{"entry": 0, "2": 1, "3": 2, "4": 3, "5": 4, "6": 4, "7": 5, "8": 3, "exit": 4},
@@ -400,8 +421,8 @@ class EntryPoints(Testcase):
 		)
 
 	def test_StateMachine(self) -> None:
-		"""The start state is on the first rank; the transitions back to it are reversed."""
-		layout = LayeredLayout().Compute(stateMachine())
+		"""The depth-first search puts the start state on the first rank; the transitions back to it are reversed."""
+		layout = LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(stateMachine())
 		ranks =  {placement.Vertex.ID: placement.Rank for placement in layout.Placements}
 
 		self.assertEqual(0, ranks["Idle"])
@@ -547,6 +568,85 @@ class EntryPoints(Testcase):
 		)
 
 
+class Automatic(Testcase):
+	def test_EntryPoint(self) -> None:
+		"""A graph with an entry point gets the layout of the depth-first search, not the one of the greedy heuristic."""
+		machine =             stateMachine()
+		machine.EntryPoints = [machine.GetVertexByID("Check")]
+		example =             exampleGraph()
+		example.EntryPoints = [example.GetVertexByID("I")]
+		flow =                controlFlow()
+		flow.EntryPoints =    [flow.GetVertexByID("entry")]
+
+		for name, graph in (
+			("stateMachine", machine),
+			("example",      example),
+			("controlFlow",  flow)
+		):
+			with self.subTest(graph=name):
+				automatic =  layoutGeometry(LayeredLayout().Compute(graph))
+				depthFirst = layoutGeometry(LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(graph))
+				greedy =     layoutGeometry(LayeredLayout(cycleBreaking=CycleBreaking.Greedy).Compute(graph))
+
+				self.assertEqual(depthFirst, automatic)
+				self.assertNotEqual(greedy, automatic)
+
+	def test_NoEntryPoint(self) -> None:
+		"""A graph without entry points gets the layout of the greedy heuristic, not the one of the depth-first search."""
+		noEntryPoints =             stateMachine()
+		noEntryPoints.EntryPoints = []
+
+		for name, graph in (
+			("stateMachine",  stateMachine()),
+			("noEntryPoints", noEntryPoints),
+			("example",       exampleGraph()),
+			("controlFlow",   controlFlow())
+		):
+			with self.subTest(graph=name):
+				automatic =  layoutGeometry(LayeredLayout().Compute(graph))
+				depthFirst = layoutGeometry(LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(graph))
+				greedy =     layoutGeometry(LayeredLayout(cycleBreaking=CycleBreaking.Greedy).Compute(graph))
+
+				self.assertEqual(greedy, automatic)
+				self.assertNotEqual(depthFirst, automatic)
+
+	def test_EntryPoint_NotLaidOut(self) -> None:
+		"""An entry point, which isn't laid out, doesn't count: the greedy heuristic breaks the cycles."""
+		graph =             exampleGraph()
+		graph.EntryPoints = [graph.GetVertexByID("I")]
+		vertices =          [vertex for vertex in graph.IterateVertices() if vertex.ID != "I"]
+
+		automatic =  layoutGeometry(LayeredLayout().Compute(graph, vertices))
+		depthFirst = layoutGeometry(LayeredLayout(cycleBreaking=CycleBreaking.DepthFirst).Compute(graph, vertices))
+		greedy =     layoutGeometry(LayeredLayout(cycleBreaking=CycleBreaking.Greedy).Compute(graph, vertices))
+
+		self.assertEqual(greedy, automatic)
+		self.assertNotEqual(depthFirst, automatic)
+
+	def test_Components(self) -> None:
+		"""A component with an entry point is broken by the depth-first search, any other one by the greedy heuristic."""
+		graph = Graph()
+		for prefix in ("first.", "second."):
+			vertices = {name: Vertex(vertexID=f"{prefix}{name}", graph=graph) for name in "ABCDEFGHI"}
+			for source, destination in ("AB", "BE", "GF", "AC", "CG", "GH", "HD", "DA", "DB", "FB", "IE", "EF", "FD"):
+				vertices[source].EdgeToVertex(vertices[destination])
+
+		graph.EntryPoints = [graph.GetVertexByID("first.I")]
+
+		layout = LayeredLayout().Compute(graph)
+
+		self.assertEqual(
+			{
+				("first.B",  "first.E"),
+				("first.G",  "first.F"),
+				("first.H",  "first.D"),
+				("second.D", "second.A"),
+				("second.E", "second.F")
+			},
+			{(route.Edge.Source.ID, route.Edge.Destination.ID) for route in layout.Routes if route.IsReversed}
+		)
+
+
 class ExitPoints(Testcase):
 	def test_Last(self) -> None:
 		"""An exit point without outbound edges goes to the last rank; one with outbound edges keeps its rank."""
@@ -610,8 +710,9 @@ class ExitPoints(Testcase):
 
 	def test_Free(self) -> None:
 		"""By default, exit points keep the rank the rank assignment gives them."""
-		graph =            controlFlow()
-		graph.ExitPoints = [graph.GetVertexByID("exit")]
+		graph =             controlFlow()
+		graph.EntryPoints = [graph.GetVertexByID("entry")]
+		graph.ExitPoints =  [graph.GetVertexByID("exit")]
 
 		layout = LayeredLayout().Compute(graph)
 

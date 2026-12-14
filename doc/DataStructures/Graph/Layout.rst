@@ -44,15 +44,18 @@ to a later one, in the style of Sugiyama, Tagawa and Toda. It fits graphs, whose
 dependencies, a compile order, a design hierarchy, a control flow. A rank is what the literature also calls a layer or
 level; the name follows Graphviz (``rank``, ``rankdir``, ``ranksep``) and avoids the layers of a drawing.
 
-1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left. By default, a depth-first search reverses
-   the edges back to a vertex on its path (Gansner, Koutsofios, North and Vo), so a cycle is drawn from where the graph
-   starts: the search starts at the graph's :ref:`entry points <STRUCT/Graph/EntryPoints>`, then at the vertices
-   without inbound edges, then at the first vertex not reached yet. An entry point is only where the search starts: it
-   reverses no edge outside a cycle and goes to the rank the rank assignment gives it. Parameter ``cycleBreaking``
-   chooses :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy` instead (greedy heuristic of Eades, Lin and
-   Smyth): it reverses fewer edges, but knows no start and ignores the entry points. A directed acyclic graph keeps all
-   its edges. A reversed edge is still drawn from its source to its destination, against the direction of the ranks
-   (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
+1. **Cycle breaking:** edges of cycles are reversed, until no cycle is left. By default
+   (:attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Automatic`), a component with an
+   :ref:`entry point <STRUCT/Graph/EntryPoints>` is broken by a depth-first search, which reverses the edges back to a
+   vertex on its path (Gansner, Koutsofios, North and Vo), so a cycle is drawn from where the graph starts: the search
+   starts at the graph's entry points, then at the vertices without inbound edges, then at the first vertex not reached
+   yet. An entry point is only where the search starts: it reverses no edge outside a cycle and goes to the rank the
+   rank assignment gives it. Any other component is broken by the greedy heuristic of Eades, Lin and Smyth, which
+   reverses fewer edges, but knows no start. Parameter ``cycleBreaking`` chooses one of them for every component:
+   :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst` or
+   :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy`, which ignores the entry points. A directed acyclic
+   graph keeps all its edges. A reversed edge is still drawn from its source to its destination, against the direction
+   of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
 2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
    simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
    with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
