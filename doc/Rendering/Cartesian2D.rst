@@ -47,6 +47,17 @@ existing file intact. A directory or file which can't be written raises :exc:`~p
    svg =      renderer.Render()          # '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" ...'
    renderer.Write(Path("Box.svg"))
 
+.. pytooling:canvas::
+   :caption: The canvas of the example.
+
+   canvas = Canvas2D(YAxisDirection.Down, Size2D(60, 30))
+   Rectangle(
+       Point2D(5, 5), Point2D(55, 5), Point2D(55, 25), Point2D(5, 25),
+       stroke=Stroke(1, CurrentColor()),
+       parent=canvas
+   )
+   Text(Point2D(30, 19), "Box", alignment=TextAlignment.Center, fill=Fill(CurrentColor()), parent=canvas)
+
 Every renderer draws a drawing alike:
 
 * **Units** - one unit of the coordinates is one point (1/72 inch) of the drawing, like the size of a font and the
