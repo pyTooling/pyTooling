@@ -2146,8 +2146,9 @@ class Release(PackageVersion, LazyLoadableMixin):
 		4. a license classifier, but only when it means exactly one license - ``License :: OSI Approved :: BSD
 		   License`` means either ``BSD-2-Clause`` or ``BSD-3-Clause`` and is never guessed at.
 
-		An override that resolves brings its finding along (:meth:`LicenseOverrides.FindingOf`), kept in
-		:attr:`~pyTooling.Dependency.PackageVersion.Finding`.
+		An override that resolves brings its justification and its finding along (:meth:`LicenseOverrides.JustificationOf`,
+		:meth:`LicenseOverrides.FindingOf`), kept in :attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification`
+		and :attr:`~pyTooling.Dependency.PackageVersion.Finding`.
 
 		``License :: Other/Proprietary License`` and ``License :: Public Domain`` are the classifiers that resolve
 		without parsing anything: SPDX has no identifier for a license that isn't published, nor for the public domain,
@@ -2223,7 +2224,8 @@ class Release(PackageVersion, LazyLoadableMixin):
 				)
 
 		if override is not None and not overrideRejected:
-			self._finding = overrides.FindingOf(self._package._name, self._version)
+			self._licenseJustification = overrides.JustificationOf(self._package._name, self._version)
+			self._finding =              overrides.FindingOf(self._package._name, self._version)
 
 		if (licenseURL := overrides.LicenseURLOf(self._package._name)) is not None:
 			self._licenseURL = URL.Parse(licenseURL)
@@ -2265,7 +2267,10 @@ class Release(PackageVersion, LazyLoadableMixin):
 		``project_urls`` is a free-text mapping - one project writes ``Source``, another ``Source Code``,
 		``Repository`` or ``GitHub`` for the same thing - so its keys are matched case-insensitively against a list of
 		aliases per URL and the first alias present wins. ``home_page`` is the fallback for the homepage, and the
-		homepage is the last resort for the repository, which is what the project-level resolver used to do.
+		homepage is the last resort for the repository, which is what the project-level resolver used to do. A repository
+		stated by hand wins over all of them and brings its justification along
+		(:meth:`LicenseOverrides.RepositoryJustificationOf`), kept in
+		:attr:`~pyTooling.Dependency.PackageVersion.RepositoryJustification`.
 
 		These are resolved per release rather than per package because they move: a project migrating from Google
 		Code or SourceForge to GitHub has one repository URL before the migration and another after it.
@@ -2333,7 +2338,8 @@ class Release(PackageVersion, LazyLoadableMixin):
 
 		index: PythonPackageIndex = self._package._storage
 		if (repository := index._licenseOverrides.RepositoryOf(self._package._name)) is not None:
-			self._repositoryURL = URL.Parse(repository)
+			self._repositoryURL =           URL.Parse(repository)
+			self._repositoryJustification = index._licenseOverrides.RepositoryJustificationOf(self._package._name)
 		elif (repositoryURL := urlFor(_REPOSITORY_URL_ALIASES)) is not None:
 			self._repositoryURL = repositoryURL
 		else:

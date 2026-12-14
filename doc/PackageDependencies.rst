@@ -58,8 +58,10 @@ Every package version of every storage becomes a :class:`~pyTooling.Graph.Vertex
        :class:`~pyTooling.Licensing.UnknownLicense` (``NOASSERTION``) if it's unknown. Always set.
    * - key ``releasedAt``
      - the release time as :class:`~datetime.datetime`.
-   * - key ``finding``
-     - a caveat on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`), as :class:`str`.
+   * - keys ``licenseJustification``, ``finding`` and ``repositoryJustification``
+     - why the license is stated by hand (:attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification`), a caveat
+       on the license (:attr:`~pyTooling.Dependency.PackageVersion.Finding`) and why the repository is stated by hand
+       (:attr:`~pyTooling.Dependency.PackageVersion.RepositoryJustification`), each a :class:`str`.
    * - keys ``licenseURL``, ``repositoryURL``, ``documentationURL``, ``issueTrackerURL``, ``projectURL`` and
        ``changelogURL``
      - the URL of the license text, the source repository, the documentation, the issue tracker, the project's
@@ -143,8 +145,11 @@ described by a JSON schema, see :ref:`SCHEMAS/PackageOverrides`. A ``justificati
 hand - what the index publishes, and what the project's LICENSE says
 (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.JustificationOf`,
 :meth:`~pyTooling.Dependency.Python.LicenseOverrides.RepositoryJustificationOf`); a warning about a rejected license
-adds it as a note. A ``finding`` is a caveat a reader of the license should see - the statement is right as far as it
-goes, but the project's license text deviates from what it names
+adds it as a note. A release whose license or repository an entry states keeps the entry's justification
+(:attr:`~pyTooling.Dependency.PackageVersion.LicenseJustification`,
+:attr:`~pyTooling.Dependency.PackageVersion.RepositoryJustification`); a documentation build shows it beside the license
+or the repository link. A ``finding`` is a caveat a reader of the license should see - the statement is right as far as
+it goes, but the project's license text deviates from what it names
 (:meth:`~pyTooling.Dependency.Python.LicenseOverrides.FindingOf`); a documentation build shows it beside the license.
 
 .. code-block:: YAML

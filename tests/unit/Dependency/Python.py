@@ -821,6 +821,55 @@ class ProjectURLs(Testcase):
 
 		self.assertEqual("https://forge.org/org/project", str(release.RepositoryURL))
 
+	def test_Override_RepositoryJustification(self) -> None:
+		"""A justification stated beside the repository is kept by the release the repository is stated for."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"repository": "https://forge.org/org/project", "justification": "Publishes no source URL."}
+		})
+		release = self._release(self._project(overrides))
+		self._resolve(release, project_urls={"Source": "https://github.com/org/project"})
+
+		self.assertEqual("Publishes no source URL.", release.RepositoryJustification)
+
+	def test_Override_RepositoryJustification_None(self) -> None:
+		"""A published repository, or a stated one without a justification, has none."""
+		overrides =  LicenseOverrides.FromDictionary({"project": {"repository": "https://forge.org/org/project"}})
+		overridden = self._release(self._project(overrides))
+		published =  self._release()
+
+		self._resolve(overridden)
+		self._resolve(published, project_urls={"Source": "https://github.com/org/project"})
+
+		self.assertIsNone(overridden.RepositoryJustification)
+		self.assertIsNone(published.RepositoryJustification)
+
+	def test_Override_RepositoryJustification_LicenseOnly(self) -> None:
+		"""An entry stating only a license justifies the license, not the repository the index published."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"license": "MIT", "justification": "Only the classifier 'MIT License'."}
+		})
+		release = self._release(self._project(overrides))
+		self._resolve(release, project_urls={"Source": "https://github.com/org/project"})
+
+		self.assertIsNone(release.RepositoryJustification)
+
+	def test_Override_RepositoryJustification_Mirror(self) -> None:
+		"""The package answers with its latest version's justification, beside its latest version's repository."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"repository": "https://forge.org/org/project", "justification": "Publishes no source URL."}
+		})
+		project = self._project(overrides)
+		self._resolve(self._release(project))
+
+		self.assertEqual("https://forge.org/org/project", str(project.RepositoryURL))
+		self.assertEqual("Publishes no source URL.", project.RepositoryJustification)
+
+	def test_Override_RepositoryJustification_NoVersion(self) -> None:
+		"""A package without versions has no repository, so it has no justification either."""
+		project = self._project()
+
+		self.assertIsNone(project.RepositoryJustification)
+
 	def test_AURLCanMoveBetweenReleases(self) -> None:
 		"""The reason these live on the release: a project that migrates forge has two different answers."""
 		project = self._project()
@@ -1178,6 +1227,67 @@ class Licenses(Testcase):
 		self._resolve(release, self._json())
 
 		self.assertEqual("https://example.org/LICENSE.txt", str(release.LicenseURL))
+
+	def test_Override_LicenseJustification(self) -> None:
+		"""A justification stated beside the override is kept by the release the override resolves."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"license": "BSD-3-Clause", "justification": "Only the classifier 'BSD License'."}
+		})
+		release = self._release(overrides)
+
+		self._resolve(release, self._json())
+
+		self.assertEqual("Only the classifier 'BSD License'.", release.LicenseJustification)
+
+	def test_Override_LicenseJustification_PerVersion(self) -> None:
+		"""The justification belongs to the key the release's license is read from."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project >=2.0": {"license": "Apache-2.0", "justification": "Relicensed in 2.0."},
+			"project <2.0":  {"license": "MIT",        "justification": "Only the classifier 'MIT License'."},
+		})
+		old = self._release(overrides, "v1.5.0")
+		new = self._release(overrides, "v2.1.0")
+
+		self._resolve(old, self._json())
+		self._resolve(new, self._json())
+
+		self.assertEqual("Only the classifier 'MIT License'.", old.LicenseJustification)
+		self.assertEqual("Relicensed in 2.0.", new.LicenseJustification)
+
+	def test_Override_LicenseJustification_None(self) -> None:
+		"""Without an override, or without a justification beside it, a release has none."""
+		overrides =  LicenseOverrides.FromDictionary({"project": {"license": "MIT"}})
+		overridden = self._release(overrides)
+		published =  self._release()
+
+		self._resolve(overridden, self._json())
+		self._resolve(published, self._json(license_expression="MIT"))
+
+		self.assertIsNone(overridden.LicenseJustification)
+		self.assertIsNone(published.LicenseJustification)
+
+	def test_Override_LicenseJustification_Rejected(self) -> None:
+		"""A rejected override leaves the license unknown, so its justification justifies nothing shown."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"license": "BSD-2-Clause-Patent", "justification": "Only the classifier 'BSD License'."}
+		})
+		release = self._release(overrides)
+
+		self._resolve(release, self._json())
+
+		self.assertIsNone(release.LicenseJustification)
+
+	def test_Override_LicenseJustification_RepositoryOnly(self) -> None:
+		"""An entry stating only a repository justifies the repository, not the license the index published."""
+		overrides = LicenseOverrides.FromDictionary({
+			"project": {"repository": "https://forge.org/org/project", "justification": "Docs only."}
+		})
+		release = self._release(overrides)
+
+		self._resolve(release, self._json(license_expression="MIT"))
+
+		self.assertIsNone(release.LicenseJustification)
+		self.assertEqual("Docs only.", release.RepositoryJustification)
 
 	def test_Override_Finding(self) -> None:
 		"""A finding stated beside the override is kept by the release the override resolves."""
