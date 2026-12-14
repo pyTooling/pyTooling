@@ -144,9 +144,9 @@ class CycleBreaking(Enum):
 	heuristic. :mod:`pyTooling.Graph.Layout.Layered` cites their papers.
 	"""
 
-	DepthFirst = 0  #: The edges back to a vertex on the path of a depth-first search from the entry points.
-	Greedy =     1  #: The edges pointing backwards in an order, which puts vertices with more outbound edges first.
-	Automatic =  2  #: The depth-first search in a component with an entry point, else the greedy heuristic.
+	Automatic =  0  #: The depth-first search in a component with an entry point, else the greedy heuristic.
+	DepthFirst = 1  #: The edges back to a vertex on the path of a depth-first search from the entry points.
+	Greedy =     2  #: The edges pointing backwards in an order, which puts vertices with more outbound edges first.
 
 
 _CycleBreaking = CycleBreaking
