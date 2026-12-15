@@ -78,9 +78,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	each side. The groups come first in the canvas' children, then the edges, then the boxes, so a renderer drawing in
 	this order puts the boxes on top.
 
-	* Each group becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` at the group's top left corner, whose value is
-	  the group's path, holding a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and its label in the top left
-	  corner; enclosing groups come first.
+	* Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose
+	  value is the group's path. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the group's
+	  label in the layout's font, in the frame's top left corner; enclosing groups come first.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
@@ -604,35 +604,38 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			marker=self._PortMarker(placement, portID, side)
 		)
 
-	def _DrawGroup(self, group: GroupPlacement, layout: GraphLayout, xOffset: float, yOffset: float) -> Group2D[float]:
+	def _DrawGroup(self, group: GroupPlacement, layout: GraphLayout, xOffset: float, yOffset: float) -> Shape[float]:
 		"""
-		Return the group a group's placement becomes: its frame and its label in the frame's top left corner.
+		Return the shape a group's placement becomes: its frame with its label in the frame's top left corner.
+
+		The frame's corners are the layout's corners moved by the offsets; the label keeps half the font's size from the
+		frame.
 
 		:param group:   The group's placement.
 		:param layout:  The layout, whose font the label is written in.
 		:param xOffset: Offset of the layout's x-coordinates on the canvas.
 		:param yOffset: Offset of the layout's y-coordinates on the canvas.
-		:returns:       The group at the frame's top left corner, whose value is the group's path.
+		:returns:       The rectangle in the canvas' coordinates, whose value is the group's path.
 		"""
 		box =    group._boundingBox
-		width =  box._maxX - box._minX
-		height = box._maxY - box._minY
-		inset =  layout._font._size / 2
-		rectangle = Rectangle(
-			Point2D(0, 0), Point2D(width, 0), Point2D(width, height), Point2D(0, height),
-			stroke=self._GroupStroke(group)
-		)
-		text = Text(
-			Point2D(inset, inset),
+		left =   box._minX + xOffset
+		top =    box._minY + yOffset
+		right =  box._maxX + xOffset
+		bottom = box._maxY + yOffset
+		text =   Text(
+			Point2D(0, 0),
 			group.Label,
 			copyPoints=False,
 			font=layout._font,
-			alignment=TextAlignment.Left,
-			anchor=VerticalAnchor.Top,
 			fill=self._labelFill
 		)
 
-		return Group2D(Offset2D(xOffset + box._minX, yOffset + box._minY), (rectangle, text), value=group._path)
+		return Rectangle(
+			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+			stroke=self._GroupStroke(group),
+			labels=[AreaLabel("label", text, AreaLabelPlacement.TopLeft, margin=layout._font._size / 2)],
+			value=group._path
+		)
 
 	def _VertexStroke(self, placement: VertexPlacement) -> Stroke:
 		"""

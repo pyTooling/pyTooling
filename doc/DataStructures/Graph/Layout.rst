@@ -377,9 +377,10 @@ rectangle:
 
      print(port.AbsolutePosition, port.Direction)
 
-Each group becomes a group of a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` and its label, drawn before
-the edges. The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived
-class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()``,
+Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the group's path, with
+an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` in its top left corner, drawn before the edges. The
+styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()``,
 ``_EdgeLabelFill()`` or ``_GroupStroke()``, and draws a marker at a port, like a pin, by overriding ``_PortMarker()``,
 which returns a new shape per port, or ``None`` (the default) for no marker:
 

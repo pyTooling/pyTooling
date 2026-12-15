@@ -495,6 +495,9 @@ Drawing on a Canvas
 :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` turns the layout into a
 :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, whose y-axis points down, as large as the layout plus ``margin``:
 
+* each **group** becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its
+  value is the group's path) with an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in its top left corner; groups
+  come first, enclosing ones before the groups they hold;
 * each **route** becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` (its value is the edge) holding a
   :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, a filled arrowhead
   :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` (by default the layout's
@@ -508,8 +511,8 @@ Drawing on a Canvas
   (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
 A line starts and its arrowhead ends exactly at the ports, and an end segment the layout made horizontal or vertical
-stays so. The edges come first, so a renderer drawing in order puts the boxes on top of them. A derived class styles
-each element by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
+stays so. The groups come first, then the edges, so a renderer drawing in order puts the boxes on top of them. A
+derived class styles each element by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexFill`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._LabelFill`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke` or

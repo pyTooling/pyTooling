@@ -338,14 +338,25 @@ class Build(Testcase):
 		children = CanvasBuilder(margin=0).Build(layout).Children
 		group =    layout.GetGroup("lib")
 
-		self.assertEqual("lib", children[0].Value)
-		self.assertAlmostEqual(group.BoundingBox.MinX - layout.BoundingBox.MinX, children[0].Offset.XOffset)
-		rectangle, text = children[0].Children
+		rectangle = children[0]
 		self.assertIsInstance(rectangle, Rectangle)
+		self.assertEqual("lib", rectangle.Value)
 		self.assertIs(LineStyle.Dashed, rectangle.Stroke.LineStyle)
-		self.assertEqual("lib", text.Content)
-		self.assertIs(TextAlignment.Left, text.Alignment)
-		self.assertIs(VerticalAnchor.Top, text.Anchor)
+		box =    group.BoundingBox
+		xShift = -layout.BoundingBox.MinX
+		yShift = -layout.BoundingBox.MinY
+		self.assertEqual(
+			BoundingBox2D(box.MinX + xShift, box.MinY + yShift, box.MaxX + xShift, box.MaxY + yShift),
+			rectangle.BoundingBox
+		)
+		self.assertIsNone(rectangle.Fill)
+
+		label = rectangle.Labels["label"]
+		self.assertIs(AreaLabelPlacement.TopLeft, label.Placement)
+		self.assertEqual(layout.Font.Size / 2, label.Margin)
+		self.assertEqual("lib", label.Text.Content)
+		self.assertIs(TextAlignment.Left, label.Text.Alignment)
+		self.assertIs(VerticalAnchor.Top, label.Text.Anchor)
 		self.assertEqual(1 + layout.RouteCount + layout.PlacementCount, len(children))
 
 	def test_ZeroLengthRoute(self) -> None:
