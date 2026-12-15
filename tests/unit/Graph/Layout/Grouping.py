@@ -36,8 +36,12 @@ from typing                         import Optional as Nullable
 from pyTooling.Cartesian2D          import BoundingBox2D
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
-from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
+
+from tests.unit.Graph.Layout.Corpus import stateMachine, controlFlow, blockDiagram, namedPorts, edgePort, boxOverlaps, \
+                                           routesThroughBoxes, routeOverlaps, endsOffBorders, portsOffSides, \
+                                           labelOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -287,3 +291,109 @@ class Groups(Testcase):
 		with self.assertRaises(TypeError) as context:
 			LayeredLayout(group=lambda vertex: 1).Compute(libraries())
 		self.assertEqual("Group function returned no 'str'.", str(context.exception))
+
+
+class Combinations(Testcase):
+	"""Groups together with the other features of the layered layout."""
+
+	def test_EdgeLabels(self) -> None:
+		"""An edge's label is inside the innermost group holding both its ends; labels overlap no box, line or label."""
+		graph =  libraries()
+		paths =  {"a.top": "a/x", "a.mid": "a/x"}
+		groups = {vertex: paths.get(vertex.ID, library(vertex) or "").split("/") for vertex in graph.IterateVertices()}
+		for routing in EdgeRouting:
+			for direction in LayoutDirection:
+				with self.subTest(routing=routing.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						edgeRouting=routing,
+						group=lambda vertex: paths.get(vertex.ID, library(vertex)),
+						edgeLabel=lambda edge: f"{edge.Source.ID}>{edge.Destination.ID}"
+					).Compute(graph)
+
+					self.assertEqual([], boxOverlaps(layout))
+					self.assertEqual([], routesThroughBoxes(layout))
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], labelOverlaps(layout))
+					for route in layout.Routes:
+						edge = route.Edge
+						self.assertEqual([f"{edge.Source.ID}>{edge.Destination.ID}"], [label.Label for label in route.Labels])
+
+						common = []
+						for source, destination in zip(groups[edge.Source], groups[edge.Destination]):
+							if source != destination or source == "":
+								break
+
+							common.append(source)
+
+						box = route.Labels[0].BoundingBox
+						if len(common) > 0:
+							self.assertTrue(inside(box, layout.GetGroup("/".join(common)).BoundingBox, 10), repr(route))
+						else:
+							for group in layout.Groups:
+								self.assertFalse(inside(box, group.BoundingBox, 0), repr(route))
+
+	def test_NamedPorts(self) -> None:
+		"""The corpus' block diagram in nested groups: its routes end at the named ports, which are on their sides."""
+		graph = blockDiagram()
+		paths = {
+			"button": "input", "mirror": "input", "sync": "input", "debounce": "input",
+			"control": "core/count", "counter": "core/count", "encoder": "core"
+		}
+		for placement in NodePlacement:
+			for routing in EdgeRouting:
+				with self.subTest(placement=placement.name, routing=routing.name):
+					layout = LayeredLayout(
+						direction=LayoutDirection.LeftToRight,
+						nodePlacement=placement,
+						edgeRouting=routing,
+						ports=namedPorts,
+						edgePort=edgePort,
+						group=lambda vertex: paths.get(vertex.ID, None)
+					).Compute(graph)
+
+					self.assertEqual(["input", "core", "core/count"], [group.Path for group in layout.Groups])
+					self.assertEqual(graph.EdgeCount, layout.RouteCount)
+					self.assertEqual([], boxOverlaps(layout))
+					self.assertEqual([], routesThroughBoxes(layout))
+					self.assertEqual([], routeOverlaps(layout))
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], portsOffSides(layout))
+					for route in layout.Routes:
+						start = route.SourcePort.Position
+						end =   route.DestinationPort.Position
+						self.assertEqual(route.Edge["sourcePort"], route.SourcePort.Name)
+						self.assertEqual(route.Edge["destinationPort"], route.DestinationPort.Name)
+						self.assertEqual((start.X, start.Y), (route.Start.X, route.Start.Y))
+						self.assertEqual((end.X, end.Y), (route.End.X, route.End.Y))
+
+	def test_EntryPoints(self) -> None:
+		"""A state machine inside nested groups breaks its cycles from its entry point, as without groups."""
+		graph =             stateMachine()
+		graph.EntryPoints = [graph.GetVertexByID("Check")]
+		plain =             LayeredLayout().Compute(graph)
+		grouped =           LayeredLayout(group=lambda vertex: "outer/fsm").Compute(graph)
+
+		self.assertEqual(
+			{placement.Vertex.ID: placement.Rank for placement in plain.Placements},
+			{placement.Vertex.ID: placement.Rank for placement in grouped.Placements}
+		)
+		self.assertEqual(
+			{(route.Edge.Source.ID, route.Edge.Destination.ID) for route in plain.Routes if route.IsReversed},
+			{(route.Edge.Source.ID, route.Edge.Destination.ID) for route in grouped.Routes if route.IsReversed}
+		)
+
+	def test_ExitPoints(self) -> None:
+		"""A control flow graph inside nested groups puts its exit point into the last rank, as without groups."""
+		graph =             controlFlow()
+		graph.EntryPoints = [graph.GetVertexByID("entry")]
+		graph.ExitPoints =  [graph.GetVertexByID("exit")]
+		plain =             LayeredLayout(exitPointRanking=ExitPointRanking.Last).Compute(graph)
+		grouped =           LayeredLayout(
+			exitPointRanking=ExitPointRanking.Last,
+			group=lambda vertex: "outer/cfg"
+		).Compute(graph)
+		ranks =             {placement.Vertex.ID: placement.Rank for placement in grouped.Placements}
+
+		self.assertEqual({placement.Vertex.ID: placement.Rank for placement in plain.Placements}, ranks)
+		self.assertEqual(5, ranks["exit"])

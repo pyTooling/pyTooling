@@ -78,7 +78,10 @@ class GroupingMixin(
 		edges:       list[Edge],
 		alongSizes:  list[float],
 		acrossSizes: list[float],
-		namedPorts:  list[Nullable[dict[Hashable, Port]]]
+		namedPorts:  list[Nullable[dict[Hashable, Port]]],
+		edgeLabels:  dict[Edge, tuple[str, float, float]],
+		entryPoints: list[int],
+		exitPoints:  list[int]
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
 		dict[Edge, _Route], dict[str, BoundingBox2D[float]]
@@ -89,13 +92,18 @@ class GroupingMixin(
 		Each group's content is laid out on its own; a group's box is as large as its content, plus the padding on each
 		side and a line for its label on top. In the enclosing group, the group is a box of that size. An edge leaving a
 		group gets an end point in the group's last rank (entering: first rank); in the enclosing group, its port on the
-		group's box is fixed at that point's position. The route of an edge is joined from the parts of each level.
+		group's box is fixed at that point's position. The route of an edge is joined from the parts of each level; its
+		label is placed on the level of the innermost group holding both its ends. On each level, an item holding an entry
+		or exit point is an entry or exit point of the level.
 
 		:param vertexList:  The vertices, in the graph's order.
 		:param edges:       The edges between them, in the graph's order.
 		:param alongSizes:  Size of each box along a rank.
 		:param acrossSizes: Size of each box across the ranks.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
+		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param entryPoints: Indices of the entry points, in their order.
+		:param exitPoints:  Indices of the exit points, which go to the last rank.
 		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports, the
 		                    route of each edge, and the box of each group by path, enclosing groups first.
 		:raises TypeError:  If the group function returns neither a :class:`str` nor ``None``.
@@ -175,6 +183,7 @@ class GroupingMixin(
 					items[item] = Vertex(value=item, graph=graph)
 
 			itemList =   list(items)
+			itemIndex =  {item: number for number, item in enumerate(itemList)}
 			tempList =   [items[item] for item in itemList]
 			tempAlong =  []
 			tempAcross = []
@@ -191,9 +200,10 @@ class GroupingMixin(
 					tempNamed.append(namedPorts[item])
 
 			# Edges on this level: between two items, or to an end point in the first or last rank, if they cross the border.
-			tempEdges: list[Edge]                   = []
-			original:  dict[Edge, tuple[Edge, int]] = {}
-			pinned:    dict[int, bool]              = {}
+			tempEdges:  list[Edge]                          = []
+			original:   dict[Edge, tuple[Edge, int]]        = {}
+			pinned:     dict[int, bool]                     = {}
+			tempLabels: dict[Edge, tuple[str, float, float]] = {}
 			for edge in edges:
 				sourceInside =      paths[index[edge._source]][:depth] == level
 				destinationInside = paths[index[edge._destination]][:depth] == level
@@ -205,6 +215,8 @@ class GroupingMixin(
 
 					temp = items[source].EdgeToVertex(items[destination])
 					kind = 0
+					if edge in edgeLabels:
+						tempLabels[temp] = edgeLabels[edge]
 				elif sourceInside:
 					end =                   Vertex(graph=graph)
 					pinned[len(tempList)] = False
@@ -255,8 +267,16 @@ class GroupingMixin(
 				offset =  point._x if side is PortSide.North or side is PortSide.South else point._y
 				return Port(side, offset=offset), None
 
+			# Entry and exit points on this level: the items holding them, in their order.
+			tempEntries = list(dict.fromkeys(
+				itemIndex[itemOf(number)] for number in entryPoints if paths[number][:depth] == level
+			))
+			tempExits =   list(dict.fromkeys(
+				itemIndex[itemOf(number)] for number in exitPoints if paths[number][:depth] == level
+			))
+
 			boxes, ranks, orders, ports, routes = self._Arrange(
-				tempList, tempEdges, tempAlong, tempAcross, tempNamed, {}, [], [], pinned, request
+				tempList, tempEdges, tempAlong, tempAcross, tempNamed, tempLabels, tempEntries, tempExits, pinned, request
 			)
 
 			dx = 0.0 if depth == 0 else padding
@@ -343,10 +363,10 @@ class GroupingMixin(
 					parts[(edge, False)] = (points, destinationSide, destinationName, junctions)
 					ends[(edge, False)] =  points[0]
 
-			right =  max([box._maxX for box in boxes] + [point._x for route in routes.values() for point in route[0]])
-			bottom = max([box._maxY for box in boxes] + [point._y for route in routes.values() for point in route[0]])
-			width =  right + 2 * dx
-			height = bottom + dy + dx
+			labelBoxes =  [route[7][1] for route in routes.values() if route[7] is not None]
+			routePoints = [point for route in routes.values() for point in route[0]]
+			width =       max([box._maxX for box in boxes + labelBoxes] + [point._x for point in routePoints]) + 2 * dx
+			height =      max([box._maxY for box in boxes + labelBoxes] + [point._y for point in routePoints]) + dy + dx
 			return (
 				width, height, resultBoxes, resultRanks, resultOrders, resultPorts, resultRoutes, resultGroups, parts, ends
 			)

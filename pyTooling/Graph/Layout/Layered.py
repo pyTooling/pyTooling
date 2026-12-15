@@ -921,7 +921,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			)
 		else:
 			boxes, ranks, orders, ports, routes, groups = self._ArrangeGroups(
-				vertexList, edges, alongSizes, acrossSizes, namedPorts
+				vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints
 			)
 			for path, box in groups.items():
 				GroupPlacement(path, box, parent=layout)

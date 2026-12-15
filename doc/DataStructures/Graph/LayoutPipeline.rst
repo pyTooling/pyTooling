@@ -195,6 +195,11 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - a label and a box size per vertex, a label size per edge label
      - ``font``, ``padding``, ``label``, ``edgeLabel``
      - \-
+   * - :ref:`Groups <STRUCT/Graph/Layout/Groups>`
+     - vertices, group paths
+     - per group, from the innermost outwards, the steps below on its vertices and subgroup boxes; a box per group
+     - ``group``, ``groupPadding``
+     - \-
    * - :ref:`Components <STRUCT/Graph/Layout/Pipeline/Components>`
      - vertices, edges
      - the vertices and edges of each component

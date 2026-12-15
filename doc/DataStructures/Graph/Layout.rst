@@ -258,6 +258,12 @@ box is fixed at that position. The route is joined from the parts of each level;
 the named ports of the edge's source and destination, if any, never a port on a group's box. A layout of a group doesn't
 know, where its edges go outside, so an edge between two groups may be longer than in a layout without groups.
 
+* An edge's label is placed on the level of the innermost group holding both ends of the edge: inside that group's
+  frame, or outside of every frame for an edge without such a group, beside the edge's route like without groups.
+* On each level, a vertex or subgroup holding one of the graph's entry points is an entry point of the level's cycle
+  breaking; with ``exitPointRanking=ExitPointRanking.Last``, one holding an exit point and without outbound edges goes
+  to the level's last rank.
+
 
 .. _STRUCT/Graph/Layout/Model:
 
