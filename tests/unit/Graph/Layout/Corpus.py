@@ -43,8 +43,11 @@ from json                           import loads
 from math                           import hypot
 from pathlib                        import Path
 from random                         import Random
+from sys                            import gettrace
 from typing                         import Any, Callable, ClassVar, Hashable, Iterable, Mapping, NamedTuple, \
                                            Optional as Nullable
+
+from pytest                         import mark
 
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
@@ -1255,6 +1258,10 @@ class Invariants(Testcase):
 	def test_Random(self) -> None:
 		self._Check("random")
 
+	@mark.skipif(
+		gettrace() is not None,
+		reason="A trace function, e.g. coverage on Python < 3.14 or on PyPy, slows the 36 layouts to over an hour."
+	)
 	def test_Random_300(self) -> None:
 		"""The random graphs of 300 vertices: 36 layouts, of which network simplex at density 3 takes about 7 s each."""
 		self._Check("random", (300, ))
