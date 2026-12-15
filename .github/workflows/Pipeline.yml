@@ -204,8 +204,9 @@ jobs:
 
   PublishToGitHubPages:
     uses: pyTooling/Actions/.github/workflows/PublishToGitHubPages.yml@r9
-    if: ${{ !startsWith(github.ref_name, 'claude/') }}
+    if: needs.Prepare.outputs.publish_pages == 'true'
     needs:
+      - Prepare
       - UnitTestingParams
       - Documentation
 #      - PDFDocumentation
