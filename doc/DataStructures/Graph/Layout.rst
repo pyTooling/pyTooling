@@ -377,6 +377,9 @@ from the frame; the frame is as far from the layout's border as the labels need.
   in :attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`.
 * A port's label is the label of the vertex left out, as the label function returns it.
 * An edge from a grouped vertex crosses its groups' borders first, then the frame's.
+* Border ports use the recursive group layout: with groups, ``borderPorts=True`` needs
+  ``groupLayout=GroupLayout.Recursive`` (the default); :attr:`GroupLayout.Integrated
+  <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>` raises :exc:`ValueError`.
 * An edge to a vertex left out keeps its label; it is placed on the outermost level, inside the frame.
 * The route's end at the frame is no named port: :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` (an inbound edge)
   or :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort` (an outbound edge) is ``None``; its other end uses the

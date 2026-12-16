@@ -191,6 +191,24 @@ class Settings(Testcase):
 					LayeredLayout(**keywords)
 				self.assertEqual(message, str(context.exception))
 
+	def test_BorderPortsWithIntegratedGroups(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			LayeredLayout(group=lambda vertex: "lib", groupLayout=GroupLayout.Integrated, borderPorts=True)
+
+		self.assertEqual("Parameter 'borderPorts' isn't supported with groups laid out integrated.", str(context.exception))
+		self.assertEqual(
+			["Use 'groupLayout=GroupLayout.Recursive' for border ports with groups."],
+			context.exception.__notes__
+		)
+
+		for keywords in (
+			{"group": lambda vertex: "lib", "groupLayout": GroupLayout.Recursive,  "borderPorts": True},
+			{"group": None,                 "groupLayout": GroupLayout.Integrated, "borderPorts": True},
+			{"group": lambda vertex: "lib", "groupLayout": GroupLayout.Integrated, "borderPorts": False}
+		):
+			with self.subTest(keywords=keywords):
+				LayeredLayout(**keywords)
+
 
 class Selection(Testcase):
 	def test_Empty(self) -> None:

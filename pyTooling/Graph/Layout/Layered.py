@@ -483,6 +483,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises TypeError:       If parameter 'groupLayout' is not of type :class:`GroupLayout`.
 		:raises ValueError:      If parameter 'borderPorts' is None.
 		:raises TypeError:       If parameter 'borderPorts' is not of type :class:`bool`.
+		:raises ValueError:      If parameter 'borderPorts' is ``True`` with groups laid out integrated (parameter
+		                         'group' given and 'groupLayout' is ``GroupLayout.Integrated``). |br|
+		                         Use ``groupLayout=GroupLayout.Recursive`` for border ports with groups.
 		:raises TypeError:       If parameter 'label' is not callable.
 		:raises TypeError:       If parameter 'edgeLabel' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
@@ -616,6 +619,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				ex = TypeError(f"Parameter '{name}' is not callable.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(function)}'.")
 				raise ex
+
+		if borderPorts and group is not None and groupLayout is GroupLayout.Integrated:
+			ex = ValueError("Parameter 'borderPorts' isn't supported with groups laid out integrated.")
+			ex.add_note("Use 'groupLayout=GroupLayout.Recursive' for border ports with groups.")
+			raise ex
 
 		self._direction =        direction
 		self._cycleBreaking =    cycleBreaking
