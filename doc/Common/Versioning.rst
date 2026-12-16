@@ -619,7 +619,8 @@ Variants
 
                A :pep:`440` parser reads some of these version numbers as something else: ``2004a`` as an alpha
                release, ``2004b.2`` as beta 2 and ``2005r`` as a post-release, while ``2013d`` is invalid. Parse a
-               year-letter version with :meth:`YearLetterVersion.Parse() <pyTooling.Versioning.YearLetterVersion.Parse>`.
+               year-letter version with
+               :meth:`YearLetterVersion.Parse() <pyTooling.Versioning.YearLetterVersion.Parse>`.
 
             .. rubric:: Examples
 

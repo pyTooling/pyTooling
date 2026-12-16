@@ -34,8 +34,8 @@ comparing, validating and formatting.
 """
 from pyTooling.Versioning import Flags, Parts, ReleaseLevel, CalendarVersion, WordSizeValidator, MaxValueValidator, \
                                  YearMonthVersion, YearWeekVersion, YearReleaseVersion, YearLetterVersion, \
-                                 YearMonthDayVersion, RangeBoundHandling, VersionRange, VersionSet, VersionValidatorError, \
-                                 PythonVersion, PythonVersionExpression
+                                 YearMonthDayVersion, RangeBoundHandling, VersionRange, VersionSet, \
+                                 VersionValidatorError, PythonVersion, PythonVersionExpression
 from pyTooling.Testing    import Testcase
 
 if __name__ == "__main__":  # pragma: no cover
