@@ -20,6 +20,12 @@ Version 10.x (2026)
        chooses :attr:`GroupLayout.Integrated <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>` instead of the
        recursive layout (default). All vertices are ranked, ordered and placed at once, each group's members together in
        every rank and its frame kept free of other vertices, and each edge is routed once (Sander, 1996).
+     * Border ports: with parameter ``borderPorts`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`, a layout
+       of a part of a graph has a frame (:attr:`GraphLayout.Frame <pyTooling.Graph.Layout.GraphLayout.Frame>`), and an
+       edge to a vertex left out is routed to a port on it, labelled like that vertex
+       (:class:`~pyTooling.Graph.Layout.BorderPortPlacement`): inbound edges on the first rank's side, outbound edges on
+       the last rank's side, like off-page connectors or a top-level design's inputs and outputs;
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the frame with a port and a label per border port.
 
 .. topic:: :gh:`v10.6.0 - 16.12.2026 <pyTooling/pyTooling/releases/v10.6.0>`
 
@@ -43,12 +49,6 @@ Version 10.x (2026)
      * Orthogonal routes of the layered layout don't overlap, where the ends of two edges or buses mirror each other in
        a channel: one of them changes its track on a dogleg. A bus keeps its part from the shared port on one track and
        its branches on the other; its junctions move to the dogleg.
-     * Border ports: with parameter ``borderPorts`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`, a layout
-       of a part of a graph has a frame (:attr:`GraphLayout.Frame <pyTooling.Graph.Layout.GraphLayout.Frame>`), and an
-       edge to a vertex left out is routed to a port on it, labelled like that vertex
-       (:class:`~pyTooling.Graph.Layout.BorderPortPlacement`): inbound edges on the first rank's side, outbound edges on
-       the last rank's side, like off-page connectors or a top-level design's inputs and outputs;
-       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the frame with a port and a label per border port.
 
    * :mod:`pyTooling.Licensing`
 
