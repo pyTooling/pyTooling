@@ -57,6 +57,14 @@ Version 10.x (2026)
        column ID - and grouped records - the column IDs and the records of the header, body and footer rows. A value
        JSON can't encode raises a :exc:`~pyTooling.Table.JSON.JSONTableError` naming its cell.
 
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The placements derive from the base-classes :class:`~pyTooling.Graph.Layout.Base` (the parent relation) and
+       :class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` (the box);
+       :class:`~pyTooling.Graph.Layout.GroupPlacement` gains :attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.Center`.
+
    .. rubric:: Documentation
 
    * The references of :ref:`STRUCT/Graph/Layout/Pipeline` and of the :mod:`pyTooling.Graph.Layout` modules link their
