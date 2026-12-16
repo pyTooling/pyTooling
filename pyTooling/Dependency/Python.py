@@ -100,7 +100,7 @@ from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
 from pyTooling.URI            import URL, URLError
 from pyTooling.Versioning     import Parts, PartsValidator, PythonVersion, PythonVersionExpression, SemanticVersion, \
-                                     Version, YearMonthDayVersion
+                                     Version, YearLetterVersion, YearMonthDayVersion
 
 
 __all__ = ["SHARED_PACKAGE_OVERRIDES_URL"]
@@ -1915,7 +1915,7 @@ class Release(PackageVersion, LazyLoadableMixin):
 
 	def __init__(
 		self,
-		version:      PythonVersion,
+		version:      Union[PythonVersion, YearLetterVersion],
 		timestamp:    datetime,
 		files:        Nullable[Iterable[Distribution]] = None,
 		requirements: Nullable[Mapping[str, list[Requirement]]] = None,
@@ -2389,6 +2389,9 @@ class Project(Package, LazyLoadableMixin):
 
 	The list of releases and the project's details are fetched from the index on first use.
 	"""
+	#: A release named by a year and a letter, like pytz' ``2004b`` or ``2004b.2``, which is a :class:`YearLetterVersion`.
+	_YEAR_LETTER_RELEASE: ClassVar[Pattern] = re_compile(r"\d{4}[a-z](?:\.\d+)?")
+
 	_url:         Nullable[_URL]     #: URL of the project's page on the package index.
 
 	_api:         Nullable[_URL]     #: URL of the package index's API, used to load the project's details.
@@ -2481,7 +2484,7 @@ class Project(Package, LazyLoadableMixin):
 
 	@lazy(LazyLoaderState.PartiallyLoaded)
 	@readonly
-	def Releases(self) -> dict[PythonVersion, Release]:
+	def Releases(self) -> dict[Union[PythonVersion, YearLetterVersion], Release]:
 		"""
 		Read-only property to access all known releases of this project (:attr:`_versions`).
 
@@ -2560,7 +2563,9 @@ class Project(Package, LazyLoadableMixin):
 		"""
 		Fill this project from the JSON document the package index returned.
 
-		Releases without a distribution are skipped. A release whose version the parser doesn't support is skipped too,
+		Releases without a distribution are skipped. A release named by a year and a letter, like pytz' ``2004b`` or
+		``2004b.2``, is a :class:`~pyTooling.Versioning.YearLetterVersion`; every other release is a
+		:class:`~pyTooling.Versioning.PythonVersion`. A release whose version the parser doesn't support is skipped,
 		rather than failing the whole project, and reported as a :exc:`~pyTooling.Dependency.UnsupportedVersionWarning`
 		to a :class:`~pyTooling.Warning.WarningCollector`. It's a critical warning: without a collector,
 		:exc:`~pyTooling.Warning.UnhandledCriticalWarningError` is raised. If this project is loaded already, the releases
@@ -2583,7 +2588,11 @@ class Project(Package, LazyLoadableMixin):
 				continue
 
 			try:
-				version = PythonVersion.Parse(k)
+				if self._YEAR_LETTER_RELEASE.fullmatch(k) is not None:
+					version = YearLetterVersion.Parse(k)
+				else:
+					version = PythonVersion.Parse(k)
+
 				convertedReleasesNode[version] = v
 			except ValueError as ex:
 				WarningCollector.Raise(
