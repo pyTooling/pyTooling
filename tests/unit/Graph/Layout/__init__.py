@@ -35,9 +35,10 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
-                                          DuplicatePortError, DuplicateGroupError, NotInSameLayoutError, PortSide, \
-                                          PortConstraint, Port, Base, BaseWithBoundingBox, VertexPlacement, \
-                                          PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, GraphLayout, \
+                                          DuplicatePortError, DuplicateGroupError, DuplicateBorderPortError, \
+                                          NotInSameLayoutError, PortSide, PortConstraint, EdgeEnd, Port, Base, \
+                                          BaseWithBoundingBox, VertexPlacement, PortPlacement, EdgeRoute, \
+                                          EdgeLabelPlacement, GroupPlacement, BorderPortPlacement, GraphLayout, \
                                           collectNeighbourhood
 from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -632,6 +633,8 @@ class PlacementBase(Testcase):
 		self.assertFalse(issubclass(PortPlacement, BaseWithBoundingBox))
 		self.assertTrue(issubclass(EdgeRoute, Base))
 		self.assertFalse(issubclass(EdgeRoute, BaseWithBoundingBox))
+		self.assertTrue(issubclass(BorderPortPlacement, Base))
+		self.assertFalse(issubclass(BorderPortPlacement, BaseWithBoundingBox))
 
 	def test_ParentType(self) -> None:
 		self.assertEqual((GraphLayout, ), VertexPlacement._PARENT_TYPE)
@@ -639,6 +642,7 @@ class PlacementBase(Testcase):
 		self.assertEqual((GraphLayout, ), EdgeRoute._PARENT_TYPE)
 		self.assertEqual((EdgeRoute, ), EdgeLabelPlacement._PARENT_TYPE)
 		self.assertEqual((GraphLayout, ), GroupPlacement._PARENT_TYPE)
+		self.assertEqual((GraphLayout, ), BorderPortPlacement._PARENT_TYPE)
 
 	def test_Abstract(self) -> None:
 		with self.assertRaises(AbstractClassError) as context:
@@ -680,6 +684,145 @@ class PlacementBase(Testcase):
 		self.assertEqual("Parameter 'parent' is not of type 'GraphLayout'.", str(context.exception))
 
 
+class BorderPort(Testcase):
+	def _Layout(self) -> tuple[GraphLayout, Vertex, Vertex]:
+		"""
+		Return a framed layout placing vertex ``A`` from (10, 20) to (30, 30); vertex ``B`` is left out.
+
+		:returns: The layout, ``A`` and ``B``.
+		"""
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		b =      Vertex(vertexID="B", graph=graph)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8, frame=BoundingBox2D(0, 14, 40, 50))
+		VertexPlacement(a, "A", BoundingBox2D(10, 20, 30, 30), 0, 0, parent=layout)
+
+		return layout, a, b
+
+	def test_BorderPort(self) -> None:
+		layout, a, b = self._Layout()
+		edge =       b.EdgeToVertex(a)
+		label =      BoundingBox2D(15, 0, 25, 10)
+		borderPort = BorderPortPlacement(edge, EdgeEnd.Source, "B", PortSide.North, Point2D(20, 14), label, parent=layout)
+		route =      EdgeRoute(edge, (Point2D(20, 14), Point2D(20, 20)), parent=layout)
+
+		self.assertIs(layout, borderPort.Parent)
+		self.assertIs(edge, borderPort.Edge)
+		self.assertIs(EdgeEnd.Source, borderPort.End)
+		self.assertIs(b, borderPort.Vertex)
+		self.assertEqual("B", borderPort.Label)
+		self.assertIs(PortSide.North, borderPort.Side)
+		self.assertEqual((20, 14), (borderPort.Position.X, borderPort.Position.Y))
+		self.assertEqual(label, borderPort.LabelBoundingBox)
+		self.assertEqual((borderPort, ), layout.BorderPorts)
+		self.assertEqual(1, layout.BorderPortCount)
+		self.assertIs(borderPort, layout.GetBorderPort(edge))
+		self.assertIs(route, layout.GetRoute(edge))
+		self.assertEqual(BoundingBox2D(0, 14, 40, 50), layout.Frame)
+		self.assertEqual(BoundingBox2D(0, 0, 40, 50), layout.BoundingBox)
+		self.assertEqual("<BorderPortPlacement 'B' North Point2D(20, 14)>", repr(borderPort))
+
+	def test_BorderPort_Destination(self) -> None:
+		layout, a, b = self._Layout()
+		edge =       a.EdgeToVertex(b)
+		borderPort = BorderPortPlacement(
+			edge, EdgeEnd.Destination, "B", PortSide.South, Point2D(20, 50), BoundingBox2D(15, 54, 25, 64), parent=layout
+		)
+
+		self.assertIs(b, borderPort.Vertex)
+		self.assertEqual(BoundingBox2D(0, 14, 40, 64), layout.BoundingBox)
+
+	def test_BorderPort_NoParent(self) -> None:
+		edge =       Vertex(graph=Graph()).EdgeToNewVertex()
+		borderPort = BorderPortPlacement(
+			edge, EdgeEnd.Destination, "", PortSide.South, Point2D(0, 0), BoundingBox2D(0, 0, 0, 0)
+		)
+
+		self.assertIsNone(borderPort.Parent)
+
+	def test_BorderPort_Registration(self) -> None:
+		layout, a, b = self._Layout()
+		edge =  a.EdgeToVertex(b)
+		label = BoundingBox2D(15, 54, 25, 64)
+		BorderPortPlacement(edge, EdgeEnd.Destination, "B", PortSide.South, Point2D(20, 50), label, parent=layout)
+
+		with self.assertRaises(DuplicateBorderPortError) as context:
+			BorderPortPlacement(edge, EdgeEnd.Destination, "B", PortSide.South, Point2D(20, 50), label, parent=layout)
+		self.assertEqual("Edge has a border port in this layout already.", str(context.exception))
+
+		with self.assertRaises(LayoutError) as context:
+			BorderPortPlacement(a.EdgeToVertex(b), EdgeEnd.Source, "A", PortSide.North, Point2D(20, 14), label, parent=layout)
+		self.assertEqual("Vertex of a border port is placed in this layout.", str(context.exception))
+
+		with self.assertRaises(LayoutError) as context:
+			BorderPortPlacement(
+				b.EdgeToNewVertex(), EdgeEnd.Destination, "C", PortSide.South, Point2D(20, 50), label, parent=layout
+			)
+		self.assertEqual(
+			"Edge of a border port connects a vertex, which isn't placed in this layout.", str(context.exception)
+		)
+
+		unframed = GraphLayout(layout.Graph, LayoutDirection.TopToBottom, FONT, 8)
+		with self.assertRaises(LayoutError) as context:
+			BorderPortPlacement(edge, EdgeEnd.Destination, "B", PortSide.South, Point2D(20, 50), label, parent=unframed)
+		self.assertEqual("Layout has no frame for border ports.", str(context.exception))
+
+	def test_BorderPort_Route(self) -> None:
+		"""A route needs a border port at the end at a vertex, which isn't placed."""
+		layout, a, b = self._Layout()
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(a.EdgeToVertex(b), (Point2D(20, 30), Point2D(20, 50)), parent=layout)
+		self.assertEqual("Edge connects a vertex, which isn't placed in this layout.", str(context.exception))
+
+	def test_BorderPort_Lookup(self) -> None:
+		layout, a, b = self._Layout()
+		first =    b.EdgeToVertex(a)
+		second =   a.EdgeToVertex(b)
+		label =    BoundingBox2D(15, 0, 25, 10)
+		entering = BorderPortPlacement(first, EdgeEnd.Source, "B", PortSide.North, Point2D(20, 14), label, parent=layout)
+		leaving =  BorderPortPlacement(
+			second, EdgeEnd.Destination, "B", PortSide.South, Point2D(20, 50), label, parent=layout
+		)
+
+		self.assertEqual([entering, leaving], list(layout.IterateBorderPorts()))
+		self.assertEqual(
+			[leaving], list(layout.IterateBorderPorts(lambda borderPort: borderPort.End is EdgeEnd.Destination))
+		)
+		with self.assertRaises(LayoutError) as context:
+			layout.GetBorderPort(a.EdgeToNewVertex())
+		self.assertEqual("Edge has no border port in this layout.", str(context.exception))
+
+	def test_BorderPort_Parameters(self) -> None:
+		valid = {
+			"edge":             Vertex(graph=Graph()).EdgeToNewVertex(),
+			"end":              EdgeEnd.Destination,
+			"label":            "B",
+			"side":             PortSide.South,
+			"position":         Point2D(0, 0),
+			"labelBoundingBox": BoundingBox2D(0, 0, 1, 1)
+		}
+		for keywords, exceptionType, message in (
+			({"edge": None},             ValueError, "Parameter 'edge' is None."),
+			({"edge": 1},                TypeError,  "Parameter 'edge' is not of type 'Edge'."),
+			({"end": None},              ValueError, "Parameter 'end' is None."),
+			({"end": 1},                 TypeError,  "Parameter 'end' is not of type 'EdgeEnd'."),
+			({"label": None},            ValueError, "Parameter 'label' is None."),
+			({"label": 1},               TypeError,  "Parameter 'label' is not of type 'str'."),
+			({"side": None},             ValueError, "Parameter 'side' is None."),
+			({"side": 1},                TypeError,  "Parameter 'side' is not of type 'PortSide'."),
+			({"position": None},         ValueError, "Parameter 'position' is None."),
+			({"position": 1},            TypeError,  "Parameter 'position' is not of type 'Point2D'."),
+			({"labelBoundingBox": None}, ValueError, "Parameter 'labelBoundingBox' is None."),
+			({"labelBoundingBox": 1},    TypeError,  "Parameter 'labelBoundingBox' is not of type 'BoundingBox2D'."),
+			({"parent": Graph()},        TypeError,  "Parameter 'parent' is not of type 'GraphLayout'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					BorderPortPlacement(**{**valid, **keywords})
+				self.assertEqual(message, str(context.exception))
+
+
 class Layout(Testcase):
 	def test_Empty(self) -> None:
 		graph =  Graph()
@@ -692,6 +835,9 @@ class Layout(Testcase):
 		self.assertEqual((), layout.Placements)
 		self.assertEqual((), layout.Routes)
 		self.assertEqual((), layout.OmittedEdges)
+		self.assertIsNone(layout.Frame)
+		self.assertEqual((), layout.BorderPorts)
+		self.assertEqual(0, layout.BorderPortCount)
 		self.assertEqual(0, layout.RankCount)
 		self.assertEqual(BoundingBox2D(0, 0, 0, 0), layout.BoundingBox)
 		self.assertEqual("<GraphLayout LeftToRight placements=0 routes=0 ranks=0>", repr(layout))
@@ -749,6 +895,7 @@ class Layout(Testcase):
 			((graph, down, FONT,   0),         ValueError, "Parameter 'arrowLength' isn't positive."),
 			((graph, down, FONT,   8,    1),   TypeError,  "Parameter 'omittedEdges' is not iterable."),
 			((graph, down, FONT,   8,    [1]), TypeError,  "Element of parameter 'omittedEdges' is not of type 'Edge'."),
+			((graph, down, FONT,   8,    [],  1), TypeError, "Parameter 'frame' is not of type 'BoundingBox2D'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:

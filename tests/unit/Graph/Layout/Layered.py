@@ -131,6 +131,7 @@ class Settings(Testcase):
 		self.assertEqual(12, layout.Sweeps)
 		self.assertFalse(layout.MergeEdges)
 		self.assertIs(GroupLayout.Recursive, layout.GroupLayout)
+		self.assertFalse(layout.BorderPorts)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -176,6 +177,8 @@ class Settings(Testcase):
 			({"groupPadding": -1},       ValueError, "Parameter 'groupPadding' is negative."),
 			({"groupLayout": None},      ValueError, "Parameter 'groupLayout' is None."),
 			({"groupLayout": "nested"},  TypeError,  "Parameter 'groupLayout' is not of type 'GroupLayout'."),
+			({"borderPorts": None},      ValueError, "Parameter 'borderPorts' is None."),
+			({"borderPorts": 1},         TypeError,  "Parameter 'borderPorts' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 			({"edgeLabel": "event"},     TypeError,  "Parameter 'edgeLabel' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
@@ -187,6 +190,24 @@ class Settings(Testcase):
 				with self.assertRaises(exceptionType) as context:
 					LayeredLayout(**keywords)
 				self.assertEqual(message, str(context.exception))
+
+	def test_BorderPortsWithIntegratedGroups(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			LayeredLayout(group=lambda vertex: "lib", groupLayout=GroupLayout.Integrated, borderPorts=True)
+
+		self.assertEqual("Parameter 'borderPorts' isn't supported with groups laid out integrated.", str(context.exception))
+		self.assertEqual(
+			["Use 'groupLayout=GroupLayout.Recursive' for border ports with groups."],
+			context.exception.__notes__
+		)
+
+		for keywords in (
+			{"group": lambda vertex: "lib", "groupLayout": GroupLayout.Recursive,  "borderPorts": True},
+			{"group": None,                 "groupLayout": GroupLayout.Integrated, "borderPorts": True},
+			{"group": lambda vertex: "lib", "groupLayout": GroupLayout.Integrated, "borderPorts": False}
+		):
+			with self.subTest(keywords=keywords):
+				LayeredLayout(**keywords)
 
 
 class Selection(Testcase):

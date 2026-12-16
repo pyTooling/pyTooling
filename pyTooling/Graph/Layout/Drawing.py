@@ -33,8 +33,8 @@ Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
 :mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and its
-arrowhead, and a rectangle per vertex with its label and its ports. A renderer then writes the canvas in a picture
-format.
+arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, and the layout's frame
+with its border ports. A renderer then writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -54,7 +54,7 @@ format.
 from __future__                    import annotations
 
 from math                          import hypot
-from typing                        import Hashable, Iterable, Optional as Nullable, Union
+from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Union
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
@@ -66,7 +66,7 @@ from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Ci
                                           Text, TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute, \
-                                          EdgeLabelPlacement, GroupPlacement
+                                          EdgeLabelPlacement, GroupPlacement, BorderPortPlacement
 
 
 @export
@@ -75,8 +75,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	Builds a canvas from a graph layout.
 
 	The canvas' y-axis points down, like the layout's, and the canvas is as large as the layout plus :attr:`Margin` on
-	each side. The groups come first in the canvas' children, then the edges, then the boxes, so a renderer drawing in
-	this order puts the boxes on top.
+	each side. The frame comes first in the canvas' children, then the groups, then the edges, then the boxes, so a
+	renderer drawing in this order puts the boxes on top.
+
+	* A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose
+	  value is the laid out graph. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per border port, pointing out of
+	  its side, and an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, whose text in the layout's font
+	  is centered in the port's label box; both are named by the tuple ``(edge, EdgeEnd.Source)`` or
+	  ``(edge, EdgeEnd.Destination)`` of the edge's end at the vertex left out.
 
 	* Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose
 	  value is the group's path. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the group's
@@ -98,11 +104,19 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
 	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
-	The styles of a box, a label, an edge, an edge's label and a group are returned by :meth:`_VertexStroke`,
-	:meth:`_VertexFill`, :meth:`_LabelFill`, :meth:`_EdgeStroke`, :meth:`_EdgeLabelFill` and :meth:`_GroupStroke`,
-	which a derived class overrides to style each element, e.g. by a vertex' key-value-pairs. A derived class draws a
-	marker at a port, like a pin, by overriding :meth:`_PortMarker`.
+	The styles of a box, a label, an edge, an edge's label, a group and the frame are returned by :meth:`_VertexStroke`,
+	:meth:`_VertexFill`, :meth:`_LabelFill`, :meth:`_EdgeStroke`, :meth:`_EdgeLabelFill`, :meth:`_GroupStroke` and
+	:meth:`_FrameStroke`, which a derived class overrides to style each element, e.g. by a vertex' key-value-pairs. A
+	derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`, and at a border port, like an
+	off-page connector, by overriding :meth:`_BorderPortMarker`.
 	"""
+
+	_PORT_DIRECTIONS: ClassVar[dict[PortSide, tuple[int, int]]] = {
+		PortSide.North: (0, -1),
+		PortSide.East:  (1, 0),
+		PortSide.South: (0, 1),
+		PortSide.West:  (-1, 0)
+	}  #: Direction of a port out of each side of a box, as x and y.
 
 	_margin:       float           #: Distance between the layout and the canvas' border.
 	_vertexStroke: Stroke          #: Outline of the boxes.
@@ -113,6 +127,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	_arrowWidth:   float           #: Width of an arrowhead.
 	_junctionSize: float           #: Diameter of a junction's dot.
 	_groupStroke:  Stroke          #: Outline of the groups.
+	_frameStroke:  Stroke          #: Outline of the layout's frame.
 
 	def __init__(
 		self,
@@ -125,7 +140,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		arrowLength:  Nullable[float] = None,
 		arrowWidth:   float = 6,
 		junctionSize: float = 5,
-		groupStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed)
+		groupStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed),
+		frameStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0))
 	) -> None:
 		"""
 		Initializes a canvas builder with its styles.
@@ -141,6 +157,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param arrowWidth:   Optional, width of an arrowhead across its edge. Default: ``6``.
 		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
 		:param groupStroke:  Optional, outline of the groups. Default: a black dashed line of width ``1``.
+		:param frameStroke:  Optional, outline of the layout's frame. Default: a black line of width ``1``.
 		:raises ValueError:  If parameter 'margin' is None.
 		:raises TypeError:   If parameter 'margin' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:  If parameter 'margin' is negative.
@@ -161,6 +178,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises ValueError:  If parameter 'junctionSize' isn't positive.
 		:raises ValueError:  If parameter 'groupStroke' is None.
 		:raises TypeError:   If parameter 'groupStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises ValueError:  If parameter 'frameStroke' is None.
+		:raises TypeError:   If parameter 'frameStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
 		"""
 		if margin is None:
 			raise ValueError("Parameter 'margin' is None.")
@@ -224,12 +243,16 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got value '{size}'.")
 				raise ex
 
-		if groupStroke is None:
-			raise ValueError("Parameter 'groupStroke' is None.")
-		elif not isinstance(groupStroke, Stroke):
-			ex = TypeError("Parameter 'groupStroke' is not of type 'Stroke'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(groupStroke)}'.")
-			raise ex
+		for name, stroke in (
+			("groupStroke", groupStroke),
+			("frameStroke", frameStroke)
+		):
+			if stroke is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(stroke, Stroke):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Stroke'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
+				raise ex
 
 		self._margin =       margin
 		self._vertexStroke = vertexStroke
@@ -240,6 +263,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		self._arrowWidth =   arrowWidth
 		self._junctionSize = junctionSize
 		self._groupStroke =  groupStroke
+		self._frameStroke =  frameStroke
 
 	@readonly
 	def Margin(self) -> float:
@@ -322,6 +346,15 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return self._groupStroke
 
+	@readonly
+	def FrameStroke(self) -> Stroke:
+		"""
+		Read-only property to access the outline of the layout's frame (:attr:`_frameStroke`).
+
+		:returns: The stroke.
+		"""
+		return self._frameStroke
+
 	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
 		"""
 		Build a canvas from a graph layout.
@@ -358,22 +391,32 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		xOffset = self._margin - box._minX
 		yOffset = self._margin - box._minY
 
+		frame: Nullable[Shape[float]] = None
+		if layout._frame is not None:
+			frame = self._DrawFrame(layout, xOffset, yOffset)
+			canvas.AddChild(frame)
+
 		for group in layout._groups.values():
 			canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
 
+		placements = layout._placements
 		routeEnds: list[tuple[EdgeRoute, Hashable, Hashable]]                    = []
 		edgeEnds:  dict[Vertex, list[tuple[Hashable, PortSide, Point2D[float]]]] = {}
 		for route in layout._routes.values():
 			edge = route._edge
 			if route._sourcePort is None:
 				sourceID: Hashable = (edge, EdgeEnd.Source)
-				edgeEnds.setdefault(edge._source, []).append((sourceID, route._sourceSide, route._points[0]))
+				if edge._source in placements:
+					edgeEnds.setdefault(edge._source, []).append((sourceID, route._sourceSide, route._points[0]))
 			else:
 				sourceID = route._sourcePort._name
 
 			if route._destinationPort is None:
 				destinationID: Hashable = (edge, EdgeEnd.Destination)
-				edgeEnds.setdefault(edge._destination, []).append((destinationID, route._destinationSide, route._points[-1]))
+				if edge._destination in placements:
+					edgeEnds.setdefault(edge._destination, []).append(
+						(destinationID, route._destinationSide, route._points[-1])
+					)
 			else:
 				destinationID = route._destinationPort._name
 
@@ -381,15 +424,15 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 		vertexShapes = {
 			vertex: self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
-			for vertex, placement in layout._placements.items()
+			for vertex, placement in placements.items()
 		}
 
 		for route, sourceID, destinationID in routeEnds:
 			edge = route._edge
 			canvas.AddChild(self._DrawEdge(
 				route,
-				vertexShapes[edge._source]._ports[sourceID].AbsolutePosition,
-				vertexShapes[edge._destination]._ports[destinationID].AbsolutePosition,
+				vertexShapes.get(edge._source, frame)._ports[sourceID].AbsolutePosition,
+				vertexShapes.get(edge._destination, frame)._ports[destinationID].AbsolutePosition,
 				arrowLength,
 				layout,
 				xOffset,
@@ -587,20 +630,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The port, relative to the box' top left corner (the rectangle's reference point), with the
 		                  marker of :meth:`_PortMarker`.
 		"""
-		if side is PortSide.North:
-			direction = Vector2D(0, -1)
-		elif side is PortSide.East:
-			direction = Vector2D(1, 0)
-		elif side is PortSide.South:
-			direction = Vector2D(0, 1)
-		else:
-			direction = Vector2D(-1, 0)
-
 		box = placement._boundingBox
 		return Port(
 			portID,
 			Offset2D((position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)),
-			direction=direction,
+			direction=Vector2D(*self._PORT_DIRECTIONS[side]),
 			marker=self._PortMarker(placement, portID, side)
 		)
 
@@ -635,6 +669,60 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			stroke=self._GroupStroke(group),
 			labels=[AreaLabel("label", text, AreaLabelPlacement.TopLeft, margin=layout._font._size / 2)],
 			value=group._path
+		)
+
+	def _DrawFrame(self, layout: GraphLayout, xOffset: float, yOffset: float) -> Shape[float]:
+		"""
+		Return the shape a layout's frame becomes: its rectangle with a port and a label per border port.
+
+		The frame's corners are the layout's corners moved by the offsets. A port points out of its side of the frame; at
+		:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, a label's text position is
+		the offset of the label box' center from the frame's top left corner.
+
+		:param layout:  The layout, whose frame is drawn, and whose font the labels are written in.
+		:param xOffset: Offset of the layout's x-coordinates on the canvas.
+		:param yOffset: Offset of the layout's y-coordinates on the canvas.
+		:returns:       The rectangle in the canvas' coordinates, whose value is the laid out graph.
+		"""
+		box =    layout._frame
+		left =   box._minX + xOffset
+		top =    box._minY + yOffset
+		right =  box._maxX + xOffset
+		bottom = box._maxY + yOffset
+		labels = []
+		ports =  []
+		for borderPort in layout._borderPorts.values():
+			portID =   (borderPort._edge, borderPort._end)
+			labelBox = borderPort._labelBoundingBox
+			labels.append(AreaLabel(
+				portID,
+				Text(
+					Point2D(
+						(labelBox._minX + labelBox._maxX) / 2 + xOffset - left,
+						(labelBox._minY + labelBox._maxY) / 2 + yOffset - top
+					),
+					borderPort._label,
+					copyPoints=False,
+					font=layout._font,
+					alignment=TextAlignment.Center,
+					anchor=VerticalAnchor.Middle,
+					fill=self._labelFill
+				),
+				AreaLabelPlacement.Free
+			))
+			ports.append(Port(
+				portID,
+				Offset2D(borderPort._position._x + xOffset - left, borderPort._position._y + yOffset - top),
+				direction=Vector2D(*self._PORT_DIRECTIONS[borderPort._side]),
+				marker=self._BorderPortMarker(borderPort)
+			))
+
+		return Rectangle(
+			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+			stroke=self._FrameStroke(layout),
+			labels=labels,
+			ports=ports,
+			value=layout._graph
 		)
 
 	def _VertexStroke(self, placement: VertexPlacement) -> Stroke:
@@ -723,3 +811,27 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:     The stroke, :attr:`GroupStroke` by default.
 		"""
 		return self._groupStroke
+
+	def _FrameStroke(self, layout: GraphLayout) -> Stroke:
+		"""
+		Return the outline of a layout's frame.
+
+		A derived class overrides this method to style the frame, e.g. by the laid out graph.
+
+		:param layout: The layout.
+		:returns:      The stroke, :attr:`FrameStroke` by default.
+		"""
+		return self._frameStroke
+
+	def _BorderPortMarker(self, borderPort: BorderPortPlacement) -> Nullable[Union[Shape[float], Group2D[float]]]:
+		"""
+		Return the marker drawn at a border port of the layout's frame.
+
+		A derived class overrides this method to draw an off-page connector, e.g. an arrow shape at each border port. A
+		marker belongs to one port, so each call returns a new shape or group. Its coordinates are relative to the port's
+		position.
+
+		:param borderPort: The border port.
+		:returns:          The marker, ``None`` by default for no marker.
+		"""
+		return None

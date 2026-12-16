@@ -34,7 +34,8 @@ The result of a graph layout: where each vertex' box is placed and along which p
 A layout algorithm like :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` computes a :class:`GraphLayout` from a
 :class:`~pyTooling.Graph.Graph` or a part of it. The layout holds a :class:`VertexPlacement` per vertex and an
 :class:`EdgeRoute` per edge, and knows nothing about colors or line widths: a drawer turns it into a drawing, e.g.
-:class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` into a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+:class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` into a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`. A layout
+of a part of a graph may have a frame, on which each edge to a vertex left out ends at a :class:`BorderPortPlacement`.
 
 The coordinates are screen coordinates: x grows to the right, y grows downwards, and the layout's bounding box starts at
 ``(0, 0)``.
@@ -114,6 +115,11 @@ class DuplicatePortError(LayoutError, DuplicateElementError):
 @export
 class DuplicateGroupError(LayoutError, DuplicateElementError):
 	"""The exception raised, if a group is placed twice in a layout."""
+
+
+@export
+class DuplicateBorderPortError(LayoutError, DuplicateElementError):
+	"""The exception raised, if an edge gets a second border port in a layout."""
 
 
 @export
@@ -746,10 +752,11 @@ class EdgeRoute(Base["GraphLayout"]):
 	The route of an edge in a layout: the points of a polyline from the source's box to the destination's box.
 
 	The first point is on the border of the source's box, the last point on the border of the destination's box, so a
-	drawer puts the arrowhead at the last point. These points are the route's ports: the route leaves the source's box
-	at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`; an end at a named port
-	names it (:attr:`SourcePort`, :attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`) is
-	still routed from its source to its destination.
+	drawer puts the arrowhead at the last point; an end at a vertex left out of the layout is at the edge's
+	:class:`BorderPortPlacement` on the layout's frame. These points are the route's ports: the route leaves the source's
+	box at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`; an end at a named
+	port names it (:attr:`SourcePort`, :attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`)
+	is still routed from its source to its destination.
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
@@ -831,7 +838,8 @@ class EdgeRoute(Base["GraphLayout"]):
 		                              :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises TypeError:            If parameter 'parent' is not of type :class:`GraphLayout`.
 		:raises DuplicateRouteError:  If the layout given by parameter 'parent' routes the edge already.
-		:raises LayoutError:          If the layout given by parameter 'parent' doesn't place both vertices of the edge.
+		:raises LayoutError:          If the layout given by parameter 'parent' neither places a vertex of the edge, nor
+		                              has a border port for the edge's end at it.
 		"""
 		super().__init__(parent=parent)
 
@@ -1267,13 +1275,203 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 
 
 @export
+class BorderPortPlacement(Base["GraphLayout"]):
+	"""
+	A port on the frame of a layout, where an edge to a vertex left out of the layout ends, like an off-page connector.
+
+	The port is named after the vertex left out: its :attr:`Label` is written into :attr:`LabelBoundingBox`, which is
+	outside the frame, beyond the port. The edge's route starts (the source is left out) or ends (the destination is left
+	out) at :attr:`Position`.
+	"""
+
+	_edge:             _Edge                  #: The edge ending at the port.
+	_end:              EdgeEnd                #: The edge's end at the vertex left out.
+	_label:            str                    #: The label of the vertex left out, lines separated by newlines.
+	_side:             PortSide               #: The side of the frame.
+	_position:         Point2D[float]         #: The position of the port on the frame.
+	_labelBoundingBox: BoundingBox2D[float]   #: The box of the label.
+
+	def __init__(
+		self,
+		edge:             _Edge,
+		end:              EdgeEnd,
+		label:            str,
+		side:             PortSide,
+		position:         Point2D[float],
+		labelBoundingBox: BoundingBox2D[float],
+		*,
+		parent:           Nullable[GraphLayout] = None
+	) -> None:
+		"""
+		Initializes the placement of a border port and registers it at its layout.
+
+		:param edge:                      The edge ending at the port.
+		:param end:                       The edge's end at the vertex left out.
+		:param label:                     The label of the vertex left out, lines separated by newlines.
+		:param side:                      The side of the frame.
+		:param position:                  The position of the port on the frame.
+		:param labelBoundingBox:          The box of the label.
+		:param parent:                    Optional, the layout holding the port. Default: ``None``, no layout.
+		:raises ValueError:               If parameter 'edge' is None.
+		:raises TypeError:                If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge`.
+		:raises ValueError:               If parameter 'end' is None.
+		:raises TypeError:                If parameter 'end' is not of type :class:`EdgeEnd`.
+		:raises ValueError:               If parameter 'label' is None.
+		:raises TypeError:                If parameter 'label' is not of type :class:`str`.
+		:raises ValueError:               If parameter 'side' is None.
+		:raises TypeError:                If parameter 'side' is not of type :class:`PortSide`.
+		:raises ValueError:               If parameter 'position' is None.
+		:raises TypeError:                If parameter 'position' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:               If parameter 'labelBoundingBox' is None.
+		:raises TypeError:                If parameter 'labelBoundingBox' is not of type
+		                                  :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:                If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises LayoutError:              If the layout given by parameter 'parent' has no frame.
+		:raises DuplicateBorderPortError: If the layout given by parameter 'parent' has a border port for the edge
+		                                  already.
+		:raises LayoutError:              If the layout given by parameter 'parent' places the vertex at the edge's end
+		                                  given by parameter 'end'.
+		:raises LayoutError:              If the layout given by parameter 'parent' doesn't place the vertex at the edge's
+		                                  other end.
+		"""
+		super().__init__(parent=parent)
+
+		if edge is None:
+			raise ValueError("Parameter 'edge' is None.")
+		elif not isinstance(edge, Edge):
+			ex = TypeError("Parameter 'edge' is not of type 'Edge'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edge)}'.")
+			raise ex
+
+		if end is None:
+			raise ValueError("Parameter 'end' is None.")
+		elif not isinstance(end, EdgeEnd):
+			ex = TypeError("Parameter 'end' is not of type 'EdgeEnd'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(end)}'.")
+			raise ex
+
+		if label is None:
+			raise ValueError("Parameter 'label' is None.")
+		elif not isinstance(label, str):
+			ex = TypeError("Parameter 'label' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+			raise ex
+
+		if side is None:
+			raise ValueError("Parameter 'side' is None.")
+		elif not isinstance(side, PortSide):
+			ex = TypeError("Parameter 'side' is not of type 'PortSide'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(side)}'.")
+			raise ex
+
+		if position is None:
+			raise ValueError("Parameter 'position' is None.")
+		elif not isinstance(position, Point2D):
+			ex = TypeError("Parameter 'position' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
+			raise ex
+
+		if labelBoundingBox is None:
+			raise ValueError("Parameter 'labelBoundingBox' is None.")
+		elif not isinstance(labelBoundingBox, BoundingBox2D):
+			ex = TypeError("Parameter 'labelBoundingBox' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(labelBoundingBox)}'.")
+			raise ex
+
+		self._edge =             edge
+		self._end =              end
+		self._label =            label
+		self._side =             side
+		self._position =         position
+		self._labelBoundingBox = labelBoundingBox
+
+		if parent is not None:
+			parent._AddBorderPort(self)
+
+	@readonly
+	def Edge(self) -> _Edge:
+		"""
+		Read-only property to access the edge ending at the port (:attr:`_edge`).
+
+		:returns: The edge.
+		"""
+		return self._edge
+
+	@readonly
+	def End(self) -> EdgeEnd:
+		"""
+		Read-only property to access the edge's end at the vertex left out (:attr:`_end`).
+
+		:returns: :attr:`EdgeEnd.Source <EdgeEnd.Source>` for an edge from the vertex left out, else
+		          :attr:`EdgeEnd.Destination <EdgeEnd.Destination>`.
+		"""
+		return self._end
+
+	@readonly
+	def Vertex(self) -> _Vertex:
+		"""
+		Read-only property to return the vertex left out of the layout, after which the port is named.
+
+		:returns: The edge's source or destination, as :attr:`End` says.
+		"""
+		return self._edge._source if self._end is EdgeEnd.Source else self._edge._destination
+
+	@readonly
+	def Label(self) -> str:
+		"""
+		Read-only property to access the label of the vertex left out (:attr:`_label`).
+
+		:returns: The text, lines separated by newlines.
+		"""
+		return self._label
+
+	@readonly
+	def Side(self) -> PortSide:
+		"""
+		Read-only property to access the side of the frame (:attr:`_side`).
+
+		The route leaves or enters the frame perpendicular to this side.
+
+		:returns: The side.
+		"""
+		return self._side
+
+	@readonly
+	def Position(self) -> Point2D[float]:
+		"""
+		Read-only property to access the position of the port on the frame (:attr:`_position`).
+
+		:returns: The position.
+		"""
+		return self._position
+
+	@readonly
+	def LabelBoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to access the box of the label (:attr:`_labelBoundingBox`).
+
+		:returns: The bounding box, outside the frame.
+		"""
+		return self._labelBoundingBox
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the border port.
+
+		:returns: The label, the side and the position.
+		"""
+		return f"<BorderPortPlacement {self._label!r} {self._side.name} {self._position!r}>"
+
+
+@export
 class GraphLayout(metaclass=ExtendedType, slots=True):
 	"""
 	The layout of a graph or of a part of it: a placement per vertex and a route per edge.
 
 	A layout lists its placements and routes in the order they were added; a layout algorithm adds them in the order of
-	the graph's vertices and edges, so the same graph gives the same layout. Edges, which a part of a graph cuts, aren't
-	routed, but listed in :attr:`OmittedEdges`.
+	the graph's vertices and edges, so the same graph gives the same layout. Edges, which a part of a graph cuts, are
+	listed in :attr:`OmittedEdges`; they are routed only, if the layout has a :attr:`Frame`: each to a
+	:class:`BorderPortPlacement` on it.
 	"""
 
 	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
@@ -1284,6 +1482,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
 	_groups:       dict[str, GroupPlacement]         #: The groups, by path, in insertion order.
 	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
+	_frame:        Nullable[BoundingBox2D[float]]    #: The frame around the layout, or ``None``.
+	_borderPorts:  dict[Edge, BorderPortPlacement]   #: The border ports, by edge, in insertion order.
 
 	def __init__(
 		self,
@@ -1291,7 +1491,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		direction:    LayoutDirection,
 		font:         _Font,
 		arrowLength:  float,
-		omittedEdges: Nullable[Iterable[Edge]] = None
+		omittedEdges: Nullable[Iterable[Edge]] = None,
+		frame:        Nullable[BoundingBox2D[float]] = None
 	) -> None:
 		"""
 		Initializes an empty layout of a graph.
@@ -1302,6 +1503,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		:param arrowLength:  The room of an arrowhead along its edge, which the layout reserves.
 		:param omittedEdges: Optional, edges between a laid out vertex and a vertex, which was left out. Default:
 		                     ``None``, no edge was left out.
+		:param frame:        Optional, the frame around the layout, which holds the border ports. Default: ``None``, no
+		                     frame.
 		:raises ValueError:  If parameter 'graph' is None.
 		:raises TypeError:   If parameter 'graph' is not of type :class:`~pyTooling.Graph.BaseGraph`.
 		:raises ValueError:  If parameter 'direction' is None.
@@ -1313,6 +1516,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		:raises ValueError:  If parameter 'arrowLength' isn't positive.
 		:raises TypeError:   If parameter 'omittedEdges' is not iterable.
 		:raises TypeError:   If an element of parameter 'omittedEdges' is not of type :class:`~pyTooling.Graph.Edge`.
+		:raises TypeError:   If parameter 'frame' is not of type :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -1361,6 +1565,11 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 
 				edgeList.append(edge)
 
+		if frame is not None and not isinstance(frame, BoundingBox2D):
+			ex = TypeError("Parameter 'frame' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(frame)}'.")
+			raise ex
+
 		self._graph =        graph
 		self._direction =    direction
 		self._font =         font
@@ -1369,6 +1578,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		self._routes =       {}
 		self._groups =       {}
 		self._omittedEdges = tuple(edgeList)
+		self._frame =        frame
+		self._borderPorts =  {}
 
 	@readonly
 	def Graph(self) -> BaseGraph:
@@ -1452,9 +1663,22 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the edges between a laid out vertex and a vertex left out (:attr:`_omittedEdges`).
 
+		An omitted edge is routed to a border port, if the layout has a :attr:`Frame`.
+
 		:returns: The omitted edges.
 		"""
 		return self._omittedEdges
+
+	@readonly
+	def Frame(self) -> Nullable[BoundingBox2D[float]]:
+		"""
+		Read-only property to access the frame around the layout (:attr:`_frame`).
+
+		The frame encloses every box, group, route and edge label; the border ports are on its sides, their labels outside.
+
+		:returns: The frame, or ``None``, if the layout has none.
+		"""
+		return self._frame
 
 	@readonly
 	def RankCount(self) -> int:
@@ -1478,7 +1702,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing every box, group, route and edge
-		label.
+		label, the frame and the border ports' labels.
 
 		:returns: A new bounding box; ``(0, 0, 0, 0)`` for an empty layout.
 		"""
@@ -1486,8 +1710,14 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			return BoundingBox2D(0, 0, 0, 0)
 
 		box = BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
+		if self._frame is not None:
+			box |= self._frame
+
 		for group in self._groups.values():
 			box |= group._boundingBox
+
+		for borderPort in self._borderPorts.values():
+			box |= borderPort._labelBoundingBox
 
 		for route in self._routes.values():
 			box |= BoundingBox2D.FromPoints(route._points)
@@ -1629,20 +1859,104 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 
 		self._groups[group._path] = group
 
+	@readonly
+	def BorderPorts(self) -> tuple[BorderPortPlacement, ...]:
+		"""
+		Read-only property to return the ports on the frame (:attr:`_borderPorts`).
+
+		:returns: The border ports, in the order they were added.
+		"""
+		return tuple(self._borderPorts.values())
+
+	@readonly
+	def BorderPortCount(self) -> int:
+		"""
+		Read-only property to return the number of ports on the frame.
+
+		:returns: The number of border ports.
+		"""
+		return len(self._borderPorts)
+
+	def GetBorderPort(self, edge: Edge) -> BorderPortPlacement:
+		"""
+		Return the border port of an edge to a vertex left out.
+
+		:param edge:         The edge.
+		:returns:            The edge's border port.
+		:raises LayoutError: If the layout has no border port for the edge.
+		"""
+		try:
+			return self._borderPorts[edge]
+		except KeyError as cause:
+			ex = LayoutError("Edge has no border port in this layout.")
+			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
+			raise ex from cause
+
+	def IterateBorderPorts(
+		self,
+		predicate: Nullable[Predicate[BorderPortPlacement]] = None
+	) -> Generator[BorderPortPlacement, None, None]:
+		"""
+		Iterate all or selected border ports.
+
+		:param predicate: Optional, filter function accepting a border port and returning a boolean. Default: ``None``,
+		                  every border port.
+		:returns:         A generator to iterate the border ports, in the order they were added.
+		"""
+		if predicate is None:
+			yield from self._borderPorts.values()
+		else:
+			for borderPort in self._borderPorts.values():
+				if predicate(borderPort):
+					yield borderPort
+
+	def _AddBorderPort(self, borderPort: BorderPortPlacement) -> None:
+		"""
+		Register a border port, which names this layout as its parent.
+
+		:param borderPort:                The border port.
+		:raises LayoutError:              If the layout has no frame.
+		:raises DuplicateBorderPortError: If the edge has a border port already.
+		:raises LayoutError:              If the vertex left out is placed.
+		:raises LayoutError:              If the vertex at the edge's other end isn't placed.
+		"""
+		edge =  borderPort._edge
+		other = edge._destination if borderPort._end is EdgeEnd.Source else edge._source
+		if self._frame is None:
+			ex = LayoutError("Layout has no frame for border ports.")
+			ex.add_note(f"Got border port {borderPort!r}.")
+			raise ex
+		elif edge in self._borderPorts:
+			ex = DuplicateBorderPortError("Edge has a border port in this layout already.")
+			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
+			raise ex
+		elif borderPort.Vertex in self._placements:
+			ex = LayoutError("Vertex of a border port is placed in this layout.")
+			ex.add_note(f"Got vertex {borderPort.Vertex!r}.")
+			raise ex
+		elif other not in self._placements:
+			ex = LayoutError("Edge of a border port connects a vertex, which isn't placed in this layout.")
+			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
+			raise ex
+
+		self._borderPorts[edge] = borderPort
+
 	def _AddRoute(self, route: EdgeRoute) -> None:
 		"""
 		Register a route, which names this layout as its parent.
 
 		:param route:                The route.
 		:raises DuplicateRouteError: If the edge is routed already.
-		:raises LayoutError:         If the source or the destination of the edge isn't placed.
+		:raises LayoutError:         If the source or the destination of the edge is neither placed, nor at a border port.
 		"""
 		edge = route._edge
 		if edge in self._routes:
 			ex = DuplicateRouteError("Edge is routed in this layout already.")
 			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
 			raise ex
-		elif edge._source not in self._placements or edge._destination not in self._placements:
+		elif edge not in self._borderPorts and (
+			edge._source not in self._placements or edge._destination not in self._placements
+		):
 			ex = LayoutError("Edge connects a vertex, which isn't placed in this layout.")
 			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
 			raise ex
@@ -1661,6 +1975,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		)
 
 
-VertexPlacement._PARENT_TYPE = (GraphLayout, )
-EdgeRoute._PARENT_TYPE =       (GraphLayout, )
-GroupPlacement._PARENT_TYPE =  (GraphLayout, )
+VertexPlacement._PARENT_TYPE =     (GraphLayout, )
+EdgeRoute._PARENT_TYPE =           (GraphLayout, )
+GroupPlacement._PARENT_TYPE =      (GraphLayout, )
+BorderPortPlacement._PARENT_TYPE = (GraphLayout, )
