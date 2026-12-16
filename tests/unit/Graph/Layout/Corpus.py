@@ -51,8 +51,9 @@ from pytest                         import mark
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Vertex, Edge
-from pyTooling.Graph.Layout         import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
-                                           EdgeLabelPlacement, GroupPlacement, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, PortSide, EdgeEnd, Port, VertexPlacement, PortPlacement, \
+                                           EdgeRoute, EdgeLabelPlacement, GroupPlacement, BorderPortPlacement, \
+                                           GraphLayout
 from pyTooling.Graph.Layout.Layered import NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -956,7 +957,7 @@ def junctionsOffRoutes(layout: GraphLayout) -> list[str]:
 
 def endsOffBorders(layout: GraphLayout) -> list[str]:
 	"""
-	Return the route ends, which aren't on the border of their vertex' box.
+	Return the route ends, which aren't on the border of their vertex' box, or, at a vertex left out, at its border port.
 
 	:param layout: The layout.
 	:returns:      A description per route end.
@@ -964,6 +965,13 @@ def endsOffBorders(layout: GraphLayout) -> list[str]:
 	found = []
 	for route in layout.Routes:
 		for point, vertex in ((route.Start, route.Edge.Source), (route.End, route.Edge.Destination)):
+			if not layout.ContainsVertex(vertex):
+				position = layout.GetBorderPort(route.Edge).Position
+				if abs(point.X - position.X) >= EPSILON or abs(point.Y - position.Y) >= EPSILON:
+					found.append(f"{route!r} ends at ({point.X}, {point.Y}) off its border port at {position!r}")
+
+				continue
+
 			box =       layout.GetPlacement(vertex).BoundingBox
 			xDistance = min(abs(point.X - box.MinX), abs(point.X - box.MaxX))
 			yDistance = min(abs(point.Y - box.MinY), abs(point.Y - box.MaxY))
@@ -1001,6 +1009,71 @@ def portsOffSides(layout: GraphLayout) -> list[str]:
 
 			if not onSide:
 				found.append(f"{port!r} off its side of {box!r}")
+
+	return found
+
+
+def borderPortsOffFrame(layout: GraphLayout) -> list[str]:
+	"""
+	Return the border ports, which aren't on their side of the frame, or whose label isn't beyond it, outside the frame,
+	or overlaps another one's; and the boxes, groups, routes and edge labels outside the frame.
+
+	:param layout: The layout.
+	:returns:      A description per border port or element.
+	"""
+	def overlap(first: BoundingBox2D, second: BoundingBox2D) -> bool:
+		"""
+		Nested function returning, if two boxes share an area.
+
+		:param first:  The first box.
+		:param second: The second box.
+		:returns:      ``True``, if the boxes overlap.
+		"""
+		return (
+			min(first.MaxX, second.MaxX) - max(first.MinX, second.MinX) > EPSILON and
+			min(first.MaxY, second.MaxY) - max(first.MinY, second.MinY) > EPSILON
+		)
+
+	frame =       layout.Frame
+	found =       []
+	borderPorts = layout.BorderPorts
+	for number, borderPort in enumerate(borderPorts):
+		position = borderPort.Position
+		label =    borderPort.LabelBoundingBox
+		if borderPort.Side is PortSide.North:
+			onSide = abs(position.Y - frame.MinY) < EPSILON and label.MaxY < frame.MinY
+			beyond = label.MinX - EPSILON <= position.X <= label.MaxX + EPSILON
+		elif borderPort.Side is PortSide.South:
+			onSide = abs(position.Y - frame.MaxY) < EPSILON and label.MinY > frame.MaxY
+			beyond = label.MinX - EPSILON <= position.X <= label.MaxX + EPSILON
+		elif borderPort.Side is PortSide.West:
+			onSide = abs(position.X - frame.MinX) < EPSILON and label.MaxX < frame.MinX
+			beyond = label.MinY - EPSILON <= position.Y <= label.MaxY + EPSILON
+		else:
+			onSide = abs(position.X - frame.MaxX) < EPSILON and label.MinX > frame.MaxX
+			beyond = label.MinY - EPSILON <= position.Y <= label.MaxY + EPSILON
+
+		if (
+			not onSide or not beyond or not frame.MinX - EPSILON <= position.X <= frame.MaxX + EPSILON or
+			not frame.MinY - EPSILON <= position.Y <= frame.MaxY + EPSILON
+		):
+			found.append(f"{borderPort!r} off its side of {frame!r}")
+
+		for other in borderPorts[number + 1:]:
+			if overlap(label, other.LabelBoundingBox):
+				found.append(f"{borderPort!r} and {other!r}")
+
+	boxes = [placement.BoundingBox for placement in layout.Placements] + [group.BoundingBox for group in layout.Groups]
+	for route in layout.Routes:
+		boxes.append(route.BoundingBox)
+		boxes.extend(label.BoundingBox for label in route.Labels)
+
+	for box in boxes:
+		if (
+			box.MinX < frame.MinX - EPSILON or box.MaxX > frame.MaxX + EPSILON or
+			box.MinY < frame.MinY - EPSILON or box.MaxY > frame.MaxY + EPSILON
+		):
+			found.append(f"{box!r} outside of {frame!r}")
 
 	return found
 
@@ -1349,6 +1422,37 @@ class Metrics(Testcase):
 		self.assertEqual([], endsOffBorders(self._Layout(((5, 10), (5, 40)), ((20, 5), (25, 5), (25, 45), (20, 45)))))
 		self.assertEqual(1, len(endsOffBorders(self._Layout(((5, 5), (5, 40))))))
 		self.assertEqual(1, len(endsOffBorders(self._Layout(((5, 10), (5, 30))))))
+
+	def test_BorderPorts(self) -> None:
+		"""A route ends at its border port; a border port off its side and a box outside of the frame are found."""
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		b =      Vertex(vertexID="B", graph=graph)
+		frame =  BoundingBox2D(0, 0, 20, 50)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8, frame=frame)
+		VertexPlacement(a, "A", BoundingBox2D(0, 0, 20, 10), 0, 0, parent=layout)
+		on =  a.EdgeToVertex(b)
+		off = a.EdgeToVertex(b)
+		BorderPortPlacement(
+			on, EdgeEnd.Destination, "B", PortSide.South, Point2D(5, 50), BoundingBox2D(0, 54, 10, 64), parent=layout
+		)
+		BorderPortPlacement(
+			off, EdgeEnd.Destination, "B", PortSide.South, Point2D(15, 40), BoundingBox2D(10, 54, 20, 64), parent=layout
+		)
+		EdgeRoute(on, (Point2D(5, 10), Point2D(5, 50)), parent=layout)
+		EdgeRoute(off, (Point2D(15, 10), Point2D(15, 50)), parent=layout)
+
+		ends =  endsOffBorders(layout)
+		found = borderPortsOffFrame(layout)
+
+		self.assertEqual(1, len(ends))
+		self.assertIn("off its border port at Point2D(15, 40)", ends[0])
+		self.assertEqual(1, len(found))
+		self.assertIn("Point2D(15, 40)", found[0])
+
+		VertexPlacement(b, "B", BoundingBox2D(0, 60, 20, 70), 1, 0, parent=layout)
+
+		self.assertEqual(2, len(borderPortsOffFrame(layout)))
 
 	def test_LabelOverlaps(self) -> None:
 		"""A label beside its line overlaps nothing; one across two lines and another label overlaps three times."""

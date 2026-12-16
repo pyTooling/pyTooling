@@ -123,8 +123,9 @@ from pyTooling.MetaClasses            import ExtendedType
 from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
 from pyTooling.Cartesian2D            import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
-from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, VertexPlacement, \
-                                             PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, GraphLayout
+from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, EdgeEnd, VertexPlacement, \
+                                             PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, \
+                                             BorderPortPlacement, GraphLayout
 from pyTooling.Graph.Layout.Ranking   import RankingMixin
 from pyTooling.Graph.Layout.Routing   import RoutingMixin
 from pyTooling.Graph.Layout.Placement import PlacementMixin
@@ -332,6 +333,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
 	_groupPadding:     float                              #: Gap between a group's border and its content.
 	_groupLayout:      _GroupLayout                       #: Method laying out the groups.
+	_borderPorts:      bool                               #: If ``True``, edges to vertices left out end on the frame.
 	_label:            Nullable[Callable[[Vertex], str]]                                #: Function computing a vertex' label.
 	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]                        #: Function computing an edge's label.
 	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]               #: Function requesting an edge's port.
@@ -362,6 +364,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		mergeEdges:       bool = False,
 		groupPadding:     float = 10,
 		groupLayout:      _GroupLayout = GroupLayout.Recursive,
+		borderPorts:      bool = False,
 		label:            Nullable[Callable[[Vertex], str]] = None,
 		edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]] = None,
 		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
@@ -407,8 +410,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                         ``12``.
 		:param mergeEdges:       Optional, if ``True``, edges sharing a port are merged into a bus, and parallel edges
 		                         into one route. Default: ``False``.
-		:param groupPadding:     Optional, gap between a group's border and its content. Default: ``10``.
+		:param groupPadding:     Optional, gap between a group's border and its content, and between the frame and the
+		                         content with border ports. Default: ``10``.
 		:param groupLayout:      Optional, method laying out the groups. Default: ``GroupLayout.Recursive``.
+		:param borderPorts:      Optional, if ``True``, the layout has a frame, and an edge to a vertex left out is routed
+		                         to a port on the frame, labelled like the vertex left out. Default: ``False``, such an
+		                         edge isn't routed.
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
 		:param edgeLabel:        Optional, function returning the label of an edge, or ``None`` or an empty text for an
@@ -474,6 +481,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises ValueError:      If parameter 'groupPadding' is negative.
 		:raises ValueError:      If parameter 'groupLayout' is None.
 		:raises TypeError:       If parameter 'groupLayout' is not of type :class:`GroupLayout`.
+		:raises ValueError:      If parameter 'borderPorts' is None.
+		:raises TypeError:       If parameter 'borderPorts' is not of type :class:`bool`.
 		:raises TypeError:       If parameter 'label' is not callable.
 		:raises TypeError:       If parameter 'edgeLabel' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
@@ -577,12 +586,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			ex.add_note(f"Got value '{sweeps}'.")
 			raise ex
 
-		if mergeEdges is None:
-			raise ValueError("Parameter 'mergeEdges' is None.")
-		elif not isinstance(mergeEdges, bool):
-			ex = TypeError("Parameter 'mergeEdges' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(mergeEdges)}'.")
-			raise ex
+		for name, flag in (
+			("mergeEdges",  mergeEdges),
+			("borderPorts", borderPorts)
+		):
+			if flag is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(flag, bool):
+				ex = TypeError(f"Parameter '{name}' is not of type 'bool'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(flag)}'.")
+				raise ex
 
 		if groupLayout is None:
 			raise ValueError("Parameter 'groupLayout' is None.")
@@ -624,6 +637,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._mergeEdges =       mergeEdges
 		self._groupPadding =     groupPadding
 		self._groupLayout =      groupLayout
+		self._borderPorts =      borderPorts
 		self._label =            label
 		self._edgeLabel =        edgeLabel
 		self._port =             port
@@ -815,13 +829,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		"""
 		return self._groupLayout
 
+	@readonly
+	def BorderPorts(self) -> bool:
+		"""
+		Read-only property to access, if edges to vertices left out end at ports on the layout's frame
+		(:attr:`_borderPorts`).
+
+		:returns: ``True``, if the layout has a frame with border ports.
+		"""
+		return self._borderPorts
+
 	def Compute(self, graph: BaseGraph, vertices: Nullable[Iterable[Vertex]] = None) -> GraphLayout:
 		"""
 		Compute the layout of a graph, or of some of its vertices.
 
 		Without parameter ``vertices``, every vertex of the graph or subgraph is laid out. Otherwise, only the given
 		vertices are laid out, with the edges between them; an edge to a vertex left out is listed in
-		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`. The layout follows the order of
+		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`. With :attr:`BorderPorts`, such
+		an edge is routed to a :class:`~pyTooling.Graph.Layout.BorderPortPlacement` on the layout's frame: an inbound edge
+		to the side of the first rank, an outbound edge to the side of the last rank. The layout follows the order of
 		the graph's vertices, not the order of parameter ``vertices``. The cycle breaking uses only those entry points of
 		the graph or subgraph, which are laid out; the depth-first search starts at them in their order.
 
@@ -899,13 +925,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				if edge._source not in index:
 					omittedEdges.append(edge)
 
-		labels =      []
+		borderEdges = omittedEdges if self._borderPorts else []
+		leftOut =     [edge._destination if edge._source in index else edge._source for edge in borderEdges]
+		labels =      {}
 		alongSizes =  []
 		acrossSizes = []
 		namedPorts =  []
 		font =        self._font
 		horizontal =  self._direction.IsHorizontal
-		for vertex in vertexList:
+		for vertex in dict.fromkeys(vertexList + leftOut):
 			if self._label is not None:
 				label = self._label(vertex)
 			elif vertex._value is not None:
@@ -920,17 +948,24 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				ex.add_note(f"Got type '{getFullyQualifiedName(label)}' for vertex {vertex!r}.")
 				raise ex
 
-			width, height = self._TextSize(label)
+			labels[vertex] = label
+
+		for vertex in vertexList:
+			width, height = self._TextSize(labels[vertex])
 			width += 2 * self._padding
 			height += 2 * self._padding
-			labels.append(label)
 			alongSizes.append(height if horizontal else width)
 			acrossSizes.append(width if horizontal else height)
 			namedPorts.append(self._NamedPorts(vertex))
 
+		borderLabels: dict[Edge, tuple[str, float, float]] = {}
+		for edge, vertex in zip(borderEdges, leftOut):
+			width, height =     self._TextSize(labels[vertex])
+			borderLabels[edge] = (labels[vertex], height if horizontal else width, width if horizontal else height)
+
 		edgeLabels: dict[Edge, tuple[str, float, float]] = {}
 		if self._edgeLabel is not None:
-			for edge in edges:
+			for edge in edges + borderEdges:
 				text = self._edgeLabel(edge)
 				if text is None:
 					continue
@@ -946,9 +981,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				width, height = self._TextSize(text)
 				edgeLabels[edge] = (text, height if horizontal else width, width if horizontal else height)
 
-		layout = GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
 		if len(vertexList) == 0:
-			return layout
+			return GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
 
 		entryPoints: list[int] = []
 		if graph._entryPoints is not None:
@@ -958,31 +992,42 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
-		if self._group is None:
+		if self._group is None and not self._borderPorts:
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
 				vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, {},
 				self._RequestPort, None
 			)
+			layout = GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
 		else:
-			if self._groupLayout is GroupLayout.Recursive:
-				boxes, ranks, orders, ports, routes, groups = self._ArrangeGroups(
-					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints
+			if self._groupLayout is GroupLayout.Recursive or self._group is None:
+				boxes, ranks, orders, ports, routes, groups, borderPorts, frame = self._ArrangeGroups(
+					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, borderLabels
 				)
 			else:
 				boxes, ranks, orders, ports, routes, groups = self._ArrangeIntegrated(
 					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints
 				)
+				borderPorts = {}
+				frame =       None
 
+			layout = GraphLayout(
+				graph, self._direction, font, self._arrowLength, omittedEdges, frame if self._borderPorts else None
+			)
 			for path, box in groups.items():
 				GroupPlacement(path, box, parent=layout)
 
 		for node, vertex in enumerate(vertexList):
-			placement = VertexPlacement(vertex, labels[node], boxes[node], ranks[node], orders[node], parent=layout)
+			placement = VertexPlacement(vertex, labels[vertex], boxes[node], ranks[node], orders[node], parent=layout)
 			for name, (side, position) in ports[node].items():
 				PortPlacement(name, side, position, parent=placement)
 
+		for edge, vertex in zip(borderEdges, leftOut):
+			side, position, labelBox = borderPorts[edge]
+			end =                      EdgeEnd.Destination if vertex is edge._destination else EdgeEnd.Source
+			BorderPortPlacement(edge, end, labels[vertex], side, position, labelBox, parent=layout)
+
 		placements = layout._placements
-		for edge in edges:
+		for edge in edges + borderEdges:
 			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
 			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
 			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
@@ -1339,11 +1384,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			compact = {value: number for number, value in enumerate(used)}
 			rank =    [compact[value] for value in rank]
 
-		# Pinned vertices: the ends of edges leaving a group go into the first or last rank.
+		# Pinned vertices: the ends of edges leaving a group or the frame go into the first or last rank; the last rank is
+		# below every other vertex and every edge label's node.
 		first = [number for number, node in enumerate(nodes) if pinned.get(node, False)]
 		last =  [number for number, node in enumerate(nodes) if pinned.get(node, True) is False]
 		if len(first) > 0 or len(last) > 0:
-			deepest = 1 + max(rank[number] for number in range(count) if nodes[number] not in pinned)
+			deepest = 1 + max(rank[number] for number in range(len(rank)) if number >= count or nodes[number] not in pinned)
 			for number in first:
 				rank[number] = -1
 

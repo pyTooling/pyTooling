@@ -131,6 +131,7 @@ class Settings(Testcase):
 		self.assertEqual(12, layout.Sweeps)
 		self.assertFalse(layout.MergeEdges)
 		self.assertIs(GroupLayout.Recursive, layout.GroupLayout)
+		self.assertFalse(layout.BorderPorts)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -176,6 +177,8 @@ class Settings(Testcase):
 			({"groupPadding": -1},       ValueError, "Parameter 'groupPadding' is negative."),
 			({"groupLayout": None},      ValueError, "Parameter 'groupLayout' is None."),
 			({"groupLayout": "nested"},  TypeError,  "Parameter 'groupLayout' is not of type 'GroupLayout'."),
+			({"borderPorts": None},      ValueError, "Parameter 'borderPorts' is None."),
+			({"borderPorts": 1},         TypeError,  "Parameter 'borderPorts' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 			({"edgeLabel": "event"},     TypeError,  "Parameter 'edgeLabel' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
