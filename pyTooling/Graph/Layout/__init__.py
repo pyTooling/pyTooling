@@ -1275,7 +1275,7 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 
 
 @export
-class BorderPortPlacement(metaclass=ExtendedType, slots=True):
+class BorderPortPlacement(Base["GraphLayout"]):
 	"""
 	A port on the frame of a layout, where an edge to a vertex left out of the layout ends, like an off-page connector.
 
@@ -1284,7 +1284,6 @@ class BorderPortPlacement(metaclass=ExtendedType, slots=True):
 	out) at :attr:`Position`.
 	"""
 
-	_parent:           Nullable[GraphLayout]  #: The layout holding the port.
 	_edge:             _Edge                  #: The edge ending at the port.
 	_end:              EdgeEnd                #: The edge's end at the vertex left out.
 	_label:            str                    #: The label of the vertex left out, lines separated by newlines.
@@ -1335,6 +1334,8 @@ class BorderPortPlacement(metaclass=ExtendedType, slots=True):
 		:raises LayoutError:              If the layout given by parameter 'parent' doesn't place the vertex at the edge's
 		                                  other end.
 		"""
+		super().__init__(parent=parent)
+
 		if edge is None:
 			raise ValueError("Parameter 'edge' is None.")
 		elif not isinstance(edge, Edge):
@@ -1377,12 +1378,6 @@ class BorderPortPlacement(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(labelBoundingBox)}'.")
 			raise ex
 
-		if parent is not None and not isinstance(parent, GraphLayout):
-			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-			raise ex
-
-		self._parent =           parent
 		self._edge =             edge
 		self._end =              end
 		self._label =            label
@@ -1392,15 +1387,6 @@ class BorderPortPlacement(metaclass=ExtendedType, slots=True):
 
 		if parent is not None:
 			parent._AddBorderPort(self)
-
-	@readonly
-	def Parent(self) -> Nullable[GraphLayout]:
-		"""
-		Read-only property to access the layout holding the port (:attr:`_parent`).
-
-		:returns: The layout, or ``None``, if the port belongs to no layout.
-		"""
-		return self._parent
 
 	@readonly
 	def Edge(self) -> _Edge:
@@ -1989,6 +1975,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		)
 
 
-VertexPlacement._PARENT_TYPE = (GraphLayout, )
-EdgeRoute._PARENT_TYPE =       (GraphLayout, )
-GroupPlacement._PARENT_TYPE =  (GraphLayout, )
+VertexPlacement._PARENT_TYPE =     (GraphLayout, )
+EdgeRoute._PARENT_TYPE =           (GraphLayout, )
+GroupPlacement._PARENT_TYPE =      (GraphLayout, )
+BorderPortPlacement._PARENT_TYPE = (GraphLayout, )

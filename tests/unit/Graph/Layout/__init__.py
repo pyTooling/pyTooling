@@ -633,6 +633,8 @@ class PlacementBase(Testcase):
 		self.assertFalse(issubclass(PortPlacement, BaseWithBoundingBox))
 		self.assertTrue(issubclass(EdgeRoute, Base))
 		self.assertFalse(issubclass(EdgeRoute, BaseWithBoundingBox))
+		self.assertTrue(issubclass(BorderPortPlacement, Base))
+		self.assertFalse(issubclass(BorderPortPlacement, BaseWithBoundingBox))
 
 	def test_ParentType(self) -> None:
 		self.assertEqual((GraphLayout, ), VertexPlacement._PARENT_TYPE)
@@ -640,6 +642,7 @@ class PlacementBase(Testcase):
 		self.assertEqual((GraphLayout, ), EdgeRoute._PARENT_TYPE)
 		self.assertEqual((EdgeRoute, ), EdgeLabelPlacement._PARENT_TYPE)
 		self.assertEqual((GraphLayout, ), GroupPlacement._PARENT_TYPE)
+		self.assertEqual((GraphLayout, ), BorderPortPlacement._PARENT_TYPE)
 
 	def test_Abstract(self) -> None:
 		with self.assertRaises(AbstractClassError) as context:
