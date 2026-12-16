@@ -2389,8 +2389,7 @@ class Project(Package, LazyLoadableMixin):
 
 	The list of releases and the project's details are fetched from the index on first use.
 	"""
-	#: A release named by a year and a letter, like pytz' ``2004b`` or ``2004b.2``, which is a :class:`YearLetterVersion`.
-	_YEAR_LETTER_RELEASE: ClassVar[Pattern] = re_compile(r"\d{4}[a-z](?:\.\d+)?")
+	_YEAR_LETTER_RELEASE: ClassVar[Pattern] = re_compile(r"\d{4}[a-z](?:\.\d+)?")  #: A year-letter release: ``2004b``.
 
 	_url:         Nullable[_URL]     #: URL of the project's page on the package index.
 

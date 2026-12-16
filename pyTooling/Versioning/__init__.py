@@ -486,9 +486,7 @@ class Version(metaclass=ExtendedType, slots=True):
 	#: ``2!1.2.3``, so :class:`PythonVersion` overrides this.
 	_EPOCH_SEPARATOR: ClassVar[str] = ":"
 
-	#: Classes outside this class' line of derivation, whose versions compare with this class' versions. Both classes
-	#: name each other, e.g. :class:`PythonVersion` and :class:`YearLetterVersion`.
-	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = ()
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = ()  #: Classes of another line, comparable with this one.
 
 	_parts:         _Parts         #: Integer flag enumeration of present parts in a version number.
 	_prefix:        str            #: Prefix string
@@ -2893,8 +2891,7 @@ class YearLetterVersion(YearReleaseVersion):
 		r"$"
 	)  #: Regular expression to parse a year-letter version from a string.
 
-	#: A :class:`PythonVersion` compares with a year-letter version by year, release and build number.
-	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = (PythonVersion, )
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = (PythonVersion, )  #: Compared by year, release and build number.
 
 	def __init__(
 		self,
@@ -2916,7 +2913,7 @@ class YearLetterVersion(YearReleaseVersion):
 		:raises ValueError: If parameter 'year' is a negative number.
 		:raises TypeError:  If parameter 'release' is not of type integer.
 		:raises ValueError: If parameter 'release' is a negative number.
-		:raises ValueError: If parameter 'release' is greater than 26, so no letter writes it.
+		:raises ValueError: If parameter 'release' is greater than 26 (``z``).
 		:raises TypeError:  If parameter 'build' is not of type integer.
 		:raises ValueError: If parameter 'build' is a negative number.
 		:raises ValueError: If parameter 'build' is given, but parameter 'release' names no letter. |br|
