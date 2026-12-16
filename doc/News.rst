@@ -10,6 +10,17 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.7.0 - unreleased <pyTooling/pyTooling/releases/v10.7.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Groups laid out integrated: parameter ``groupLayout`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`
+       chooses :attr:`GroupLayout.Integrated <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>` instead of the
+       recursive layout (default). All vertices are ranked, ordered and placed at once, each group's members together in
+       every rank and its frame kept free of other vertices, and each edge is routed once (Sander, 1996).
+
 .. topic:: :gh:`v10.6.0 - 16.12.2026 <pyTooling/pyTooling/releases/v10.6.0>`
 
    .. rubric:: New Features
