@@ -1430,7 +1430,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					elif side is PortSide.South and endRank < rankCount - 1:
 						upperArrows[endRank] = self._arrowLength
 
-			tracks, junctions, trackCounts = self._AssignChannels(chains, endEntry, endKey, rank, along, rankCount - 1)
+			tracks, junctions, trackCounts, doglegs = self._AssignChannels(
+				chains, endEntry, endKey, rank, along, rankCount - 1
+			)
 			for channel, trackCount in enumerate(trackCounts):
 				gaps[channel] = (
 					upperArrows[channel] + 2 * self._channelMargin + max(trackCount - 1, 0) * self._edgeSpacing +
@@ -1498,20 +1500,26 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		# Routes: from the first to the last node of each chain; a reversed edge's route is turned around.
 		for number, chain in enumerate(chains):
 			if orthogonal:
-				trackLines = []
+				trackLines =  []
+				doglegLines = []
 				for step, track in enumerate(tracks[number]):
 					channel = rank[chain[step]]
 					first =   bandStart[channel] + thickness[channel] + upperArrows[channel] + self._channelMargin
 					trackLines.append(first + track * self._edgeSpacing)
+					if doglegs[number][step] is None:
+						doglegLines.append(None)
+					else:
+						turn, second, after = doglegs[number][step]
+						doglegLines.append((turn, first + second * self._edgeSpacing, after))
 
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, trackLines, junctions[number], None
+					thickness, trackLines, doglegLines, junctions[number], None
 				)
 			else:
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, None, None, obstacles
+					thickness, None, None, None, obstacles
 				)
 
 			if chainReversed[number]:

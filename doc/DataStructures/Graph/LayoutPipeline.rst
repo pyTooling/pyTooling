@@ -458,7 +458,10 @@ The space between two ranks is a channel.
   next port vertically. :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignTracks` gives overlapping horizontal
   lines different tracks: for each overlapping pair, the order crossing fewer vertical lines wins, an order in which two
   vertical lines would overlap or run close is avoided, cycles of this relation are broken as in
-  :ref:`STRUCT/Graph/Layout/Pipeline/Cycles`, and the tracks are numbered by the longest path. A channel is
+  :ref:`STRUCT/Graph/Layout/Pipeline/Cycles`, and the tracks are numbered by the longest path. Two horizontal lines,
+  whose vertical lines mirror each other (one from x1 to x2, the other from x2 to x1), overlap in either order: one of
+  them gets a dogleg - it is split in a gap between the channel's vertical lines into two tracks, one above and one
+  below the other line, joined by a vertical line. Of a route and a bus, the route is split. A channel is
   ``2 * channelMargin`` plus ``edgeSpacing`` per further track high, plus ``arrowLength`` at each side, where an edge
   enters a box: the nearest track keeps ``channelMargin`` from the arrowhead's base. A route leading around a box to
   enter it from the far side starts behind the arrowhead too. A long edge passes each rank vertically at its own point.
@@ -468,7 +471,9 @@ The space between two ranks is a channel.
 
 **Buses:** with ``mergeEdges=True``, edges sharing a port share the line from the port to the track and the track
 itself (:meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._AssignChannels`); where a route branches off its bus is one
-of its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. Without merging, each edge keeps its own line and track.
+of its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. A bus with a dogleg has its part from the shared port on
+one track and its branches on the other; the dogleg is placed, where the two parts run side by side the shortest, and
+the junctions of the branches move to it. Without merging, each edge keeps its own line and track.
 
 **Self-loops** are nested rectangular loops on the east side of their box, the innermost one
 ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart; the box reserves the room.
