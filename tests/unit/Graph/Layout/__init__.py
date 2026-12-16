@@ -36,8 +36,10 @@ from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
                                           DuplicatePortError, DuplicateGroupError, NotInSameLayoutError, PortSide, \
-                                          PortConstraint, Port, VertexPlacement, PortPlacement, EdgeRoute, \
-                                          EdgeLabelPlacement, GroupPlacement, GraphLayout, collectNeighbourhood
+                                          PortConstraint, Port, Base, BaseWithBoundingBox, VertexPlacement, \
+                                          PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, GraphLayout, \
+                                          collectNeighbourhood
+from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Testing             import Testcase
 
 
@@ -618,6 +620,64 @@ class Group(Testcase):
 				with self.assertRaises(exceptionType) as context:
 					GroupPlacement(*arguments, **keywords)
 				self.assertEqual(message, str(context.exception))
+
+
+class PlacementBase(Testcase):
+	def test_Hierarchy(self) -> None:
+		self.assertTrue(issubclass(BaseWithBoundingBox, Base))
+		self.assertTrue(issubclass(VertexPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(EdgeLabelPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(GroupPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(PortPlacement, Base))
+		self.assertFalse(issubclass(PortPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(EdgeRoute, Base))
+		self.assertFalse(issubclass(EdgeRoute, BaseWithBoundingBox))
+
+	def test_ParentType(self) -> None:
+		self.assertEqual((GraphLayout, ), VertexPlacement._PARENT_TYPE)
+		self.assertEqual((VertexPlacement, ), PortPlacement._PARENT_TYPE)
+		self.assertEqual((GraphLayout, ), EdgeRoute._PARENT_TYPE)
+		self.assertEqual((EdgeRoute, ), EdgeLabelPlacement._PARENT_TYPE)
+		self.assertEqual((GraphLayout, ), GroupPlacement._PARENT_TYPE)
+
+	def test_Abstract(self) -> None:
+		with self.assertRaises(AbstractClassError) as context:
+			Base()
+		self.assertEqual("Class 'Base' is abstract and needs to be derived.", str(context.exception))
+
+		with self.assertRaises(AbstractClassError) as context:
+			BaseWithBoundingBox(BoundingBox2D(0, 0, 1, 1))
+		self.assertEqual("Class 'BaseWithBoundingBox' is abstract and needs to be derived.", str(context.exception))
+
+	def test_BoundingBox(self) -> None:
+		box =       BoundingBox2D(10, 20, 30, 60)
+		placement = VertexPlacement(Vertex(), "", box, 0, 0)
+		label =     EdgeLabelPlacement("go", box)
+		group =     GroupPlacement("lib", box)
+
+		self.assertIs(box, placement.BoundingBox)
+		self.assertEqual((20, 40), (placement.Center.X, placement.Center.Y))
+		self.assertIs(box, label.BoundingBox)
+		self.assertEqual((20, 40), (label.Center.X, label.Center.Y))
+		self.assertIs(box, group.BoundingBox)
+		self.assertEqual((20, 40), (group.Center.X, group.Center.Y))
+
+	def test_Parent_Type(self) -> None:
+		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT, 8)
+		box =    BoundingBox2D(0, 0, 1, 1)
+
+		with self.assertRaises(TypeError) as context:
+			PortPlacement("a", PortSide.West, Point2D(0, 0), parent=layout)
+		self.assertEqual("Parameter 'parent' is not of type 'VertexPlacement'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			EdgeLabelPlacement("go", box, parent=layout)
+		self.assertEqual("Parameter 'parent' is not of type 'EdgeRoute'.", str(context.exception))
+
+		placement = VertexPlacement(Vertex(), "", box, 0, 0)
+		with self.assertRaises(TypeError) as context:
+			GroupPlacement("lib", box, parent=placement)
+		self.assertEqual("Parameter 'parent' is not of type 'GraphLayout'.", str(context.exception))
 
 
 class Layout(Testcase):

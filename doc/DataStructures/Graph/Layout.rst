@@ -273,6 +273,9 @@ know, where its edges go outside, so an edge between two groups may be longer th
 Layout Data Model
 *****************
 
+.. class-tree:: pyTooling.Graph.Layout.Base
+   :descendants: 2
+
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
 label, bounding box, rank, order in the rank and named ports - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
 edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
@@ -280,6 +283,13 @@ ports, its named ports, its junctions, and its :attr:`~pyTooling.Graph.Layout.Ed
 :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the text and its box beside the route - and a
 :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. The coordinates are screen coordinates: x grows to the
 right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+
+Each placement has a parent, the element holding it, e.g. the layout for a vertex' placement and the route for an edge's
+label. :class:`~pyTooling.Graph.Layout.Base` holds this relation (:attr:`~pyTooling.Graph.Layout.Base.Parent`), and
+:class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` adds the box of a placement
+(:attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.BoundingBox`,
+:attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.Center`). A route has no box of its own: its
+:attr:`~pyTooling.Graph.Layout.EdgeRoute.BoundingBox` encloses its points.
 
 .. code-block:: python
 

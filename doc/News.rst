@@ -26,7 +26,9 @@ Version 10.x (2026)
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the edge's line.
      * Groups: parameter ``group`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives a vertex' group
        path, e.g. its library. Groups are laid out recursively and drawn as nested frames
-       (:class:`~pyTooling.Graph.Layout.GroupPlacement`); edges cross a group's border straight.
+       (:class:`~pyTooling.Graph.Layout.GroupPlacement`, with a
+       :attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.Center` like a vertex' placement); edges cross a group's
+       border straight.
      * Orthogonal routes of the layered layout don't overlap, where the ends of two edges or buses mirror each other in
        a channel: one of them changes its track on a dogleg. A bus keeps its part from the shared port on one track and
        its branches on the other; its junctions move to the dogleg.
@@ -56,6 +58,13 @@ Version 10.x (2026)
        (:class:`~pyTooling.Table.JSON.JSONDialect`), both write and read records - an object per body row, keyed by
        column ID - and grouped records - the column IDs and the records of the header, body and footer rows. A value
        JSON can't encode raises a :exc:`~pyTooling.Table.JSON.JSONTableError` naming its cell.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The placements derive from the base-classes :class:`~pyTooling.Graph.Layout.Base` (the parent relation, generic
+       in the parent's type) and :class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` (the box).
 
    .. rubric:: Documentation
 
