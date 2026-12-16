@@ -1401,7 +1401,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				ranks, segments, count, leftExtent, rightExtent
 			)
 		else:
-			along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent)
+			along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent, None)
 
 		alongMin = min(along[node] - leftExtent[node] for node in range(len(rank)))
 		alongMax = max(along[node] + rightExtent[node] for node in range(len(rank)))
