@@ -21,6 +21,26 @@ Version 10.x (2026)
        recursive layout (default). All vertices are ranked, ordered and placed at once, each group's members together in
        every rank and its frame kept free of other vertices, and each edge is routed once (Sander, 1996).
 
+   .. rubric:: Breaking Changes
+
+   * :mod:`pyTooling.Stopwatch`
+
+     * ⚠️ :class:`~pyTooling.Stopwatch.Stopwatch` split times are :class:`~pyTooling.Stopwatch.Duration` instead of
+       :class:`float` seconds. Use :meth:`~datetime.timedelta.total_seconds` where a number is needed, or a
+       :class:`~pyTooling.Stopwatch.Duration` format specification (``f"{sw.Stop():%s.%L}"``); a :class:`float`
+       format specification like ``:.3f`` renders ``.3f`` as text. Summing split times needs a start value:
+       ``sum(..., Duration())``.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Stopwatch`
+
+     * ⚠️ :class:`~pyTooling.Stopwatch.Stopwatch` keeps its split times in nanoseconds and returns them as
+       :class:`~pyTooling.Stopwatch.Duration`: :meth:`~pyTooling.Stopwatch.Stopwatch.Split`,
+       :meth:`~pyTooling.Stopwatch.Stopwatch.Pause`, :meth:`~pyTooling.Stopwatch.Stopwatch.Resume` and
+       :meth:`~pyTooling.Stopwatch.Stopwatch.Stop` return a :class:`~pyTooling.Stopwatch.Duration`, indexing and
+       iterating yield ``(Duration, bool)`` tuples.
+
 .. topic:: :gh:`v10.6.0 - 16.12.2026 <pyTooling/pyTooling/releases/v10.6.0>`
 
    .. rubric:: New Features
