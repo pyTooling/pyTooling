@@ -25,6 +25,14 @@ Version 10.x (2026)
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
        :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the edge's line.
 
+   * :mod:`pyTooling.Licensing`
+
+     * Six more SPDX licenses: :data:`~pyTooling.Licensing.BSD_3_Clause_Clear`,
+       :data:`~pyTooling.Licensing.BSD_3_Clause_Open_MPI`, :data:`~pyTooling.Licensing.BSD_4_Clause_UC`,
+       :data:`~pyTooling.Licensing.CECILL_B_License`, :data:`~pyTooling.Licensing.NCSA_License` and
+       :data:`~pyTooling.Licensing.SMLNJ_License`, which networkx and igraph name; ``CECILL-B`` and ``NCSA`` resolve
+       from their Python classifiers.
+
    * :mod:`pyTooling.Table`
 
      * A table is read from and written as a CSV file: :meth:`Table.FromCSV() <pyTooling.Table.Table.FromCSV>` and
