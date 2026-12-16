@@ -58,6 +58,8 @@ Version 10.x (2026)
    * The :ref:`GLOSSARY` explains the graph tools the pages compare with or write for: :term:`ELK`, :term:`Gephi`,
      :term:`Graphviz`, :term:`OGDF` and :term:`yEd`; the pages link their first mention, and ELK and OGDF are spelled
      out.
+   * :file:`doc/Dependency.PackageOverrides.yaml` keeps only what the license overrides shared by every repository
+     (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`) don't state (57 |rarr| 3 entries).
 
    .. rubric:: Unit Tests
 
