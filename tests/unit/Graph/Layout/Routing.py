@@ -36,7 +36,8 @@ from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSid
 from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
-from tests.unit.Graph.Layout.Corpus import longSkipEdge, fan, randomGraph, routesThroughBoxes, routeOverlaps
+from tests.unit.Graph.Layout.Corpus import longSkipEdge, fan, randomGraph, completeBipartite, routesThroughBoxes, \
+                                           routeOverlaps, junctionsOffRoutes
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -643,6 +644,33 @@ class Merging(Testcase):
 
 		self.assertEqual(1, len({(route.End.X, route.End.Y) for route in layout.Routes}))
 
+	def test_Bus_Dogleg(self) -> None:
+		"""Buses, whose vertical lines mirror each other in a channel, don't overlap: one changes its track on a dogleg."""
+		graph = completeBipartite(3, 3)
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					layout = LayeredLayout(direction=direction, edgeRouting=routing, mergeEdges=True).Compute(graph)
+					again =  LayeredLayout(direction=direction, edgeRouting=routing, mergeEdges=True).Compute(graph)
+
+					self.assertEqual([], routeOverlaps(layout, True))
+					self.assertEqual([], junctionsOffRoutes(layout))
+					self.assertEqual(
+						[[(point.X, point.Y) for point in route.Points] for route in layout.Routes],
+						[[(point.X, point.Y) for point in route.Points] for route in again.Routes]
+					)
+					self.assertEqual(
+						[[(point.X, point.Y) for point in route.Junctions] for route in layout.Routes],
+						[[(point.X, point.Y) for point in route.Junctions] for route in again.Routes]
+					)
+					if routing is EdgeRouting.Orthogonal:
+						self.assertGreater(sum(len(route.Junctions) for route in layout.Routes), 0)
+						self.assertTrue(any(len(route.Points) == 6 for route in layout.Routes))
+						for route in layout.Routes:
+							points = route.Points
+							for start, end in zip(points, points[1:]):
+								self.assertTrue(abs(start.X - end.X) < 1e-6 or abs(start.Y - end.Y) < 1e-6, repr(route))
+
 
 
 class ChannelHeights(Testcase):
@@ -840,6 +868,30 @@ class Tracks(Testcase):
 		self.assertEqual([0, 1], tracks)
 		self.assertEqual(3, count)
 		self.assertEqual([(20.0, 2), None], doglegs)
+
+	def test_Dogleg_Bus(self) -> None:
+		"""Two buses, whose vertical lines mirror each other: one is split, its part from its port above the other."""
+		tracks, count, doglegs = LayeredLayout._AssignTracks([(0, 40, (0, ), (30, 40)), (0, 40, (40, ), (0, 10))], 5)
+
+		self.assertEqual([0, 1], tracks)
+		self.assertEqual(3, count)
+		self.assertEqual([(20.0, 2), None], doglegs)
+
+	def test_Dogleg_Bus_OneRoute(self) -> None:
+		"""Of a bus and a route, whose vertical lines mirror each other, the route gets the dogleg."""
+		tracks, count, doglegs = LayeredLayout._AssignTracks([(0, 40, (0, ), (30, 40)), (0, 40, (40, ), (0, ))], 5)
+
+		self.assertEqual([1, 0], tracks)
+		self.assertEqual(3, count)
+		self.assertEqual([None, (15.0, 2)], doglegs)
+
+	def test_Dogleg_Bus_SideBySide(self) -> None:
+		"""A bus is split in the gap, where its two parts run side by side the shortest, not in the widest gap."""
+		tracks, count, doglegs = LayeredLayout._AssignTracks([(0, 60, (20, ), (0, 60)), (0, 60, (0, 60), (20, ))], 5)
+
+		self.assertEqual([1, 0], tracks)
+		self.assertEqual(3, count)
+		self.assertEqual([None, (10.0, 2)], doglegs)
 
 	def test_Dogleg_NoRoom(self) -> None:
 		"""Without a gap twice the distance 'near' wide between the vertical lines, no dogleg is added."""

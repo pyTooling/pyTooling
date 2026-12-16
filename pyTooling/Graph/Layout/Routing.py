@@ -48,16 +48,17 @@ edges to the boxes and route them through the channels between the ranks:
 * **Orthogonal routes** (Sander, 2003): between two ranks, a route runs down from its upper end, horizontally on a
   track of the channel, and down into its lower end. Two horizontal lines, which overlap, get different tracks; for each
   such pair, the order causing fewer crossings with the vertical lines is chosen, cycles are broken, and the tracks are
-  numbered by the longest path. If two routes would still overlap - their vertical lines mirror each other - one of
-  them gets a dogleg: it changes its track on a vertical line in a gap between the channel's vertical lines, which few
-  other horizontal lines span, passing the other route's track there. A channel is as high as its tracks need. A long
-  edge runs vertically through each rank at its own point.
+  numbered by the longest path. If two routes or buses would still overlap - their vertical lines mirror each other -
+  one of them gets a dogleg: it changes its track on a vertical line in a gap between the channel's vertical lines,
+  which few other horizontal lines span, passing the other route's track there. A channel is as high as its tracks
+  need. A long edge runs vertically through each rank at its own point.
 * **Polyline routes:** a route runs straight from its upper end to its lower end, and vertically through each rank it
   passes; it leaves or enters a box vertically up to the rank's border, where a straight line would cross a thicker box
   or a label beside it.
 * **Buses:** merged edges, which share a port, share the line from it to the track and the track itself; the points,
-  where a route branches off its bus, are its junctions. Without merging, each edge leaves a shared named port on its
-  own line to its own track, through its own lane, if the port needs one.
+  where a route branches off its bus, are its junctions. A bus with a dogleg has its part from the shared port on one
+  track and its branches on the other; its junctions move to the dogleg. Without merging, each edge leaves a shared
+  named port on its own line to its own track, through its own lane, if the port needs one.
 
 All steps work in abstract coordinates: *along* a rank and *across* the ranks, in which the first rank is on top. A
 side is named as for :attr:`~pyTooling.Graph.Layout.LayoutDirection.TopToBottom`: north faces the earlier ranks, west
@@ -670,10 +671,12 @@ class RoutingMixin(
 		relation are broken, keeping the orders the other one costs most for, then the tracks are numbered by the longest
 		path from the upper rank.
 
-		If two nets still have vertical lines, which overlap or run close, a net of one route gets a dogleg: its
-		horizontal line is split in the middle of a gap between the channel's vertical lines, which is at least twice the
-		distance ``near`` wide and spanned by the fewest other nets, the widest of these. Its two parts are on two tracks,
-		joined by a vertical line, the first part above the other net, the second part below it.
+		If two nets still have vertical lines, which overlap or run close, the one with fewer vertical lines gets a dogleg:
+		its horizontal line is split in the middle of a gap between the channel's vertical lines, which is at least twice
+		the distance ``near`` wide, where the two parts run side by side the shortest, spanned by the fewest other nets,
+		the widest of these. Its two parts are on two tracks, joined by a vertical line, the first part with the vertical
+		lines from the upper rank above the other net, the second part with the vertical lines to the lower rank below it.
+		A bus is split like a net of one route: its part from the shared port on one track, its branches on the other.
 
 		:param nets: Per net: its smallest and largest coordinate along the rank, the coordinates of its vertical lines
 		             from the upper rank and those of its lines to the lower rank.
@@ -682,8 +685,9 @@ class RoutingMixin(
 		             number of tracks, and for each net with a dogleg, the coordinate of the dogleg along the rank and the
 		             track of the second part, else ``None``.
 		"""
-		bent =  [number for number, net in enumerate(nets) if net[1] - net[0] > 1e-6]
-		lines = sorted({line for net in nets for line in (*net[2], *net[3])})
+		bent =       [number for number, net in enumerate(nets) if net[1] - net[0] > 1e-6]
+		lines =      sorted({line for net in nets for line in (*net[2], *net[3])})
+		lineCounts = [len(net[2]) + len(net[3]) for net in nets]
 
 		doglegs: dict[int, float]                                                = {}
 		parts:   list[tuple[float, float, tuple[float, ...], tuple[float, ...]]] = []
@@ -717,23 +721,26 @@ class RoutingMixin(
 		def dogleg(net: int) -> Nullable[float]:
 			"""
 			Nested function returning the coordinate of a dogleg of a net: the middle of a gap between the channel's
-			vertical lines, which is at least twice the distance ``near`` wide and spanned by the fewest other nets, the
-			widest of these.
+			vertical lines, which is at least twice the distance ``near`` wide, where the net's two parts run side by side
+			the shortest, spanned by the fewest other nets, the widest of these.
 
-			:param net: The net of one route.
+			:param net: The net.
 			:returns:   The coordinate, or ``None``, if no gap is wide enough.
 			"""
-			low, high, _, _ = nets[net]
-			inside = [line for line in lines if low - 1e-6 <= line <= high + 1e-6]
-			best =   None
-			rating = None
+			low, high, tops, bottoms = nets[net]
+			inside =     [line for line in lines if low - 1e-6 <= line <= high + 1e-6]
+			sharedLow =  max(tops[0], bottoms[0])
+			sharedHigh = min(tops[-1], bottoms[-1])
+			best =       None
+			rating =     None
 			for left, right in zip(inside, inside[1:]):
 				if right - left >= 2 * near:
-					middle =  (left + right) / 2
-					covered = sum(1 for other in bent if other != net and nets[other][0] < middle < nets[other][1])
-					if rating is None or (covered, left - right) < rating:
+					middle =   (left + right) / 2
+					covered =  sum(1 for other in bent if other != net and nets[other][0] < middle < nets[other][1])
+					parallel = max(0.0, sharedHigh - middle) + max(0.0, middle - sharedLow)
+					if rating is None or (parallel, covered, left - right) < rating:
 						best =   middle
-						rating = (covered, left - right)
+						rating = (parallel, covered, left - right)
 
 			return best
 
@@ -744,8 +751,8 @@ class RoutingMixin(
 				_, _, tops, bottoms = nets[net]
 				if net in doglegs:
 					split = doglegs[net]
-					parts.append((min(tops[0], split), max(tops[0], split), tops, (split, )))
-					parts.append((min(split, bottoms[0]), max(split, bottoms[0]), (split, ), bottoms))
+					parts.append((min(tops[0], split), max(tops[-1], split), tops, (split, )))
+					parts.append((min(split, bottoms[0]), max(split, bottoms[-1]), (split, ), bottoms))
 					partOf.extend((net, net))
 				else:
 					parts.append(nets[net])
@@ -776,16 +783,17 @@ class RoutingMixin(
 			for number, node in enumerate(sequence):
 				position[node] = number
 
-			# A pair of nets, whose vertical lines overlap in the order kept: a net of one route without a dogleg gets one.
+			# A pair of nets, whose vertical lines overlap in the order kept: the net with fewer vertical lines, which has no
+			# dogleg yet, gets one.
 			split = None
 			for (first, second), pairCost in zip(above, costs):
 				if position[first] > position[second]:
 					pairCost = cost(second, first)
 
 				if pairCost >= cls._CRITICAL:
-					for part in (first, second):
+					for part in sorted((first, second), key=lambda candidate: lineCounts[partOf[candidate]]):
 						net = partOf[part]
-						if net not in doglegs and len(nets[net][2]) == 1 and len(nets[net][3]) == 1:
+						if net not in doglegs:
 							split = dogleg(net)
 							if split is not None:
 								doglegs[net] = split
@@ -829,9 +837,15 @@ class RoutingMixin(
 		rankOf:   list[int],
 		along:    list[float],
 		channels: int
-	) -> tuple[list[list[int]], list[list[list[float]]], list[int], list[list[Nullable[tuple[float, int]]]]]:
+	) -> tuple[
+		list[list[int]], list[list[list[float]]], list[int], list[list[Nullable[tuple[float, int, list[float]]]]]
+	]:
 		"""
 		Assign the tracks of each channel to the chains passing it, joining chains with a common port to a bus.
+
+		A junction is a point on a track, where a route branches off its bus. If a bus has a dogleg, the part from its
+		shared port and the branches are on different tracks: the junctions of the branches with the part from the shared
+		port move to the dogleg.
 
 		:param chains:   The nodes of each chain, from its first to its last rank.
 		:param endEntry: For each end, the offset along the rank, at which its route meets the channel.
@@ -840,9 +854,9 @@ class RoutingMixin(
 		:param along:    The coordinate of each node's center along its rank.
 		:param channels: The number of channels.
 		:returns:        Per chain and channel it passes: the track of its net (``-1`` for a net of vertical lines only),
-		                 and the coordinates of its junctions on the track; the number of tracks of each channel; per
-		                 chain and channel it passes: the coordinate of its dogleg along the rank and the track after it,
-		                 or ``None``.
+		                 and the coordinates of its junctions on the track (before its dogleg); the number of tracks of
+		                 each channel; per chain and channel it passes: the coordinate of its dogleg along the rank, the
+		                 track after it and the coordinates of the junctions on that track, or ``None``.
 		"""
 		segments: list[list[tuple[int, int, float, float, Hashable, Hashable]]] = [[] for _ in range(channels)]
 		for number, chain in enumerate(chains):
@@ -854,10 +868,37 @@ class RoutingMixin(
 				bottomKey = endKey[2 * number + 1] if step + 1 == last else chain[step + 1]
 				segments[rankOf[chain[step]]].append((number, step, top, bottom, topKey, bottomKey))
 
-		tracks:    list[list[int]]                         = [[-1] * (len(chain) - 1) for chain in chains]
-		junctions: list[list[list[float]]]                 = [[[] for _ in range(len(chain) - 1)] for chain in chains]
-		doglegs:   list[list[Nullable[tuple[float, int]]]] = [[None] * (len(chain) - 1) for chain in chains]
+		tracks:    list[list[int]]                                      = [[-1] * (len(chain) - 1) for chain in chains]
+		junctions: list[list[list[float]]]                              = [
+			[[] for _ in range(len(chain) - 1)] for chain in chains
+		]
+		doglegs:   list[list[Nullable[tuple[float, int, list[float]]]]] = [[None] * (len(chain) - 1) for chain in chains]
 		counts = [0] * channels
+
+		def branchPoints(tops: tuple[float, ...], bottoms: tuple[float, ...]) -> list[float]:
+			"""
+			Nested function returning the junctions of a horizontal line: the coordinates, where three or more of its lines
+			meet.
+
+			:param tops:    The coordinates of its vertical lines from the upper rank, sorted.
+			:param bottoms: The coordinates of its vertical lines to the lower rank, sorted.
+			:returns:       The coordinates of the junctions along the rank.
+			"""
+			low =  min(tops[0], bottoms[0])
+			high = max(tops[-1], bottoms[-1])
+			dots = []
+			for coordinate in sorted({*tops, *bottoms}):
+				degree = (coordinate in tops) + (coordinate in bottoms)
+				if low + 1e-6 < coordinate < high - 1e-6:
+					degree += 2
+				elif high - low > 1e-6:
+					degree += 1
+
+				if degree >= 3:
+					dots.append(coordinate)
+
+			return dots
+
 		for channel, channelSegments in enumerate(segments):
 			# Nets: the segments entering a shared port, then the remaining segments leaving a shared port. A segment joins
 			# one bus only, so a track never connects the sources of one bus with the destinations of another one.
@@ -881,25 +922,23 @@ class RoutingMixin(
 
 			netTracks, counts[channel], netDoglegs = self._AssignTracks(nets, self._edgeSpacing / 2)
 			for group, net, track, netDogleg in zip(groups, nets, netTracks, netDoglegs):
-				low, high, tops, bottoms = net
-				dots = []
-				for coordinate in sorted({*tops, *bottoms}):
-					degree = (coordinate in tops) + (coordinate in bottoms)
-					if low + 1e-6 < coordinate < high - 1e-6:
-						degree += 2
-					elif high - low > 1e-6:
-						degree += 1
-
-					if degree >= 3:
-						dots.append(coordinate)
+				_, _, tops, bottoms = net
+				if netDogleg is None:
+					dots = branchPoints(tops, bottoms)
+				else:
+					turn, second = netDogleg
+					dots =      branchPoints(tops, (turn, ))
+					afterDots = branchPoints((turn, ), bottoms)
 
 				for number in group:
 					chainNumber, step, top, bottom, _, _ = channelSegments[number]
-					tracks[chainNumber][step] =  track
-					doglegs[chainNumber][step] = netDogleg
-					junctions[chainNumber][step] = [
-						dot for dot in dots if min(top, bottom) - 1e-6 <= dot <= max(top, bottom) + 1e-6
-					]
+					end =                          bottom if netDogleg is None else turn
+					tracks[chainNumber][step] =    track
+					junctions[chainNumber][step] = [dot for dot in dots if min(top, end) - 1e-6 <= dot <= max(top, end) + 1e-6]
+					if netDogleg is not None:
+						doglegs[chainNumber][step] = (
+							turn, second, [dot for dot in afterDots if min(turn, bottom) - 1e-6 <= dot <= max(turn, bottom) + 1e-6]
+						)
 
 		return tracks, junctions, counts, doglegs
 
@@ -919,7 +958,7 @@ class RoutingMixin(
 		bandStart:   list[float],
 		thickness:   list[float],
 		tracks:      Nullable[list[float]],
-		doglegs:     Nullable[list[Nullable[tuple[float, float]]]],
+		doglegs:     Nullable[list[Nullable[tuple[float, float, list[float]]]]],
 		junctions:   Nullable[list[list[float]]],
 		obstacles:   Nullable[list[list[tuple[int, float, float, float, float]]]]
 	) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
@@ -942,10 +981,10 @@ class RoutingMixin(
 		:param tracks:      For an orthogonal route, the coordinate across the ranks of its track in each channel it
 		                    passes; ``None`` for a polyline.
 		:param doglegs:     For an orthogonal route, in each channel it passes, the coordinate along the rank of its
-		                    dogleg and the coordinate across the ranks of the track after it, or ``None``; ``None`` for a
-		                    polyline.
+		                    dogleg, the coordinate across the ranks of the track after it and the coordinates along the
+		                    rank of the junctions on that track, or ``None``; ``None`` for a polyline.
 		:param junctions:   For an orthogonal route, the coordinates along the rank of the junctions of each channel the
-		                    chain passes; ``None`` for a polyline.
+		                    chain passes, on the track before a dogleg; ``None`` for a polyline.
 		:param obstacles:   For a polyline, the boxes and labels of each rank: node, smallest and largest coordinate along
 		                    the rank and across the ranks; ``None`` for an orthogonal route.
 		:returns:           The points and the junctions, in abstract coordinates.
@@ -1047,11 +1086,13 @@ class RoutingMixin(
 				bottom = endEntryAlong if step + 1 == last else along[chain[step + 1]]
 				track =  tracks[step]
 				if doglegs[step] is not None:
-					turn, second = doglegs[step]
+					turn, second, after = doglegs[step]
 					points.append((top, track))
 					points.append((turn, track))
 					points.append((turn, second))
 					points.append((bottom, second))
+					for dot in after:
+						dots.append((dot, second))
 				elif abs(top - bottom) > 1e-6:
 					points.append((top, track))
 					points.append((bottom, track))

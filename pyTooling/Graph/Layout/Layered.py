@@ -1509,8 +1509,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					if doglegs[number][step] is None:
 						doglegLines.append(None)
 					else:
-						turn, second = doglegs[number][step]
-						doglegLines.append((turn, first + second * self._edgeSpacing))
+						turn, second, after = doglegs[number][step]
+						doglegLines.append((turn, first + second * self._edgeSpacing, after))
 
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,

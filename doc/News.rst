@@ -27,8 +27,9 @@ Version 10.x (2026)
      * Groups: parameter ``group`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives a vertex' group
        path, e.g. its library. Groups are laid out recursively and drawn as nested frames
        (:class:`~pyTooling.Graph.Layout.GroupPlacement`); edges cross a group's border straight.
-     * Orthogonal routes of the layered layout don't overlap, where two edges' ends mirror each other in a channel: one
-       of them changes its track on a dogleg.
+     * Orthogonal routes of the layered layout don't overlap, where the ends of two edges or buses mirror each other in
+       a channel: one of them changes its track on a dogleg. A bus keeps its part from the shared port on one track and
+       its branches on the other; its junctions move to the dogleg.
 
    * :mod:`pyTooling.Licensing`
 

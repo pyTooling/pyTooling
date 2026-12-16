@@ -86,9 +86,9 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
    channelMargin`` for one track). Where an edge enters a box from a channel, the channel reserves the room of an
    arrowhead (``arrowLength``) in addition, so the nearest track keeps ``channelMargin`` from the arrowhead's base; a
-   reversed edge enters its box from the channel's other side. Two edges, whose ends mirror each other in a channel,
-   overlap in either order: one of them gets a dogleg, a vertical line, on which it changes its track. A long edge runs
-   vertically through each rank it passes.
+   reversed edge enters its box from the channel's other side. Two edges or buses, whose ends mirror each other in a
+   channel, overlap in either order: one of them gets a dogleg, a vertical line, on which it changes its track. A long
+   edge runs vertically through each rank it passes.
    :attr:`~pyTooling.Graph.Layout.Layered.EdgeRouting.Polyline` draws straight lines between the ranks instead.
 
 The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph.Layout.LayoutDirection`
@@ -108,8 +108,9 @@ of an arrowhead, and the number of crossing reduction sweeps.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
 * A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
-  track; the points, where a route branches off, are its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. Parallel
-  edges are merged into one route.
+  track; the points, where a route branches off, are its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. A bus
+  with a dogleg has its part from the port on one track and its branches on the other; its junctions move to the
+  dogleg. Parallel edges are merged into one route.
 * The same graph gives the same layout: every decision follows the order of the graph's vertices and edges.
 
 

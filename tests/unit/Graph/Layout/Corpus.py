@@ -586,7 +586,7 @@ class CorpusGraph(NamedTuple):
 	"""A graph of the corpus: its name and group, a function building it, and the layout settings it needs."""
 
 	Name:     str                      #: Name of the graph, unique in the corpus.
-	Group:    str                      #: Group of the graph: ``corner``, ``ports``, ``fsm``, ``real`` or ``random``.
+	Group:    str                      #: Group: ``corner``, ``ports``, ``fsm``, ``real``, ``random`` or ``merged``.
 	Build:    Callable[[], Graph]      #: Function building the graph.
 	Settings: Mapping[str, Any]        #: Keyword arguments of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout`.
 
@@ -596,7 +596,7 @@ def corpus(randomSizes: Iterable[int] = (5, 30)) -> list[CorpusGraph]:
 	Return the graphs of the corpus.
 
 	:param randomSizes: Optional, vertex counts of the random graphs; each is built with every density of
-	                    :data:`RANDOM_DENSITIES`. Default: ``(5, 30)``.
+	                    :data:`RANDOM_DENSITIES`, laid out without and with merged edges. Default: ``(5, 30)``.
 	:returns:           The graphs, by group.
 	"""
 	blocks = {"direction": LayoutDirection.LeftToRight, "ports": namedPorts, "edgePort": edgePort}
@@ -616,6 +616,8 @@ def corpus(randomSizes: Iterable[int] = (5, 30)) -> list[CorpusGraph]:
 		CorpusGraph("FanOut10.Merged",   "corner", lambda: fan(10)[0],                {"mergeEdges": True}),
 		CorpusGraph("K3,3",              "corner", partial(completeBipartite, 3, 3),  {}),
 		CorpusGraph("K5,5",              "corner", partial(completeBipartite, 5, 5),  {}),
+		CorpusGraph("K3,3.Merged",       "corner", partial(completeBipartite, 3, 3),  {"mergeEdges": True}),
+		CorpusGraph("K5,5.Merged",       "corner", partial(completeBipartite, 5, 5),  {"mergeEdges": True}),
 		CorpusGraph("CliquesInChain",    "corner", partial(cliquesInChain, 2, 5, 3),  {}),
 		CorpusGraph("K10",               "corner", partial(completeDAG, 10),          {}),
 		CorpusGraph("K20",               "corner", partial(completeDAG, 20),          {}),
@@ -637,6 +639,12 @@ def corpus(randomSizes: Iterable[int] = (5, 30)) -> list[CorpusGraph]:
 	for count in randomSizes:
 		for density in RANDOM_DENSITIES:
 			graphs.append(CorpusGraph(f"Random{count}x{density}", "random", partial(randomCorpusGraph, count, density), {}))
+
+	for count in randomSizes:
+		for density in RANDOM_DENSITIES:
+			graphs.append(CorpusGraph(
+				f"Random{count}x{density}.Merged", "merged", partial(randomCorpusGraph, count, density), {"mergeEdges": True}
+			))
 
 	return graphs
 
@@ -840,14 +848,17 @@ def routesThroughBoxes(layout: GraphLayout) -> list[str]:
 	return found
 
 
-def routeOverlaps(layout: GraphLayout) -> list[str]:
+def routeOverlaps(layout: GraphLayout, buses: bool = False) -> list[str]:
 	"""
 	Return the pairs of routes, which share a part of a line.
 
 	:param layout: The layout.
+	:param buses:  Optional, if ``True``, routes sharing an end point (a bus of merged edges) may share lines. Default:
+	               ``False``.
 	:returns:      A description per pair of overlapping line segments.
 	"""
 	segments = sorted(routeSegments(layout), key=lambda segment: min(segment[1], segment[3]))
+	ends =     {route: {(route.Start.X, route.Start.Y), (route.End.X, route.End.Y)} for route in layout.Routes}
 	found =    []
 	for number, (route1, x1, y1, x2, y2) in enumerate(segments):
 		dx =     x2 - x1
@@ -860,7 +871,7 @@ def routeOverlaps(layout: GraphLayout) -> list[str]:
 		for route2, x3, y3, x4, y4 in segments[number + 1:]:
 			if min(x3, x4) > right + EPSILON:
 				break
-			elif route1 is route2:
+			elif route1 is route2 or (buses and len(ends[route1] & ends[route2]) > 0):
 				continue
 			elif (
 				abs(dx * (y3 - y1) - dy * (x3 - x1)) > EPSILON * length or
@@ -872,6 +883,52 @@ def routeOverlaps(layout: GraphLayout) -> list[str]:
 			end =   ((x4 - x1) * dx + (y4 - y1) * dy) / length
 			if min(length, max(start, end)) - max(0.0, min(start, end)) > EPSILON:
 				found.append(f"{route1!r} and {route2!r} at ({x1}, {y1})-({x2}, {y2})")
+
+	return found
+
+
+def junctionsOffRoutes(layout: GraphLayout) -> list[str]:
+	"""
+	Return the junctions, which don't lie on their route and on another route of its bus, which shares an end point.
+
+	:param layout: The layout.
+	:returns:      A description per junction.
+	"""
+	def passes(route: EdgeRoute, point: Point2D[float]) -> bool:
+		"""
+		Nested function checking, if a point lies on a line segment of a route.
+
+		:param route: The route.
+		:param point: The point.
+		:returns:     ``True``, if the point lies on a line segment of the route.
+		"""
+		for start, end in zip(route.Points, route.Points[1:]):
+			if (
+				abs((end.X - start.X) * (point.Y - start.Y) - (end.Y - start.Y) * (point.X - start.X)) <
+					EPSILON * max(1.0, hypot(end.X - start.X, end.Y - start.Y)) and
+				min(start.X, end.X) - EPSILON <= point.X <= max(start.X, end.X) + EPSILON and
+				min(start.Y, end.Y) - EPSILON <= point.Y <= max(start.Y, end.Y) + EPSILON
+			):
+				return True
+
+		return False
+
+	atEnd: dict[tuple[float, float], list[EdgeRoute]] = {}
+	for route in layout.Routes:
+		for point in {(route.Start.X, route.Start.Y), (route.End.X, route.End.Y)}:
+			atEnd.setdefault(point, []).append(route)
+
+	found = []
+	for route in layout.Routes:
+		bus = {
+			other for point in {(route.Start.X, route.Start.Y), (route.End.X, route.End.Y)} for other in atEnd[point]
+			if other is not route
+		}
+		for junction in route.Junctions:
+			if not passes(route, junction):
+				found.append(f"{junction!r} of {route!r} is off its route")
+			elif not any(passes(other, junction) for other in bus):
+				found.append(f"{junction!r} of {route!r} is on no other route of its bus")
 
 	return found
 
@@ -1015,6 +1072,8 @@ class Generators(Testcase):
 			("FanOut10.Merged",        11,  10),
 			("K3,3",                    6,   9),
 			("K5,5",                   10,  25),
+			("K3,3.Merged",             6,   9),
+			("K5,5.Merged",            10,  25),
 			("CliquesInChain",         19,  30),
 			("K10",                    10,  45),
 			("K20",                    20, 190),
@@ -1038,13 +1097,19 @@ class Generators(Testcase):
 			("Random5x3.0",             5,  13),
 			("Random30x1.0",           30,  31),
 			("Random30x1.5",           30,  45),
-			("Random30x3.0",           30,  83)
+			("Random30x3.0",           30,  83),
+			("Random5x1.0.Merged",      5,   4),
+			("Random5x1.5.Merged",      5,   6),
+			("Random5x3.0.Merged",      5,  13),
+			("Random30x1.0.Merged",    30,  31),
+			("Random30x1.5.Merged",    30,  45),
+			("Random30x3.0.Merged",    30,  83)
 		):
 			with self.subTest(graph=name):
 				self.assertEqual(vertexCount, sizes[name].VertexCount)
 				self.assertEqual(edgeCount, sizes[name].EdgeCount)
 
-		self.assertEqual(39, len(sizes))
+		self.assertEqual(47, len(sizes))
 
 	def test_RandomGraph_Seed(self) -> None:
 		first =  randomGraph(40, 40, 4)
@@ -1162,9 +1227,40 @@ class Metrics(Testcase):
 		self.assertEqual(1, len(routeOverlaps(self._Layout(((5, 10), (5, 30), (15, 30)), ((5, 20), (5, 40))))))
 		self.assertEqual([], routeOverlaps(self._Layout(((5, 10), (5, 25)), ((5, 25), (5, 40)))))
 
+	def test_RouteOverlaps_Buses(self) -> None:
+		"""Routes sharing an end point may share a line, if they are buses; other routes may not."""
+		shared = self._Layout(((5, 10), (5, 30), (15, 30), (15, 40)), ((5, 10), (5, 30), (10, 30), (10, 40)))
+		apart =  self._Layout(((5, 10), (5, 30), (15, 30), (15, 40)), ((10, 10), (10, 30), (5, 30), (5, 40)))
+
+		self.assertEqual(2, len(routeOverlaps(shared)))
+		self.assertEqual([], routeOverlaps(shared, True))
+		self.assertEqual(1, len(routeOverlaps(apart, True)))
+
 	def test_RouteOverlaps_Diagonal(self) -> None:
 		self.assertEqual(1, len(routeOverlaps(self._Layout(((0, 10), (20, 30)), ((10, 20), (30, 40))))))
 		self.assertEqual([], routeOverlaps(self._Layout(((0, 10), (20, 30)), ((10, 21), (30, 41)))))
+
+	def test_JunctionsOffRoutes(self) -> None:
+		"""A junction lies on its route and on another route sharing an end point; one off its route, one alone, don't."""
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		b =      Vertex(vertexID="B", graph=graph)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(a, "A", BoundingBox2D(0, 0, 20, 10), 0, 0, parent=layout)
+		VertexPlacement(b, "B", BoundingBox2D(0, 40, 20, 50), 1, 0, parent=layout)
+		for points, junction in (
+			(((5, 10), (5, 30), (15, 30), (15, 40)), (10, 30)),
+			(((5, 10), (5, 30), (10, 30), (10, 40)), (10, 30)),
+			(((5, 10), (5, 20), (0, 20), (0, 40)),   (5, 25)),
+			(((18, 10), (18, 40)),                   (18, 25))
+		):
+			EdgeRoute(a.EdgeToVertex(b), [Point2D(x, y) for x, y in points], junctions=[Point2D(*junction)], parent=layout)
+
+		found = junctionsOffRoutes(layout)
+
+		self.assertEqual(2, len(found))
+		self.assertIn("is off its route", found[0])
+		self.assertIn("is on no other route of its bus", found[1])
 
 	def test_EndsOffBorders(self) -> None:
 		self.assertEqual([], endsOffBorders(self._Layout(((5, 10), (5, 40)), ((20, 5), (25, 5), (25, 45), (20, 45)))))
@@ -1224,8 +1320,8 @@ class Invariants(Testcase):
 						self.assertEqual([], routesThroughBoxes(layout))
 						self.assertEqual([], endsOffBorders(layout))
 						self.assertEqual([], portsOffSides(layout))
-						if not corpusGraph.Settings.get("mergeEdges", False):
-							self.assertEqual([], routeOverlaps(layout))
+						self.assertEqual([], routeOverlaps(layout, corpusGraph.Settings.get("mergeEdges", False)))
+						self.assertEqual([], junctionsOffRoutes(layout))
 
 						self.assertEqual(
 							[(placement.BoundingBox.MinX, placement.BoundingBox.MinY) for placement in layout.Placements],
@@ -1258,3 +1354,14 @@ class Invariants(Testcase):
 	def test_Random_300(self) -> None:
 		"""The random graphs of 300 vertices: 36 layouts, of which network simplex at density 3 takes about 7 s each."""
 		self._Check("random", (300, ))
+
+	def test_Merged(self) -> None:
+		self._Check("merged")
+
+	@mark.skipif(
+		gettrace() is not None,
+		reason="A trace function, e.g. coverage on Python < 3.14 or on PyPy, slows the 36 layouts to over an hour."
+	)
+	def test_Merged_300(self) -> None:
+		"""The random graphs of 300 vertices with merged edges: 36 layouts, as many as :meth:`test_Random_300`."""
+		self._Check("merged", (300, ))
