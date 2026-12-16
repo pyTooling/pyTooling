@@ -43,7 +43,7 @@ from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge as Grap
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeLabelPlacement, \
                                            GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
-                                           LayeredLayout
+                                           GroupLayout, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import chain, ring, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
@@ -130,6 +130,7 @@ class Settings(Testcase):
 		self.assertEqual(10, layout.PortSpacing)
 		self.assertEqual(12, layout.Sweeps)
 		self.assertFalse(layout.MergeEdges)
+		self.assertIs(GroupLayout.Recursive, layout.GroupLayout)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -173,6 +174,8 @@ class Settings(Testcase):
 			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
 			({"groupPadding": None},     ValueError, "Parameter 'groupPadding' is None."),
 			({"groupPadding": -1},       ValueError, "Parameter 'groupPadding' is negative."),
+			({"groupLayout": None},      ValueError, "Parameter 'groupLayout' is None."),
+			({"groupLayout": "nested"},  TypeError,  "Parameter 'groupLayout' is not of type 'GroupLayout'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 			({"edgeLabel": "event"},     TypeError,  "Parameter 'edgeLabel' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),

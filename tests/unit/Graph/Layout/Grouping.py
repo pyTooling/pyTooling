@@ -36,12 +36,12 @@ from typing                         import Optional as Nullable
 from pyTooling.Cartesian2D          import BoundingBox2D
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
-from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, LayeredLayout
+from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import stateMachine, controlFlow, blockDiagram, namedPorts, edgePort, boxOverlaps, \
                                            routesThroughBoxes, routeOverlaps, endsOffBorders, portsOffSides, \
-                                           labelOverlaps
+                                           labelOverlaps, junctionsOffRoutes, frameErrors, randomGroups, corpus
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -397,3 +397,159 @@ class Combinations(Testcase):
 
 		self.assertEqual({placement.Vertex.ID: placement.Rank for placement in plain.Placements}, ranks)
 		self.assertEqual(5, ranks["exit"])
+
+
+class Integrated(Testcase):
+	"""Groups laid out integrated: all vertices ranked, ordered and placed at once, each group framed."""
+
+	def test_Setting(self) -> None:
+		self.assertIs(GroupLayout.Integrated, LayeredLayout(groupLayout=GroupLayout.Integrated).GroupLayout)
+
+	def test_Frames(self) -> None:
+		"""Each vertex in its groups' frames, padding away; no other vertex in them; frames of other groups apart."""
+		graph = libraries()
+		paths = {"a.top": "a/x", "a.mid": "a/x"}
+		for name, group, groups in (
+			("library", library,                                              ["a", "b"]),
+			("nested",  lambda vertex: paths.get(vertex.ID, library(vertex)), ["a", "a/x", "b"])
+		):
+			for direction in LayoutDirection:
+				for placement in NodePlacement:
+					for routing in EdgeRouting:
+						with self.subTest(groups=name, direction=direction.name, placement=placement.name, routing=routing.name):
+							layout = LayeredLayout(
+								direction=direction,
+								nodePlacement=placement,
+								edgeRouting=routing,
+								group=group,
+								groupLayout=GroupLayout.Integrated
+							).Compute(graph)
+
+							self.assertEqual(groups, [frame.Path for frame in layout.Groups])
+							self.assertEqual(graph.EdgeCount, layout.RouteCount)
+							self.assertEqual([], frameErrors(layout, group))
+							self.assertEqual([], boxOverlaps(layout))
+							self.assertEqual([], routesThroughBoxes(layout))
+							self.assertEqual([], routeOverlaps(layout))
+							self.assertEqual([], endsOffBorders(layout))
+							for vertexPlacement in layout.Placements:
+								path = group(vertexPlacement.Vertex)
+								if path is not None:
+									self.assertTrue(inside(vertexPlacement.BoundingBox, layout.GetGroup(path).BoundingBox, 10))
+
+	def test_Deterministic(self) -> None:
+		graph =  libraries()
+		paths =  {"a.top": "a/x", "a.mid": "a/x"}
+		layouts = [
+			LayeredLayout(
+				group=lambda vertex: paths.get(vertex.ID, library(vertex)),
+				groupLayout=GroupLayout.Integrated
+			).Compute(graph)
+			for _ in range(2)
+		]
+
+		self.assertEqual(
+			[(frame.Path, frame.BoundingBox.MinX, frame.BoundingBox.MinY) for frame in layouts[0].Groups],
+			[(frame.Path, frame.BoundingBox.MinX, frame.BoundingBox.MinY) for frame in layouts[1].Groups]
+		)
+		self.assertEqual(
+			[[(point.X, point.Y) for point in route.Points] for route in layouts[0].Routes],
+			[[(point.X, point.Y) for point in route.Points] for route in layouts[1].Routes]
+		)
+
+	def test_Ranks(self) -> None:
+		"""Groups don't change the ranks."""
+		graph =   libraries()
+		paths =   {"a.top": "a/x", "a.mid": "a/x"}
+		plain =   LayeredLayout().Compute(graph)
+		grouped = LayeredLayout(
+			group=lambda vertex: paths.get(vertex.ID, library(vertex)),
+			groupLayout=GroupLayout.Integrated
+		).Compute(graph)
+
+		self.assertEqual(
+			{placement.Vertex.ID: placement.Rank for placement in plain.Placements},
+			{placement.Vertex.ID: placement.Rank for placement in grouped.Placements}
+		)
+
+	def test_Components(self) -> None:
+		"""A group in two components: one frame around both parts, no vertex of a third component in it."""
+		graph =    Graph()
+		vertices = {name: Vertex(vertexID=name, graph=graph) for name in ("a.1", "a.2", "x", "y", "a.3", "z")}
+		for source, destination in (("a.1", "x"), ("y", "a.2"), ("a.2", "a.3")):
+			vertices[source].EdgeToVertex(vertices[destination])
+
+		for routing in EdgeRouting:
+			with self.subTest(routing=routing.name):
+				layout = LayeredLayout(edgeRouting=routing, group=library, groupLayout=GroupLayout.Integrated).Compute(graph)
+
+				self.assertEqual(["a"], [frame.Path for frame in layout.Groups])
+				self.assertEqual([], frameErrors(layout, library))
+				self.assertEqual([], boxOverlaps(layout))
+
+	def test_EdgeLabels(self) -> None:
+		"""An edge's label is inside the innermost group holding both its ends; labels overlap no box, line or label."""
+		graph =  libraries()
+		paths =  {"a.top": "a/x", "a.mid": "a/x"}
+		groups = {vertex: paths.get(vertex.ID, library(vertex) or "").split("/") for vertex in graph.IterateVertices()}
+		for routing in EdgeRouting:
+			for direction in LayoutDirection:
+				with self.subTest(routing=routing.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						edgeRouting=routing,
+						group=lambda vertex: paths.get(vertex.ID, library(vertex)),
+						groupLayout=GroupLayout.Integrated,
+						edgeLabel=lambda edge: f"{edge.Source.ID}>{edge.Destination.ID}"
+					).Compute(graph)
+
+					self.assertEqual([], boxOverlaps(layout))
+					self.assertEqual([], routesThroughBoxes(layout))
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], labelOverlaps(layout))
+					for route in layout.Routes:
+						edge =   route.Edge
+						common = []
+						for source, destination in zip(groups[edge.Source], groups[edge.Destination]):
+							if source != destination or source == "":
+								break
+
+							common.append(source)
+
+						box = route.Labels[0].BoundingBox
+						if len(common) > 0:
+							self.assertTrue(inside(box, layout.GetGroup("/".join(common)).BoundingBox, 10), repr(route))
+						else:
+							for group in layout.Groups:
+								self.assertFalse(inside(box, group.BoundingBox, 0), repr(route))
+
+	def test_GroupFunction_NoString(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(group=lambda vertex: 1, groupLayout=GroupLayout.Integrated).Compute(libraries())
+		self.assertEqual("Group function returned no 'str'.", str(context.exception))
+
+	def test_Corpus(self) -> None:
+		"""The corpus' graphs in random nested groups, every node placement and edge routing: the corpus' invariants."""
+		for corpusGraph in corpus():
+			graph =  corpusGraph.Build()
+			groups = randomGroups(graph)
+			for placement in NodePlacement:
+				for routing in EdgeRouting:
+					with self.subTest(graph=corpusGraph.Name, placement=placement.name, routing=routing.name):
+						layout = LayeredLayout(
+							nodePlacement=placement,
+							edgeRouting=routing,
+							group=groups,
+							groupLayout=GroupLayout.Integrated,
+							**corpusGraph.Settings
+						).Compute(graph)
+
+						self.assertEqual(graph.VertexCount, layout.PlacementCount)
+						self.assertEqual(graph.EdgeCount, layout.RouteCount)
+						self.assertEqual([], frameErrors(layout, groups))
+						self.assertEqual([], boxOverlaps(layout))
+						self.assertEqual([], routesThroughBoxes(layout))
+						self.assertEqual([], endsOffBorders(layout))
+						self.assertEqual([], portsOffSides(layout))
+						self.assertEqual([], routeOverlaps(layout, corpusGraph.Settings.get("mergeEdges", False)))
+						self.assertEqual([], junctionsOffRoutes(layout))

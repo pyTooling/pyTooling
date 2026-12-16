@@ -52,7 +52,7 @@ from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Vertex, Edge
 from pyTooling.Graph.Layout         import LayoutDirection, PortSide, Port, VertexPlacement, PortPlacement, EdgeRoute, \
-                                           EdgeLabelPlacement, GraphLayout
+                                           EdgeLabelPlacement, GroupPlacement, GraphLayout
 from pyTooling.Graph.Layout.Layered import NodePlacement, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -563,6 +563,27 @@ def randomCorpusGraph(count: int, density: float) -> Graph:
 	return randomGraph(count, round(2 * (density - 1) * count), max(2, count // 15))
 
 
+def randomGroups(graph: Graph, seed: int = 4711) -> Callable[[Vertex], Nullable[str]]:
+	"""
+	Return a random group function for a graph: a quarter of the vertices outside of groups, the others in one of three
+	groups, half of them in one of two subgroups of their group.
+
+	:param graph: The graph.
+	:param seed:  Optional, seed of the random numbers. Default: ``4711``.
+	:returns:     The group function.
+	"""
+	random = Random(seed)
+	paths: dict[Vertex, Nullable[str]] = {}
+	for vertex in graph.IterateVertices():
+		if random.random() < 0.25:
+			paths[vertex] = None
+		else:
+			group =         f"g{random.randrange(3)}"
+			paths[vertex] = group if random.random() < 0.5 else f"{group}/s{random.randrange(2)}"
+
+	return paths.__getitem__
+
+
 def loadGraph(name: str) -> Graph:
 	"""
 	Return a graph read from a JSON file in :data:`DATA_DIRECTORY`.
@@ -1053,6 +1074,68 @@ def labelOverlaps(layout: GraphLayout) -> list[str]:
 	return found
 
 
+def frameErrors(layout: GraphLayout, group: Callable[[Vertex], Nullable[str]]) -> list[str]:
+	"""
+	Return the vertex boxes outside of their groups' frames or overlapping another group's frame, the subgroups' frames
+	outside of their group's frame, and the overlapping frames of other groups.
+
+	:param layout: The layout.
+	:param group:  The group function, which the layout used.
+	:returns:      A description per vertex and frame, and per pair of frames.
+	"""
+	def inside(inner: BoundingBox2D, outer: BoundingBox2D) -> bool:
+		"""
+		Nested function returning, if a box is inside another one.
+
+		:param inner: The inner box.
+		:param outer: The outer box.
+		:returns:     ``True``, if the inner box is inside.
+		"""
+		return (
+			inner.MinX >= outer.MinX - EPSILON and inner.MaxX <= outer.MaxX + EPSILON and
+			inner.MinY >= outer.MinY - EPSILON and inner.MaxY <= outer.MaxY + EPSILON
+		)
+
+	def overlap(first: BoundingBox2D, second: BoundingBox2D) -> bool:
+		"""
+		Nested function returning, if two boxes overlap.
+
+		:param first:  The first box.
+		:param second: The second box.
+		:returns:      ``True``, if the boxes overlap.
+		"""
+		return (
+			min(first.MaxX, second.MaxX) - max(first.MinX, second.MinX) > EPSILON and
+			min(first.MaxY, second.MaxY) - max(first.MinY, second.MinY) > EPSILON
+		)
+
+	found =  []
+	frames = list(layout.Groups)
+	for placement in layout.Placements:
+		path =      group(placement.Vertex)
+		names =     [] if path is None else [name for name in path.split("/") if name != ""]
+		enclosing = {"/".join(names[:depth]) for depth in range(1, len(names) + 1)}
+		for frame in frames:
+			if frame.Path in enclosing:
+				if not inside(placement.BoundingBox, frame.BoundingBox):
+					found.append(f"{placement!r} outside of {frame!r}")
+			elif overlap(placement.BoundingBox, frame.BoundingBox):
+				found.append(f"{placement!r} inside of {frame!r}")
+
+	for number, first in enumerate(frames):
+		for second in frames[number + 1:]:
+			if second.Path.startswith(f"{first.Path}/"):
+				if not inside(second.BoundingBox, first.BoundingBox):
+					found.append(f"{second!r} outside of {first!r}")
+			elif first.Path.startswith(f"{second.Path}/"):
+				if not inside(first.BoundingBox, second.BoundingBox):
+					found.append(f"{first!r} outside of {second!r}")
+			elif overlap(first.BoundingBox, second.BoundingBox):
+				found.append(f"{first!r} overlaps {second!r}")
+
+	return found
+
+
 class Generators(Testcase):
 	def test_Sizes(self) -> None:
 		sizes = {graph.Name: graph.Build() for graph in corpus()}
@@ -1281,6 +1364,31 @@ class Metrics(Testcase):
 		EdgeLabelPlacement("on", BoundingBox2D(0, 20, 20, 30), parent=route)
 
 		self.assertEqual(3, len(labelOverlaps(layout)))
+
+	def test_FrameErrors(self) -> None:
+		"""Vertex A in frame a, B outside: fine; then C inside a without being in it, and a frame b overlapping a."""
+		graph =  Graph()
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		paths =  {"A": "a/x", "B": None, "C": None}
+		for name, box in (
+			("A", BoundingBox2D(10, 10, 30, 20)),
+			("B", BoundingBox2D(50, 10, 70, 20))
+		):
+			VertexPlacement(Vertex(vertexID=name, graph=graph), name, box, 0, 0, parent=layout)
+
+		GroupPlacement("a", BoundingBox2D(0, 0, 40, 30), parent=layout)
+		GroupPlacement("a/x", BoundingBox2D(5, 5, 35, 25), parent=layout)
+
+		self.assertEqual([], frameErrors(layout, lambda vertex: paths[vertex.ID]))
+
+		VertexPlacement(Vertex(vertexID="C", graph=graph), "C", BoundingBox2D(1, 1, 4, 4), 0, 1, parent=layout)
+		GroupPlacement("b", BoundingBox2D(36, 0, 45, 30), parent=layout)
+
+		found = frameErrors(layout, lambda vertex: paths[vertex.ID])
+
+		self.assertEqual(2, len(found))
+		self.assertIn("'C'", found[0])
+		self.assertIn("overlaps", found[1])
 
 	def test_PortsOffSides(self) -> None:
 		layout = self._Layout()
