@@ -36,8 +36,8 @@ from typing                         import Hashable, Iterable, Optional as Nulla
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, Circle, Polygon, Polyline, Rectangle, \
-                                           TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, Polyline, \
+                                           Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            EdgeRoute, EdgeLabelPlacement, GraphLayout
@@ -74,6 +74,7 @@ class Settings(Testcase):
 		self.assertIsNone(builder.ArrowLength)
 		self.assertEqual(6, builder.ArrowWidth)
 		self.assertEqual(5, builder.JunctionSize)
+		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed), builder.GroupStroke)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -93,6 +94,8 @@ class Settings(Testcase):
 			({"junctionSize": None}, ValueError, "Parameter 'junctionSize' is None."),
 			({"junctionSize": "5"},  TypeError,  "Parameter 'junctionSize' is not of type 'float' or 'int'."),
 			({"junctionSize": 0},    ValueError, "Parameter 'junctionSize' isn't positive."),
+			({"groupStroke": None},  ValueError, "Parameter 'groupStroke' is None."),
+			({"groupStroke": RED},   TypeError,  "Parameter 'groupStroke' is not of type 'Stroke'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -323,6 +326,38 @@ class Build(Testcase):
 				self.assertAlmostEqual(junction.Y - layout.BoundingBox.MinY, dot.Center.Y)
 
 		self.assertGreater(sum(len(group.Children) - 2 for group in children[:3]), 0)
+
+	def test_Groups(self) -> None:
+		graph = Graph()
+		a =     Vertex(vertexID="lib.a", graph=graph)
+		b =     Vertex(vertexID="lib.b", graph=graph)
+		a.EdgeToVertex(b)
+		b.EdgeToVertex(Vertex(vertexID="other", graph=graph))
+
+		layout =   LayeredLayout(group=lambda vertex: "lib" if vertex.ID.startswith("lib.") else None).Compute(graph)
+		children = CanvasBuilder(margin=0).Build(layout).Children
+		group =    layout.GetGroup("lib")
+
+		rectangle = children[0]
+		self.assertIsInstance(rectangle, Rectangle)
+		self.assertEqual("lib", rectangle.Value)
+		self.assertIs(LineStyle.Dashed, rectangle.Stroke.LineStyle)
+		box =    group.BoundingBox
+		xShift = -layout.BoundingBox.MinX
+		yShift = -layout.BoundingBox.MinY
+		self.assertEqual(
+			BoundingBox2D(box.MinX + xShift, box.MinY + yShift, box.MaxX + xShift, box.MaxY + yShift),
+			rectangle.BoundingBox
+		)
+		self.assertIsNone(rectangle.Fill)
+
+		label = rectangle.Labels["label"]
+		self.assertIs(AreaLabelPlacement.TopLeft, label.Placement)
+		self.assertEqual(layout.Font.Size / 2, label.Margin)
+		self.assertEqual("lib", label.Text.Content)
+		self.assertIs(TextAlignment.Left, label.Text.Alignment)
+		self.assertIs(VerticalAnchor.Top, label.Text.Anchor)
+		self.assertEqual(1 + layout.RouteCount + layout.PlacementCount, len(children))
 
 	def test_ZeroLengthRoute(self) -> None:
 		graph =  Graph()
