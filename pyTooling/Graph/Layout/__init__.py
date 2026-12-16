@@ -86,7 +86,7 @@ __all__ = ["ParentType"]
 
 ParentType = TypeVar("ParentType", bound="GraphLayout | VertexPlacement | EdgeRoute")
 """
-A type variable for the parent of a placement: a :class:`GraphLayout`, a :class:`VertexPlacement` or an
+Type variable for the parent of a placement, bound to :class:`GraphLayout`, :class:`VertexPlacement` or
 :class:`EdgeRoute`.
 """
 
