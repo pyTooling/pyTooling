@@ -309,12 +309,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
 	_groupPadding:     float                              #: Gap between a group's border and its content.
-	_label:            Nullable[Callable[[Vertex], str]]  #: Function computing a vertex' label.
-	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]  #: Function computing an edge's label.
-	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]  #: Function requesting an edge's port.
+	_label:            Nullable[Callable[[Vertex], str]]                                #: Function computing a vertex' label.
+	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]                        #: Function computing an edge's label.
+	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]               #: Function requesting an edge's port.
 	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
-	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]  #: Function naming an edge's port.
-	_group:            Nullable[Callable[[Vertex], Nullable[str]]]         #: Function returning a vertex' group path.
+	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]           #: Function naming an edge's port.
+	_group:            Nullable[Callable[[Vertex], Nullable[str]]]                      #: Function returning a vertex' group path.
 
 	def __init__(
 		self,
