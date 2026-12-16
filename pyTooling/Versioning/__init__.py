@@ -486,6 +486,10 @@ class Version(metaclass=ExtendedType, slots=True):
 	#: ``2!1.2.3``, so :class:`PythonVersion` overrides this.
 	_EPOCH_SEPARATOR: ClassVar[str] = ":"
 
+	#: Classes outside this class' line of derivation, whose versions compare with this class' versions. Both classes
+	#: name each other, e.g. :class:`PythonVersion` and :class:`YearLetterVersion`.
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = ()
+
 	_parts:         _Parts         #: Integer flag enumeration of present parts in a version number.
 	_prefix:        str            #: Prefix string
 	_epoch:         int            #: Epoch, which outranks every other part of the version number.
@@ -1081,7 +1085,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE)
+		):
 			pass
 		elif isinstance(other, str):
 			other = self.__class__.Parse(other)
@@ -1114,7 +1121,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE)
+		):
 			pass
 		elif isinstance(other, str):
 			other = self.__class__.Parse(other)
@@ -1149,7 +1159,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE)
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			other = other._lowerBound
@@ -1189,7 +1202,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		equalValue = True
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE)
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			equalValue = RangeBoundHandling.LowerBoundExclusive not in other._boundHandling
@@ -1230,7 +1246,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE)
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			other = other._upperBound
@@ -1270,7 +1289,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		equalValue = True
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE)
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			equalValue = RangeBoundHandling.UpperBoundExclusive not in other._boundHandling
@@ -2850,7 +2872,9 @@ class YearLetterVersion(YearReleaseVersion):
 	``2004b``. So versions sort by year, letter and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
 
 	The IANA time zone database names its releases this way, and so did pytz until 2013, before it numbered them
-	``2013.6`` - the 6th release of 2013.
+	``2013.6`` - the 6th release of 2013. Therefore a year-letter version compares with a :class:`PythonVersion` by
+	these numbers: ``2013d`` is older than ``2013.6`` and equal to ``2013.4``. The build number compares after every
+	other part, so ``2004b.2`` is older than ``2004.2.1``.
 
 	.. attention::
 
@@ -2868,6 +2892,9 @@ class YearLetterVersion(YearReleaseVersion):
 		r"(?:(?P<letter>[a-z])(?:\.(?P<build>\d+))?)?"
 		r"$"
 	)  #: Regular expression to parse a year-letter version from a string.
+
+	#: A :class:`PythonVersion` compares with a year-letter version by year, release and build number.
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = (PythonVersion, )
 
 	def __init__(
 		self,
@@ -3010,6 +3037,9 @@ class YearLetterVersion(YearReleaseVersion):
 		result += self.__repr__()
 
 		return result
+
+
+PythonVersion._COMPARABLE = (YearLetterVersion, )
 
 
 @export
@@ -3296,9 +3326,10 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 		"""
 		Check whether two versions' types can be related to each other.
 
-		Two versions relate when they are of the same class, or when one's class derives from the other's. So a
-		:class:`SemanticVersion` relates to a :class:`PythonVersion`, which derives from it, and not to a
-		:class:`CalendarVersion`, which is a sibling under :class:`Version`.
+		Two versions relate when they are of the same class, when one's class derives from the other's, or when the
+		classes name each other in :attr:`~Version._COMPARABLE`. So a :class:`SemanticVersion` relates to a
+		:class:`PythonVersion`, which derives from it, and not to a :class:`CalendarVersion`, which is a sibling under
+		:class:`Version`. A :class:`YearLetterVersion` relates to a :class:`PythonVersion`, as both name each other.
 
 		This is the single rule every part of a range applies: to its two bounds against each other, to a version
 		held against them, and to a bound assigned after construction.
@@ -3310,16 +3341,19 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 		leftType = left.__class__
 		rightType = right.__class__
 
-		return leftType is rightType or issubclass(leftType, rightType) or issubclass(rightType, leftType)
+		return (
+			leftType is rightType or issubclass(leftType, rightType) or issubclass(rightType, leftType)
+			or isinstance(right, leftType._COMPARABLE)
+		)
 
 	def _CheckCompatibility(self, other: Version) -> None:
 		"""
 		Check that a version can be related to this range's bounds.
 
-		The rule is the one :meth:`__init__` applies *between* the two bounds: the same class, or one deriving from
-		the other. So a range bounded by :class:`SemanticVersion` accepts a :class:`PythonVersion`, because that
-		derives from it, and refuses a :class:`CalendarVersion`, which is a sibling. A range whose bounds are both
-		unbound carries no type to check against, so it accepts any version.
+		The rule is the one :meth:`__init__` applies *between* the two bounds: the same class, one deriving from the
+		other, or two classes naming each other (:meth:`_AreCompatible`). So a range bounded by :class:`SemanticVersion`
+		accepts a :class:`PythonVersion`, because that derives from it, and refuses a :class:`CalendarVersion`, which is
+		a sibling. A range whose bounds are both unbound carries no type to check against, so it accepts any version.
 
 		:param other:      The version to check against this range's bounds.
 		:raises TypeError: If the version's type is unrelated to this range's bounds.

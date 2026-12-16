@@ -34,7 +34,8 @@ comparing, validating and formatting.
 """
 from pyTooling.Versioning import Flags, Parts, ReleaseLevel, CalendarVersion, WordSizeValidator, MaxValueValidator, \
                                  YearMonthVersion, YearWeekVersion, YearReleaseVersion, YearLetterVersion, \
-                                 YearMonthDayVersion, RangeBoundHandling, VersionRange, VersionSet, VersionValidatorError
+                                 YearMonthDayVersion, RangeBoundHandling, VersionRange, VersionSet, VersionValidatorError, \
+                                 PythonVersion, PythonVersionExpression
 from pyTooling.Testing    import Testcase
 
 if __name__ == "__main__":  # pragma: no cover
@@ -857,6 +858,62 @@ class OrderingOfYearLetterVersion(Testcase):
 	def test_Hash(self) -> None:
 		self.assertEqual(hash(YearLetterVersion(2004, 2)), hash(YearLetterVersion.Parse("v2004b")))
 		self.assertEqual(3, len({YearLetterVersion.Parse(v) for v in ("2004b", "v2004b", "2004b.2", "2004c")}))
+
+
+class ComparisonOfYearLetterAndPythonVersion(Testcase):
+	"""A year-letter version compares with a Python version by year, release and build number, as pytz numbered them."""
+
+	def test_Sorted(self) -> None:
+		expected = [
+			YearLetterVersion.Parse("2004a"),
+			YearLetterVersion.Parse("2004b.2"),
+			PythonVersion.Parse("2004.2.1"),
+			YearLetterVersion.Parse("2013d"),
+			PythonVersion.Parse("2013.6"),
+			PythonVersion.Parse("2023.3"),
+			PythonVersion.Parse("2023.3.post1")
+		]
+
+		for smaller, greater in zip(expected, expected[1:]):
+			with self.subTest(smaller=str(smaller), greater=str(greater)):
+				self.assertLess(smaller, greater)
+				self.assertLessEqual(smaller, greater)
+				self.assertGreater(greater, smaller)
+				self.assertGreaterEqual(greater, smaller)
+				self.assertNotEqual(smaller, greater)
+				self.assertNotEqual(greater, smaller)
+
+		self.assertEqual(expected, sorted(reversed(expected)))
+
+	def test_Equal(self) -> None:
+		"""'2013d' is the 4th release of 2013."""
+		self.assertEqual(YearLetterVersion.Parse("2013d"), PythonVersion.Parse("2013.4"))
+		self.assertEqual(PythonVersion.Parse("2013.4"), YearLetterVersion.Parse("2013d"))
+
+	def test_Expression(self) -> None:
+		self.assertNotIn(YearLetterVersion.Parse("2013d"), PythonVersionExpression.Parse(">=2023.3"))
+		self.assertIn(YearLetterVersion.Parse("2013d"), PythonVersionExpression.Parse(">=2013.1, <2013.6"))
+		self.assertIn(YearLetterVersion.Parse("2013d"), PythonVersionExpression.Parse("~=2013.1"))
+
+	def test_VersionRange(self) -> None:
+		versionRange = VersionRange(
+			PythonVersion.Parse("2013.1"),
+			PythonVersion.Parse("2014.1"),
+			RangeBoundHandling.UpperBoundExclusive
+		)
+
+		self.assertIn(YearLetterVersion.Parse("2013d"), versionRange)
+		self.assertNotIn(YearLetterVersion.Parse("2014a"), versionRange)
+
+	def test_YearReleaseVersion(self) -> None:
+		"""Only the year-letter class names the Python version: other calendar versions stay unrelated."""
+		with self.assertRaises(TypeError) as context:
+			_ = YearReleaseVersion(2013, 4) < PythonVersion.Parse("2013.6")
+
+		self.assertEqual("Second operand is not supported by < operator.", str(context.exception))
+
+		with self.assertRaises(TypeError):
+			_ = PythonVersion.Parse("2013.6") < YearReleaseVersion(2013, 4)
 
 
 class InstantiationOfYearMonthDayVersion(Testcase):
