@@ -583,6 +583,57 @@ Variants
                    pass
 
 
+   .. tab-item:: Year-Letter Version
+
+      .. grid:: 2
+
+         .. grid-item::
+            :columns: 6
+
+            .. rubric:: Direct Instantiation
+
+            A year-letter version can be constructed from a year and the ordinal of the release's letter within the
+            year: ``1`` is ``a``, ``26`` is ``z``. A build number follows the letter.
+
+            .. code-block:: python
+
+               # Construct from numbers
+               version = YearLetterVersion(2004, 2)      # 2004b
+               version = YearLetterVersion(2004, 2, 2)   # 2004b.2
+
+            .. rubric:: Construction from String
+
+            A year-letter version can also be created from a string containing a year-letter version number by using
+            the class-method :meth:`~pyTooling.Versioning.YearLetterVersion.Parse`. The string is parsed and a
+            year-letter version gets returned. :meth:`~pyTooling.Versioning.YearLetterVersion.__str__` writes it in the
+            same spelling.
+
+            .. code-block:: python
+
+               # Construct from string
+               version = YearLetterVersion.Parse("2004b.2")
+
+            Versions sort by year, letter and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
+
+            .. attention::
+
+               A :pep:`440` parser reads some of these version numbers as something else: ``2004a`` as an alpha
+               release, ``2004b.2`` as beta 2 and ``2005r`` as a post-release, while ``2013d`` is invalid. Parse a
+               year-letter version with :meth:`YearLetterVersion.Parse() <pyTooling.Versioning.YearLetterVersion.Parse>`.
+
+            .. rubric:: Examples
+
+            * IANA time zone database: 2024a
+            * pytz until 2013: 2004b.2, 2013d
+
+         .. grid-item::
+            :columns: 6
+
+            .. rubric:: Condensed Class Definition
+
+            .. condensed-class:: pyTooling.Versioning.YearLetterVersion
+
+
    .. tab-item:: Year-Month-Day Version
 
       .. grid:: 2

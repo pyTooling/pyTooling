@@ -2841,6 +2841,178 @@ class YearReleaseVersion(CalendarVersion):
 
 
 @export
+class YearLetterVersion(YearReleaseVersion):
+	"""
+	Representation of a calendar version number made of year and a letter per release in that year like ``2004b``.
+
+	The letter is the release's ordinal within the year (:attr:`Release`): ``a`` is 1, ``b`` is 2 and ``z`` is 26; a
+	version without a letter has release 0. A number after a ``.`` is the build number: ``2004b.2`` is build 2 of
+	``2004b``. So versions sort by year, letter and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
+
+	The IANA time zone database names its releases this way, and so did pytz until 2013, before it numbered them
+	``2013.6`` - the 6th release of 2013.
+
+	.. attention::
+
+	   A :pep:`440` parser reads some of these version numbers as something else: ``2004a`` as an alpha release,
+	   ``2004b.2`` as beta 2 and ``2005r`` as a post-release, while ``2013d`` is invalid. Parse a year-letter version
+	   with :meth:`Parse` of this class.
+	"""
+
+	_LETTERS: ClassVar[str] = "abcdefghijklmnopqrstuvwxyz"  #: Letters of the releases within a year, in release order.
+
+	_PATTERN: ClassVar[Pattern] = re_compile(
+		r"^"
+		r"(?P<prefix>rev|REV|[vViIrR])?"
+		r"(?P<year>\d+)"
+		r"(?:(?P<letter>[a-z])(?:\.(?P<build>\d+))?)?"
+		r"$"
+	)  #: Regular expression to parse a year-letter version from a string.
+
+	def __init__(
+		self,
+		year:    int,
+		release: Nullable[int] = None,
+		build:   Nullable[int] = None,
+		flags:   Flags = Flags.Clean,
+		prefix:  Nullable[str] = None
+	) -> None:
+		"""
+		Initializes a year-letter version number representation.
+
+		:param year:        Year part of the version number.
+		:param release:     Optional, ordinal of the release's letter within the year: ``1`` is ``a``. ``0`` is no letter.
+		:param build:       Optional, build number part of the version number.
+		:param flags:       Optional, the version number's flags.
+		:param prefix:      Optional, the version number's prefix.
+		:raises TypeError:  If parameter 'year' is not of type integer.
+		:raises ValueError: If parameter 'year' is a negative number.
+		:raises TypeError:  If parameter 'release' is not of type integer.
+		:raises ValueError: If parameter 'release' is a negative number.
+		:raises ValueError: If parameter 'release' is greater than 26, so no letter writes it.
+		:raises TypeError:  If parameter 'build' is not of type integer.
+		:raises ValueError: If parameter 'build' is a negative number.
+		:raises ValueError: If parameter 'build' is given, but parameter 'release' names no letter. |br|
+		                    A build number follows a letter, e.g. ``2004b.2``.
+		:raises TypeError:  If parameter 'prefix' is not of type string.
+		"""
+		super().__init__(year, release, build, flags, prefix)
+
+		if self._minor > len(self._LETTERS):
+			ex = ValueError(f"Parameter 'release' is out of range 0..{len(self._LETTERS)}.")
+			ex.add_note(f"Got value '{release}'.")
+			raise ex
+		elif build is not None and self._minor == 0:
+			ex = ValueError("Parameter 'build' is given, but parameter 'release' names no letter.")
+			ex.add_note("A build number follows a letter, e.g. '2004b.2'.")
+			raise ex
+
+	@classmethod
+	def Parse(
+		cls,
+		versionString: Nullable[str],
+		validator:     Nullable[Predicate[CalendarVersion]] = None
+	) -> YearLetterVersion:
+		"""
+		Parse a version string and return a :class:`YearLetterVersion` instance.
+
+		A version string is a year, optionally followed by a lower case letter and a build number: ``2004``, ``2004b``
+		or ``2004b.2``. It may carry one of the prefixes ``v``, ``i``, ``r`` or ``rev``, as a :class:`CalendarVersion`.
+
+		:param versionString:          The version string to parse.
+		:param validator:              Optional, a validation function.
+		:returns:                      An object representing a year-letter version.
+		:raises TypeError:             If parameter ``versionString`` is not a string.
+		:raises ValueError:            If parameter ``versionString`` is None or empty.
+		:raises ValueError:            If parameter ``versionString`` isn't a year-letter version number. |br|
+		                               It's a year followed by a letter, e.g. ``2004b`` or ``2004b.2``, and may carry
+		                               one of the prefixes ``v``, ``i``, ``r`` or ``rev``.
+		:raises VersionValidatorError: If the parsed version is rejected by ``validator``.
+		"""
+		if versionString is None:
+			raise ValueError("Parameter 'versionString' is None.")
+		elif not isinstance(versionString, str):
+			ex = TypeError("Parameter 'versionString' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(versionString)}'.")
+			raise ex
+		elif (versionString := versionString.strip()) == "":
+			raise ValueError("Parameter 'versionString' is empty.")
+
+		if (match := cls._PATTERN.match(versionString)) is None:
+			ex = ValueError(f"Syntax error in parameter 'versionString': '{versionString}'")
+			ex.add_note("A year-letter version number is a year followed by a letter, e.g. '2004b' or '2004b.2'.")
+			ex.add_note("It may carry one of the prefixes 'v', 'i', 'r' or 'rev', e.g. 'v2004b'.")
+			raise ex
+
+		letter = match["letter"]
+		build =  match["build"]
+
+		version = cls(
+			int(match["year"]),
+			cls._LETTERS.index(letter) + 1 if letter is not None else None,
+			int(build) if build is not None else None,
+			Flags.Clean,
+			match["prefix"]
+		)
+
+		if validator is not None and not validator(version):
+			raise VersionValidatorError(f"Failed to validate version string '{versionString}'.", version=version)
+
+		return version
+
+	@readonly
+	def Letter(self) -> str:
+		"""
+		Read-only property to return the letter of the release within the year.
+
+		It's the letter at position :attr:`Release` of the alphabet, e.g. ``b`` for release 2.
+
+		:returns: The release's letter, or ``""`` if the version has none.
+		"""
+		return self._LETTERS[self._minor - 1] if self._minor > 0 else ""
+
+	def __hash__(self) -> int:
+		"""
+		Compute a hash for this version number.
+
+		The derived class re-implements :meth:`__eq__`, so Python would otherwise drop the inherited hash and make the
+		version unhashable.
+
+		:returns: Hash of this version number.
+		"""
+		return super().__hash__()
+
+	def __repr__(self) -> str:
+		"""
+		Return a normalized string representation of this version number.
+
+		.. note::
+
+		   A prefix doesn't contribute to the version number's value, therefore it's not part of the normalized form. Use
+		   :meth:`__str__` to render a version number including its prefix.
+
+		:returns: Version number representation without a prefix, e.g. ``2004b.2``.
+		"""
+		result = f"{self._major}{self.Letter}"
+		result += f".{self._build}" if Parts.Build in self._parts else ""
+
+		return result
+
+	def __str__(self) -> str:
+		"""
+		Return a string representation of this version number in the spelling it was published with.
+
+		The year is followed by the release's letter and a build number, if present: ``2004b`` or ``2004b.2``.
+
+		:returns: Version number representation including a prefix.
+		"""
+		result = self._prefix if Parts.Prefix in self._parts else ""
+		result += self.__repr__()
+
+		return result
+
+
+@export
 class YearMonthDayVersion(CalendarVersion):
 	"""Representation of a calendar version number made of year, month and day like ``2021.10.15``."""
 

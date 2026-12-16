@@ -33,8 +33,8 @@ Unit tests for :class:`pyTooling.Versioning.CalendarVersion` and its year-based 
 comparing, validating and formatting.
 """
 from pyTooling.Versioning import Flags, Parts, ReleaseLevel, CalendarVersion, WordSizeValidator, MaxValueValidator, \
-                                 YearMonthVersion, YearWeekVersion, YearReleaseVersion, YearMonthDayVersion, \
-                                 RangeBoundHandling, VersionRange, VersionSet
+                                 YearMonthVersion, YearWeekVersion, YearReleaseVersion, YearLetterVersion, \
+                                 YearMonthDayVersion, RangeBoundHandling, VersionRange, VersionSet, VersionValidatorError
 from pyTooling.Testing    import Testcase
 
 if __name__ == "__main__":  # pragma: no cover
@@ -322,6 +322,11 @@ class HashVersions(Testcase):
 
 	def test_YearReleaseVersion(self) -> None:
 		version = YearReleaseVersion(2024, 25)
+
+		self.assertIsNotNone(version.__hash__())
+
+	def test_YearLetterVersion(self) -> None:
+		version = YearLetterVersion(2004, 2)
 
 		self.assertIsNotNone(version.__hash__())
 
@@ -681,6 +686,177 @@ class InstantiationOfYearReleaseVersion(Testcase):
 		self.assertEqual(2, version.Release)
 		self.assertEqual(0, version.Build)
 		self.assertEqual(Flags.Clean, version.Flags)
+
+
+class InstantiationOfYearLetterVersion(Testcase):
+	def test_Year(self) -> None:
+		version = YearLetterVersion(2004)
+
+		self.assertEqual(2004, version.Year)
+		self.assertEqual(0, version.Release)
+		self.assertEqual("", version.Letter)
+		self.assertEqual(0, version.Build)
+		self.assertEqual(Flags.Clean, version.Flags)
+
+	def test_YearLetter(self) -> None:
+		version = YearLetterVersion(2004, 2)
+
+		self.assertEqual(2004, version.Year)
+		self.assertEqual(2, version.Release)
+		self.assertEqual("b", version.Letter)
+		self.assertEqual(0, version.Build)
+
+	def test_YearLetterBuild(self) -> None:
+		version = YearLetterVersion(2004, 2, 2)
+
+		self.assertEqual(2, version.Release)
+		self.assertEqual(2, version.Build)
+
+	def test_Letter_Last(self) -> None:
+		self.assertEqual("z", YearLetterVersion(2004, 26).Letter)
+
+	def test_Release_OutOfRange(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearLetterVersion(2004, 27)
+
+		self.assertEqual("Parameter 'release' is out of range 0..26.", str(context.exception))
+		self.assertEqual(["Got value '27'."], context.exception.__notes__)
+
+	def test_Release_String(self) -> None:
+		with self.assertRaises(TypeError):
+			_ = YearLetterVersion(2004, "b")
+
+	def test_Build_NoLetter(self) -> None:
+		"""A build number follows a letter: '2004.2' would read as a year-release version."""
+		for release in (None, 0):
+			with self.subTest(release=release):
+				with self.assertRaises(ValueError) as context:
+					_ = YearLetterVersion(2004, release, 2)
+
+				self.assertEqual(
+					"Parameter 'build' is given, but parameter 'release' names no letter.",
+					str(context.exception)
+				)
+
+
+class ParsingOfYearLetterVersion(Testcase):
+	def test_Year(self) -> None:
+		version = YearLetterVersion.Parse("2004")
+
+		self.assertEqual(2004, version.Year)
+		self.assertEqual(0, version.Release)
+
+	def test_YearLetter(self) -> None:
+		version = YearLetterVersion.Parse("2013d")
+
+		self.assertEqual(2013, version.Year)
+		self.assertEqual(4, version.Release)
+		self.assertEqual("d", version.Letter)
+		self.assertEqual(0, version.Build)
+		self.assertNotIn(Parts.Build, version.Parts)
+
+	def test_YearLetterBuild(self) -> None:
+		version = YearLetterVersion.Parse("2004b.2")
+
+		self.assertEqual(2004, version.Year)
+		self.assertEqual(2, version.Release)
+		self.assertEqual(2, version.Build)
+		self.assertEqual(ReleaseLevel.Final, version.ReleaseLevel)
+
+	def test_PEP440Letters(self) -> None:
+		"""Letters a PEP 440 parser reads as a release level or a post-release are release ordinals here."""
+		for text, release in (("2004a", 1), ("2012b", 2), ("2011c", 3), ("2005r", 18)):
+			with self.subTest(version=text):
+				version = YearLetterVersion.Parse(text)
+
+				self.assertEqual(release, version.Release)
+				self.assertEqual(ReleaseLevel.Final, version.ReleaseLevel)
+				self.assertNotIn(Parts.Post, version.Parts)
+
+	def test_Prefix(self) -> None:
+		version = YearLetterVersion.Parse("v2004b")
+
+		self.assertEqual("v", version.Prefix)
+		self.assertEqual(2, version.Release)
+
+	def test_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearLetterVersion.Parse(None)
+
+		self.assertEqual("Parameter 'versionString' is None.", str(context.exception))
+
+	def test_Integer(self) -> None:
+		with self.assertRaises(TypeError):
+			_ = YearLetterVersion.Parse(2004)
+
+	def test_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = YearLetterVersion.Parse(" ")
+
+		self.assertEqual("Parameter 'versionString' is empty.", str(context.exception))
+
+	def test_SyntaxError(self) -> None:
+		for text in ("2004.2", "2004B", "2004ab", "2004b.", "2004b.2.1", "2004brc1"):
+			with self.subTest(version=text):
+				with self.assertRaises(ValueError) as context:
+					_ = YearLetterVersion.Parse(text)
+
+				self.assertEqual(f"Syntax error in parameter 'versionString': '{text}'", str(context.exception))
+
+	def test_Validator(self) -> None:
+		with self.assertRaises(VersionValidatorError):
+			_ = YearLetterVersion.Parse("2004b", lambda version: version.Year < 2000)
+
+
+class FormattingOfYearLetterVersion(Testcase):
+	def test_RoundTrip(self) -> None:
+		"""'str' writes the published spelling."""
+		for text in ("2004", "2004a", "2004b", "2004b.2", "2009u", "v2013d"):
+			with self.subTest(version=text):
+				self.assertEqual(text, str(YearLetterVersion.Parse(text)))
+
+	def test_Constructed(self) -> None:
+		self.assertEqual("2004b", str(YearLetterVersion(2004, 2)))
+		self.assertEqual("2004b.2", str(YearLetterVersion(2004, 2, 2)))
+		self.assertEqual("2004", str(YearLetterVersion(2004, 0)))
+
+	def test_Repr(self) -> None:
+		"""A prefix doesn't contribute to the version's value, so repr omits it."""
+		self.assertEqual("2004b.2", repr(YearLetterVersion.Parse("v2004b.2")))
+
+	def test_Format(self) -> None:
+		"""The release's ordinal is the minor number."""
+		self.assertEqual("2004.2.2", f"{YearLetterVersion(2004, 2, 2):%M.%m.%b}")
+
+
+class OrderingOfYearLetterVersion(Testcase):
+	def test_Sorted(self) -> None:
+		"""Versions sort by year, letter and build number."""
+		expected = [YearLetterVersion.Parse(v) for v in ("2004", "2004a", "2004b", "2004b.2", "2004d", "2005a", "2013d")]
+
+		for smaller, greater in zip(expected, expected[1:]):
+			with self.subTest(smaller=str(smaller), greater=str(greater)):
+				self.assertLess(smaller, greater)
+				self.assertGreater(greater, smaller)
+				self.assertNotEqual(smaller, greater)
+
+		self.assertEqual(expected, sorted(reversed(expected)))
+
+	def test_String(self) -> None:
+		version = YearLetterVersion.Parse("2004b")
+
+		self.assertEqual(version, "2004b")
+		self.assertLess(version, "2004b.2")
+		self.assertGreater(version, "2004a")
+
+	def test_YearReleaseVersion(self) -> None:
+		"""A year-letter version is a year-release version spelled with a letter: '2013d' is release 4 of 2013."""
+		self.assertEqual(YearReleaseVersion(2013, 4), YearLetterVersion.Parse("2013d"))
+		self.assertLess(YearLetterVersion.Parse("2013d"), YearReleaseVersion(2013, 6))
+
+	def test_Hash(self) -> None:
+		self.assertEqual(hash(YearLetterVersion(2004, 2)), hash(YearLetterVersion.Parse("v2004b")))
+		self.assertEqual(3, len({YearLetterVersion.Parse(v) for v in ("2004b", "v2004b", "2004b.2", "2004c")}))
 
 
 class InstantiationOfYearMonthDayVersion(Testcase):
