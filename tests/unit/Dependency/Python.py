@@ -64,8 +64,8 @@ from pyTooling.URI                import URL
 from pyTooling.Licensing          import LicenseAbsence, LicenseReference, ProprietaryLicense, PublicDomain, \
                                          SPDXLicense, UnknownLicense, WithOperator
 from pyTooling.Stopwatch          import Duration
-from pyTooling.Versioning         import Parts, PythonVersion, ReleaseLevel, SemanticVersion, YearLetterVersion, \
-                                         YearMonthDayVersion
+from pyTooling.Versioning         import Parts, PythonVersion, ReleaseLevel, SemanticVersion, YearMonthDayVersion, \
+                                         YearReleaseVersion
 from pyTooling.Warning            import CriticalWarning, UnhandledCriticalWarningError, WarningCollector
 from pyTooling                    import Resources
 from pyTooling.Common             import getResourceFile
@@ -727,8 +727,8 @@ class ProjectReleases(Testcase):
 		)
 		self.assertIsInstance(context.exception.__cause__, UnsupportedVersionWarning)
 
-	def test_YearLetterVersion(self) -> None:
-		"""Releases named by a year and a letter, like pytz' until 2013, are year-letter versions, sorted with the rest."""
+	def test_YearLetter(self) -> None:
+		"""Releases named by a year and a letter, like pytz' until 2013, are year-release versions, sorted with the rest."""
 		project = self._project()
 
 		with WarningCollector() as collector:
@@ -742,14 +742,15 @@ class ProjectReleases(Testcase):
 			[str(version) for version in project.Releases]
 		)
 
-	def test_YearLetterVersion_NoPEP440(self) -> None:
+	def test_YearLetter_NoPEP440(self) -> None:
 		"""Letters a PEP 440 parser reads as a release level or a post-release are a release's ordinal within the year."""
 		project = self._project()
 		project.UpdateDetailsFromPyPIJSON(self._json("2004a", "2004b.2", "2011c", "2005r", "2013d"))
 
 		for version in project.Releases:
 			with self.subTest(version=str(version)):
-				self.assertIsInstance(version, YearLetterVersion)
+				self.assertIsInstance(version, YearReleaseVersion)
+				self.assertNotEqual("", version.Letter)
 				self.assertIs(ReleaseLevel.Final, version.ReleaseLevel)
 				self.assertNotIn(Parts.Post, version.Parts)
 
@@ -758,19 +759,19 @@ class ProjectReleases(Testcase):
 			[(version.Year, version.Release, version.Build) for version in project.Releases]
 		)
 
-	def test_YearLetterVersion_Uncollected(self) -> None:
+	def test_YearLetter_Uncollected(self) -> None:
 		"""A year-letter release isn't skipped, so it raises no warning, also without a collector."""
 		project = self._project()
 		project.UpdateDetailsFromPyPIJSON(self._json("2013d", "2013.6"))
 
 		self.assertEqual(["2013.6", "2013d"], [str(version) for version in project.Releases])
 
-	def test_YearLetterVersion_Endpoint(self) -> None:
+	def test_YearLetter_Endpoint(self) -> None:
 		"""A year-letter release asks the index for its details in its published spelling."""
 		project = self._project()
 		project.UpdateDetailsFromPyPIJSON(self._json("2004b.2"))
 
-		self.assertEqual("project/2004b.2/json", project.Releases[YearLetterVersion(2004, 2, 2)]._GetPyPIEndpoint())
+		self.assertEqual("project/2004b.2/json", project.Releases[YearReleaseVersion(2004, 2, 2)]._GetPyPIEndpoint())
 
 	def test_UnsupportedVersionWarning_MessageOnly(self) -> None:
 		"""The project's name and the version are required: creating the warning with a message only is a 'TypeError'."""

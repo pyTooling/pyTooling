@@ -1066,7 +1066,8 @@ class UnsupportedVersionWarning(CriticalWarning):
 
 	A package index lists every release a project ever published, also those numbered before :pep:`440`, e.g.
 	``2.0b1pre``. A skipped release is missing from the project, so the warning names it. A release named by a year
-	and a letter, like pytz' ``2004d``, isn't skipped: it's a :class:`~pyTooling.Versioning.YearLetterVersion`.
+	and a letter, like pytz' ``2004d``, isn't skipped: it's a :class:`~pyTooling.Versioning.YearReleaseVersion` in
+	letter form.
 
 	.. important::
 

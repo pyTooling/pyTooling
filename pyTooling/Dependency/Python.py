@@ -100,7 +100,7 @@ from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
 from pyTooling.URI            import URL, URLError
 from pyTooling.Versioning     import Parts, PartsValidator, PythonVersion, PythonVersionExpression, SemanticVersion, \
-                                     Version, YearLetterVersion, YearMonthDayVersion
+                                     Version, YearMonthDayVersion, YearReleaseVersion
 
 
 __all__ = ["SHARED_PACKAGE_OVERRIDES_URL"]
@@ -1915,7 +1915,7 @@ class Release(PackageVersion, LazyLoadableMixin):
 
 	def __init__(
 		self,
-		version:      Union[PythonVersion, YearLetterVersion],
+		version:      Union[PythonVersion, YearReleaseVersion],
 		timestamp:    datetime,
 		files:        Nullable[Iterable[Distribution]] = None,
 		requirements: Nullable[Mapping[str, list[Requirement]]] = None,
@@ -2483,7 +2483,7 @@ class Project(Package, LazyLoadableMixin):
 
 	@lazy(LazyLoaderState.PartiallyLoaded)
 	@readonly
-	def Releases(self) -> dict[Union[PythonVersion, YearLetterVersion], Release]:
+	def Releases(self) -> dict[Union[PythonVersion, YearReleaseVersion], Release]:
 		"""
 		Read-only property to access all known releases of this project (:attr:`_versions`).
 
@@ -2563,7 +2563,7 @@ class Project(Package, LazyLoadableMixin):
 		Fill this project from the JSON document the package index returned.
 
 		Releases without a distribution are skipped. A release named by a year and a letter, like pytz' ``2004b`` or
-		``2004b.2``, is a :class:`~pyTooling.Versioning.YearLetterVersion`; every other release is a
+		``2004b.2``, is a :class:`~pyTooling.Versioning.YearReleaseVersion` in letter form; every other release is a
 		:class:`~pyTooling.Versioning.PythonVersion`. A release whose version the parser doesn't support is skipped,
 		rather than failing the whole project, and reported as a :exc:`~pyTooling.Dependency.UnsupportedVersionWarning`
 		to a :class:`~pyTooling.Warning.WarningCollector`. It's a critical warning: without a collector,
@@ -2588,7 +2588,7 @@ class Project(Package, LazyLoadableMixin):
 
 			try:
 				if self._YEAR_LETTER_RELEASE.fullmatch(k) is not None:
-					version = YearLetterVersion.Parse(k)
+					version = YearReleaseVersion.Parse(k, letter=True)
 				else:
 					version = PythonVersion.Parse(k)
 
