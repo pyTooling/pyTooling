@@ -252,6 +252,11 @@ group ``lib_utilities``. Each group is drawn as a dashed frame with its name in 
    for group in layout.Groups:
      print(group.Path, group.Label, group.BoundingBox)
 
+Parameter ``groupLayout`` chooses one of two methods (:class:`~pyTooling.Graph.Layout.Layered.GroupLayout`); both
+return the same data model and draw the same frames.
+
+.. rubric:: Recursive (default)
+
 The groups are laid out recursively, from the innermost ones outwards: a group's own vertices and subgroups are laid
 out on their own, then the group is one box in the layout of its enclosing group, ``groupPadding`` larger than its
 content on each side, plus a line for its label. An edge leaving a group leaves its content's last rank (an entering
@@ -266,6 +271,62 @@ know, where its edges go outside, so an edge between two groups may be longer th
 * On each level, a vertex or subgroup holding one of the graph's entry points is an entry point of the level's cycle
   breaking; with ``exitPointRanking=ExitPointRanking.Last``, one holding an exit point and without outbound edges goes
   to the level's last rank.
+
+.. rubric:: Integrated
+
+With ``groupLayout=GroupLayout.Integrated``, all vertices are laid out at once, like Sander's layout of compound
+graphs [#Sander1996]_; the :term:`Eclipse Layout Kernel` lays out compound graphs in one run with
+``org.eclipse.elk.hierarchyHandling`` set to ``INCLUDE_CHILDREN`` [#ELKHierarchy]_:
+
+* The ranks are those of the layout without groups; a group spans the ranks from its first to its last vertex. A point
+  of a long edge belongs to the innermost group holding both ends of the edge.
+* The crossing reduction keeps the vertices of each group together in each rank, a subgroup as a block inside its group,
+  and gives sibling groups one order in every rank, so their frames can't intertwine [#Sander1996]_. A block sorts by
+  the mean position of its vertices; the order of sibling groups follows their blocks' mean positions of the previous
+  sweep. Only neighbours of the same group are swapped.
+* The coordinate assignment gets each frame's left and right border as two coordinates, the same in every rank the group
+  spans: a vertex is ``groupPadding`` away from the borders of its frames, a vertex or frame outside of a frame keeps
+  the usual spacing from its border. The network simplex places the borders together with the vertices; Brandes-Koepf's
+  coordinates are moved apart afterwards, where they violate a border.
+* A frame starts ``groupPadding`` plus a line for its label above its first rank and ends ``groupPadding`` below its
+  last rank; the channels next to these ranks grow by this room.
+* Each edge is routed once, from its source to its destination, like without groups; it crosses a frame's border where
+  its route meets it, also inside a channel between two ranks of a group.
+* Edge labels, entry and exit points, named ports and buses work as without groups.
+
+.. rubric:: Which method?
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - Property
+     - Recursive
+     - Integrated
+   * - Frames
+     - compact: as large as the group's content
+     - a rectangle over all ranks the group spans, as wide as its widest rank
+   * - Edges between groups
+     - leave and enter a group through its last and first rank; longer, more crossings
+     - routed like edges without groups; shorter, fewer crossings and bends
+   * - Edges crossing a frame
+     - only at its upper and lower border, straight
+     - at any border, also between two ranks of the group
+   * - Run time
+     - one layout per group
+     - one layout; the group's frames add coordinates
+
+Recursive suits groups with few edges between them, whose content is read on its own, e.g. libraries of a dependency
+graph. Integrated suits groups, which many edges cross, e.g. a classification across the graph's structure, or nested
+groups of single units.
+
+
+.. rubric:: References
+
+.. [#Sander1996] G. Sander: *Layout of compound directed graphs*. Technical Report A/03/96, Universität des Saarlandes,
+   1996, :doi:`10.22028/D291-25806`.
+.. [#ELKHierarchy] Eclipse Layout Kernel: option *Hierarchy Handling* (``org.eclipse.elk.hierarchyHandling``),
+   `eclipse.dev/elk <https://eclipse.dev/elk/reference/options/org-eclipse-elk-hierarchyHandling.html>`__.
 
 
 .. _STRUCT/Graph/Layout/Model:

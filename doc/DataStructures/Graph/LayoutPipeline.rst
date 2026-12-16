@@ -197,8 +197,9 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - \-
    * - :ref:`Groups <STRUCT/Graph/Layout/Groups>`
      - vertices, group paths
-     - per group, from the innermost outwards, the steps below on its vertices and subgroup boxes; a box per group
-     - ``group``, ``groupPadding``
+     - recursive: per group, from the innermost outwards, the steps below on its vertices and subgroup boxes;
+       integrated: the steps below on all vertices, keeping each group together; a box per group
+     - ``group``, ``groupPadding``, ``groupLayout``
      - \-
    * - :ref:`Components <STRUCT/Graph/Layout/Pipeline/Components>`
      - vertices, edges
@@ -585,8 +586,9 @@ names the choices of the :term:`Eclipse Layout Kernel` (ELK) and of the :term:`O
      - splines through boxes of free space (:term:`Graphviz` ``dot``) [#Dobkin1997]_; orthogonal connector routing
        around obstacles, as libavoid does [#Wybrow2010]_; maze routing on a grid [#Lee1961]_.
    * - Groups
-     - \- (recursive layout of nested frames: pull request :ghpull:`757`)
-     - one integrated layout of compound graphs [#Sander1996]_ [#Sugiyama1991]_.
+     - recursive layout of nested frames; one integrated layout of compound graphs [#Sander1996]_
+     - compound graphs with frame borders as nodes of the ranks [#Sugiyama1991]_ [#Sander1996]_. ELK:
+       ``hierarchyHandling`` ``SEPARATE_CHILDREN`` (default, recursive), ``INCLUDE_CHILDREN`` (one run).
 
 Other kinds of layouts fit other graphs. They are out of scope of :mod:`pyTooling.Graph.Layout` (see
 :ref:`STRUCT/Graph/RejectedFeatures`):
