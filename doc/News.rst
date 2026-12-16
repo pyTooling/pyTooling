@@ -27,6 +27,32 @@ Version 10.x (2026)
        the last rank's side, like off-page connectors or a top-level design's inputs and outputs;
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the frame with a port and a label per border port.
 
+   * :mod:`pyTooling.Versioning`
+
+     * Year-letter versions: :class:`~pyTooling.Versioning.YearLetterVersion` is a calendar version made of a year and
+       a letter per release in that year, like the IANA time zone database's and pytz' ``2004b`` and ``2004b.2``. The
+       letter is the release's ordinal (``a`` is 1), a number after it the build number, so
+       ``2004a < 2004b < 2004b.2 < 2004d``, and :meth:`~pyTooling.Versioning.YearLetterVersion.__str__` writes the
+       published spelling. It derives from :class:`~pyTooling.Versioning.YearReleaseVersion` and, unlike the other
+       calendar versions, compares with a :class:`~pyTooling.Versioning.PythonVersion`: ``2013d < 2013.6``.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Dependency`
+
+     * :class:`~pyTooling.Dependency.PackageVersion` takes any :class:`~pyTooling.Versioning.Version`, e.g. a
+       :class:`~pyTooling.Versioning.YearLetterVersion`; it required a :class:`~pyTooling.Versioning.SemanticVersion`.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Dependency`
+
+     * :meth:`Project.UpdateDetailsFromPyPIJSON <pyTooling.Dependency.Python.Project.UpdateDetailsFromPyPIJSON>` read a
+       release named by a year and a letter as a :pep:`440` version: pytz' ``2004a`` was an alpha release, ``2004b.2``
+       beta 2, ``2005r`` a post-release, and ``2013d`` was skipped with a critical
+       :exc:`~pyTooling.Dependency.UnsupportedVersionWarning` - for pytz, 17 releases misread and 45 warnings. Such a
+       release is a :class:`~pyTooling.Versioning.YearLetterVersion` now, so all 126 releases of pytz are read.
+
 .. topic:: :gh:`v10.6.0 - 16.12.2026 <pyTooling/pyTooling/releases/v10.6.0>`
 
    .. rubric:: New Features
