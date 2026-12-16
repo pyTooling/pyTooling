@@ -51,7 +51,8 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
 from __future__                    import annotations
 
 from enum                          import Enum
-from typing                        import ClassVar, Generator, Hashable, Iterable, Optional as Nullable
+from typing                        import ClassVar, Generator, Generic, Hashable, Iterable, Optional as Nullable, \
+                                          TypeVar
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
@@ -79,6 +80,14 @@ _Font = Font
 """
 Alias of :class:`~pyTooling.Cartesian2D.Drawing.Font` for annotations in a class with a property named ``Font``, which
 the class body binds.
+"""
+
+__all__ = ["ParentType"]
+
+ParentType = TypeVar("ParentType", bound="GraphLayout | VertexPlacement | EdgeRoute")
+"""
+A type variable for the parent of a placement: a :class:`GraphLayout`, a :class:`VertexPlacement` or an
+:class:`EdgeRoute`.
 """
 
 
@@ -367,7 +376,7 @@ class Port(metaclass=ExtendedType, slots=True):
 
 @export
 @abstractclass
-class Base(metaclass=ExtendedType, slots=True):
+class Base(Generic[ParentType], metaclass=ExtendedType, slots=True):
 	"""
 	Abstract base-class of the placements in a layout: the parent relation.
 
@@ -378,9 +387,9 @@ class Base(metaclass=ExtendedType, slots=True):
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent of this class can have; assigned by each derived class.
 
-	_parent: Nullable[GraphLayout | VertexPlacement | EdgeRoute]  #: The element holding the placement.
+	_parent: Nullable[ParentType]  #: The element holding the placement.
 
-	def __init__(self, *, parent: Nullable[GraphLayout | VertexPlacement | EdgeRoute] = None) -> None:
+	def __init__(self, *, parent: Nullable[ParentType] = None) -> None:
 		"""
 		Initializes the parent relation of a placement.
 
@@ -396,7 +405,7 @@ class Base(metaclass=ExtendedType, slots=True):
 		self._parent = parent
 
 	@readonly
-	def Parent(self) -> Nullable[GraphLayout | VertexPlacement | EdgeRoute]:
+	def Parent(self) -> Nullable[ParentType]:
 		"""
 		Read-only property to access the element holding the placement (:attr:`_parent`).
 
@@ -407,7 +416,7 @@ class Base(metaclass=ExtendedType, slots=True):
 
 @export
 @abstractclass
-class BaseWithBoundingBox(Base):
+class BaseWithBoundingBox(Base[ParentType]):
 	"""
 	Abstract base-class of the placements in a layout having a box: the parent relation and the bounding box.
 	"""
@@ -418,7 +427,7 @@ class BaseWithBoundingBox(Base):
 		self,
 		boundingBox: BoundingBox2D[float],
 		*,
-		parent:      Nullable[GraphLayout | VertexPlacement | EdgeRoute] = None
+		parent:      Nullable[ParentType] = None
 	) -> None:
 		"""
 		Initializes the parent relation and the box of a placement.
@@ -461,7 +470,7 @@ class BaseWithBoundingBox(Base):
 
 
 @export
-class VertexPlacement(BaseWithBoundingBox):
+class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 	"""
 	The box of a vertex in a layout: its label, its bounding box, its rank, its order in the rank and its named ports.
 	"""
@@ -625,7 +634,7 @@ class VertexPlacement(BaseWithBoundingBox):
 
 
 @export
-class PortPlacement(Base):
+class PortPlacement(Base[VertexPlacement]):
 	"""
 	A named port of a vertex in a layout: the side of the vertex' box and the port's position on it.
 
@@ -732,7 +741,7 @@ class PortPlacement(Base):
 
 
 @export
-class EdgeRoute(Base):
+class EdgeRoute(Base["GraphLayout"]):
 	"""
 	The route of an edge in a layout: the points of a polyline from the source's box to the destination's box.
 
@@ -1119,7 +1128,7 @@ class EdgeRoute(Base):
 
 
 @export
-class EdgeLabelPlacement(BaseWithBoundingBox):
+class EdgeLabelPlacement(BaseWithBoundingBox[EdgeRoute]):
 	"""
 	A label of an edge in a layout: its text and the box beside the edge's route, which a drawer writes the text into.
 
@@ -1179,7 +1188,7 @@ class EdgeLabelPlacement(BaseWithBoundingBox):
 
 
 @export
-class GroupPlacement(BaseWithBoundingBox):
+class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 	"""
 	The box of a group of vertices in a layout: a frame around the group's vertices and subgroups, with a label.
 
