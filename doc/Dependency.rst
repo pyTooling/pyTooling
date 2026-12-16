@@ -18,6 +18,14 @@ Dependencies
 | |img-pyTooling-lib-status|               | |img-pyTooling-vul-status|               |
 +------------------------------------------+------------------------------------------+
 
+.. hint::
+
+   The licenses and repositories in the dependency tables are what the package index publishes. Where it publishes one
+   wrongly or not at all, the license overrides shared by every repository correct it: the file of the latest release of
+   :gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`, read when this documentation is built. A corrected
+   entry is followed by a pencil (✎): hovering it shows the override's justification. A warning sign (⚠) shows a
+   finding on the license, e.g. a license text deviating from the license it names.
+
 .. _DEP/package:
 
 pyTooling Package (Mandatory)
@@ -88,6 +96,12 @@ When installed as ``pyTooling[dependencies]``:
 
 .. dependency-table:: dependencies
    :caption: Dependencies added by the ``dependencies`` extra.
+
+
+When installed as ``pyTooling[table]``, for reading a table from a JSON document:
+
+.. dependency-table:: table
+   :caption: Dependencies added by the ``table`` extra.
 
 
 When installed as ``pyTooling[testing]``:

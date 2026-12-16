@@ -62,7 +62,7 @@ Features
 * A function can refer to its control flow graph, and a call to its call site: the block of that graph the call is made
   from.
 * :meth:`~pyTooling.CallGraph.CallGraph.ToGraph` converts a call graph into a :class:`~pyTooling.Graph.Graph`, so it
-  can be written as GraphML or Graphviz DOT, or analysed by the graph algorithms.
+  can be written as GraphML or :term:`Graphviz` DOT, or analysed by the graph algorithms.
 
 
 .. _STRUCT/CallGraph/RejectedFeatures:

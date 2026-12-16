@@ -34,12 +34,14 @@ trace is exported.
 Data Model
 ==========
 
-.. tree::
+.. class-tree:: pyTooling.Tracing.TraceElement
+   :ancestors:   pyTooling.Tracing.TraceElement
+   :descendants: 2
 
-   - :class:`~pyTooling.Tracing.TraceElement` | a name, a parent and attributes
-     - :class:`~pyTooling.Tracing.Event`      | a point in time, attached to a span
-     - :class:`~pyTooling.Tracing.Span`       | a timespan, holding sub-spans and events
-       - :class:`~pyTooling.Tracing.Trace`    | the root timespan, holding the trace's identifier
+A :class:`~pyTooling.Tracing.TraceElement` has a name, a parent and attributes. An :class:`~pyTooling.Tracing.Event` is
+a point in time, attached to a span; a :class:`~pyTooling.Tracing.Span` is a timespan, holding sub-spans and events. A
+:class:`~pyTooling.Tracing.Trace` is the root timespan, holding the trace's identifier, and a
+:class:`~pyTooling.Tracing.Fragment` is the root of a part of a trace, waiting for its parent.
 
 * Every element has a :attr:`~pyTooling.Tracing.TraceElement.Parent` - the enclosing timespan - and attributes,
   read and written with dictionary syntax: ``span["files"] = 12``.

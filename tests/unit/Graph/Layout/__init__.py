@@ -35,8 +35,11 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
-                                          DuplicatePortError, NotInSameLayoutError, PortSide, PortConstraint, Port, \
-                                          VertexPlacement, PortPlacement, EdgeRoute, GraphLayout, collectNeighbourhood
+                                          DuplicatePortError, DuplicateGroupError, NotInSameLayoutError, PortSide, \
+                                          PortConstraint, Port, Base, BaseWithBoundingBox, VertexPlacement, \
+                                          PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, GraphLayout, \
+                                          collectNeighbourhood
+from pyTooling.MetaClasses         import AbstractClassError
 from pyTooling.Testing             import Testcase
 
 
@@ -233,6 +236,7 @@ class Route(Testcase):
 		self.assertFalse(route.IsSelfLoop)
 		self.assertIsNone(route.SourcePort)
 		self.assertIsNone(route.DestinationPort)
+		self.assertEqual([], route.Labels)
 		self.assertEqual(BoundingBox2D(5, 10, 8, 30), route.BoundingBox)
 		self.assertIs(route, layout.GetRoute(edge))
 		self.assertEqual(1, layout.RouteCount)
@@ -256,6 +260,60 @@ class Route(Testcase):
 
 		self.assertTrue(route.IsSelfLoop)
 		self.assertEqual(BoundingBox2D(0, 0, 15, 40), layout.BoundingBox)
+
+	def test_Route_Label(self) -> None:
+		layout, source, destination = self._Layout()
+		route = EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+		box =   BoundingBox2D(9, 15, 27, 25)
+		label = EdgeLabelPlacement("go", box, parent=route)
+
+		self.assertIs(route, label.Parent)
+		self.assertEqual("go", label.Label)
+		self.assertIs(box, label.BoundingBox)
+		self.assertEqual((18, 20), (label.Center.X, label.Center.Y))
+		self.assertEqual([label], route.Labels)
+		self.assertEqual(BoundingBox2D(5, 10, 5, 30), route.BoundingBox)
+		self.assertEqual(BoundingBox2D(0, 0, 27, 40), layout.BoundingBox)
+		self.assertEqual("<EdgeLabelPlacement 'go' BoundingBox2D(9, 15, 27, 25)>", repr(label))
+
+	def test_Route_Label_Several(self) -> None:
+		layout, source, destination = self._Layout()
+		route =  EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 30)), parent=layout)
+		first =  EdgeLabelPlacement("head", BoundingBox2D(9, 11, 33, 21), parent=route)
+		second = EdgeLabelPlacement("tail", BoundingBox2D(-30, 19, -6, 29), parent=route)
+
+		self.assertEqual([first, second], route.Labels)
+		self.assertEqual(BoundingBox2D(-30, 0, 33, 40), layout.BoundingBox)
+
+	def test_Route_Label_NoParent(self) -> None:
+		label = EdgeLabelPlacement("go", BoundingBox2D(0, 0, 12, 10))
+
+		self.assertIsNone(label.Parent)
+
+	def test_Route_Label_Parameters(self) -> None:
+		box = BoundingBox2D(0, 0, 12, 10)
+		for arguments, message in (
+			((None, box),  "Parameter 'label' is None."),
+			(("",   box),  "Parameter 'label' is empty."),
+			(("go", None), "Parameter 'boundingBox' is None."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(ValueError) as context:
+					EdgeLabelPlacement(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+		for arguments, message in (
+			((1,    box),          "Parameter 'label' is not of type 'str'."),
+			(("go", (0, 0, 1, 1)), "Parameter 'boundingBox' is not of type 'BoundingBox2D'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(TypeError) as context:
+					EdgeLabelPlacement(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			EdgeLabelPlacement("go", box, parent=Graph())
+		self.assertEqual("Parameter 'parent' is not of type 'EdgeRoute'.", str(context.exception))
 
 	def test_Route_Duplicate(self) -> None:
 		layout, source, destination = self._Layout()
@@ -510,6 +568,116 @@ class Route(Testcase):
 			[f"Got port 'd' of a placement in layout {layout!r}.", "Expected a port of a placement in layout None."],
 			context.exception.__notes__
 		)
+
+
+class Group(Testcase):
+	def test_Group(self) -> None:
+		graph =  Graph()
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
+		group =  GroupPlacement("lib/pkg", BoundingBox2D(0, 0, 50, 30), parent=layout)
+		VertexPlacement(Vertex(graph=graph), "", BoundingBox2D(10, 10, 20, 20), 0, 0, parent=layout)
+
+		self.assertIs(layout, group.Parent)
+		self.assertEqual("lib/pkg", group.Path)
+		self.assertEqual("pkg", group.Label)
+		self.assertEqual(1, group.Depth)
+		self.assertEqual(BoundingBox2D(0, 0, 50, 30), group.BoundingBox)
+		self.assertEqual((group, ), layout.Groups)
+		self.assertEqual(1, layout.GroupCount)
+		self.assertIs(group, layout.GetGroup("lib/pkg"))
+		self.assertEqual(BoundingBox2D(0, 0, 50, 30), layout.BoundingBox)
+		self.assertEqual("<GroupPlacement 'lib/pkg' BoundingBox2D(0, 0, 50, 30)>", repr(group))
+
+	def test_Group_NoParent(self) -> None:
+		self.assertIsNone(GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1)).Parent)
+
+	def test_Group_Duplicate(self) -> None:
+		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT, 8)
+		GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1), parent=layout)
+
+		with self.assertRaises(DuplicateGroupError) as context:
+			GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1), parent=layout)
+		self.assertEqual("Group is placed in this layout already.", str(context.exception))
+
+	def test_Group_Lookup(self) -> None:
+		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT, 8)
+
+		with self.assertRaises(LayoutError) as context:
+			layout.GetGroup("lib")
+		self.assertEqual("Group isn't placed in this layout.", str(context.exception))
+
+	def test_Group_Parameters(self) -> None:
+		box = BoundingBox2D(0, 0, 1, 1)
+		for arguments, keywords, exceptionType, message in (
+			((None,  box),  {},                  ValueError, "Parameter 'path' is None."),
+			((1,     box),  {},                  TypeError,  "Parameter 'path' is not of type 'str'."),
+			(("",    box),  {},                  ValueError, "Parameter 'path' is empty."),
+			(("lib", None), {},                  ValueError, "Parameter 'boundingBox' is None."),
+			(("lib", 1),    {},                  TypeError,  "Parameter 'boundingBox' is not of type 'BoundingBox2D'."),
+			(("lib", box),  {"parent": Graph()}, TypeError,  "Parameter 'parent' is not of type 'GraphLayout'."),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					GroupPlacement(*arguments, **keywords)
+				self.assertEqual(message, str(context.exception))
+
+
+class PlacementBase(Testcase):
+	def test_Hierarchy(self) -> None:
+		self.assertTrue(issubclass(BaseWithBoundingBox, Base))
+		self.assertTrue(issubclass(VertexPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(EdgeLabelPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(GroupPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(PortPlacement, Base))
+		self.assertFalse(issubclass(PortPlacement, BaseWithBoundingBox))
+		self.assertTrue(issubclass(EdgeRoute, Base))
+		self.assertFalse(issubclass(EdgeRoute, BaseWithBoundingBox))
+
+	def test_ParentType(self) -> None:
+		self.assertEqual((GraphLayout, ), VertexPlacement._PARENT_TYPE)
+		self.assertEqual((VertexPlacement, ), PortPlacement._PARENT_TYPE)
+		self.assertEqual((GraphLayout, ), EdgeRoute._PARENT_TYPE)
+		self.assertEqual((EdgeRoute, ), EdgeLabelPlacement._PARENT_TYPE)
+		self.assertEqual((GraphLayout, ), GroupPlacement._PARENT_TYPE)
+
+	def test_Abstract(self) -> None:
+		with self.assertRaises(AbstractClassError) as context:
+			Base()
+		self.assertEqual("Class 'Base' is abstract and needs to be derived.", str(context.exception))
+
+		with self.assertRaises(AbstractClassError) as context:
+			BaseWithBoundingBox(BoundingBox2D(0, 0, 1, 1))
+		self.assertEqual("Class 'BaseWithBoundingBox' is abstract and needs to be derived.", str(context.exception))
+
+	def test_BoundingBox(self) -> None:
+		box =       BoundingBox2D(10, 20, 30, 60)
+		placement = VertexPlacement(Vertex(), "", box, 0, 0)
+		label =     EdgeLabelPlacement("go", box)
+		group =     GroupPlacement("lib", box)
+
+		self.assertIs(box, placement.BoundingBox)
+		self.assertEqual((20, 40), (placement.Center.X, placement.Center.Y))
+		self.assertIs(box, label.BoundingBox)
+		self.assertEqual((20, 40), (label.Center.X, label.Center.Y))
+		self.assertIs(box, group.BoundingBox)
+		self.assertEqual((20, 40), (group.Center.X, group.Center.Y))
+
+	def test_Parent_Type(self) -> None:
+		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT, 8)
+		box =    BoundingBox2D(0, 0, 1, 1)
+
+		with self.assertRaises(TypeError) as context:
+			PortPlacement("a", PortSide.West, Point2D(0, 0), parent=layout)
+		self.assertEqual("Parameter 'parent' is not of type 'VertexPlacement'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			EdgeLabelPlacement("go", box, parent=layout)
+		self.assertEqual("Parameter 'parent' is not of type 'EdgeRoute'.", str(context.exception))
+
+		placement = VertexPlacement(Vertex(), "", box, 0, 0)
+		with self.assertRaises(TypeError) as context:
+			GroupPlacement("lib", box, parent=placement)
+		self.assertEqual("Parameter 'parent' is not of type 'GraphLayout'.", str(context.exception))
 
 
 class Layout(Testcase):

@@ -42,7 +42,7 @@ from pyTooling.Licensing import Apache_2_0_License, LICENSES, PYTHON_LICENSE_NAM
                                 LicenseReference, LicensingError, MIT_License, CC_BY_4_0, CC_BY_NC_4_0, \
                                 CC_BY_NC_ND_4_0, CC_BY_NC_SA_4_0, CC_BY_ND_4_0, CC_BY_SA_4_0, LICENSES_BY_CLASSIFIER, \
                                 OrLaterOperator, OrOperator, SPDXLicense, BaseLicense, Operator, UnaryOperator, \
-                                WithOperator
+                                WithOperator, BSD_2_Clause_License
 from pyTooling.MetaClasses import AbstractClassError
 from pyTooling.Testing   import Testcase
 
@@ -225,8 +225,8 @@ class SPDXIndex(Testcase):
 	def test_LicensesWithoutAPythonName(self) -> None:
 		"""
 		PyPI has no classifier for the Creative Commons licenses, the FreeBSD license, the Python License 2.0.1, the HPND
-		sell variant and the licenses of native libraries like FreeType's, and the Zope and Library GPL ones name no
-		version.
+		sell variant, the BSD variants (Clear, Open MPI, University of California), the Standard ML of New Jersey
+		license and the licenses of native libraries like FreeType's, and the Zope and Library GPL ones name no version.
 
 		Any other license without a Python name is an entry that was forgotten.
 		"""
@@ -236,7 +236,7 @@ class SPDXIndex(Testcase):
 				"CC-BY-4.0", "CC-BY-SA-4.0", "CC-BY-NC-4.0", "CC-BY-ND-4.0", "CC-BY-NC-SA-4.0", "CC-BY-NC-ND-4.0", "ZPL-2.1",
 				"BSD-2-Clause-Views", "Python-2.0.1", "HPND-sell-variant", "LGPL-2.0-only", "LGPL-2.0-or-later", "FTL", "IJG",
 				"libpng-2.0", "libtiff", "bzip2-1.0.6", "BSD-4.3TAHOE", "MIT-Modern-Variant", "MIT-open-group", "X11", "TCL",
-				"ISC-Veillard"
+				"ISC-Veillard", "BSD-3-Clause-Clear", "BSD-3-Clause-Open-MPI", "BSD-4-Clause-UC", "SMLNJ"
 			},
 			set(SPDX_INDEX) - set(PYTHON_LICENSE_NAMES)
 		)
@@ -601,6 +601,95 @@ class NativeLibraryLicenses(Testcase):
 
 		self.assertEqual(
 			[MIT_CMU_License, FTL_License, GPL_2_0_or_later, MIT_Modern_Variant, IJG_License, libtiff_License],
+			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
+		)
+
+
+class NetworkxAndIgraphLicenses(Testcase):
+	"""The licenses networkx and igraph name besides their own: the Clear BSD License, their C libraries' licenses."""
+
+	_FSF_LIBRE = ("BSD-3-Clause-Clear", "CECILL-B", "SMLNJ")
+
+	def test_EveryOneIsIndexed(self) -> None:
+		for spdxIdentifier in self._FSF_LIBRE + ("BSD-3-Clause-Open-MPI", "BSD-4-Clause-UC", "NCSA"):
+			with self.subTest(license=spdxIdentifier):
+				self.assertEqual(spdxIdentifier, SPDX_INDEX[spdxIdentifier].SPDXIdentifier)
+
+	def test_FSFLibreButNotOSIApproved(self) -> None:
+		"""SPDX marks the Clear BSD, CeCILL-B and Standard ML of New Jersey licenses FSF libre; OSI didn't approve them."""
+		for spdxIdentifier in self._FSF_LIBRE:
+			with self.subTest(license=spdxIdentifier):
+				self.assertFalse(SPDX_INDEX[spdxIdentifier].OSIApproved)
+				self.assertTrue(SPDX_INDEX[spdxIdentifier].FSFApproved)
+				self.assertIsNone(SPDX_INDEX[spdxIdentifier].OSIURL)
+
+	def test_OSIApprovedButNotFSFLibre(self) -> None:
+		from pyTooling.Licensing import BSD_3_Clause_Open_MPI
+
+		self.assertTrue(BSD_3_Clause_Open_MPI.OSIApproved)
+		self.assertFalse(BSD_3_Clause_Open_MPI.FSFApproved)
+		self.assertEqual("https://opensource.org/license/bsd-3-clause-open-mpi", BSD_3_Clause_Open_MPI.OSIURL)
+
+	def test_BothApproved(self) -> None:
+		"""The University of Illinois/NCSA license's own page is gone; OSI's page is its only home."""
+		from pyTooling.Licensing import NCSA_License
+
+		self.assertTrue(NCSA_License.OSIApproved)
+		self.assertTrue(NCSA_License.FSFApproved)
+		self.assertEqual("https://opensource.org/license/ncsa", NCSA_License.OSIURL)
+		self.assertIsNone(NCSA_License.URL)
+
+	def test_NeitherApproved(self) -> None:
+		from pyTooling.Licensing import BSD_4_Clause_UC
+
+		self.assertFalse(BSD_4_Clause_UC.OSIApproved)
+		self.assertFalse(BSD_4_Clause_UC.FSFApproved)
+		self.assertIsNone(BSD_4_Clause_UC.OSIURL)
+
+	def test_TheLicensorsPages(self) -> None:
+		from pyTooling.Licensing import BSD_3_Clause_Clear, BSD_3_Clause_Open_MPI, BSD_4_Clause_UC, CECILL_B_License, \
+		                                SMLNJ_License
+
+		self.assertIsNone(BSD_3_Clause_Clear.URL)
+		self.assertEqual("https://www.open-mpi.org/community/license.php", BSD_3_Clause_Open_MPI.URL)
+		self.assertEqual("https://www.freebsd.org/copyright/license/", BSD_4_Clause_UC.URL)
+		self.assertEqual("http://www.cecill.info/licences/Licence_CeCILL-B_V1-en.html", CECILL_B_License.URL)
+		self.assertEqual("https://www.smlnj.org/license.html", SMLNJ_License.URL)
+
+	def test_TheClassifiers(self) -> None:
+		"""PyPI has classifiers for CeCILL-B (not under 'OSI Approved') and NCSA, so packages resolve to them."""
+		from pyTooling.Licensing import CECILL_B_License, NCSA_License
+
+		self.assertEqual(
+			"License :: CeCILL-B Free Software License Agreement (CECILL-B)",
+			CECILL_B_License.PythonClassifier
+		)
+		self.assertEqual(
+			"License :: OSI Approved :: University of Illinois/NCSA Open Source License",
+			NCSA_License.PythonClassifier
+		)
+		self.assertEqual((CECILL_B_License, ), LICENSES_BY_CLASSIFIER[CECILL_B_License.PythonClassifier])
+		self.assertEqual((NCSA_License, ), LICENSES_BY_CLASSIFIER[NCSA_License.PythonClassifier])
+
+	def test_NoClassifier(self) -> None:
+		"""The BSD variants and SMLNJ have no classifier: the ambiguous 'BSD License' classifier doesn't grow."""
+		for spdxIdentifier in ("BSD-3-Clause-Clear", "BSD-3-Clause-Open-MPI", "BSD-4-Clause-UC", "SMLNJ"):
+			with self.subTest(license=spdxIdentifier):
+				with self.assertRaises(ValueError):
+					_ = SPDX_INDEX[spdxIdentifier].PythonClassifier
+
+		self.assertEqual(
+			(BSD_2_Clause_License, BSD_3_Clause_License),
+			LICENSES_BY_CLASSIFIER["License :: OSI Approved :: BSD License"]
+		)
+
+	def test_AnExpressionNamesThem(self) -> None:
+		from pyTooling.Licensing import BSD_3_Clause_Clear, NCSA_License, SMLNJ_License
+
+		expression = LicenseExpression.Parse("BSD-3-Clause AND BSD-3-Clause-Clear AND NCSA AND SMLNJ")
+
+		self.assertEqual(
+			[BSD_3_Clause_License, BSD_3_Clause_Clear, NCSA_License, SMLNJ_License],
 			[term.License for term in expression.IterateExpression() if isinstance(term, SPDXLicense)]
 		)
 

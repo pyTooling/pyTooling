@@ -352,8 +352,9 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 	A derived class names the position its own way: :class:`PathPositionOfPath` by a fraction of the whole outline's
 	length, :class:`PathPositionOfSegment` by a fraction of one segment's length, :class:`PathPositionAtBend` by the joint
 	of two segments. :meth:`OfPath`, :meth:`OfSegment` and :meth:`AtBend` create them; :attr:`Start`, :attr:`Center` and
-	:attr:`End` are the fractions 0, 0.5 and 1 of the whole outline, ELK's edge label placements ``TAIL``, ``CENTER`` and
-	``HEAD``. A segment or bend is checked against the outline, when the label's position is computed.
+	:attr:`End` are the fractions 0, 0.5 and 1 of the whole outline, the edge label placements ``TAIL``, ``CENTER`` and
+	``HEAD`` of the :term:`Eclipse Layout Kernel`. A segment or bend is checked against the outline, when the label's
+	position is computed.
 	"""
 
 	Start:  ClassVar[PathPositionOfPath]  #: The start point of the outline.

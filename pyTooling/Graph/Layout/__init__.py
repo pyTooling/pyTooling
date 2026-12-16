@@ -46,17 +46,18 @@ The coordinates are screen coordinates: x grows to the right, y grows downwards,
    :mod:`pyTooling.Graph.Layout.Drawing`
       |rarr| Drawing a layout on a canvas.
    :mod:`pyTooling.Graph.GraphViz`
-      |rarr| Writing a graph for Graphviz, which lays it out itself.
+      |rarr| Writing a graph for :term:`Graphviz`, which lays it out itself.
 """
 from __future__                    import annotations
 
 from enum                          import Enum
-from typing                        import Generator, Hashable, Iterable, Optional as Nullable
+from typing                        import ClassVar, Generator, Generic, Hashable, Iterable, Optional as Nullable, \
+                                          TypeVar
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Exceptions          import DuplicateElementError, NotInSameHierarchyError
-from pyTooling.MetaClasses         import ExtendedType
+from pyTooling.MetaClasses         import ExtendedType, abstractclass
 from pyTooling.DataModel           import Predicate
 from pyTooling.Graph               import GraphError, BaseGraph, Vertex, Edge
 from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
@@ -81,6 +82,14 @@ Alias of :class:`~pyTooling.Cartesian2D.Drawing.Font` for annotations in a class
 the class body binds.
 """
 
+__all__ = ["ParentType"]
+
+ParentType = TypeVar("ParentType", bound="GraphLayout | VertexPlacement | EdgeRoute")
+"""
+Type variable for the parent of a placement, bound to :class:`GraphLayout`, :class:`VertexPlacement` or
+:class:`EdgeRoute`.
+"""
+
 
 @export
 class LayoutError(GraphError):
@@ -100,6 +109,11 @@ class DuplicateRouteError(LayoutError, DuplicateElementError):
 @export
 class DuplicatePortError(LayoutError, DuplicateElementError):
 	"""The exception raised, if a named port is placed twice at a vertex."""
+
+
+@export
+class DuplicateGroupError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a group is placed twice in a layout."""
 
 
 @export
@@ -361,18 +375,111 @@ class Port(metaclass=ExtendedType, slots=True):
 
 
 @export
-class VertexPlacement(metaclass=ExtendedType, slots=True):
+@abstractclass
+class Base(Generic[ParentType], metaclass=ExtendedType, slots=True):
+	"""
+	Abstract base-class of the placements in a layout: the parent relation.
+
+	A placement belongs to the element holding it, its parent, e.g. a vertex' placement to a :class:`GraphLayout` and a
+	named port to the :class:`VertexPlacement` of its vertex. Each derived class names the parent's type in
+	:attr:`_PARENT_TYPE` and registers at the parent.
+	"""
+
+	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent of this class can have; assigned by each derived class.
+
+	_parent: Nullable[ParentType]  #: The element holding the placement.
+
+	def __init__(self, *, parent: Nullable[ParentType] = None) -> None:
+		"""
+		Initializes the parent relation of a placement.
+
+		:param parent:     Optional, the element holding the placement. Default: ``None``, no parent.
+		:raises TypeError: If parameter 'parent' is not of a type in :attr:`_PARENT_TYPE`.
+		"""
+		if parent is not None and not isinstance(parent, self._PARENT_TYPE):
+			typeNames = " or ".join(f"'{parentType.__name__}'" for parentType in self._PARENT_TYPE)
+			ex =        TypeError(f"Parameter 'parent' is not of type {typeNames}.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._parent = parent
+
+	@readonly
+	def Parent(self) -> Nullable[ParentType]:
+		"""
+		Read-only property to access the element holding the placement (:attr:`_parent`).
+
+		:returns: The parent, of a type in :attr:`_PARENT_TYPE`, or ``None``, if the placement has no parent.
+		"""
+		return self._parent
+
+
+@export
+@abstractclass
+class BaseWithBoundingBox(Base[ParentType]):
+	"""
+	Abstract base-class of the placements in a layout having a box: the parent relation and the bounding box.
+	"""
+
+	_boundingBox: BoundingBox2D[float]  #: The box of the placement.
+
+	def __init__(
+		self,
+		boundingBox: BoundingBox2D[float],
+		*,
+		parent:      Nullable[ParentType] = None
+	) -> None:
+		"""
+		Initializes the parent relation and the box of a placement.
+
+		:param boundingBox: The box of the placement.
+		:param parent:      Optional, the element holding the placement. Default: ``None``, no parent.
+		:raises ValueError: If parameter 'boundingBox' is None.
+		:raises TypeError:  If parameter 'boundingBox' is not of type :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:  If parameter 'parent' is not of a type in :attr:`_PARENT_TYPE`.
+		"""
+		super().__init__(parent=parent)
+
+		if boundingBox is None:
+			raise ValueError("Parameter 'boundingBox' is None.")
+		elif not isinstance(boundingBox, BoundingBox2D):
+			ex = TypeError("Parameter 'boundingBox' is not of type 'BoundingBox2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(boundingBox)}'.")
+			raise ex
+
+		self._boundingBox = boundingBox
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to access the box of the placement (:attr:`_boundingBox`).
+
+		:returns: The bounding box.
+		"""
+		return self._boundingBox
+
+	@readonly
+	def Center(self) -> Point2D[float]:
+		"""
+		Read-only property to return the center of the placement's box.
+
+		:returns: A new point.
+		"""
+		box = self._boundingBox
+		return Point2D((box._minX + box._maxX) / 2, (box._minY + box._maxY) / 2)
+
+
+@export
+class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 	"""
 	The box of a vertex in a layout: its label, its bounding box, its rank, its order in the rank and its named ports.
 	"""
 
-	_parent:      Nullable[GraphLayout]                    #: The layout holding the placement.
-	_vertex:      _Vertex                                  #: The placed vertex.
-	_label:       str                                      #: The text shown in the box, lines separated by newlines.
-	_boundingBox: BoundingBox2D[float]                     #: The box of the vertex.
-	_rank:        int                                      #: Index of the rank holding the vertex.
-	_order:       int                                      #: Index of the vertex in its rank, counted along the rank.
-	_ports:       Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
+	_vertex: _Vertex                                  #: The placed vertex.
+	_label:  str                                      #: The text shown in the box, lines separated by newlines.
+	_rank:   int                                      #: Index of the rank holding the vertex.
+	_order:  int                                      #: Index of the vertex in its rank, counted along the rank.
+	_ports:  Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
 
 	def __init__(
 		self,
@@ -409,6 +516,8 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		:raises TypeError:               If parameter 'parent' is not of type :class:`GraphLayout`.
 		:raises DuplicatePlacementError: If the layout given by parameter 'parent' places the vertex already.
 		"""
+		super().__init__(boundingBox, parent=parent)
+
 		if vertex is None:
 			raise ValueError("Parameter 'vertex' is None.")
 		elif not isinstance(vertex, Vertex):
@@ -421,13 +530,6 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		elif not isinstance(label, str):
 			ex = TypeError("Parameter 'label' is not of type 'str'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
-			raise ex
-
-		if boundingBox is None:
-			raise ValueError("Parameter 'boundingBox' is None.")
-		elif not isinstance(boundingBox, BoundingBox2D):
-			ex = TypeError("Parameter 'boundingBox' is not of type 'BoundingBox2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(boundingBox)}'.")
 			raise ex
 
 		for name, index in (
@@ -445,30 +547,14 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got value '{index}'.")
 				raise ex
 
-		if parent is not None and not isinstance(parent, GraphLayout):
-			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-			raise ex
-
-		self._parent =      parent
-		self._vertex =      vertex
-		self._label =       label
-		self._boundingBox = boundingBox
-		self._rank =        rank
-		self._order =       order
-		self._ports =       None
+		self._vertex = vertex
+		self._label =  label
+		self._rank =   rank
+		self._order =  order
+		self._ports =  None
 
 		if parent is not None:
 			parent._AddPlacement(self)
-
-	@readonly
-	def Parent(self) -> Nullable[GraphLayout]:
-		"""
-		Read-only property to access the layout holding the placement (:attr:`_parent`).
-
-		:returns: The layout, or ``None``, if the placement belongs to no layout.
-		"""
-		return self._parent
 
 	@readonly
 	def Vertex(self) -> _Vertex:
@@ -487,25 +573,6 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 		:returns: The label, lines separated by newlines.
 		"""
 		return self._label
-
-	@readonly
-	def BoundingBox(self) -> BoundingBox2D[float]:
-		"""
-		Read-only property to access the box of the vertex (:attr:`_boundingBox`).
-
-		:returns: The bounding box.
-		"""
-		return self._boundingBox
-
-	@readonly
-	def Center(self) -> Point2D[float]:
-		"""
-		Read-only property to return the center of the box.
-
-		:returns: A new point.
-		"""
-		box = self._boundingBox
-		return Point2D((box._minX + box._maxX) / 2, (box._minY + box._maxY) / 2)
 
 	@readonly
 	def Rank(self) -> int:
@@ -567,7 +634,7 @@ class VertexPlacement(metaclass=ExtendedType, slots=True):
 
 
 @export
-class PortPlacement(metaclass=ExtendedType, slots=True):
+class PortPlacement(Base[VertexPlacement]):
 	"""
 	A named port of a vertex in a layout: the side of the vertex' box and the port's position on it.
 
@@ -575,10 +642,11 @@ class PortPlacement(metaclass=ExtendedType, slots=True):
 	position, too.
 	"""
 
-	_parent:   Nullable[VertexPlacement]  #: The placement of the vertex having the port.
-	_name:     Hashable                   #: The name of the port, unique within its vertex.
-	_side:     PortSide                   #: The side of the box.
-	_position: Point2D[float]             #: The position of the port on the border of the box.
+	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (VertexPlacement, )  #: A named port is held by its vertex' placement.
+
+	_name:     Hashable        #: The name of the port, unique within its vertex.
+	_side:     PortSide        #: The side of the box.
+	_position: Point2D[float]  #: The position of the port on the border of the box.
 
 	def __init__(
 		self,
@@ -604,6 +672,8 @@ class PortPlacement(metaclass=ExtendedType, slots=True):
 		:raises TypeError:          If parameter 'parent' is not of type :class:`VertexPlacement`.
 		:raises DuplicatePortError: If the placement given by parameter 'parent' has a named port with the same name.
 		"""
+		super().__init__(parent=parent)
+
 		if name is None:
 			raise ValueError("Parameter 'name' is None.")
 		elif not isinstance(name, Hashable):
@@ -625,27 +695,12 @@ class PortPlacement(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
 			raise ex
 
-		if parent is not None and not isinstance(parent, VertexPlacement):
-			ex = TypeError("Parameter 'parent' is not of type 'VertexPlacement'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-			raise ex
-
-		self._parent =   parent
 		self._name =     name
 		self._side =     side
 		self._position = position
 
 		if parent is not None:
 			parent._AddPort(self)
-
-	@readonly
-	def Parent(self) -> Nullable[VertexPlacement]:
-		"""
-		Read-only property to access the placement of the vertex having the port (:attr:`_parent`).
-
-		:returns: The vertex' placement, or ``None``, if the port belongs to no placement.
-		"""
-		return self._parent
 
 	@readonly
 	def Name(self) -> Hashable:
@@ -686,7 +741,7 @@ class PortPlacement(metaclass=ExtendedType, slots=True):
 
 
 @export
-class EdgeRoute(metaclass=ExtendedType, slots=True):
+class EdgeRoute(Base["GraphLayout"]):
 	"""
 	The route of an edge in a layout: the points of a polyline from the source's box to the destination's box.
 
@@ -698,30 +753,32 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
+
+	An edge's labels are :class:`EdgeLabelPlacement` objects (:attr:`Labels`), each a text and its box beside the route.
 	"""
 
-	_parent:          Nullable[GraphLayout]       #: The layout holding the route.
-	_edge:            _Edge                       #: The routed edge.
-	_points:          tuple[Point2D[float], ...]  #: The points of the route, from source to destination.
-	_reversed:        bool                        #: If ``True``, the edge was reversed to break a cycle.
-	_sourceSide:      PortSide                    #: The side of the source's box, where the route leaves it.
-	_destinationSide: PortSide                    #: The side of the destination's box, where the route enters it.
-	_sourcePort:      Nullable[PortPlacement]     #: The named port of the source, where the route starts, or ``None``.
-	_destinationPort: Nullable[PortPlacement]     #: The named port of the destination, where the route ends, or ``None``.
-	_junctions:       tuple[Point2D[float], ...]  #: Points, where the route branches off another route of its bus.
+	_edge:             _Edge                           #: The routed edge.
+	_points:           tuple[Point2D[float], ...]      #: The points of the route, from source to destination.
+	_reversed:         bool                            #: If ``True``, the edge was reversed to break a cycle.
+	_sourceSide:       PortSide                        #: The side of the source's box, where the route leaves it.
+	_destinationSide:  PortSide                        #: The side of the destination's box, where the route enters it.
+	_sourcePort:       Nullable[PortPlacement]         #: Named port of the source, where it starts, or ``None``.
+	_destinationPort:  Nullable[PortPlacement]         #: Named port of the destination, where it ends, or ``None``.
+	_junctions:        tuple[Point2D[float], ...]      #: Points, where the route branches off another route of its bus.
+	_labels:           list[EdgeLabelPlacement]        #: The labels of the edge, in the order they were added.
 
 	def __init__(
 		self,
-		edge:            _Edge,
-		points:          Iterable[Point2D[float]],
-		isReversed:      bool = False,
+		edge:             _Edge,
+		points:           Iterable[Point2D[float]],
+		isReversed:       bool = False,
 		*,
-		sourceSide:      Nullable[PortSide] = None,
-		destinationSide: Nullable[PortSide] = None,
-		sourcePort:      Nullable[PortPlacement] = None,
-		destinationPort: Nullable[PortPlacement] = None,
-		junctions:       Nullable[Iterable[Point2D[float]]] = None,
-		parent:          Nullable[GraphLayout] = None
+		sourceSide:       Nullable[PortSide] = None,
+		destinationSide:  Nullable[PortSide] = None,
+		sourcePort:       Nullable[PortPlacement] = None,
+		destinationPort:  Nullable[PortPlacement] = None,
+		junctions:        Nullable[Iterable[Point2D[float]]] = None,
+		parent:           Nullable[GraphLayout] = None
 	) -> None:
 		"""
 		Initializes the route of an edge and registers it at its layout.
@@ -776,6 +833,8 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:raises DuplicateRouteError:  If the layout given by parameter 'parent' routes the edge already.
 		:raises LayoutError:          If the layout given by parameter 'parent' doesn't place both vertices of the edge.
 		"""
+		super().__init__(parent=parent)
+
 		if edge is None:
 			raise ValueError("Parameter 'edge' is None.")
 		elif not isinstance(edge, Edge):
@@ -868,11 +927,6 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 
 				junctionList.append(junction)
 
-		if parent is not None and not isinstance(parent, GraphLayout):
-			ex = TypeError("Parameter 'parent' is not of type 'GraphLayout'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
-			raise ex
-
 		for name, port in (
 			("sourcePort",      sourcePort),
 			("destinationPort", destinationPort)
@@ -889,7 +943,6 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		if destinationSide is None:
 			destinationSide = self._Heading(pointList[::-1]) if destinationPort is None else destinationPort._side
 
-		self._parent =          parent
 		self._edge =            edge
 		self._points =          tuple(pointList)
 		self._reversed =        isReversed
@@ -898,18 +951,10 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		self._sourcePort =      sourcePort
 		self._destinationPort = destinationPort
 		self._junctions =       tuple(junctionList)
+		self._labels =          []
 
 		if parent is not None:
 			parent._AddRoute(self)
-
-	@readonly
-	def Parent(self) -> Nullable[GraphLayout]:
-		"""
-		Read-only property to access the layout holding the route (:attr:`_parent`).
-
-		:returns: The layout, or ``None``, if the route belongs to no layout.
-		"""
-		return self._parent
 
 	@readonly
 	def Edge(self) -> _Edge:
@@ -1010,6 +1055,17 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		return self._junctions
 
 	@readonly
+	def Labels(self) -> list[EdgeLabelPlacement]:
+		"""
+		Read-only property to access the labels of the edge (:attr:`_labels`).
+
+		A label is added by creating it with the route as parameter ``parent``.
+
+		:returns: The labels, in the order they were added; empty, if the edge has no label.
+		"""
+		return self._labels
+
+	@readonly
 	def IsSelfLoop(self) -> bool:
 		"""
 		Read-only property to return, if the edge starts and ends at the same vertex.
@@ -1026,6 +1082,14 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 		:returns: A new bounding box.
 		"""
 		return BoundingBox2D.FromPoints(self._points)
+
+	def _AddLabel(self, label: EdgeLabelPlacement) -> None:
+		"""
+		Register a label, which names this route as its parent.
+
+		:param label: The label.
+		"""
+		self._labels.append(label)
 
 	@staticmethod
 	def _Heading(points: list[Point2D[float]]) -> PortSide:
@@ -1064,6 +1128,145 @@ class EdgeRoute(metaclass=ExtendedType, slots=True):
 
 
 @export
+class EdgeLabelPlacement(BaseWithBoundingBox[EdgeRoute]):
+	"""
+	A label of an edge in a layout: its text and the box beside the edge's route, which a drawer writes the text into.
+
+	The box is as large as the text in the layout's font.
+	"""
+
+	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (EdgeRoute, )  #: An edge's label is held by the edge's route.
+
+	_label: str  #: The text of the label, lines separated by newlines.
+
+	def __init__(self, label: str, boundingBox: BoundingBox2D[float], *, parent: Nullable[EdgeRoute] = None) -> None:
+		"""
+		Initializes the placement of an edge's label and registers it at the edge's route.
+
+		:param label:       The text of the label, lines separated by newlines.
+		:param boundingBox: The box of the label.
+		:param parent:      Optional, the route of the edge having the label. Default: ``None``, no route.
+		:raises ValueError: If parameter 'label' is None.
+		:raises TypeError:  If parameter 'label' is not of type :class:`str`.
+		:raises ValueError: If parameter 'label' is empty.
+		:raises ValueError: If parameter 'boundingBox' is None.
+		:raises TypeError:  If parameter 'boundingBox' is not of type :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`EdgeRoute`.
+		"""
+		super().__init__(boundingBox, parent=parent)
+
+		if label is None:
+			raise ValueError("Parameter 'label' is None.")
+		elif not isinstance(label, str):
+			ex = TypeError("Parameter 'label' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+			raise ex
+		elif label == "":
+			raise ValueError("Parameter 'label' is empty.")
+
+		self._label = label
+
+		if parent is not None:
+			parent._AddLabel(self)
+
+	@readonly
+	def Label(self) -> str:
+		"""
+		Read-only property to access the text of the label (:attr:`_label`).
+
+		:returns: The text, lines separated by newlines.
+		"""
+		return self._label
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the edge's label.
+
+		:returns: The text and the bounding box.
+		"""
+		return f"<EdgeLabelPlacement {self._label!r} {self._boundingBox!r}>"
+
+
+@export
+class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
+	"""
+	The box of a group of vertices in a layout: a frame around the group's vertices and subgroups, with a label.
+
+	A group is named by its path, e.g. ``lib_utilities/utilities_pkg``: the path of its enclosing group, a slash and its
+	own name, which is its label. The label is written in the box' upper left corner.
+	"""
+
+	_path: str  #: The group's path.
+
+	def __init__(self, path: str, boundingBox: BoundingBox2D[float], *, parent: Nullable[GraphLayout] = None) -> None:
+		"""
+		Initializes the placement of a group and registers it at its layout.
+
+		:param path:                 The group's path, its names separated by slashes.
+		:param boundingBox:          The box of the group.
+		:param parent:               Optional, the layout holding the placement. Default: ``None``, no layout.
+		:raises ValueError:          If parameter 'path' is None.
+		:raises TypeError:           If parameter 'path' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'path' is empty.
+		:raises ValueError:          If parameter 'boundingBox' is None.
+		:raises TypeError:           If parameter 'boundingBox' is not of type
+		                             :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises DuplicateGroupError: If the layout given by parameter 'parent' places the group already.
+		"""
+		super().__init__(boundingBox, parent=parent)
+
+		if path is None:
+			raise ValueError("Parameter 'path' is None.")
+		elif not isinstance(path, str):
+			ex = TypeError("Parameter 'path' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(path)}'.")
+			raise ex
+		elif path == "":
+			raise ValueError("Parameter 'path' is empty.")
+
+		self._path = path
+
+		if parent is not None:
+			parent._AddGroup(self)
+
+	@readonly
+	def Path(self) -> str:
+		"""
+		Read-only property to access the group's path (:attr:`_path`).
+
+		:returns: The path, its names separated by slashes.
+		"""
+		return self._path
+
+	@readonly
+	def Label(self) -> str:
+		"""
+		Read-only property to return the group's label: the last name of its path.
+
+		:returns: The label.
+		"""
+		return self._path.rsplit("/", 1)[-1]
+
+	@readonly
+	def Depth(self) -> int:
+		"""
+		Read-only property to return the number of groups enclosing the group.
+
+		:returns: ``0`` for a group on the top level.
+		"""
+		return self._path.count("/")
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the placement.
+
+		:returns: The path and the bounding box.
+		"""
+		return f"<GroupPlacement {self._path!r} {self._boundingBox!r}>"
+
+
+@export
 class GraphLayout(metaclass=ExtendedType, slots=True):
 	"""
 	The layout of a graph or of a part of it: a placement per vertex and a route per edge.
@@ -1079,6 +1282,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	_arrowLength:  float                             #: The room of an arrowhead, which the layout reserved.
 	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
 	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
+	_groups:       dict[str, GroupPlacement]         #: The groups, by path, in insertion order.
 	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
 
 	def __init__(
@@ -1163,6 +1367,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		self._arrowLength =  arrowLength
 		self._placements =   {}
 		self._routes =       {}
+		self._groups =       {}
 		self._omittedEdges = tuple(edgeList)
 
 	@readonly
@@ -1272,7 +1477,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	@readonly
 	def BoundingBox(self) -> BoundingBox2D[float]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing every box and every route.
+		Read-only property to return the smallest axis-aligned bounding box enclosing every box, group, route and edge
+		label.
 
 		:returns: A new bounding box; ``(0, 0, 0, 0)`` for an empty layout.
 		"""
@@ -1280,8 +1486,13 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			return BoundingBox2D(0, 0, 0, 0)
 
 		box = BoundingBox2D.FromBoxes(placement._boundingBox for placement in self._placements.values())
+		for group in self._groups.values():
+			box |= group._boundingBox
+
 		for route in self._routes.values():
 			box |= BoundingBox2D.FromPoints(route._points)
+			for label in route._labels:
+				box |= label._boundingBox
 
 		return box
 
@@ -1371,6 +1582,53 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 
 		self._placements[placement._vertex] = placement
 
+	@readonly
+	def Groups(self) -> tuple[GroupPlacement, ...]:
+		"""
+		Read-only property to return the placements of the groups (:attr:`_groups`).
+
+		:returns: The groups, in the order they were added; a group before the groups it encloses.
+		"""
+		return tuple(self._groups.values())
+
+	@readonly
+	def GroupCount(self) -> int:
+		"""
+		Read-only property to return the number of placed groups.
+
+		:returns: The number of groups.
+		"""
+		return len(self._groups)
+
+	def GetGroup(self, path: str) -> GroupPlacement:
+		"""
+		Return the placement of a group.
+
+		:param path:         The group's path.
+		:returns:            The group's placement.
+		:raises LayoutError: If the layout doesn't place the group.
+		"""
+		try:
+			return self._groups[path]
+		except KeyError as cause:
+			ex = LayoutError("Group isn't placed in this layout.")
+			ex.add_note(f"Got path '{path}'.")
+			raise ex from cause
+
+	def _AddGroup(self, group: GroupPlacement) -> None:
+		"""
+		Register a group, which names this layout as its parent.
+
+		:param group:                The group.
+		:raises DuplicateGroupError: If the group is placed already.
+		"""
+		if group._path in self._groups:
+			ex = DuplicateGroupError("Group is placed in this layout already.")
+			ex.add_note(f"Got path '{group._path}'.")
+			raise ex
+
+		self._groups[group._path] = group
+
 	def _AddRoute(self, route: EdgeRoute) -> None:
 		"""
 		Register a route, which names this layout as its parent.
@@ -1401,3 +1659,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 			f"<GraphLayout {self._direction.name} placements={len(self._placements)} routes={len(self._routes)} "
 			f"ranks={self.RankCount}>"
 		)
+
+
+VertexPlacement._PARENT_TYPE = (GraphLayout, )
+EdgeRoute._PARENT_TYPE =       (GraphLayout, )
+GroupPlacement._PARENT_TYPE =  (GraphLayout, )

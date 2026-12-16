@@ -10,6 +10,91 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.6.0 - 16.12.2026 <pyTooling/pyTooling/releases/v10.6.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Edge labels: parameter ``edgeLabel`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives an edge's
+       label, e.g. a transition's event. The layout reserves the label's room beside the edge's route in the middle rank
+       between its ends - an edge with a label spans at least two ranks - on the side away from the labelled lines next
+       to it, or beside a self-loop, ``edgeLabelSpacing`` away from the line, and returns it as an
+       :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` in
+       :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`;
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the edge's line.
+     * Groups: parameter ``group`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives a vertex' group
+       path, e.g. its library. Groups are laid out recursively and drawn as nested frames
+       (:class:`~pyTooling.Graph.Layout.GroupPlacement`, with a
+       :attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.Center` like a vertex' placement); edges cross a group's
+       border straight.
+     * Orthogonal routes of the layered layout don't overlap, where the ends of two edges or buses mirror each other in
+       a channel: one of them changes its track on a dogleg. A bus keeps its part from the shared port on one track and
+       its branches on the other; its junctions move to the dogleg.
+
+   * :mod:`pyTooling.Licensing`
+
+     * Six more SPDX licenses: :data:`~pyTooling.Licensing.BSD_3_Clause_Clear`,
+       :data:`~pyTooling.Licensing.BSD_3_Clause_Open_MPI`, :data:`~pyTooling.Licensing.BSD_4_Clause_UC`,
+       :data:`~pyTooling.Licensing.CECILL_B_License`, :data:`~pyTooling.Licensing.NCSA_License` and
+       :data:`~pyTooling.Licensing.SMLNJ_License`, which networkx and igraph name; ``CECILL-B`` and ``NCSA`` resolve
+       from their Python classifiers.
+
+   * :mod:`pyTooling.Table`
+
+     * A table is read from and written as a CSV file: :meth:`Table.FromCSV() <pyTooling.Table.Table.FromCSV>` and
+       :meth:`~pyTooling.Table.Table.ToCSV`, shortcuts for a :class:`~pyTooling.Table.CSV.CSVReader` and a
+       :class:`~pyTooling.Table.CSV.CSVWriter`, which also read and write CSV texts. The first line becomes the header
+       row, its texts the column IDs; a converter per column converts its texts. A
+       :class:`~pyTooling.Table.CSV.Dialect` states delimiter, quoting and line terminator; Excel's, Excel's
+       tab-separated and Unix's dialects are classmethods, :meth:`~pyTooling.Table.CSV.Dialect.With` derives others.
+     * A table is written as and read from a JSON file: :meth:`~pyTooling.Table.Table.ToJSON` and
+       :meth:`Table.FromJSON() <pyTooling.Table.Table.FromJSON>`, shortcuts for a
+       :class:`~pyTooling.Table.JSON.JSONWriter` and a :class:`~pyTooling.Table.JSON.JSONReader`, which also write and
+       read JSON texts. A document holds the whole table - title, IDs, groups, spans, alignment, values and
+       key-value-pairs - and states its format version; the reader validates it against the JSON Schema :ref:`Table v1.0
+       <SCHEMAS/Table-v1.0>`, which needs the new extra ``pyTooling[table]``. As other dialects
+       (:class:`~pyTooling.Table.JSON.JSONDialect`), both write and read records - an object per body row, keyed by
+       column ID - and grouped records - the column IDs and the records of the header, body and footer rows. A value
+       JSON can't encode raises a :exc:`~pyTooling.Table.JSON.JSONTableError` naming its cell.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The placements derive from the base-classes :class:`~pyTooling.Graph.Layout.Base` (the parent relation, generic
+       in the parent's type) and :class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` (the box).
+
+   .. rubric:: Documentation
+
+   * The references of :ref:`STRUCT/Graph/Layout/Pipeline` and of the :mod:`pyTooling.Graph.Layout` modules link their
+     Digital Object Identifiers with pyTooling.Sphinx' role ``:doi:`` instead of a hand-written ``https://doi.org/``
+     link.
+   * :ref:`STRUCT/Cartesian2D`, :ref:`STRUCT/Cartesian2D/Drawing` and :ref:`RENDER/Cartesian2D` show 28 drawings of the
+     explained shapes, derived elements, ports, labels and groups, drawn by pyTooling.Sphinx' directive
+     ``pytooling:canvas`` from :mod:`pyTooling.Cartesian2D` code. A drawing replaces the text sketch of an arc's height.
+   * The class hierarchies of :ref:`STRUCT/Cartesian2D`, :ref:`STRUCT/Cartesian3D` and :ref:`TRACING/Model` are read
+     from the classes by pyTooling.Sphinx' directive ``class-tree``. The hand-written trees missed
+     :class:`~pyTooling.Cartesian2D.DerivedPoint2D`, the axis-parallel lines and planes, the cuboid and cube, and
+     :class:`~pyTooling.Tracing.Fragment`.
+   * The :ref:`GLOSSARY` explains the graph tools the pages compare with or write for: :term:`ELK`, :term:`Gephi`,
+     :term:`Graphviz`, :term:`OGDF` and :term:`yEd`; the pages link their first mention, and ELK and OGDF are spelled
+     out.
+   * :file:`doc/Dependency.PackageOverrides.yaml` keeps only what the license overrides shared by every repository
+     (:gh:`pyTooling/PackageOverrides <pyTooling/PackageOverrides>`) don't state (57 |rarr| 3 entries).
+
+   .. rubric:: Unit Tests
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * An example graph corpus for the layered layout: corner cases, a block diagram with named ports, a state machine,
+       a control flow graph, the StopWatch design's graphs as JSON files, and random graphs of 5 to 3000 vertices. Each
+       graph is laid out with every node placement and edge routing, checking that no boxes overlap, no route passes
+       through a box or ends off its box, and that a layout is deterministic. The metrics (crossings, bends, edge
+       lengths, tracks, overlaps) have one definition each; ``tools/LayoutMetrics.py`` prints them for the corpus as a
+       Markdown table.
+
 .. topic:: :gh:`v10.5.0 - 14.12.2026 <pyTooling/pyTooling/releases/v10.5.0>`
 
    .. rubric:: New Features

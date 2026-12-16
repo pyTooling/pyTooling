@@ -63,7 +63,10 @@ __all__ = [
 	"BSD_2_Clause_License",
 	"BSD_2_Clause_Views",
 	"BSD_3_Clause_License",
+	"BSD_3_Clause_Clear",
+	"BSD_3_Clause_Open_MPI",
 	"BSD_4_3TAHOE_License",
+	"BSD_4_Clause_UC",
 	"BSD_Zero_Clause_License",
 	"BSL_1_0_License",
 	"bzip2_1_0_6_License",
@@ -74,6 +77,7 @@ __all__ = [
 	"CC_BY_NC_SA_4_0",
 	"CC_BY_ND_4_0",
 	"CC_BY_SA_4_0",
+	"CECILL_B_License",
 	"EPL_1_0_License",
 	"EPL_2_0_License",
 	"FTL_License",
@@ -100,8 +104,10 @@ __all__ = [
 	"MIT_Modern_Variant",
 	"MIT_open_group",
 	"MPL_2_0_License",
+	"NCSA_License",
 	"PSF_2_0_License",
 	"Python_2_0_1_License",
+	"SMLNJ_License",
 	"TCL_License",
 	"Unlicense",
 	"X11_License",
@@ -212,6 +218,9 @@ PYTHON_LICENSE_NAMES: dict[str, PythonLicenseName] = {
 	"CC0-1.0":           PythonLicenseName(
 		"CC0-1.0", "CC0 1.0 Universal (CC0 1.0) Public Domain Dedication", OSIApproved=False
 	),
+	"CECILL-B":          PythonLicenseName(
+		"CECILL-B", "CeCILL-B Free Software License Agreement (CECILL-B)", OSIApproved=False
+	),
 	"EPL-1.0":           PythonLicenseName("EPL-1.0",           "Eclipse Public License 1.0 (EPL-1.0)"),
 	"EPL-2.0":           PythonLicenseName("EPL-2.0",           "Eclipse Public License 2.0 (EPL-2.0)"),
 	"GPL-2.0-only":      PythonLicenseName("GPL-2.0-only",      "GNU General Public License v2 (GPLv2)"),
@@ -228,6 +237,7 @@ PYTHON_LICENSE_NAMES: dict[str, PythonLicenseName] = {
 	"MIT-0":             PythonLicenseName("MIT-0",             "MIT No Attribution License (MIT-0)"),
 	"MIT-CMU":           PythonLicenseName("MIT-CMU",           "CMU License (MIT-CMU)"),
 	"MPL-2.0":           PythonLicenseName("MPL-2.0",           "Mozilla Public License 2.0 (MPL 2.0)"),
+	"NCSA":              PythonLicenseName("NCSA",              "University of Illinois/NCSA Open Source License"),
 	"PSF-2.0":           PythonLicenseName("PSF-2.0",           "Python Software Foundation License"),
 	"Unlicense":         PythonLicenseName("Unlicense",         "The Unlicense (Unlicense)"),
 	"Zlib":              PythonLicenseName("Zlib",              "zlib/libpng License"),
@@ -236,38 +246,42 @@ PYTHON_LICENSE_NAMES: dict[str, PythonLicenseName] = {
 
 
 LICENSE_URLS: dict[str, str] = {
-	"AGPL-3.0-only":      "https://www.gnu.org/licenses/agpl-3.0-standalone.html",
-	"AGPL-3.0-or-later":  "https://www.gnu.org/licenses/agpl-3.0-standalone.html",
-	"Apache-2.0":         "https://www.apache.org/licenses/LICENSE-2.0",
-	"BSD-2-Clause-Views": "https://www.freebsd.org/copyright/freebsd-license/",
-	"BSL-1.0":            "https://www.boost.org/doc/user-guide/bsl.html",
-	"CC-BY-4.0":          "https://creativecommons.org/licenses/by/4.0/",
-	"CC-BY-NC-4.0":       "https://creativecommons.org/licenses/by-nc/4.0/",
-	"CC-BY-NC-ND-4.0":    "https://creativecommons.org/licenses/by-nc-nd/4.0/",
-	"CC-BY-NC-SA-4.0":    "https://creativecommons.org/licenses/by-nc-sa/4.0/",
-	"CC-BY-ND-4.0":       "https://creativecommons.org/licenses/by-nd/4.0/",
-	"CC-BY-SA-4.0":       "https://creativecommons.org/licenses/by-sa/4.0/",
-	"CC0-1.0":            "https://creativecommons.org/publicdomain/zero/1.0/",
-	"EPL-1.0":            "https://www.eclipse.org/legal/epl/epl-v10.html",
-	"EPL-2.0":            "https://www.eclipse.org/legal/epl-2.0/",
-	"FTL":                "https://freetype.org/license.html",
-	"GPL-2.0-only":       "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
-	"GPL-2.0-or-later":   "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
-	"GPL-3.0-only":       "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
-	"GPL-3.0-or-later":   "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
-	"ISC":                "https://www.isc.org/licenses/",
-	"LGPL-2.0-only":      "https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html",
-	"LGPL-2.0-or-later":  "https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html",
-	"LGPL-2.1-only":      "https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html",
-	"LGPL-2.1-or-later":  "https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html",
-	"LGPL-3.0-only":      "https://www.gnu.org/licenses/lgpl-3.0-standalone.html",
-	"LGPL-3.0-or-later":  "https://www.gnu.org/licenses/lgpl-3.0-standalone.html",
-	"libtiff":            "https://libtiff.gitlab.io/libtiff/project/license.html",
-	"MPL-2.0":            "https://www.mozilla.org/MPL/2.0/",
-	"PSF-2.0":            "https://docs.python.org/3/license.html",
-	"TCL":                "https://www.tcl-lang.org/software/tcltk/license.html",
-	"Unlicense":          "https://unlicense.org/",
-	"Zlib":               "https://zlib.net/zlib_license.html",
+	"AGPL-3.0-only":         "https://www.gnu.org/licenses/agpl-3.0-standalone.html",
+	"AGPL-3.0-or-later":     "https://www.gnu.org/licenses/agpl-3.0-standalone.html",
+	"Apache-2.0":            "https://www.apache.org/licenses/LICENSE-2.0",
+	"BSD-2-Clause-Views":    "https://www.freebsd.org/copyright/freebsd-license/",
+	"BSD-3-Clause-Open-MPI": "https://www.open-mpi.org/community/license.php",
+	"BSD-4-Clause-UC":       "https://www.freebsd.org/copyright/license/",
+	"BSL-1.0":               "https://www.boost.org/doc/user-guide/bsl.html",
+	"CC-BY-4.0":             "https://creativecommons.org/licenses/by/4.0/",
+	"CC-BY-NC-4.0":          "https://creativecommons.org/licenses/by-nc/4.0/",
+	"CC-BY-NC-ND-4.0":       "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+	"CC-BY-NC-SA-4.0":       "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+	"CC-BY-ND-4.0":          "https://creativecommons.org/licenses/by-nd/4.0/",
+	"CC-BY-SA-4.0":          "https://creativecommons.org/licenses/by-sa/4.0/",
+	"CC0-1.0":               "https://creativecommons.org/publicdomain/zero/1.0/",
+	"CECILL-B":              "http://www.cecill.info/licences/Licence_CeCILL-B_V1-en.html",
+	"EPL-1.0":               "https://www.eclipse.org/legal/epl/epl-v10.html",
+	"EPL-2.0":               "https://www.eclipse.org/legal/epl-2.0/",
+	"FTL":                   "https://freetype.org/license.html",
+	"GPL-2.0-only":          "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
+	"GPL-2.0-or-later":      "https://www.gnu.org/licenses/old-licenses/gpl-2.0-standalone.html",
+	"GPL-3.0-only":          "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
+	"GPL-3.0-or-later":      "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
+	"ISC":                   "https://www.isc.org/licenses/",
+	"LGPL-2.0-only":         "https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html",
+	"LGPL-2.0-or-later":     "https://www.gnu.org/licenses/old-licenses/lgpl-2.0-standalone.html",
+	"LGPL-2.1-only":         "https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html",
+	"LGPL-2.1-or-later":     "https://www.gnu.org/licenses/old-licenses/lgpl-2.1-standalone.html",
+	"LGPL-3.0-only":         "https://www.gnu.org/licenses/lgpl-3.0-standalone.html",
+	"LGPL-3.0-or-later":     "https://www.gnu.org/licenses/lgpl-3.0-standalone.html",
+	"libtiff":               "https://libtiff.gitlab.io/libtiff/project/license.html",
+	"MPL-2.0":               "https://www.mozilla.org/MPL/2.0/",
+	"PSF-2.0":               "https://docs.python.org/3/license.html",
+	"SMLNJ":                 "https://www.smlnj.org/license.html",
+	"TCL":                   "https://www.tcl-lang.org/software/tcltk/license.html",
+	"Unlicense":             "https://unlicense.org/",
+	"Zlib":                  "https://zlib.net/zlib_license.html",
 }
 """
 Mapping of SPDX identifiers to the page where the licensor publishes the license.
@@ -361,35 +375,37 @@ of completeness - a license absent from it may still publish a text nobody has l
 """
 
 OSI_LICENSE_URLS: dict[str, str] = {
-	"0BSD":              "https://opensource.org/license/0bsd",
-	"AGPL-3.0-only":     "https://opensource.org/license/agpl-3-0",
-	"AGPL-3.0-or-later": "https://opensource.org/license/agpl-3-0",
-	"Apache-2.0":        "https://opensource.org/license/apache-2.0",
-	"BSD-2-Clause":      "https://opensource.org/license/bsd-2-clause",
-	"BSD-3-Clause":      "https://opensource.org/license/bsd-3-clause",
-	"BSL-1.0":           "https://opensource.org/license/bsl-1.0",
-	"EPL-1.0":           "https://opensource.org/license/epl-1.0",
-	"EPL-2.0":           "https://opensource.org/license/epl-2.0",
-	"GPL-2.0-only":      "https://opensource.org/license/gpl-2.0",
-	"GPL-2.0-or-later":  "https://opensource.org/license/gpl-2.0",
-	"GPL-3.0-only":      "https://opensource.org/license/gpl-3.0",
-	"GPL-3.0-or-later":  "https://opensource.org/license/gpl-3.0",
-	"HPND":              "https://opensource.org/license/hpnd",
-	"ISC":               "https://opensource.org/license/isc",
-	"LGPL-2.0-only":     "https://opensource.org/license/lgpl-2-0",
-	"LGPL-2.0-or-later": "https://opensource.org/license/lgpl-2-0",
-	"LGPL-2.1-only":     "https://opensource.org/license/lgpl-2-1",
-	"LGPL-2.1-or-later": "https://opensource.org/license/lgpl-2-1",
-	"LGPL-3.0-only":     "https://opensource.org/license/lgpl-3-0",
-	"LGPL-3.0-or-later": "https://opensource.org/license/lgpl-3-0",
-	"MIT":               "https://opensource.org/license/mit",
-	"MIT-0":             "https://opensource.org/license/mit-0",
-	"MIT-CMU":           "https://opensource.org/license/cmu-license",
-	"MPL-2.0":           "https://opensource.org/license/mpl-2.0",
-	"Python-2.0.1":      "https://opensource.org/license/Python-2.0.1",
-	"Unlicense":         "https://opensource.org/license/unlicense",
-	"Zlib":              "https://opensource.org/license/zlib",
-	"ZPL-2.1":           "https://opensource.org/license/zpl-2-1",
+	"0BSD":                  "https://opensource.org/license/0bsd",
+	"AGPL-3.0-only":         "https://opensource.org/license/agpl-3-0",
+	"AGPL-3.0-or-later":     "https://opensource.org/license/agpl-3-0",
+	"Apache-2.0":            "https://opensource.org/license/apache-2.0",
+	"BSD-2-Clause":          "https://opensource.org/license/bsd-2-clause",
+	"BSD-3-Clause":          "https://opensource.org/license/bsd-3-clause",
+	"BSD-3-Clause-Open-MPI": "https://opensource.org/license/bsd-3-clause-open-mpi",
+	"BSL-1.0":               "https://opensource.org/license/bsl-1.0",
+	"EPL-1.0":               "https://opensource.org/license/epl-1.0",
+	"EPL-2.0":               "https://opensource.org/license/epl-2.0",
+	"GPL-2.0-only":          "https://opensource.org/license/gpl-2.0",
+	"GPL-2.0-or-later":      "https://opensource.org/license/gpl-2.0",
+	"GPL-3.0-only":          "https://opensource.org/license/gpl-3.0",
+	"GPL-3.0-or-later":      "https://opensource.org/license/gpl-3.0",
+	"HPND":                  "https://opensource.org/license/hpnd",
+	"ISC":                   "https://opensource.org/license/isc",
+	"LGPL-2.0-only":         "https://opensource.org/license/lgpl-2-0",
+	"LGPL-2.0-or-later":     "https://opensource.org/license/lgpl-2-0",
+	"LGPL-2.1-only":         "https://opensource.org/license/lgpl-2-1",
+	"LGPL-2.1-or-later":     "https://opensource.org/license/lgpl-2-1",
+	"LGPL-3.0-only":         "https://opensource.org/license/lgpl-3-0",
+	"LGPL-3.0-or-later":     "https://opensource.org/license/lgpl-3-0",
+	"MIT":                   "https://opensource.org/license/mit",
+	"MIT-0":                 "https://opensource.org/license/mit-0",
+	"MIT-CMU":               "https://opensource.org/license/cmu-license",
+	"MPL-2.0":               "https://opensource.org/license/mpl-2.0",
+	"NCSA":                  "https://opensource.org/license/ncsa",
+	"Python-2.0.1":          "https://opensource.org/license/Python-2.0.1",
+	"Unlicense":             "https://opensource.org/license/unlicense",
+	"Zlib":                  "https://opensource.org/license/zlib",
+	"ZPL-2.1":               "https://opensource.org/license/zpl-2-1",
 }
 """
 Mapping of SPDX identifiers to the license's page at the
@@ -661,7 +677,14 @@ Apache_2_0_License =      License("Apache-2.0",         "Apache License 2.0",   
 BSD_2_Clause_License =    License("BSD-2-Clause",       "BSD 2-Clause Simplified License",                 True, True)
 BSD_2_Clause_Views =      License("BSD-2-Clause-Views", "BSD 2-Clause with views sentence",                False, False)
 BSD_3_Clause_License =    License("BSD-3-Clause",       "BSD 3-Clause Revised License",                    True, True)
+BSD_3_Clause_Clear =      License("BSD-3-Clause-Clear", "BSD 3-Clause Clear License",                      False, True)
+BSD_3_Clause_Open_MPI =   License(
+	"BSD-3-Clause-Open-MPI", "BSD 3-Clause Open MPI variant",                                            True, False
+)
 BSD_4_3TAHOE_License =    License("BSD-4.3TAHOE",       "BSD 4.3 TAHOE License",                           False, False)
+BSD_4_Clause_UC =         License(
+	"BSD-4-Clause-UC",   "BSD-4-Clause (University of California-Specific)",                             False, False
+)
 BSD_Zero_Clause_License = License("0BSD",               "BSD Zero Clause License",                         True, False)
 BSL_1_0_License =         License("BSL-1.0",            "Boost Software License 1.0",                      True, True)
 bzip2_1_0_6_License =     License("bzip2-1.0.6",        "bzip2 and libbzip2 License v1.0.6",               False, False)
@@ -682,6 +705,7 @@ CC_BY_ND_4_0 =            License(
 CC_BY_SA_4_0 =            License(
 	"CC-BY-SA-4.0",      "Creative Commons Attribution Share Alike 4.0 International",                   False, True
 )
+CECILL_B_License =        License("CECILL-B",           "CeCILL-B Free Software License Agreement",        False, True)
 EPL_1_0_License =         License("EPL-1.0",            "Eclipse Public License 1.0",                      True, True)
 EPL_2_0_License =         License("EPL-2.0",            "Eclipse Public License 2.0",                      True, True)
 FTL_License =             License("FTL",                "Freetype Project License",                        False, True)
@@ -710,8 +734,10 @@ MIT_License =             License("MIT",                "MIT License",          
 MIT_Modern_Variant =      License("MIT-Modern-Variant", "MIT License Modern Variant",                      True, False)
 MIT_open_group =          License("MIT-open-group",     "MIT Open Group variant",                          False, False)
 MPL_2_0_License =         License("MPL-2.0",            "Mozilla Public License 2.0",                      True, True)
+NCSA_License =            License("NCSA",               "University of Illinois/NCSA Open Source License", True, True)
 PSF_2_0_License =         License("PSF-2.0",            "Python Software Foundation License 2.0",          False, False)
 Python_2_0_1_License =    License("Python-2.0.1",       "Python License 2.0.1",                            True, False)
+SMLNJ_License =           License("SMLNJ",              "Standard ML of New Jersey License",               False, True)
 TCL_License =             License("TCL",                "TCL/TK License",                                  False, False)
 Unlicense =               License("Unlicense",          "The Unlicense",                                   True, True)
 X11_License =             License("X11",                "X11 License",                                     False, True)
@@ -730,13 +756,14 @@ Deprecated alias of :data:`BSD_Zero_Clause_License`.
 
 LICENSES: tuple[License, ...] = (
 	AGPL_3_0_only, AGPL_3_0_or_later, Apache_2_0_License, BSD_2_Clause_License, BSD_2_Clause_Views, BSD_3_Clause_License,
-	BSD_4_3TAHOE_License, BSD_Zero_Clause_License, BSL_1_0_License, bzip2_1_0_6_License, CC0_1_0, CC_BY_4_0, CC_BY_NC_4_0,
-	CC_BY_NC_ND_4_0, CC_BY_NC_SA_4_0, CC_BY_ND_4_0, CC_BY_SA_4_0, EPL_1_0_License, EPL_2_0_License, FTL_License,
-	GPL_2_0_only, GPL_2_0_or_later, GPL_3_0_only, GPL_3_0_or_later, HPND_License, HPND_sell_variant, IJG_License,
-	ISC_License, ISC_Veillard_License, LGPL_2_0_only, LGPL_2_0_or_later, LGPL_2_1_only, LGPL_2_1_or_later, LGPL_3_0_only,
+	BSD_3_Clause_Clear, BSD_3_Clause_Open_MPI, BSD_4_3TAHOE_License, BSD_4_Clause_UC, BSD_Zero_Clause_License,
+	BSL_1_0_License, bzip2_1_0_6_License, CC0_1_0, CC_BY_4_0, CC_BY_NC_4_0, CC_BY_NC_ND_4_0, CC_BY_NC_SA_4_0,
+	CC_BY_ND_4_0, CC_BY_SA_4_0, CECILL_B_License, EPL_1_0_License, EPL_2_0_License, FTL_License, GPL_2_0_only,
+	GPL_2_0_or_later, GPL_3_0_only, GPL_3_0_or_later, HPND_License, HPND_sell_variant, IJG_License, ISC_License,
+	ISC_Veillard_License, LGPL_2_0_only, LGPL_2_0_or_later, LGPL_2_1_only, LGPL_2_1_or_later, LGPL_3_0_only,
 	LGPL_3_0_or_later, libpng_2_0_License, libtiff_License, MIT_0_License, MIT_CMU_License, MIT_License,
-	MIT_Modern_Variant, MIT_open_group, MPL_2_0_License, PSF_2_0_License, Python_2_0_1_License, TCL_License, Unlicense,
-	X11_License, Zlib_License, ZPL_2_1_License,
+	MIT_Modern_Variant, MIT_open_group, MPL_2_0_License, NCSA_License, PSF_2_0_License, Python_2_0_1_License,
+	SMLNJ_License, TCL_License, Unlicense, X11_License, Zlib_License, ZPL_2_1_License,
 )
 """All predefined licenses, in the order they are defined above."""
 

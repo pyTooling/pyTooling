@@ -59,10 +59,14 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.BSD_2_Clause_License`
        | :data:`~pyTooling.Licensing.BSD_2_Clause_Views`
        | :data:`~pyTooling.Licensing.BSD_3_Clause_License`
+       | :data:`~pyTooling.Licensing.BSD_3_Clause_Clear`
+       | :data:`~pyTooling.Licensing.BSD_3_Clause_Open_MPI`
        | :data:`~pyTooling.Licensing.BSD_4_3TAHOE_License`
+       | :data:`~pyTooling.Licensing.BSD_4_Clause_UC`
        | :data:`~pyTooling.Licensing.BSD_Zero_Clause_License`
        | :data:`~pyTooling.Licensing.BSL_1_0_License`
        | :data:`~pyTooling.Licensing.bzip2_1_0_6_License`
+       | :data:`~pyTooling.Licensing.CECILL_B_License`
        | :data:`~pyTooling.Licensing.FTL_License`
        | :data:`~pyTooling.Licensing.HPND_License`
        | :data:`~pyTooling.Licensing.HPND_sell_variant`
@@ -76,8 +80,10 @@ Package variables of predefined licenses, grouped by family:
        | :data:`~pyTooling.Licensing.MIT_License`
        | :data:`~pyTooling.Licensing.MIT_Modern_Variant`
        | :data:`~pyTooling.Licensing.MIT_open_group`
+       | :data:`~pyTooling.Licensing.NCSA_License`
        | :data:`~pyTooling.Licensing.PSF_2_0_License`
        | :data:`~pyTooling.Licensing.Python_2_0_1_License`
+       | :data:`~pyTooling.Licensing.SMLNJ_License`
        | :data:`~pyTooling.Licensing.TCL_License`
        | :data:`~pyTooling.Licensing.X11_License`
        | :data:`~pyTooling.Licensing.Zlib_License`
@@ -327,9 +333,10 @@ names used by Python (setuptools). Each dictionary item contains a :class:`~pyTo
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of
-:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, ``BSD-2-Clause-Views``, ``Python-2.0.1``,
-``HPND-sell-variant`` and the licenses of native libraries like ``FTL`` or ``libtiff``, which have no classifier,
-``ZPL-2.1``, whose classifier
+:data:`~pyTooling.Licensing.LICENSES` except the Creative Commons licenses, the BSD variants (``BSD-2-Clause-Views``,
+``BSD-3-Clause-Clear``, ``BSD-3-Clause-Open-MPI``, ``BSD-4-Clause-UC``), ``Python-2.0.1``, ``HPND-sell-variant``,
+``SMLNJ`` and the licenses of native libraries like ``FTL`` or ``libtiff``, which have no classifier, ``ZPL-2.1``,
+whose classifier
 ``License :: OSI Approved :: Zope Public License`` names no version and would be a guess, and ``LGPL-2.0-only`` and
 ``LGPL-2.0-or-later``: ``License :: OSI Approved :: GNU Library or Lesser General Public License (LGPL)`` names no
 version either, and ``... GNU Lesser General Public License v2 (LGPLv2)`` names the Lesser GPL, version 2.1.

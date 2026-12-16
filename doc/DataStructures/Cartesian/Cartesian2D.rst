@@ -161,28 +161,17 @@ checked alike: ``None`` raises :exc:`ValueError`, a value of another type raises
 Base2D
 ======
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Point2D`
-       - :class:`~pyTooling.Cartesian2D.Origin2D`
-     - :class:`~pyTooling.Cartesian2D.Shapes.Decoration`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Port`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Label`
-         - :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel`
-         - :class:`~pyTooling.Cartesian2D.Shapes.PathLabel`
-     - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Segment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + LabelsMixin, PortsMixin
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, LabelsMixin, PortsMixin
-     - :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`  | + Container2DMixin
-   - :class:`~pyTooling.Cartesian2D.BaseVector2D`
-     - :class:`~pyTooling.Cartesian2D.Offset2D`
-     - :class:`~pyTooling.Cartesian2D.Vector2D`
-   - :class:`~pyTooling.Cartesian2D.Size2D`
-   - :class:`~pyTooling.Cartesian2D.BoundingBox2D`
-   - :class:`~pyTooling.Cartesian2D.Line2D`
-   - :class:`~pyTooling.Cartesian2D.Ray2D`
+.. class-tree:: pyTooling.Cartesian2D.Base2D
+   :descendants: 3
+   :modules:     pyTooling.Cartesian2D
+                 pyTooling.Cartesian2D.Shapes
+                 pyTooling.Cartesian2D.Groups
+   :roots:       pyTooling.Cartesian2D.BaseVector2D
+                 pyTooling.Cartesian2D.Size2D
+                 pyTooling.Cartesian2D.BoundingBox2D
+                 pyTooling.Cartesian2D.Line2D
+                 pyTooling.Cartesian2D.Ray2D
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Base2D` is the abstract base-class of everything having a parent and coordinates relative
 to a frame: points, labels, ports, segments, shapes, groups and the canvas. It holds
@@ -208,12 +197,7 @@ don't derive from :class:`~pyTooling.Cartesian2D.Base2D`.
 Point2D
 =======
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D` | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Point2D`
-       - :class:`~pyTooling.Cartesian2D.Origin2D`
-       - :class:`~pyTooling.Cartesian2D.DerivedPoint2D`
+.. class-tree:: pyTooling.Cartesian2D.Point2D
 
 A :class:`~pyTooling.Cartesian2D.Point2D` is a **position**: properties :attr:`~pyTooling.Cartesian2D.Point2D.X` and
 :attr:`~pyTooling.Cartesian2D.Point2D.Y`, and the arithmetic that keeps a position distinct from a displacement.
@@ -234,6 +218,26 @@ A :class:`~pyTooling.Cartesian2D.Point2D` is a **position**: properties :attr:`~
      - The **same** point, moved in place.
 
 A vector is a :class:`~pyTooling.Cartesian2D.Vector2D` or an :class:`~pyTooling.Cartesian2D.Offset2D`.
+
+.. pytooling:canvas::
+   :caption: A point plus an offset is a point, a point minus a point is an offset.
+
+   ink = Fill(CurrentColor())
+
+   start = Point2D(0, 0)
+   moved = start + Offset2D(140, 40)
+   LineSegment2D(start, moved, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+
+   direction = (moved - start).Normalized()
+   side =      Offset2D(-direction.YOffset, direction.XOffset)
+   Triangle(moved, moved - direction * 9 + side * 3, moved - direction * 9 - side * 3, fill=ink, parent=canvas)
+
+   for point in (start, moved):
+     Circle(point, 2.5, fill=ink, parent=canvas)
+
+   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=ink, parent=canvas)
+   Text(Point2D(146, 36), "moved", fill=ink, parent=canvas)
+   Text(Point2D(68, 26), "offset", alignment=TextAlignment.Center, rotation=15.9, fill=ink, parent=canvas)
 
 .. code-block:: Python
 
@@ -576,6 +580,20 @@ number of points, :meth:`~pyTooling.Cartesian2D.BoundingBox2D.FromBoxes` any num
    triangle.BoundingBox                            # BoundingBox2D(0, 0, 4, 3)
    triangle.BoundingBox.Union(bubble.BoundingBox)  # BoundingBox2D(0, 0, 6, 3)
 
+.. pytooling:canvas::
+   :caption: The bounding boxes of the triangle and the circle of the example, and their union (orange).
+
+   pen =  Stroke(1, CurrentColor())
+   area = Fill(RGBAColor(70, 130, 180, 0.3))
+
+   triangle = Triangle(Point2D(0, 0), Point2D(80, 0), Point2D(40, 60), stroke=pen, fill=area, parent=canvas)
+   bubble =   Circle(Point2D(100, 20), 20, stroke=pen, fill=area, parent=canvas)
+
+   union = triangle.BoundingBox.Union(bubble.BoundingBox)
+   Rectangle(*union.ToRectangle().Points, stroke=Stroke(1, RGBAColor(230, 120, 30), LineStyle.Dashed), parent=canvas)
+   for box in (triangle.BoundingBox, bubble.BoundingBox):
+     Rectangle(*box.ToRectangle().Points, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+
 Like an offset, a bounding box compares with ``==`` and ``!=``, and ``Copy()``, :func:`copy.copy` and
 :func:`copy.deepcopy` return an independent one.
 
@@ -585,11 +603,7 @@ Like an offset, a bounding box compares with ``==`` and ``!=``, and ``Copy()``, 
 Line2D
 ======
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Line2D`
-     - :class:`~pyTooling.Cartesian2D.VerticalLine2D`
-     - :class:`~pyTooling.Cartesian2D.HorizontalLine2D`
+.. class-tree:: pyTooling.Cartesian2D.Line2D
 
 A :class:`~pyTooling.Cartesian2D.Line2D` is a line in the geometric sense: infinite in both directions, unlike a
 :class:`~pyTooling.Cartesian2D.LineSegment2D`, which ends at its start and end point.
@@ -651,6 +665,31 @@ Points and results are in absolute coordinates.
    line.SignedDistance(Point2D(5, 5))                 # 5.0
    line.Project(Point2D(5, 5))                        # (2.0, 1.0)
    line.Intersection(Ray2D(Point2D(0, 0), Offset2D(0, 1)))   # (0.0, 2.5)
+
+.. pytooling:canvas::
+   :caption: The line of the example in Hesse normal form: the distance ``d`` from the origin along the normal, and the
+             signed distance of a point.
+
+   ink =    Fill(CurrentColor())
+   accent = RGBAColor(230, 120, 30)
+
+   line =  Line2D.FromPoints(Point2D(40, 20), Point2D(120, -40))
+   foot =  line.Project(Point2D(0, 0))
+   along = Offset2D(-line.Normal.YOffset, line.Normal.XOffset)
+   LineSegment2D(foot - along * 80, foot + along * 110, stroke=Stroke(1, CurrentColor()), parent=canvas)
+   LineSegment2D(Point2D(0, 0), foot, stroke=Stroke(1, accent), parent=canvas)
+
+   point = Point2D(100, 100)
+   LineSegment2D(point, line.Project(point), stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+
+   for dot in (Point2D(0, 0), foot, point, line.Project(point)):
+     Circle(dot, 2.5, fill=ink, parent=canvas)
+
+   Text(Point2D(-6, -4), "origin", alignment=TextAlignment.Right, fill=ink, parent=canvas)
+   Text(Point2D(4, 18), "d", alignment=TextAlignment.Right, fill=Fill(accent), parent=canvas)
+   Text(Point2D(106, 98), "point", fill=ink, parent=canvas)
+   Text(Point2D(78, 56), "signed distance", fill=ink, parent=canvas)
+   Text(Point2D(-70, 110), "nx * x + ny * y = d", fill=ink, parent=canvas)
 
 Two axis-parallel lines are derived classes with a fixed normal. They keep their coordinate as given, an integer stays
 an integer:
@@ -729,6 +768,23 @@ Mirroring at the diagonal ``x = y`` swaps the coordinates, up to rounding:
    egg = Ellipse(Point2D(1, 2), 3, 2)
    egg.MirrorAt(diagonal)             # egg.Center is (2, 1), egg.AxisDirection is (0, 1)
 
+.. pytooling:canvas::
+   :caption: A polygon mirrored at the diagonal ``x = y``.
+
+   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
+   area = Fill(RGBAColor(70, 130, 180, 0.3))
+
+   mirror = Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1))
+   LineSegment2D(Point2D(-10, -10), Point2D(130, 130), stroke=aux, parent=canvas)
+
+   flag = Polygon(
+     (Point2D(30, 0), Point2D(110, 0), Point2D(110, 40), Point2D(80, 20), Point2D(30, 20)),
+     stroke=Stroke(1, CurrentColor()), fill=area, parent=canvas
+   )
+   image = flag.Copy().MirrorAt(mirror)
+   image.Fill = Fill(RGBAColor(230, 120, 30, 0.3))
+   canvas.AddChild(image)
+
 Like a :ref:`style <STRUCT/Cartesian2D/Drawing>`, a line is a **value**: its properties are read-only, it compares
 with ``==`` and ``!=`` and is hashable. Equality is geometric - two lines are equal, if their normals and distances
 are, whatever class or classmethod created them, and equal lines have the same hash:
@@ -784,17 +840,8 @@ positive. The lengths of the directions don't matter, and integer coordinates co
 Segment2D
 =========
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`      | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D` | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Segment2D`
-         - :class:`~pyTooling.Cartesian2D.LineSegment2D`
-         - :class:`~pyTooling.Cartesian2D.ArcSegment2D`
-         - :class:`~pyTooling.Cartesian2D.EllipticalArcSegment2D`
-         - :class:`~pyTooling.Cartesian2D.BezierSegment2D`
-           - :class:`~pyTooling.Cartesian2D.QuadraticBezierSegment2D`
-           - :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`
+.. class-tree:: pyTooling.Cartesian2D.Segment2D
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Segment2D` is a :attr:`~pyTooling.Cartesian2D.Segment2D.Start` and an
 :attr:`~pyTooling.Cartesian2D.Segment2D.End` point.
@@ -886,16 +933,31 @@ exactly one group of keyword parameters describing the circle; none or more than
    positive height lies on the left of the chord, seen from the start point, so the arc runs clockwise; a negative
    height lies on the right. The height is given as a distance and stored relative to the chord's length.
 
-.. code-block:: text
+.. pytooling:canvas::
+   :caption: An arc given by its height over the chord at a root point.
 
-                    arc point
-                .-------x-------.
-             .'         |         '.
-           /            | height     \
-    start x-------------+-------------x end
-                    root point
-          |<----------->|
-          chordPosition * chord length
+   ink =  Fill(CurrentColor())
+   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
+
+   start =    Point2D(0, 0)
+   end =      Point2D(200, 0)
+   root =     Point2D(70, 0)
+   arcPoint = chordPoint(start, end, 0.35, 50 / 200)
+
+   ArcSegment2D(start, end, height=50, chordPosition=0.35, stroke=Stroke(1, CurrentColor()), parent=canvas)
+   LineSegment2D(start, end, stroke=aux, parent=canvas)
+   LineSegment2D(root, arcPoint, stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas)
+   LineSegment2D(Point2D(0, -24), Point2D(70, -24), stroke=aux, parent=canvas)
+
+   for point in (start, end, root, arcPoint):
+     Circle(point, 2.5, fill=ink, parent=canvas)
+
+   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=ink, parent=canvas)
+   Text(Point2D(206, -4), "end", fill=ink, parent=canvas)
+   Text(Point2D(70, -14), "root point", alignment=TextAlignment.Center, fill=ink, parent=canvas)
+   Text(Point2D(70, 58), "arc point", alignment=TextAlignment.Center, fill=ink, parent=canvas)
+   Text(Point2D(76, 22), "height", fill=ink, parent=canvas)
+   Text(Point2D(35, -38), "chordPosition * chord length", alignment=TextAlignment.Center, fill=ink, parent=canvas)
 
 .. code-block:: Python
 
@@ -1023,6 +1085,28 @@ points on each access:
    )
    tilted.AxisDirection               # (0.7071..., 0.7071...)
 
+.. pytooling:canvas::
+   :caption: The arc ``tilted`` of the example (orange) on its ellipse; dotted: the first axis.
+
+   ink = Fill(CurrentColor())
+
+   ellipse = Ellipse(
+     Point2D(0, 0), 80, 40, direction=Vector2D(1, 1),
+     stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas
+   )
+   arc =     EllipticalArcSegment2D.FromAngles(
+     Point2D(0, 0), 80, 40, Angle(degrees=30), Angle(degrees=120), axisDirection=Vector2D(1, 1),
+     stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas
+   )
+   axis =    Point2D(0, 0) + ellipse.FirstAxis
+   LineSegment2D(Point2D(0, 0), axis, stroke=Stroke(1, CurrentColor(), LineStyle.Dotted), parent=canvas)
+
+   for point in (Point2D(0, 0), arc.Start, arc.End):
+     Circle(point, 2.5, fill=ink, parent=canvas)
+
+   Text(arc.Start + Offset2D(0, 8), "start", alignment=TextAlignment.Center, fill=ink, parent=canvas)
+   Text(arc.End + Offset2D(-6, -4), "end", alignment=TextAlignment.Right, fill=ink, parent=canvas)
+
 A point assigned to :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Start` or
 :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.End` must lie on the ellipse too: the arc then starts or ends
 there, on the same ellipse and in the same sweep direction. An end point moved in place isn't checked.
@@ -1074,6 +1158,25 @@ tuples, in curve order.
 
    bow = CubicBezierSegment2D(Point2D(0, 0), Point2D(6, 0), Point2D(6, 6), Point2D(0, 6))
    bow.BoundingBox                    # BoundingBox2D(0, 0, 4.5, 6)
+
+.. pytooling:canvas::
+   :caption: A quadratic and a cubic Bezier curve; hollow: the control points.
+
+   pen =  Stroke(1, CurrentColor())
+   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
+   ink =  Fill(CurrentColor())
+
+   hill = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(50, 100), Point2D(100, 0), stroke=pen, parent=canvas)
+   bow =  CubicBezierSegment2D(
+     Point2D(140, 0), Point2D(240, 0), Point2D(240, 100), Point2D(140, 100), stroke=pen, parent=canvas
+   )
+
+   for curve in (hill, bow):
+     Polyline((curve.Start, *curve.ControlPoints, curve.End), stroke=aux, parent=canvas)
+     for point in (curve.Start, curve.End):
+       Circle(point, 2.5, fill=ink, parent=canvas)
+     for point in curve.ControlPoints:
+       Circle(point, 2.5, stroke=pen, parent=canvas)
 
 A Bezier curve's :attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length` has no closed form: it is integrated by adaptive
 Gauss-Legendre quadrature, with a relative error below 1e-9.
@@ -1135,19 +1238,35 @@ annulus, an annular sector and an elliptical sector and segment - stand beside t
 :ref:`path <STRUCT/Cartesian2D/Path>` and a :ref:`polyline <STRUCT/Cartesian2D/Polyline>`, a path of line segments, are
 shapes, but no geometries.
 
+.. pytooling:canvas::
+   :caption: The four-cornered shapes, each narrowing the trapezium.
+
+   shapes = (
+     Trapezium(Point2D(0, 0), Point2D(60, 0), Point2D(45, 40), Point2D(10, 40)),
+     Parallelogram(Point2D(80, 0), Point2D(130, 0), Point2D(145, 40), Point2D(95, 40)),
+     Rhombus(Point2D(165, 0), Point2D(205, 0), Point2D(229, 32), Point2D(189, 32)),
+     Rectangle(Point2D(250, 0), Point2D(310, 0), Point2D(310, 40), Point2D(250, 40)),
+     Square(Point2D(330, 0), Point2D(370, 0), Point2D(370, 40), Point2D(330, 40))
+   )
+
+   for shape in shapes:
+     shape.Stroke = Stroke(1, CurrentColor())
+     shape.Fill =   Fill(RGBAColor(70, 130, 180, 0.3))
+     canvas.AddChild(shape)
+     Text(
+       Point2D(shape.BoundingBox.Center.X, -14), type(shape).__name__,
+       font=Font("sans-serif", 9), alignment=TextAlignment.Center, fill=Fill(CurrentColor()), parent=canvas
+     )
+
 
 .. _STRUCT/Cartesian2D/Shape:
 
 Shape
 =====
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-         - :class:`~pyTooling.Cartesian2D.Shapes.Path`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Shape
+   :descendants: 1
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Shapes.Shape` is the abstract base-class of every 2D shape. It carries the shape's
 :ref:`labels <STRUCT/Cartesian2D/Label>` and :ref:`ports <STRUCT/Cartesian2D/Port>`; it exists so a function can accept
@@ -1179,14 +1298,9 @@ derived from a shape can declare ``slots=True`` too and gets no instance diction
 Geometry2D
 ==========
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`
-           - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Geometry2D
+   :descendants: 1
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D` is the abstract base-class of the closed shapes, the ones enclosing
 an area. Besides the members of a :ref:`shape <STRUCT/Cartesian2D/Shape>`, it declares two abstract read-only
@@ -1220,24 +1334,8 @@ is a shape, but no geometry, even when it is closed.
 Polygon
 =======
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
-               - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
-               - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle` | + EquilateralMixin, RegularPolygonMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
-               - :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
-                   - :class:`~pyTooling.Cartesian2D.Shapes.Square`            | + EquilateralMixin, RegularPolygonMixin
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`             | + EquilateralMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
-             - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon`          | + EquilateralMixin, RegularPolygonMixin
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Polygon
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Polygon` is a closed shape with three or more corners, given as one iterable
 of :class:`~pyTooling.Cartesian2D.Point2D` in drawing order. The edges connect the corners in that order, the last
@@ -1276,6 +1374,26 @@ Two kinds of :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` are kept
    ell.Centroid                       # DerivedPoint2D(1.5, 1.0), the corners' average is (1.67, 1.33)
    ell.EdgeMidpoint(ell.Segments[0])  # DerivedPoint2D(2.0, 0.0)
 
+.. pytooling:canvas::
+   :caption: The centroid and an edge midpoint of the L-shaped polygon of the example.
+
+   ink =    Fill(CurrentColor())
+   accent = RGBAColor(230, 120, 30)
+
+   ell = Polygon(
+     (Point2D(0, 0), Point2D(160, 0), Point2D(160, 40), Point2D(40, 40), Point2D(40, 120), Point2D(0, 120)),
+     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+   )
+
+   average = Point2D(sum(p.X for p in ell.Points) / 6, sum(p.Y for p in ell.Points) / 6)
+   Circle(average, 2.5, fill=ink, parent=canvas)
+   Circle(ell.Centroid, 2.5, fill=Fill(accent), parent=canvas)
+   Circle(ell.EdgeMidpoint(ell.Segments[0]), 2.5, fill=Fill(accent), parent=canvas)
+
+   Text(Point2D(72, 50), "average of the corners", fill=ink, parent=canvas)
+   Text(Point2D(66, 26), "centroid", fill=Fill(accent), parent=canvas)
+   Text(Point2D(80, -14), "edge midpoint", alignment=TextAlignment.Center, fill=Fill(accent), parent=canvas)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Geometry2D`
@@ -1297,17 +1415,8 @@ Two kinds of :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` are kept
 Triangle
 ========
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`                   | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.Triangle`
-               - :class:`~pyTooling.Cartesian2D.Shapes.RightTriangle`
-               - :class:`~pyTooling.Cartesian2D.Shapes.IsoscelesTriangle`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.EquilateralTriangle` | + EquilateralMixin, RegularPolygonMixin
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Triangle
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Triangle` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 three corners, given as three parameters ``p0``, ``p1``, ``p2``. It copies them, and inherits everything else from the
@@ -1336,6 +1445,22 @@ A corner parameter must be one of :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.P
 The altitudes, the incircle and the circumcircle are :ref:`derived elements <STRUCT/Cartesian2D/DerivedElements>`,
 like the polygon's centroid and edge midpoints: kept by the triangle, they move, mirror and rotate with it. The foot of
 an altitude, its vector and its offset, and the radii are computed on each access.
+
+.. pytooling:canvas::
+   :caption: A triangle's altitudes (dashed), incircle and circumcircle (orange).
+   :show-code:
+
+   triangle = Triangle(
+     Point2D(0, 0), Point2D(160, 0), Point2D(50, 100),
+     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+   )
+
+   for corner in triangle.Points:
+     altitude = triangle.Altitude(corner)
+     LineSegment2D(altitude.Start, altitude.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+
+   for circle in (triangle.Incircle, triangle.Circumcircle):
+     Circle(circle.Center, circle.Radius, stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas)
 
 .. code-block:: Python
 
@@ -1394,18 +1519,8 @@ A right triangle with two equally long legs is isosceles too, but it is created 
 Trapezium
 =========
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`                        | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`                   | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`              | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`        | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.Trapezium`
-               - :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Rectangle`
-                   - :class:`~pyTooling.Cartesian2D.Shapes.Square` | + EquilateralMixin, RegularPolygonMixin
-                 - :class:`~pyTooling.Cartesian2D.Shapes.Rhombus`  | + EquilateralMixin
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Trapezium
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly
 four corners, given as four parameters in the order ``p00``, ``p01``, ``p11``, ``p10`` - around the outline, not
@@ -1438,6 +1553,26 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
    table = Trapezium(Point2D(0, 0), Point2D(6, 0), Point2D(4, 2), Point2D(2, 2))
    table.Diagonals                    # (LineSegment2D((0, 0), (4, 2)), LineSegment2D((6, 0), (2, 2)))
    table.DiagonalIntersectionPoint    # DerivedPoint2D(3.0, 1.5)
+
+.. pytooling:canvas::
+   :caption: The diagonals and their intersection point of the trapezium of the example and of a concave trapezium,
+             where the point lies on the extension of a diagonal (dotted).
+
+   pen =    Stroke(1, CurrentColor())
+   area =   Fill(RGBAColor(70, 130, 180, 0.3))
+   accent = RGBAColor(230, 120, 30)
+
+   table = Trapezium(Point2D(0, 0), Point2D(180, 0), Point2D(120, 60), Point2D(60, 60), stroke=pen, fill=area)
+   dart =  Trapezium(Point2D(220, 0), Point2D(340, 0), Point2D(280, 25), Point2D(240, 80), stroke=pen, fill=area)
+
+   for shape in (table, dart):
+     canvas.AddChild(shape)
+     for diagonal in shape.Diagonals:
+       LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, accent, LineStyle.Dashed), parent=canvas)
+     Circle(shape.DiagonalIntersectionPoint, 2.5, fill=Fill(accent), parent=canvas)
+
+   extension = Stroke(1, accent, LineStyle.Dotted)
+   LineSegment2D(dart.Points[2], dart.DiagonalIntersectionPoint, stroke=extension, parent=canvas)
 
 .. seealso::
 
@@ -1509,6 +1644,21 @@ A rectangle keeps the parallelogram's center, the trapezium's diagonals, and one
    door.Center                        # DerivedPoint2D(2.0, 1.5)
    door.Circumcircle.Radius           # 2.5
 
+.. pytooling:canvas::
+   :caption: The diagonals, the center and the circumcircle of the rectangle of the example.
+
+   accent = RGBAColor(230, 120, 30)
+
+   door = Rectangle(
+     Point2D(0, 0), Point2D(120, 0), Point2D(120, 90), Point2D(0, 90),
+     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+   )
+   for diagonal in door.Diagonals:
+     LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+
+   Circle(door.Circumcircle.Center, door.Circumcircle.Radius, stroke=Stroke(1, accent), parent=canvas)
+   Circle(door.Center, 2.5, fill=Fill(accent), parent=canvas)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Parallelogram`
@@ -1565,6 +1715,21 @@ A rhombus keeps the parallelogram's center, the trapezium's diagonals, and one m
    diamond.SideLength                 # 2.23606797749979
    diamond.Incircle.Radius            # 0.6708203932499369
 
+.. pytooling:canvas::
+   :caption: The diagonals, the center and the incircle of the rhombus of the example.
+
+   accent = RGBAColor(230, 120, 30)
+
+   diamond = Rhombus(
+     Point2D(0, 0), Point2D(80, 40), Point2D(120, 120), Point2D(40, 80),
+     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+   )
+   for diagonal in diamond.Diagonals:
+     LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+
+   Circle(diamond.Incircle.Center, diamond.Incircle.Radius, stroke=Stroke(1, accent), parent=canvas)
+   Circle(diamond.Center, 2.5, fill=Fill(accent), parent=canvas)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Parallelogram`
@@ -1579,14 +1744,8 @@ A rhombus keeps the parallelogram's center, the trapezium's diagonals, and one m
 Kite
 ====
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`                 | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`            | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`       | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon` | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.Kite`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Kite
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Kite` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with exactly four
 corners, given as four parameters ``p0``, ``p1``, ``p2``, ``p3``, where two pairs of adjacent edges have the same
@@ -1617,6 +1776,28 @@ Besides the polygon's, a kite keeps the :ref:`derived elements <STRUCT/Cartesian
    kite.DiagonalIntersectionPoint     # DerivedPoint2D(0.0, 3.0)
    kite.Area                          # 10.0
    kite.Incircle.Radius               # 1.5542483014355983
+
+.. pytooling:canvas::
+   :caption: The kite of the example and a dart: the symmetry axis (orange), the other diagonal, the intersection point
+             of the diagonals, and the kite's incircle.
+
+   pen =    Stroke(1, CurrentColor())
+   area =   Fill(RGBAColor(70, 130, 180, 0.3))
+   accent = RGBAColor(230, 120, 30)
+
+   kite = Kite(Point2D(0, 0), Point2D(60, 90), Point2D(0, 150), Point2D(-60, 90), stroke=pen, fill=area)
+   dart = Kite(Point2D(150, 0), Point2D(210, 120), Point2D(150, 60), Point2D(90, 120), stroke=pen, fill=area)
+
+   for shape in (kite, dart):
+     canvas.AddChild(shape)
+     for diagonal in shape.Diagonals:
+       color = accent if diagonal is shape.SymmetryAxis else CurrentColor()
+       LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, color, LineStyle.Dashed), parent=canvas)
+     Circle(shape.DiagonalIntersectionPoint, 2.5, fill=Fill(accent), parent=canvas)
+
+   extension = Stroke(1, accent, LineStyle.Dotted)
+   LineSegment2D(dart.Points[2], dart.DiagonalIntersectionPoint, stroke=extension, parent=canvas)
+   Circle(kite.Incircle.Center, kite.Incircle.Radius, stroke=Stroke(1, accent), parent=canvas)
 
 .. seealso::
 
@@ -1688,14 +1869,8 @@ corners, so an axis-aligned square has an exact apothem.
 RegularPolygon
 ==============
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`                          | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`                     | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polygon`          | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` | + EquilateralMixin, RegularPolygonMixin
+.. class-tree:: pyTooling.Cartesian2D.Shapes.RegularPolygon
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>` with three
 or more corners, whose edges have the same length and whose inner angles are equal. It is created from its corners,
@@ -1727,6 +1902,24 @@ indices after the centroid, and the edge midpoints follow them.
    diamond = RegularPolygon.FromCenter(Point2D(0, 0), 4, 1, Angle.FromDegrees(90))
    diamond.Points                     # (Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1), Point2D(1, 0))
 
+.. pytooling:canvas::
+   :caption: A hexagon and a pentagon rotated by 90 degrees, created from their centers: the first corner, the center,
+             the incircle and the circumcircle.
+
+   pen =    Stroke(1, CurrentColor())
+   area =   Fill(RGBAColor(70, 130, 180, 0.3))
+   accent = RGBAColor(230, 120, 30)
+
+   hexagon =  RegularPolygon.FromCenter(Point2D(0, 0), 6, 60, stroke=pen, fill=area)
+   pentagon = RegularPolygon.FromCenter(Point2D(160, 0), 5, 60, Angle(degrees=90), stroke=pen, fill=area)
+
+   for polygon in (hexagon, pentagon):
+     canvas.AddChild(polygon)
+     for circle in (polygon.Incircle, polygon.Circumcircle):
+       Circle(circle.Center, circle.Radius, stroke=Stroke(1, accent), parent=canvas)
+     Circle(polygon.Center, 2.5, fill=Fill(accent), parent=canvas)
+     Circle(polygon.Points[0], 2.5, fill=Fill(CurrentColor()), parent=canvas)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Polygon`
@@ -1740,23 +1933,8 @@ indices after the centroid, and the edge midpoints follow them.
 EllipticalGeometry2D
 ====================
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`                                   | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`                              | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`                         | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Geometry2D`
-           - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Circle`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Ellipse`                 | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D`   | + ArcAnglesMixin, DerivedElementsMixin
-               - :class:`~pyTooling.Cartesian2D.Shapes.CircularSector`
-               - :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment`
-             - :class:`~pyTooling.Cartesian2D.Shapes.Annulus`                 | + DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.AnnularSector`           | + ArcAnglesMixin, DerivedElementsMixin
-             - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
-               - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector`
-               - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D` is the abstract base-class of the round
 :ref:`geometries <STRUCT/Cartesian2D/Geometry2D>`, the closed shapes around a center they own: a
@@ -1846,6 +2024,28 @@ circle owns a new center, the given points are only read:
 
    dome = Circle.FromChord(Point2D(0, 0), Point2D(4, 0), 1)
    dome.Center                        # (2.0, -1.5)
+
+.. pytooling:canvas::
+   :caption: The circles of the example: through four points, and through a chord's end points and a point at a height
+             over the chord.
+
+   pen =  Stroke(1, CurrentColor())
+   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
+   ink =  Fill(CurrentColor())
+
+   corners = (Point2D(0, 0), Point2D(120, 0), Point2D(0, 90), Point2D(120, 90))
+   ring =    Shapes.Circle.FromPoints(corners)
+   Circle(ring.Center, ring.Radius, stroke=pen, parent=canvas)
+   for point in corners:
+     Circle(point, 2.5, fill=ink, parent=canvas)
+
+   start, end = Point2D(200, 0), Point2D(320, 0)
+   dome =       Shapes.Circle.FromChord(start, end, 30)
+   Circle(dome.Center, dome.Radius, stroke=pen, parent=canvas)
+   LineSegment2D(start, end, stroke=aux, parent=canvas)
+   LineSegment2D(Point2D(260, 0), Point2D(260, 30), stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas)
+   for point in (start, end, Point2D(260, 30)):
+     Circle(point, 2.5, fill=ink, parent=canvas)
 
 .. seealso::
 
@@ -1939,6 +2139,23 @@ of them by its index, ``0`` or ``1``.
    egg.Foci                           # (DerivedPoint2D(12.236..., 5.0), DerivedPoint2D(7.763..., 5.0))
    egg.Focus(1)                       # DerivedPoint2D(7.763..., 5.0)
 
+.. pytooling:canvas::
+   :caption: The ellipse ``tilted`` of the example: its axes (orange), its foci and its bounding box.
+
+   aux =    Stroke(1, CurrentColor(), LineStyle.Dashed)
+   accent = RGBAColor(230, 120, 30)
+
+   egg = Ellipse(
+     Point2D(0, 0), 90, 60, direction=Offset2D(3, 4),
+     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+   )
+   Rectangle(*egg.BoundingBox.ToRectangle().Points, stroke=aux, parent=canvas)
+
+   for axis in (egg.FirstAxis, egg.SecondAxis):
+     LineSegment2D(egg.Center, egg.Center + axis, stroke=Stroke(1, accent), parent=canvas)
+   for focus in egg.Foci:
+     Circle(focus, 2.5, fill=Fill(accent), parent=canvas)
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/EllipticalGeometry2D`
@@ -1952,12 +2169,9 @@ of them by its index, ``0`` or ``1``.
 CircularArcGeometry2D
 =====================
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
-     - :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.CircularSector`
-       - :class:`~pyTooling.Cartesian2D.Shapes.CircularSegment`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D
+   :ancestors: pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` is the abstract base-class of the closed shapes bounded by
 an arc of a circle: a :ref:`circular sector <STRUCT/Cartesian2D/CircularSector>` and a
@@ -1988,6 +2202,22 @@ counterclockwise from the mirrored end point, so the start angle changes and the
 angle to the start angle. The derived arc and chord move, mirror and rotate with the shape; mirrored, they run from the
 mirrored end point to the mirrored start point. Instantiating
 :class:`~pyTooling.Cartesian2D.Shapes.CircularArcGeometry2D` raises :exc:`~pyTooling.MetaClasses.AbstractClassError`.
+
+.. pytooling:canvas::
+   :caption: A circular sector and a circular segment from 20 to 130 degrees, with their centroids (orange).
+
+   pen =    Stroke(1, CurrentColor())
+   area =   Fill(RGBAColor(70, 130, 180, 0.3))
+   accent = Fill(RGBAColor(230, 120, 30))
+
+   start, sweep = Angle(degrees=20), Angle(degrees=110)
+   sector =  CircularSector(Point2D(0, 0), 80, start, sweep, stroke=pen, fill=area, parent=canvas)
+   segment = CircularSegment(Point2D(190, 0), 80, start, sweep, stroke=pen, fill=area, parent=canvas)
+
+   for shape in (sector, segment):
+     Circle(shape.Center, shape.Radius, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+     Circle(shape.Center, 2.5, fill=Fill(CurrentColor()), parent=canvas)
+     Circle(shape.Centroid, 2.5, fill=accent, parent=canvas)
 
 .. seealso::
 
@@ -2148,6 +2378,21 @@ circles, :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Width` is the difference o
    ring.BoundingBox                   # BoundingBox2D(-3, -3, 3, 3)
    ring.Outline.Length                # 18.849..., 6 pi: the outer circle
 
+.. pytooling:canvas::
+   :caption: An annulus and an annular sector with its centroid (orange).
+
+   pen =  Stroke(1, CurrentColor())
+   area = Fill(RGBAColor(70, 130, 180, 0.3))
+   ink =  Fill(CurrentColor())
+
+   ring =   Annulus(Point2D(0, 0), 40, 70, stroke=pen, fill=area, parent=canvas)
+   opened = AnnularSector(Point2D(170, 0), 40, 70, Angle(degrees=45), Angle(degrees=270), stroke=pen, fill=area)
+   canvas.AddChild(opened)
+
+   for shape in (ring, opened):
+     Circle(shape.Center, 2.5, fill=ink, parent=canvas)
+   Circle(opened.Centroid, 2.5, fill=Fill(RGBAColor(230, 120, 30)), parent=canvas)
+
 The renderers leave the hole free: SVG fills the path of both circles by the even-odd rule, TikZ by its
 ``even odd rule``, and matplotlib draws its own :class:`~matplotlib.patches.Annulus`.
 
@@ -2205,12 +2450,9 @@ sectors weighted by their areas.
 EllipticalArcGeometry2D
 =======================
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D`
-     - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` | + ArcAnglesMixin, DerivedElementsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSector`
-       - :class:`~pyTooling.Cartesian2D.Shapes.EllipticalSegment`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D
+   :ancestors: pyTooling.Cartesian2D.Shapes.EllipticalGeometry2D
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D` is the abstract base-class of the closed shapes bounded
 by an arc of an ellipse: an :ref:`elliptical sector <STRUCT/Cartesian2D/EllipticalSector>` and an
@@ -2235,6 +2477,23 @@ counterclockwise from the start to the end angle, and
 :ref:`outline <STRUCT/Cartesian2D/Outline>` traces the arc as an elliptical arc segment too. Its
 :attr:`~pyTooling.Cartesian2D.Shapes.EllipticalArcGeometry2D.ArcLength` is integrated numerically. The bounding box is
 exact: it encloses the points of the ellipse with the smallest or largest x- or y-coordinate, which the arc passes.
+
+.. pytooling:canvas::
+   :caption: An elliptical sector and an elliptical segment from the parametric angles 20 to 130 degrees, with their
+             centroids (orange).
+
+   pen =    Stroke(1, CurrentColor())
+   area =   Fill(RGBAColor(70, 130, 180, 0.3))
+   accent = Fill(RGBAColor(230, 120, 30))
+
+   start, sweep = Angle(degrees=20), Angle(degrees=110)
+   sector =  EllipticalSector(Point2D(0, 0), 90, 50, start, sweep, stroke=pen, fill=area, parent=canvas)
+   segment = EllipticalSegment(Point2D(200, 0), 90, 50, start, sweep, stroke=pen, fill=area, parent=canvas)
+
+   for shape in (sector, segment):
+     Ellipse(shape.Center, 90, 50, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+     Circle(shape.Center, 2.5, fill=Fill(CurrentColor()), parent=canvas)
+     Circle(shape.Centroid, 2.5, fill=accent, parent=canvas)
 
 .. seealso::
 
@@ -2337,13 +2596,8 @@ point.
 Path
 ====
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`           | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`      | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape` | + LabelsMixin, PortsMixin
-         - :class:`~pyTooling.Cartesian2D.Shapes.Path`
-           - :class:`~pyTooling.Cartesian2D.Shapes.Polyline`
+.. class-tree:: pyTooling.Cartesian2D.Shapes.Path
+   :mixins:
 
 A :class:`~pyTooling.Cartesian2D.Shapes.Path` is a chain of connected segments, like SVG's ``<path>``: line segments,
 :ref:`arcs and Bezier curves <STRUCT/Cartesian2D/CurvedSegments>`, in any mix. It is built from a sequence of
@@ -2399,6 +2653,19 @@ raise :exc:`~pyTooling.Exceptions.InvalidOperationError`.
    len(wire.Segments)                 # 3
    wire.Points[-1]                    # (4, 4)
    wire.BoundingBox                   # BoundingBox2D(-2, 0, 6.0, 4)
+
+.. pytooling:canvas::
+   :caption: The open path ``wire`` of the example and its joints.
+
+   wire = Path(
+     (Shapes.LineSegment2D(Point2D(0, 0), Point2D(120, 0)), ),
+     stroke=Stroke(1, CurrentColor()), parent=canvas
+   )
+   wire.AppendSegment(Shapes.ArcSegment2D(Point2D(120, 0), Point2D(120, 120), height=-60))
+   wire.PrependSegment(Shapes.LineSegment2D(Point2D(-60, 0), Point2D(0, 0)))
+
+   for point in wire.Points:
+     Circle(point, 2.5, fill=Fill(CurrentColor()), parent=canvas)
 
 .. seealso::
 
@@ -2533,6 +2800,27 @@ distance along the curve differs from the exact one by less than 1e-9 of the cur
    outline.PointAtFraction(0.25)      # Point2D(1.2246467991473532e-16, 2.0)
    outline.NormalAtFraction(0.25)     # Vector2D(6.123233995736766e-17, 1.0), outwards
 
+.. pytooling:canvas::
+   :caption: Points and normals along an open polyline and along a circle's outline.
+   :show-code:
+
+   pen =    Stroke(1, CurrentColor())
+   ink =    Fill(CurrentColor())
+   normal = Stroke(1, RGBAColor(230, 120, 30))
+
+   wire =   Polyline((Point2D(0, 0), Point2D(120, 0), Point2D(120, 90)), stroke=pen, parent=canvas)
+   circle = Circle(Point2D(220, 45), 45, stroke=pen, parent=canvas)
+
+   for path, count in ((wire, 5), (circle.Outline, 8)):
+     for index in range(count):
+       fraction = (index + 0.5) / count if path is wire else index / count
+       point =    path.PointAtFraction(fraction)
+       LineSegment2D(point, point + path.NormalAtFraction(fraction) * 20, stroke=normal, parent=canvas)
+       Circle(point, 2.5, fill=ink, parent=canvas)
+
+   Circle(wire.Points[0], 2.5, fill=ink, parent=canvas)
+   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=ink, parent=canvas)
+
 :meth:`Port.FromOutline() <pyTooling.Cartesian2D.Shapes.Port.FromOutline>` places a
 :ref:`port <STRUCT/Cartesian2D/Port>` at a position along a shape's outline.
 
@@ -2599,13 +2887,12 @@ offset, so a drawing is built from parts that are positioned as a whole.
 Element2D
 =========
 
-.. tree::
-
-   - :class:`~pyTooling.Cartesian2D.Base2D`             | parent and frame
-     - :class:`~pyTooling.Cartesian2D.Element2D`        | + KeyValuePairsMixin
-       - :class:`~pyTooling.Cartesian2D.Segment2D`
-       - :class:`~pyTooling.Cartesian2D.Shapes.Shape`   | + LabelsMixin, PortsMixin
-       - :class:`~pyTooling.Cartesian2D.Groups.Group2D` | + Container2DMixin, LabelsMixin, PortsMixin
+.. class-tree:: pyTooling.Cartesian2D.Element2D
+   :descendants: 1
+   :modules:     pyTooling.Cartesian2D
+                 pyTooling.Cartesian2D.Shapes
+                 pyTooling.Cartesian2D.Groups
+   :mixins:
 
 :class:`~pyTooling.Cartesian2D.Element2D` is the abstract base-class of everything a group or canvas can hold: shapes,
 segments and groups. An element belongs to at most one group or canvas, its
@@ -2740,6 +3027,23 @@ multiples of 90: ``toSineAndCosine(90)`` is ``(1, 0)``, not ``(1.0, 6.1232339957
    wheel.Center.Absolute              # (10, 1)
    axle.BoundingBox                   # BoundingBox2D(9, 0, 11, 2)
    axle.Rotation = -90                # stored as 270; wheel.Center.Absolute is (10, -1)
+
+.. pytooling:canvas::
+   :caption: A group at an offset, rotated by 30 degrees (dashed: not rotated), and its x-axis (orange).
+   :show-code:
+
+   pen =  Stroke(1, CurrentColor())
+   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
+   axis = Stroke(1, RGBAColor(230, 120, 30))
+
+   for rotation, stroke, fill in ((0, aux, None), (30, pen, Fill(RGBAColor(70, 130, 180, 0.3)))):
+     group = Group2D(Offset2D(60, 20), rotation=rotation, parent=canvas)
+     Rectangle(Point2D(0, 0), Point2D(80, 0), Point2D(80, 30), Point2D(0, 30), stroke=stroke, fill=fill, parent=group)
+     LineSegment2D(Point2D(0, 0), Point2D(110, 0), stroke=axis, parent=group)
+
+   LineSegment2D(Point2D(0, 0), Point2D(60, 20), stroke=aux, parent=canvas)
+   for point in (Point2D(0, 0), Point2D(60, 20)):
+     Circle(point, 2.5, fill=Fill(CurrentColor()), parent=canvas)
 
 :meth:`~pyTooling.Cartesian2D.Element2D.Rotate` turns a single element in place, about a ``center`` in the element's
 frame - by default the center of its bounding box - and returns the element. A shape or segment rewrites its
@@ -2951,6 +3255,32 @@ shape is changed afterwards. A group has no outline, so its ports are placed by 
    east                               # Port('east', Offset2D(40.0, 10.0))
    east.Direction                     # Vector2D(1.0, 0.0)
 
+.. pytooling:canvas::
+   :caption: Ports with square markers and their directions (orange): at an offset on a rectangle, and spread on a
+             circle's outline.
+   :show-code:
+
+   pen =    Stroke(1, CurrentColor())
+   area =   Fill(RGBAColor(70, 130, 180, 0.3))
+   accent = Stroke(1, RGBAColor(230, 120, 30))
+
+   def marker():
+     corners = (Point2D(-3, -3), Point2D(3, -3), Point2D(3, 3), Point2D(-3, 3))
+     return Square(*corners, stroke=pen, fill=Fill(CurrentColor()))
+
+   box = Rectangle(Point2D(0, 0), Point2D(0, 40), Point2D(80, 40), Point2D(80, 0), stroke=pen, fill=area, parent=canvas)
+   Shapes.Port("west", Offset2D(0, 20), direction=Vector2D(-1, 0), marker=marker(), parent=box)
+   Shapes.Port("east", Offset2D(80, 20), direction=Vector2D(1, 0), marker=marker(), parent=box)
+
+   circle = Circle(Point2D(170, 20), 30, stroke=pen, fill=area, parent=canvas)
+   for index in range(6):
+     Shapes.Port.FromOutline(index, circle, index / 6, marker=marker())
+
+   for shape in (box, circle):
+     for port in shape.Ports.values():
+       position = port.AbsolutePosition
+       LineSegment2D(position + port.Direction * 3, position + port.Direction * 20, stroke=accent, parent=canvas)
+
 A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` - the *object bounding box*
 of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
 :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
@@ -3085,7 +3415,7 @@ its own, holding only its own values:
   :meth:`PathPosition.OfPath(f) <pyTooling.Cartesian2D.Shapes.PathPosition.OfPath>`;
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Start`,
   :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.Center` and :attr:`~pyTooling.Cartesian2D.Shapes.PathPosition.End`
-  are 0, 0.5 and 1, ELK's edge label placements ``TAIL``, ``CENTER`` and ``HEAD``;
+  are 0, 0.5 and 1, the edge label placements ``TAIL``, ``CENTER`` and ``HEAD`` of the :term:`Eclipse Layout Kernel`;
 * :class:`~pyTooling.Cartesian2D.Shapes.PathPositionOfSegment` - a fraction of segment ``k``'s length, also created by
   :meth:`PathPosition.OfSegment(k, t) <pyTooling.Cartesian2D.Shapes.PathPosition.OfSegment>`: ``t = 0.5`` is the middle
   of that segment, whatever its length;
@@ -3116,6 +3446,32 @@ segment or bend index is checked, when the position is computed: an outline with
 
    rate.Position                      # Point2D(50.0, -6.0)
    tx.Position                        # Point2D(130.0, 46.0)
+
+.. pytooling:canvas::
+   :caption: Area labels of a rectangle and path labels of a polyline.
+   :show-code:
+
+   pen = Stroke(1, CurrentColor())
+   ink = Fill(CurrentColor())
+
+   box = Rectangle(
+     Point2D(0, 0), Point2D(0, 40), Point2D(80, 40), Point2D(80, 0),
+     stroke=pen, fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+   )
+   Shapes.AreaLabel("name", Text(Point2D(0, 0), "uart", fill=ink), parent=box)
+   Shapes.AreaLabel(
+     "title", Text(Point2D(0, 0), "U1", fill=ink), Shapes.AreaLabelPlacement.OutsideTopLeft, margin=2, parent=box
+   )
+
+   line = Polyline((Point2D(80, 20), Point2D(160, 20), Point2D(160, -20), Point2D(220, -20)), stroke=pen, parent=canvas)
+   Shapes.PathLabel(
+     "rate", Text(Point2D(0, 0), "115200", fill=ink), Shapes.PathLabelPlacement.Left,
+     position=Shapes.PathPosition.OfSegment(0, 0.5), margin=1, parent=line
+   )
+   Shapes.PathLabel(
+     "tx", Text(Point2D(0, 0), "TX", fill=ink), Shapes.PathLabelPlacement.Right,
+     position=Shapes.PathPosition.OfSegment(2, 0.5), margin=1, parent=line
+   )
 
 .. seealso::
 

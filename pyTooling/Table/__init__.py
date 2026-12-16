@@ -51,17 +51,23 @@ of :mod:`pyTooling.Table.Markdown` or :mod:`pyTooling.Table.ReST`.
    :mod:`pyTooling.Graph`
       |rarr| A graph data structure.
 """
-from __future__            import annotations
+from __future__             import annotations
 
-from enum                  import Enum
-from typing                import Any, Generator, Hashable, Iterable, Mapping, Optional as Nullable
+from enum                   import Enum
+from pathlib                import Path
+from typing                 import TYPE_CHECKING, Any, Callable, Generator, Hashable, Iterable, Mapping, \
+                                   Optional as Nullable
 
-from pyTooling.Common      import getFullyQualifiedName
-from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
-from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
-                                  ToolingException
-from pyTooling.MetaClasses import ExtendedType, abstractclass
+from pyTooling.Common       import getFullyQualifiedName
+from pyTooling.DataModel    import KeyValuePairsMixin, Predicate
+from pyTooling.Decorators   import export, readonly
+from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementError, EmptyError, NotAChildError, \
+                                   ToolingException
+from pyTooling.MetaClasses  import ExtendedType, abstractclass
+
+if TYPE_CHECKING:  # pragma: no cover
+	from pyTooling.Table.CSV  import Dialect
+	from pyTooling.Table.JSON import JSONDialect
 
 
 @export
@@ -2061,6 +2067,129 @@ class Table(Base, AlignmentMixin):
 		self._rowGroups.append(footer)
 
 		return footer
+
+	@classmethod
+	def FromCSV(
+		cls,
+		path:       Path,
+		header:     bool                                              = True,
+		converters: Nullable[Mapping[Hashable, Callable[[str], Any]]] = None,
+		dialect:    Nullable[Dialect]                                 = None,
+		encoding:   str                                               = "utf-8"
+	) -> Table:
+		"""
+		Read a table from a CSV file.
+
+		A shortcut for :pycode:`CSVReader(header, converters, dialect).Read(path, encoding)`: see
+		:class:`~pyTooling.Table.CSV.CSVReader` for how a CSV file becomes a table.
+
+		:param path:           Path of the CSV file.
+		:param header:         Optional, the first line becomes the header row, and its texts the column IDs. Default:
+		                       ``True``.
+		:param converters:     Optional, mapping (dictionary) of a converter per column ID or column index. Default:
+		                       ``None``.
+		:param dialect:        Optional, the syntax of the CSV file. Default: ``None``, :meth:`Dialect.Excel()
+		                       <pyTooling.Table.CSV.Dialect.Excel>`.
+		:param encoding:       Optional, encoding of the file. Default: ``utf-8``.
+		:returns:              The table.
+		:raises ValueError:    If parameter 'path' is None.
+		:raises TypeError:     If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises ValueError:    If parameter 'header' is None.
+		:raises TypeError:     If parameter 'header' is not of type :class:`bool`.
+		:raises TypeError:     If parameter 'converters' is not a mapping.
+		:raises TypeError:     If a value of parameter 'converters' is not callable.
+		:raises TypeError:     If parameter 'dialect' is not of type :class:`~pyTooling.Table.CSV.Dialect`.
+		:raises ValueError:    If parameter 'encoding' is None.
+		:raises TypeError:     If parameter 'encoding' is not of type :class:`str`.
+		:raises ValueError:    If parameter 'encoding' names no known encoding.
+		:raises CSVTableError: If the file couldn't be read.
+		:raises CSVTableError: If the file isn't encoded in parameter 'encoding'.
+		:raises CSVTableError: If the file's text can't be read as a table, see :meth:`CSVReader.Parse()
+		                       <pyTooling.Table.CSV.CSVReader.Parse>`.
+		"""
+		from pyTooling.Table.CSV import CSVReader, Dialect
+
+		reader = CSVReader(header, converters, Dialect.Excel() if dialect is None else dialect)
+		return reader.Read(path, encoding)
+
+	def ToCSV(self, path: Path, dialect: Nullable[Dialect] = None, encoding: str = "utf-8") -> None:
+		"""
+		Write the table as a CSV file.
+
+		A shortcut for :pycode:`CSVWriter(dialect).Write(table, path, encoding)`: see
+		:class:`~pyTooling.Table.CSV.CSVWriter` for how a table becomes a CSV file.
+
+		:param path:           Path of the CSV file.
+		:param dialect:        Optional, the syntax of the CSV file. Default: ``None``, :meth:`Dialect.Excel()
+		                       <pyTooling.Table.CSV.Dialect.Excel>`.
+		:param encoding:       Optional, encoding of the file. Default: ``utf-8``.
+		:raises ValueError:    If parameter 'path' is None.
+		:raises TypeError:     If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises TypeError:     If parameter 'dialect' is not of type :class:`~pyTooling.Table.CSV.Dialect`.
+		:raises ValueError:    If parameter 'encoding' is None.
+		:raises TypeError:     If parameter 'encoding' is not of type :class:`str`.
+		:raises ValueError:    If parameter 'encoding' names no known encoding.
+		:raises CSVTableError: If the table can't be written as CSV, see :meth:`CSVWriter.Render()
+		                       <pyTooling.Table.CSV.CSVWriter.Render>`.
+		:raises CSVTableError: If the CSV text can't be encoded in parameter 'encoding'.
+		:raises CSVTableError: If the parent directories couldn't be created.
+		:raises CSVTableError: If the file couldn't be written.
+		"""
+		from pyTooling.Table.CSV import CSVWriter, Dialect
+
+		CSVWriter(Dialect.Excel() if dialect is None else dialect).Write(self, path, encoding)
+
+	@classmethod
+	def FromJSON(cls, path: Path, dialect: Nullable[JSONDialect] = None) -> Table:
+		"""
+		Read a table from a JSON file: a document, records or grouped records.
+
+		A shortcut for :pycode:`JSONReader(dialect).Read(path)`: see :class:`~pyTooling.Table.JSON.JSONReader` for how a
+		JSON file becomes a table.
+
+		:param path:                    Path of the JSON file.
+		:param dialect:                 Optional, dialect of the JSON file. Default: ``None``, :attr:`JSONDialect.Document
+		                                <pyTooling.Table.JSON.JSONDialect.Document>`.
+		:returns:                       The table.
+		:raises ValueError:             If parameter 'path' is None.
+		:raises TypeError:              If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises TypeError:              If parameter 'dialect' is not of type :class:`~pyTooling.Table.JSON.JSONDialect`.
+		:raises JSONTableError:         If the file couldn't be read.
+		:raises JSONTableError:         If the file isn't encoded in UTF-8.
+		:raises MissingDependencyError: If package ``jsonschema`` isn't installed. |br|
+		                                Install the extra ``pyTooling[table]``.
+		:raises JSONTableError:         If the file's text can't be read as a table, see :meth:`JSONReader.Parse()
+		                                <pyTooling.Table.JSON.JSONReader.Parse>`.
+		"""
+		from pyTooling.Table.JSON import JSONDialect, JSONReader
+
+		return JSONReader(JSONDialect.DEFAULT if dialect is None else dialect).Read(path)
+
+	def ToJSON(self, path: Path, dialect: Nullable[JSONDialect] = None, indent: Nullable[int] = 2) -> None:
+		"""
+		Write the table as a JSON file: a document, records or grouped records.
+
+		A shortcut for :pycode:`JSONWriter(dialect, indent).Write(table, path)`: see
+		:class:`~pyTooling.Table.JSON.JSONWriter` for how a table becomes a JSON file.
+
+		:param path:            Path of the JSON file.
+		:param dialect:         Optional, dialect of the JSON file. Default: ``None``, :attr:`JSONDialect.Document
+		                        <pyTooling.Table.JSON.JSONDialect.Document>`.
+		:param indent:          Optional, number of blanks indenting a nesting level, or ``None`` for one line. Default:
+		                        ``2``.
+		:raises ValueError:     If parameter 'path' is None.
+		:raises TypeError:      If parameter 'path' is not of type :class:`~pathlib.Path`.
+		:raises TypeError:      If parameter 'dialect' is not of type :class:`~pyTooling.Table.JSON.JSONDialect`.
+		:raises TypeError:      If parameter 'indent' is not of type :class:`int`.
+		:raises ValueError:     If parameter 'indent' is negative.
+		:raises JSONTableError: If the table can't be written as JSON, see :meth:`JSONWriter.Render()
+		                        <pyTooling.Table.JSON.JSONWriter.Render>`.
+		:raises JSONTableError: If the parent directories couldn't be created.
+		:raises JSONTableError: If the file couldn't be written.
+		"""
+		from pyTooling.Table.JSON import JSONDialect, JSONWriter
+
+		JSONWriter(JSONDialect.DEFAULT if dialect is None else dialect, indent).Write(self, path)
 
 	def _RowIndex(self, rowGroup: RowGroup) -> int:
 		"""

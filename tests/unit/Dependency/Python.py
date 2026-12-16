@@ -1735,16 +1735,15 @@ class ReadingLicenseOverrides(Testcase):
 		overrides = LicenseOverrides.FromFile(Path("doc/Dependency.PackageOverrides.yaml"))
 
 		self.assertIsNotNone(overrides.AnalysedAt)
-		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("jinja2", SemanticVersion.Parse("3.1.6")))
-		self.assertEqual("https://GitHub.com/pallets/jinja/blob/main/LICENSE.txt", overrides.LicenseURLOf("jinja2"))
+		self.assertEqual("GPL-2.0-or-later", overrides.LicenseOf("igraph", SemanticVersion.Parse("0.11.9")))
+		self.assertEqual("https://GitHub.com/igraph/python-igraph/blob/main/LICENSE", overrides.LicenseURLOf("igraph"))
 
 	def test_TheRepositorysOwnOverrideFileCoversTheCheckedMajorVersion(self) -> None:
 		"""A license was checked against one version, so a next major version - where projects relicense - isn't covered."""
 		overrides = LicenseOverrides.FromFile(Path("doc/Dependency.PackageOverrides.yaml"))
 
-		self.assertEqual("BSD-3-Clause", overrides.LicenseOf("jinja2", SemanticVersion.Parse("3.2.0")))
-		self.assertIsNone(overrides.LicenseOf("jinja2", SemanticVersion.Parse("4.0.0")))
-		self.assertIsNone(overrides.LicenseOf("colorama", SemanticVersion.Parse("0.5.0")))
+		self.assertEqual("GPL-2.0-or-later", overrides.LicenseOf("igraph", SemanticVersion.Parse("1.0.0")))
+		self.assertIsNone(overrides.LicenseOf("igraph", SemanticVersion.Parse("2.0.0")))
 
 	def test_AMissingFileRaises(self) -> None:
 		with self.assertRaises(FileNotFoundError):

@@ -26,6 +26,10 @@ Features
 * Rows, columns and groups are removed - keeping their cells - or deleted.
 * A cell spans several columns and rows. Adding and removing rows and columns enlarges and shrinks the spans.
 * A visitor walks a table. Renderers write a table as a Markdown table, a reStructuredText table or plain text.
+* A table is read from and written as a CSV file, in a dialect like Excel's or Unix's, converting a column's texts
+  on reading.
+* A table is written as and read from a JSON file: the whole table, validated by a JSON Schema, records, or records
+  grouped by row-group kind.
 * Cells, rows, columns and tables have a horizontal and a vertical alignment. A cell without one takes its row's, else
   its column's, else its table's.
 
@@ -531,3 +535,319 @@ the column groups aren't written. A text with a line break raises a :exc:`ValueE
    ----------------------------------------------------
    VM1  high      Name resolution ignores context items
    VM2  low       Typo
+
+
+.. _STRUCT/Table/CSV:
+
+CSV Files
+*********
+
+:mod:`pyTooling.Table.CSV` reads and writes a table as comma-separated values (CSV): each line is a row, each field a
+cell. :meth:`Table.FromCSV() <pyTooling.Table.Table.FromCSV>` reads a CSV file into a new table,
+:meth:`~pyTooling.Table.Table.ToCSV` writes a table as a CSV file:
+
+.. code-block:: Python
+
+   from pathlib         import Path
+   from pyTooling.Table import Table
+
+   table = Table.FromCSV(Path("Results.csv"), converters={"Value": int})
+   table.ToCSV(Path("Copy.csv"))
+
+Both are shortcuts for a :class:`~pyTooling.Table.CSV.CSVReader` and a :class:`~pyTooling.Table.CSV.CSVWriter`. A
+reader or a writer is configured once and reads or writes many files; :meth:`~pyTooling.Table.CSV.CSVReader.Parse`
+and :meth:`~pyTooling.Table.CSV.CSVWriter.Render` read and write a CSV text instead of a file.
+
+.. rubric:: Reading
+
+A read table has a body column group of one column per field, and a body row group of the lines. With ``header``
+(default), the first line becomes a header row group, and its texts become the column IDs; an empty text gives a column
+without an ID. A cell's value is the field's text. A converter per column - a callable taking the text, by column ID or
+by column index - converts the texts of the column's body cells.
+
+.. code-block:: Python
+
+   from pyTooling.Table.CSV import CSVReader
+
+   reader = CSVReader(converters={"Value": int, 0: str.upper})
+   table =  reader.Parse("Name,Value\r\nalpha,1\r\nbeta,2\r\n")
+
+   print(table.GetColumn("Value").Cells[2].Value + 1)  # 3
+   print(table.Rows[1].Cells[0].Value)                 # ALPHA
+
+Every line needs the same number of fields, an empty line is no row. A line with another number of fields, a header
+text given twice, a converter naming no column and a failing converter raise a
+:exc:`~pyTooling.Table.CSV.CSVTableError` naming the line.
+
+.. rubric:: Writing
+
+A written table's rows are the rows of its header row groups, then those of its body row groups, then those of its
+footer row groups. A cell's value is written as :pycode:`str(value)`, a cell without a value as an empty field. A CSV
+text has no spans: :meth:`~pyTooling.Table.CSV.CSVWriter.IsValid` checks that no cell spans several columns or rows,
+writing another table raises a :exc:`~pyTooling.Table.CSV.CSVTableError`.
+
+.. code-block:: Python
+
+   from pyTooling.Table     import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.CSV import CSVWriter
+
+   table = Table(
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(), Column())), ),
+     rowGroups=(
+       RowGroup(GroupKind.Header, (Row((Cell("Name"), Cell("Value"))), )),
+       RowGroup(GroupKind.Body, (Row((Cell("ALPHA"), Cell(1))), Row((Cell("BETA"), Cell(2)))))
+     )
+   )
+
+   print(CSVWriter().Render(table), end="")
+
+.. code-block:: text
+
+   Name,Value
+   ALPHA,1
+   BETA,2
+
+.. attention::
+
+   A CSV text has no title, no column groups, no IDs, no alignment and no key-value-pairs: they aren't written. Several
+   header rows are written, but reading takes the first line as the header row only.
+
+.. rubric:: Dialects
+
+A :class:`~pyTooling.Table.CSV.Dialect` is the syntax of a CSV text: the delimiter between fields, the quote character
+and the escape character, the line terminator, and which fields are quoted (:class:`~pyTooling.Table.CSV.Quoting`).
+A reader and a writer take a dialect, the default is Excel's. The standard library's dialects are classmethods:
+
++-------------------------------------------------+--------------------------+-------------+------------------+
+| Dialect                                         | Delimiter                | Line ending | Quoted fields    |
++=================================================+==========================+=============+==================+
+| :meth:`~pyTooling.Table.CSV.Dialect.Excel`      | ``,``                    | ``\r\n``    | if needed        |
++-------------------------------------------------+--------------------------+-------------+------------------+
+| :meth:`~pyTooling.Table.CSV.Dialect.ExcelTab`   | tab                      | ``\r\n``    | if needed        |
++-------------------------------------------------+--------------------------+-------------+------------------+
+| :meth:`~pyTooling.Table.CSV.Dialect.Unix`       | ``,``                    | ``\n``      | all              |
++-------------------------------------------------+--------------------------+-------------+------------------+
+
+A dialect is immutable. Its constructor takes each setting, :meth:`~pyTooling.Table.CSV.Dialect.With` derives a dialect
+with other settings:
+
+.. code-block:: Python
+
+   from pyTooling.Table.CSV import Dialect, Quoting, CSVWriter
+
+   semicolon = Dialect.Excel().With(delimiter=";")
+   escaped =   Dialect(delimiter="|", quoteCharacter=None, escapeCharacter="\\", quoting=Quoting.Never)
+
+   print(CSVWriter(semicolon).Render(table), end="")
+
+.. code-block:: text
+
+   Name;Value
+   ALPHA;1
+   BETA;2
+
+A dialect hands its settings to the standard library's :mod:`csv` module, which reads and writes the fields. With
+:attr:`Quoting.NonNumeric <pyTooling.Table.CSV.Quoting.NonNumeric>`, the :mod:`csv` module reads an unquoted field as a
+:class:`float`.
+
+
+.. _STRUCT/Table/JSON:
+
+JSON Files
+**********
+
+:mod:`pyTooling.Table.JSON` writes and reads a table as JSON. :meth:`~pyTooling.Table.Table.ToJSON` writes a table as a
+JSON file, :meth:`Table.FromJSON() <pyTooling.Table.Table.FromJSON>` reads one into a new table:
+
+.. code-block:: Python
+
+   from pathlib         import Path
+   from pyTooling.Table import Table
+
+   table.ToJSON(Path("Results.json"))  # the table of section Tables
+   copy = Table.FromJSON(Path("Results.json"))
+
+Both are shortcuts for a :class:`~pyTooling.Table.JSON.JSONWriter` and a :class:`~pyTooling.Table.JSON.JSONReader`. A
+writer or a reader is configured once and writes or reads many files; :meth:`~pyTooling.Table.JSON.JSONWriter.Render`
+and :meth:`~pyTooling.Table.JSON.JSONReader.Parse` write and read a JSON text instead of a file. A file is encoded in
+UTF-8.
+
+.. rubric:: Documents
+
+A **document** is a JSON object holding the whole table, so a table is read back as it was written: the format version
+(``format``), the table's ID, title, value, alignment and key-value-pairs, its column groups with their columns and its
+row groups with their rows and cells. A group states its kind. An element states only what it has, e.g. no ``id`` for
+an element without an ID, and only its own alignment. A cell spanning several columns or rows states its
+``columnSpan`` and ``rowSpan``; a position covered by a span is ``null``.
+
+.. code-block:: Python
+
+   from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.JSON import JSONWriter
+
+   table = Table(
+     title="Results",
+     columnGroups=(ColumnGroup(GroupKind.Body, (Column(columnID="name"), Column(columnID="value"))), ),
+     rowGroups=(RowGroup(GroupKind.Body, (Row((Cell("x"), Cell(12)), "x"), )), )
+   )
+
+   print(JSONWriter().Render(table))
+
+.. code-block:: JSON
+
+   {
+     "format": "1.0",
+     "title": "Results",
+     "columnGroups": [
+       {
+         "kind": "Body",
+         "columns": [
+           {
+             "id": "name"
+           },
+           {
+             "id": "value"
+           }
+         ]
+       }
+     ],
+     "rowGroups": [
+       {
+         "kind": "Body",
+         "rows": [
+           {
+             "id": "x",
+             "cells": [
+               {
+                 "value": "x"
+               },
+               {
+                 "value": 12
+               }
+             ]
+           }
+         ]
+       }
+     ]
+   }
+
+The reader validates a document against the JSON Schema of the format version it states, :ref:`Table v1.0
+<SCHEMAS/Table-v1.0>` (:data:`~pyTooling.Table.JSON.SCHEMA_FILES`), so reading a document needs the package
+``jsonschema``, which the extra ``pyTooling[table]`` installs. Then it checks what a schema can't: one cell per column
+in each row, unique IDs, and spans matching the ``null`` positions.
+
+.. rubric:: Records
+
+As another dialect (:attr:`JSONDialect.Records <pyTooling.Table.JSON.JSONDialect.Records>`), the writer and the reader
+use **records**: a JSON array of objects, one per body row, mapping each column's ID to the row's value in that column.
+A writer needs an ID of type :class:`str` for each column and no spans
+(:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`). A reader creates a column per key, in the order the keys appear
+first; a record without a key gets a cell without a value in that column.
+
+.. code-block:: Python
+
+   from pyTooling.Table.JSON import JSONDialect
+
+   print(JSONWriter(JSONDialect.Records, indent=None).Render(table))
+
+.. code-block:: JSON
+
+   [{"name": "x", "value": 12}]
+
+.. attention::
+
+   Records hold the body rows' values only: no title, no groups, no row IDs, no alignment and no key-value-pairs, no
+   header and no footer rows.
+
+.. rubric:: Grouped Records
+
+As a third dialect (:attr:`JSONDialect.GroupedRecords <pyTooling.Table.JSON.JSONDialect.GroupedRecords>`), the writer
+and the reader use **grouped records**: a JSON object of the format version (``format``), the table's ID and title, if
+it has them, the column IDs (``columns``), and the records of the header, body and footer rows (``headers``, ``body``,
+``footers``). The rows of several row groups of one kind are one list; a kind without rows is left out, like a missing
+ID or title. As for records, a writer needs an ID of type :class:`str` for each column and no spans, and the row groups
+in the order header, body, footer. A table with a header row group between two body row groups doesn't fit
+(:meth:`~pyTooling.Table.JSON.JSONWriter.IsValid`).
+
+.. code-block:: Python
+
+   from pyTooling.Table      import GroupKind, Cell, Row, Column, RowGroup, ColumnGroup, Table
+   from pyTooling.Table.JSON import JSONDialect, JSONWriter
+
+   groceries = Table(
+     "groceries",
+     "Groceries",
+     (ColumnGroup(GroupKind.Body, (Column(columnID="item"), Column(columnID="count"), Column(columnID="price"))), ),
+     (
+       RowGroup(GroupKind.Header, (Row((Cell("Item"), Cell("Count"), Cell("Price"))), )),
+       RowGroup(GroupKind.Body, (Row((Cell("apple"), Cell(6), Cell(0.5))), Row((Cell("pear"), Cell(2), Cell(0.7))))),
+       RowGroup(GroupKind.Body, (Row((Cell("carrot"), Cell(10), Cell(0.1))), )),
+       RowGroup(GroupKind.Footer, (Row((Cell("total"), Cell(18), Cell(5.4))), ))
+     )
+   )
+
+   print(JSONWriter(JSONDialect.GroupedRecords).Render(groceries))
+
+.. code-block:: JSON
+
+   {
+     "format": "1.0",
+     "id": "groceries",
+     "title": "Groceries",
+     "columns": [
+       "item",
+       "count",
+       "price"
+     ],
+     "headers": [
+       {
+         "item": "Item",
+         "count": "Count",
+         "price": "Price"
+       }
+     ],
+     "body": [
+       {
+         "item": "apple",
+         "count": 6,
+         "price": 0.5
+       },
+       {
+         "item": "pear",
+         "count": 2,
+         "price": 0.7
+       },
+       {
+         "item": "carrot",
+         "count": 10,
+         "price": 0.1
+       }
+     ],
+     "footers": [
+       {
+         "item": "total",
+         "count": 18,
+         "price": 5.4
+       }
+     ]
+   }
+
+A reader creates a table of the ID and title stated, a body column group of a column per column ID, and a header, a body
+and a footer row group; the body row group always, the header and footer row groups only if they have records. Missing
+``headers``, ``body`` and ``footers`` are read as empty lists, a record without a column's key gets a cell without a
+value in that column. A key the dialect doesn't know, in the object or in a record, raises a
+:exc:`~pyTooling.Table.JSON.JSONTableError`.
+
+.. attention::
+
+   Grouped records hold the table's ID and title, the column IDs and all rows' values by row-group kind: no boundaries
+   between row groups of one kind (the fruit and the vegetables are one list), no column groups, no row IDs, no values
+   of the table, its groups, rows and columns, no alignment and no key-value-pairs.
+
+.. rubric:: Values
+
+A value is written as the :mod:`json` module writes it: a tuple as an array, the keys of a dictionary as texts. An ID
+is a text, a number or a boolean, a key of a key-value-pair a text. A value or an ID JSON can't encode - a
+:class:`~datetime.datetime`, a :class:`~pathlib.Path`, an own class, a ``NaN`` - raises a
+:exc:`~pyTooling.Table.JSON.JSONTableError` naming its element, e.g. ``Cell in row 2, column 1 has a value JSON can't
+encode.``

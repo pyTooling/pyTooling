@@ -33,6 +33,10 @@ Schema URL prefix: ``https://pyTooling.GitHub.io/pyTooling/Schemas/***``
      - v1.0
      - JSON
      - :class:`pyTooling.Tracing.TraceCollection`
+   * - :ref:`Table <SCHEMAS/Table-v1.0>`
+     - v1.0
+     - JSON
+     - :mod:`pyTooling.Table.JSON`
 
 .. _SCHEMAS/Versioning:
 
@@ -115,3 +119,14 @@ OTLP-Traces
    :maxdepth: 1
 
    OTLP-Traces-v1.0
+
+
+.. _SCHEMAS/Table:
+
+Table
+*****
+
+.. toctree::
+   :maxdepth: 1
+
+   Table-v1.0

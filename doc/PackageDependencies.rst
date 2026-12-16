@@ -86,7 +86,7 @@ edge reads *needs*. An edge has no ID, value or key-value pairs.
    dot.FromGraph(graph)
    print(dot)
 
-For a graph in which ``myApp 1.0.0`` depends on ``colorama 0.4.6``, Graphviz' DOT language reads:
+For a graph in which ``myApp 1.0.0`` depends on ``colorama 0.4.6``, :term:`Graphviz`' DOT language reads:
 
 .. code-block:: text
 
