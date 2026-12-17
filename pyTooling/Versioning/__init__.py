@@ -110,7 +110,7 @@ class Parts(Flag):
 	Prefix = 256    #: Prefix is present.
 	Postfix = 512   #: Postfix is present.
 	Hash = 1024     #: Hash is present.
-	Letter = 2048   #: Release is written as a letter. (e.g. b in ``2004b``, a :class:`YearReleaseVersion`).
+	Letter = 2048   #: Release is written as a letter, e.g. ``b`` in ``2004b`` (:class:`YearReleaseVersion`).
 #		AHead   = 256
 
 
