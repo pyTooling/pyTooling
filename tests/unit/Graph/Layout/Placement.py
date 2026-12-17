@@ -32,7 +32,7 @@
 Unit tests for :mod:`pyTooling.Graph.Layout.Placement`: the coordinate assignments of the layered layout.
 """
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError
 from pyTooling.Graph.Layout.Layered import NodePlacement, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -188,15 +188,40 @@ class Compaction(Testcase):
 
 class NetworkSimplex(Testcase):
 	def test_Aligned(self) -> None:
-		along = LayeredLayout()._AssignCoordinatesNetworkSimplex([[0], [1]], [(0, 1, 5.0, -3.0)], 2, [10, 10], [10, 10])
+		along = LayeredLayout()._AssignCoordinatesNetworkSimplex(
+			[[0], [1]], [(0, 1, 5.0, -3.0)], 2, [10, 10], [10, 10], None
+		)
 
 		self.assertAlmostEqual(along[0] + 5.0, along[1] - 3.0)
 
 	def test_Centered(self) -> None:
 		"""A node between two neighbours of equal weight goes anywhere between them; separation holds."""
 		along = LayeredLayout(vertexSpacing=20)._AssignCoordinatesNetworkSimplex(
-			[[0, 1], [2]], [(0, 2, 0.0, 0.0), (1, 2, 0.0, 0.0)], 3, [10, 15, 5], [10, 15, 5]
+			[[0, 1], [2]], [(0, 2, 0.0, 0.0), (1, 2, 0.0, 0.0)], 3, [10, 15, 5], [10, 15, 5], None
 		)
 
 		self.assertAlmostEqual(10 + 20 + 15, along[1] - along[0])
 		self.assertTrue(along[0] - 1e-6 <= along[2] <= along[1] + 1e-6)
+
+	def test_Separations(self) -> None:
+		"""Separations replace the chains of the ranks: a border variable (3) between nodes 0 and 1 keeps them apart."""
+		along = LayeredLayout()._AssignCoordinatesNetworkSimplex(
+			[[0, 1], [2]], [(0, 2, 0.0, 0.0), (1, 2, 0.0, 0.0)], 3, [10, 10, 10], [10, 10, 10], [(0, 3, 50.0), (3, 1, 50.0)]
+		)
+
+		self.assertEqual(3, len(along))
+		self.assertGreaterEqual(along[1] - along[0], 100 - 1e-6)
+		self.assertTrue(along[0] - 1e-6 <= along[2] <= along[1] + 1e-6)
+
+
+class Separation(Testcase):
+	def test_LongestPath(self) -> None:
+		"""Coordinates move apart along the separations; a variable without tail gets the largest coordinate allowed."""
+		coordinates = LayeredLayout._SeparateCoordinates([0.0, 5.0, 100.0], [(0, 1, 20.0), (3, 1, 10.0), (1, 2, 30.0)])
+
+		self.assertEqual([0.0, 20.0, 100.0, 10.0], coordinates)
+
+	def test_Cycle(self) -> None:
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout._SeparateCoordinates([0.0, 0.0], [(0, 1, 1.0), (1, 0, 1.0)])
+		self.assertEqual("Separations form a cycle.", str(context.exception))

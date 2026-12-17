@@ -110,6 +110,7 @@ class Parts(Flag):
 	Prefix = 256    #: Prefix is present.
 	Postfix = 512   #: Postfix is present.
 	Hash = 1024     #: Hash is present.
+	Letter = 2048   #: Release is written as a letter, e.g. ``b`` in ``2004b`` (:class:`YearReleaseVersion`).
 #		AHead   = 256
 
 
@@ -485,6 +486,8 @@ class Version(metaclass=ExtendedType, slots=True):
 	#: Separator between an epoch and the rest of the version number. Debian writes ``2:1.2.3``; PEP 440 writes
 	#: ``2!1.2.3``, so :class:`PythonVersion` overrides this.
 	_EPOCH_SEPARATOR: ClassVar[str] = ":"
+
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = ()  #: Classes of another line, ordered after this one on a tie.
 
 	_parts:         _Parts         #: Integer flag enumeration of present parts in a version number.
 	_prefix:        str            #: Prefix string
@@ -982,6 +985,25 @@ class Version(metaclass=ExtendedType, slots=True):
 
 		return None
 
+	def _breakTie(self, other: Version) -> Nullable[bool]:
+		"""
+		Private helper method to order two versions with equal parts, whose classes are related by :attr:`_COMPARABLE`.
+
+		Such versions never compare equal: the version of the class naming the other is the smaller one, e.g. a
+		:class:`YearReleaseVersion` before a :class:`PythonVersion`.
+
+		:param other: Right operand.
+		:returns:     ``True``, if this version's class names the other's. |br|
+		              False if the other version's class names this one's. |br|
+		              Otherwise it's None (the classes aren't related by :attr:`_COMPARABLE`).
+		"""
+		if isinstance(other, self._COMPARABLE):
+			return True
+		elif isinstance(self, other._COMPARABLE):
+			return False
+
+		return None
+
 	def _minimum(self, actual: Version, expected: Version) -> Nullable[bool]:
 		"""
 		Check if a version fulfills a minimum requirement.
@@ -1081,7 +1103,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
+		):
 			pass
 		elif isinstance(other, str):
 			other = self.__class__.Parse(other)
@@ -1093,7 +1118,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, str, int")
 			raise ex
 
-		return self._equal(self, other)
+		if (result := self._equal(self, other)) and self._breakTie(other) is not None:
+			return False
+
+		return result
 
 	@mustoverride
 	def __ne__(self, other: Any) -> bool:
@@ -1114,7 +1142,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
+		):
 			pass
 		elif isinstance(other, str):
 			other = self.__class__.Parse(other)
@@ -1126,7 +1157,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, str, int")
 			raise ex
 
-		return not self._equal(self, other)
+		if (result := self._equal(self, other)) and self._breakTie(other) is not None:
+			return True
+
+		return not result
 
 	@mustoverride
 	def __lt__(self, other: Any) -> bool:
@@ -1149,7 +1183,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			other = other._lowerBound
@@ -1165,7 +1202,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		return self._compare(self, other) is True
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
+		return result is True
 
 	@mustoverride
 	def __le__(self, other: Any) -> bool:
@@ -1189,7 +1229,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		equalValue = True
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			equalValue = RangeBoundHandling.LowerBoundExclusive not in other._boundHandling
@@ -1206,7 +1249,9 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		result = self._compare(self, other)
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
 		return result if result is not None else equalValue
 
 	@mustoverride
@@ -1230,7 +1275,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		"""
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			other = other._upperBound
@@ -1246,7 +1294,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		return self._compare(self, other) is False
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
+		return result is False
 
 	@mustoverride
 	def __ge__(self, other: Any) -> bool:
@@ -1270,7 +1321,10 @@ class Version(metaclass=ExtendedType, slots=True):
 		equalValue = True
 		if other is None:
 			raise ValueError("Second operand is None.")
-		elif ((sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)):
+		elif (
+			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
+		):
 			pass
 		elif isinstance(other, VersionRange):
 			equalValue = RangeBoundHandling.UpperBoundExclusive not in other._boundHandling
@@ -1287,7 +1341,9 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		result = self._compare(self, other)
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
 		return not result if result is not None else equalValue
 
 	def __rshift__(self, other: Nullable[Union[Version, str, int]]) -> bool:
@@ -2556,7 +2612,7 @@ class CalendarVersion(Version):
 		micro = self._PARTCOUNT > 2 and (build or Parts.Micro in self._parts)
 		minor = withMinor or micro or build or Parts.Minor in self._parts
 
-		result = f".{self._minor}" if minor else ""
+		result = self._FormatMinor() if minor else ""
 		result += f".{self._micro}" if micro else ""
 		result += f".{self._build}" if build else ""
 		if self._releaseLevel is ReleaseLevel.Development:
@@ -2568,6 +2624,14 @@ class CalendarVersion(Version):
 		result += f"{self._postfixSeparator}{self._postfix}" if Parts.Postfix in self._parts else ""
 
 		return result
+
+	def _FormatMinor(self) -> str:
+		"""
+		Private helper method to format the minor number following the major number.
+
+		:returns: The minor number with its separator, e.g. ``.10``.
+		"""
+		return f".{self._minor}"
 
 
 @export
@@ -2752,9 +2816,39 @@ class YearWeekVersion(CalendarVersion):
 
 @export
 class YearReleaseVersion(CalendarVersion):
-	"""Representation of a calendar version number made of year and release per year like ``2021.2``."""
+	"""
+	Representation of a calendar version number made of year and release per year like ``2021.2``.
+
+	The release may be written as a letter, its ordinal in the alphabet: ``2004b`` is release 2 of 2004 in letter form,
+	``2004b.2`` build 2 of it (:attr:`Letter`). The IANA time zone database names its releases this way, and so did pytz
+	until 2013, before it numbered them ``2013.6`` - the 6th release of 2013. The letter form is a spelling: ``2004b``
+	is equal to ``2004.2``, and versions sort by year, release and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
+
+	A year-release version compares with a :class:`PythonVersion` by these numbers: ``2013d`` is older than ``2013.6``.
+	The two are never equal: on equal numbers, the year-release version is the older one, so ``2013d < 2013.4``.
+
+	.. attention::
+
+	   A :pep:`440` parser reads some version numbers in letter form as something else: ``2004a`` as an alpha release,
+	   ``2004b.2`` as beta 2 and ``2005r`` as a post-release, while ``2013d`` is invalid. :meth:`Parse` reads a letter
+	   without a number as a postfix, as of every calendar version. Parse the letter form with
+	   :pycode:`YearReleaseVersion.Parse(versionString, letter=True)`.
+	"""
 
 	_PARTCOUNT: ClassVar[int] = 2   #: A version number of this class carries year and release.
+
+	_LETTERS: ClassVar[str] = "abcdefghijklmnopqrstuvwxyz"  #: Letters of the releases within a year, in release order.
+
+	_LETTER_PATTERN: ClassVar[Pattern] = re_compile(
+		r"^"
+		r"(?P<prefix>rev|REV|[vViIrR])?"
+		r"(?P<year>\d+)"
+		r"(?P<letter>[a-z])"
+		r"(?:\.(?P<build>\d+))?"
+		r"$"
+	)  #: Regular expression to parse a year-release version in letter form from a string.
+
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = (PythonVersion, )  #: Compared by year, release and build number.
 
 	def __init__(
 		self,
@@ -2770,7 +2864,8 @@ class YearReleaseVersion(CalendarVersion):
 		post:             Nullable[int] = None,
 		dev:              Nullable[int] = None,
 		hash:             Nullable[str] = None,
-		postfixSeparator: Nullable[str] = None
+		postfixSeparator: Nullable[str] = None,
+		letter:           bool = False
 	) -> None:
 		"""
 		Initializes a year-release version number representation.
@@ -2788,6 +2883,7 @@ class YearReleaseVersion(CalendarVersion):
 		:param hash:             Optional, hash of the version control system's commit this version was built from.
 		:param postfixSeparator: Optional, the separator written in front of the postfix: ``+``, ``.``, ``-`` or ``""``.
 		                         Default: ``+``.
+		:param letter:           Optional, write the release as a letter, e.g. ``2004b`` for release 2. Default: ``False``.
 		:raises TypeError:       If parameter 'major' is not of type integer.
 		:raises ValueError:      If parameter 'major' is a negative number.
 		:raises TypeError:       If parameter 'minor' is not of type integer.
@@ -2813,11 +2909,99 @@ class YearReleaseVersion(CalendarVersion):
 		:raises ValueError:      If parameter 'postfixSeparator' isn't ``+``, and the postfix written after it would read as
 		                         another part of the version. |br|
 		                         Only ``+`` separates every postfix, e.g. one starting with a digit or one like ``a1``.
+		:raises ValueError:      If parameter 'letter' is None.
+		:raises TypeError:       If parameter 'letter' is not of type boolean.
+		:raises ValueError:      If parameter 'letter' is ``True``, but parameter 'release' is out of range 1..26. |br|
+		                         Release 1 is written ``a``, release 26 ``z``.
 		"""
 		super().__init__(
 			year, release, None, build, flags, prefix, postfix, level=level, number=number, post=post, dev=dev, hash=hash,
 			postfixSeparator=postfixSeparator
 		)
+
+		if letter is None:
+			raise ValueError("Parameter 'letter' is None.")
+		elif not isinstance(letter, bool):
+			ex = TypeError("Parameter 'letter' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(letter)}'.")
+			raise ex
+		elif letter and not 1 <= self._minor <= len(self._LETTERS):
+			ex = ValueError(f"Parameter 'letter' is True, but parameter 'release' is out of range 1..{len(self._LETTERS)}.")
+			ex.add_note(f"Got release '{release}'.")
+			ex.add_note("Release 1 is written 'a', release 26 'z'.")
+			raise ex
+
+		if letter:
+			self._parts |= Parts.Letter
+
+	@classmethod
+	def Parse(
+		cls,
+		versionString: Nullable[str],
+		validator:     Nullable[Predicate[CalendarVersion]] = None,
+		*,
+		letter:        bool = False
+	) -> YearReleaseVersion:
+		"""
+		Parse a version string and return a :class:`YearReleaseVersion` instance.
+
+		Without ``letter``, the version string is read as by :meth:`CalendarVersion.Parse`: ``2024.2``, ``2024.2.3`` (build
+		3) or ``2024.2rc1``. A letter without a number is a postfix there: ``2004b`` is ``2004`` with postfix ``b``.
+
+		With ``letter``, the version string is a year, a lower case letter and optionally a build number: ``2004b`` is
+		release 2 of 2004, ``2004b.2`` build 2 of it. It may carry one of the prefixes ``v``, ``i``, ``r`` or ``rev``.
+
+		:param versionString:          The version string to parse.
+		:param validator:              Optional, a validation function.
+		:param letter:                 Optional, the release is written as a letter. Default: ``False``.
+		:returns:                      An object representing a year-release version.
+		:raises TypeError:             If parameter ``versionString`` is not a string.
+		:raises ValueError:            If parameter ``versionString`` is None or empty.
+		:raises ValueError:            If parameter ``versionString`` isn't a calendar version number. |br|
+		                               It may carry one of the prefixes ``v``, ``i``, ``r`` or ``rev``, e.g.
+		                               ``v2024.04``.
+		:raises ValueError:            If parameter ``versionString`` has more numeric parts than the class describes
+		                               plus a build number. |br|
+		                               Use :class:`CalendarVersion` or :class:`YearMonthDayVersion` to parse a
+		                               three-part calendar version number with a build number.
+		:raises ValueError:            If parameter ``letter`` is ``True``, but ``versionString`` isn't a year followed by
+		                               a letter. |br|
+		                               The letter may be followed by a build number, e.g. ``2004b`` or ``2004b.2``.
+		:raises VersionValidatorError: If the parsed version is rejected by ``validator``.
+		"""
+		if not letter:
+			return super().Parse(versionString, validator)
+
+		if versionString is None:
+			raise ValueError("Parameter 'versionString' is None.")
+		elif not isinstance(versionString, str):
+			ex = TypeError("Parameter 'versionString' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(versionString)}'.")
+			raise ex
+		elif (versionString := versionString.strip()) == "":
+			raise ValueError("Parameter 'versionString' is empty.")
+
+		if (match := cls._LETTER_PATTERN.match(versionString)) is None:
+			ex = ValueError(f"Syntax error in parameter 'versionString': '{versionString}'")
+			ex.add_note("A year-release version in letter form is a year followed by a letter, e.g. '2004b' or '2004b.2'.")
+			ex.add_note("It may carry one of the prefixes 'v', 'i', 'r' or 'rev', e.g. 'v2004b'.")
+			raise ex
+
+		build = match["build"]
+
+		version = cls(
+			int(match["year"]),
+			cls._LETTERS.index(match["letter"]) + 1,
+			int(build) if build is not None else None,
+			Flags.Clean,
+			match["prefix"],
+			letter=True
+		)
+
+		if validator is not None and not validator(version):
+			raise VersionValidatorError(f"Failed to validate version string '{versionString}'.", version=version)
+
+		return version
 
 	@readonly
 	def Release(self) -> int:
@@ -2827,6 +3011,17 @@ class YearReleaseVersion(CalendarVersion):
 		:returns: The release number.
 		"""
 		return self._minor
+
+	@readonly
+	def Letter(self) -> str:
+		"""
+		Read-only property to return the release's letter, if the release is written as a letter (:attr:`Parts.Letter`).
+
+		It's the letter at position :attr:`Release` of the alphabet, e.g. ``b`` for release 2.
+
+		:returns: The release's letter, or ``""`` if the release is written as a number.
+		"""
+		return self._LETTERS[self._minor - 1] if Parts.Letter in self._parts else ""
 
 	def __hash__(self) -> int:
 		"""
@@ -2838,6 +3033,14 @@ class YearReleaseVersion(CalendarVersion):
 		:returns: Hash of this version number.
 		"""
 		return super().__hash__()
+
+	def _FormatMinor(self) -> str:
+		"""
+		Private helper method to format the release following the year: a letter in letter form, ``.2`` otherwise.
+
+		:returns: The release as written after the year.
+		"""
+		return self._LETTERS[self._minor - 1] if Parts.Letter in self._parts else f".{self._minor}"
 
 
 @export
@@ -3124,9 +3327,10 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 		"""
 		Check whether two versions' types can be related to each other.
 
-		Two versions relate when they are of the same class, or when one's class derives from the other's. So a
-		:class:`SemanticVersion` relates to a :class:`PythonVersion`, which derives from it, and not to a
-		:class:`CalendarVersion`, which is a sibling under :class:`Version`.
+		Two versions relate when they are of the same class, when one's class derives from the other's, or when one
+		class names the other in :attr:`~Version._COMPARABLE`. So a :class:`SemanticVersion` relates to a
+		:class:`PythonVersion`, which derives from it, and not to a :class:`CalendarVersion`, which is a sibling under
+		:class:`Version`. A :class:`YearReleaseVersion` relates to a :class:`PythonVersion`, which it names.
 
 		This is the single rule every part of a range applies: to its two bounds against each other, to a version
 		held against them, and to a bound assigned after construction.
@@ -3138,16 +3342,19 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 		leftType = left.__class__
 		rightType = right.__class__
 
-		return leftType is rightType or issubclass(leftType, rightType) or issubclass(rightType, leftType)
+		return (
+			leftType is rightType or issubclass(leftType, rightType) or issubclass(rightType, leftType)
+			or isinstance(right, leftType._COMPARABLE) or isinstance(left, rightType._COMPARABLE)
+		)
 
 	def _CheckCompatibility(self, other: Version) -> None:
 		"""
 		Check that a version can be related to this range's bounds.
 
-		The rule is the one :meth:`__init__` applies *between* the two bounds: the same class, or one deriving from
-		the other. So a range bounded by :class:`SemanticVersion` accepts a :class:`PythonVersion`, because that
-		derives from it, and refuses a :class:`CalendarVersion`, which is a sibling. A range whose bounds are both
-		unbound carries no type to check against, so it accepts any version.
+		The rule is the one :meth:`__init__` applies *between* the two bounds: the same class, one deriving from the
+		other, or one class naming the other (:meth:`_AreCompatible`). So a range bounded by :class:`SemanticVersion`
+		accepts a :class:`PythonVersion`, because that derives from it, and refuses a :class:`CalendarVersion`, which is
+		a sibling. A range whose bounds are both unbound carries no type to check against, so it accepts any version.
 
 		:param other:      The version to check against this range's bounds.
 		:raises TypeError: If the version's type is unrelated to this range's bounds.

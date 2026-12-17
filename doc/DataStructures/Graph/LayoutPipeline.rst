@@ -197,8 +197,15 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - \-
    * - :ref:`Groups <STRUCT/Graph/Layout/Groups>`
      - vertices, group paths
-     - per group, from the innermost outwards, the steps below on its vertices and subgroup boxes; a box per group
-     - ``group``, ``groupPadding``
+     - recursive: per group, from the innermost outwards, the steps below on its vertices and subgroup boxes;
+       integrated: the steps below on all vertices, keeping each group together; a box per group
+     - ``group``, ``groupPadding``, ``groupLayout``
+     - \-
+   * - :ref:`Border ports <STRUCT/Graph/Layout/BorderPorts>`
+     - edges to vertices left out
+     - an end point per edge in the outermost level's first or last rank, as wide as its label; after the steps below,
+       the frame, a port on it per edge, and the label's box beyond it
+     - ``borderPorts``, ``groupPadding``, ``edgeLabelSpacing``
      - \-
    * - :ref:`Components <STRUCT/Graph/Layout/Pipeline/Components>`
      - vertices, edges
@@ -500,6 +507,10 @@ Drawing on a Canvas
 :meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` turns the layout into a
 :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, whose y-axis points down, as large as the layout plus ``margin``:
 
+* the layout's **frame** becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its
+  value is the laid out graph, its outline ``frameStroke``) with a :class:`~pyTooling.Cartesian2D.Shapes.Port` and an
+  :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, both named ``(edge, EdgeEnd.Source)`` or
+  ``(edge, EdgeEnd.Destination)`` by the edge's end at the vertex left out; it comes first;
 * each **group** becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its
   value is the group's path) with an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in its top left corner; groups
   come first, enclosing ones before the groups they hold;
@@ -516,13 +527,16 @@ Drawing on a Canvas
   (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
 A line starts and its arrowhead ends exactly at the ports, and an end segment the layout made horizontal or vertical
-stays so. The groups come first, then the edges, so a renderer drawing in order puts the boxes on top of them. A
-derived class styles each element by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
+stays so. The frame and the groups come first, then the edges, so a renderer drawing in order puts the boxes on top of
+them. A derived class styles each element by overriding
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexStroke`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexFill`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._LabelFill`,
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke` or
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeLabelFill`, and draws a marker at a port, like a pin, by
-overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._PortMarker`.
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke`,
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeLabelFill` or
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._FrameStroke`, and draws a marker at a port, like a pin, by
+overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._PortMarker`, and at a border port, like an off-page
+connector, by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._BorderPortMarker`.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Rendering:
@@ -585,8 +599,9 @@ names the choices of the :term:`Eclipse Layout Kernel` (ELK) and of the :term:`O
      - splines through boxes of free space (:term:`Graphviz` ``dot``) [#Dobkin1997]_; orthogonal connector routing
        around obstacles, as libavoid does [#Wybrow2010]_; maze routing on a grid [#Lee1961]_.
    * - Groups
-     - \- (recursive layout of nested frames: pull request :ghpull:`757`)
-     - one integrated layout of compound graphs [#Sander1996]_ [#Sugiyama1991]_.
+     - recursive layout of nested frames; one integrated layout of compound graphs [#Sander1996]_
+     - compound graphs with frame borders as nodes of the ranks [#Sugiyama1991]_ [#Sander1996]_. ELK:
+       ``hierarchyHandling`` ``SEPARATE_CHILDREN`` (default, recursive), ``INCLUDE_CHILDREN`` (one run).
 
 Other kinds of layouts fit other graphs. They are out of scope of :mod:`pyTooling.Graph.Layout` (see
 :ref:`STRUCT/Graph/RejectedFeatures`):

@@ -31,15 +31,33 @@
 """
 Groups of a layered graph layout: vertices, which belong together, drawn inside a frame.
 
-:class:`GroupingMixin` lays out groups recursively, bottom-up: the content of each group (its own vertices and its
-subgroups) is laid out on its own, then the group is one box in the layout of its enclosing group. An edge leaving or
-entering a group ends inside the group at a point in its last or first rank, and continues from the group's border,
-where its port is fixed at that point's position, so it runs straight across the group's border.
+:class:`GroupingMixin` provides the methods :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` chooses from by its
+:class:`~pyTooling.Graph.Layout.Layered.GroupLayout` setting:
+
+* **Recursive**, bottom-up: the content of each group (its own vertices and its subgroups) is laid out on its own, then
+  the group is one box in the layout of its enclosing group. An edge leaving or entering a group ends inside the group
+  at a point in its last or first rank, and continues from the group's border, where its port is fixed at that point's
+  position, so it runs straight across the group's border.
+* **Integrated** (Sander, 1996 [#Sander1996]_): all vertices are ranked, ordered and placed at once. The members of a
+  group stay together in each rank, sibling groups keep one order in every rank, and each group's frame has one left and
+  one right border in all its ranks, which the coordinate assignment keeps apart from the other nodes. Each edge is
+  routed once. The :term:`Eclipse Layout Kernel` lays out compound graphs in one run with its option
+  ``org.eclipse.elk.hierarchyHandling`` set to ``INCLUDE_CHILDREN`` [#ELK]_.
+
+With border ports, the layout's top level is a frame, too: an edge to a vertex left out of the layout ends at a point in
+the top level's last rank (leaving) or first rank (entering), and continues straight to a port on the frame's border.
 
 .. seealso::
 
    :mod:`pyTooling.Graph.Layout.Layered`
       |rarr| The layered layout using these groups.
+
+.. rubric:: References
+
+.. [#Sander1996] G. Sander: *Layout of compound directed graphs*. Technical Report A/03/96, Universitaet des Saarlandes,
+   1996, :doi:`10.22028/D291-25806`.
+.. [#ELK] Eclipse Layout Kernel: option *Hierarchy Handling* (``org.eclipse.elk.hierarchyHandling``),
+   `eclipse.dev/elk <https://eclipse.dev/elk/reference/options/org-eclipse-elk-hierarchyHandling.html>`__.
 """
 from __future__              import annotations
 
@@ -61,30 +79,35 @@ class GroupingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
 	expects=(
-		"_direction", "_font", "_group", "_groupPadding", "_LINE_HEIGHT", "_ABSTRACT_SIDES", "_RequestPort", "_Arrange"
+		"_direction", "_font", "_group", "_groupPadding", "_vertexSpacing", "_edgeSpacing", "_edgeLabelSpacing",
+		"_borderPorts", "_LINE_HEIGHT",
+		"_ABSTRACT_SIDES", "_RequestPort", "_Arrange"
 	)
 ):
 	"""
-	A mixin providing the groups of a layered layout.
+	A mixin providing the groups and the border ports of a layered layout.
 
-	The host provides the settings ``_direction``, ``_font``, ``_group`` and ``_groupPadding``, the label's line height
-	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end
-	at a vertex, and ``_Arrange``, which lays out a set of vertices.
+	The host provides the settings ``_direction``, ``_font``, ``_group``, ``_groupPadding``, ``_vertexSpacing``,
+	``_edgeSpacing``, ``_edgeLabelSpacing`` and ``_borderPorts``, the label's line height ``_LINE_HEIGHT``, the sides
+	``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end at a vertex, and
+	``_Arrange``, which lays out a set of vertices.
 	"""
 
 	def _ArrangeGroups(
 		self,
-		vertexList:  list[Vertex],
-		edges:       list[Edge],
-		alongSizes:  list[float],
-		acrossSizes: list[float],
-		namedPorts:  list[Nullable[dict[Hashable, Port]]],
-		edgeLabels:  dict[Edge, tuple[str, float, float]],
-		entryPoints: list[int],
-		exitPoints:  list[int]
+		vertexList:   list[Vertex],
+		edges:        list[Edge],
+		alongSizes:   list[float],
+		acrossSizes:  list[float],
+		namedPorts:   list[Nullable[dict[Hashable, Port]]],
+		edgeLabels:   dict[Edge, tuple[str, float, float]],
+		entryPoints:  list[int],
+		exitPoints:   list[int],
+		borderLabels: dict[Edge, tuple[str, float, float]]
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
-		dict[Edge, _Route], dict[str, BoundingBox2D[float]]
+		dict[Edge, _Route], dict[str, BoundingBox2D[float]],
+		dict[Edge, tuple[PortSide, Point2D[float], BoundingBox2D[float]]], BoundingBox2D[float]
 	]:
 		"""
 		Lay out vertices in their groups, and the edges between them, starting at ``(0, 0)``.
@@ -96,21 +119,30 @@ class GroupingMixin(
 		label is placed on the level of the innermost group holding both its ends. On each level, an item holding an entry
 		or exit point is an entry or exit point of the level.
 
-		:param vertexList:  The vertices, in the graph's order.
-		:param edges:       The edges between them, in the graph's order.
-		:param alongSizes:  Size of each box along a rank.
-		:param acrossSizes: Size of each box across the ranks.
-		:param namedPorts:  Named ports of each vertex by name, or ``None``.
-		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
-		:param entryPoints: Indices of the entry points, in their order.
-		:param exitPoints:  Indices of the exit points, which go to the last rank.
-		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports, the
-		                    route of each edge, and the box of each group by path, enclosing groups first.
-		:raises TypeError:  If the group function returns neither a :class:`str` nor ``None``.
+		With border ports, the top level is framed like a group, without a label line: an edge to a vertex left out ends at
+		a point in the top level's last rank (leaving) or first rank (entering), as wide along the rank as the border
+		port's label, and continues straight to its port on the frame. The label's box is outside the frame, beyond the
+		port; the frame is as far from the layout's border as the labels need. Such an edge's label is placed on the top
+		level.
+
+		:param vertexList:   The vertices, in the graph's order.
+		:param edges:        The edges between them, in the graph's order.
+		:param alongSizes:   Size of each box along a rank.
+		:param acrossSizes:  Size of each box across the ranks.
+		:param namedPorts:   Named ports of each vertex by name, or ``None``.
+		:param edgeLabels:   Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param entryPoints:  Indices of the entry points, in their order.
+		:param exitPoints:   Indices of the exit points, which go to the last rank.
+		:param borderLabels: Text, size along a rank and size across the ranks of the border port's label of each edge to a
+		                     vertex left out, by edge; empty without border ports.
+		:returns:            The box, rank and order of each vertex, the side and position of each vertex' named ports,
+		                     the route of each edge, the box of each group by path, enclosing groups first, the side,
+		                     position and label box of each border port by edge, and the frame.
+		:raises TypeError:   If the group function returns neither a :class:`str` nor ``None``.
 		"""
 		paths: list[tuple[str, ...]] = []
 		for vertex in vertexList:
-			path = self._group(vertex)
+			path = None if self._group is None else self._group(vertex)
 			if path is None:
 				paths.append(())
 			elif not isinstance(path, str):
@@ -127,6 +159,22 @@ class GroupingMixin(
 		inSide =     toSide[PortSide.North]
 		padding =    self._groupPadding
 		header =     self._font._size * self._LINE_HEIGHT
+		gap =        self._edgeLabelSpacing
+
+		# Room for the border ports' labels beyond the frame: on the first rank's side for entering edges, on the last
+		# rank's side for leaving edges.
+		room = {PortSide.North: 0.0, PortSide.East: 0.0, PortSide.South: 0.0, PortSide.West: 0.0}
+		for edge, (_, _, across) in borderLabels.items():
+			side =       outSide if edge._source in index else inSide
+			room[side] = max(room[side], across + gap)
+
+		if self._borderPorts:
+			frameMargins = (
+				padding + room[PortSide.West], padding + room[PortSide.North], padding + room[PortSide.East],
+				padding + room[PortSide.South]
+			)
+		else:
+			frameMargins = (0.0, 0.0, 0.0, 0.0)
 
 		def shift(point: Point2D[float], dx: float, dy: float) -> Point2D[float]:
 			"""
@@ -161,6 +209,7 @@ class GroupingMixin(
 			"""
 			depth =   len(level)
 			members = [number for number in range(len(vertexList)) if paths[number][:depth] == level]
+			margins = frameMargins if depth == 0 else (padding, padding + header, padding, padding)
 
 			def itemOf(number: int) -> Hashable:
 				"""
@@ -204,9 +253,10 @@ class GroupingMixin(
 			original:   dict[Edge, tuple[Edge, int]]        = {}
 			pinned:     dict[int, bool]                     = {}
 			tempLabels: dict[Edge, tuple[str, float, float]] = {}
-			for edge in edges:
-				sourceInside =      paths[index[edge._source]][:depth] == level
-				destinationInside = paths[index[edge._destination]][:depth] == level
+			borderEnds: dict[Vertex, float]                  = {}
+			for edge in edges + list(borderLabels):
+				sourceInside =      edge._source in index and paths[index[edge._source]][:depth] == level
+				destinationInside = edge._destination in index and paths[index[edge._destination]][:depth] == level
 				if sourceInside and destinationInside:
 					source =      itemOf(index[edge._source])
 					destination = itemOf(index[edge._destination])
@@ -215,28 +265,26 @@ class GroupingMixin(
 
 					temp = items[source].EdgeToVertex(items[destination])
 					kind = 0
-					if edge in edgeLabels:
-						tempLabels[temp] = edgeLabels[edge]
-				elif sourceInside:
+				elif sourceInside or destinationInside:
 					end =                   Vertex(graph=graph)
-					pinned[len(tempList)] = False
+					along =                 borderLabels[edge][1] if depth == 0 else 0.0
+					pinned[len(tempList)] = destinationInside
+					borderEnds[end] =       along / 2
 					tempList.append(end)
-					tempAlong.append(0.0)
+					tempAlong.append(along)
 					tempAcross.append(0.0)
 					tempNamed.append(None)
-					temp = items[itemOf(index[edge._source])].EdgeToVertex(end)
-					kind = 1
-				elif destinationInside:
-					end =                   Vertex(graph=graph)
-					pinned[len(tempList)] = True
-					tempList.append(end)
-					tempAlong.append(0.0)
-					tempAcross.append(0.0)
-					tempNamed.append(None)
-					temp = end.EdgeToVertex(items[itemOf(index[edge._destination])])
-					kind = 2
+					if sourceInside:
+						temp = items[itemOf(index[edge._source])].EdgeToVertex(end)
+						kind = 1
+					else:
+						temp = end.EdgeToVertex(items[itemOf(index[edge._destination])])
+						kind = 2
 				else:
 					continue
+
+				if edge in edgeLabels and (kind == 0 or depth == 0):
+					tempLabels[temp] = edgeLabels[edge]
 
 				tempEdges.append(temp)
 				original[temp] = (edge, kind)
@@ -257,7 +305,10 @@ class GroupingMixin(
 				item = vertex._value
 				edge = original[temp][0]
 				if item is None:
-					return None, None
+					if depth > 0:
+						return None, None
+
+					return Port(inSide if vertex is temp._destination else outSide, offset=borderEnds[vertex]), None
 				elif not isinstance(item, tuple):
 					return self._RequestPort(vertexList[item], edge, ports)
 
@@ -275,12 +326,13 @@ class GroupingMixin(
 				itemIndex[itemOf(number)] for number in exitPoints if paths[number][:depth] == level
 			))
 
-			boxes, ranks, orders, ports, routes = self._Arrange(
-				tempList, tempEdges, tempAlong, tempAcross, tempNamed, tempLabels, tempEntries, tempExits, pinned, request
+			boxes, ranks, orders, ports, routes, _ = self._Arrange(
+				tempList, tempEdges, tempAlong, tempAcross, tempNamed, tempLabels, tempEntries, tempExits, pinned, request,
+				None
 			)
 
-			dx = 0.0 if depth == 0 else padding
-			dy = 0.0 if depth == 0 else padding + header
+			dx = margins[0]
+			dy = margins[1]
 			resultBoxes:  dict[int, BoundingBox2D[float]]                                                                = {}
 			resultRanks:  dict[int, int]                                                                                 = {}
 			resultOrders: dict[int, int]                                                                                 = {}
@@ -352,7 +404,7 @@ class GroupingMixin(
 					points =    points + inner
 					junctions = junctions + innerJunctions
 
-				if kind == 0:
+				if kind == 0 or depth == 0:
 					resultRoutes[edge] = (
 						points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label
 					)
@@ -365,13 +417,69 @@ class GroupingMixin(
 
 			labelBoxes =  [route[7][1] for route in routes.values() if route[7] is not None]
 			routePoints = [point for route in routes.values() for point in route[0]]
-			width =       max([box._maxX for box in boxes + labelBoxes] + [point._x for point in routePoints]) + 2 * dx
-			height =      max([box._maxY for box in boxes + labelBoxes] + [point._y for point in routePoints]) + dy + dx
+			width =       dx + margins[2] + max(
+				[box._maxX for box in boxes + labelBoxes] + [point._x for point in routePoints]
+			)
+			height =      dy + margins[3] + max(
+				[box._maxY for box in boxes + labelBoxes] + [point._y for point in routePoints]
+			)
 			return (
 				width, height, resultBoxes, resultRanks, resultOrders, resultPorts, resultRoutes, resultGroups, parts, ends
 			)
 
-		_, _, boxes, ranks, orders, ports, routes, groups, _, _ = arrange(())
+		width, height, boxes, ranks, orders, ports, routes, groups, _, _ = arrange(())
+		if self._borderPorts:
+			frame = BoundingBox2D(
+				frameMargins[0] - padding,
+				frameMargins[1] - padding,
+				width - frameMargins[2] + padding,
+				height - frameMargins[3] + padding
+			)
+		else:
+			frame = BoundingBox2D(0.0, 0.0, width, height)
+
+		# Continue each edge to a vertex left out straight to its port on the frame, and put the port's label beyond it.
+		borderPorts: dict[Edge, tuple[PortSide, Point2D[float], BoundingBox2D[float]]] = {}
+		for edge, (_, along, across) in borderLabels.items():
+			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
+			leaving =     edge._source in index
+			side =        outSide if leaving else inSide
+			inner =       points[-1] if leaving else points[0]
+			labelWidth =  across if horizontal else along
+			labelHeight = along if horizontal else across
+			if side is PortSide.North:
+				port = Point2D(inner._x, frame._minY)
+				box =  BoundingBox2D(
+					port._x - labelWidth / 2, port._y - gap - labelHeight, port._x + labelWidth / 2, port._y - gap
+				)
+			elif side is PortSide.South:
+				port = Point2D(inner._x, frame._maxY)
+				box =  BoundingBox2D(
+					port._x - labelWidth / 2, port._y + gap, port._x + labelWidth / 2, port._y + gap + labelHeight
+				)
+			elif side is PortSide.West:
+				port = Point2D(frame._minX, inner._y)
+				box =  BoundingBox2D(
+					port._x - gap - labelWidth, port._y - labelHeight / 2, port._x - gap, port._y + labelHeight / 2
+				)
+			else:
+				port = Point2D(frame._maxX, inner._y)
+				box =  BoundingBox2D(
+					port._x + gap, port._y - labelHeight / 2, port._x + gap + labelWidth, port._y + labelHeight / 2
+				)
+
+			routes[edge] = (
+				points + [port] if leaving else [port] + points,
+				isReversed,
+				sourceSide,
+				destinationSide,
+				sourceName,
+				destinationName,
+				junctions,
+				label
+			)
+			borderPorts[edge] = (side, port, box)
+
 		for edge, route in routes.items():
 			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = route
 			routes[edge] = (
@@ -384,7 +492,9 @@ class GroupingMixin(
 			[orders[number] for number in range(len(vertexList))],
 			[ports[number] for number in range(len(vertexList))],
 			routes,
-			groups
+			groups,
+			borderPorts,
+			frame
 		)
 
 	@staticmethod
@@ -413,3 +523,269 @@ class GroupingMixin(
 			result.append(point)
 
 		return result
+
+	def _ArrangeIntegrated(
+		self,
+		vertexList:  list[Vertex],
+		edges:       list[Edge],
+		alongSizes:  list[float],
+		acrossSizes: list[float],
+		namedPorts:  list[Nullable[dict[Hashable, Port]]],
+		edgeLabels:  dict[Edge, tuple[str, float, float]],
+		entryPoints: list[int],
+		exitPoints:  list[int]
+	) -> tuple[
+		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
+		dict[Edge, _Route], dict[str, BoundingBox2D[float]]
+	]:
+		"""
+		Lay out vertices in their groups, and the edges between them, all at once, starting at ``(0, 0)``.
+
+		Each group gets a number in the order, in which its path first appears, so an enclosing group's number is smaller
+		than its subgroups' numbers. The vertices are ranked, ordered and placed together, like without groups, but the
+		members of each group stay together in each rank; a group's frame encloses its members in the ranks from its first
+		to its last vertex, plus the padding on each side and a line for its label on top. Each edge is routed once, from
+		its source to its destination.
+
+		:param vertexList:  The vertices, in the graph's order.
+		:param edges:       The edges between them, in the graph's order.
+		:param alongSizes:  Size of each box along a rank.
+		:param acrossSizes: Size of each box across the ranks.
+		:param namedPorts:  Named ports of each vertex by name, or ``None``.
+		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param entryPoints: Indices of the entry points, in their order.
+		:param exitPoints:  Indices of the exit points, which go to the last rank.
+		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports, the
+		                    route of each edge, and the box of each group by path, enclosing groups first.
+		:raises TypeError:  If the group function returns neither a :class:`str` nor ``None``.
+		"""
+		groups:     dict[tuple[str, ...], int] = {}
+		groupPaths: list[tuple[int, ...]]      = []
+		for vertex in vertexList:
+			path = self._group(vertex)
+			if path is None:
+				groupPaths.append(())
+				continue
+			elif not isinstance(path, str):
+				ex = TypeError("Group function returned no 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(path)}' for vertex {vertex!r}.")
+				raise ex
+
+			names = tuple(name for name in path.split("/") if name != "")
+			groupPaths.append(tuple(groups.setdefault(names[:depth], len(groups)) for depth in range(1, len(names) + 1)))
+
+		boxes, ranks, orders, ports, routes, frames = self._Arrange(
+			vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, {},
+			self._RequestPort, groupPaths
+		)
+		return boxes, ranks, orders, ports, routes, {"/".join(path): frames[number] for path, number in groups.items()}
+
+	@staticmethod
+	def _FrameNodes(
+		vertexPaths: list[tuple[int, ...]],
+		rank:        list[int],
+		chains:      list[list[int]]
+	) -> tuple[list[tuple[int, ...]], dict[int, tuple[int, int, int]]]:
+		"""
+		Return the groups of each node of a component, whose groups are laid out integrated, and the ranks of each group.
+
+		A group spans the ranks from its first to its last vertex. A point of a long edge belongs to the innermost group
+		holding both of the edge's ends, so the edge leaves its upper end's groups and enters its lower end's groups in the
+		channels next to its ends. A rank, which a group spans, but in which it has no node, gets a placeholder node of the
+		group, a point without size, so the group's frame is kept free in this rank, too.
+
+		:param vertexPaths: The numbers of each vertex' groups, enclosing groups first.
+		:param rank:        The rank of each node: vertices, then points of long edges; placeholder nodes are appended.
+		:param chains:      The nodes of each chain, from its first to its last rank.
+		:returns:           The numbers of each node's groups, enclosing groups first; and the first rank, the last rank
+		                    and the enclosing group's number (``-1`` for none) of each group.
+		"""
+		nodePaths = list(vertexPaths) + [()] * (len(rank) - len(vertexPaths))
+		low:   dict[int, int]             = {}
+		high:  dict[int, int]             = {}
+		paths: dict[int, tuple[int, ...]] = {}
+		for node, path in enumerate(vertexPaths):
+			for depth, group in enumerate(path):
+				low[group] =   min(low.get(group, rank[node]), rank[node])
+				high[group] =  max(high.get(group, rank[node]), rank[node])
+				paths[group] = path[:depth + 1]
+
+		for chain in chains:
+			top =    nodePaths[chain[0]]
+			bottom = nodePaths[chain[-1]]
+			common = 0
+			while common < min(len(top), len(bottom)) and top[common] == bottom[common]:
+				common += 1
+
+			for node in chain[1:-1]:
+				nodePaths[node] = top[:common]
+
+		present = {(group, rank[node]) for node, path in enumerate(nodePaths) for group in path}
+		for group in sorted(paths, reverse=True):
+			for groupRank in range(low[group], high[group] + 1):
+				if (group, groupRank) not in present:
+					rank.append(groupRank)
+					nodePaths.append(paths[group])
+					for enclosing in paths[group]:
+						present.add((enclosing, groupRank))
+
+		return nodePaths, {
+			group: (low[group], high[group], path[-2] if len(path) > 1 else -1) for group, path in paths.items()
+		}
+
+	def _FrameSeparations(
+		self,
+		ranks:       list[list[int]],
+		nodePaths:   list[tuple[int, ...]],
+		vertexCount: int,
+		leftExtent:  list[float],
+		rightExtent: list[float]
+	) -> list[tuple[int, int, float]]:
+		"""
+		Return the smallest distances between the nodes of a component and the borders of its groups' frames.
+
+		Each group's frame has a left and a right border, two variables numbered after the nodes, the same in every rank,
+		so the frame is a rectangle. In each rank, the nodes and borders follow each other in order: a node is the padding
+		away from the borders of the frames enclosing it, two frames or a frame and a node outside of it keep the spacing
+		of two boxes, two nodes the spacing they keep without groups. A node of a rank, which a frame spans, is outside of
+		the frame, as the frame's border keeps it off in this rank. As sibling groups have one order in every rank (Sander,
+		1996), these distances have no cycle.
+
+		:param ranks:       The nodes of each rank, in order.
+		:param nodePaths:   The numbers of each node's groups, enclosing groups first.
+		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges or placeholder
+		                    nodes.
+		:param leftExtent:  Size of each node from its center to its left.
+		:param rightExtent: Size of each node from its center to its right.
+		:returns:           The smallest distances as tail, head and length.
+		"""
+		count =   len(leftExtent)
+		padding = self._groupPadding
+		borders: dict[int, int]               = {}
+		lengths: dict[tuple[int, int], float] = {}
+		for path in nodePaths:
+			for group in path:
+				if group not in borders:
+					borders[group] = count + 2 * len(borders)
+
+		for rankNodes in ranks:
+			previous =     -1
+			isNode =       False
+			isOpening =    False
+			previousPath = ()
+			for node in [*rankNodes, -1]:
+				path =   () if node < 0 else nodePaths[node]
+				common = 0
+				while common < min(len(path), len(previousPath)) and path[common] == previousPath[common]:
+					common += 1
+
+				pairs = []
+				for group in reversed(previousPath[common:]):
+					pairs.append((previous, borders[group] + 1, (rightExtent[previous] if isNode else 0.0) + padding))
+					previous =  borders[group] + 1
+					isNode =    False
+					isOpening = False
+
+				for group in path[common:]:
+					if previous >= 0:
+						if isNode:
+							length = rightExtent[previous] + (self._vertexSpacing if previous < vertexCount else self._edgeSpacing)
+						elif isOpening:
+							length = padding
+						else:
+							length = self._vertexSpacing
+
+						pairs.append((previous, borders[group], length))
+
+					previous =  borders[group]
+					isNode =    False
+					isOpening = True
+
+				if node >= 0:
+					if previous >= 0:
+						if isNode:
+							gap =    self._vertexSpacing if previous < vertexCount and node < vertexCount else self._edgeSpacing
+							length = rightExtent[previous] + gap + leftExtent[node]
+						elif isOpening:
+							length = padding + leftExtent[node]
+						else:
+							length = (self._vertexSpacing if node < vertexCount else self._edgeSpacing) + leftExtent[node]
+
+						pairs.append((previous, node, length))
+
+					previous =  node
+					isNode =    True
+					isOpening = False
+
+				for tail, head, length in pairs:
+					lengths[(tail, head)] = max(lengths.get((tail, head), length), length)
+
+				previousPath = path
+
+		return [(tail, head, length) for (tail, head), length in lengths.items()]
+
+	def _FrameExtents(
+		self,
+		along:       list[float],
+		leftExtent:  list[float],
+		rightExtent: list[float],
+		nodePaths:   list[tuple[int, ...]]
+	) -> dict[int, tuple[float, float]]:
+		"""
+		Return the smallest and largest coordinate along the ranks of each group's frame: its nodes, plus the padding of
+		each frame from the node outwards.
+
+		:param along:       The coordinate of each node's center along its rank.
+		:param leftExtent:  Size of each node from its center to its left.
+		:param rightExtent: Size of each node from its center to its right.
+		:param nodePaths:   The numbers of each node's groups, enclosing groups first.
+		:returns:           The smallest and largest coordinate of each group's frame by number.
+		"""
+		extents: dict[int, tuple[float, float]] = {}
+		for node, path in enumerate(nodePaths):
+			for depth, group in enumerate(path):
+				distance = (len(path) - depth) * self._groupPadding
+				low =      along[node] - leftExtent[node] - distance
+				high =     along[node] + rightExtent[node] + distance
+				if group in extents:
+					extents[group] = (min(extents[group][0], low), max(extents[group][1], high))
+				else:
+					extents[group] = (low, high)
+
+		return extents
+
+	def _FrameRooms(
+		self,
+		spans:     dict[int, tuple[int, int, int]],
+		rankCount: int
+	) -> tuple[list[float], list[float], dict[int, int], dict[int, int]]:
+		"""
+		Return the room each rank needs above it for the frames starting and below it for the frames ending there.
+
+		A frame's border is the padding plus a line for its label above its first rank, and the padding below its last
+		rank; an enclosing frame starting or ending in the same rank is that much further out.
+
+		:param spans:     The first rank, the last rank and the enclosing group's number (``-1`` for none) of each group.
+		:param rankCount: Number of ranks.
+		:returns:         The room above and below each rank, and per group the number of frames from it inwards, which
+		                  start (end) in its first (last) rank.
+		"""
+		header = self._font._size * self._LINE_HEIGHT
+		starts = {group: 1 for group in spans}
+		ends =   {group: 1 for group in spans}
+		for group in sorted(spans, reverse=True):
+			first, last, parent = spans[group]
+			if parent >= 0:
+				if spans[parent][0] == first:
+					starts[parent] = max(starts[parent], starts[group] + 1)
+
+				if spans[parent][1] == last:
+					ends[parent] = max(ends[parent], ends[group] + 1)
+
+		opening = [0.0] * rankCount
+		closing = [0.0] * rankCount
+		for group, (first, last, _) in spans.items():
+			opening[first] = max(opening[first], starts[group] * (self._groupPadding + header))
+			closing[last] =  max(closing[last], ends[group] * self._groupPadding)
+
+		return opening, closing, starts, ends

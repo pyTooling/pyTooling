@@ -362,9 +362,13 @@ silently. A caller collects the warnings to learn what was left out, see :ref:`W
    result; a call left without a collector stops with an :exc:`~pyTooling.Warning.UnhandledCriticalWarningError` instead
    of returning an incomplete result.
 
-A release whose version number the parser doesn't support, like pytz' ``2004d`` from before :pep:`440`, is skipped
+A release whose version number the parser doesn't support, like ``2.0b1pre`` from before :pep:`440`, is skipped
 and reported as an :class:`~pyTooling.Dependency.UnsupportedVersionWarning`. It is a critical warning: without a
-collector up the call-hierarchy, :exc:`~pyTooling.Warning.UnhandledCriticalWarningError` is raised.
+collector up the call-hierarchy, :exc:`~pyTooling.Warning.UnhandledCriticalWarningError` is raised. A release named by
+a year and a letter, like pytz' ``2004a``, ``2004b.2`` or ``2013d`` until 2013, is a
+:class:`~pyTooling.Versioning.YearReleaseVersion` in letter form, never read by the :pep:`440` parser, which reads
+``2004a`` as an alpha release. It sorts with the project's other releases (``2013d`` before ``2013.6``), and a
+requirement like ``pytz >= 2023.3`` is matched as before.
 
 A resolver whose :class:`~pyTooling.Timeout.Timeout` expired reports the requirements it left unresolved as a critical
 :class:`~pyTooling.Dependency.ResolutionTimeoutWarning`, with the configured seconds and the projects' names.

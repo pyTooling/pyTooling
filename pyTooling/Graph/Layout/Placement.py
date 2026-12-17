@@ -70,10 +70,11 @@ on each node's extent to its left and to its right, which includes the room for 
 .. [#Gansner1993] E. R. Gansner, E. Koutsofios, S. C. North, K.-P. Vo: *A technique for drawing directed graphs*. IEEE
    Transactions on Software Engineering 19 (3), 1993, pp. 214-230, :doi:`10.1109/32.221135`.
 """
-from typing                import ClassVar
+from typing                 import ClassVar, Optional as Nullable
 
-from pyTooling.Decorators  import export
-from pyTooling.MetaClasses import ExtendedType
+from pyTooling.Decorators   import export
+from pyTooling.MetaClasses  import ExtendedType
+from pyTooling.Graph.Layout import LayoutError
 
 
 @export
@@ -95,7 +96,8 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		segments:    list[tuple[int, int, float, float]],
 		vertexCount: int,
 		leftExtent:  list[float],
-		rightExtent: list[float]
+		rightExtent: list[float],
+		separations: Nullable[list[tuple[int, int, float]]]
 	) -> list[float]:
 		"""
 		Assign each node a coordinate along its rank, so that the edges' weighted horizontal extents are the smallest.
@@ -112,12 +114,18 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		The network simplex starts from the coordinates of :meth:`_AssignCoordinatesBrandesKoepf`; each edge's node starts
 		at the smaller of its ends' port coordinates.
 
+		Separations, e.g. the borders of group frames, replace the chains of the ranks' nodes: they are edges of weight
+		``0`` between the nodes and further variables, numbered after the nodes. The start is then moved apart by
+		:meth:`_SeparateCoordinates`.
+
 		:param ranks:       The nodes of each rank, in order.
 		:param segments:    The edges between neighbouring ranks: upper node, lower node, and the offset of the edge's
 		                    port from the upper and from the lower node's center.
 		:param vertexCount: Number of nodes, which are vertices; the following ones are points of long edges.
 		:param leftExtent:  Size of each node from its center to its left.
 		:param rightExtent: Size of each node from its center to its right.
+		:param separations: The smallest distances as tail, head and length, which replace the chains of the ranks; or
+		                    ``None``.
 		:returns:           The coordinate of each node's center along its rank.
 		"""
 		count =   len(leftExtent)
@@ -126,14 +134,23 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 		heads:   list[int]   = []
 		weights: list[float] = []
 		lengths: list[float] = []
-		for rank in ranks:
-			for left, right in zip(rank, rank[1:]):
-				gap = self._vertexSpacing if left < vertexCount and right < vertexCount else self._edgeSpacing
-				tails.append(left)
-				heads.append(right)
+		if separations is None:
+			for rank in ranks:
+				for left, right in zip(rank, rank[1:]):
+					gap = self._vertexSpacing if left < vertexCount and right < vertexCount else self._edgeSpacing
+					tails.append(left)
+					heads.append(right)
+					weights.append(0)
+					lengths.append(rightExtent[left] + gap + leftExtent[right])
+		else:
+			initial = self._SeparateCoordinates(initial, separations)
+			for tail, head, length in separations:
+				tails.append(tail)
+				heads.append(head)
 				weights.append(0)
-				lengths.append(rightExtent[left] + gap + leftExtent[right])
+				lengths.append(length)
 
+		variableCount = len(initial)
 		for number, (upper, lower, upperOffset, lowerOffset) in enumerate(segments):
 			weight = self._EDGE_WEIGHTS[2 * (upper >= vertexCount) + (lower >= vertexCount)]
 			initial.append(min(initial[upper] + upperOffset, initial[lower] + lowerOffset))
@@ -141,16 +158,66 @@ class PlacementMixin(metaclass=ExtendedType, mixin=True, expects=("_vertexSpacin
 				(upper, upperOffset),
 				(lower, lowerOffset)
 			):
-				tails.append(count + number)
+				tails.append(variableCount + number)
 				heads.append(node)
 				weights.append(weight)
 				lengths.append(-offset)
 
-		sequence = list(range(count, count + len(segments)))
+		sequence = list(range(variableCount, variableCount + len(segments)))
 		for rank in ranks:
 			sequence.extend(rank)
 
-		return self._NetworkSimplex(count + len(segments), sequence, tails, heads, weights, lengths, initial)[:count]
+		sequence.extend(range(count, variableCount))
+		return self._NetworkSimplex(
+			variableCount + len(segments), sequence, tails, heads, weights, lengths, initial
+		)[:count]
+
+	@staticmethod
+	def _SeparateCoordinates(along: list[float], separations: list[tuple[int, int, float]]) -> list[float]:
+		"""
+		Move coordinates apart, so that they keep the smallest distances given as separations (a longest path).
+
+		Each separation's head is at least its length after its tail. In an order, in which every separation points
+		forwards, each coordinate moves to the largest one its tails allow, if that is larger. A further variable, which
+		has no tail, gets the largest coordinate its heads allow.
+
+		:param along:        The coordinate of each node.
+		:param separations:  The smallest distances as tail, head and length, between the nodes and further variables,
+		                     numbered after the nodes.
+		:returns:            The coordinates of the nodes and the further variables.
+		:raises LayoutError: If the separations form a cycle.
+		"""
+		count =      max([len(along) - 1] + [max(tail, head) for tail, head, _ in separations]) + 1
+		coordinate = list(along) + [float("-inf")] * (count - len(along))
+		inDegree =   [0] * count
+		successors:   list[list[tuple[int, float]]] = [[] for _ in range(count)]
+		predecessors: list[list[tuple[int, float]]] = [[] for _ in range(count)]
+		for tail, head, length in separations:
+			successors[tail].append((head, length))
+			predecessors[head].append((tail, length))
+			inDegree[head] += 1
+
+		sequence = [node for node in range(count) if inDegree[node] == 0]
+		for node in sequence:
+			for head, _ in successors[node]:
+				inDegree[head] -= 1
+				if inDegree[head] == 0:
+					sequence.append(head)
+
+		if len(sequence) < count:
+			ex = LayoutError("Separations form a cycle.")
+			ex.add_note(f"Got {count - len(sequence)} variables on or after a cycle.")
+			raise ex
+
+		for node in sequence:
+			for tail, length in predecessors[node]:
+				coordinate[node] = max(coordinate[node], coordinate[tail] + length)
+
+		for node in reversed(sequence):
+			if coordinate[node] == float("-inf"):
+				coordinate[node] = min(coordinate[head] - length for head, length in successors[node])
+
+		return coordinate
 
 	def _AssignCoordinatesBrandesKoepf(
 		self,

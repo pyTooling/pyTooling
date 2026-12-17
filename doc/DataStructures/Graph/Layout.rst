@@ -252,6 +252,11 @@ group ``lib_utilities``. Each group is drawn as a dashed frame with its name in 
    for group in layout.Groups:
      print(group.Path, group.Label, group.BoundingBox)
 
+Parameter ``groupLayout`` chooses one of two methods (:class:`~pyTooling.Graph.Layout.Layered.GroupLayout`); both
+return the same data model and draw the same frames.
+
+.. rubric:: Recursive (default)
+
 The groups are laid out recursively, from the innermost ones outwards: a group's own vertices and subgroups are laid
 out on their own, then the group is one box in the layout of its enclosing group, ``groupPadding`` larger than its
 content on each side, plus a line for its label. An edge leaving a group leaves its content's last rank (an entering
@@ -267,6 +272,120 @@ know, where its edges go outside, so an edge between two groups may be longer th
   breaking; with ``exitPointRanking=ExitPointRanking.Last``, one holding an exit point and without outbound edges goes
   to the level's last rank.
 
+.. rubric:: Integrated
+
+With ``groupLayout=GroupLayout.Integrated``, all vertices are laid out at once, like Sander's layout of compound
+graphs [#Sander1996]_; the :term:`Eclipse Layout Kernel` lays out compound graphs in one run with
+``org.eclipse.elk.hierarchyHandling`` set to ``INCLUDE_CHILDREN`` [#ELKHierarchy]_:
+
+* The ranks are those of the layout without groups; a group spans the ranks from its first to its last vertex. A point
+  of a long edge belongs to the innermost group holding both ends of the edge.
+* The crossing reduction keeps the vertices of each group together in each rank, a subgroup as a block inside its group,
+  and gives sibling groups one order in every rank, so their frames can't intertwine [#Sander1996]_. A block sorts by
+  the mean position of its vertices; the order of sibling groups follows their blocks' mean positions of the previous
+  sweep. Only neighbours of the same group are swapped.
+* The coordinate assignment gets each frame's left and right border as two coordinates, the same in every rank the group
+  spans: a vertex is ``groupPadding`` away from the borders of its frames, a vertex or frame outside of a frame keeps
+  the usual spacing from its border. The network simplex places the borders together with the vertices; Brandes-Koepf's
+  coordinates are moved apart afterwards, where they violate a border.
+* A frame starts ``groupPadding`` plus a line for its label above its first rank and ends ``groupPadding`` below its
+  last rank; the channels next to these ranks grow by this room.
+* Each edge is routed once, from its source to its destination, like without groups; it crosses a frame's border where
+  its route meets it, also inside a channel between two ranks of a group.
+* Edge labels, entry and exit points, named ports and buses work as without groups.
+
+.. rubric:: Which method?
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 40 40
+
+   * - Property
+     - Recursive
+     - Integrated
+   * - Frames
+     - compact: as large as the group's content
+     - a rectangle over all ranks the group spans, as wide as its widest rank
+   * - Edges between groups
+     - leave and enter a group through its last and first rank; longer, more crossings
+     - routed like edges without groups; shorter, fewer crossings and bends
+   * - Edges crossing a frame
+     - only at its upper and lower border, straight
+     - at any border, also between two ranks of the group
+   * - Run time
+     - one layout per group
+     - one layout; the group's frames add coordinates
+
+Recursive suits groups with few edges between them, whose content is read on its own, e.g. libraries of a dependency
+graph. Integrated suits groups, which many edges cross, e.g. a classification across the graph's structure, or nested
+groups of single units.
+
+
+.. rubric:: References
+
+.. [#Sander1996] G. Sander: *Layout of compound directed graphs*. Technical Report A/03/96, Universität des Saarlandes,
+   1996, :doi:`10.22028/D291-25806`.
+.. [#ELKHierarchy] Eclipse Layout Kernel: option *Hierarchy Handling* (``org.eclipse.elk.hierarchyHandling``),
+   `eclipse.dev/elk <https://eclipse.dev/elk/reference/options/org-eclipse-elk-hierarchyHandling.html>`__.
+
+
+.. _STRUCT/Graph/Layout/BorderPorts:
+
+Border Ports
+************
+
+A layout of a part of a graph (see :ref:`STRUCT/Graph/Layout/Portion`) cuts the edges to the vertices left out. With
+``borderPorts=True``, the layout has a frame, and each such edge is routed to a port on it, named after the vertex left
+out, like an off-page connector of a schematic: an inbound edge comes from the side of the first rank, an outbound edge
+leaves to the side of the last rank. External wires of a block diagram, a top-level design's inputs and outputs, are
+drawn the same way: lay out the design's blocks, and leave out the vertices of its inputs and outputs.
+
+.. code-block:: python
+
+   layout = LayeredLayout(borderPorts=True).Compute(graph, blocks)
+
+   print(layout.Frame)
+   for borderPort in layout.BorderPorts:
+     print(borderPort.Label, borderPort.Side, borderPort.Position, borderPort.LabelBoundingBox)
+
+.. list-table:: Sides of the border ports
+   :header-rows: 1
+
+   * - Direction
+     - Inbound edges
+     - Outbound edges
+   * - :attr:`~pyTooling.Graph.Layout.LayoutDirection.TopToBottom`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.North`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.South`
+   * - :attr:`~pyTooling.Graph.Layout.LayoutDirection.BottomToTop`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.South`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.North`
+   * - :attr:`~pyTooling.Graph.Layout.LayoutDirection.LeftToRight`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.West`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.East`
+   * - :attr:`~pyTooling.Graph.Layout.LayoutDirection.RightToLeft`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.East`
+     - :attr:`~pyTooling.Graph.Layout.PortSide.West`
+
+The frame is the layout's outermost level, laid out like a group (see :ref:`STRUCT/Graph/Layout/Groups`): an edge to a
+vertex left out ends at a point in the last rank (an inbound edge: starts in the first rank) and continues straight
+across ``groupPadding`` to its port on the frame. That point is as wide along the rank as the port's label, so the
+labels of neighbouring ports don't overlap. A label is outside the frame, beyond its port and ``edgeLabelSpacing`` away
+from the frame; the frame is as far from the layout's border as the labels need.
+
+* Each omitted edge gets a border port of its own, also several edges to the same vertex left out. The edges stay listed
+  in :attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`.
+* A port's label is the label of the vertex left out, as the label function returns it.
+* An edge from a grouped vertex crosses its groups' borders first, then the frame's.
+* Border ports use the recursive group layout: with groups, ``borderPorts=True`` needs
+  ``groupLayout=GroupLayout.Recursive`` (the default); :attr:`GroupLayout.Integrated
+  <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>` raises :exc:`ValueError`.
+* An edge to a vertex left out keeps its label; it is placed on the outermost level, inside the frame.
+* The route's end at the frame is no named port: :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` (an inbound edge)
+  or :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort` (an outbound edge) is ``None``; its other end uses the
+  named port requested for it.
+* Without vertices left out, the layout still has a frame, ``groupPadding`` away from its content.
+
 
 .. _STRUCT/Graph/Layout/Model:
 
@@ -281,8 +400,11 @@ label, bounding box, rank, order in the rank and named ports - and an :class:`~p
 edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
 ports, its named ports, its junctions, and its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels` - an
 :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the text and its box beside the route - and a
-:class:`~pyTooling.Graph.Layout.GroupPlacement` per group. The coordinates are screen coordinates: x grows to the
-right, y downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+:class:`~pyTooling.Graph.Layout.GroupPlacement` per group. A layout with border ports has a
+:attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a :class:`~pyTooling.Graph.Layout.BorderPortPlacement` per
+omitted edge - the edge, its end at the vertex left out, the label, the side of the frame, the position and the label's
+box -, at which the edge's route starts or ends. The coordinates are screen coordinates: x grows to the right, y
+downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
 
 Each placement has a parent, the element holding it, e.g. the layout for a vertex' placement and the route for an edge's
 label. :class:`~pyTooling.Graph.Layout.Base` holds this relation (:attr:`~pyTooling.Graph.Layout.Base.Parent`), and
@@ -319,7 +441,8 @@ Laying Out a Part
 
 Parameter ``vertices`` of :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` lays out only the given
 vertices of a graph, with the edges between them; an edge to a vertex left out is listed in
-:attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`. The vertices may come from a filter, a
+:attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`, and routed to a port on the layout's frame with
+``borderPorts=True`` (see :ref:`STRUCT/Graph/Layout/BorderPorts`). The vertices may come from a filter, a
 :class:`~pyTooling.Graph.View`, or :func:`~pyTooling.Graph.Layout.collectNeighbourhood`, which collects a vertex and
 the vertices up to a number of edges away:
 
@@ -391,11 +514,20 @@ rectangle:
      print(port.AbsolutePosition, port.Direction)
 
 Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the group's path, with
-an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` in its top left corner, drawn before the edges. The
-styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
+an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` in its top left corner, drawn before the edges.
+
+A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the laid out graph, drawn
+first. It has a port and an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, both named by the tuple
+``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)`` of the edge's end at the vertex left out: the port points
+out of its side of the frame, and the label writes the port's label in the layout's font, centered in the label's box
+(:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, offset from the frame's top
+left corner). An edge to a vertex left out starts or ends at the frame's port.
+
+The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
 each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()``,
-``_EdgeLabelFill()`` or ``_GroupStroke()``, and draws a marker at a port, like a pin, by overriding ``_PortMarker()``,
-which returns a new shape per port, or ``None`` (the default) for no marker:
+``_EdgeLabelFill()``, ``_GroupStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding
+``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``; both return
+a new shape per port, or ``None`` (the default) for no marker:
 
 .. code-block:: python
 

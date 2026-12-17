@@ -40,7 +40,7 @@ from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineSt
                                            Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
-                                           EdgeRoute, EdgeLabelPlacement, GraphLayout
+                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -75,6 +75,7 @@ class Settings(Testcase):
 		self.assertEqual(6, builder.ArrowWidth)
 		self.assertEqual(5, builder.JunctionSize)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed), builder.GroupStroke)
+		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.FrameStroke)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -96,6 +97,8 @@ class Settings(Testcase):
 			({"junctionSize": 0},    ValueError, "Parameter 'junctionSize' isn't positive."),
 			({"groupStroke": None},  ValueError, "Parameter 'groupStroke' is None."),
 			({"groupStroke": RED},   TypeError,  "Parameter 'groupStroke' is not of type 'Stroke'."),
+			({"frameStroke": None},  ValueError, "Parameter 'frameStroke' is None."),
+			({"frameStroke": RED},   TypeError,  "Parameter 'frameStroke' is not of type 'Stroke'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -358,6 +361,59 @@ class Build(Testcase):
 		self.assertIs(TextAlignment.Left, label.Text.Alignment)
 		self.assertIs(VerticalAnchor.Top, label.Text.Anchor)
 		self.assertEqual(1 + layout.RouteCount + layout.PlacementCount, len(children))
+
+	def test_Frame(self) -> None:
+		"""The frame is drawn first, with a port and a label per border port, at which the edges start or end."""
+		graph =    Graph()
+		a =        Vertex(vertexID="A", graph=graph)
+		b =        Vertex(vertexID="B", graph=graph)
+		inbound =  Vertex(vertexID="in", graph=graph).EdgeToVertex(a)
+		outbound = b.EdgeToVertex(Vertex(vertexID="out", graph=graph))
+		a.EdgeToVertex(b)
+
+		layout =   LayeredLayout(borderPorts=True).Compute(graph, (a, b))
+		children = CanvasBuilder(margin=0).Build(layout).Children
+		frame =    children[0]
+		box =      layout.Frame
+
+		self.assertEqual(1 + layout.RouteCount + layout.PlacementCount, len(children))
+		self.assertIsInstance(frame, Rectangle)
+		self.assertIs(graph, frame.Value)
+		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), frame.Stroke)
+		self.assertIsNone(frame.Fill)
+		self.assertEqual(box, frame.BoundingBox)
+		self.assertEqual([(inbound, EdgeEnd.Source), (outbound, EdgeEnd.Destination)], list(frame.Ports))
+		self.assertEqual([(inbound, EdgeEnd.Source), (outbound, EdgeEnd.Destination)], list(frame.Labels))
+		for edge, end, side in (
+			(inbound,  EdgeEnd.Source,      PortSide.North),
+			(outbound, EdgeEnd.Destination, PortSide.South)
+		):
+			borderPort = layout.GetBorderPort(edge)
+			port =       frame.Ports[(edge, end)]
+			label =      frame.Labels[(edge, end)]
+			labelBox =   borderPort.LabelBoundingBox
+			self.assertIs(side, borderPort.Side)
+			self.assertEqual(DIRECTIONS[side], port.Direction)
+			self.assertIsNone(port.Marker)
+			self.assertEqual(
+				(borderPort.Position.X, borderPort.Position.Y), (port.AbsolutePosition.X, port.AbsolutePosition.Y)
+			)
+			self.assertIs(AreaLabelPlacement.Free, label.Placement)
+			self.assertEqual(borderPort.Label, label.Text.Content)
+			self.assertIs(TextAlignment.Center, label.Text.Alignment)
+			self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+			self.assertAlmostEqual((labelBox.MinX + labelBox.MaxX) / 2 - box.MinX, label.Text.Position.X)
+			self.assertAlmostEqual((labelBox.MinY + labelBox.MaxY) / 2 - box.MinY, label.Text.Position.Y)
+
+		shapes =      {child.Value: child for child in children[1:]}
+		start =       shapes[inbound].Children[0].Points[0]
+		tip =         shapes[outbound].Children[1].Points[0]
+		source =      layout.GetBorderPort(inbound).Position
+		destination = layout.GetBorderPort(outbound).Position
+		self.assertEqual((source.X, source.Y), (start.X, start.Y))
+		self.assertEqual((destination.X, destination.Y), (tip.X, tip.Y))
+		self.assertEqual({(inbound, EdgeEnd.Destination), (a.OutboundEdges[0], EdgeEnd.Source)}, set(shapes[a].Ports))
+		self.assertEqual({(outbound, EdgeEnd.Source), (a.OutboundEdges[0], EdgeEnd.Destination)}, set(shapes[b].Ports))
 
 	def test_ZeroLengthRoute(self) -> None:
 		graph =  Graph()
@@ -646,6 +702,26 @@ class Styling(Testcase):
 			self.assertEqual(Fill(RED), port.Marker.Fill)
 
 		self.assertIsNone(shapes[1].Ports[(edge, EdgeEnd.Destination)].Marker)
+
+	def test_BorderPortMarker(self) -> None:
+		class ConnectorBuilder(CanvasBuilder):
+			def _FrameStroke(self, layout: GraphLayout) -> Stroke:
+				return Stroke(2, RED)
+
+			def _BorderPortMarker(self, borderPort: BorderPortPlacement) -> Nullable[Rectangle]:
+				return Rectangle(Point2D(-2, -2), Point2D(2, -2), Point2D(2, 2), Point2D(-2, 2), fill=Fill(RED))
+
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		edge =  a.EdgeToVertex(Vertex(vertexID="B", graph=graph))
+
+		frame = ConnectorBuilder().Build(LayeredLayout(borderPorts=True).Compute(graph, (a, ))).Children[0]
+		port =  frame.Ports[(edge, EdgeEnd.Destination)]
+
+		self.assertEqual(Stroke(2, RED), frame.Stroke)
+		self.assertIsInstance(port.Marker, Rectangle)
+		self.assertIs(port, port.Marker.Parent)
+		self.assertEqual(Fill(RED), port.Marker.Fill)
 
 	def test_Shape(self) -> None:
 		"""A derived builder replaces the rectangle by another shape, which takes copies of its labels and ports."""
