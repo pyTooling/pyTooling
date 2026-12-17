@@ -984,6 +984,15 @@ class Version(metaclass=ExtendedType, slots=True):
 
 		return None
 
+	def _ParseOperand(self, operand: str) -> Version:
+		"""
+		Private helper method to parse a string operand of a comparison as a version of this class.
+
+		:param operand: The string operand.
+		:returns:       The operand as a version of this version's class.
+		"""
+		return self.__class__.Parse(operand)
+
 	def _breakTie(self, other: Version) -> Nullable[bool]:
 		"""
 		Private helper method to order two versions with equal parts, whose classes are related by :attr:`_COMPARABLE`.
@@ -1108,7 +1117,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		):
 			pass
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -1147,7 +1156,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		):
 			pass
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -1192,7 +1201,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		elif isinstance(other, VersionSet):
 			other = other._items[0]
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -1239,7 +1248,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		elif isinstance(other, VersionSet):
 			other = other._items[0]
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -1284,7 +1293,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		elif isinstance(other, VersionSet):
 			other = other._items[-1]
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -1331,7 +1340,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		elif isinstance(other, VersionSet):
 			other = other._items[-1]
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -1359,7 +1368,7 @@ class Version(metaclass=ExtendedType, slots=True):
 		elif isinstance(other, self.__class__):
 			pass
 		elif isinstance(other, str):
-			other = self.__class__.Parse(other)
+			other = self._ParseOperand(other)
 		elif isinstance(other, int):
 			other = self.__class__(other)
 		else:
@@ -3033,6 +3042,19 @@ class YearReleaseVersion(CalendarVersion):
 		:returns: Hash of this version number.
 		"""
 		return super().__hash__()
+
+	def _ParseOperand(self, operand: str) -> YearReleaseVersion:
+		"""
+		Private helper method to parse a string operand of a comparison as a year-release version.
+
+		A version in letter form reads an operand in letter form, if it has that shape: ``2004c`` is release 3 of 2004.
+		Otherwise, the operand is read without ``letter``: ``2004.3``.
+
+		:param operand: The string operand.
+		:returns:       The operand as a year-release version.
+		"""
+		letter = self._letter and self._LETTER_PATTERN.match(operand.strip()) is not None
+		return self.__class__.Parse(operand, letter=letter)
 
 	def _FormatMinor(self) -> str:
 		"""
