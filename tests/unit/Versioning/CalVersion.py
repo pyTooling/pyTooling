@@ -35,7 +35,7 @@ comparing, validating and formatting.
 from pyTooling.Versioning import Flags, Parts, ReleaseLevel, CalendarVersion, WordSizeValidator, MaxValueValidator, \
                                  YearMonthVersion, YearWeekVersion, YearReleaseVersion, YearMonthDayVersion, \
                                  RangeBoundHandling, VersionRange, VersionSet, VersionValidatorError, PythonVersion, \
-                                 PythonVersionExpression
+                                 PythonVersionExpression, SemanticVersion
 from pyTooling.Testing    import Testcase
 
 if __name__ == "__main__":  # pragma: no cover
@@ -893,8 +893,39 @@ class ComparisonOfYearReleaseAndPythonVersion(Testcase):
 
 		self.assertEqual(expected, sorted(reversed(expected)))
 
+	def test_NeverEqual(self) -> None:
+		"""Numerically equal versions of the two classes aren't equal: the year-release version is the older one."""
+		yearRelease = YearReleaseVersion.Parse("2013d", letter=True)
+		python =      PythonVersion.Parse("2013.4")
+
+		self.assertFalse(yearRelease == python)
+		self.assertFalse(python == yearRelease)
+		self.assertTrue(yearRelease != python)
+		self.assertTrue(python != yearRelease)
+		self.assertLess(yearRelease, python)
+		self.assertLessEqual(yearRelease, python)
+		self.assertGreater(python, yearRelease)
+		self.assertGreaterEqual(python, yearRelease)
+		self.assertFalse(python <= yearRelease)
+		self.assertFalse(yearRelease >= python)
+		self.assertEqual([yearRelease, python], sorted([python, yearRelease]))
+		self.assertEqual(2, len({yearRelease, python}))
+
+	def test_NeverEqual_NumberForm(self) -> None:
+		"""The letter form is a spelling: a year-release version in number form is ordered the same way."""
+		self.assertNotEqual(YearReleaseVersion(2013, 4), PythonVersion.Parse("2013.4"))
+		self.assertLess(YearReleaseVersion(2013, 4), PythonVersion.Parse("2013.4"))
+		self.assertLess(PythonVersion.Parse("2013.3"), YearReleaseVersion(2013, 4))
+
+	def test_SubclassStaysEqual(self) -> None:
+		"""Only classes related by '_COMPARABLE' are never equal: a Python version still equals a semantic version."""
+		self.assertEqual(SemanticVersion.Parse("1.0"), PythonVersion.Parse("1.0"))
+		self.assertEqual(PythonVersion.Parse("1.0"), SemanticVersion.Parse("1.0"))
+
 	def test_Expression(self) -> None:
 		self.assertNotIn(YearReleaseVersion.Parse("2013d", letter=True), PythonVersionExpression.Parse(">=2023.3"))
+		self.assertNotIn(YearReleaseVersion.Parse("2013d", letter=True), PythonVersionExpression.Parse("==2013.4"))
+		self.assertIn(YearReleaseVersion.Parse("2013d", letter=True), PythonVersionExpression.Parse("<2013.4"))
 		self.assertIn(YearReleaseVersion.Parse("2013d", letter=True), PythonVersionExpression.Parse(">=2013.1, <2013.6"))
 		self.assertIn(YearReleaseVersion.Parse("2013d", letter=True), PythonVersionExpression.Parse("~=2013.1"))
 
@@ -906,7 +937,8 @@ class ComparisonOfYearReleaseAndPythonVersion(Testcase):
 		)
 
 		self.assertIn(YearReleaseVersion.Parse("2013d", letter=True), versionRange)
-		self.assertNotIn(YearReleaseVersion.Parse("2014a", letter=True), versionRange)
+		self.assertIn(YearReleaseVersion.Parse("2014a", letter=True), versionRange)  # older than 2014.1
+		self.assertNotIn(YearReleaseVersion.Parse("2014b", letter=True), versionRange)
 
 	def test_OtherCalendarVersions(self) -> None:
 		"""Only the year-release class names the Python version: other calendar versions stay unrelated."""

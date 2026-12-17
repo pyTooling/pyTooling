@@ -486,7 +486,7 @@ class Version(metaclass=ExtendedType, slots=True):
 	#: ``2!1.2.3``, so :class:`PythonVersion` overrides this.
 	_EPOCH_SEPARATOR: ClassVar[str] = ":"
 
-	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = ()  #: Classes of another line, comparable with this one.
+	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = ()  #: Classes of another line, ordered after this one on a tie.
 
 	_parts:         _Parts         #: Integer flag enumeration of present parts in a version number.
 	_prefix:        str            #: Prefix string
@@ -984,6 +984,25 @@ class Version(metaclass=ExtendedType, slots=True):
 
 		return None
 
+	def _breakTie(self, other: Version) -> Nullable[bool]:
+		"""
+		Private helper method to order two versions with equal parts, whose classes are related by :attr:`_COMPARABLE`.
+
+		Such versions never compare equal: the version of the class naming the other is the smaller one, e.g. a
+		:class:`YearReleaseVersion` before a :class:`PythonVersion`.
+
+		:param other: Right operand.
+		:returns:     ``True``, if this version's class names the other's. |br|
+		              False if the other version's class names this one's. |br|
+		              Otherwise it's None (the classes aren't related by :attr:`_COMPARABLE`).
+		"""
+		if isinstance(other, self._COMPARABLE):
+			return True
+		elif isinstance(self, other._COMPARABLE):
+			return False
+
+		return None
+
 	def _minimum(self, actual: Version, expected: Version) -> Nullable[bool]:
 		"""
 		Check if a version fulfills a minimum requirement.
@@ -1085,7 +1104,7 @@ class Version(metaclass=ExtendedType, slots=True):
 			raise ValueError("Second operand is None.")
 		elif (
 			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
-			or isinstance(other, sC._COMPARABLE)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
 		):
 			pass
 		elif isinstance(other, str):
@@ -1098,7 +1117,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, str, int")
 			raise ex
 
-		return self._equal(self, other)
+		if (result := self._equal(self, other)) and self._breakTie(other) is not None:
+			return False
+
+		return result
 
 	@mustoverride
 	def __ne__(self, other: Any) -> bool:
@@ -1121,7 +1143,7 @@ class Version(metaclass=ExtendedType, slots=True):
 			raise ValueError("Second operand is None.")
 		elif (
 			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
-			or isinstance(other, sC._COMPARABLE)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
 		):
 			pass
 		elif isinstance(other, str):
@@ -1134,7 +1156,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, str, int")
 			raise ex
 
-		return not self._equal(self, other)
+		if (result := self._equal(self, other)) and self._breakTie(other) is not None:
+			return True
+
+		return not result
 
 	@mustoverride
 	def __lt__(self, other: Any) -> bool:
@@ -1159,7 +1184,7 @@ class Version(metaclass=ExtendedType, slots=True):
 			raise ValueError("Second operand is None.")
 		elif (
 			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
-			or isinstance(other, sC._COMPARABLE)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
 		):
 			pass
 		elif isinstance(other, VersionRange):
@@ -1176,7 +1201,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		return self._compare(self, other) is True
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
+		return result is True
 
 	@mustoverride
 	def __le__(self, other: Any) -> bool:
@@ -1202,7 +1230,7 @@ class Version(metaclass=ExtendedType, slots=True):
 			raise ValueError("Second operand is None.")
 		elif (
 			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
-			or isinstance(other, sC._COMPARABLE)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
 		):
 			pass
 		elif isinstance(other, VersionRange):
@@ -1220,7 +1248,9 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		result = self._compare(self, other)
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
 		return result if result is not None else equalValue
 
 	@mustoverride
@@ -1246,7 +1276,7 @@ class Version(metaclass=ExtendedType, slots=True):
 			raise ValueError("Second operand is None.")
 		elif (
 			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
-			or isinstance(other, sC._COMPARABLE)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
 		):
 			pass
 		elif isinstance(other, VersionRange):
@@ -1263,7 +1293,10 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		return self._compare(self, other) is False
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
+		return result is False
 
 	@mustoverride
 	def __ge__(self, other: Any) -> bool:
@@ -1289,7 +1322,7 @@ class Version(metaclass=ExtendedType, slots=True):
 			raise ValueError("Second operand is None.")
 		elif (
 			(sC := self.__class__) is (oC := other.__class__) or issubclass(sC, oC) or issubclass(oC, sC)
-			or isinstance(other, sC._COMPARABLE)
+			or isinstance(other, sC._COMPARABLE) or (isinstance(other, Version) and isinstance(self, oC._COMPARABLE))
 		):
 			pass
 		elif isinstance(other, VersionRange):
@@ -1307,7 +1340,9 @@ class Version(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Supported types for second operand: {getTypeName(self)}, VersionRange, VersionSet, str, int")
 			raise ex
 
-		result = self._compare(self, other)
+		if (result := self._compare(self, other)) is None:
+			result = self._breakTie(other)
+
 		return not result if result is not None else equalValue
 
 	def __rshift__(self, other: Nullable[Union[Version, str, int]]) -> bool:
@@ -2789,6 +2824,7 @@ class YearReleaseVersion(CalendarVersion):
 	is equal to ``2004.2``, and versions sort by year, release and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
 
 	A year-release version compares with a :class:`PythonVersion` by these numbers: ``2013d`` is older than ``2013.6``.
+	The two are never equal: on equal numbers, the year-release version is the older one, so ``2013d < 2013.4``.
 
 	.. attention::
 
@@ -3005,9 +3041,6 @@ class YearReleaseVersion(CalendarVersion):
 		:returns: The release as written after the year.
 		"""
 		return self._LETTERS[self._minor - 1] if self._letter else f".{self._minor}"
-
-
-PythonVersion._COMPARABLE = (YearReleaseVersion, )
 
 
 @export
@@ -3294,10 +3327,10 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 		"""
 		Check whether two versions' types can be related to each other.
 
-		Two versions relate when they are of the same class, when one's class derives from the other's, or when the
-		classes name each other in :attr:`~Version._COMPARABLE`. So a :class:`SemanticVersion` relates to a
+		Two versions relate when they are of the same class, when one's class derives from the other's, or when one
+		class names the other in :attr:`~Version._COMPARABLE`. So a :class:`SemanticVersion` relates to a
 		:class:`PythonVersion`, which derives from it, and not to a :class:`CalendarVersion`, which is a sibling under
-		:class:`Version`. A :class:`YearReleaseVersion` relates to a :class:`PythonVersion`, as both name each other.
+		:class:`Version`. A :class:`YearReleaseVersion` relates to a :class:`PythonVersion`, which it names.
 
 		This is the single rule every part of a range applies: to its two bounds against each other, to a version
 		held against them, and to a bound assigned after construction.
@@ -3311,7 +3344,7 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 
 		return (
 			leftType is rightType or issubclass(leftType, rightType) or issubclass(rightType, leftType)
-			or isinstance(right, leftType._COMPARABLE)
+			or isinstance(right, leftType._COMPARABLE) or isinstance(left, rightType._COMPARABLE)
 		)
 
 	def _CheckCompatibility(self, other: Version) -> None:
@@ -3319,7 +3352,7 @@ class VersionRange(Generic[V], metaclass=ExtendedType, slots=True):
 		Check that a version can be related to this range's bounds.
 
 		The rule is the one :meth:`__init__` applies *between* the two bounds: the same class, one deriving from the
-		other, or two classes naming each other (:meth:`_AreCompatible`). So a range bounded by :class:`SemanticVersion`
+		other, or one class naming the other (:meth:`_AreCompatible`). So a range bounded by :class:`SemanticVersion`
 		accepts a :class:`PythonVersion`, because that derives from it, and refuses a :class:`CalendarVersion`, which is
 		a sibling. A range whose bounds are both unbound carries no type to check against, so it accepts any version.
 
