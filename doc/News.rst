@@ -29,19 +29,23 @@ Version 10.x (2026)
 
    * :mod:`pyTooling.Versioning`
 
-     * Year-letter versions: :class:`~pyTooling.Versioning.YearLetterVersion` is a calendar version made of a year and
-       a letter per release in that year, like the IANA time zone database's and pytz' ``2004b`` and ``2004b.2``. The
-       letter is the release's ordinal (``a`` is 1), a number after it the build number, so
-       ``2004a < 2004b < 2004b.2 < 2004d``, and :meth:`~pyTooling.Versioning.YearLetterVersion.__str__` writes the
-       published spelling. It derives from :class:`~pyTooling.Versioning.YearReleaseVersion` and, unlike the other
-       calendar versions, compares with a :class:`~pyTooling.Versioning.PythonVersion`: ``2013d < 2013.6``.
+     * Letter form of a year-release version: with ``letter``, :class:`~pyTooling.Versioning.YearReleaseVersion` writes
+       the release as a letter, its ordinal in the alphabet, like the IANA time zone database's and pytz' ``2004b`` and
+       ``2004b.2`` (build 2): ``YearReleaseVersion(2004, 2, letter=True)``, read by
+       :pycode:`YearReleaseVersion.Parse("2004b", letter=True)`. The letter form is a spelling: ``2004b`` equals
+       ``2004.2``, versions sort ``2004a < 2004b < 2004b.2 < 2004d``, and
+       :attr:`~pyTooling.Versioning.YearReleaseVersion.Letter` returns the letter. Without ``letter``,
+       :meth:`~pyTooling.Versioning.YearReleaseVersion.Parse` reads ``2004b`` as before.
+     * A year-release version compares with a :class:`~pyTooling.Versioning.PythonVersion` by year, release and build
+       number: ``2013d < 2013.6``. The two are never equal; on equal numbers, the year-release version is the older
+       one. Other calendar versions stay unrelated to a :class:`~pyTooling.Versioning.PythonVersion`.
 
    .. rubric:: Changes
 
    * :mod:`pyTooling.Dependency`
 
      * :class:`~pyTooling.Dependency.PackageVersion` takes any :class:`~pyTooling.Versioning.Version`, e.g. a
-       :class:`~pyTooling.Versioning.YearLetterVersion`; it required a :class:`~pyTooling.Versioning.SemanticVersion`.
+       :class:`~pyTooling.Versioning.YearReleaseVersion`; it required a :class:`~pyTooling.Versioning.SemanticVersion`.
 
    .. rubric:: Bug Fixes
 
@@ -51,7 +55,8 @@ Version 10.x (2026)
        release named by a year and a letter as a :pep:`440` version: pytz' ``2004a`` was an alpha release, ``2004b.2``
        beta 2, ``2005r`` a post-release, and ``2013d`` was skipped with a critical
        :exc:`~pyTooling.Dependency.UnsupportedVersionWarning` - for pytz, 17 releases misread and 45 warnings. Such a
-       release is a :class:`~pyTooling.Versioning.YearLetterVersion` now, so all 126 releases of pytz are read.
+       release is a :class:`~pyTooling.Versioning.YearReleaseVersion` in letter form now, so all 126 releases of pytz
+       are read.
 
 .. topic:: :gh:`v10.6.0 - 16.12.2026 <pyTooling/pyTooling/releases/v10.6.0>`
 
