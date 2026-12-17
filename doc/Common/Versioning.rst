@@ -539,7 +539,7 @@ Variants
 
             .. rubric:: Direct Instantiation
 
-            A year-release version can be constructed from year and month numbers.
+            A year-release version can be constructed from year and release numbers.
 
             .. code-block:: python
 
@@ -548,82 +548,49 @@ Variants
 
             .. rubric:: Construction from String
 
-            A semantic version can also be created from a string containing a year-release version number by using the
-            class-method :meth:`~pyTooling.Versioning.YearReleaseVersion.Parse`. The string is parsed and a year-release
-            version gets returned.
+            A year-release version can also be created from a string containing a year-release version number by using
+            the class-method :meth:`~pyTooling.Versioning.YearReleaseVersion.Parse`. The string is parsed and a
+            year-release version gets returned.
 
             .. code-block:: python
 
                # Construct from string
                version = YearReleaseVersion.Parse("2024.2")
 
-            .. rubric:: Examples
+            .. rubric:: Letter Form
 
-            * Vivado: 2024.1
-
-         .. grid-item::
-            :columns: 6
-
-            .. rubric:: Condensed Class Definition
-
-            .. code-block:: Python
-
-               @export
-               class YearReleaseVersion(CalendarVersion):
-                 @classmethod
-                 def Parse(cls, versionString: Nullable[str], validator: Nullable[Callable[[YearReleaseVersion], bool]] = None) -> YearReleaseVersion:
-                   pass
-
-                 @readonly
-                 def Year(self) -> int:
-                   pass
-
-                 @readonly
-                 def Release(self) -> int:
-                   pass
-
-
-   .. tab-item:: Year-Letter Version
-
-      .. grid:: 2
-
-         .. grid-item::
-            :columns: 6
-
-            .. rubric:: Direct Instantiation
-
-            A year-letter version can be constructed from a year and the ordinal of the release's letter within the
-            year: ``1`` is ``a``, ``26`` is ``z``. A build number follows the letter.
+            The release may be written as a letter, its ordinal in the alphabet: ``2004b`` is release 2 of 2004, and
+            ``2004b.2`` is build 2 of it. Parameter ``letter`` asks for this form;
+            :meth:`~pyTooling.Versioning.YearReleaseVersion.__str__` writes it, and
+            :attr:`~pyTooling.Versioning.YearReleaseVersion.Letter` returns the letter.
 
             .. code-block:: python
 
                # Construct from numbers
-               version = YearLetterVersion(2004, 2)      # 2004b
-               version = YearLetterVersion(2004, 2, 2)   # 2004b.2
-
-            .. rubric:: Construction from String
-
-            A year-letter version can also be created from a string containing a year-letter version number by using
-            the class-method :meth:`~pyTooling.Versioning.YearLetterVersion.Parse`. The string is parsed and a
-            year-letter version gets returned. :meth:`~pyTooling.Versioning.YearLetterVersion.__str__` writes it in the
-            same spelling.
-
-            .. code-block:: python
+               version = YearReleaseVersion(2004, 2, 2, letter=True)    # 2004b.2
 
                # Construct from string
-               version = YearLetterVersion.Parse("2004b.2")
+               version = YearReleaseVersion.Parse("2004b.2", letter=True)
 
-            Versions sort by year, letter and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
+            The letter form is a spelling: ``2004b`` equals ``2004.2``, and versions sort by year, release and build
+            number: ``2004a < 2004b < 2004b.2 < 2004d``.
 
             .. attention::
 
-               A :pep:`440` parser reads some of these version numbers as something else: ``2004a`` as an alpha
-               release, ``2004b.2`` as beta 2 and ``2005r`` as a post-release, while ``2013d`` is invalid. Parse a
-               year-letter version with
-               :meth:`YearLetterVersion.Parse() <pyTooling.Versioning.YearLetterVersion.Parse>`.
+               Without ``letter``, :meth:`~pyTooling.Versioning.YearReleaseVersion.Parse` reads a letter without a
+               number as a postfix, as of every calendar version: ``2004b`` is ``2004`` with postfix ``b``. A
+               :pep:`440` parser reads some of these version numbers as something else: ``2004a`` as an alpha
+               release, ``2004b.2`` as beta 2 and ``2005r`` as a post-release, while ``2013d`` is invalid.
+
+            .. rubric:: Comparison with Python Versions
+
+            A year-release version compares with a :class:`~pyTooling.Versioning.PythonVersion` by year, release and
+            build number: ``2013d < 2013.6``. The two are never equal; on equal numbers, the year-release version is the
+            older one.
 
             .. rubric:: Examples
 
+            * Vivado: 2024.1
             * IANA time zone database: 2024a
             * pytz until 2013: 2004b.2, 2013d
 
@@ -632,7 +599,7 @@ Variants
 
             .. rubric:: Condensed Class Definition
 
-            .. condensed-class:: pyTooling.Versioning.YearLetterVersion
+            .. condensed-class:: pyTooling.Versioning.YearReleaseVersion
 
 
    .. tab-item:: Year-Month-Day Version
