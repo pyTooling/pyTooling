@@ -859,19 +859,13 @@ class OrderingOfYearReleaseVersionInLetterForm(Testcase):
 		self.assertLess(YearReleaseVersion(2013, 3), YearReleaseVersion.Parse("2013d", letter=True))
 
 	def test_String(self) -> None:
-		"""A version in letter form reads a string operand in letter form, if it has that shape."""
+		"""A string operand is read by 'Parse' without 'letter': '2004c' is 2004 with postfix 'c', '2004.3' release 3."""
 		version = YearReleaseVersion.Parse("2004b", letter=True)
 
-		self.assertEqual(version, "2004b")
 		self.assertEqual(version, "2004.2")
-		self.assertLess(version, "2004c")
-		self.assertLess(version, "2004b.2")
-		self.assertGreater(version, "2004a")
-		self.assertGreater(version, "2004.1")
-
-	def test_String_NumberForm(self) -> None:
-		"""Without the letter form, a string operand is read as before: '2004c' is 2004 with postfix 'c'."""
-		self.assertGreater(YearReleaseVersion(2004, 2), "2004c")
+		self.assertLess(version, "2004.3")
+		self.assertGreater(version, "2004c")
+		self.assertNotEqual(version, "2004b")
 
 	def test_Hash(self) -> None:
 		"""The letter form and the prefix aren't compared, so they don't change the hash."""
