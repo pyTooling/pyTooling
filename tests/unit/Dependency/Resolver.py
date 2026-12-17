@@ -48,7 +48,7 @@ from pyTooling.Dependency.Python   import PyProjectFile, PythonPackageDependency
 from pyTooling.Dependency.Resolver import CurrentEnvironmentResolver, PreReleasePolicy, Resolution, ResolutionStatus, \
                                           ResolutionStrategy, ResolvedRequirement, Resolver
 from pyTooling.Timeout             import Timeout
-from pyTooling.Warning             import UnhandledCriticalWarningError, WarningCollector
+from pyTooling.Warning             import CriticalWarning, UnhandledCriticalWarningError, WarningCollector
 from pyTooling.Testing             import Testcase
 
 from tests.unit.Dependency.FakeIndex import DocumentClientSession, DocumentSession, ProjectDocument
@@ -80,6 +80,7 @@ def _ReleaseDocument(requirements: list[str], extras: Nullable[list[str]] = None
 # tool 1.0, extra "fast" -> speedup; speedup 1.0 -> accel; empty has no release
 # flaky answers 503, offline fails to connect; shaky 1.0 answers 500 for its release
 # slow times out; lagging 1.0 times out for its release
+# tz numbers its releases like pytz: by year and letter until 2013d, then by year and number
 DOCUMENTS = {
 	"app/json":          ProjectDocument("app", "1.0"),
 	"app/1.0/json":      _ReleaseDocument(
@@ -114,7 +115,10 @@ DOCUMENTS = {
 	"shaky/1.0/json":    500,
 	"slow/json":         TimeoutError("Timed out."),
 	"lagging/json":      ProjectDocument("lagging", "1.0"),
-	"lagging/1.0/json":  TimeoutError("Timed out.")
+	"lagging/1.0/json":  TimeoutError("Timed out."),
+	"tz/json":           ProjectDocument("tz", "2004a", "2004b.2", "2005r", "2013d", "2013.6", "2023.3"),
+	"tz/2005r/json":     _ReleaseDocument([]),
+	"tz/2023.3/json":    _ReleaseDocument([])
 }
 
 
@@ -242,6 +246,19 @@ class Selection(ResolverTestcase):
 
 		self.assertIs(PreReleasePolicy.Include, resolver.PreReleases)
 		self.assertEqual("3.0rc1", str(resolution.Requirements[0].Release.Version))
+
+	def test_YearLetterRelease(self) -> None:
+		"""A project numbering releases by year and letter, like pytz, is resolved without a critical warning."""
+		for policy in PreReleasePolicy.Exclude, PreReleasePolicy.Include:
+			for specifier, expected in (("", "2023.3"), (">= 2023.3", "2023.3"), ("< 2013.6", "2005r")):
+				with self.subTest(policy=policy.name, specifier=specifier):
+					with WarningCollector() as collector:
+						resolution = Resolver(self._Index(), preReleases=policy).ResolveRequirements(
+							[Requirement(f"tz {specifier}")]
+						)
+
+					self.assertEqual([], [warning for warning in collector if isinstance(warning, CriticalWarning)])
+					self.assertEqual(expected, str(resolution.Requirements[0].Release.Version))
 
 	def test_NoMatchingRelease(self) -> None:
 		resolution = Resolver(self._Index()).ResolveRequirements([Requirement("old >= 2.0")])

@@ -57,7 +57,7 @@ from pyTooling.Common                import getFullyQualifiedName, firstKey, fir
 from pyTooling.URI                   import URL
 from pyTooling.Graph                 import Graph, Vertex
 from pyTooling.Licensing             import LicenseExpression, BaseLicense, UnknownLicense
-from pyTooling.Versioning            import SemanticVersion
+from pyTooling.Versioning            import SemanticVersion, Version
 from pyTooling.Warning               import CriticalWarning, Warning
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -1064,8 +1064,10 @@ class UnsupportedVersionWarning(CriticalWarning):
 	"""
 	A release's version number has a format the version parser doesn't support, therefore the release was skipped.
 
-	A package index lists every release a project ever published, also those numbered before :pep:`440`, e.g. pytz'
-	``2004d``. A skipped release is missing from the project, so the warning names it.
+	A package index lists every release a project ever published, also those numbered before :pep:`440`, e.g.
+	``2.0b1pre``. A skipped release is missing from the project, so the warning names it. A release named by a year
+	and a letter, like pytz' ``2004d``, isn't skipped: it's a :class:`~pyTooling.Versioning.YearReleaseVersion` in
+	letter form.
 
 	.. important::
 
@@ -1135,16 +1137,16 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		"""
 		Initializes a package version.
 
-		:param version:           Semantic version of this package.
+		:param version:           Version of this package, e.g. a :class:`~pyTooling.Versioning.SemanticVersion`.
 		:param package:           Package this version is associated to.
 		:param releasedAt:        Optional, release date and time.
-		:raises TypeError:        When parameter 'version' is not of type :class:`SemanticVersion`.
+		:raises TypeError:        When parameter 'version' is not of type :class:`~pyTooling.Versioning.Version`.
 		:raises TypeError:        When parameter 'package' is not of type :class:`Package`.
 		:raises TypeError:        When parameter 'releasedAt' is not of type :class:`~datetime.datetime`.
 		:raises ToolingException: When version already exists for the associated package.
 		"""
-		if not isinstance(version, SemanticVersion):
-			ex = TypeError("Parameter 'version' is not of type 'SemanticVersion'.")
+		if not isinstance(version, Version):
+			ex = TypeError("Parameter 'version' is not of type 'Version'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(version)}'.")
 			raise ex
 		elif version in package._versions:
