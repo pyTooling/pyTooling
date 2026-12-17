@@ -110,6 +110,7 @@ class Parts(Flag):
 	Prefix = 256    #: Prefix is present.
 	Postfix = 512   #: Postfix is present.
 	Hash = 1024     #: Hash is present.
+	Letter = 2048   #: Release is written as a letter. (e.g. b in ``2004b``, a :class:`YearReleaseVersion`).
 #		AHead   = 256
 
 
@@ -2849,8 +2850,6 @@ class YearReleaseVersion(CalendarVersion):
 
 	_COMPARABLE: ClassVar[tuple[type[Version], ...]] = (PythonVersion, )  #: Compared by year, release and build number.
 
-	_letter: bool  #: The release is written as a letter.
-
 	def __init__(
 		self,
 		year:             int,
@@ -2932,7 +2931,8 @@ class YearReleaseVersion(CalendarVersion):
 			ex.add_note("Release 1 is written 'a', release 26 'z'.")
 			raise ex
 
-		self._letter = letter
+		if letter:
+			self._parts |= Parts.Letter
 
 	@classmethod
 	def Parse(
@@ -3015,13 +3015,13 @@ class YearReleaseVersion(CalendarVersion):
 	@readonly
 	def Letter(self) -> str:
 		"""
-		Read-only property to return the release's letter, if the release is written as a letter (:attr:`_letter`).
+		Read-only property to return the release's letter, if the release is written as a letter (:attr:`Parts.Letter`).
 
 		It's the letter at position :attr:`Release` of the alphabet, e.g. ``b`` for release 2.
 
 		:returns: The release's letter, or ``""`` if the release is written as a number.
 		"""
-		return self._LETTERS[self._minor - 1] if self._letter else ""
+		return self._LETTERS[self._minor - 1] if Parts.Letter in self._parts else ""
 
 	def __hash__(self) -> int:
 		"""
@@ -3040,7 +3040,7 @@ class YearReleaseVersion(CalendarVersion):
 
 		:returns: The release as written after the year.
 		"""
-		return self._LETTERS[self._minor - 1] if self._letter else f".{self._minor}"
+		return self._LETTERS[self._minor - 1] if Parts.Letter in self._parts else f".{self._minor}"
 
 
 @export

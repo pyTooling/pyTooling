@@ -32,10 +32,10 @@ Version 10.x (2026)
      * Letter form of a year-release version: with ``letter``, :class:`~pyTooling.Versioning.YearReleaseVersion` writes
        the release as a letter, its ordinal in the alphabet, like the IANA time zone database's and pytz' ``2004b`` and
        ``2004b.2`` (build 2): ``YearReleaseVersion(2004, 2, letter=True)``, read by
-       :pycode:`YearReleaseVersion.Parse("2004b", letter=True)`. The letter form is a spelling: ``2004b`` equals
-       ``2004.2``, versions sort ``2004a < 2004b < 2004b.2 < 2004d``, and
-       :attr:`~pyTooling.Versioning.YearReleaseVersion.Letter` returns the letter. Without ``letter``,
-       :meth:`~pyTooling.Versioning.YearReleaseVersion.Parse` reads ``2004b`` as before.
+       :pycode:`YearReleaseVersion.Parse("2004b", letter=True)`. The form is recorded as the new
+       :attr:`Parts.Letter <pyTooling.Versioning.Parts.Letter>`. It's a spelling: ``2004b`` equals ``2004.2``, versions
+       sort ``2004a < 2004b < 2004b.2 < 2004d``, and :attr:`~pyTooling.Versioning.YearReleaseVersion.Letter` returns the
+       letter. Without ``letter``, :meth:`~pyTooling.Versioning.YearReleaseVersion.Parse` reads ``2004b`` as before.
      * A year-release version compares with a :class:`~pyTooling.Versioning.PythonVersion` by year, release and build
        number: ``2013d < 2013.6``. The two are never equal; on equal numbers, the year-release version is the older
        one. Other calendar versions stay unrelated to a :class:`~pyTooling.Versioning.PythonVersion`.

@@ -35,7 +35,7 @@ comparing, validating and formatting.
 from pyTooling.Versioning import Flags, Parts, ReleaseLevel, CalendarVersion, WordSizeValidator, MaxValueValidator, \
                                  YearMonthVersion, YearWeekVersion, YearReleaseVersion, YearMonthDayVersion, \
                                  RangeBoundHandling, VersionRange, VersionSet, VersionValidatorError, PythonVersion, \
-                                 PythonVersionExpression, SemanticVersion
+                                 PythonVersionExpression, SemanticVersion, PartsValidator
 from pyTooling.Testing    import Testcase
 
 if __name__ == "__main__":  # pragma: no cover
@@ -709,7 +709,33 @@ class InstantiationOfYearReleaseVersionInLetterForm(Testcase):
 
 	def test_Letter_Default(self) -> None:
 		"""Without the letter form, the release is written as a number."""
-		self.assertEqual("", YearReleaseVersion(2004, 2).Letter)
+		version = YearReleaseVersion(2004, 2)
+
+		self.assertEqual("", version.Letter)
+		self.assertNotIn(Parts.Letter, version.Parts)
+
+	def test_Parts(self) -> None:
+		"""The letter form is a part of the version number's spelling: 'Parts.Letter'."""
+		self.assertIn(Parts.Letter, YearReleaseVersion(2004, 2, letter=True).Parts)
+		self.assertIn(Parts.Letter, YearReleaseVersion.Parse("2004b.2", letter=True).Parts)
+
+	def test_Parts_NotCompared(self) -> None:
+		"""Equality and hash don't depend on 'Parts.Letter': '2004b' equals '2004.2'."""
+		letter = YearReleaseVersion(2004, 2, letter=True)
+		number = YearReleaseVersion(2004, 2)
+
+		self.assertNotEqual(letter.Parts, number.Parts)
+		self.assertEqual(letter, number)
+		self.assertEqual(hash(letter), hash(number))
+
+	def test_PartsValidator(self) -> None:
+		"""A validator can require or forbid the letter form."""
+		with self.assertRaises(ValueError) as context:
+			_ = YearReleaseVersion.Parse("2004b", PartsValidator(forbidden=Parts.Letter), letter=True)
+
+		self.assertEqual("Field 'Version.Letter' isn't allowed.", str(context.exception))
+
+		self.assertEqual("b", YearReleaseVersion.Parse("2004b", PartsValidator(Parts.Letter), letter=True).Letter)
 
 	def test_Letter_OutOfRange(self) -> None:
 		for release in (None, 0, 27):

@@ -560,7 +560,8 @@ Variants
             .. rubric:: Letter Form
 
             The release may be written as a letter, its ordinal in the alphabet: ``2004b`` is release 2 of 2004, and
-            ``2004b.2`` is build 2 of it. Parameter ``letter`` asks for this form;
+            ``2004b.2`` is build 2 of it. Parameter ``letter`` asks for this form, which is recorded as
+            :attr:`Parts.Letter <pyTooling.Versioning.Parts.Letter>` in the version's parts;
             :meth:`~pyTooling.Versioning.YearReleaseVersion.__str__` writes it, and
             :attr:`~pyTooling.Versioning.YearReleaseVersion.Letter` returns the letter.
 
@@ -572,8 +573,8 @@ Variants
                # Construct from string
                version = YearReleaseVersion.Parse("2004b.2", letter=True)
 
-            The letter form is a spelling: ``2004b`` equals ``2004.2``, and versions sort by year, release and build
-            number: ``2004a < 2004b < 2004b.2 < 2004d``.
+            The letter form is a spelling: ``2004b`` equals ``2004.2`` and has the same hash, although their parts
+            differ, and versions sort by year, release and build number: ``2004a < 2004b < 2004b.2 < 2004d``.
 
             .. attention::
 
