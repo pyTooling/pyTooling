@@ -50,7 +50,8 @@ Features
   three-cornered :class:`~pyTooling.Cartesian2D.Shapes.Triangle` narrowed down to a right, isosceles or equilateral
   triangle, the four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
   :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`, :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` or
-  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
+  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a rectangle with rounded corners
+  (:class:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle`), a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
   :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` with any number of corners, a
   :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction,
   a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles, a
@@ -1664,8 +1665,69 @@ A rectangle keeps the parallelogram's center, the trapezium's diagonals, and one
 
    :ref:`STRUCT/Cartesian2D/Parallelogram`
       |rarr| Its base-class, the trapezium with parallel opposite edges.
+   :ref:`STRUCT/Cartesian2D/RoundedRectangle`
+      |rarr| The rectangle with rounded corners.
    :ref:`STRUCT/Cartesian3D/Cuboid`
       |rarr| Its counterpart, the volume a rectangle corresponds to.
+
+
+.. _STRUCT/Cartesian2D/RoundedRectangle:
+
+RoundedRectangle
+================
+
+A :class:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle` is a rectangle, whose corners are rounded by quarter
+circles of a :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.CornerRadius`, like the boxes of a state chart or a
+block diagram. It is placed by the corners of the rectangle it rounds, which the constructor checks as a rectangle's,
+and the corner radius follows them as the fifth parameter. The radius must be positive and at most half the shorter
+edge, else the constructor raises :exc:`ValueError`; at half the shorter edge, the shorter edges have no straight part
+left, and the rectangle becomes a stadium.
+
+Corners, edges, diagonals, center and circumcircle are the rectangle's. The measures follow the rounded corners:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.Area` - the rectangle's area minus ``(4 - pi) * r * r``.
+* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.Perimeter` - the rectangle's perimeter minus
+  ``(8 - 2 * pi) * r``.
+* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.BoundingBox` - the box of the quarter circles, which is
+  smaller than the corners' box, when the rectangle is rotated by an angle that isn't a multiple of 90 |degree|.
+* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.Outline` - a closed path of four line segments and four arc
+  segments, starting on the first edge.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D
+   from pyTooling.Cartesian2D.Shapes import RoundedRectangle
+
+   state = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+   state.CornerRadius                 # 5
+   state.Area                         # 778.5398163397448
+   state.Perimeter                    # 111.41592653589794
+
+.. pytooling:canvas::
+   :caption: A rounded rectangle, a rotated one, and one with a corner radius of half its shorter edge.
+
+   stroke = Stroke(1, CurrentColor())
+   fill =   Fill(RGBAColor(70, 130, 180, 0.3))
+
+   RoundedRectangle(
+     Point2D(0, 0), Point2D(120, 0), Point2D(120, 60), Point2D(0, 60), 12, stroke=stroke, fill=fill, parent=canvas
+   )
+   RoundedRectangle(
+     Point2D(170, 10), Point2D(220, 60), Point2D(200, 80), Point2D(150, 30), 8, stroke=stroke, fill=fill, parent=canvas
+   )
+   RoundedRectangle(
+     Point2D(260, 10), Point2D(360, 10), Point2D(360, 50), Point2D(260, 50), 20, stroke=stroke, fill=fill, parent=canvas
+   )
+
+The renderers draw it as a rounded rectangle of their format: SVG as ``<rect>`` with ``rx`` and ``ry``, TikZ with the
+option ``rounded corners``, :term:`matplotlib` as a path of its outline.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Rectangle`
+      |rarr| Its base-class, the parallelogram with four right angles.
+   :ref:`STRUCT/Cartesian2D/CornerCutting`
+      |rarr| Rounded corners of a polyline.
 
 
 .. _STRUCT/Cartesian2D/Square:

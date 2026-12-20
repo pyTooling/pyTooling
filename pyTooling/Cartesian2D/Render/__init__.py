@@ -54,9 +54,10 @@ from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin, Label, Labels
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
                                           EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
-                                          Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          Trapezium, Parallelogram, Rectangle, RoundedRectangle, Square, Rhombus, \
+                                          Kite, Circle, Ellipse, RegularPolygon, CircularSector, CircularSegment, \
+                                          Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
+                                          Path as DrawablePath, Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -105,6 +106,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Trapezium:                "_RenderPolygon",
 		Parallelogram:            "_RenderPolygon",
 		Rectangle:                "_RenderPolygon",
+		RoundedRectangle:         "_RenderRoundedRectangle",
 		Square:                   "_RenderPolygon",
 		Rhombus:                  "_RenderPolygon",
 		Kite:                     "_RenderPolygon",
@@ -482,6 +484,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param polygon: The polygon.
 		:returns:       The parts the polygon is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[_Item]:
+		"""
+		Render a drawable rounded rectangle.
+
+		:param rectangle: The rounded rectangle.
+		:returns:         The parts the rounded rectangle is rendered to.
 		"""
 
 	@abstractmethod

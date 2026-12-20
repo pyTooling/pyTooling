@@ -49,10 +49,10 @@ from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDire
 from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     EllipticalArcSegment2D, QuadraticBezierSegment2D, \
-                                                    CubicBezierSegment2D, Polygon, Rectangle, Circle, Ellipse, \
-                                                    CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                                    EllipticalSector, EllipticalSegment, Path as DrawablePath, \
-                                                    Polyline, Text
+                                                    CubicBezierSegment2D, Polygon, Rectangle, RoundedRectangle, \
+                                                    Circle, Ellipse, CircularSector, CircularSegment, Annulus, \
+                                                    AnnularSector, EllipticalSector, EllipticalSegment, \
+                                                    Path as DrawablePath, Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibFormat, MatplotlibRenderer
 from pyTooling.Testing                       import Testcase
@@ -300,6 +300,18 @@ class Artists(Testcase):
 		polygon =   self._Artists(rectangle)[0]
 
 		self.assertEqual([[0, 0], [4, 0], [4, 2], [0, 2], [0, 0]], polygon.get_xy().tolist())
+
+	def test_RoundedRectangle(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 0.5, stroke=BLACK)
+		path =      self._Artists(rectangle)[0].get_path()
+		vertices =  path.vertices.tolist()
+
+		self.assertEqual([0.5, 0], vertices[0])
+		self.assertEqual([3.5, 0], vertices[1])
+		self.assertIn([4, 0.5], [[round(x, 9), round(y, 9)] for x, y in vertices])
+		self.assertEqual(0, min(x for x, _ in vertices))
+		self.assertEqual(2, max(y for _, y in vertices))
+		self.assertEqual(path.CLOSEPOLY, path.codes[-1])
 
 	def test_Circle(self) -> None:
 		circle = self._Artists(Circle(Point2D(5, 6), 2.5, stroke=BLACK))[0]
@@ -589,6 +601,16 @@ class Rotation(Testcase):
 		vertices = self._Artists(group)[0].get_xy().tolist()
 
 		self.assertEqual([[10, 0], [6, 0], [10, -3], [10, 0]], [[round(x, 9), round(y, 9)] for x, y in vertices])
+
+	def test_RoundedRectangle(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 0.5, stroke=BLACK)
+		group =     Group2D(Offset2D(10, 0), (rectangle, ), rotation=90)
+		vertices =  self._Artists(group)[0].get_path().vertices.tolist()
+
+		self.assertAlmostEqual(10, vertices[0][0])
+		self.assertAlmostEqual(0.5, vertices[0][1])
+		self.assertAlmostEqual(8, min(x for x, _ in vertices))
+		self.assertAlmostEqual(4, max(y for _, y in vertices))
 
 	def test_LineSegment(self) -> None:
 		group = Group2D(Offset2D(10, 0), (LineSegment2D(Point2D(1, 0), Point2D(2, 0), stroke=BLACK), ), rotation=90)

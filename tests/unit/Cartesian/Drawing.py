@@ -46,10 +46,10 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           Stroke, Fill, FontStyle, Font, StrokeMixin, StyleMixin, LineSegment2D, \
                                           ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
                                           CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
-                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
-                                          Kite, RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
-                                          Annulus, AnnularSector, EllipticalSector, EllipticalSegment, Path, Polyline, \
-                                          Text
+                                          EquilateralTriangle, Trapezium, Parallelogram, Rectangle, RoundedRectangle, \
+                                          Square, Rhombus, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -746,6 +746,24 @@ class Drawables(Testcase):
 		"""The geometry is checked as for a geometric rectangle."""
 		with self.assertRaises(ValueError):
 			_ = Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
+
+	def test_RoundedRectangle(self) -> None:
+		rectangle = RoundedRectangle(
+			Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 0.5, stroke=STROKE, fill=FILL
+		)
+
+		self.assertIsInstance(rectangle, Shapes.RoundedRectangle)
+		self.assertNotIsInstance(rectangle, Rectangle)
+		self.assertEqual(0.5, rectangle.CornerRadius)
+		self.assertIs(STROKE, rectangle.Stroke)
+		self.assertIs(FILL, rectangle.Fill)
+
+	def test_RoundedRectangle_CornerRadius(self) -> None:
+		"""The corner radius is checked as for a geometric rounded rectangle."""
+		with self.assertRaises(ValueError) as context:
+			_ = RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 2, stroke=STROKE)
+
+		self.assertEqual("Parameter 'cornerRadius' is larger than half the shorter edge.", str(context.exception))
 
 	def test_Square(self) -> None:
 		square = Square(Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2), stroke=STROKE, fill=FILL)
@@ -1530,6 +1548,12 @@ class Parents(Testcase):
 
 		self.assertTupleEqual((rectangle, ), group.Children)
 
+	def test_RoundedRectangle(self) -> None:
+		group =     Group2D()
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 0.5, parent=group)
+
+		self.assertTupleEqual((rectangle, ), group.Children)
+
 	def test_Rectangle_Int(self) -> None:
 		corner = Point2D(0, 0)
 
@@ -1977,6 +2001,17 @@ class Copies(Testcase):
 		self.assertIs(Rectangle, type(newRectangle))
 		self.assertIs(STROKE, newRectangle.Stroke)
 		self.assertIs(FILL, newRectangle.Fill)
+
+	def test_RoundedRectangle(self) -> None:
+		rectangle = RoundedRectangle(
+			Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 0.5, stroke=STROKE, fill=FILL
+		)
+
+		for newRectangle in (rectangle.Copy(), copy(rectangle), deepcopy(rectangle)):
+			self.assertIs(RoundedRectangle, type(newRectangle))
+			self.assertEqual(0.5, newRectangle.CornerRadius)
+			self.assertIs(STROKE, newRectangle.Stroke)
+			self.assertIs(FILL, newRectangle.Fill)
 
 	def test_Square(self) -> None:
 		square = Square(Point2D(0, 0), Point2D(2, 0), Point2D(2, 2), Point2D(0, 2), stroke=STROKE, fill=FILL)

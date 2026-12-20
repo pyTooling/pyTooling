@@ -61,9 +61,10 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          Parallelogram, Rectangle, RoundedRectangle, Square, Rhombus, Kite, Circle, \
+                                          Ellipse, RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -454,6 +455,19 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		corners = " -- ".join(self._Point(point) for point in polygon._points)
 		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {corners} -- cycle;"
+
+	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[str]:
+		"""
+		Render a drawable rounded rectangle as a closed path of lines, preceded by the path option ``rounded corners``.
+
+		:param rectangle: The rounded rectangle.
+		:returns:         The element's line.
+		"""
+		corners = " -- ".join(self._Point(point) for point in rectangle._points)
+		yield (
+			f"\\path{self._Options(rectangle._stroke, rectangle._fill)} "
+			f"[rounded corners={self._FormatNumber(rectangle._cornerRadius)}pt] {corners} -- cycle;"
+		)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		"""

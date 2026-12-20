@@ -45,9 +45,10 @@ from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                             Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, Circle, Ellipse, \
-                                             CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                             Polygon, RightTriangle, Rectangle, RoundedRectangle, Kite, \
+                                             RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
+                                             Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
+                                             Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -247,6 +248,32 @@ class Elements(Testcase):
 
 		self.assertEqual(f"{NS}polygon", polygon.tag)
 		self.assertEqual("0,0 4,0 4,2 0,2", polygon.get("points"))
+
+	def test_RoundedRectangle(self) -> None:
+		rectangle = RoundedRectangle(Point2D(1, 2), Point2D(5, 2), Point2D(5, 4), Point2D(1, 4), 0.5, stroke=BLACK)
+		element =   _Child(rectangle)
+
+		self.assertEqual(f"{NS}rect", element.tag)
+		self.assertTupleEqual(
+			("1", "2", "4", "2", "0.5", "0.5"),
+			tuple(element.get(name) for name in ("x", "y", "width", "height", "rx", "ry"))
+		)
+		self.assertIsNone(element.get("transform"))
+
+	def test_RoundedRectangle_Rotated(self) -> None:
+		"""A rounded rectangle along a diagonal is drawn around its center, rotated in the direction of its first edge."""
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(3, 3), Point2D(2, 4), Point2D(-1, 1), 0.5, stroke=BLACK)
+		element =   _Child(rectangle)
+
+		self.assertEqual("rotate(45 1 2)", element.get("transform"))
+		self.assertEqual("4.243", element.get("width"))
+		self.assertEqual("1.414", element.get("height"))
+
+	def test_RoundedRectangle_Up(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(3, 3), Point2D(2, 4), Point2D(-1, 1), 0.5, stroke=BLACK)
+		element =   _Child(rectangle, direction=YAxisDirection.Up)
+
+		self.assertEqual("rotate(-45 1 -2)", element.get("transform"))
 
 	def test_Kite(self) -> None:
 		kite =    Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=BLACK)

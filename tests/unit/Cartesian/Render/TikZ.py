@@ -44,9 +44,9 @@ from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                               EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                              Polygon, Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                              Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
-                                              Path as DrawablePath, Polyline, Text
+                                              Polygon, Rectangle, RoundedRectangle, Circle, Ellipse, CircularSector, \
+                                              CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                              EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -224,6 +224,20 @@ class Elements(Testcase):
 		line = _Child(Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
 
 		self.assertEqual("\\path (0,0) -- (4,0) -- (4,2) -- (0,2) -- cycle;", line)
+
+	def test_RoundedRectangle(self) -> None:
+		line = _Child(RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 0.5))
+
+		self.assertEqual("\\path [rounded corners=0.5pt] (0,0) -- (4,0) -- (4,2) -- (0,2) -- cycle;", line)
+
+	def test_RoundedRectangle_Stroke(self) -> None:
+		line = _Child(RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2), 1, stroke=BLACK))
+
+		self.assertEqual(
+			"\\path[draw={rgb,255:red,0;green,0;blue,0}, line width=1pt] [rounded corners=1pt] (0,0) -- (4,0) -- (4,2) -- "
+			"(0,2) -- cycle;",
+			line
+		)
 
 	def test_Circle(self) -> None:
 		line = _Child(Circle(Point2D(5, 6), 2.5))

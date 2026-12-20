@@ -63,9 +63,10 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          Parallelogram, Rectangle, RoundedRectangle, Square, Rhombus, Kite, Circle, \
+                                          Ellipse, RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -447,6 +448,16 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			closed=True,
 			**self._Style(polygon._stroke, polygon._fill)
 		)
+
+	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[Artist]:
+		"""
+		Render a drawable rounded rectangle as a path patch of its outline, in any direction of its edges.
+
+		:param rectangle: The rounded rectangle.
+		:returns:         The element's patch.
+		"""
+		outline = rectangle.Outline
+		yield self._PathPatch(outline._segments, True, self._FrameTransform(rectangle), rectangle._stroke, rectangle._fill)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Artist]:
 		"""

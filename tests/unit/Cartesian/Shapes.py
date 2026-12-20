@@ -44,11 +44,11 @@ from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                         Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
-                                         EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, \
-                                         CircularArcGeometry2D, CircularSector, CircularSegment, Annulus, \
-                                         AnnularSector, EllipticalArcGeometry2D, EllipticalSector, EllipticalSegment, \
-                                         Path
+                                         Parallelogram, Rectangle, RoundedRectangle, Square, Rhombus, Kite, \
+                                         RegularPolygon, EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, \
+                                         ArcAnglesMixin, CircularArcGeometry2D, CircularSector, CircularSegment, \
+                                         Annulus, AnnularSector, EllipticalArcGeometry2D, EllipticalSector, \
+                                         EllipticalSegment, Path
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
@@ -8199,3 +8199,134 @@ class Conversions(Testcase):
 			_ = path.ToPolygon()
 
 		self.assertEqual("Path has a segment, which isn't a line segment.", str(context.exception))
+
+
+class RoundedRectangles(Testcase):
+	def test_RoundedRectangle(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		self.assertIsInstance(rectangle, Rectangle)
+		self.assertEqual(5, rectangle.CornerRadius)
+		self.assertTupleEqual(((0, 0), (40, 0), (40, 20), (0, 20)), tuple(point.ToTuple() for point in rectangle.Points))
+		self.assertTupleEqual((20.0, 10.0), rectangle.Center.ToTuple())
+
+	def test_CornerRadius_HalfEdge(self) -> None:
+		"""A corner radius of half the shorter edge is allowed: the shorter edges have no straight part."""
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 10)
+		outline =   rectangle.Outline
+
+		self.assertListEqual(
+			[LineSegment2D, ArcSegment2D, ArcSegment2D, LineSegment2D, ArcSegment2D, ArcSegment2D],
+			[type(segment) for segment in outline.Segments]
+		)
+
+	def test_CornerRadius_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), None)
+
+		self.assertEqual("Parameter 'cornerRadius' is None.", str(context.exception))
+
+	def test_CornerRadius_str(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), "5")
+
+		self.assertEqual("Parameter 'cornerRadius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_CornerRadius_Zero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 0)
+
+		self.assertEqual("Parameter 'cornerRadius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_CornerRadius_TooLarge(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 10.5)
+
+		self.assertEqual("Parameter 'cornerRadius' is larger than half the shorter edge.", str(context.exception))
+		self.assertListEqual(["Got value '10.5'.", "Half the shorter edge is 10.0."], context.exception.__notes__)
+
+	def test_Corners_Parallelogram(self) -> None:
+		"""The corners are checked like a rectangle's."""
+		with self.assertRaises(ValueError) as context:
+			_ = RoundedRectangle(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), 1)
+
+		self.assertEqual("Inner angle of a rectangle is not 90°.", str(context.exception))
+
+	def test_Area(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		self.assertTrue(isclose(800 - (4 - pi) * 25, rectangle.Area))
+
+	def test_Perimeter(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		self.assertTrue(isclose(80 + 10 * pi, rectangle.Perimeter))
+		self.assertTrue(isclose(rectangle.Perimeter, rectangle.Outline.Length))
+
+	def test_BoundingBox(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		self.assertTupleEqual((0.0, 0.0, 40.0, 20.0), rectangle.BoundingBox.ToTuple())
+
+	def test_BoundingBox_Rotated(self) -> None:
+		"""Rotated by 45 degrees, the box encloses the quarter circles, not the corners."""
+		radius =    sqrt(2) / 2
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(2, 2), Point2D(1, 3), Point2D(-1, 1), radius)
+		expected =  (-radius, 1 - radius, 1 + radius, 2 + radius)
+
+		for value, expectedValue in zip(rectangle.BoundingBox.ToTuple(), expected):
+			self.assertAlmostEqual(expectedValue, value)
+
+	def test_RotatedBoundingBox(self) -> None:
+		"""Rotated by 90 degrees about the origin, a 40 x 20 box becomes a 20 x 40 box."""
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		self.assertTupleEqual((-20.0, 0.0, 0.0, 40.0), rectangle._RotatedBoundingBox(1, 0).ToTuple())
+
+	def test_Outline(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+		outline =   rectangle.Outline
+		segments =  outline.Segments
+
+		self.assertTrue(outline.IsClosed)
+		self.assertListEqual([LineSegment2D, ArcSegment2D] * 4, [type(segment) for segment in segments])
+		self.assertTupleEqual(
+			((5, 0), (40, 5), (35, 20), (0, 15)),
+			tuple(segment.Start.ToTuple() for segment in segments[::2])
+		)
+		for arc, center in zip(segments[1::2], ((35, 5), (35, 15), (5, 15), (5, 5))):
+			self.assertAlmostEqual(5, arc.Radius)
+			self.assertAlmostEqual(center[0], arc.Center.X)
+			self.assertAlmostEqual(center[1], arc.Center.Y)
+			self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
+
+	def test_Outline_Clockwise(self) -> None:
+		"""Corners given clockwise (y-axis up) give clockwise arcs."""
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), 5)
+
+		for arc in rectangle.Outline.Segments[1::2]:
+			self.assertIs(SweepDirection.Clockwise, arc.Direction)
+
+	def test_Copy(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5, value="box")
+
+		for duplicate in (rectangle.Copy(), copy(rectangle), deepcopy(rectangle)):
+			self.assertIs(RoundedRectangle, type(duplicate))
+			self.assertEqual(5, duplicate.CornerRadius)
+			self.assertEqual("box", duplicate.Value)
+			self.assertIsNot(rectangle.Points[0], duplicate.Points[0])
+
+	def test_Rotate(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		rectangle.Rotate(90, Point2D(0, 0))
+
+		self.assertEqual(5, rectangle.CornerRadius)
+		self.assertTupleEqual((-20.0, 0.0, 0.0, 40.0), rectangle.BoundingBox.ToTuple())
+
+	def test_repr(self) -> None:
+		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
+
+		self.assertEqual("RoundedRectangle((0, 0), (40, 0), (40, 20), (0, 20), 5)", repr(rectangle))

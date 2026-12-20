@@ -4246,6 +4246,277 @@ class Rectangle(Parallelogram[Coordinate]):
 
 
 @export
+class RoundedRectangle(Rectangle[Coordinate]):
+	"""
+	A rounded rectangle is a rectangle, whose corners are rounded by quarter circles of a corner radius.
+
+	Its corners, edges, diagonals, center and circumcircle are those of the rectangle it rounds, so it is placed and
+	checked like a rectangle. Its outline, area, perimeter and bounding box follow the rounded corners: each quarter
+	circle touches the two edges at its corner, :attr:`CornerRadius` away from the corner.
+	"""
+
+	_cornerRadius: float  #: Radius of the quarter circles rounding the corners.
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		cornerRadius:  float,
+		*,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a rounded rectangle with 4 corners and a corner radius.
+
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param cornerRadius:         Radius of the quarter circles rounding the corners, at most half the shorter edge.
+		:param labels:               Optional, labels of the rounded rectangle. Default: ``None``, no labels.
+		:param ports:                Optional, ports of the rounded rectangle. Default: ``None``, no ports.
+		:param value:                Optional, value of the rounded rectangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the rounded rectangle is added to. Default: ``None``, no
+		                             parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises CrossingEdgesError:  If two edges have a point in common, which isn't their shared corner.
+		:raises ValueError:          If parameter 'cornerRadius' is None.
+		:raises TypeError:           If parameter 'cornerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'cornerRadius' isn't positive.
+		:raises ValueError:          If parameter 'cornerRadius' is larger than half the shorter edge.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If opposite edges have different lengths.
+		:raises ValueError:          If an inner angle isn't 90 |degree|.
+		"""
+		super().__init__(p00, p01, p11, p10, labels=labels, ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		if cornerRadius is None:
+			raise ValueError("Parameter 'cornerRadius' is None.")
+		elif not isinstance(cornerRadius, (float, int)):
+			ex = TypeError("Parameter 'cornerRadius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(cornerRadius)}'.")
+			raise ex
+		elif cornerRadius <= 0:
+			ex = ValueError("Parameter 'cornerRadius' isn't positive.")
+			ex.add_note(f"Got value '{cornerRadius}'.")
+			raise ex
+		elif (
+			cornerRadius > (halfEdge := min(self._segments[0].Length, self._segments[1].Length) / 2)
+			and not isclose(cornerRadius, halfEdge)
+		):
+			ex = ValueError("Parameter 'cornerRadius' is larger than half the shorter edge.")
+			ex.add_note(f"Got value '{cornerRadius}'.")
+			ex.add_note(f"Half the shorter edge is {halfEdge}.")
+			raise ex
+
+		self._cornerRadius = cornerRadius
+
+		self.Parent = parent
+
+	@readonly
+	def CornerRadius(self) -> float:
+		"""
+		Read-only property to access the radius of the quarter circles rounding the corners (:attr:`_cornerRadius`).
+
+		:returns: The corner radius.
+		"""
+		return self._cornerRadius
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the area enclosed by the rounded rectangle.
+
+		It is the rectangle's area minus the four corner pieces outside the quarter circles, ``(4 - pi) * r * r``.
+
+		:returns: Area of the rounded rectangle.
+		"""
+		radius = self._cornerRadius
+		return self._segments[0].Length * self._segments[1].Length - (4 - pi) * radius * radius
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the perimeter of the rounded rectangle, the length of its outline.
+
+		It is the rectangle's perimeter, where each corner's two pieces of length ``r`` are replaced by a quarter circle,
+		``2 * (a + b) - (8 - 2 * pi) * r``.
+
+		:returns: Perimeter of the rounded rectangle.
+		"""
+		return 2 * (self._segments[0].Length + self._segments[1].Length) - (8 - 2 * pi) * self._cornerRadius
+
+	def _ArcCenters(self) -> tuple[tuple[float, float], ...]:
+		"""
+		Compute the centers of the quarter circles, one per corner.
+
+		Each center is :attr:`CornerRadius` away from both edges at its corner, inside the rectangle.
+
+		:returns: The centers' x- and y-coordinates, in the order of the corners.
+		"""
+		radius =  self._cornerRadius
+		corners = self._points
+		centers = []
+		for previous, corner, following in zip((corners[-1], *corners[:-1]), corners, (*corners[1:], corners[0])):
+			toPrevious = sqrt((previous._x - corner._x) ** 2 + (previous._y - corner._y) ** 2)
+			toNext =     sqrt((following._x - corner._x) ** 2 + (following._y - corner._y) ** 2)
+			centers.append((
+				corner._x + radius * ((previous._x - corner._x) / toPrevious + (following._x - corner._x) / toNext),
+				corner._y + radius * ((previous._y - corner._y) / toPrevious + (following._y - corner._y) / toNext)
+			))
+
+		return tuple(centers)
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the rounded rectangle.
+
+		Rotated by an angle, which isn't a multiple of 90 |degree|, it's smaller than the box of the corners: it encloses
+		the quarter circles, not the corners.
+
+		:returns: A new bounding box.
+		"""
+		radius =  self._cornerRadius
+		centers = self._ArcCenters()
+		xs =      [x for x, _ in centers]
+		ys =      [y for _, y in centers]
+		return BoundingBox2D(min(xs) - radius, min(ys) - radius, max(xs) + radius, max(ys) + radius)
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the rounded rectangle rotated about its frame's origin.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the rounded rectangle's frame.
+		"""
+		radius =  self._cornerRadius
+		centers = [(x * cosine - y * sine, x * sine + y * cosine) for x, y in self._ArcCenters()]
+		xs =      [x for x, _ in centers]
+		ys =      [y for _, y in centers]
+		return BoundingBox2D(min(xs) - radius, min(ys) - radius, max(xs) + radius, max(ys) + radius)
+
+	@readonly
+	def Outline(self) -> Path[float]:
+		"""
+		Read-only property to return a closed path of four line segments and four quarter circles, tracing the rounded
+		rectangle's outline.
+
+		The path starts on the first edge, :attr:`CornerRadius` away from the first corner, and runs along the edges in
+		the order of the corners: a line segment along each edge's straight part, then an arc segment around the next
+		corner. An edge exactly twice as long as the corner radius has no straight part, and no line segment.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		radius =    self._cornerRadius
+		corners =   self._points
+		centers =   self._ArcCenters()
+		first =     corners[0]
+		second =    corners[1]
+		third =     corners[2]
+		cross =     (second._x - first._x) * (third._y - second._y) - (second._y - first._y) * (third._x - second._x)
+		direction = SweepDirection.Counterclockwise if cross > 0 else SweepDirection.Clockwise
+		edges =     []
+		for corner, following in zip(corners, (*corners[1:], corners[0])):
+			length =   sqrt((following._x - corner._x) ** 2 + (following._y - corner._y) ** 2)
+			unitX =    (following._x - corner._x) / length
+			unitY =    (following._y - corner._y) / length
+			start =    (corner._x + unitX * radius, corner._y + unitY * radius)
+			straight = not isclose(length, 2 * radius)
+			end =      (following._x - unitX * radius, following._y - unitY * radius) if straight else start
+			edges.append((start, end, straight))
+
+		segments = []
+		for index, (start, end, straight) in enumerate(edges):
+			if straight:
+				segments.append(LineSegment2D(Point2D(*start), Point2D(*end)))
+
+			following = (index + 1) % 4
+			segments.append(ArcSegment2D(
+				Point2D(*end),
+				Point2D(*edges[following][0]),
+				center=Point2D(*centers[following]),
+				direction=direction
+			))
+
+		return Path(segments, closed=True)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new rounded rectangle as a copy of this rounded rectangle.
+
+		The copy holds copies of the corners, shared by its edges, and the same corner radius. Its corners are checked
+		again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this rounded rectangle.
+		"""
+		return self.__class__(
+			*self._points,
+			self._cornerRadius,
+			labels=self._CopyLabels(),
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this rounded rectangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, the same corner radius, and deep copies of the
+		:attr:`Value` and the key-value-pairs. Its corners are checked again.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this rounded rectangle.
+		"""
+		return self.__class__(
+			*self._points,
+			self._cornerRadius,
+			labels=self._DeepCopyLabels(memo),
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the rounded rectangle's string representation.
+
+		:returns: The string representation of the rounded rectangle, its corners and its corner radius.
+		"""
+		return f"{self.__class__.__name__}({', '.join(str(point) for point in self._points)}, {self._cornerRadius})"
+
+
+@export
 class Square(Rectangle[Coordinate], EquilateralMixin, RegularPolygonMixin):
 	"""
 	A square is a rectangle, where all edges have the same length and all inner angles are 90 |degree| .

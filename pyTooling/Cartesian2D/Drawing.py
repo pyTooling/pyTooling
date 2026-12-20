@@ -2577,6 +2577,136 @@ class Rectangle(Shapes.Rectangle[Coordinate], StyleMixin, Generic[Coordinate]):
 
 
 @export
+class RoundedRectangle(Shapes.RoundedRectangle[Coordinate], StyleMixin, Generic[Coordinate]):
+	"""
+	A drawable rounded rectangle: a :class:`pyTooling.Cartesian2D.Shapes.RoundedRectangle` drawn with an outline and a
+	fill.
+	"""
+
+	def __init__(
+		self,
+		p00:           Point2D[Coordinate],
+		p01:           Point2D[Coordinate],
+		p11:           Point2D[Coordinate],
+		p10:           Point2D[Coordinate],
+		cornerRadius:  float,
+		*,
+		stroke:        Nullable[Stroke] = None,
+		fill:          Nullable[Fill] = None,
+		labels:        Nullable[Iterable[Shapes.Label[Coordinate]]] = None,
+		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a drawable rounded rectangle with 4 corners, a corner radius and its styles.
+
+		:param p00:                  First corner.
+		:param p01:                  Second corner.
+		:param p11:                  Third corner.
+		:param p10:                  Fourth corner.
+		:param cornerRadius:         Radius of the quarter circles rounding the corners, at most half the shorter edge.
+		:param stroke:               Optional, style of the outline. Default: ``None``, no outline.
+		:param fill:                 Optional, style of the area. Default: ``None``, transparent.
+		:param labels:               Optional, labels of the rounded rectangle. Default: ``None``, no labels.
+		:param ports:                Optional, ports of the rounded rectangle. Default: ``None``, no ports.
+		:param value:                Optional, value of the rounded rectangle. Default: ``None``.
+		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:               Optional, the group or canvas the rounded rectangle is added to. Default: ``None``, no
+		                             parent.
+		:raises ValueError:          If parameter 'p00' is None.
+		:raises TypeError:           If parameter 'p00' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p01' is None.
+		:raises TypeError:           If parameter 'p01' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p11' is None.
+		:raises TypeError:           If parameter 'p11' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'p10' is None.
+		:raises TypeError:           If parameter 'p10' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:          If parameter 'cornerRadius' is None.
+		:raises TypeError:           If parameter 'cornerRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:          If parameter 'cornerRadius' isn't positive.
+		:raises ValueError:          If parameter 'cornerRadius' is larger than half the shorter edge.
+		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
+		:raises TypeError:           If parameter 'labels' is not iterable.
+		:raises ValueError:          If an element of parameter 'labels' is None.
+		:raises TypeError:           If an element of parameter 'labels' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:   If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError: If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:           If parameter 'ports' is not iterable.
+		:raises ValueError:          If an element of parameter 'ports' is None.
+		:raises TypeError:           If an element of parameter 'ports' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
+		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		:raises ValueError:          If opposite edges have different lengths.
+		:raises ValueError:          If two consecutive corners are the same point.
+		:raises ValueError:          If an inner angle isn't 90 |degree|.
+		"""
+		super().__init__(
+			p00,
+			p01,
+			p11,
+			p10,
+			cornerRadius,
+			labels=labels,
+			ports=ports,
+			value=value,
+			keyValuePairs=keyValuePairs,
+			parent=None if isinstance(parent, Container2DMixin) else parent
+		)
+		StyleMixin.__init__(self, stroke=stroke, fill=fill)
+
+		self.Parent = parent
+
+	def Copy(self) -> Self:
+		"""
+		Create a new drawable rounded rectangle as a copy of this rounded rectangle.
+
+		The copy holds copies of the corners, shared by its edges, and the same corner radius, stroke and fill. Its corners
+		are checked again. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this rounded rectangle.
+		"""
+		return self.__class__(
+			*self._points,
+			self._cornerRadius,
+			stroke=self._stroke,
+			fill=self._fill,
+			labels=self._CopyLabels(),
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this rounded rectangle for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, and the same corner radius, stroke and fill. Its corners
+		are checked again. It holds deep copies of the :attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this rounded rectangle.
+		"""
+		return self.__class__(
+			*self._points,
+			self._cornerRadius,
+			stroke=self._stroke,
+			fill=self._fill,
+			labels=self._DeepCopyLabels(memo),
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+
+@export
 class Square(Shapes.Square[Coordinate], StyleMixin, Generic[Coordinate]):
 	"""
 	A drawable square: a :class:`pyTooling.Cartesian2D.Shapes.Square` drawn with an outline and a fill.

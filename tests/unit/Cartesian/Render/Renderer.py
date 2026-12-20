@@ -40,9 +40,9 @@ from pyTooling.Cartesian2D         import Angle, Point2D, Offset2D, Size2D, Cart
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, Stroke, Font, LineSegment2D, \
                                           ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
-                                          CubicBezierSegment2D, Polygon, Trapezium, Parallelogram, Rectangle, Square, \
-                                          Rhombus, Kite, RegularPolygon, Circle, Ellipse, CircularSector, \
-                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          CubicBezierSegment2D, Polygon, Trapezium, Parallelogram, Rectangle, \
+                                          RoundedRectangle, Square, Rhombus, Kite, RegularPolygon, Circle, Ellipse, \
+                                          CircularSector, CircularSegment, Annulus, AnnularSector, EllipticalSector, \
                                           EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Common              import StringEnum
 from pyTooling.MetaClasses         import AbstractClassError
@@ -97,6 +97,9 @@ class NameRenderer(Renderer[str, str]):
 
 	def _RenderPolygon(self, polygon: Polygon) -> Iterator[str]:
 		yield "Polygon"
+
+	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[str]:
+		yield "RoundedRectangle"
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		yield "Circle"
@@ -301,6 +304,12 @@ class Dispatch(Testcase):
 		Square(*_Corners(0, 0, 1, 1), parent=canvas)
 
 		self.assertEqual("Polygon\nPolygon\nPolygon\nPolygon", NameRenderer(canvas).Render())
+
+	def test_RoundedRectangle(self) -> None:
+		canvas = Canvas2D()
+		RoundedRectangle(*_Corners(0, 0, 2, 1), 0.5, parent=canvas)
+
+		self.assertEqual("RoundedRectangle", NameRenderer(canvas).Render())
 
 	def test_Quadrilaterals(self) -> None:
 		canvas = Canvas2D()
