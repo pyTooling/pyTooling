@@ -43,6 +43,7 @@ Features
 * **Paths** - a :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or
   closed, like SVG's ``<path>``; a :class:`~pyTooling.Cartesian2D.Shapes.Polyline` is a path of line segments, built
   from points. Paths, polylines and polygons convert into each other, where no approximation is needed.
+  :func:`~pyTooling.Cartesian2D.cutCorners` rounds or smooths the corners of a polyline by Bezier curves.
 * **Shapes placed by their corners**, so a shape is positioned by the points it is built from - a circle by its
   center.
 * Shapes validated on construction: a :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with any number of corners, the
@@ -2728,6 +2729,56 @@ curve, as a curve can't be converted without an approximation.
       |rarr| Its base-class, the chain of segments of any kind.
    :ref:`STRUCT/Cartesian2D/Polygon`
       |rarr| The closed shape of straight edges, which encloses an area.
+   :ref:`STRUCT/Cartesian2D/CornerCutting`
+      |rarr| A polyline's corners rounded or smoothed by Bezier curves.
+
+
+.. _STRUCT/Cartesian2D/CornerCutting:
+
+Corner Cutting
+==============
+
+:func:`~pyTooling.Cartesian2D.cutCorners` turns the points of a polyline into segments of a
+:ref:`path <STRUCT/Cartesian2D/Path>`, whose corners are cut by cubic Bezier curves, like a routed edge of a graph
+drawn with round bends. Each curve starts on the edge leading into a corner and ends on the edge leading out of it;
+its control points are on these edges, so the curve joins both edges in their directions. The rest of each edge stays
+a line segment.
+
+* **Rounded** - a finite radius rounds each corner by an arc of that radius, approximated by the curve: at a right
+  angle, the curve touches both edges the radius away from the corner. Where that's more than half the shorter of the
+  two edges, the arc touches that edge at its midpoint, and its radius gets smaller.
+* **Smooth** - the default radius ``math.inf`` cuts each corner from the midpoint of the incoming edge to the midpoint
+  of the outgoing edge. Neighboring curves meet at the midpoints, so the polyline becomes a smooth curve through the
+  midpoints of its edges; only the first half of the first edge and the last half of the last edge stay straight.
+
+A point on a straight line through its neighbors, or one where the polyline turns back, isn't cut. Consecutive points
+at the same position count as one point.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D, cutCorners
+   from pyTooling.Cartesian2D.Shapes import Path
+
+   route =   (Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30))
+   rounded = Path(cutCorners(route, 10))   # line, curve, line, curve, line
+   smooth =  Path(cutCorners(route))       # line, curve, curve, line
+
+.. pytooling:canvas::
+   :caption: A polyline (dashed), its corners rounded by a radius of 12, and smoothed.
+
+   route =  (Point2D(0, 0), Point2D(80, 0), Point2D(80, 60), Point2D(160, 60), Point2D(160, 0))
+   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+   for column, segments in enumerate((cutCorners(route, 12), cutCorners(route))):
+     group = Group2D(Offset2D(column * 200, 0), parent=canvas)
+     Polyline(route, stroke=dashed, parent=group)
+     Path(segments, stroke=Stroke(2, RGBAColor(230, 120, 30)), parent=group)
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Polyline`
+      |rarr| The path of line segments, whose corners are cut.
+   :ref:`STRUCT/Cartesian2D/BezierSegment2D`
+      |rarr| The cubic Bezier curves cutting the corners.
 
 
 .. _STRUCT/Cartesian2D/Outline:

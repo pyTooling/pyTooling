@@ -42,8 +42,8 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, copysign, cos, degrees as toDegrees, isclose, isfinite, pi, radians, sin, \
-                                  sqrt
+from math                  import atan2, copysign, cos, degrees as toDegrees, inf, isclose, isfinite, pi, radians, \
+                                  sin, sqrt, tan
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -192,6 +192,152 @@ def circumcenter(
 		first._y + (secondX * thirdSquare - thirdX * secondSquare) / (2 * cross)
 	)
 
+
+@export
+def cutCorners(
+	points: Iterable[Point2D[Coordinate]],
+	radius: Union[int, float] = inf
+) -> tuple[Segment2D[float], ...]:
+	"""
+	Compute the segments of a polyline, whose corners are cut by cubic Bezier curves.
+
+	At each corner, a curve replaces the corner from a point on the incoming edge to a point on the outgoing edge. Its
+	control points are on the two edges, so the curve leaves and joins the edges in their directions. The rest of each
+	edge stays a line segment.
+
+	A finite radius rounds a corner by an arc of that radius, approximated by the curve: the arc touches both edges
+	``radius * tan(angle / 2)`` away from the corner, at a right angle the radius itself, where ``angle`` is the angle
+	the polyline turns by. If that is more than half the shorter of both edges, the arc touches the shorter edge at its
+	midpoint, and its radius is smaller.
+
+	An infinite radius cuts each corner from the midpoint of the incoming edge to the midpoint of the outgoing edge, the
+	curve of a quadratic Bezier curve with the corner as its control point. Neighboring curves meet at the edges'
+	midpoints, so the polyline becomes a smooth curve through the midpoints of its edges, and only the first half of the
+	first edge and the last half of the last edge stay straight.
+
+	A point on a straight line through its neighbors isn't a corner, nor is a point where the polyline turns back:
+	both edges stay line segments. Consecutive points at the same position count as one point.
+
+	.. code-block:: Python
+
+	   segments = cutCorners((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30)), radius=10)
+	   path =     Path(segments)  # line, curve, line
+
+	:param points:                 Points of the polyline, from its start point to its end point.
+	:param radius:                 Optional, radius of the arcs rounding the corners. Default: ``math.inf``, a smooth
+	                               curve through the edges' midpoints.
+	:returns:                      Line segments and cubic Bezier segments without parent, each starting at the end
+	                               point of the previous one.
+	:raises ValueError:            If parameter 'points' is None.
+	:raises TypeError:             If parameter 'points' is not iterable.
+	:raises ValueError:            If an element of parameter 'points' is None.
+	:raises TypeError:             If an element of parameter 'points' is not of type :class:`Point2D`.
+	:raises NotEnoughCornersError: If parameter 'points' has fewer than 2 points at different positions.
+	:raises ValueError:            If parameter 'radius' is None.
+	:raises TypeError:             If parameter 'radius' is not of type :class:`float` or :class:`int`.
+	:raises ValueError:            If parameter 'radius' isn't positive.
+	"""
+	if points is None:
+		raise ValueError("Parameter 'points' is None.")
+	elif not isinstance(points, Iterable):
+		ex = TypeError("Parameter 'points' is not iterable.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+		raise ex
+
+	positions: list[tuple[float, float]] = []
+	for point in points:
+		if point is None:
+			raise ValueError("An element of parameter 'points' is None.")
+		elif not isinstance(point, Point2D):
+			ex = TypeError("An element of parameter 'points' is not of type 'Point2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+			raise ex
+
+		if len(positions) == 0 or point._x != positions[-1][0] or point._y != positions[-1][1]:
+			positions.append((point._x, point._y))
+
+	if len(positions) < 2:
+		ex = NotEnoughCornersError("Parameter 'points' has fewer than 2 points at different positions.")
+		ex.add_note(f"Got {len(positions)} different positions.")
+		raise ex
+
+	if radius is None:
+		raise ValueError("Parameter 'radius' is None.")
+	elif not isinstance(radius, (float, int)):
+		ex = TypeError("Parameter 'radius' is not of type 'float' or 'int'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+		raise ex
+	elif radius <= 0:
+		ex = ValueError("Parameter 'radius' isn't positive.")
+		ex.add_note(f"Got value '{radius}'.")
+		raise ex
+
+	segmentList: list[Segment2D[float]] = []
+	currentX, currentY = positions[0]
+	for (previousX, previousY), (cornerX, cornerY), (nextX, nextY) in zip(positions, positions[1:], positions[2:]):
+		inLength =  sqrt((cornerX - previousX) ** 2 + (cornerY - previousY) ** 2)
+		outLength = sqrt((nextX - cornerX) ** 2 + (nextY - cornerY) ** 2)
+		inX =       (cornerX - previousX) / inLength
+		inY =       (cornerY - previousY) / inLength
+		outX =      (nextX - cornerX) / outLength
+		outY =      (nextY - cornerY) / outLength
+		sine =      abs(inX * outY - inY * outX)
+		cosine =    inX * outX + inY * outY
+		if isclose(sine, 0, abs_tol=1e-12):
+			segmentList.append(LineSegment2D(Point2D(currentX, currentY), Point2D(cornerX, cornerY), copyPoints=False))
+			currentX = cornerX
+			currentY = cornerY
+			continue
+
+		if radius == inf:
+			entryX =    (previousX + cornerX) / 2
+			entryY =    (previousY + cornerY) / 2
+			leaveX =    (cornerX + nextX) / 2
+			leaveY =    (cornerY + nextY) / 2
+			control1X = entryX + 2 * (cornerX - entryX) / 3
+			control1Y = entryY + 2 * (cornerY - entryY) / 3
+			control2X = leaveX + 2 * (cornerX - leaveX) / 3
+			control2Y = leaveY + 2 * (cornerY - leaveY) / 3
+		else:
+			distance = min(radius * sine / (1 + cosine), inLength / 2, outLength / 2)
+			handle =   4 / 3 * tan(atan2(sine, cosine) / 4) * distance * (1 + cosine) / sine
+			if distance == inLength / 2:
+				entryX = (previousX + cornerX) / 2
+				entryY = (previousY + cornerY) / 2
+			else:
+				entryX = cornerX - inX * distance
+				entryY = cornerY - inY * distance
+
+			if distance == outLength / 2:
+				leaveX = (cornerX + nextX) / 2
+				leaveY = (cornerY + nextY) / 2
+			else:
+				leaveX = cornerX + outX * distance
+				leaveY = cornerY + outY * distance
+
+			control1X = entryX + inX * handle
+			control1Y = entryY + inY * handle
+			control2X = leaveX - outX * handle
+			control2Y = leaveY - outY * handle
+
+		if entryX != currentX or entryY != currentY:
+			segmentList.append(LineSegment2D(Point2D(currentX, currentY), Point2D(entryX, entryY), copyPoints=False))
+
+		segmentList.append(CubicBezierSegment2D(
+			Point2D(entryX, entryY),
+			Point2D(control1X, control1Y),
+			Point2D(control2X, control2Y),
+			Point2D(leaveX, leaveY),
+			copyPoints=False
+		))
+		currentX = leaveX
+		currentY = leaveY
+
+	endX, endY = positions[-1]
+	if endX != currentX or endY != currentY:
+		segmentList.append(LineSegment2D(Point2D(currentX, currentY), Point2D(endX, endY), copyPoints=False))
+
+	return tuple(segmentList)
 
 @export
 class Alignment2D(Enum):

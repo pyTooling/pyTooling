@@ -33,14 +33,15 @@ Unit tests for :mod:`pyTooling.Cartesian2D`: points, offsets and sizes, their co
 arithmetic.
 """
 from copy                         import copy, deepcopy
-from math                         import isclose, nextafter, pi, sqrt
+from math                         import cos, inf, isclose, nextafter, pi, radians, sin, sqrt, tan
 
 from pyTooling.Cartesian2D        import Base2D, Element2D, Origin2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, \
                                          Offset2D, Size2D, BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
                                          EllipticalArcSegment2D, BezierSegment2D, QuadraticBezierSegment2D, \
                                          CubicBezierSegment2D, Alignment2D, Line2D, VerticalLine2D, HorizontalLine2D, \
                                          Ray2D, SweepDirection, Angle, AlreadyOwnedError, DuplicatePointError, \
-                                         NoAreaError, NotOwnedError, chordPoint, circumcenter
+                                         NoAreaError, NotEnoughCornersError, NotOwnedError, chordPoint, circumcenter, \
+                                         cutCorners
 from pyTooling.Cartesian2D.Shapes import Polygon, Rectangle, Circle, Ellipse, EllipticalSector, Path, Shape
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian3D        import Point3D, Offset3D
@@ -681,6 +682,177 @@ class GeometryFunctions(Testcase):
 			context.exception.__notes__
 		)
 
+
+def _Tuples(segment: Segment2D) -> tuple[tuple[float, float], ...]:
+	if isinstance(segment, CubicBezierSegment2D):
+		return tuple(point.ToTuple() for point in (segment.Start, *segment.ControlPoints, segment.End))
+
+	return segment.Start.ToTuple(), segment.End.ToTuple()
+
+
+class CornerCutting(Testcase):
+	def test_Rounded(self) -> None:
+		"""A right angle is rounded by a quarter circle: the curve touches both edges the radius away from the corner."""
+		kappa =    4 * (sqrt(2) - 1) / 3
+		segments = cutCorners((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30)), 10)
+
+		self.assertListEqual([LineSegment2D, CubicBezierSegment2D, LineSegment2D], [type(segment) for segment in segments])
+		self.assertTupleEqual(((0, 0), (30.0, 0.0)), _Tuples(segments[0]))
+		self.assertTupleEqual(((40.0, 10.0), (40, 30)), _Tuples(segments[2]))
+
+		start, control1, control2, end = _Tuples(segments[1])
+		self.assertTupleEqual((30.0, 0.0), start)
+		self.assertTupleEqual((40.0, 10.0), end)
+		self.assertAlmostEqual(30 + 10 * kappa, control1[0])
+		self.assertAlmostEqual(0, control1[1])
+		self.assertAlmostEqual(40, control2[0])
+		self.assertAlmostEqual(10 - 10 * kappa, control2[1])
+
+	def test_Rounded_Oblique(self) -> None:
+		"""A turn by 60 degrees: the curve touches both edges ``radius * tan(30)`` away and stays on the arc."""
+		corner =   Point2D(10, 0)
+		segments = cutCorners((Point2D(0, 0), corner, Point2D(10 + 10 * cos(radians(60)), 10 * sin(radians(60)))), 4)
+		distance = 4 * tan(radians(30))
+		curve =    segments[1]
+
+		self.assertIsInstance(curve, CubicBezierSegment2D)
+		self.assertAlmostEqual(10 - distance, curve.Start.X)
+		self.assertAlmostEqual(distance, sqrt((curve.End.X - 10) ** 2 + curve.End.Y ** 2))
+
+		centerX = 10 - distance
+		centerY = 4
+		points =  (curve.Start, *curve.ControlPoints, curve.End)
+		middleX = (points[0].X + 3 * points[1].X + 3 * points[2].X + points[3].X) / 8
+		middleY = (points[0].Y + 3 * points[1].Y + 3 * points[2].Y + points[3].Y) / 8
+		self.assertAlmostEqual(4, sqrt((middleX - centerX) ** 2 + (middleY - centerY) ** 2), places=3)
+
+	def test_Rounded_Clamped(self) -> None:
+		"""A radius larger than half the shorter edge at a corner is clamped: the curve touches that edge's midpoint."""
+		segments = cutCorners((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30)), 100)
+
+		self.assertListEqual(
+			[LineSegment2D, CubicBezierSegment2D, CubicBezierSegment2D, LineSegment2D],
+			[type(segment) for segment in segments]
+		)
+		self.assertTupleEqual(((0, 0), (25.0, 0.0)), _Tuples(segments[0]))
+		self.assertTupleEqual((25.0, 0.0), segments[1].Start.ToTuple())
+		self.assertTupleEqual((40.0, 15.0), segments[1].End.ToTuple())
+		self.assertTupleEqual((40.0, 15.0), segments[2].Start.ToTuple())
+		self.assertTupleEqual((55.0, 30.0), segments[2].End.ToTuple())
+		self.assertTupleEqual(((55.0, 30.0), (80, 30)), _Tuples(segments[3]))
+
+	def test_Smooth(self) -> None:
+		"""An infinite radius cuts from midpoint to midpoint, the control points two thirds towards the corner."""
+		segments = cutCorners((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30)))
+
+		self.assertListEqual(
+			[LineSegment2D, CubicBezierSegment2D, CubicBezierSegment2D, LineSegment2D],
+			[type(segment) for segment in segments]
+		)
+		self.assertTupleEqual(((0, 0), (20.0, 0.0)), _Tuples(segments[0]))
+		start, control1, control2, end = _Tuples(segments[1])
+		self.assertTupleEqual((20.0, 0.0), start)
+		self.assertAlmostEqual(20 + 40 / 3, control1[0])
+		self.assertAlmostEqual(0, control1[1])
+		self.assertAlmostEqual(40, control2[0])
+		self.assertAlmostEqual(5, control2[1])
+		self.assertTupleEqual((40.0, 15.0), end)
+		self.assertTupleEqual((40.0, 15.0), segments[2].Start.ToTuple())
+		self.assertTupleEqual((60.0, 30.0), segments[2].End.ToTuple())
+		self.assertTupleEqual(((60.0, 30.0), (80, 30)), _Tuples(segments[3]))
+
+	def test_Smooth_Inf(self) -> None:
+		self.assertListEqual(
+			[_Tuples(segment) for segment in cutCorners((Point2D(0, 0), Point2D(4, 0), Point2D(4, 4)))],
+			[_Tuples(segment) for segment in cutCorners((Point2D(0, 0), Point2D(4, 0), Point2D(4, 4)), inf)]
+		)
+
+	def test_Straight(self) -> None:
+		"""Two points or points on a straight line have no corner: the edges stay line segments."""
+		self.assertListEqual(
+			[((0, 0), (40, 0))],
+			[_Tuples(segment) for segment in cutCorners((Point2D(0, 0), Point2D(40, 0)), 10)]
+		)
+		self.assertListEqual(
+			[((0, 0), (20, 0)), ((20, 0), (40, 0))],
+			[_Tuples(segment) for segment in cutCorners((Point2D(0, 0), Point2D(20, 0), Point2D(40, 0)), 10)]
+		)
+
+	def test_Reversal(self) -> None:
+		"""A point, where the polyline turns back, isn't cut."""
+		segments = cutCorners((Point2D(0, 0), Point2D(40, 0), Point2D(20, 0)), 10)
+
+		self.assertListEqual([((0, 0), (40, 0)), ((40, 0), (20, 0))], [_Tuples(segment) for segment in segments])
+
+	def test_SamePosition(self) -> None:
+		"""Consecutive points at the same position count as one point."""
+		segments = cutCorners((Point2D(0, 0), Point2D(40, 0), Point2D(40, 0), Point2D(40, 30)), 10)
+
+		self.assertListEqual([LineSegment2D, CubicBezierSegment2D, LineSegment2D], [type(segment) for segment in segments])
+
+	def test_Path(self) -> None:
+		"""Each segment starts at the end point of the previous one, so the segments form a path."""
+		points =   (Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(10, 30), Point2D(10, 60))
+		segments = cutCorners(points, 8)
+		path =     Path(segments)
+
+		self.assertTupleEqual((0, 0), path.Points[0].ToTuple())
+		self.assertTupleEqual((10, 60), path.Points[-1].ToTuple())
+		for segment in segments:
+			self.assertIsNone(segment.Parent)
+
+	def test_PointsNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			cutCorners(None)
+
+		self.assertEqual("Parameter 'points' is None.", str(context.exception))
+
+	def test_PointsInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			cutCorners(4)
+
+		self.assertEqual("Parameter 'points' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_PointNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			cutCorners((Point2D(0, 0), None))
+
+		self.assertEqual("An element of parameter 'points' is None.", str(context.exception))
+
+	def test_PointTuple(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			cutCorners((Point2D(0, 0), (4, 0)))
+
+		self.assertEqual("An element of parameter 'points' is not of type 'Point2D'.", str(context.exception))
+		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
+
+	def test_OnePosition(self) -> None:
+		with self.assertRaises(NotEnoughCornersError) as context:
+			cutCorners((Point2D(4, 0), Point2D(4, 0)))
+
+		self.assertEqual("Parameter 'points' has fewer than 2 points at different positions.", str(context.exception))
+		self.assertListEqual(["Got 1 different positions."], context.exception.__notes__)
+
+	def test_RadiusNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			cutCorners((Point2D(0, 0), Point2D(4, 0)), None)
+
+		self.assertEqual("Parameter 'radius' is None.", str(context.exception))
+
+	def test_RadiusStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			cutCorners((Point2D(0, 0), Point2D(4, 0)), "4")
+
+		self.assertEqual("Parameter 'radius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_RadiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			cutCorners((Point2D(0, 0), Point2D(4, 0)), 0)
+
+		self.assertEqual("Parameter 'radius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
 
 class LineSegment(Testcase):
 	def test_Length_Horizontal(self) -> None:
