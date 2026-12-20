@@ -53,20 +53,43 @@ with its border ports. A renderer then writes the canvas in a picture format.
 """
 from __future__                    import annotations
 
-from math                          import hypot
+from math                          import hypot, inf
 from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Union
 
-from pyTooling.Common              import getFullyQualifiedName
+from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType
-from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D
+from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D, cutCorners
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Circle, Polygon, Polyline, Rectangle, \
-                                          Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Circle, Polygon, Path, Polyline, \
+                                          Rectangle, RoundedRectangle, Text, TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute, \
                                           EdgeLabelPlacement, GroupPlacement, BorderPortPlacement
+
+
+@export
+class EdgeStyle(StringEnum):
+	"""
+	Drawing of an edge's route by a :class:`CanvasBuilder`.
+
+	The style changes only the drawing, not the layout: the line starts and ends where the route does, and the arrowhead
+	stays on the route's last line. A rounded or smooth line is a path, whose bends are cut by cubic Bezier curves
+	(:func:`~pyTooling.Cartesian2D.cutCorners`).
+	"""
+
+	Straight = "straight"  #: The route's points connected by straight lines.
+	Rounded =  "rounded"   #: The route's bends rounded by arcs of the builder's edge radius.
+	Smooth =   "smooth"    #: A smooth curve through the midpoints of the route's lines.
+
+	DEFAULT = Straight     #: The style used if none is given.
+
+
+_EdgeStyle = EdgeStyle
+"""
+Alias of :class:`EdgeStyle` for annotations in a class with a property named ``EdgeStyle``, which the class body binds.
+"""
 
 
 @export
@@ -89,7 +112,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  label in the layout's font, in the frame's top left corner; enclosing groups come first.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
-	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, an arrowhead
+	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, or a :class:`~pyTooling.Cartesian2D.Drawing.Path`
+	  of lines and cubic Bezier curves in the :attr:`EdgeStyle` ``Rounded`` or ``Smooth``, an arrowhead
 	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
 	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
 	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus. The line starts
@@ -97,12 +121,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  positions. The line has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, whose ID is the
 	  label's index in :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: its text in the layout's font
 	  is centered in the label's box.
-	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose value is
-	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
-	  layout's font, centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed
-	  on the box, pointing out of its side: first the named ports, by their name, then the ends of edges at no named port,
-	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
-	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
+	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, with a
+	  :attr:`VertexRadius` a :class:`~pyTooling.Cartesian2D.Drawing.RoundedRectangle`, whose value is the vertex. Its
+	  :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the layout's font,
+	  centered in the box. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per port the layout placed on the box,
+	  pointing out of its side: first the named ports, by their name, then the ends of edges at no named port, by the
+	  tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)`` (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
 	The styles of a box, a label, an edge, an edge's label, a group and the frame are returned by :meth:`_VertexStroke`,
 	:meth:`_VertexFill`, :meth:`_LabelFill`, :meth:`_EdgeStroke`, :meth:`_EdgeLabelFill`, :meth:`_GroupStroke` and
@@ -128,6 +152,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	_junctionSize: float           #: Diameter of a junction's dot.
 	_groupStroke:  Stroke          #: Outline of the groups.
 	_frameStroke:  Stroke          #: Outline of the layout's frame.
+	_edgeStyle:    _EdgeStyle      #: Drawing of the edges' routes.
+	_edgeRadius:   float           #: Radius of the arcs rounding the routes' bends in the edge style ``Rounded``.
+	_vertexRadius: float           #: Radius of the boxes' corners, or ``0`` for sharp corners.
 
 	def __init__(
 		self,
@@ -141,7 +168,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		arrowWidth:   float = 6,
 		junctionSize: float = 5,
 		groupStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed),
-		frameStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0))
+		frameStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		edgeStyle:    _EdgeStyle = EdgeStyle.DEFAULT,
+		edgeRadius:   float = 10,
+		vertexRadius: float = 0
 	) -> None:
 		"""
 		Initializes a canvas builder with its styles.
@@ -158,6 +188,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
 		:param groupStroke:  Optional, outline of the groups. Default: a black dashed line of width ``1``.
 		:param frameStroke:  Optional, outline of the layout's frame. Default: a black line of width ``1``.
+		:param edgeStyle:    Optional, drawing of the edges' routes. Default: ``EdgeStyle.Straight``.
+		:param edgeRadius:   Optional, radius of the arcs rounding the routes' bends in the edge style ``Rounded``; a
+		                     bend's arc gets smaller, if half of a line next to it is shorter. Default: ``10``.
+		:param vertexRadius: Optional, radius of the boxes' corners; a box' corners get smaller, if half of its shorter
+		                     side is shorter. Default: ``0``, sharp corners.
 		:raises ValueError:  If parameter 'margin' is None.
 		:raises TypeError:   If parameter 'margin' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:  If parameter 'margin' is negative.
@@ -180,6 +215,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises TypeError:   If parameter 'groupStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
 		:raises ValueError:  If parameter 'frameStroke' is None.
 		:raises TypeError:   If parameter 'frameStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises ValueError:  If parameter 'edgeStyle' is None.
+		:raises TypeError:   If parameter 'edgeStyle' is not of type :class:`EdgeStyle`.
+		:raises ValueError:  If parameter 'edgeRadius' is None.
+		:raises TypeError:   If parameter 'edgeRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'edgeRadius' isn't positive.
+		:raises ValueError:  If parameter 'vertexRadius' is None.
+		:raises TypeError:   If parameter 'vertexRadius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:  If parameter 'vertexRadius' is negative.
 		"""
 		if margin is None:
 			raise ValueError("Parameter 'margin' is None.")
@@ -254,6 +297,35 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
 				raise ex
 
+		if edgeStyle is None:
+			raise ValueError("Parameter 'edgeStyle' is None.")
+		elif not isinstance(edgeStyle, EdgeStyle):
+			ex = TypeError("Parameter 'edgeStyle' is not of type 'EdgeStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edgeStyle)}'.")
+			raise ex
+
+		if edgeRadius is None:
+			raise ValueError("Parameter 'edgeRadius' is None.")
+		elif not isinstance(edgeRadius, (float, int)):
+			ex = TypeError("Parameter 'edgeRadius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edgeRadius)}'.")
+			raise ex
+		elif edgeRadius <= 0:
+			ex = ValueError("Parameter 'edgeRadius' isn't positive.")
+			ex.add_note(f"Got value '{edgeRadius}'.")
+			raise ex
+
+		if vertexRadius is None:
+			raise ValueError("Parameter 'vertexRadius' is None.")
+		elif not isinstance(vertexRadius, (float, int)):
+			ex = TypeError("Parameter 'vertexRadius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(vertexRadius)}'.")
+			raise ex
+		elif vertexRadius < 0:
+			ex = ValueError("Parameter 'vertexRadius' is negative.")
+			ex.add_note(f"Got value '{vertexRadius}'.")
+			raise ex
+
 		self._margin =       margin
 		self._vertexStroke = vertexStroke
 		self._vertexFill =   vertexFill
@@ -264,6 +336,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		self._junctionSize = junctionSize
 		self._groupStroke =  groupStroke
 		self._frameStroke =  frameStroke
+		self._edgeStyle =    edgeStyle
+		self._edgeRadius =   edgeRadius
+		self._vertexRadius = vertexRadius
 
 	@readonly
 	def Margin(self) -> float:
@@ -354,6 +429,35 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns: The stroke.
 		"""
 		return self._frameStroke
+
+	@readonly
+	def EdgeStyle(self) -> _EdgeStyle:
+		"""
+		Read-only property to access the drawing of the edges' routes (:attr:`_edgeStyle`).
+
+		:returns: The edge style.
+		"""
+		return self._edgeStyle
+
+	@readonly
+	def EdgeRadius(self) -> float:
+		"""
+		Read-only property to access the radius of the arcs rounding the routes' bends (:attr:`_edgeRadius`).
+
+		It is used in the edge style ``Rounded`` only.
+
+		:returns: The radius.
+		"""
+		return self._edgeRadius
+
+	@readonly
+	def VertexRadius(self) -> float:
+		"""
+		Read-only property to access the radius of the boxes' corners (:attr:`_vertexRadius`).
+
+		:returns: The radius, or ``0`` for sharp corners.
+		"""
+		return self._vertexRadius
 
 	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
 		"""
@@ -458,10 +562,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		Return the group an edge's route becomes: a line with the edge's labels, an arrowhead at its end, and a dot per
 		junction.
 
-		The group is in the canvas' coordinates. The line stops at the base of the arrowhead, so a wide line doesn't stick
-		out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the route's point
-		next to the port takes the port's coordinate on that axis. Each label of the route becomes an
-		:class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the line, whose ID is the label's index in
+		The group is in the canvas' coordinates. The line is a polyline, or in the :attr:`EdgeStyle` ``Rounded`` or
+		``Smooth`` a path, whose bends are cut by :func:`~pyTooling.Cartesian2D.cutCorners`. The line stops at the base of
+		the arrowhead, so a wide line doesn't stick out of the arrowhead's tip. Where the route's first or last segment is
+		horizontal or vertical, the route's point next to the port takes the port's coordinate on that axis. Each label of
+		the route becomes an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the line, whose ID is the label's index in
 		:attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: at
 		:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, its text's position is the
 		offset of the label box' center from the line's start.
@@ -534,7 +639,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			))
 
 		linePoints.append(Point2D(baseX, baseY))
-		line = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
+		if self._edgeStyle is EdgeStyle.Straight:
+			line: Shape[float] = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
+		else:
+			radius = self._edgeRadius if self._edgeStyle is EdgeStyle.Rounded else inf
+			line =   Path(cutCorners(linePoints, radius), stroke=stroke, labels=labels)
+
 		arrowhead = Polygon(
 			(
 				end,
@@ -568,14 +678,15 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		Return the shape a vertex' placement becomes: its box with its label, centered in the box, and its ports.
 
-		The box' corners are the layout's corners moved by the offsets.
+		The box' corners are the layout's corners moved by the offsets. With a :attr:`VertexRadius`, the box is a rounded
+		rectangle, whose corner radius is at most half its shorter side.
 
 		:param placement: The vertex' placement.
 		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
 		:param layout:    The layout, whose font the label is written in.
 		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
-		:returns:         The rectangle in the canvas' coordinates, whose value is the vertex.
+		:returns:         The rectangle or rounded rectangle in the canvas' coordinates, whose value is the vertex.
 		"""
 		box =    placement._boundingBox
 		left =   box._minX + xOffset
@@ -598,8 +709,19 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		for portID, side, position in edgeEnds:
 			ports.append(self._DrawPort(placement, portID, side, position, xOffset, yOffset))
 
-		return Rectangle(
+		if self._vertexRadius == 0:
+			return Rectangle(
+				Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+				stroke=self._VertexStroke(placement),
+				fill=self._VertexFill(placement),
+				labels=[AreaLabel("label", text, AreaLabelPlacement.Center)],
+				ports=ports,
+				value=placement._vertex
+			)
+
+		return RoundedRectangle(
 			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+			min(self._vertexRadius, (right - left) / 2, (bottom - top) / 2),
 			stroke=self._VertexStroke(placement),
 			fill=self._VertexFill(placement),
 			labels=[AreaLabel("label", text, AreaLabelPlacement.Center)],

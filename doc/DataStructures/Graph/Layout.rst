@@ -479,6 +479,46 @@ layout plus the margin's shift. An arrowhead is as long as the room the layout r
 layout's font; the builder's ``arrowLength`` draws shorter heads, and
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` raises :exc:`ValueError` for a head longer than the room.
 
+The builder's ``edgeStyle`` (:class:`~pyTooling.Graph.Layout.Drawing.EdgeStyle`) chooses how a route is drawn; it
+changes the drawing only, not the layout. ``EdgeStyle.Straight``, the default, draws the polyline of the route's points.
+``EdgeStyle.Rounded`` and ``EdgeStyle.Smooth`` draw a :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut
+by cubic Bezier curves (:ref:`corner cutting <STRUCT/Cartesian2D/CornerCutting>`): rounded by arcs of ``edgeRadius``,
+smaller where half a line next to a bend is shorter, or smoothed into a curve through the midpoints of the route's
+lines. The line keeps its start and its end at the arrowhead's base, so the arrowhead stays on the route's last line.
+With ``vertexRadius``, a vertex' box is a :class:`~pyTooling.Cartesian2D.Drawing.RoundedRectangle`, whose corner radius
+is at most half the box' shorter side.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder, EdgeStyle
+
+   canvas = CanvasBuilder(edgeStyle=EdgeStyle.Rounded, edgeRadius=8, vertexRadius=6).Build(layout)
+   canvas = CanvasBuilder(edgeStyle=EdgeStyle.Parse("smooth")).Build(layout)
+
+.. pytooling:canvas::
+   :caption: A small state machine drawn with rounded routes and rounded boxes.
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder, EdgeStyle
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, value=name, graph=graph) for name in ("Idle", "Start", "Data", "Stop")}
+   for source, destination in (("Idle", "Start"), ("Start", "Data"), ("Data", "Data"), ("Data", "Stop"),
+                               ("Start", "Stop"), ("Stop", "Idle")):
+     states[source].EdgeToVertex(states[destination])
+
+   layout = LayeredLayout(label=lambda vertex: vertex.Value).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     vertexFill=Fill(RGBAColor(70, 130, 180, 0.3)),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     edgeStyle=EdgeStyle.Rounded,
+     edgeRadius=8,
+     vertexRadius=6
+   ).Build(layout)
+
 An edge's line has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the route, whose ID is the label's
 index in :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels`. Its placement is :attr:`AreaLabelPlacement.Free
 <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`: the text's position is the offset of the label box' center from

@@ -33,16 +33,16 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on 
 """
 from typing                         import Hashable, Iterable, Optional as Nullable
 
-from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
+from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, CubicBezierSegment2D
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, Polyline, \
-                                           Rectangle, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, Path, \
+                                           Polyline, Rectangle, RoundedRectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout
 from pyTooling.Graph.Layout.Layered import LayeredLayout
-from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+from pyTooling.Graph.Layout.Drawing import EdgeStyle, CanvasBuilder
 from pyTooling.Testing              import Testcase
 
 
@@ -76,6 +76,23 @@ class Settings(Testcase):
 		self.assertEqual(5, builder.JunctionSize)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed), builder.GroupStroke)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.FrameStroke)
+		self.assertIs(EdgeStyle.Straight, builder.EdgeStyle)
+		self.assertEqual(10, builder.EdgeRadius)
+		self.assertEqual(0, builder.VertexRadius)
+
+	def test_EdgeStyle(self) -> None:
+		builder = CanvasBuilder(edgeStyle=EdgeStyle.Smooth, edgeRadius=4, vertexRadius=3)
+
+		self.assertIs(EdgeStyle.Smooth, builder.EdgeStyle)
+		self.assertEqual(4, builder.EdgeRadius)
+		self.assertEqual(3, builder.VertexRadius)
+
+	def test_EdgeStyle_Parse(self) -> None:
+		self.assertIs(EdgeStyle.Rounded, EdgeStyle.Parse("rounded"))
+		self.assertIs(EdgeStyle.Smooth, EdgeStyle.Parse("smooth"))
+		self.assertIs(EdgeStyle.Straight, EdgeStyle.Parse(None))
+		self.assertIs(EdgeStyle.Straight, EdgeStyle.DEFAULT)
+		self.assertListEqual([EdgeStyle.Straight, EdgeStyle.Rounded, EdgeStyle.Smooth], list(EdgeStyle))
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -99,6 +116,14 @@ class Settings(Testcase):
 			({"groupStroke": RED},   TypeError,  "Parameter 'groupStroke' is not of type 'Stroke'."),
 			({"frameStroke": None},  ValueError, "Parameter 'frameStroke' is None."),
 			({"frameStroke": RED},   TypeError,  "Parameter 'frameStroke' is not of type 'Stroke'."),
+			({"edgeStyle": None},    ValueError, "Parameter 'edgeStyle' is None."),
+			({"edgeStyle": RED},    TypeError,  "Parameter 'edgeStyle' is not of type 'EdgeStyle'."),
+			({"edgeRadius": None},   ValueError, "Parameter 'edgeRadius' is None."),
+			({"edgeRadius": "4"},    TypeError,  "Parameter 'edgeRadius' is not of type 'float' or 'int'."),
+			({"edgeRadius": 0},      ValueError, "Parameter 'edgeRadius' isn't positive."),
+			({"vertexRadius": None}, ValueError, "Parameter 'vertexRadius' is None."),
+			({"vertexRadius": "4"},  TypeError,  "Parameter 'vertexRadius' is not of type 'float' or 'int'."),
+			({"vertexRadius": -1},   ValueError, "Parameter 'vertexRadius' is negative."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -296,6 +321,82 @@ class Build(Testcase):
 		group =  CanvasBuilder().Build(layout).Children[0]
 
 		self.assertIsNone(group.Children[0].Labels)
+
+	def _BentLayout(self) -> GraphLayout:
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(40, 40, 50, 50), 1, 0, parent=layout)
+		route =       EdgeRoute(
+			source.EdgeToVertex(destination),
+			(Point2D(5, 10), Point2D(5, 25), Point2D(45, 25), Point2D(45, 40)),
+			parent=layout
+		)
+		EdgeLabelPlacement("label", BoundingBox2D(15, 15, 35, 23), parent=route)
+
+		return layout
+
+	def test_Edge_Straight(self) -> None:
+		line = CanvasBuilder(margin=0, edgeStyle=EdgeStyle.Straight).Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertIsInstance(line, Polyline)
+		self.assertListEqual([(5, 10), (5, 25), (45, 25), (45, 32)], [point.ToTuple() for point in line.Points])
+
+	def test_Edge_Rounded(self) -> None:
+		"""A bend's arc is clamped to half of the shorter line next to it: 7.5 at the first, 3.5 at the second bend."""
+		line = CanvasBuilder(margin=0, edgeStyle=EdgeStyle.Rounded).Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertIsInstance(line, Path)
+		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), line.Stroke)
+		self.assertListEqual(
+			[LineSegment2D, CubicBezierSegment2D, LineSegment2D, CubicBezierSegment2D, LineSegment2D],
+			[type(segment) for segment in line.Segments]
+		)
+		self.assertListEqual(
+			[(5, 10), (5.0, 17.5), (12.5, 25.0), (41.5, 25.0), (45.0, 28.5), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Points]
+		)
+		self.assertEqual(["label"], [label.Text.Content for label in line.Labels.values()])
+
+	def test_Edge_Rounded_Radius(self) -> None:
+		line = CanvasBuilder(margin=0, edgeStyle=EdgeStyle.Rounded, edgeRadius=2).Build(self._BentLayout()).Children[0]
+
+		self.assertListEqual(
+			[(5, 10), (5.0, 23.0), (7.0, 25.0), (43.0, 25.0), (45.0, 27.0), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Children[0].Points]
+		)
+
+	def test_Edge_Smooth(self) -> None:
+		"""The curves meet at the middle line's midpoint; the arrowhead stays on the last line."""
+		group =           CanvasBuilder(margin=0, edgeStyle=EdgeStyle.Smooth).Build(self._BentLayout()).Children[0]
+		line, arrowhead = group.Children
+
+		self.assertIsInstance(line, Path)
+		self.assertListEqual(
+			[LineSegment2D, CubicBezierSegment2D, CubicBezierSegment2D, LineSegment2D],
+			[type(segment) for segment in line.Segments]
+		)
+		self.assertListEqual(
+			[(5, 10), (5.0, 17.5), (25.0, 25.0), (45.0, 28.5), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Points]
+		)
+		self.assertTupleEqual((45, 40), arrowhead.Points[0].ToTuple())
+
+	def test_Vertex_Rounded(self) -> None:
+		children = CanvasBuilder(margin=0, vertexRadius=3).Build(self._BentLayout()).Children
+
+		for child in children[1:]:
+			self.assertIsInstance(child, RoundedRectangle)
+			self.assertEqual(3, child.CornerRadius)
+
+	def test_Vertex_Rounded_Clamped(self) -> None:
+		"""A corner radius larger than half the box' shorter side is clamped to it."""
+		children = CanvasBuilder(margin=0, vertexRadius=20).Build(self._BentLayout()).Children
+
+		for child in children[1:]:
+			self.assertEqual(5, child.CornerRadius)
 
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
