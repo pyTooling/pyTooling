@@ -29,15 +29,15 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.StateMachine`: states, transitions and statemachines, their parent relations,
-key-value-pairs, lookup, iteration and validation.
+Unit tests for :mod:`pyTooling.StateMachine`: states, transitions, actions and statemachines, their parent relations,
+key-value-pairs, lookup, iteration, validation and checks.
 """
 from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementError, ElementNotFoundError, \
                                    NotInSameHierarchyError, ToolingException
 from pyTooling.MetaClasses  import AbstractClassError
-from pyTooling.StateMachine import AlreadyInStateMachineError, Base, DuplicateInitialStateError, DuplicateStateError, \
-                                   Element, MissingInitialStateError, NotInSameStateMachineError, State, StateMachine, \
-                                   StateMachineError, StateNotFoundError, Transition
+from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, Base, DuplicateInitialStateError, \
+                                   DuplicateStateError, Element, MissingInitialStateError, NotInSameStateMachineError, \
+                                   State, StateMachine, StateMachineError, StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
 
@@ -403,6 +403,146 @@ class Transitions(Testcase):
 		self.assertEqual("busy", context.exception.State.ID)
 
 
+class Actions(Testcase):
+	def test_Action(self) -> None:
+		action = Action("busy", "'1'")
+
+		self.assertEqual("busy", action.Target)
+		self.assertEqual("'1'", action.Value)
+		self.assertIsNone(action.Parent)
+		self.assertEqual("busy <= '1'", str(action))
+
+	def test_Action_Equal(self) -> None:
+		action = Action("busy", "'1'")
+
+		self.assertEqual(Action("busy", "'1'"), action)
+		self.assertNotEqual(Action("busy", "'0'"), action)
+		self.assertNotEqual(Action("done", "'1'"), action)
+		self.assertEqual(hash(Action("busy", "'1'")), hash(action))
+
+	def test_Action_EqualType(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Action("busy", "'1'") == "busy <= '1'"
+
+		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
+		self.assertListEqual(
+			["Got type 'str'.", "Supported types for second operand: Action"],
+			context.exception.__notes__
+		)
+
+	def test_Action_Texts(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			Action(None, "'1'")
+
+		self.assertEqual("Parameter 'target' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			Action(1, "'1'")
+
+		self.assertEqual("Parameter 'target' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(ValueError) as context:
+			Action("", "'1'")
+
+		self.assertEqual("Parameter 'target' is empty.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			Action("busy", None)
+
+		self.assertEqual("Parameter 'value' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			Action("busy", 1)
+
+		self.assertEqual("Parameter 'value' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(ValueError) as context:
+			Action("busy", "")
+
+		self.assertEqual("Parameter 'value' is empty.", str(context.exception))
+
+	def test_Action_ParentCheck(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			Action("busy", "'1'", parent=StateMachine())
+
+		self.assertEqual("Parameter 'parent' is not of type 'State' or 'Transition'.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.StateMachine.StateMachine'."], context.exception.__notes__)
+
+	def test_State_Actions(self) -> None:
+		first =  Action("busy", "'1'")
+		second = Action("done", "'0'")
+		state =  State("work", actions=[first, second])
+
+		self.assertIsInstance(state, ActionsMixin)
+		self.assertTupleEqual((first, second), state.Actions)
+		self.assertEqual(2, state.ActionCount)
+		self.assertIs(state, first.Parent)
+		self.assertIs(state, second.Parent)
+
+	def test_Transition_Actions(self) -> None:
+		action =     Action("load", "'1'")
+		transition = Transition(State("idle"), State("busy"), actions=[action])
+
+		self.assertIsInstance(transition, ActionsMixin)
+		self.assertTupleEqual((action, ), transition.Actions)
+		self.assertEqual(1, transition.ActionCount)
+		self.assertIs(transition, action.Parent)
+
+	def test_Action_Parent(self) -> None:
+		state =            State("work")
+		transition =       Transition(state, state)
+		stateAction =      Action("busy", "'1'", parent=state)
+		transitionAction = Action("load", "'1'", parent=transition)
+
+		self.assertIs(state, stateAction.Parent)
+		self.assertTupleEqual((stateAction, ), state.Actions)
+		self.assertIs(transition, transitionAction.Parent)
+		self.assertTupleEqual((transitionAction, ), transition.Actions)
+
+	def test_AddAction(self) -> None:
+		state =  State("work")
+		action = Action("busy", "'1'")
+
+		self.assertIs(action, state.AddAction(action))
+		self.assertIs(state, action.Parent)
+		self.assertTupleEqual((action, ), state.Actions)
+
+	def test_AddAction_Checks(self) -> None:
+		state = State("work")
+
+		with self.assertRaises(ValueError) as context:
+			state.AddAction(None)
+
+		self.assertEqual("Parameter 'action' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			state.AddAction("busy <= '1'")
+
+		self.assertEqual("Parameter 'action' is not of type 'Action'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+		action = Action("busy", "'1'", parent=State("other"))
+		with self.assertRaises(AlreadyInStateMachineError) as context:
+			state.AddAction(action)
+
+		self.assertEqual("Action 'busy <= '1'' belongs to an element already.", str(context.exception))
+
+	def test_Actions_Iterable(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			State("work", actions=1)
+
+		self.assertEqual("Parameter 'actions' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			Transition(State("idle"), State("busy"), actions=1)
+
+		self.assertEqual("Parameter 'actions' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+
 class Machines(Testcase):
 	def test_StateMachine(self) -> None:
 		machine = StateMachine()
@@ -766,3 +906,51 @@ class Machines(Testcase):
 			["Set it with 'InitialState' or create a state with 'initial=True'."],
 			context.exception.__notes__
 		)
+
+
+class Checks(Testcase):
+	def test_Outputs(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", actions=[Action("ready", "'1'")], parent=machine)
+		busy =    State("busy", actions=[Action("ready", "'0'"), Action("busy", "'1'")], parent=machine)
+		Transition(idle, busy, actions=[Action("load", "'1'"), Action("busy", "'1'")], parent=machine)
+
+		self.assertTupleEqual(("ready", "busy", "load"), machine.Outputs)
+
+	def test_UnreachableStates(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", parent=machine)
+		busy =    State("busy", parent=machine)
+		done =    State("done", parent=machine)
+		lost =    State("lost", parent=machine)
+		orphan =  State("orphan", parent=machine)
+		Transition(idle, busy, parent=machine)
+		Transition(busy, done, parent=machine)
+		Transition(done, idle, parent=machine)
+		Transition(lost, idle, parent=machine)
+		machine.InitialState = idle
+
+		self.assertTupleEqual((lost, orphan), machine.UnreachableStates())
+
+	def test_UnreachableStates_NoInitialState(self) -> None:
+		machine = StateMachine()
+		State("idle", parent=machine)
+
+		with self.assertRaises(StateMachineError) as context:
+			machine.UnreachableStates()
+
+		self.assertEqual("Statemachine has no initial state.", str(context.exception))
+		self.assertListEqual(["Set it with 'InitialState'."], context.exception.__notes__)
+
+	def test_DeadStates(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", parent=machine)
+		busy =    State("busy", parent=machine)
+		trap =    State("trap", parent=machine)
+		done =    State("done", parent=machine)
+		Transition(idle, busy, parent=machine)
+		Transition(busy, idle, parent=machine)
+		Transition(busy, trap, parent=machine)
+		Transition(trap, trap, parent=machine)
+
+		self.assertTupleEqual((trap, done), machine.DeadStates())

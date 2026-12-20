@@ -32,12 +32,13 @@
 This packages provides a data structure to describe statemachines.
 
 A :class:`StateMachine` contains :class:`State` objects, identified by an ID, and the :class:`Transition` objects
-between them. A state can carry a value, a transition a condition and a value. Values and conditions are of any type,
-e.g. text or an expression object, so a statemachine is independent of the language it was written in or extracted
+between them. A state can carry a value and Moore actions, a transition a condition, a value and Mealy actions; an
+:class:`Action` assigns a value to a target. Values and conditions are of any type, e.g. text or an expression object;
+targets and assigned values are text. So a statemachine is independent of the language it was written in or extracted
 from.
 
-Every element knows its parent: a state and a transition belong to a statemachine. Every element can carry
-key-value-pairs.
+Every element knows its parent: a state and a transition belong to a statemachine, an action belongs to a state or a
+transition. Every element can carry key-value-pairs.
 
 .. hint::
 
@@ -229,7 +230,8 @@ class Element(Base):
 	"""
 	Base-class for all elements of a statemachine diagram, which have a parent.
 
-	A state and a transition belong to a :class:`StateMachine`. An element gets its parent, when the parent adds it.
+	A state and a transition belong to a :class:`StateMachine`, an action to a :class:`State` or a :class:`Transition`.
+	An element gets its parent, when the parent adds it.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent must have.
@@ -655,13 +657,137 @@ class StateMachine(Base):
 			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
 			raise ex
 
+	@readonly
+	def Outputs(self) -> tuple[str, ...]:
+		"""
+		Read-only property to return the targets of all actions.
+
+		:returns: Tuple of action targets without duplicates: the targets of the states' Moore actions first, then of the
+		          transitions' Mealy actions.
+		"""
+		return tuple(dict.fromkeys(
+			action._target for element in (*self._states.values(), *self._transitions) for action in element._actions
+		))
+
+	def UnreachableStates(self) -> tuple[State, ...]:
+		"""
+		Return the states, which no path of transitions from the initial state reaches.
+
+		:returns:                  Tuple of unreachable states, in the order they were added.
+		:raises StateMachineError: If the statemachine has no initial state. |br|
+		                           Set it with :attr:`InitialState`.
+		"""
+		if self._initialState is None:
+			ex = StateMachineError("Statemachine has no initial state.")
+			ex.add_note("Set it with 'InitialState'.")
+			raise ex
+
+		reached = {self._initialState}
+		stack =   [self._initialState]
+		while len(stack) > 0:
+			for transition in stack.pop()._outboundTransitions:
+				destination = transition._destination
+				if destination not in reached:
+					reached.add(destination)
+					stack.append(destination)
+
+		return tuple(state for state in self._states.values() if state not in reached)
+
+	def DeadStates(self) -> tuple[State, ...]:
+		"""
+		Return the states without a transition to another state.
+
+		A statemachine reaching such a state stays in it.
+
+		:returns: Tuple of dead states, in the order they were added.
+		"""
+		return tuple(
+			state for state in self._states.values()
+			if all(transition._destination is state for transition in state._outboundTransitions)
+		)
+
 
 @export
-class State(Element):
+class ActionsMixin(metaclass=ExtendedType, mixin=True):
+	"""
+	Mixin-class for elements carrying actions: a state (Moore actions) and a transition (Mealy actions).
+
+	The actions are kept in the order they were added.
+	"""
+
+	_actions: list[Action]  #: Actions of the element, in the order they were added.
+
+	def __init__(self, actions: Nullable[Iterable[Action]] = None) -> None:
+		"""
+		Initializes the actions of an element.
+
+		:param actions:                     Optional, actions of the element. Default: ``None``.
+		:raises TypeError:                  If parameter 'actions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'actions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'actions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'actions' belongs to an element already.
+		"""
+		self._actions = []
+		if actions is None:
+			return
+		elif not isinstance(actions, Iterable):
+			ex = TypeError("Parameter 'actions' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(actions)}'.")
+			raise ex
+
+		for action in actions:
+			self.AddAction(action)
+
+	@readonly
+	def Actions(self) -> tuple[Action, ...]:
+		"""
+		Read-only property to return the element's actions (:attr:`_actions`) as a tuple.
+
+		:returns: Tuple of actions, in the order they were added.
+		"""
+		return tuple(self._actions)
+
+	@readonly
+	def ActionCount(self) -> int:
+		"""
+		Read-only property to return the number of actions of the element.
+
+		:returns: The number of actions.
+		"""
+		return len(self._actions)
+
+	def AddAction(self, action: Action) -> Action:
+		"""
+		Add an action, which is done after the actions the element has already.
+
+		:param action:                      The action to add.
+		:returns:                           The added action.
+		:raises ValueError:                 If parameter 'action' is None.
+		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
+		"""
+		if action is None:
+			raise ValueError("Parameter 'action' is None.")
+		elif not isinstance(action, Action):
+			ex = TypeError("Parameter 'action' is not of type 'Action'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
+			raise ex
+		elif action._parent is not None:
+			raise AlreadyInStateMachineError(f"Action '{action}' belongs to an element already.")
+
+		self._actions.append(action)
+		action._parent = self
+
+		return action
+
+
+@export
+class State(Element, ActionsMixin):
 	"""
 	Represents a state (node/vertex) in a statemachine diagram (directed graph).
 
-	A state has an ID, unique within its statemachine, an optional name for display and an optional value.
+	A state has an ID, unique within its statemachine, an optional name for display, an optional value and Moore
+	actions: the actions done while the statemachine is in this state.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (StateMachine, )  #: A state is contained in a statemachine.
@@ -680,6 +806,7 @@ class State(Element):
 		name:          Nullable[str] = None,
 		value:         Any = None,
 		initial:       bool = False,
+		actions:       Nullable[Iterable[Action]] = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[StateMachine] = None
 	) -> None:
@@ -693,6 +820,7 @@ class State(Element):
 		:param value:                       Optional, value of the state. Default: ``None``.
 		:param initial:                     Optional, ``True``, if the state becomes the initial state of its
 		                                    statemachine. Default: ``False``.
+		:param actions:                     Optional, Moore actions of the state. Default: ``None``.
 		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                      Optional, statemachine the state is added to. Default: ``None``.
 		:raises ValueError:                 If parameter 'id' is None.
@@ -704,11 +832,16 @@ class State(Element):
 		:raises DuplicateInitialStateError: If parameter 'initial' is ``True``, while parameter 'parent' has an initial
 		                                    state. |br|
 		                                    Unset it with :pycode:`InitialState = None` first.
+		:raises TypeError:                  If parameter 'actions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'actions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'actions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'actions' belongs to an element already.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:                  If parameter 'parent' is not of type :class:`StateMachine`.
 		:raises DuplicateStateError:        If parameter 'parent' contains a state of the same ID already.
 		"""
 		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
+		ActionsMixin.__init__(self, actions)
 
 		if id is None:
 			raise ValueError("Parameter 'id' is None.")
@@ -793,12 +926,12 @@ _State = State
 
 
 @export
-class Transition(Element):
+class Transition(Element, ActionsMixin):
 	"""
 	Represents a transition (edge) in a statemachine diagram (directed graph).
 
-	A transition has a condition and an optional value. An implicit transition stands for staying in a state, because
-	nothing assigns another one.
+	A transition has a condition, an optional value and Mealy actions: the actions done, when the statemachine takes the
+	transition. An implicit transition stands for staying in a state, because nothing assigns another one.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (StateMachine, )  #: A transition is contained in a statemachine.
@@ -815,6 +948,7 @@ class Transition(Element):
 		destination:   State,
 		condition:     Any = None,
 		*,
+		actions:       Nullable[Iterable[Action]] = None,
 		implicit:      bool = False,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
@@ -830,6 +964,7 @@ class Transition(Element):
 		:param destination:                 Destination state of a transition.
 		:param condition:                   Optional, condition of the transition. ``None`` means always. Default:
 		                                    ``None``.
+		:param actions:                     Optional, Mealy actions of the transition. Default: ``None``.
 		:param implicit:                    Optional, ``True`` for an implicit transition. Default: ``False``.
 		:param value:                       Optional, value of the transition. Default: ``None``.
 		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
@@ -839,6 +974,10 @@ class Transition(Element):
 		:raises TypeError:                  If parameter 'source' is not of type :class:`State`.
 		:raises ValueError:                 If parameter 'destination' is None.
 		:raises TypeError:                  If parameter 'destination' is not of type :class:`State`.
+		:raises TypeError:                  If parameter 'actions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'actions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'actions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'actions' belongs to an element already.
 		:raises ValueError:                 If parameter 'implicit' is None.
 		:raises TypeError:                  If parameter 'implicit' is not of type :class:`bool`.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
@@ -848,6 +987,7 @@ class Transition(Element):
 		                                    contain the destination state.
 		"""
 		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
+		ActionsMixin.__init__(self, actions)
 
 		for parameterName, state in (
 			("source",      source),
@@ -930,3 +1070,104 @@ class Transition(Element):
 		:returns: ``True``, if source and destination are the same state.
 		"""
 		return self._source is self._destination
+
+
+@export
+class Action(Element):
+	"""
+	Represents an action of a state or a transition: an assignment of a value to a target.
+
+	Target and value are text, e.g. a signal name like ``"busy"`` and an expression like ``"'1'"``. Two actions are equal,
+	if their targets and values are equal.
+	"""
+
+	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (State, Transition)  #: An action belongs to a state or a transition.
+
+	_target: str  #: Target of the assignment.
+	_value:  str  #: Assigned value.
+
+	def __init__(self, target: str, value: str, *, parent: Nullable[State | Transition] = None) -> None:
+		"""
+		Initializes an action.
+
+		:param target:      Target of the assignment.
+		:param value:       Assigned value.
+		:param parent:      Optional, state or transition the action is added to. Default: ``None``.
+		:raises ValueError: If parameter 'target' is None.
+		:raises TypeError:  If parameter 'target' is not of type :class:`str`.
+		:raises ValueError: If parameter 'target' is empty.
+		:raises ValueError: If parameter 'value' is None.
+		:raises TypeError:  If parameter 'value' is not of type :class:`str`.
+		:raises ValueError: If parameter 'value' is empty.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
+		"""
+		super().__init__(parent=parent)
+
+		for parameterName, text in (
+			("target", target),
+			("value",  value)
+		):
+			if text is None:
+				raise ValueError(f"Parameter '{parameterName}' is None.")
+			elif not isinstance(text, str):
+				ex = TypeError(f"Parameter '{parameterName}' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
+				raise ex
+			elif text == "":
+				raise ValueError(f"Parameter '{parameterName}' is empty.")
+
+		self._target = target
+		self._value =  value
+
+		if parent is not None:
+			parent.AddAction(self)
+
+	@readonly
+	def Target(self) -> str:
+		"""
+		Read-only property to access the target of the assignment (:attr:`_target`).
+
+		:returns: Target of the assignment.
+		"""
+		return self._target
+
+	@readonly
+	def Value(self) -> str:
+		"""
+		Read-only property to access the assigned value (:attr:`_value`).
+
+		:returns: Assigned value.
+		"""
+		return self._value
+
+	def __eq__(self, other: Action) -> bool:
+		"""
+		Compare two actions by target and value.
+
+		:param other:      Second action to compare with.
+		:returns:          ``True``, if both actions have equal targets and values.
+		:raises TypeError: If parameter 'other' is not of type :class:`Action`.
+		"""
+		if not isinstance(other, Action):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: Action")
+			raise ex
+
+		return self._target == other._target and self._value == other._value
+
+	def __hash__(self) -> int:
+		"""
+		Return a hash value computed from target and value.
+
+		:returns: Hash value of the action.
+		"""
+		return hash((self._target, self._value))
+
+	def __str__(self) -> str:
+		"""
+		Return the action as an assignment: ``target <= value``.
+
+		:returns: The action as text.
+		"""
+		return f"{self._target} <= {self._value}"

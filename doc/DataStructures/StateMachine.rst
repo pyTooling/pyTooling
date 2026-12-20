@@ -5,9 +5,10 @@ StateMachine
 
 The :mod:`pyTooling.StateMachine` package provides a data model of finite state machines (FSMs): a
 :class:`~pyTooling.StateMachine.StateMachine` contains :class:`~pyTooling.StateMachine.State` objects, identified by an
-ID, and the :class:`~pyTooling.StateMachine.Transition` objects between them. A state can carry a value, a transition a
-condition and a value. Values and conditions are of any type, e.g. text or an expression object, so the model is
-independent of the language a statemachine was written in or extracted from.
+ID, and the :class:`~pyTooling.StateMachine.Transition` objects between them. A state can carry a value and Moore
+actions, a transition a condition, a value and Mealy actions. Values and conditions are of any type, e.g. text or an
+expression object; actions are text. So the model is independent of the language a statemachine was written in or
+extracted from.
 
 .. #contents:: Table of Contents
    :local:
@@ -39,25 +40,26 @@ The following example code demonstrates a few features in a compact form:
 
 .. code-block:: python
 
-   from pyTooling.StateMachine import State, StateMachine, Transition
+   from pyTooling.StateMachine import Action, State, StateMachine, Transition
 
    controller = StateMachine("controller")
    idle =  State("Idle",  value="00", initial=True, parent=controller)
-   read =  State("Read",  value="01", parent=controller)
-   write = State("Write", value="10", parent=controller)
+   read =  State("Read",  value="01", actions=[Action("busy", "'1'")], parent=controller)
+   write = State("Write", value="10", actions=[Action("busy", "'1'")], parent=controller)
    done =  State("Done",  value="11", parent=controller)
 
    Transition(idle,  read,  "request = '1' and we = '0'")
-   Transition(idle,  write, "request = '1' and we = '1'")
+   Transition(idle,  write, "request = '1' and we = '1'", actions=[Action("ack", "'1'")])
    Transition(read,  done,  "ready = '1'")
    Transition(write, done,  "ready = '1'")
    Transition(done,  idle)
    controller.Validate()
 
-   print(controller.GetState("Read").Value)     # 01
-   print(controller.ContainsState("Done"))      # True
-   print(controller.StateCount)                 # 4
-   print(controller.InitialState is idle)       # True
+   print(controller.GetState("Read").Value)  # 01
+   print(controller.ContainsState("Done"))   # True
+   print(controller.Outputs)                 # ('busy', 'ack')
+   print(controller.UnreachableStates())     # ()
+   print(controller.DeadStates())            # ()
 
 
 .. _STRUCT/StateMachine/Features:
@@ -66,14 +68,16 @@ Features
 ********
 
 * A statemachine contains states with IDs unique within it, and the transitions between its states.
-* Every element knows its parent: a state and a transition belong to a statemachine.
+* Every element knows its parent: a state and a transition belong to a statemachine, an action belongs to a state or a
+  transition.
 * Every element carries key-value-pairs.
-* A state has an optional name for display and an optional value.
-* A transition has an optional condition and an optional value, and can be marked implicit: it stands for staying in a
-  state, because nothing assigns another one.
+* A state has an optional name for display, an optional value and Moore actions.
+* A transition has an optional condition, an optional value, Mealy actions, and can be marked implicit: it stands for
+  staying in a state, because nothing assigns another one.
 * One of the states is the initial state; :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks it's set.
 * Every exception carries the data it reports as fields, e.g. the ID of a state not found.
 * States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
+* Checks find unreachable states and dead states.
 
 
 
@@ -83,8 +87,6 @@ Missing Features
 ================
 
 * Removing states and transitions.
-* Actions of states (Moore) and transitions (Mealy).
-* Checks for unreachable and dead states.
 
 
 
@@ -128,10 +130,11 @@ Parent Relations
 ================
 
 A :class:`~pyTooling.StateMachine.State` and a :class:`~pyTooling.StateMachine.Transition` belong to a
-:class:`~pyTooling.StateMachine.StateMachine`. An element gets its parent, when the parent adds it: by parameter
-``parent`` of the element, by a container parameter of the parent (``states``, ``transitions``), or by an ``Add...``
-method (:meth:`~pyTooling.StateMachine.StateMachine.AddState`,
-:meth:`~pyTooling.StateMachine.StateMachine.AddTransition`). A transition without parameter ``parent`` is added to the
+:class:`~pyTooling.StateMachine.StateMachine`; an :class:`~pyTooling.StateMachine.Action` belongs to a state or a
+transition. An element gets its parent, when the parent adds it: by parameter ``parent`` of the element, by a container
+parameter of the parent (``states``, ``transitions``, ``actions``), or by an ``Add...`` method
+(:meth:`~pyTooling.StateMachine.StateMachine.AddState`, :meth:`~pyTooling.StateMachine.StateMachine.AddTransition`,
+:meth:`~pyTooling.StateMachine.ActionsMixin.AddAction`). A transition without parameter ``parent`` is added to the
 statemachine of its source state, if the source state belongs to one. An element belongs to one parent; adding it to a
 second one raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
 
@@ -151,11 +154,11 @@ second one raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
 State
 =====
 
-A state has an ID, unique within its statemachine, e.g. an enumeration literal. It has an optional name for display and
-an optional value of any type, e.g. a bit pattern. A state created with ``initial=True`` becomes the initial state of
-its statemachine, when the statemachine adds it; a second such state raises a
-:exc:`~pyTooling.StateMachine.DuplicateInitialStateError`. Its inbound and outbound transitions are set, when the
-statemachine adds a transition.
+A state has an ID, unique within its statemachine, e.g. an enumeration literal. It has an optional name for display,
+an optional value of any type, e.g. a bit pattern, and Moore actions: the actions done while the statemachine is in this
+state. A state created with ``initial=True`` becomes the initial state of its statemachine, when the statemachine adds
+it; a second such state raises a :exc:`~pyTooling.StateMachine.DuplicateInitialStateError`. Its inbound and outbound
+transitions are set, when the statemachine adds a transition.
 
 .. condensed-class:: pyTooling.StateMachine.State
 
@@ -166,10 +169,22 @@ Transition
 ==========
 
 A transition connects a source state with a destination state of the same statemachine. It has an optional condition of
-any type - ``None`` means always - and an optional value of any type. An implicit transition stands for staying in a
-state, because nothing assigns another one.
+any type - ``None`` means always -, an optional value of any type and Mealy actions: the actions done, when the
+statemachine takes the transition. An implicit transition stands for staying in a state, because nothing assigns
+another one.
 
 .. condensed-class:: pyTooling.StateMachine.Transition
+
+
+.. _STRUCT/StateMachine/Action:
+
+Action
+======
+
+An action assigns a value to a target. Target and value are text, e.g. a signal name and an expression. Two actions are
+equal, if their targets and values are equal.
+
+.. condensed-class:: pyTooling.StateMachine.Action
 
 
 .. _STRUCT/StateMachine/StateMachine:
@@ -213,3 +228,26 @@ Each exception carries the data it reports as read-only properties: the state ID
 
 .. condensed-class:: pyTooling.StateMachine.StateMachine
 
+
+.. _STRUCT/StateMachine/Checks:
+
+Checks
+------
+
+:meth:`~pyTooling.StateMachine.StateMachine.UnreachableStates` returns the states no path of transitions from the
+initial state reaches. :meth:`~pyTooling.StateMachine.StateMachine.DeadStates` returns the states without a transition
+to another state: a statemachine reaching such a state stays in it. :attr:`~pyTooling.StateMachine.StateMachine.Outputs`
+returns the targets of all actions.
+
+.. code-block:: python
+
+   machine = StateMachine()
+   idle =    State("Idle", parent=machine)
+   busy =    State("Busy", parent=machine)
+   trap =    State("Trap", parent=machine)
+   Transition(idle, busy, parent=machine)
+   Transition(busy, idle, parent=machine)
+   machine.InitialState = idle
+
+   print([state.Name for state in machine.UnreachableStates()])  # ['Trap']
+   print([state.Name for state in machine.DeadStates()])         # ['Trap']
