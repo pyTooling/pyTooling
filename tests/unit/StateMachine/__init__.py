@@ -410,7 +410,6 @@ class Actions(Testcase):
 		self.assertEqual("busy", action.Target)
 		self.assertEqual("'1'", action.Value)
 		self.assertIsNone(action.Parent)
-		self.assertEqual("busy <= '1'", str(action))
 
 	def test_Action_Equal(self) -> None:
 		action = Action("busy", "'1'")
@@ -422,7 +421,7 @@ class Actions(Testcase):
 
 	def test_Action_EqualType(self) -> None:
 		with self.assertRaises(TypeError) as context:
-			_ = Action("busy", "'1'") == "busy <= '1'"
+			_ = Action("busy", "'1'") == "busy"
 
 		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
 		self.assertListEqual(
@@ -527,7 +526,7 @@ class Actions(Testcase):
 		with self.assertRaises(AlreadyInStateMachineError) as context:
 			state.AddAction(action)
 
-		self.assertEqual("Action 'busy <= '1'' belongs to an element already.", str(context.exception))
+		self.assertEqual("Action for target 'busy' belongs to an element already.", str(context.exception))
 
 	def test_Actions_Iterable(self) -> None:
 		with self.assertRaises(TypeError) as context:

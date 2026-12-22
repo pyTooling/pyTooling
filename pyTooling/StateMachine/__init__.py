@@ -773,7 +773,7 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
 			raise ex
 		elif action._parent is not None:
-			raise AlreadyInStateMachineError(f"Action '{action}' belongs to an element already.")
+			raise AlreadyInStateMachineError(f"Action for target '{action._target}' belongs to an element already.")
 
 		self._actions.append(action)
 		action._parent = self
@@ -1163,11 +1163,3 @@ class Action(Element):
 		:returns: Hash value of the action.
 		"""
 		return hash((self._target, self._value))
-
-	def __str__(self) -> str:
-		"""
-		Return the action as an assignment: ``target <= value``.
-
-		:returns: The action as text.
-		"""
-		return f"{self._target} <= {self._value}"
