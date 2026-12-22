@@ -27,10 +27,10 @@ Version 10.x (2026)
        :class:`~pyTooling.StateMachine.State` requires an ID, and the initial state is passed by keyword
        ``initialState`` and must be one of the statemachine's states.
      * Actions and checks: a state carries Moore actions, a transition Mealy actions
-       (:class:`~pyTooling.StateMachine.Action`: a target and a value).
+       (:class:`~pyTooling.StateMachine.AssignmentAction`, :class:`~pyTooling.StateMachine.ResetAction`).
        :meth:`~pyTooling.StateMachine.StateMachine.UnreachableStates` returns the states no path from the initial state
        reaches, :meth:`~pyTooling.StateMachine.StateMachine.DeadStates` the states without a transition to another
-       state, and :attr:`~pyTooling.StateMachine.StateMachine.Outputs` the targets of all actions.
+       state, and :attr:`~pyTooling.StateMachine.StateMachine.Outputs` the targets of all assignment actions.
 
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 

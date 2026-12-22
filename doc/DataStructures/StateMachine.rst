@@ -40,16 +40,16 @@ The following example code demonstrates a few features in a compact form:
 
 .. code-block:: python
 
-   from pyTooling.StateMachine import Action, State, StateMachine, Transition
+   from pyTooling.StateMachine import AssignmentAction, State, StateMachine, Transition
 
    controller = StateMachine("controller")
    idle =  State("Idle",  value="00", initial=True, parent=controller)
-   read =  State("Read",  value="01", actions=[Action("busy", "'1'")], parent=controller)
-   write = State("Write", value="10", actions=[Action("busy", "'1'")], parent=controller)
+   read =  State("Read",  value="01", actions=[AssignmentAction("busy", "'1'")], parent=controller)
+   write = State("Write", value="10", actions=[AssignmentAction("busy", "'1'")], parent=controller)
    done =  State("Done",  value="11", parent=controller)
 
    Transition(idle,  read,  "request = '1' and we = '0'")
-   Transition(idle,  write, "request = '1' and we = '1'", actions=[Action("ack", "'1'")])
+   Transition(idle,  write, "request = '1' and we = '1'", actions=[AssignmentAction("ack", "'1'")])
    Transition(read,  done,  "ready = '1'")
    Transition(write, done,  "ready = '1'")
    Transition(done,  idle)
@@ -181,10 +181,20 @@ another one.
 Action
 ======
 
-An action assigns a value to a target. Target and value are text, e.g. a signal name and an expression. Two actions are
-equal, if their targets and values are equal.
+:class:`~pyTooling.StateMachine.Action` is the abstract base-class of the actions. A state or a transition without
+actions does nothing; a change of state isn't an action, but the transition to its destination.
 
-.. condensed-class:: pyTooling.StateMachine.Action
+* An :class:`~pyTooling.StateMachine.AssignmentAction` assigns a value to a target, e.g. an output. Target and value are
+  text, e.g. a signal name and an expression; a composite target is text too, e.g. ``(a, b)``. Two assignment actions
+  are equal, if their targets and values are equal.
+* A :class:`~pyTooling.StateMachine.ResetAction` resets the statemachine: the next state is its initial state. All reset
+  actions are equal.
+
+A front end writes actions in its own syntax: an action has no text form.
+
+.. condensed-class:: pyTooling.StateMachine.AssignmentAction
+
+.. condensed-class:: pyTooling.StateMachine.ResetAction
 
 
 .. _STRUCT/StateMachine/StateMachine:
@@ -237,7 +247,7 @@ Checks
 :meth:`~pyTooling.StateMachine.StateMachine.UnreachableStates` returns the states no path of transitions from the
 initial state reaches. :meth:`~pyTooling.StateMachine.StateMachine.DeadStates` returns the states without a transition
 to another state: a statemachine reaching such a state stays in it. :attr:`~pyTooling.StateMachine.StateMachine.Outputs`
-returns the targets of all actions.
+returns the targets of all assignment actions.
 
 .. code-block:: python
 

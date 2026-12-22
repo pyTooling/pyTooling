@@ -33,9 +33,9 @@ This packages provides a data structure to describe statemachines.
 
 A :class:`StateMachine` contains :class:`State` objects, identified by an ID, and the :class:`Transition` objects
 between them. A state can carry a value and Moore actions, a transition a condition, a value and Mealy actions; an
-:class:`Action` assigns a value to a target. Values and conditions are of any type, e.g. text or an expression object;
-targets and assigned values are text. So a statemachine is independent of the language it was written in or extracted
-from.
+:class:`AssignmentAction` assigns a value to a target, a :class:`ResetAction` resets the statemachine. Values and
+conditions are of any type, e.g. text or an expression object; targets and assigned values are text. So a statemachine
+is independent of the language it was written in or extracted from.
 
 Every element knows its parent: a state and a transition belong to a statemachine, an action belongs to a state or a
 transition. Every element can carry key-value-pairs.
@@ -660,13 +660,14 @@ class StateMachine(Base):
 	@readonly
 	def Outputs(self) -> tuple[str, ...]:
 		"""
-		Read-only property to return the targets of all actions.
+		Read-only property to return the targets of all assignment actions.
 
-		:returns: Tuple of action targets without duplicates: the targets of the states' Moore actions first, then of the
-		          transitions' Mealy actions.
+		:returns: Tuple of assignment targets without duplicates: the targets of the states' Moore actions first, then of
+		          the transitions' Mealy actions.
 		"""
 		return tuple(dict.fromkeys(
 			action._target for element in (*self._states.values(), *self._transitions) for action in element._actions
+			if isinstance(action, AssignmentAction)
 		))
 
 	def UnreachableStates(self) -> tuple[State, ...]:
@@ -773,7 +774,7 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
 			raise ex
 		elif action._parent is not None:
-			raise AlreadyInStateMachineError(f"Action for target '{action._target}' belongs to an element already.")
+			raise AlreadyInStateMachineError(f"Action '{action.__class__.__name__}' belongs to an element already.")
 
 		self._actions.append(action)
 		action._parent = self
@@ -1073,22 +1074,39 @@ class Transition(Element, ActionsMixin):
 
 
 @export
+@abstractclass
 class Action(Element):
 	"""
-	Represents an action of a state or a transition: an assignment of a value to a target.
+	Represents the base-class of all actions of a state (Moore action) or a transition (Mealy action).
 
-	Target and value are text, e.g. a signal name like ``"busy"`` and an expression like ``"'1'"``. Two actions are equal,
-	if their targets and values are equal.
+	A state without actions and a transition without actions do nothing (no-op). A change of state isn't an action: it's
+	the transition to its destination.
+
+	.. seealso::
+
+	   * :class:`Assignment action <pyTooling.StateMachine.AssignmentAction>`
+	   * :class:`Reset action <pyTooling.StateMachine.ResetAction>`
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (State, Transition)  #: An action belongs to a state or a transition.
+
+
+@export
+class AssignmentAction(Action):
+	"""
+	Represents an action assigning a value to a target.
+
+	The target is e.g. an output. Target and value are text, e.g. a signal name like ``"busy"`` and an expression like
+	``"'1'"``; a composite target is text too, e.g. ``"(a, b)"``. Two assignment actions are equal, if their targets and
+	values are equal.
+	"""
 
 	_target: str  #: Target of the assignment.
 	_value:  str  #: Assigned value.
 
 	def __init__(self, target: str, value: str, *, parent: Nullable[State | Transition] = None) -> None:
 		"""
-		Initializes an action.
+		Initializes an assignment action.
 
 		:param target:      Target of the assignment.
 		:param value:       Assigned value.
@@ -1142,10 +1160,10 @@ class Action(Element):
 
 	def __eq__(self, other: Action) -> bool:
 		"""
-		Compare two actions by target and value.
+		Compare two actions: assignment actions by target and value.
 
 		:param other:      Second action to compare with.
-		:returns:          ``True``, if both actions have equal targets and values.
+		:returns:          ``True``, if the other action is an assignment action with equal target and value.
 		:raises TypeError: If parameter 'other' is not of type :class:`Action`.
 		"""
 		if not isinstance(other, Action):
@@ -1153,6 +1171,8 @@ class Action(Element):
 			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
 			ex.add_note("Supported types for second operand: Action")
 			raise ex
+		elif not isinstance(other, AssignmentAction):
+			return False
 
 		return self._target == other._target and self._value == other._value
 
@@ -1163,3 +1183,48 @@ class Action(Element):
 		:returns: Hash value of the action.
 		"""
 		return hash((self._target, self._value))
+
+
+@export
+class ResetAction(Action):
+	"""
+	Represents an action resetting the statemachine: the next state is its initial state.
+
+	All reset actions are equal.
+	"""
+
+	def __init__(self, *, parent: Nullable[State | Transition] = None) -> None:
+		"""
+		Initializes a reset action.
+
+		:param parent:     Optional, state or transition the action is added to. Default: ``None``.
+		:raises TypeError: If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
+		"""
+		super().__init__(parent=parent)
+
+		if parent is not None:
+			parent.AddAction(self)
+
+	def __eq__(self, other: Action) -> bool:
+		"""
+		Compare two actions: every reset action equals every other reset action.
+
+		:param other:      Second action to compare with.
+		:returns:          ``True``, if the other action is a reset action.
+		:raises TypeError: If parameter 'other' is not of type :class:`Action`.
+		"""
+		if not isinstance(other, Action):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: Action")
+			raise ex
+
+		return isinstance(other, ResetAction)
+
+	def __hash__(self) -> int:
+		"""
+		Return a hash value shared by all reset actions.
+
+		:returns: Hash value of the action.
+		"""
+		return hash(ResetAction)
