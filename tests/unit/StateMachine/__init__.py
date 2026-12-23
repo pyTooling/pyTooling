@@ -29,8 +29,8 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for :mod:`pyTooling.StateMachine`: states, transitions and statemachines, their parent relations, lookup and
-iteration.
+Unit tests for :mod:`pyTooling.StateMachine`: states, transitions and statemachines, their parent relations,
+key-value-pairs, lookup, iteration and validation.
 """
 from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementError, ElementNotFoundError, \
                                    NotInSameHierarchyError, ToolingException
@@ -52,12 +52,12 @@ class Exceptions(Testcase):
 		self.assertTrue(issubclass(StateMachineError, ToolingException))
 
 	def test_DuplicateStateError(self) -> None:
-		ex = DuplicateStateError("Message.", stateName="idle")
+		ex = DuplicateStateError("Message.", stateID="idle")
 
 		self.assertIsInstance(ex, StateMachineError)
 		self.assertIsInstance(ex, DuplicateElementError)
 		self.assertEqual("Message.", str(ex))
-		self.assertEqual("idle", ex.StateName)
+		self.assertEqual("idle", ex.StateID)
 
 	def test_StateNotFoundError(self) -> None:
 		self.assertTrue(issubclass(StateNotFoundError, StateMachineError))
@@ -83,20 +83,81 @@ class Elements(Testcase):
 			Element()
 
 
+class KeyValuePairs(Testcase):
+	def test_StateMachine(self) -> None:
+		machine = StateMachine(keyValuePairs={"clock": "clk"})
+
+		self.assertEqual("clk", machine["clock"])
+		self.assertIn("clock", machine)
+		self.assertEqual(1, len(machine))
+
+	def test_State(self) -> None:
+		state =          State("idle", keyValuePairs={"color": "red"})
+		state["shape"] = "circle"
+
+		self.assertEqual("red", state["color"])
+		self.assertEqual("circle", state.get("shape"))
+		self.assertListEqual(["color", "shape"], list(state))
+
+	def test_Transition(self) -> None:
+		transition = Transition(State("idle"), State("busy"), keyValuePairs={"dashed": True})
+
+		self.assertTrue(transition["dashed"])
+
+	def test_StateMachine_Dunders(self) -> None:
+		"""The dunder methods serve the key-value-pairs, not the states."""
+		machine = StateMachine()
+		State("idle", parent=machine)
+
+		self.assertNotIn("idle", machine)
+		self.assertEqual(0, len(machine))
+
+	def test_Checks(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			StateMachine(keyValuePairs=1)
+
+		self.assertEqual("Parameter 'keyValuePairs' is not a mapping ('dict', ...).", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			State("idle", keyValuePairs=1)
+
+		self.assertEqual("Parameter 'keyValuePairs' is not a mapping ('dict', ...).", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			Transition(State("idle"), State("busy"), keyValuePairs=1)
+
+		self.assertEqual("Parameter 'keyValuePairs' is not a mapping ('dict', ...).", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+
 class States(Testcase):
 	def test_State(self) -> None:
 		state = State("idle")
 
-		self.assertEqual("idle", state.Name)
-		self.assertIsNone(state.Encoding)
+		self.assertEqual("idle", state.ID)
+		self.assertIsNone(state.Name)
+		self.assertIsNone(state.Value)
 		self.assertIsNone(state.Parent)
 		self.assertTupleEqual((), state.InboundTransitions)
 		self.assertTupleEqual((), state.OutboundTransitions)
 
-	def test_State_Encoding(self) -> None:
-		state = State("idle", encoding="0001")
+	def test_State_ID(self) -> None:
+		state = State(3)
 
-		self.assertEqual("0001", state.Encoding)
+		self.assertEqual(3, state.ID)
+
+	def test_State_Name(self) -> None:
+		state = State("idle", name="Idle")
+
+		self.assertEqual("Idle", state.Name)
+
+	def test_State_Value(self) -> None:
+		value = ("0", "0", "0", "1")
+		state = State("idle", value=value)
+
+		self.assertIs(value, state.Value)
 
 	def test_State_Parent(self) -> None:
 		machine = StateMachine()
@@ -105,34 +166,41 @@ class States(Testcase):
 		self.assertIs(machine, state.Parent)
 		self.assertIs(state, machine.GetState("idle"))
 
-	def test_State_Name(self) -> None:
+	def test_State_IDCheck(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			State(None)
 
-		self.assertEqual("Parameter 'name' is None.", str(context.exception))
+		self.assertEqual("Parameter 'id' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			State(1)
+			State(["idle"])
+
+		self.assertEqual("Parameter 'id' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+	def test_State_NameCheck(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			State("idle", name=1)
 
 		self.assertEqual("Parameter 'name' is not of type 'str'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
 		with self.assertRaises(ValueError) as context:
-			State("")
+			State("idle", name="")
 
 		self.assertEqual("Parameter 'name' is empty.", str(context.exception))
 
-	def test_State_EncodingCheck(self) -> None:
-		with self.assertRaises(TypeError) as context:
-			State("idle", encoding=1)
-
-		self.assertEqual("Parameter 'encoding' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-
+	def test_State_InitialCheck(self) -> None:
 		with self.assertRaises(ValueError) as context:
-			State("idle", encoding="")
+			State("idle", initial=None)
 
-		self.assertEqual("Parameter 'encoding' is empty.", str(context.exception))
+		self.assertEqual("Parameter 'initial' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			State("idle", initial=1)
+
+		self.assertEqual("Parameter 'initial' is not of type 'bool'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
 	def test_State_ParentCheck(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -146,10 +214,10 @@ class States(Testcase):
 		State("idle", parent=machine)
 
 		with self.assertRaises(DuplicateStateError) as context:
-			State("idle", parent=machine)
+			State("idle", name="Other", parent=machine)
 
 		self.assertEqual("Statemachine contains a state 'idle' already.", str(context.exception))
-		self.assertEqual("idle", context.exception.StateName)
+		self.assertEqual("idle", context.exception.StateID)
 
 
 class Transitions(Testcase):
@@ -172,6 +240,12 @@ class Transitions(Testcase):
 
 		self.assertEqual("start = '1'", transition.Condition)
 
+	def test_Transition_ConditionObject(self) -> None:
+		condition =  ("=", "start", "'1'")
+		transition = Transition(State("idle"), State("busy"), condition)
+
+		self.assertIs(condition, transition.Condition)
+
 	def test_Transition_Implicit(self) -> None:
 		idle =       State("idle")
 		transition = Transition(idle, idle, implicit=True)
@@ -191,6 +265,34 @@ class Transitions(Testcase):
 		self.assertTupleEqual((), idle.InboundTransitions)
 		self.assertTupleEqual((transition, ), busy.InboundTransitions)
 		self.assertTupleEqual((), busy.OutboundTransitions)
+
+	def test_Transition_ParentOfSource(self) -> None:
+		"""Without parameter 'parent', a transition joins the statemachine of its source state."""
+		machine =    StateMachine()
+		idle =       State("idle", parent=machine)
+		busy =       State("busy", parent=machine)
+		transition = Transition(idle, busy)
+
+		self.assertIs(machine, transition.Parent)
+		self.assertTupleEqual((transition, ), machine.Transitions)
+		self.assertTupleEqual((transition, ), idle.OutboundTransitions)
+		self.assertTupleEqual((transition, ), busy.InboundTransitions)
+
+	def test_Transition_ParentOfSource_NotInSameStateMachine(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", parent=machine)
+
+		with self.assertRaises(NotInSameStateMachineError) as context:
+			Transition(idle, State("busy"))
+
+		self.assertEqual("Destination state 'busy' isn't a state of this statemachine.", str(context.exception))
+		self.assertListEqual(["Add it with 'AddState' first."], context.exception.__notes__)
+
+		with self.assertRaises(NotInSameStateMachineError) as context:
+			Transition(idle, State("other", parent=StateMachine()))
+
+		self.assertEqual("Destination state 'other' isn't a state of this statemachine.", str(context.exception))
+		self.assertTupleEqual((), machine.Transitions)
 
 	def test_Transition_States(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -214,18 +316,6 @@ class Transitions(Testcase):
 
 		self.assertEqual("Parameter 'destination' is not of type 'State'.", str(context.exception))
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
-
-	def test_Transition_ConditionCheck(self) -> None:
-		with self.assertRaises(TypeError) as context:
-			Transition(State("idle"), State("busy"), 1)
-
-		self.assertEqual("Parameter 'condition' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-
-		with self.assertRaises(ValueError) as context:
-			Transition(State("idle"), State("busy"), "")
-
-		self.assertEqual("Parameter 'condition' is empty.", str(context.exception))
 
 	def test_Transition_ImplicitCheck(self) -> None:
 		with self.assertRaises(ValueError) as context:
@@ -337,6 +427,36 @@ class Machines(Testcase):
 		self.assertEqual("State 'idle' isn't a state of this statemachine.", str(context.exception))
 		self.assertListEqual(["Pass it in parameter 'states' too."], context.exception.__notes__)
 
+	def test_StateMachine_Initial(self) -> None:
+		idle =    State("idle")
+		busy =    State("busy", initial=True)
+		machine = StateMachine(states=[idle, busy])
+
+		self.assertIs(busy, machine.InitialState)
+
+	def test_StateMachine_InitialAndInitialState(self) -> None:
+		idle =    State("idle", initial=True)
+		machine = StateMachine(states=[idle], initialState=idle)
+
+		self.assertIs(idle, machine.InitialState)
+
+		busy = State("busy")
+		with self.assertRaises(StateMachineError) as context:
+			StateMachine(states=[State("wait", initial=True), busy], initialState=busy)
+
+		self.assertEqual("Statemachine has an initial state 'wait' already.", str(context.exception))
+		self.assertListEqual(
+			["Pass parameter 'initialState' or create a state with 'initial=True', not both."],
+			context.exception.__notes__
+		)
+
+	def test_StateMachine_SecondInitial(self) -> None:
+		with self.assertRaises(StateMachineError) as context:
+			StateMachine(states=[State("idle", initial=True), State("busy", initial=True)])
+
+		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
+		self.assertListEqual(["Unset it with 'InitialState = None' first."], context.exception.__notes__)
+
 	def test_InitialState(self) -> None:
 		machine = StateMachine()
 		idle =    State("idle", parent=machine)
@@ -346,6 +466,15 @@ class Machines(Testcase):
 
 		machine.InitialState = None
 		self.assertIsNone(machine.InitialState)
+
+	def test_InitialState_Initial(self) -> None:
+		"""The setter replaces the initial state a state created with 'initial=True' set."""
+		machine = StateMachine()
+		State("idle", initial=True, parent=machine)
+		busy =    State("busy", parent=machine)
+
+		machine.InitialState = busy
+		self.assertIs(busy, machine.InitialState)
 
 	def test_InitialState_Checks(self) -> None:
 		machine = StateMachine()
@@ -369,6 +498,13 @@ class Machines(Testcase):
 		self.assertIs(idle, machine.AddState(idle))
 		self.assertIs(machine, idle.Parent)
 		self.assertTupleEqual((idle, ), machine.States)
+		self.assertIsNone(machine.InitialState)
+
+	def test_AddState_Initial(self) -> None:
+		machine = StateMachine()
+		idle =    machine.AddState(State("idle", initial=True))
+
+		self.assertIs(idle, machine.InitialState)
 
 	def test_AddState_Checks(self) -> None:
 		machine = StateMachine()
@@ -397,7 +533,30 @@ class Machines(Testcase):
 			machine.AddState(State("idle"))
 
 		self.assertEqual("Statemachine contains a state 'idle' already.", str(context.exception))
-		self.assertEqual("idle", context.exception.StateName)
+		self.assertEqual("idle", context.exception.StateID)
+
+	def test_AddState_SecondInitial(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", parent=machine)
+		busy =    State("busy", initial=True)
+
+		machine.InitialState = idle
+		with self.assertRaises(StateMachineError) as context:
+			machine.AddState(busy)
+
+		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
+		self.assertListEqual(["Unset it with 'InitialState = None' first."], context.exception.__notes__)
+		self.assertIsNone(busy.Parent)
+		self.assertTupleEqual((idle, ), machine.States)
+
+		with self.assertRaises(StateMachineError) as context:
+			State("wait", initial=True, parent=machine)
+
+		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
+
+		machine.InitialState = None
+		machine.AddState(busy)
+		self.assertIs(busy, machine.InitialState)
 
 	def test_AddState_CaseSensitive(self) -> None:
 		machine = StateMachine()
@@ -408,10 +567,10 @@ class Machines(Testcase):
 		self.assertIs(upper, machine.GetState("IDLE"))
 
 	def test_AddTransition(self) -> None:
-		machine =    StateMachine()
-		idle =       State("idle", parent=machine)
-		busy =       State("busy", parent=machine)
+		idle =       State("idle")
+		busy =       State("busy")
 		transition = Transition(idle, busy)
+		machine =    StateMachine(states=[idle, busy])
 
 		self.assertIs(transition, machine.AddTransition(transition))
 		self.assertIs(machine, transition.Parent)
@@ -434,36 +593,42 @@ class Machines(Testcase):
 		self.assertEqual("Parameter 'transition' is not of type 'Transition'.", str(context.exception))
 		self.assertListEqual(["Got type 'pyTooling.StateMachine.State'."], context.exception.__notes__)
 
-		transition = Transition(idle, idle, parent=machine)
+		transition = Transition(idle, idle)
 		with self.assertRaises(AlreadyInStateMachineError) as context:
 			machine.AddTransition(transition)
 
 		self.assertEqual("Transition belongs to a statemachine already.", str(context.exception))
+		self.assertListEqual(
+			["A transition created between states of a statemachine belongs to it."],
+			context.exception.__notes__
+		)
 
-	def test_Contains(self) -> None:
+	def test_ContainsState(self) -> None:
 		machine = StateMachine()
 		State("idle", parent=machine)
+		State(2, parent=machine)
 
-		self.assertIn("idle", machine)
-		self.assertNotIn("busy", machine)
+		self.assertTrue(machine.ContainsState("idle"))
+		self.assertTrue(machine.ContainsState(2))
+		self.assertFalse(machine.ContainsState("busy"))
 
-	def test_Contains_Checks(self) -> None:
+	def test_ContainsState_Checks(self) -> None:
 		machine = StateMachine()
 
 		with self.assertRaises(ValueError) as context:
-			_ = None in machine
+			machine.ContainsState(None)
 
-		self.assertEqual("Parameter 'name' is None.", str(context.exception))
+		self.assertEqual("Parameter 'id' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			_ = State("idle") in machine
+			machine.ContainsState(["idle"])
 
-		self.assertEqual("Parameter 'name' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'pyTooling.StateMachine.State'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'id' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 	def test_GetState(self) -> None:
 		machine = StateMachine()
-		idle =    State("idle", parent=machine)
+		idle =    State("idle", name="Idle", parent=machine)
 
 		self.assertIs(idle, machine.GetState("idle"))
 
@@ -473,13 +638,13 @@ class Machines(Testcase):
 		with self.assertRaises(ValueError) as context:
 			machine.GetState(None)
 
-		self.assertEqual("Parameter 'name' is None.", str(context.exception))
+		self.assertEqual("Parameter 'id' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			machine.GetState(1)
+			machine.GetState(["idle"])
 
-		self.assertEqual("Parameter 'name' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+		self.assertEqual("Parameter 'id' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 		with self.assertRaises(StateNotFoundError) as context:
 			machine.GetState("idle")
@@ -491,18 +656,36 @@ class Machines(Testcase):
 	def test_IterateStates(self) -> None:
 		machine = StateMachine()
 		idle =    State("idle", parent=machine)
-		busy =    State("busy", encoding="1", parent=machine)
+		busy =    State("busy", value="1", parent=machine)
 
 		self.assertListEqual([idle, busy], list(machine.IterateStates()))
-		self.assertListEqual([busy], list(machine.IterateStates(lambda state: state.Encoding is not None)))
+		self.assertListEqual([busy], list(machine.IterateStates(lambda state: state.Value is not None)))
 
 	def test_IterateTransitions(self) -> None:
 		machine = StateMachine()
 		idle =    State("idle", parent=machine)
 		busy =    State("busy", parent=machine)
-		start =   Transition(idle, busy, parent=machine)
-		hold =    Transition(idle, idle, implicit=True, parent=machine)
+		start =   Transition(idle, busy)
+		hold =    Transition(idle, idle, implicit=True)
 
 		self.assertListEqual([start, hold], list(machine.IterateTransitions()))
 		self.assertListEqual([start], list(machine.IterateTransitions(lambda transition: not transition.IsImplicit)))
 
+	def test_Validate(self) -> None:
+		machine = StateMachine()
+		State("idle", initial=True, parent=machine)
+
+		machine.Validate()
+
+	def test_Validate_NoInitialState(self) -> None:
+		machine = StateMachine()
+		State("idle", parent=machine)
+
+		with self.assertRaises(StateMachineError) as context:
+			machine.Validate()
+
+		self.assertEqual("Statemachine has no initial state.", str(context.exception))
+		self.assertListEqual(
+			["Set it with 'InitialState' or create a state with 'initial=True'."],
+			context.exception.__notes__
+		)

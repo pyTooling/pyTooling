@@ -4,9 +4,10 @@ StateMachine
 ############
 
 The :mod:`pyTooling.StateMachine` package provides a data model of finite state machines (FSMs): a
-:class:`~pyTooling.StateMachine.StateMachine` contains named :class:`~pyTooling.StateMachine.State` objects and the
-:class:`~pyTooling.StateMachine.Transition` objects between them. A transition can carry a condition. Conditions are
-text, so the model is independent of the language a statemachine was written in or extracted from.
+:class:`~pyTooling.StateMachine.StateMachine` contains :class:`~pyTooling.StateMachine.State` objects, identified by an
+ID, and the :class:`~pyTooling.StateMachine.Transition` objects between them. A state can carry a value, a transition a
+condition. Values and conditions are of any type, e.g. text or an expression object, so the model is independent of the
+language a statemachine was written in or extracted from.
 
 .. #contents:: Table of Contents
    :local:
@@ -41,21 +42,22 @@ The following example code demonstrates a few features in a compact form:
    from pyTooling.StateMachine import State, StateMachine, Transition
 
    controller = StateMachine("controller")
-   idle =  State("Idle",  encoding="00", parent=controller)
-   read =  State("Read",  encoding="01", parent=controller)
-   write = State("Write", encoding="10", parent=controller)
-   done =  State("Done",  encoding="11", parent=controller)
+   idle =  State("Idle",  value="00", initial=True, parent=controller)
+   read =  State("Read",  value="01", parent=controller)
+   write = State("Write", value="10", parent=controller)
+   done =  State("Done",  value="11", parent=controller)
 
-   Transition(idle,  read,  "request = '1' and we = '0'", parent=controller)
-   Transition(idle,  write, "request = '1' and we = '1'", parent=controller)
-   Transition(read,  done,  "ready = '1'", parent=controller)
-   Transition(write, done,  "ready = '1'", parent=controller)
-   Transition(done,  idle,  parent=controller)
-   controller.InitialState = idle
+   Transition(idle,  read,  "request = '1' and we = '0'")
+   Transition(idle,  write, "request = '1' and we = '1'")
+   Transition(read,  done,  "ready = '1'")
+   Transition(write, done,  "ready = '1'")
+   Transition(done,  idle)
+   controller.Validate()
 
-   print(controller.GetState("Read").Encoding)  # 01
-   print("Done" in controller)                   # True
-   print(controller.StateCount)                  # 4
+   print(controller.GetState("Read").Value)     # 01
+   print(controller.ContainsState("Done"))      # True
+   print(controller.StateCount)                 # 4
+   print(controller.InitialState is idle)       # True
 
 
 .. _STRUCT/StateMachine/Features:
@@ -63,13 +65,14 @@ The following example code demonstrates a few features in a compact form:
 Features
 ********
 
-* A statemachine contains states with names unique within it, and the transitions between its states.
+* A statemachine contains states with IDs unique within it, and the transitions between its states.
 * Every element knows its parent: a state and a transition belong to a statemachine.
-* A state has an optional encoding.
+* Every element carries key-value-pairs.
+* A state has an optional name for display and an optional value.
 * A transition has an optional condition, and can be marked implicit: it stands for staying in a state, because nothing
   assigns another one.
-* One of the states is the initial state.
-* States are looked up by name; states and transitions are iterated, optionally filtered by a predicate.
+* One of the states is the initial state; :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks it's set.
+* States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
 
 
 
@@ -127,16 +130,19 @@ A :class:`~pyTooling.StateMachine.State` and a :class:`~pyTooling.StateMachine.T
 :class:`~pyTooling.StateMachine.StateMachine`. An element gets its parent, when the parent adds it: by parameter
 ``parent`` of the element, by a container parameter of the parent (``states``, ``transitions``), or by an ``Add...``
 method (:meth:`~pyTooling.StateMachine.StateMachine.AddState`,
-:meth:`~pyTooling.StateMachine.StateMachine.AddTransition`). An element belongs to one parent; adding it to a second one
-raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
+:meth:`~pyTooling.StateMachine.StateMachine.AddTransition`). A transition without parameter ``parent`` is added to the
+statemachine of its source state, if the source state belongs to one. An element belongs to one parent; adding it to a
+second one raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
 
 .. code-block:: python
 
    machine = StateMachine()
    idle =    State("Idle", parent=machine)
    busy =    machine.AddState(State("Busy"))
+   start =   Transition(idle, busy)
 
-   print(idle.Parent is machine)  # True
+   print(idle.Parent is machine)   # True
+   print(start.Parent is machine)  # True
 
 
 .. _STRUCT/StateMachine/State:
@@ -144,8 +150,11 @@ raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
 State
 =====
 
-A state has a name, unique within its statemachine, and an optional encoding. Its inbound and outbound transitions are
-set, when the statemachine adds a transition.
+A state has an ID, unique within its statemachine, e.g. an enumeration literal. It has an optional name for display and
+an optional value of any type, e.g. a bit pattern. A state created with ``initial=True`` becomes the initial state of
+its statemachine, when the statemachine adds it; a second such state raises a
+:exc:`~pyTooling.StateMachine.StateMachineError`. Its inbound and outbound transitions are set, when the statemachine
+adds a transition.
 
 .. condensed-class:: pyTooling.StateMachine.State
 
@@ -155,8 +164,9 @@ set, when the statemachine adds a transition.
 Transition
 ==========
 
-A transition connects a source state with a destination state of the same statemachine. It has an optional condition -
-``None`` means always. An implicit transition stands for staying in a state, because nothing assigns another one.
+A transition connects a source state with a destination state of the same statemachine. It has an optional condition of
+any type - ``None`` means always. An implicit transition stands for staying in a state, because nothing assigns another
+one.
 
 .. condensed-class:: pyTooling.StateMachine.Transition
 
@@ -166,11 +176,17 @@ A transition connects a source state with a destination state of the same statem
 Statemachine
 ============
 
-A statemachine contains states and transitions in the order they were added. A state is looked up by name with
-:meth:`~pyTooling.StateMachine.StateMachine.GetState` or tested with :pycode:`name in machine`; a missing state raises a
-:exc:`~pyTooling.StateMachine.StateNotFoundError`, a second state of the same name a
-:exc:`~pyTooling.StateMachine.DuplicateStateError`. Names are compared case-sensitively. A transition is added only
-between states of the same statemachine, else a :exc:`~pyTooling.StateMachine.NotInSameStateMachineError` is raised.
+A statemachine contains states and transitions in the order they were added. A state is looked up by ID with
+:meth:`~pyTooling.StateMachine.StateMachine.GetState` or tested with
+:meth:`~pyTooling.StateMachine.StateMachine.ContainsState`; a missing state raises a
+:exc:`~pyTooling.StateMachine.StateNotFoundError`, a second state with the same ID a
+:exc:`~pyTooling.StateMachine.DuplicateStateError`. IDs are compared as dictionary keys, so text is case-sensitive. A
+transition is added only between states of the same statemachine, else a
+:exc:`~pyTooling.StateMachine.NotInSameStateMachineError` is raised. The dunder methods of a statemachine serve its
+key-value-pairs (:pycode:`machine["clock"]`, :pycode:`"clock" in machine`), not its states.
+
+:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.StateMachineError`, if the
+statemachine has no initial state.
 
 .. condensed-class:: pyTooling.StateMachine.StateMachine
 
