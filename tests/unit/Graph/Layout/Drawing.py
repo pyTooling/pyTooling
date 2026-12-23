@@ -504,6 +504,53 @@ class Build(Testcase):
 		self.assertIs(VerticalAnchor.Top, label.Text.Anchor)
 		self.assertEqual(1 + layout.RouteCount + layout.PlacementCount, len(children))
 
+	def test_GroupVertex(self) -> None:
+		"""A group's vertex is drawn as the group's frame, styled like a box, before the edges; its edges end at it."""
+		graph =    Graph()
+		idle =     Vertex(vertexID="Idle", graph=graph)
+		busy =     Vertex(vertexID="Busy", graph=graph)
+		a =        Vertex(vertexID="A", graph=graph)
+		outside =  idle.EdgeToVertex(busy)
+		entering = busy.EdgeToVertex(a)
+
+		layout =   LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		builder =  CanvasBuilder(margin=0, vertexFill=Fill(RED))
+		children = builder.Build(layout).Children
+		frame =    children[0]
+		box =      layout.GetGroup("region").BoundingBox
+		xShift =   -layout.BoundingBox.MinX
+		yShift =   -layout.BoundingBox.MinY
+
+		self.assertEqual(layout.RouteCount + layout.PlacementCount, len(children))
+		self.assertIsInstance(frame, Rectangle)
+		self.assertIs(busy, frame.Value)
+		self.assertEqual(builder.VertexStroke, frame.Stroke)
+		self.assertEqual(Fill(RED), frame.Fill)
+		self.assertEqual(
+			BoundingBox2D(box.MinX + xShift, box.MinY + yShift, box.MaxX + xShift, box.MaxY + yShift),
+			frame.BoundingBox
+		)
+		self.assertNotIn("region", [child.Value for child in children])
+
+		label = frame.Labels["label"]
+		self.assertIs(AreaLabelPlacement.TopLeft, label.Placement)
+		self.assertEqual(layout.Font.Size / 2, label.Margin)
+		self.assertEqual("Busy", label.Text.Content)
+
+		self.assertEqual({(outside, EdgeEnd.Destination), (entering, EdgeEnd.Source)}, set(frame.Ports))
+		self.assertEqual(DIRECTIONS[PortSide.North], frame.Ports[(entering, EdgeEnd.Source)].Direction)
+		shapes = {child.Value: child for child in children[1:]}
+		for edge, port, point in (
+			(outside,  frame.Ports[(outside, EdgeEnd.Destination)], shapes[outside].Children[1].Points[0]),
+			(entering, frame.Ports[(entering, EdgeEnd.Source)],     shapes[entering].Children[0].Points[0])
+		):
+			self.assertEqual((port.AbsolutePosition.X, port.AbsolutePosition.Y), (point.X, point.Y), repr(edge))
+
+		self.assertEqual([idle, a], [child.Value for child in children[-2:]])
+
 	def test_Frame(self) -> None:
 		"""The frame is drawn first, with a port and a label per border port, at which the edges start or end."""
 		graph =    Graph()

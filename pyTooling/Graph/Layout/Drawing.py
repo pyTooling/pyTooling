@@ -33,8 +33,8 @@ Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
 :mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and its
-arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, and the layout's frame
-with its border ports. A renderer then writes the canvas in a picture format.
+arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, or a group's vertex drawn
+as its frame, and the layout's frame with its border ports. A renderer then writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -86,7 +86,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	* Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose
 	  value is the group's path. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the group's
-	  label in the layout's font, in the frame's top left corner; enclosing groups come first.
+	  label in the layout's font, in the frame's top left corner; enclosing groups come first. A group with a vertex
+	  (:attr:`GroupPlacement.Vertex <pyTooling.Graph.Layout.GroupPlacement.Vertex>`) becomes the vertex' shape instead
+	  (:meth:`_DrawGroupVertex`): a rectangle styled like a box, whose value is the vertex, with the vertex' label in the
+	  top left corner and the vertex' ports.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, or with an :attr:`EdgeCorner` a
@@ -437,9 +440,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			frame = self._DrawFrame(layout, xOffset, yOffset)
 			canvas.AddChild(frame)
 
-		for group in layout._groups.values():
-			canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
-
 		placements = layout._placements
 		routeEnds: list[tuple[EdgeRoute, Hashable, Hashable]]                    = []
 		edgeEnds:  dict[Vertex, list[tuple[Hashable, PortSide, Point2D[float]]]] = {}
@@ -463,10 +463,22 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 			routeEnds.append((route, sourceID, destinationID))
 
-		vertexShapes = {
-			vertex: self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
-			for vertex, placement in placements.items()
-		}
+		vertexShapes: dict[Vertex, Shape[float]] = {}
+		for group in layout._groups.values():
+			vertex = group._vertex
+			if vertex is None:
+				canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
+			else:
+				vertexShapes[vertex] = shape = self._DrawGroupVertex(
+					placements[vertex], group, edgeEnds.get(vertex, ()), layout, xOffset, yOffset
+				)
+				canvas.AddChild(shape)
+
+		boxes: list[Shape[float]] = []
+		for vertex, placement in placements.items():
+			if vertex not in vertexShapes:
+				vertexShapes[vertex] = shape = self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
+				boxes.append(shape)
 
 		for route, sourceID, destinationID in routeEnds:
 			edge = route._edge
@@ -480,7 +492,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				yOffset
 			))
 
-		for shape in vertexShapes.values():
+		for shape in boxes:
 			canvas.AddChild(shape)
 
 		return canvas
@@ -667,6 +679,60 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			stroke=self._VertexStroke(placement),
 			fill=self._VertexFill(placement),
 			labels=[AreaLabel("label", text, AreaLabelPlacement.Center)],
+			ports=ports,
+			value=placement._vertex
+		)
+
+	def _DrawGroupVertex(
+		self,
+		placement: VertexPlacement,
+		group:     GroupPlacement,
+		edgeEnds:  Iterable[tuple[Hashable, PortSide, Point2D[float]]],
+		layout:    GraphLayout,
+		xOffset:   float,
+		yOffset:   float
+	) -> Shape[float]:
+		"""
+		Return the shape a group's vertex becomes: the group's frame with the vertex' label in its top left corner, and the
+		vertex' ports.
+
+		The frame is styled like a vertex' box. Its corners are the layout's corners moved by the offsets; the label keeps
+		half the font's size from the frame.
+
+		:param placement: The vertex' placement, whose box is the group's box.
+		:param group:     The group's placement.
+		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
+		:param layout:    The layout, whose font the label is written in.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The rectangle in the canvas' coordinates, whose value is the vertex.
+		"""
+		box =    group._boundingBox
+		left =   box._minX + xOffset
+		top =    box._minY + yOffset
+		right =  box._maxX + xOffset
+		bottom = box._maxY + yOffset
+		text =   Text(
+			Point2D(0, 0),
+			placement._label,
+			copyPoints=False,
+			font=layout._font,
+			fill=self._LabelFill(placement)
+		)
+
+		ports = []
+		if placement._ports is not None:
+			for port in placement._ports.values():
+				ports.append(self._DrawPort(placement, port._name, port._side, port._position, xOffset, yOffset))
+
+		for portID, side, position in edgeEnds:
+			ports.append(self._DrawPort(placement, portID, side, position, xOffset, yOffset))
+
+		return Rectangle(
+			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
+			stroke=self._VertexStroke(placement),
+			fill=self._VertexFill(placement),
+			labels=[AreaLabel("label", text, AreaLabelPlacement.TopLeft, margin=layout._font._size / 2)],
 			ports=ports,
 			value=placement._vertex
 		)
