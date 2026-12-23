@@ -37,7 +37,7 @@ from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementErro
 from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
                                    DuplicateInitialStateError, DuplicateStateError, Element, MissingInitialStateError, \
-                                   NotInSameStateMachineError, NotValidatedError, ResetAction, State, StateMachine, \
+                                   NotInSameStateMachineError, NotAnalyzedError, ResetAction, State, StateMachine, \
                                    StateMachineError, StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
@@ -73,8 +73,8 @@ class Exceptions(Testcase):
 	def test_MissingInitialStateError(self) -> None:
 		self.assertTrue(issubclass(MissingInitialStateError, StateMachineError))
 
-	def test_NotValidatedError(self) -> None:
-		self.assertTrue(issubclass(NotValidatedError, StateMachineError))
+	def test_NotAnalyzedError(self) -> None:
+		self.assertTrue(issubclass(NotAnalyzedError, StateMachineError))
 
 	def test_StateNotFoundError(self) -> None:
 		ex = StateNotFoundError("Message.", stateID="idle")
@@ -999,7 +999,7 @@ class Checks(Testcase):
 		Transition(busy, done, parent=machine)
 		Transition(done, idle, parent=machine)
 		Transition(lost, idle, parent=machine)
-		machine.Validate()
+		machine.Analyze()
 
 		self.assertTupleEqual((lost, orphan), machine.UnreachableStates)
 
@@ -1007,11 +1007,11 @@ class Checks(Testcase):
 		machine = StateMachine()
 		State("idle", initial=True, parent=machine)
 
-		with self.assertRaises(NotValidatedError) as context:
+		with self.assertRaises(NotAnalyzedError) as context:
 			_ = machine.UnreachableStates
 
 		self.assertEqual("Unreachable states aren't computed.", str(context.exception))
-		self.assertListEqual(["Compute them with 'Validate' first."], context.exception.__notes__)
+		self.assertListEqual(["Compute them with 'Analyze' first."], context.exception.__notes__)
 
 	def test_DeadStates(self) -> None:
 		machine = StateMachine()
@@ -1023,7 +1023,7 @@ class Checks(Testcase):
 		Transition(busy, idle, parent=machine)
 		Transition(busy, trap, parent=machine)
 		Transition(trap, trap, parent=machine)
-		machine.Validate()
+		machine.Analyze()
 
 		self.assertTupleEqual((trap, done), machine.DeadStates)
 
@@ -1031,19 +1031,19 @@ class Checks(Testcase):
 		machine = StateMachine()
 		State("idle", initial=True, parent=machine)
 
-		with self.assertRaises(NotValidatedError) as context:
+		with self.assertRaises(NotAnalyzedError) as context:
 			_ = machine.DeadStates
 
 		self.assertEqual("Dead states aren't computed.", str(context.exception))
-		self.assertListEqual(["Compute them with 'Validate' first."], context.exception.__notes__)
+		self.assertListEqual(["Compute them with 'Analyze' first."], context.exception.__notes__)
 
-	def test_Validate_NoInitialState(self) -> None:
+	def test_Analyze_NoInitialState(self) -> None:
 		"""Without initial state, nothing is computed."""
 		machine = StateMachine()
 		State("idle", parent=machine)
 
 		with self.assertRaises(StateMachineError):
-			machine.Validate()
+			machine.Analyze()
 
 		with self.assertRaises(StateMachineError):
 			_ = machine.UnreachableStates
@@ -1054,7 +1054,7 @@ class Checks(Testcase):
 	def test_Reset_AddState(self) -> None:
 		machine = StateMachine()
 		State("idle", initial=True, parent=machine)
-		machine.Validate()
+		machine.Analyze()
 
 		machine.AddState(State("busy"))
 
@@ -1067,12 +1067,12 @@ class Checks(Testcase):
 	def test_Validate_AddedInitialState(self) -> None:
 		machine = StateMachine()
 		idle =    State("idle", initial=True, parent=machine)
-		machine.Validate()
+		machine.Analyze()
 
 		machine.InitialState = None
 		busy =                 machine.AddState(State("busy", initial=True))
 		Transition(busy, idle)
-		machine.Validate()
+		machine.Analyze()
 
 		self.assertTupleEqual((), machine.UnreachableStates)
 		self.assertTupleEqual((idle, ), machine.DeadStates)
@@ -1081,7 +1081,7 @@ class Checks(Testcase):
 		machine = StateMachine()
 		idle =    State("idle", initial=True, parent=machine)
 		busy =    State("busy", parent=machine)
-		machine.Validate()
+		machine.Analyze()
 
 		self.assertTupleEqual((busy, ), machine.UnreachableStates)
 
@@ -1093,7 +1093,7 @@ class Checks(Testcase):
 		with self.assertRaises(StateMachineError):
 			_ = machine.DeadStates
 
-		machine.Validate()
+		machine.Analyze()
 
 		self.assertTupleEqual((), machine.UnreachableStates)
 		self.assertTupleEqual((busy, ), machine.DeadStates)
@@ -1102,7 +1102,7 @@ class Checks(Testcase):
 		machine = StateMachine()
 		State("idle", initial=True, parent=machine)
 		busy =    State("busy", parent=machine)
-		machine.Validate()
+		machine.Analyze()
 
 		machine.InitialState = busy
 

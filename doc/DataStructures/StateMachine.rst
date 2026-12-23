@@ -54,6 +54,7 @@ The following example code demonstrates a few features in a compact form:
    Transition(write, done,  "ready = '1'")
    Transition(done,  idle)
    controller.Validate()
+   controller.Analyze()
 
    print(controller.GetState("Read").Value)  # 01
    print(controller.ContainsState("Done"))   # True
@@ -244,11 +245,12 @@ Each exception carries the data it reports as read-only properties: the state ID
 Checks
 ------
 
-:meth:`~pyTooling.StateMachine.StateMachine.Validate` checks the statemachine has an initial state and computes the
-unreachable and dead states: :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates` are the states no path of
+:meth:`~pyTooling.StateMachine.StateMachine.Validate` checks the statemachine is complete: it has an initial state.
+:meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states, which make a statemachine
+not optimal, but not invalid: :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates` are the states no path of
 transitions from the initial state reaches, :attr:`~pyTooling.StateMachine.StateMachine.DeadStates` the states without
 a transition to another state: a statemachine reaching such a state stays in it. Reading them before
-:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.NotValidatedError`; adding
+:meth:`~pyTooling.StateMachine.StateMachine.Analyze` raises a :exc:`~pyTooling.StateMachine.NotAnalyzedError`; adding
 a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachine.InitialState`, resets them.
 :attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the targets of all assignment actions.
 
@@ -260,7 +262,7 @@ a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachin
    trap =    State("Trap", parent=machine)
    Transition(idle, busy)
    Transition(busy, idle)
-   machine.Validate()
+   machine.Analyze()
 
    print([state.ID for state in machine.UnreachableStates])  # ['Trap']
    print([state.ID for state in machine.DeadStates])         # ['Trap']

@@ -136,8 +136,8 @@ class MissingInitialStateError(StateMachineError):
 
 
 @export
-class NotValidatedError(StateMachineError):
-	"""The exception is raised when an analysis result of a statemachine is read before :meth:`StateMachine.Validate`."""
+class NotAnalyzedError(StateMachineError):
+	"""The exception is raised when an analysis result of a statemachine is read before :meth:`StateMachine.Analyze`."""
 
 
 @export
@@ -280,7 +280,8 @@ class StateMachine(Base):
 	Represents a statemachine (graph) in a statemachine diagram (directed graph).
 
 	A statemachine contains states with unique IDs and the transitions between its states. One of its states can be the
-	initial state. :meth:`Validate` computes the unreachable and dead states; a change of the statemachine resets them.
+	initial state. :meth:`Validate` checks it's complete, :meth:`Analyze` computes the unreachable and dead states; a
+	change of the statemachine resets them.
 	"""
 
 	_name:              Nullable[str]                #: Name of the statemachine.
@@ -662,9 +663,24 @@ class StateMachine(Base):
 
 	def Validate(self) -> None:
 		"""
-		Validate the statemachine and compute its unreachable and dead states.
+		Validate the statemachine: it's complete, if it has an initial state.
 
 		:raises MissingInitialStateError: If the statemachine has no initial state. |br|
+		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
+		"""
+		if self._initialState is None:
+			ex = MissingInitialStateError("Statemachine has no initial state.")
+			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
+			raise ex
+
+	def Analyze(self) -> None:
+		"""
+		Analyze the statemachine: compute its unreachable states (:attr:`UnreachableStates`) and dead states
+		(:attr:`DeadStates`).
+
+		Unreachable or dead states make a statemachine not optimal, but not invalid.
+
+		:raises MissingInitialStateError: If the statemachine has no initial state to compute reachability from. |br|
 		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
 		"""
 		if self._initialState is None:
@@ -706,13 +722,13 @@ class StateMachine(Base):
 		Read-only property to access the states, which no path of transitions from the initial state reaches
 		(:attr:`_unreachableStates`).
 
-		:returns:                  Tuple of unreachable states, in the order they were added.
-		:raises NotValidatedError: If the unreachable states aren't computed. |br|
-		                           Compute them with :meth:`Validate` first.
+		:returns:                 Tuple of unreachable states, in the order they were added.
+		:raises NotAnalyzedError: If the unreachable states aren't computed. |br|
+		                          Compute them with :meth:`Analyze` first.
 		"""
 		if self._unreachableStates is None:
-			ex = NotValidatedError("Unreachable states aren't computed.")
-			ex.add_note("Compute them with 'Validate' first.")
+			ex = NotAnalyzedError("Unreachable states aren't computed.")
+			ex.add_note("Compute them with 'Analyze' first.")
 			raise ex
 
 		return self._unreachableStates
@@ -724,13 +740,13 @@ class StateMachine(Base):
 
 		A statemachine reaching such a state stays in it.
 
-		:returns:                  Tuple of dead states, in the order they were added.
-		:raises NotValidatedError: If the dead states aren't computed. |br|
-		                           Compute them with :meth:`Validate` first.
+		:returns:                 Tuple of dead states, in the order they were added.
+		:raises NotAnalyzedError: If the dead states aren't computed. |br|
+		                          Compute them with :meth:`Analyze` first.
 		"""
 		if self._deadStates is None:
-			ex = NotValidatedError("Dead states aren't computed.")
-			ex.add_note("Compute them with 'Validate' first.")
+			ex = NotAnalyzedError("Dead states aren't computed.")
+			ex.add_note("Compute them with 'Analyze' first.")
 			raise ex
 
 		return self._deadStates
