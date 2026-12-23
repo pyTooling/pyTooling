@@ -127,6 +127,8 @@ gives the same text.
        :class:`~pyTooling.Cartesian2D.Drawing.Square`, :class:`~pyTooling.Cartesian2D.Drawing.Rhombus`,
        :class:`~pyTooling.Cartesian2D.Drawing.Kite`, :class:`~pyTooling.Cartesian2D.Drawing.RegularPolygon`
      - ``<polygon>``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon`
+     - ``<path>`` of its outline, ``M`` at its start, a command per segment and ``Z``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
      - ``<circle>``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`
@@ -204,6 +206,8 @@ with ``\input``.
        :class:`~pyTooling.Cartesian2D.Drawing.Square`, :class:`~pyTooling.Cartesian2D.Drawing.Rhombus`,
        :class:`~pyTooling.Cartesian2D.Drawing.Kite`, :class:`~pyTooling.Cartesian2D.Drawing.RegularPolygon`
      - ``\path (x,y) -- ... -- cycle;``
+   * - :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon`
+     - ``\path`` of its outline, an operation per segment, ``-- cycle;``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Circle`
      - ``\path (x,y) circle[radius=...];``
    * - :class:`~pyTooling.Cartesian2D.Drawing.Ellipse`
@@ -278,11 +282,11 @@ A line segment, an arc, an elliptical arc, a Bezier segment, a path and a polyli
 :class:`~matplotlib.patches.PathPatch`; an arc is approximated by cubic Bezier curves, as matplotlib does for every arc,
 an elliptical arc by the image of the curves of the circular arc with its parametric angles. A polygon, a circle and an
 ellipse become a :class:`~matplotlib.patches.Polygon`, :class:`~matplotlib.patches.Circle` and
-:class:`~matplotlib.patches.Ellipse`, a circular sector a :class:`~matplotlib.patches.Wedge`. A circular segment has no
-patch of its own: it becomes a :class:`~matplotlib.patches.PathPatch` of its outline. An annulus becomes a
-:class:`~matplotlib.patches.Annulus`, an annular sector a :class:`~matplotlib.patches.Wedge` with a ``width``. An
-elliptical sector and segment have no filled patch of their own: they become a :class:`~matplotlib.patches.PathPatch`
-of their outline.
+:class:`~matplotlib.patches.Ellipse`, a circular sector a :class:`~matplotlib.patches.Wedge`. A cornered polygon and a
+circular segment have no patch of their own: they become a :class:`~matplotlib.patches.PathPatch` of their outline. An
+annulus becomes a :class:`~matplotlib.patches.Annulus`, an annular sector a :class:`~matplotlib.patches.Wedge` with a
+``width``. An elliptical sector and segment have no filled patch of their own: they become a
+:class:`~matplotlib.patches.PathPatch` of their outline.
 Each line of a text is a :class:`~matplotlib.text.Text`, aligned on its baseline; a text's stroke outlines the glyphs
 with a path effect. The artists are placed at their absolute positions, so a group isn't kept as a unit: an
 :class:`~matplotlib.transforms.Affine2D` transform rotates and moves the coordinates of each element's frame, an

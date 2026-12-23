@@ -34,14 +34,18 @@ Version 10.x (2026)
        state, and :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs`, the declared outputs no assignment
        action assigns; a change of the statemachine resets them. A statemachine declares its inputs and outputs
        (:attr:`~pyTooling.StateMachine.StateMachine.Inputs`, :attr:`~pyTooling.StateMachine.StateMachine.Outputs`).
-     * Composite states and entry/exit actions, as in UML: a state can contain a nested statemachine
-       (:attr:`~pyTooling.StateMachine.State.NestedStateMachine`), whose parent is the state and whose
-       :attr:`~pyTooling.StateMachine.StateMachine.Root` is the topmost statemachine; nested statemachines are validated
-       and analyzed too. Only the root statemachine declares inputs and outputs, its
-       :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs` cover the actions of all nested statemachines. A
-       state carries entry and exit actions (:attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnEntryActions`,
-       :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`) beside its Moore actions. The documentation
-       compares the model with UML state machines.
+
+   * :mod:`pyTooling.Cartesian2D`
+
+     * Corner forms: an :class:`~pyTooling.Cartesian2D.ArcCorner` (exact arc), a
+       :class:`~pyTooling.Cartesian2D.BezierCorner` (cubic Bezier curve, smooth through the edges' midpoints by default)
+       or a :class:`~pyTooling.Cartesian2D.ChamferCorner` (straight cut) per corner, limited to half the shorter edge.
+       :meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>` and
+       :meth:`Polygon.CutCorners <pyTooling.Cartesian2D.Shapes.Polygon.CutCorners>` return a path with cut corners; a
+       :class:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon` keeps a form per corner, with area, perimeter, bounding
+       box and outline following them, drawn by all renderers by its outline.
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` cuts the routes' bends (``edgeCorner``) and the boxes'
+       corners (``vertexCorner``, per vertex by overriding ``_VertexCorner``).
 
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 
