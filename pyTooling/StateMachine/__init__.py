@@ -37,8 +37,8 @@ a condition, a value and Mealy actions. An :class:`AssignmentAction` assigns a v
 resets the statemachine. Values and conditions are of any type, e.g. text or an expression object; targets are hashable
 like the outputs they assign. So a statemachine is independent of the language it was written in or extracted from.
 
-A statemachine declares its inputs and outputs, e.g. signal names or objects of a front end. Every element knows its
-parent: a state and a transition belong to a statemachine, an action belongs to a state or a transition, a nested
+The root statemachine declares the inputs and outputs, e.g. signal names or objects of a front end. Every element knows
+its parent: a state and a transition belong to a statemachine, an action belongs to a state or a transition, a nested
 statemachine belongs to a state. Every element can carry key-value-pairs.
 
 .. hint::
@@ -298,6 +298,32 @@ class DuplicateNestedStateMachineError(StateMachineError):
 
 
 @export
+class NestedDeclarationError(StateMachineError):
+	"""The exception is raised when a nested statemachine should declare inputs or outputs: only the root does."""
+
+	_stateMachine: _StateMachine  #: The nested statemachine, or the statemachine to nest, which can't declare them.
+
+	def __init__(self, message: str, /, *, stateMachine: _StateMachine) -> None:
+		"""
+		Initializes the exception with the nested statemachine, which can't declare inputs or outputs.
+
+		:param message:      The exception's message.
+		:param stateMachine: The nested statemachine, or the statemachine to nest.
+		"""
+		super().__init__(message)
+		self._stateMachine = stateMachine
+
+	@readonly
+	def StateMachine(self) -> _StateMachine:
+		"""
+		Read-only property to access the nested statemachine, which can't declare inputs or outputs (:attr:`_stateMachine`).
+
+		:returns: The nested statemachine, or the statemachine to nest.
+		"""
+		return self._stateMachine
+
+
+@export
 class StateMachineCycleError(StateMachineError, CycleError):
 	"""The exception is raised when a statemachine would be nested in one of its own states."""
 
@@ -471,6 +497,8 @@ class StateMachine(Element):
 		:raises DuplicateNestedStateMachineError: If parameter 'parent' has a nested statemachine already.
 		:raises StateMachineCycleError:           If parameter 'parent' belongs to this statemachine or to one of its nested
 		                                          statemachines.
+		:raises NestedDeclarationError:           If parameter 'parent' is given with parameter 'inputs' or 'outputs'. |br|
+		                                          Declare them in the root statemachine.
 		"""
 		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 
@@ -813,11 +841,13 @@ class StateMachine(Element):
 
 		An input is e.g. a signal name or an object of a front end, which the conditions of the transitions read.
 
-		:param input:                The input to declare.
-		:returns:                    The declared input.
-		:raises ValueError:          If parameter 'input' is None.
-		:raises TypeError:           If parameter 'input' is not hashable.
-		:raises DuplicateInputError: If the statemachine declares this input already.
+		:param input:                   The input to declare.
+		:returns:                       The declared input.
+		:raises ValueError:             If parameter 'input' is None.
+		:raises TypeError:              If parameter 'input' is not hashable.
+		:raises DuplicateInputError:    If the statemachine declares this input already.
+		:raises NestedDeclarationError: If the statemachine is nested. |br|
+		                                Declare it in the root statemachine.
 		"""
 		if input is None:
 			raise ValueError("Parameter 'input' is None.")
@@ -827,6 +857,10 @@ class StateMachine(Element):
 			raise ex
 		elif input in self._inputs:
 			raise DuplicateInputError(f"Statemachine declares an input '{input}' already.", input=input)
+		elif self._parent is not None:
+			ex = NestedDeclarationError(f"Nested statemachine can't declare an input '{input}'.", stateMachine=self)
+			ex.add_note("Declare it in the root statemachine.")
+			raise ex
 
 		self._inputs[input] = None
 
@@ -839,11 +873,13 @@ class StateMachine(Element):
 		An output is e.g. a signal name or an object of a front end, which the actions assign. Declaring resets the results
 		of :meth:`Analyze`.
 
-		:param output:                The output to declare.
-		:returns:                     The declared output.
-		:raises ValueError:           If parameter 'output' is None.
-		:raises TypeError:            If parameter 'output' is not hashable.
-		:raises DuplicateOutputError: If the statemachine declares this output already.
+		:param output:                  The output to declare.
+		:returns:                       The declared output.
+		:raises ValueError:             If parameter 'output' is None.
+		:raises TypeError:              If parameter 'output' is not hashable.
+		:raises DuplicateOutputError:   If the statemachine declares this output already.
+		:raises NestedDeclarationError: If the statemachine is nested. |br|
+		                                Declare it in the root statemachine.
 		"""
 		if output is None:
 			raise ValueError("Parameter 'output' is None.")
@@ -853,6 +889,10 @@ class StateMachine(Element):
 			raise ex
 		elif output in self._outputs:
 			raise DuplicateOutputError(f"Statemachine declares an output '{output}' already.", output=output)
+		elif self._parent is not None:
+			ex = NestedDeclarationError(f"Nested statemachine can't declare an output '{output}'.", stateMachine=self)
+			ex.add_note("Declare it in the root statemachine.")
+			raise ex
 
 		self._outputs[output] = None
 		self._ResetAnalysis()
@@ -918,10 +958,10 @@ class StateMachine(Element):
 		"""
 		Analyze the statemachine and its nested statemachines.
 
-		Each statemachine computes its own unreachable states (:attr:`UnreachableStates`), dead states
-		(:attr:`DeadStates`) and unassigned outputs (:attr:`UnassignedOutputs`): the statemachine first, then its nested
-		statemachines in the order of their states. Unreachable or dead states and unassigned outputs make a statemachine
-		not optimal, but not invalid.
+		Each statemachine computes its own unreachable states (:attr:`UnreachableStates`) and dead states
+		(:attr:`DeadStates`): the statemachine first, then its nested statemachines in the order of their states. The root
+		statemachine computes the unassigned outputs (:attr:`UnassignedOutputs`) of the whole hierarchy. Unreachable or dead
+		states and unassigned outputs make a statemachine not optimal, but not invalid.
 
 		:raises MissingInitialStateError: If the statemachine or one of its nested statemachines has no initial state to
 		                                  compute reachability from. |br|
@@ -949,17 +989,25 @@ class StateMachine(Element):
 			if all(transition._destination is state for transition in state._outboundTransitions)
 		)
 
-		assigned = {
-			action._target
-			for state in self._states.values()
-			for action in (*state._onEntryActions, *state._actions, *state._onExitActions)
-			if isinstance(action, AssignmentAction)
-		}
-		assigned.update(
-			action._target for transition in self._transitions for action in transition._actions
-			if isinstance(action, AssignmentAction)
-		)
-		self._unassignedOutputs = tuple(output for output in self._outputs if output not in assigned)
+		if self._root is self:
+			assigned =      set()
+			stateMachines = [self]
+			while len(stateMachines) > 0:
+				stateMachine = stateMachines.pop()
+				for state in stateMachine._states.values():
+					for action in (*state._onEntryActions, *state._actions, *state._onExitActions):
+						if isinstance(action, AssignmentAction):
+							assigned.add(action._target)
+
+					if state._stateMachine is not None:
+						stateMachines.append(state._stateMachine)
+
+				for transition in stateMachine._transitions:
+					for action in transition._actions:
+						if isinstance(action, AssignmentAction):
+							assigned.add(action._target)
+
+			self._unassignedOutputs = tuple(output for output in self._outputs if output not in assigned)
 
 		for state in self._states.values():
 			if state._stateMachine is not None:
@@ -968,28 +1016,34 @@ class StateMachine(Element):
 	def _ResetAnalysis(self) -> None:
 		"""
 		Reset the results of :meth:`Analyze`, after the statemachine changed.
+
+		The unassigned outputs are reset at the root statemachine, which computes them for the whole hierarchy.
 		"""
-		self._unreachableStates = None
-		self._deadStates =        None
-		self._unassignedOutputs = None
+		self._unreachableStates =       None
+		self._deadStates =              None
+		self._root._unassignedOutputs = None
 
 	@readonly
 	def Inputs(self) -> tuple[Hashable, ...]:
 		"""
-		Read-only property to return the declared inputs (:attr:`_inputs`) as a tuple.
+		Read-only property to return the declared inputs (:attr:`_inputs`) of the root statemachine as a tuple.
+
+		Only the root statemachine (:attr:`Root`) declares inputs; a nested statemachine returns those of its root.
 
 		:returns: Tuple of inputs, in the order they were declared.
 		"""
-		return tuple(self._inputs)
+		return tuple(self._root._inputs)
 
 	@readonly
 	def Outputs(self) -> tuple[Hashable, ...]:
 		"""
-		Read-only property to return the declared outputs (:attr:`_outputs`) as a tuple.
+		Read-only property to return the declared outputs (:attr:`_outputs`) of the root statemachine as a tuple.
+
+		Only the root statemachine (:attr:`Root`) declares outputs; a nested statemachine returns those of its root.
 
 		:returns: Tuple of outputs, in the order they were declared.
 		"""
-		return tuple(self._outputs)
+		return tuple(self._root._outputs)
 
 	@readonly
 	def UnreachableStates(self) -> tuple[State, ...]:
@@ -1031,19 +1085,20 @@ class StateMachine(Element):
 		"""
 		Read-only property to access the declared outputs, which no assignment action assigns (:attr:`_unassignedOutputs`).
 
-		The assignment actions of the states (entry, Moore and exit actions) and of the transitions (Mealy actions) are
-		searched; outputs and targets are compared as dictionary keys.
+		The assignment actions of the states (entry, Moore and exit actions) and of the transitions (Mealy actions) of the
+		root statemachine and of all nested statemachines are searched; outputs and targets are compared as dictionary
+		keys. A nested statemachine returns those of its root.
 
 		:returns:                 Tuple of unassigned outputs, in the order they were declared.
 		:raises NotAnalyzedError: If the unassigned outputs aren't computed. |br|
 		                          Compute them with :meth:`Analyze` first.
 		"""
-		if self._unassignedOutputs is None:
+		if self._root._unassignedOutputs is None:
 			ex = NotAnalyzedError("Unassigned outputs aren't computed.")
 			ex.add_note("Compute them with 'Analyze' first.")
 			raise ex
 
-		return self._unassignedOutputs
+		return self._root._unassignedOutputs
 
 	def _SetRoot(self, root: StateMachine) -> None:
 		"""
@@ -1051,10 +1106,15 @@ class StateMachine(Element):
 
 		:param root: The topmost statemachine.
 		"""
-		self._root = root
+		self._root =              root
+		self._unassignedOutputs = None
 		for state in self._states.values():
 			if state._stateMachine is not None:
 				state._stateMachine._SetRoot(root)
+
+
+_StateMachine = StateMachine
+"""Module alias of :class:`StateMachine`, for annotations in classes with a property ``StateMachine``."""
 
 
 @export
@@ -1501,7 +1561,8 @@ class State(Element, ActionsMixin, EntryExitActionsMixin):
 		"""
 		Nest a statemachine in this state, making it a composite state.
 
-		The nested statemachine and its own nested statemachines join the hierarchy of this state's statemachine.
+		The nested statemachine and its own nested statemachines join the hierarchy of this state's statemachine. Nesting
+		resets the unassigned outputs of the root statemachine.
 
 		:param stateMachine:                      Statemachine to nest.
 		:returns:                                 The nested statemachine.
@@ -1512,6 +1573,8 @@ class State(Element, ActionsMixin, EntryExitActionsMixin):
 		:raises StateMachineCycleError:           If the state belongs to parameter 'stateMachine' or to one of its nested
 		                                          statemachines. |br|
 		                                          A statemachine can't be nested in one of its own states.
+		:raises NestedDeclarationError:           If parameter 'stateMachine' declares inputs or outputs. |br|
+		                                          Declare them in the root statemachine.
 		"""
 		if stateMachine is None:
 			raise ValueError("Parameter 'stateMachine' is None.")
@@ -1530,12 +1593,17 @@ class State(Element, ActionsMixin, EntryExitActionsMixin):
 			ex = StateMachineCycleError(f"Statemachine can't be nested in its own state '{self._id}'.", state=self)
 			ex.add_note("A statemachine can't be nested in one of its own states.")
 			raise ex
+		elif len(stateMachine._inputs) > 0 or len(stateMachine._outputs) > 0:
+			ex = NestedDeclarationError("Statemachine to nest declares inputs or outputs.", stateMachine=stateMachine)
+			ex.add_note("Declare them in the root statemachine.")
+			raise ex
 
 		self._stateMachine =   stateMachine
 		stateMachine._parent = self
 
 		if self._parent is not None:
 			stateMachine._SetRoot(self._parent._root)
+			self._parent._root._unassignedOutputs = None
 
 		return stateMachine
 

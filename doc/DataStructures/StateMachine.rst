@@ -81,7 +81,7 @@ Features
   staying in a state, because nothing assigns another one.
 * One of the states is the initial state; :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks it's set, also in
   every nested statemachine.
-* A statemachine declares its inputs and outputs.
+* The root statemachine declares the inputs and outputs of the whole hierarchy.
 * Every exception carries the data it reports as fields, e.g. the ID of a state not found.
 * States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
 * Checks find unreachable states, dead states and declared outputs no action assigns.
@@ -216,18 +216,21 @@ the statemachine, by parameter ``stateMachine`` of the state, or by
   :exc:`~pyTooling.StateMachine.NotInSameStateMachineError`.
 * A statemachine can't be nested in one of its own states, or in a state of one of its nested statemachines: a
   :exc:`~pyTooling.StateMachine.StateMachineCycleError` is raised.
+* Only the root statemachine declares inputs and outputs; a nested statemachine returns those of its root. Declaring
+  one in a nested statemachine, or nesting a statemachine, which declares some, raises a
+  :exc:`~pyTooling.StateMachine.NestedDeclarationError`.
 * :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks the nested statemachines too, and
-  :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states and the unassigned
-  outputs of each nested statemachine.
+  :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states of each nested
+  statemachine. The root statemachine computes the unassigned outputs of the whole hierarchy.
 
 .. code-block:: python
 
-   controller = StateMachine("controller")
+   controller = StateMachine("controller", outputs=["busy", "strobe"])
    idle =       State("Idle", initial=True, parent=controller)
    busy =       State("Busy", parent=controller)
    transfer =   StateMachine("transfer", parent=busy)
    address =    State("Address", initial=True, parent=transfer)
-   data =       State("Data", parent=transfer)
+   data =       State("Data", actions=[AssignmentAction("strobe", "'1'")], parent=transfer)
 
    Transition(idle,    busy)
    Transition(busy,    idle)
@@ -238,6 +241,8 @@ the statemachine, by parameter ``stateMachine`` of the state, or by
 
    print(transfer.Parent is busy)        # True
    print(transfer.Root is controller)    # True
+   print(transfer.Outputs)               # ('busy', 'strobe')
+   print(controller.UnassignedOutputs)   # ('busy',)
    print(busy.HasNestedStateMachine)     # True
    print(data.Parent is transfer)        # True
    print(transfer.UnreachableStates)     # ()
@@ -305,9 +310,10 @@ Each exception carries the data it reports as read-only properties: the state ID
 :attr:`~pyTooling.StateMachine.DuplicateInitialStateError.State`), the input or output declared already
 (:attr:`~pyTooling.StateMachine.DuplicateInputError.Input`,
 :attr:`~pyTooling.StateMachine.DuplicateOutputError.Output`), the state with a nested statemachine already
-(:attr:`~pyTooling.StateMachine.DuplicateNestedStateMachineError.State`), the state that would contain its own
-statemachine (:attr:`~pyTooling.StateMachine.StateMachineCycleError.State`), or the element belonging to another parent
-already (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Element`).
+(:attr:`~pyTooling.StateMachine.DuplicateNestedStateMachineError.State`), the nested statemachine, which can't declare
+inputs or outputs (:attr:`~pyTooling.StateMachine.NestedDeclarationError.StateMachine`), the state that would contain
+its own statemachine (:attr:`~pyTooling.StateMachine.StateMachineCycleError.State`), or the element belonging to another
+parent already (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Element`).
 
 .. code-block:: python
 
@@ -336,7 +342,8 @@ statemachine; inputs and outputs are compared as dictionary keys. Declaring one 
 :attr:`~pyTooling.StateMachine.StateMachine.Inputs` and :attr:`~pyTooling.StateMachine.StateMachine.Outputs` return
 the declared inputs and outputs in the order they were declared: the model can't derive the inputs from the conditions,
 which are of any type. The declared outputs no assignment action assigns are computed by
-:meth:`~pyTooling.StateMachine.StateMachine.Analyze` (see :ref:`STRUCT/StateMachine/Checks`).
+:meth:`~pyTooling.StateMachine.StateMachine.Analyze` (see :ref:`STRUCT/StateMachine/Checks`). With nested
+statemachines, only the root statemachine declares inputs and outputs (see :ref:`STRUCT/StateMachine/Composite`).
 
 .. code-block:: python
 
@@ -366,12 +373,14 @@ outputs, which make a statemachine not optimal, but not invalid:
   statemachine reaching such a state stays in it.
 * :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs` are the declared outputs, which no assignment action of
   a state (entry, Moore or exit action) or a transition assigns, in the order they were declared. An output and a target
-  are compared as dictionary keys.
+  are compared as dictionary keys. The root statemachine computes them for the whole hierarchy, a nested statemachine
+  returns those of its root.
 
 Reading them before :meth:`~pyTooling.StateMachine.StateMachine.Analyze` raises a
 :exc:`~pyTooling.StateMachine.NotAnalyzedError`. A change of the statemachine resets them: adding a state, a
 transition, an output or an action of a state or a transition of the statemachine, or assigning
-:attr:`~pyTooling.StateMachine.StateMachine.InitialState`.
+:attr:`~pyTooling.StateMachine.StateMachine.InitialState`; nesting a statemachine or changing a nested one resets the
+unassigned outputs of the root statemachine.
 
 .. code-block:: python
 

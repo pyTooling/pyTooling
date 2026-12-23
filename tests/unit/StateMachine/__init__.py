@@ -38,9 +38,9 @@ from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
                                    DuplicateInitialStateError, DuplicateInputError, DuplicateNestedStateMachineError, \
                                    DuplicateOutputError, DuplicateStateError, Element, EntryExitActionsMixin, \
-                                   MissingInitialStateError, NotAnalyzedError, NotInSameStateMachineError, \
-                                   ResetAction, State, StateMachine, StateMachineCycleError, StateMachineError, \
-                                   StateNotFoundError, Transition
+                                   MissingInitialStateError, NestedDeclarationError, NotAnalyzedError, \
+                                   NotInSameStateMachineError, ResetAction, State, StateMachine, \
+                                   StateMachineCycleError, StateMachineError, StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
 
@@ -128,6 +128,14 @@ class Exceptions(Testcase):
 		self.assertIsInstance(ex, StateMachineError)
 		self.assertEqual("Message.", str(ex))
 		self.assertIs(state, ex.State)
+
+	def test_NestedDeclarationError(self) -> None:
+		machine = StateMachine()
+		ex =      NestedDeclarationError("Message.", stateMachine=machine)
+
+		self.assertIsInstance(ex, StateMachineError)
+		self.assertEqual("Message.", str(ex))
+		self.assertIs(machine, ex.StateMachine)
 
 	def test_StateMachineCycleError(self) -> None:
 		state = State("busy")
@@ -1321,14 +1329,73 @@ class Checks(Testcase):
 		self.assertTupleEqual(("error", ), machine.UnassignedOutputs)
 
 	def test_UnassignedOutputs_Nested(self) -> None:
-		"""The actions of a nested statemachine don't assign the outputs of the statemachine containing it."""
-		machine = StateMachine(outputs=["busy", "read"])
+		"""The actions of all nested statemachines assign the outputs of the root statemachine."""
+		machine = StateMachine(outputs=["busy", "read", "write", "error"])
 		busy =    State("busy", initial=True, actions=[AssignmentAction("busy", "'1'")], parent=machine)
 		inner =   StateMachine(parent=busy)
-		State("fetch", initial=True, actions=[AssignmentAction("read", "'1'")], parent=inner)
+		fetch =   State("fetch", initial=True, onEntryActions=[AssignmentAction("read", "'1'")], parent=inner)
+		bottom =  StateMachine(parent=fetch)
+		store =   State("store", initial=True, parent=bottom)
+		Transition(store, store, actions=[AssignmentAction("write", "'1'")])
+		machine.Analyze()
+
+		self.assertTupleEqual(("error", ), machine.UnassignedOutputs)
+		self.assertTupleEqual(("error", ), inner.UnassignedOutputs)
+		self.assertTupleEqual(("error", ), bottom.UnassignedOutputs)
+
+	def test_UnassignedOutputs_NestedAnalyze(self) -> None:
+		"""Analyze() of a nested statemachine doesn't compute the unassigned outputs of its root."""
+		machine = StateMachine(outputs=["busy"])
+		busy =    State("busy", initial=True, parent=machine)
+		inner =   StateMachine(parent=busy)
+		State("fetch", initial=True, parent=inner)
+		inner.Analyze()
+
+		self.assertTupleEqual((), inner.UnreachableStates)
+
+		with self.assertRaises(NotAnalyzedError):
+			_ = inner.UnassignedOutputs
+
+	def test_Reset_NestedAction(self) -> None:
+		"""Adding an action in a nested statemachine resets the unassigned outputs of the root statemachine."""
+		machine = StateMachine(outputs=["read"])
+		busy =    State("busy", initial=True, parent=machine)
+		inner =   StateMachine(parent=busy)
+		fetch =   State("fetch", initial=True, parent=inner)
 		machine.Analyze()
 
 		self.assertTupleEqual(("read", ), machine.UnassignedOutputs)
+
+		fetch.AddAction(AssignmentAction("read", "'1'"))
+
+		self.assertTupleEqual((), machine.UnreachableStates)
+
+		with self.assertRaises(NotAnalyzedError):
+			_ = machine.UnassignedOutputs
+
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
+
+	def test_Reset_AddStateMachine(self) -> None:
+		"""Nesting a statemachine resets the unassigned outputs of the root statemachine."""
+		machine = StateMachine(outputs=["read"])
+		busy =    State("busy", initial=True, parent=machine)
+		machine.Analyze()
+
+		self.assertTupleEqual(("read", ), machine.UnassignedOutputs)
+
+		inner = StateMachine(states=[State("fetch", initial=True, actions=[AssignmentAction("read", "'1'")])])
+		busy.AddStateMachine(inner)
+
+		self.assertTupleEqual((), machine.UnreachableStates)
+
+		with self.assertRaises(NotAnalyzedError):
+			_ = machine.UnassignedOutputs
+
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
 
 	def test_UnassignedOutputs_AllAssigned(self) -> None:
 		machine = StateMachine(outputs=["busy"])
@@ -1892,3 +1959,61 @@ class Nesting(Testcase):
 
 		with self.assertRaises(NotAnalyzedError):
 			_ = inner.UnreachableStates
+
+	def test_InputsAndOutputs(self) -> None:
+		"""A nested statemachine returns the inputs and outputs of its root."""
+		machine = StateMachine(inputs=["start"], outputs=["busy"])
+		busy =    State("busy", parent=machine)
+		inner =   StateMachine(parent=busy)
+		bottom =  StateMachine(parent=State("fetch", parent=inner))
+
+		self.assertTupleEqual(("start", ), inner.Inputs)
+		self.assertTupleEqual(("busy", ), inner.Outputs)
+		self.assertTupleEqual(("start", ), bottom.Inputs)
+		self.assertTupleEqual(("busy", ), bottom.Outputs)
+
+		machine.AddOutput("ack")
+
+		self.assertTupleEqual(("busy", "ack"), bottom.Outputs)
+
+	def test_AddInput_Nested(self) -> None:
+		inner = StateMachine(parent=State("busy", parent=StateMachine()))
+
+		with self.assertRaises(NestedDeclarationError) as context:
+			inner.AddInput("ready")
+
+		self.assertEqual("Nested statemachine can't declare an input 'ready'.", str(context.exception))
+		self.assertListEqual(["Declare it in the root statemachine."], context.exception.__notes__)
+		self.assertIs(inner, context.exception.StateMachine)
+		self.assertTupleEqual((), inner.Inputs)
+
+	def test_AddOutput_Nested(self) -> None:
+		inner = StateMachine(parent=State("busy", parent=StateMachine()))
+
+		with self.assertRaises(NestedDeclarationError) as context:
+			inner.AddOutput("read")
+
+		self.assertEqual("Nested statemachine can't declare an output 'read'.", str(context.exception))
+		self.assertListEqual(["Declare it in the root statemachine."], context.exception.__notes__)
+		self.assertIs(inner, context.exception.StateMachine)
+		self.assertTupleEqual((), inner.Outputs)
+
+	def test_Declarations_Nested(self) -> None:
+		"""A statemachine declaring inputs or outputs can't be nested, neither by 'parent', 'stateMachine' nor nesting."""
+		busy = State("busy", parent=StateMachine())
+
+		for inner in (StateMachine(inputs=["ready"]), StateMachine(outputs=["read"])):
+			with self.assertRaises(NestedDeclarationError) as context:
+				busy.AddStateMachine(inner)
+
+			self.assertEqual("Statemachine to nest declares inputs or outputs.", str(context.exception))
+			self.assertListEqual(["Declare them in the root statemachine."], context.exception.__notes__)
+			self.assertIs(inner, context.exception.StateMachine)
+			self.assertIsNone(inner.Parent)
+			self.assertFalse(busy.HasNestedStateMachine)
+
+		with self.assertRaises(NestedDeclarationError):
+			StateMachine(outputs=["read"], parent=busy)
+
+		with self.assertRaises(NestedDeclarationError):
+			State("idle", stateMachine=StateMachine(inputs=["ready"]))
