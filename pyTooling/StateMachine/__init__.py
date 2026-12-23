@@ -32,14 +32,14 @@
 This packages provides a data structure to describe statemachines.
 
 A :class:`StateMachine` contains :class:`State` objects, identified by an ID, and the :class:`Transition` objects
-between them. A state can carry a value and Moore actions, a transition a condition, a value and Mealy actions; an
-:class:`AssignmentAction` assigns a value to a target, a :class:`ResetAction` resets the statemachine. Values and
-conditions are of any type, e.g. text or an expression object; targets are hashable like the outputs they assign. So a
-statemachine is independent of the language it was written in or extracted from.
+between them. A state can carry a value, Moore actions, entry and exit actions, and a nested statemachine; a transition
+a condition, a value and Mealy actions. An :class:`AssignmentAction` assigns a value to a target, a :class:`ResetAction`
+resets the statemachine. Values and conditions are of any type, e.g. text or an expression object; targets are hashable
+like the outputs they assign. So a statemachine is independent of the language it was written in or extracted from.
 
 A statemachine declares its inputs and outputs, e.g. signal names or objects of a front end. Every element knows its
-parent: a state and a transition belong to a statemachine, an action belongs to a state or a transition. Every element
-can carry key-value-pairs.
+parent: a state and a transition belong to a statemachine, an action belongs to a state or a transition, a nested
+statemachine belongs to a state. Every element can carry key-value-pairs.
 
 .. hint::
 
@@ -57,7 +57,7 @@ from typing                import Any, ClassVar, Generator, Hashable, Iterable, 
 from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Decorators  import export, readonly
-from pyTooling.Exceptions  import AlreadyInHierarchyError, DuplicateElementError, ElementNotFoundError, \
+from pyTooling.Exceptions  import AlreadyInHierarchyError, CycleError, DuplicateElementError, ElementNotFoundError, \
                                   NotInSameHierarchyError, ToolingException
 from pyTooling.MetaClasses import ExtendedType, abstractclass
 
@@ -272,6 +272,58 @@ class NotInSameStateMachineError(StateMachineError, NotInSameHierarchyError):
 
 
 @export
+class DuplicateNestedStateMachineError(StateMachineError):
+	"""The exception is raised when a state gets a second nested statemachine."""
+
+	_state: _State  #: The state, which has a nested statemachine already.
+
+	def __init__(self, message: str, /, *, state: _State) -> None:
+		"""
+		Initializes the exception with the state that has a nested statemachine already.
+
+		:param message: The exception's message.
+		:param state:   The state that has a nested statemachine already.
+		"""
+		super().__init__(message)
+		self._state = state
+
+	@readonly
+	def State(self) -> _State:
+		"""
+		Read-only property to access the state that has a nested statemachine already (:attr:`_state`).
+
+		:returns: The state with a nested statemachine.
+		"""
+		return self._state
+
+
+@export
+class StateMachineCycleError(StateMachineError, CycleError):
+	"""The exception is raised when a statemachine would be nested in one of its own states."""
+
+	_state: _State  #: The state, which belongs to the statemachine or to one of its nested statemachines.
+
+	def __init__(self, message: str, /, *, state: _State) -> None:
+		"""
+		Initializes the exception with the state that would contain its own statemachine.
+
+		:param message: The exception's message.
+		:param state:   The state that would contain its own statemachine.
+		"""
+		super().__init__(message)
+		self._state = state
+
+	@readonly
+	def State(self) -> _State:
+		"""
+		Read-only property to access the state that would contain its own statemachine (:attr:`_state`).
+
+		:returns: The state closing the cycle.
+		"""
+		return self._state
+
+
+@export
 @abstractclass
 class Base(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 	"""
@@ -288,8 +340,8 @@ class Element(Base):
 	"""
 	Base-class for all elements of a statemachine diagram, which have a parent.
 
-	A state and a transition belong to a :class:`StateMachine`, an action to a :class:`State` or a :class:`Transition`.
-	An element gets its parent, when the parent adds it.
+	A state and a transition belong to a :class:`StateMachine`, an action to a :class:`State` or a :class:`Transition`,
+	a nested statemachine to a state. An element gets its parent, when the parent adds it.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent must have.
@@ -328,15 +380,20 @@ class Element(Base):
 
 
 @export
-class StateMachine(Base):
+class StateMachine(Element):
 	"""
 	Represents a statemachine (graph) in a statemachine diagram (directed graph).
 
 	A statemachine contains states with unique IDs and the transitions between its states. One of its states can be the
 	initial state. A statemachine declares its inputs and outputs. :meth:`Validate` checks it's complete, :meth:`Analyze`
 	computes the unreachable and dead states and the unassigned outputs; a change of the statemachine resets them.
+
+	A statemachine can be nested in a state of another statemachine, making it a composite state, whose region in UML
+	terms is the nested statemachine. Its :attr:`Parent` is that state, and :attr:`Root` is the topmost statemachine. The
+	states of a nested statemachine are its own, so their IDs are unique within it only.
 	"""
 
+	_root:              StateMachine                    #: The topmost statemachine; itself, if it isn't nested.
 	_name:              Nullable[str]                   #: Name of the statemachine.
 	_inputs:            dict[Hashable, None]            #: Declared inputs as keys, in the order they were declared.
 	_outputs:           dict[Hashable, None]            #: Declared outputs as keys, in the order they were declared.
@@ -356,54 +413,66 @@ class StateMachine(Base):
 		states:        Nullable[Iterable[State]] = None,
 		transitions:   Nullable[Iterable[Transition]] = None,
 		initialState:  Nullable[State] = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[State] = None
 	) -> None:
 		"""
 		Initializes a (finite) state machine (FSM).
 
 		The inputs and outputs are declared first, then the states are added, then the transitions between them; the
-		initial state is one of the given states, or the state created with ``initial=True``.
+		initial state is one of the given states, or the state created with ``initial=True``. With parameter ``parent``,
+		the statemachine is nested in that state last.
 
-		:param name:                        Optional, name of the statemachine. Default: ``None``.
-		:param inputs:                      Optional, declared inputs of the statemachine. Default: ``None``.
-		:param outputs:                     Optional, declared outputs of the statemachine. Default: ``None``.
-		:param states:                      Optional, states of the statemachine. Default: ``None``.
-		:param transitions:                 Optional, transitions between the given states. Default: ``None``.
-		:param initialState:                Optional, the state the statemachine starts in. Default: ``None``.
-		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
-		:raises TypeError:                  If parameter 'name' is not of type :class:`str`.
-		:raises ValueError:                 If parameter 'name' is empty.
-		:raises TypeError:                  If parameter 'inputs' is not iterable.
-		:raises ValueError:                 If an element of parameter 'inputs' is ``None``.
-		:raises TypeError:                  If an element of parameter 'inputs' is not hashable.
-		:raises DuplicateInputError:        If an element of parameter 'inputs' equals an input declared before.
-		:raises TypeError:                  If parameter 'outputs' is not iterable.
-		:raises ValueError:                 If an element of parameter 'outputs' is ``None``.
-		:raises TypeError:                  If an element of parameter 'outputs' is not hashable.
-		:raises DuplicateOutputError:       If an element of parameter 'outputs' equals an output declared before.
-		:raises TypeError:                  If parameter 'states' is not iterable.
-		:raises ValueError:                 If an element of parameter 'states' is ``None``.
-		:raises TypeError:                  If an element of parameter 'states' is not of type :class:`State`.
-		:raises AlreadyInStateMachineError: If an element of parameter 'states' belongs to a statemachine already.
-		:raises DuplicateStateError:        If an element of parameter 'states' has the ID of a state added before.
-		:raises DuplicateInitialStateError: If a second element of parameter 'states' was created with ``initial=True``.
-		:raises TypeError:                  If parameter 'transitions' is not iterable.
-		:raises ValueError:                 If an element of parameter 'transitions' is ``None``.
-		:raises TypeError:                  If an element of parameter 'transitions' is not of type :class:`Transition`.
-		:raises AlreadyInStateMachineError: If an element of parameter 'transitions' belongs to a statemachine already.
-		:raises NotInSameStateMachineError: If the source of an element of parameter 'transitions' isn't a state of this
-		                                    statemachine.
-		:raises NotInSameStateMachineError: If the destination of an element of parameter 'transitions' isn't a state of
-		                                    this statemachine.
-		:raises TypeError:                  If parameter 'initialState' is not of type :class:`State`.
-		:raises NotInSameStateMachineError: If parameter 'initialState' isn't a state of this statemachine. |br|
-		                                    Pass it in parameter 'states' too.
-		:raises DuplicateInitialStateError: If parameter 'initialState' is given, while an element of parameter 'states'
-		                                    was created with ``initial=True``. |br|
-		                                    Pass parameter 'initialState' or create a state with 'initial=True', not both.
-		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
+		:param name:                              Optional, name of the statemachine. Default: ``None``.
+		:param inputs:                            Optional, declared inputs of the statemachine. Default: ``None``.
+		:param outputs:                           Optional, declared outputs of the statemachine. Default: ``None``.
+		:param states:                            Optional, states of the statemachine. Default: ``None``.
+		:param transitions:                       Optional, transitions between the given states. Default: ``None``.
+		:param initialState:                      Optional, the state the statemachine starts in. Default: ``None``.
+		:param keyValuePairs:                     Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                            Optional, state the statemachine is nested in. Default: ``None``.
+		:raises TypeError:                        If parameter 'name' is not of type :class:`str`.
+		:raises ValueError:                       If parameter 'name' is empty.
+		:raises TypeError:                        If parameter 'inputs' is not iterable.
+		:raises ValueError:                       If an element of parameter 'inputs' is ``None``.
+		:raises TypeError:                        If an element of parameter 'inputs' is not hashable.
+		:raises DuplicateInputError:              If an element of parameter 'inputs' equals an input declared before.
+		:raises TypeError:                        If parameter 'outputs' is not iterable.
+		:raises ValueError:                       If an element of parameter 'outputs' is ``None``.
+		:raises TypeError:                        If an element of parameter 'outputs' is not hashable.
+		:raises DuplicateOutputError:             If an element of parameter 'outputs' equals an output declared
+		                                          before.
+		:raises TypeError:                        If parameter 'states' is not iterable.
+		:raises ValueError:                       If an element of parameter 'states' is ``None``.
+		:raises TypeError:                        If an element of parameter 'states' is not of type :class:`State`.
+		:raises AlreadyInStateMachineError:       If an element of parameter 'states' belongs to a statemachine already.
+		:raises DuplicateStateError:              If an element of parameter 'states' has the ID of a state added before.
+		:raises DuplicateInitialStateError:       If a second element of parameter 'states' was created with
+		                                          ``initial=True``.
+		:raises TypeError:                        If parameter 'transitions' is not iterable.
+		:raises ValueError:                       If an element of parameter 'transitions' is ``None``.
+		:raises TypeError:                        If an element of parameter 'transitions' is not of type
+		                                          :class:`Transition`.
+		:raises AlreadyInStateMachineError:       If an element of parameter 'transitions' belongs to a statemachine
+		                                          already.
+		:raises NotInSameStateMachineError:       If the source of an element of parameter 'transitions' isn't a state of
+		                                          this statemachine.
+		:raises NotInSameStateMachineError:       If the destination of an element of parameter 'transitions' isn't a
+		                                          state of this statemachine.
+		:raises TypeError:                        If parameter 'initialState' is not of type :class:`State`.
+		:raises NotInSameStateMachineError:       If parameter 'initialState' isn't a state of this statemachine. |br|
+		                                          Pass it in parameter 'states' too.
+		:raises DuplicateInitialStateError:       If parameter 'initialState' is given, while an element of parameter
+		                                          'states' was created with ``initial=True``. |br|
+		                                          Pass parameter 'initialState' or create a state with 'initial=True', not
+		                                          both.
+		:raises TypeError:                        If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:                        If parameter 'parent' is not of type :class:`State`.
+		:raises DuplicateNestedStateMachineError: If parameter 'parent' has a nested statemachine already.
+		:raises StateMachineCycleError:           If parameter 'parent' belongs to this statemachine or to one of its nested
+		                                          statemachines.
 		"""
-		super().__init__(keyValuePairs)
+		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 
 		if name is not None:
 			if not isinstance(name, str):
@@ -413,6 +482,7 @@ class StateMachine(Base):
 			elif name == "":
 				raise ValueError("Parameter 'name' is empty.")
 
+		self._root =              self
 		self._name =              name
 		self._inputs =            {}
 		self._outputs =           {}
@@ -481,6 +551,18 @@ class StateMachine(Base):
 				raise ex
 
 			self._initialState = initialState
+
+		if parent is not None:
+			parent.AddStateMachine(self)
+
+	@readonly
+	def Root(self) -> StateMachine:
+		"""
+		Read-only property to access the topmost statemachine (:attr:`_root`).
+
+		:returns: The topmost statemachine of the hierarchy; this statemachine, if no state of a statemachine contains it.
+		"""
+		return self._root
 
 	@readonly
 	def Name(self) -> Nullable[str]:
@@ -621,7 +703,8 @@ class StateMachine(Base):
 		"""
 		Add a state to the statemachine.
 
-		A state created with ``initial=True`` becomes the initial state. Adding resets the results of :meth:`Analyze`.
+		A state created with ``initial=True`` becomes the initial state. A nested statemachine of the state joins the
+		hierarchy of this statemachine. Adding resets the results of :meth:`Analyze`.
 
 		:param state:                       State to add.
 		:returns:                           The added state.
@@ -632,6 +715,8 @@ class StateMachine(Base):
 		:raises DuplicateInitialStateError: If parameter 'state' was created with ``initial=True``, while the statemachine
 		                                    has an initial state. |br|
 		                                    Unset it with :pycode:`InitialState = None` first.
+		:raises StateMachineCycleError:     If this statemachine is the nested statemachine of parameter 'state' or nested
+		                                    in it.
 		"""
 		if state is None:
 			raise ValueError("Parameter 'state' is None.")
@@ -651,6 +736,13 @@ class StateMachine(Base):
 			)
 			ex.add_note("Unset it with 'InitialState = None' first.")
 			raise ex
+		elif state._stateMachine is not None and self._root is state._stateMachine:
+			ex = StateMachineCycleError(
+				f"State '{state._id}' can't be added to its own nested statemachine.",
+				state=state
+			)
+			ex.add_note("This statemachine is the state's nested statemachine or nested in it.")
+			raise ex
 
 		self._states[state._id] = state
 		state._parent =           self
@@ -658,6 +750,9 @@ class StateMachine(Base):
 
 		if state._initial:
 			self._initialState = state
+
+		if state._stateMachine is not None:
+			state._stateMachine._SetRoot(self._root)
 
 		return state
 
@@ -801,15 +896,23 @@ class StateMachine(Base):
 
 	def Validate(self) -> None:
 		"""
-		Validate the statemachine: it's complete, if it has an initial state.
+		Validate the statemachine and its nested statemachines: each is complete, if it has an initial state.
 
-		:raises MissingInitialStateError: If the statemachine has no initial state. |br|
+		The statemachine is validated first, then its nested statemachines in the order of their states.
+
+		:raises MissingInitialStateError: If the statemachine or one of its nested statemachines has no initial state. |br|
 		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
 		"""
 		if self._initialState is None:
 			ex = MissingInitialStateError("Statemachine has no initial state.")
 			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
+			if self._parent is not None:
+				ex.add_note(f"Statemachine is nested in state '{self._parent._id}'.")
 			raise ex
+
+		for state in self._states.values():
+			if state._stateMachine is not None:
+				state._stateMachine.Validate()
 
 	def Analyze(self) -> None:
 		"""
@@ -842,9 +945,15 @@ class StateMachine(Base):
 		)
 
 		assigned = {
-			action._target for element in (*self._states.values(), *self._transitions) for action in element._actions
+			action._target
+			for state in self._states.values()
+			for action in (*state._onEntryActions, *state._actions, *state._onExitActions)
 			if isinstance(action, AssignmentAction)
 		}
+		assigned.update(
+			action._target for transition in self._transitions for action in transition._actions
+			if isinstance(action, AssignmentAction)
+		)
 		self._unassignedOutputs = tuple(output for output in self._outputs if output not in assigned)
 
 	def _ResetAnalysis(self) -> None:
@@ -913,8 +1022,8 @@ class StateMachine(Base):
 		"""
 		Read-only property to access the declared outputs, which no assignment action assigns (:attr:`_unassignedOutputs`).
 
-		The assignment actions of the states (Moore actions) and of the transitions (Mealy actions) are searched; outputs
-		and targets are compared as dictionary keys.
+		The assignment actions of the states (entry, Moore and exit actions) and of the transitions (Mealy actions) are
+		searched; outputs and targets are compared as dictionary keys.
 
 		:returns:                 Tuple of unassigned outputs, in the order they were declared.
 		:raises NotAnalyzedError: If the unassigned outputs aren't computed. |br|
@@ -927,6 +1036,17 @@ class StateMachine(Base):
 
 		return self._unassignedOutputs
 
+	def _SetRoot(self, root: StateMachine) -> None:
+		"""
+		Set the topmost statemachine of this statemachine and of its nested statemachines.
+
+		:param root: The topmost statemachine.
+		"""
+		self._root = root
+		for state in self._states.values():
+			if state._stateMachine is not None:
+				state._stateMachine._SetRoot(root)
+
 
 @export
 class ActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
@@ -934,7 +1054,8 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
 	Mixin-class for elements carrying actions: a state (Moore actions) and a transition (Mealy actions).
 
 	The actions are kept in the order they were added. The host class provides the field ``_parent``: the statemachine
-	the element belongs to, whose results of :meth:`StateMachine.Analyze` an added action resets.
+	the element belongs to, whose results of :meth:`StateMachine.Analyze` an added action resets. A state's entry and exit
+	actions are fields of :class:`State`.
 	"""
 
 	_actions: list[Action]  #: Actions of the element, in the order they were added.
@@ -1016,29 +1137,40 @@ class State(Element, ActionsMixin):
 	"""
 	Represents a state (node/vertex) in a statemachine diagram (directed graph).
 
-	A state has an ID, unique within its statemachine, an optional name for display, an optional value and Moore
-	actions: the actions done while the statemachine is in this state.
+	A state has an ID, unique within its statemachine, an optional name for display, an optional value and three lists of
+	actions, as the behaviors of a UML state: the entry actions done when the statemachine enters the state (UML entry
+	behavior), the Moore actions done while it is in the state (UML do activity), and the exit actions done when it leaves
+	the state (UML exit behavior).
+
+	A state containing a nested statemachine is a composite state; the nested statemachine is its region in UML terms.
+	A state without one is a simple state.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (StateMachine, )  #: A state is contained in a statemachine.
 
-	_id:                  Hashable          #: ID of the state, unique within its statemachine.
-	_name:                Nullable[str]     #: Name of the state for display.
-	_value:               Any               #: Value of the state.
-	_initial:             bool              #: ``True``, if the state becomes the initial state, when it's added.
-	_inboundTransitions:  list[Transition]  #: List of inbound transitions.
-	_outboundTransitions: list[Transition]  #: List of outbound transitions.
+	_id:                  Hashable                #: ID of the state, unique within its statemachine.
+	_name:                Nullable[str]           #: Name of the state for display.
+	_value:               Any                     #: Value of the state.
+	_initial:             bool                    #: ``True``, if the state becomes the initial state, when it's added.
+	_onEntryActions:      list[Action]            #: Entry actions of the state, in the order they were added.
+	_onExitActions:       list[Action]            #: Exit actions of the state, in the order they were added.
+	_stateMachine:        Nullable[StateMachine]  #: The nested statemachine, if any.
+	_inboundTransitions:  list[Transition]        #: List of inbound transitions.
+	_outboundTransitions: list[Transition]        #: List of outbound transitions.
 
 	def __init__(
 		self,
-		id:            Hashable,
+		id:             Hashable,
 		*,
-		name:          Nullable[str] = None,
-		value:         Any = None,
-		initial:       bool = False,
-		actions:       Nullable[Iterable[Action]] = None,
-		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
-		parent:        Nullable[StateMachine] = None
+		name:           Nullable[str] = None,
+		value:          Any = None,
+		initial:        bool = False,
+		actions:        Nullable[Iterable[Action]] = None,
+		onEntryActions: Nullable[Iterable[Action]] = None,
+		onExitActions:  Nullable[Iterable[Action]] = None,
+		stateMachine:   Nullable[StateMachine] = None,
+		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
+		parent:         Nullable[StateMachine] = None
 	) -> None:
 		"""
 		Initializes a state.
@@ -1050,7 +1182,11 @@ class State(Element, ActionsMixin):
 		:param value:                       Optional, value of the state. Default: ``None``.
 		:param initial:                     Optional, ``True``, if the state becomes the initial state of its
 		                                    statemachine. Default: ``False``.
-		:param actions:                     Optional, Moore actions of the state. Default: ``None``.
+		:param actions:                     Optional, Moore actions of the state (UML do activity). Default: ``None``.
+		:param onEntryActions:              Optional, entry actions of the state (UML entry behavior). Default: ``None``.
+		:param onExitActions:               Optional, exit actions of the state (UML exit behavior). Default: ``None``.
+		:param stateMachine:                Optional, statemachine nested in the state, making it a composite state.
+		                                    Default: ``None``.
 		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                      Optional, statemachine the state is added to. Default: ``None``.
 		:raises ValueError:                 If parameter 'id' is None.
@@ -1066,9 +1202,20 @@ class State(Element, ActionsMixin):
 		:raises ValueError:                 If an element of parameter 'actions' is ``None``.
 		:raises TypeError:                  If an element of parameter 'actions' is not of type :class:`Action`.
 		:raises AlreadyInStateMachineError: If an element of parameter 'actions' belongs to an element already.
+		:raises TypeError:                  If parameter 'onEntryActions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'onEntryActions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'onEntryActions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'onEntryActions' belongs to an element already.
+		:raises TypeError:                  If parameter 'onExitActions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'onExitActions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'onExitActions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'onExitActions' belongs to an element already.
+		:raises TypeError:                  If parameter 'stateMachine' is not of type :class:`StateMachine`.
+		:raises AlreadyInStateMachineError: If parameter 'stateMachine' belongs to a state already.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:                  If parameter 'parent' is not of type :class:`StateMachine`.
 		:raises DuplicateStateError:        If parameter 'parent' contains a state of the same ID already.
+		:raises StateMachineCycleError:     If parameter 'parent' is parameter 'stateMachine' or nested in it.
 		"""
 		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 		ActionsMixin.__init__(self, actions)
@@ -1099,8 +1246,32 @@ class State(Element, ActionsMixin):
 		self._name =                name
 		self._value =               value
 		self._initial =             initial
+		self._onEntryActions =      []
+		self._onExitActions =       []
+		self._stateMachine =        None
 		self._inboundTransitions =  []
 		self._outboundTransitions = []
+
+		if onEntryActions is not None:
+			if not isinstance(onEntryActions, Iterable):
+				ex = TypeError("Parameter 'onEntryActions' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(onEntryActions)}'.")
+				raise ex
+
+			for action in onEntryActions:
+				self.AddOnEntryAction(action)
+
+		if onExitActions is not None:
+			if not isinstance(onExitActions, Iterable):
+				ex = TypeError("Parameter 'onExitActions' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(onExitActions)}'.")
+				raise ex
+
+			for action in onExitActions:
+				self.AddOnExitAction(action)
+
+		if stateMachine is not None:
+			self.AddStateMachine(stateMachine)
 
 		if parent is not None:
 			parent.AddState(self)
@@ -1149,6 +1320,172 @@ class State(Element, ActionsMixin):
 		:returns: Tuple of transitions starting in this state.
 		"""
 		return tuple(self._outboundTransitions)
+
+	@readonly
+	def OnEntryActions(self) -> tuple[Action, ...]:
+		"""
+		Read-only property to return the state's entry actions (:attr:`_onEntryActions`) as a tuple.
+
+		They are done, when the statemachine enters the state (UML entry behavior).
+
+		:returns: Tuple of entry actions, in the order they were added.
+		"""
+		return tuple(self._onEntryActions)
+
+	@readonly
+	def OnEntryActionCount(self) -> int:
+		"""
+		Read-only property to return the number of entry actions of the state.
+
+		:returns: The number of entry actions.
+		"""
+		return len(self._onEntryActions)
+
+	def AddOnEntryAction(self, action: Action) -> Action:
+		"""
+		Add an entry action, which is done after the entry actions the state has already.
+
+		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the state belongs to.
+
+		:param action:                      The action to add.
+		:returns:                           The added action.
+		:raises ValueError:                 If parameter 'action' is None.
+		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
+		"""
+		if action is None:
+			raise ValueError("Parameter 'action' is None.")
+		elif not isinstance(action, Action):
+			ex = TypeError("Parameter 'action' is not of type 'Action'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
+			raise ex
+		elif action._parent is not None:
+			raise AlreadyInStateMachineError(
+				f"Action '{action.__class__.__name__}' belongs to an element already.",
+				element=action
+			)
+
+		self._onEntryActions.append(action)
+		action._parent = self
+
+		if self._parent is not None:
+			self._parent._ResetAnalysis()
+
+		return action
+
+	@readonly
+	def OnExitActions(self) -> tuple[Action, ...]:
+		"""
+		Read-only property to return the state's exit actions (:attr:`_onExitActions`) as a tuple.
+
+		They are done, when the statemachine leaves the state (UML exit behavior).
+
+		:returns: Tuple of exit actions, in the order they were added.
+		"""
+		return tuple(self._onExitActions)
+
+	@readonly
+	def OnExitActionCount(self) -> int:
+		"""
+		Read-only property to return the number of exit actions of the state.
+
+		:returns: The number of exit actions.
+		"""
+		return len(self._onExitActions)
+
+	def AddOnExitAction(self, action: Action) -> Action:
+		"""
+		Add an exit action, which is done after the exit actions the state has already.
+
+		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the state belongs to.
+
+		:param action:                      The action to add.
+		:returns:                           The added action.
+		:raises ValueError:                 If parameter 'action' is None.
+		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
+		"""
+		if action is None:
+			raise ValueError("Parameter 'action' is None.")
+		elif not isinstance(action, Action):
+			ex = TypeError("Parameter 'action' is not of type 'Action'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
+			raise ex
+		elif action._parent is not None:
+			raise AlreadyInStateMachineError(
+				f"Action '{action.__class__.__name__}' belongs to an element already.",
+				element=action
+			)
+
+		self._onExitActions.append(action)
+		action._parent = self
+
+		if self._parent is not None:
+			self._parent._ResetAnalysis()
+
+		return action
+
+	@readonly
+	def NestedStateMachine(self) -> Nullable[StateMachine]:
+		"""
+		Read-only property to access the statemachine nested in this state (:attr:`_stateMachine`).
+
+		A state with a nested statemachine is a composite state; the nested statemachine is its region in UML terms.
+
+		:returns: The nested statemachine, or ``None`` if the state is a simple state.
+		"""
+		return self._stateMachine
+
+	@readonly
+	def HasNestedStateMachine(self) -> bool:
+		"""
+		Read-only property to return whether a statemachine is nested in this state (:attr:`_stateMachine`).
+
+		:returns: ``True``, if the state is a composite state.
+		"""
+		return self._stateMachine is not None
+
+	def AddStateMachine(self, stateMachine: StateMachine) -> StateMachine:
+		"""
+		Nest a statemachine in this state, making it a composite state.
+
+		The nested statemachine and its own nested statemachines join the hierarchy of this state's statemachine.
+
+		:param stateMachine:                      Statemachine to nest.
+		:returns:                                 The nested statemachine.
+		:raises ValueError:                       If parameter 'stateMachine' is None.
+		:raises TypeError:                        If parameter 'stateMachine' is not of type :class:`StateMachine`.
+		:raises AlreadyInStateMachineError:       If parameter 'stateMachine' belongs to a state already.
+		:raises DuplicateNestedStateMachineError: If the state has a nested statemachine already.
+		:raises StateMachineCycleError:           If the state belongs to parameter 'stateMachine' or to one of its nested
+		                                          statemachines. |br|
+		                                          A statemachine can't be nested in one of its own states.
+		"""
+		if stateMachine is None:
+			raise ValueError("Parameter 'stateMachine' is None.")
+		elif not isinstance(stateMachine, StateMachine):
+			ex = TypeError("Parameter 'stateMachine' is not of type 'StateMachine'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(stateMachine)}'.")
+			raise ex
+		elif stateMachine._parent is not None:
+			raise AlreadyInStateMachineError("Statemachine belongs to a state already.", element=stateMachine)
+		elif self._stateMachine is not None:
+			raise DuplicateNestedStateMachineError(
+				f"State '{self._id}' has a nested statemachine already.",
+				state=self
+			)
+		elif self._parent is not None and self._parent._root is stateMachine:
+			ex = StateMachineCycleError(f"Statemachine can't be nested in its own state '{self._id}'.", state=self)
+			ex.add_note("A statemachine can't be nested in one of its own states.")
+			raise ex
+
+		self._stateMachine =   stateMachine
+		stateMachine._parent = self
+
+		if self._parent is not None:
+			stateMachine._SetRoot(self._parent._root)
+
+		return stateMachine
 
 
 _State = State
@@ -1306,7 +1643,7 @@ class Transition(Element, ActionsMixin):
 @abstractclass
 class Action(Element):
 	"""
-	Represents the base-class of all actions of a state (Moore action) or a transition (Mealy action).
+	Represents the base-class of all actions of a state (entry, Moore or exit action) or a transition (Mealy action).
 
 	A state without actions and a transition without actions do nothing (no-op). A change of state isn't an action: it's
 	the transition to its destination.
@@ -1320,6 +1657,9 @@ class Action(Element):
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (State, Transition)  #: An action belongs to a state or a transition.
+
+
+StateMachine._PARENT_TYPE = (State, )
 
 
 @export
