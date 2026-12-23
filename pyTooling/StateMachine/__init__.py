@@ -340,12 +340,12 @@ class StateMachine(Base):
 	_name:              Nullable[str]                   #: Name of the statemachine.
 	_inputs:            dict[Hashable, None]            #: Declared inputs as keys, in the order they were declared.
 	_outputs:           dict[Hashable, None]            #: Declared outputs as keys, in the order they were declared.
+	_unassignedOutputs: Nullable[tuple[Hashable, ...]]  #: Declared outputs no assignment action assigns, if computed.
 	_states:            dict[Hashable, State]           #: States of the statemachine by ID, in the order they were added.
 	_transitions:       list[Transition]                #: Transitions of the statemachine, in the order they were added.
 	_initialState:      Nullable[State]                 #: The state the statemachine starts in.
 	_unreachableStates: Nullable[tuple[State, ...]]     #: States no path from the initial state reaches, if computed.
 	_deadStates:        Nullable[tuple[State, ...]]     #: States without a transition to another state, if computed.
-	_unassignedOutputs: Nullable[tuple[Hashable, ...]]  #: Declared outputs no assignment action assigns, if computed.
 
 	def __init__(
 		self,
@@ -416,12 +416,12 @@ class StateMachine(Base):
 		self._name =              name
 		self._inputs =            {}
 		self._outputs =           {}
+		self._unassignedOutputs = None
 		self._states =            {}
 		self._transitions =       []
 		self._initialState =      None
 		self._unreachableStates = None
 		self._deadStates =        None
-		self._unassignedOutputs = None
 
 		if inputs is not None:
 			if not isinstance(inputs, Iterable):
