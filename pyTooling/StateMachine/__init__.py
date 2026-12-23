@@ -219,8 +219,8 @@ class Base(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 	"""
 	Base-class for all elements of a statemachine diagram, adding a dictionary of arbitrary key-value-pairs to them.
 
-	Every statemachine, state and transition can carry data attached by its user: :pycode:`state["color"] = "red"`. The
-	element's dunder methods serve this dictionary.
+	Every statemachine, state, transition and action can carry data attached by its user:
+	:pycode:`state["color"] = "red"`. The element's dunder methods serve this dictionary.
 	"""
 
 
@@ -1127,22 +1127,31 @@ class AssignmentAction(Action):
 	_target: str  #: Target of the assignment.
 	_value:  str  #: Assigned value.
 
-	def __init__(self, target: str, value: str, *, parent: Nullable[State | Transition] = None) -> None:
+	def __init__(
+		self,
+		target:        str,
+		value:         str,
+		*,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[State | Transition] = None
+	) -> None:
 		"""
 		Initializes an assignment action.
 
-		:param target:      Target of the assignment.
-		:param value:       Assigned value.
-		:param parent:      Optional, state or transition the action is added to. Default: ``None``.
-		:raises ValueError: If parameter 'target' is None.
-		:raises TypeError:  If parameter 'target' is not of type :class:`str`.
-		:raises ValueError: If parameter 'target' is empty.
-		:raises ValueError: If parameter 'value' is None.
-		:raises TypeError:  If parameter 'value' is not of type :class:`str`.
-		:raises ValueError: If parameter 'value' is empty.
-		:raises TypeError:  If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
+		:param target:        Target of the assignment.
+		:param value:         Assigned value.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, state or transition the action is added to. Default: ``None``.
+		:raises ValueError:   If parameter 'target' is None.
+		:raises TypeError:    If parameter 'target' is not of type :class:`str`.
+		:raises ValueError:   If parameter 'target' is empty.
+		:raises ValueError:   If parameter 'value' is None.
+		:raises TypeError:    If parameter 'value' is not of type :class:`str`.
+		:raises ValueError:   If parameter 'value' is empty.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
 		"""
-		super().__init__(parent=parent)
+		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 
 		for parameterName, text in (
 			("target", target),
@@ -1216,14 +1225,21 @@ class ResetAction(Action):
 	All reset actions are equal.
 	"""
 
-	def __init__(self, *, parent: Nullable[State | Transition] = None) -> None:
+	def __init__(
+		self,
+		*,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[State | Transition] = None
+	) -> None:
 		"""
 		Initializes a reset action.
 
-		:param parent:     Optional, state or transition the action is added to. Default: ``None``.
-		:raises TypeError: If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
+		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:        Optional, state or transition the action is added to. Default: ``None``.
+		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:    If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
 		"""
-		super().__init__(parent=parent)
+		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 
 		if parent is not None:
 			parent.AddAction(self)

@@ -143,6 +143,21 @@ class KeyValuePairs(Testcase):
 
 		self.assertTrue(transition["dashed"])
 
+	def test_AssignmentAction(self) -> None:
+		action = AssignmentAction("busy", "'1'", keyValuePairs={"line": 42})
+
+		self.assertEqual(42, action["line"])
+
+	def test_ResetAction(self) -> None:
+		action = ResetAction(keyValuePairs={"line": 42})
+
+		self.assertEqual(42, action["line"])
+
+	def test_Equal(self) -> None:
+		"""Actions are compared without their key-value-pairs."""
+		self.assertEqual(AssignmentAction("busy", "'1'", keyValuePairs={"line": 42}), AssignmentAction("busy", "'1'"))
+		self.assertEqual(ResetAction(keyValuePairs={"line": 42}), ResetAction())
+
 	def test_StateMachine_Dunders(self) -> None:
 		"""The dunder methods serve the key-value-pairs, not the states."""
 		machine = StateMachine()
@@ -166,6 +181,18 @@ class KeyValuePairs(Testcase):
 
 		with self.assertRaises(TypeError) as context:
 			Transition(State("idle"), State("busy"), keyValuePairs=1)
+
+		self.assertEqual("Parameter 'keyValuePairs' is not a mapping ('dict', ...).", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			AssignmentAction("busy", "'1'", keyValuePairs=1)
+
+		self.assertEqual("Parameter 'keyValuePairs' is not a mapping ('dict', ...).", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			ResetAction(keyValuePairs=1)
 
 		self.assertEqual("Parameter 'keyValuePairs' is not a mapping ('dict', ...).", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
