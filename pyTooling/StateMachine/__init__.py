@@ -96,6 +96,11 @@ class DuplicateInitialStateError(StateMachineError):
 
 
 @export
+class MissingInitialStateError(StateMachineError):
+	"""The exception is raised when a statemachine needs an initial state, but has none."""
+
+
+@export
 class StateNotFoundError(StateMachineError, ElementNotFoundError):
 	"""The exception is raised when a state ID names no state of a statemachine."""
 
@@ -512,11 +517,11 @@ class StateMachine(Base):
 		"""
 		Validate the statemachine.
 
-		:raises StateMachineError: If the statemachine has no initial state. |br|
-		                           Set it with :attr:`InitialState` or create a state with ``initial=True``.
+		:raises MissingInitialStateError: If the statemachine has no initial state. |br|
+		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
 		"""
 		if self._initialState is None:
-			ex = StateMachineError("Statemachine has no initial state.")
+			ex = MissingInitialStateError("Statemachine has no initial state.")
 			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
 			raise ex
 

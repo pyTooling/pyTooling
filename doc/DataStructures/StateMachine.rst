@@ -185,8 +185,8 @@ transition is added only between states of the same statemachine, else a
 :exc:`~pyTooling.StateMachine.NotInSameStateMachineError` is raised. The dunder methods of a statemachine serve its
 key-value-pairs (:pycode:`machine["clock"]`, :pycode:`"clock" in machine`), not its states.
 
-:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.StateMachineError`, if the
-statemachine has no initial state.
+:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.MissingInitialStateError`,
+if the statemachine has no initial state.
 
 .. condensed-class:: pyTooling.StateMachine.StateMachine
 

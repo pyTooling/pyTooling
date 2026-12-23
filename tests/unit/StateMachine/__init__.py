@@ -36,8 +36,8 @@ from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementErro
                                    NotInSameHierarchyError, ToolingException
 from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import AlreadyInStateMachineError, Base, DuplicateInitialStateError, DuplicateStateError, \
-                                   Element, NotInSameStateMachineError, State, StateMachine, StateMachineError, \
-                                   StateNotFoundError, Transition
+                                   Element, MissingInitialStateError, NotInSameStateMachineError, State, StateMachine, \
+                                   StateMachineError, StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
 
@@ -61,6 +61,9 @@ class Exceptions(Testcase):
 
 	def test_DuplicateInitialStateError(self) -> None:
 		self.assertTrue(issubclass(DuplicateInitialStateError, StateMachineError))
+
+	def test_MissingInitialStateError(self) -> None:
+		self.assertTrue(issubclass(MissingInitialStateError, StateMachineError))
 
 	def test_StateNotFoundError(self) -> None:
 		self.assertTrue(issubclass(StateNotFoundError, StateMachineError))
@@ -684,7 +687,7 @@ class Machines(Testcase):
 		machine = StateMachine()
 		State("idle", parent=machine)
 
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(MissingInitialStateError) as context:
 			machine.Validate()
 
 		self.assertEqual("Statemachine has no initial state.", str(context.exception))
