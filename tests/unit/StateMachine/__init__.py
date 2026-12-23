@@ -37,8 +37,8 @@ from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementErro
 from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
                                    DuplicateInitialStateError, DuplicateStateError, Element, MissingInitialStateError, \
-                                   NotInSameStateMachineError, ResetAction, State, StateMachine, StateMachineError, \
-                                   StateNotFoundError, Transition
+                                   NotInSameStateMachineError, NotValidatedError, ResetAction, State, StateMachine, \
+                                   StateMachineError, StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
 
@@ -72,6 +72,9 @@ class Exceptions(Testcase):
 
 	def test_MissingInitialStateError(self) -> None:
 		self.assertTrue(issubclass(MissingInitialStateError, StateMachineError))
+
+	def test_NotValidatedError(self) -> None:
+		self.assertTrue(issubclass(NotValidatedError, StateMachineError))
 
 	def test_StateNotFoundError(self) -> None:
 		ex = StateNotFoundError("Message.", stateID="idle")
@@ -1004,7 +1007,7 @@ class Checks(Testcase):
 		machine = StateMachine()
 		State("idle", initial=True, parent=machine)
 
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(NotValidatedError) as context:
 			_ = machine.UnreachableStates
 
 		self.assertEqual("Unreachable states aren't computed.", str(context.exception))
@@ -1028,7 +1031,7 @@ class Checks(Testcase):
 		machine = StateMachine()
 		State("idle", initial=True, parent=machine)
 
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(NotValidatedError) as context:
 			_ = machine.DeadStates
 
 		self.assertEqual("Dead states aren't computed.", str(context.exception))

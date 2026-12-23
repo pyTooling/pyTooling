@@ -136,6 +136,11 @@ class MissingInitialStateError(StateMachineError):
 
 
 @export
+class NotValidatedError(StateMachineError):
+	"""The exception is raised when an analysis result of a statemachine is read before :meth:`StateMachine.Validate`."""
+
+
+@export
 class StateNotFoundError(StateMachineError, ElementNotFoundError):
 	"""The exception is raised when a state ID names no state of a statemachine."""
 
@@ -702,11 +707,11 @@ class StateMachine(Base):
 		(:attr:`_unreachableStates`).
 
 		:returns:                  Tuple of unreachable states, in the order they were added.
-		:raises StateMachineError: If the unreachable states aren't computed. |br|
+		:raises NotValidatedError: If the unreachable states aren't computed. |br|
 		                           Compute them with :meth:`Validate` first.
 		"""
 		if self._unreachableStates is None:
-			ex = StateMachineError("Unreachable states aren't computed.")
+			ex = NotValidatedError("Unreachable states aren't computed.")
 			ex.add_note("Compute them with 'Validate' first.")
 			raise ex
 
@@ -720,11 +725,11 @@ class StateMachine(Base):
 		A statemachine reaching such a state stays in it.
 
 		:returns:                  Tuple of dead states, in the order they were added.
-		:raises StateMachineError: If the dead states aren't computed. |br|
+		:raises NotValidatedError: If the dead states aren't computed. |br|
 		                           Compute them with :meth:`Validate` first.
 		"""
 		if self._deadStates is None:
-			ex = StateMachineError("Dead states aren't computed.")
+			ex = NotValidatedError("Dead states aren't computed.")
 			ex.add_note("Compute them with 'Validate' first.")
 			raise ex
 

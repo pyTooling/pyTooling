@@ -248,7 +248,7 @@ Checks
 unreachable and dead states: :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates` are the states no path of
 transitions from the initial state reaches, :attr:`~pyTooling.StateMachine.StateMachine.DeadStates` the states without
 a transition to another state: a statemachine reaching such a state stays in it. Reading them before
-:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.StateMachineError`; adding
+:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.NotValidatedError`; adding
 a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachine.InitialState`, resets them.
 :attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the targets of all assignment actions.
 
