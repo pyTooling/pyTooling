@@ -36,6 +36,7 @@ from tempfile                         import TemporaryDirectory
 from xml.etree.ElementTree            import Element, fromstring
 
 from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
+                                             ArcCorner, ChamferCorner, \
                                              LineSegment2D as GeometricLineSegment2D, \
                                              ArcSegment2D as GeometricArcSegment2D, \
                                              EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
@@ -45,10 +46,9 @@ from pyTooling.Cartesian2D.Groups     import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                              CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                             Polygon, RightTriangle, Rectangle, RoundedRectangle, Kite, \
-                                             RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
-                                             Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
-                                             Path as DrawablePath, Polyline, Text
+                                             Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, CorneredPolygon, \
+                                             Circle, Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -61,6 +61,14 @@ if __name__ == "__main__":  # pragma: no cover
 
 NS = "{http://www.w3.org/2000/svg}"
 BLACK = Stroke(1, RGBAColor(0, 0, 0))
+
+
+def _CorneredPolygon() -> CorneredPolygon:
+	return CorneredPolygon(
+		(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)),
+		{0: ChamferCorner(0.5), 2: ArcCorner(1)},
+		stroke=BLACK
+	)
 
 
 def _Render(*children: object, direction: YAxisDirection = YAxisDirection.Down) -> Element:
@@ -249,31 +257,17 @@ class Elements(Testcase):
 		self.assertEqual(f"{NS}polygon", polygon.tag)
 		self.assertEqual("0,0 4,0 4,2 0,2", polygon.get("points"))
 
-	def test_RoundedRectangle(self) -> None:
-		rectangle = RoundedRectangle(Point2D(1, 2), Point2D(5, 2), Point2D(5, 4), Point2D(1, 4), 0.5, stroke=BLACK)
-		element =   _Child(rectangle)
+	def test_CorneredPolygon(self) -> None:
+		"""A cornered polygon is a path of its outline: a line and an arc per cut corner."""
+		element = _Child(_CorneredPolygon())
 
-		self.assertEqual(f"{NS}rect", element.tag)
-		self.assertTupleEqual(
-			("1", "2", "4", "2", "0.5", "0.5"),
-			tuple(element.get(name) for name in ("x", "y", "width", "height", "rx", "ry"))
-		)
-		self.assertIsNone(element.get("transform"))
+		self.assertEqual(f"{NS}path", element.tag)
+		self.assertEqual("M 0.5,0 L 4,0 L 4,1 A 1,1 0 0,1 3,2 L 0,2 L 0,0.5 L 0.5,0 Z", element.get("d"))
 
-	def test_RoundedRectangle_Rotated(self) -> None:
-		"""A rounded rectangle along a diagonal is drawn around its center, rotated in the direction of its first edge."""
-		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(3, 3), Point2D(2, 4), Point2D(-1, 1), 0.5, stroke=BLACK)
-		element =   _Child(rectangle)
+	def test_CorneredPolygon_Up(self) -> None:
+		element = _Child(_CorneredPolygon(), direction=YAxisDirection.Up)
 
-		self.assertEqual("rotate(45 1 2)", element.get("transform"))
-		self.assertEqual("4.243", element.get("width"))
-		self.assertEqual("1.414", element.get("height"))
-
-	def test_RoundedRectangle_Up(self) -> None:
-		rectangle = RoundedRectangle(Point2D(0, 0), Point2D(3, 3), Point2D(2, 4), Point2D(-1, 1), 0.5, stroke=BLACK)
-		element =   _Child(rectangle, direction=YAxisDirection.Up)
-
-		self.assertEqual("rotate(-45 1 -2)", element.get("transform"))
+		self.assertEqual("M 0.5,0 L 4,0 L 4,-1 A 1,1 0 0,0 3,-2 L 0,-2 L 0,-0.5 L 0.5,0 Z", element.get("d"))
 
 	def test_Kite(self) -> None:
 		kite =    Kite(Point2D(0, 0), Point2D(2, 3), Point2D(0, 5), Point2D(-2, 3), stroke=BLACK)

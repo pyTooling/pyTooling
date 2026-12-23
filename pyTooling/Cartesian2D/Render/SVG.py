@@ -49,7 +49,7 @@ no third-party package. A group is an SVG group ``<g>``, moved and rotated by it
 """
 from __future__                    import annotations
 
-from math                          import atan2, degrees, pi, sqrt
+from math                          import atan2, degrees, pi
 from typing                        import ClassVar, Iterator, Optional as Nullable, Union
 from xml.etree.ElementTree         import Element, SubElement, indent, tostring
 
@@ -63,8 +63,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, RoundedRectangle, Square, Rhombus, Kite, Circle, \
-                                          Ellipse, RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
                                           AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
                                           Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -414,40 +414,23 @@ class SVGRenderer(Renderer[str, Element]):
 		attributes.update(self._Style(polygon._stroke, polygon._fill))
 		yield Element("polygon", attributes)
 
-	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[Element]:
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[Element]:
 		"""
-		Render a drawable rounded rectangle as ``<rect>`` with the corner radius as ``rx`` and ``ry``, rotated in the
-		direction of its first edge.
+		Render a drawable cornered polygon as ``<path>`` of its outline.
 
-		:param rectangle: The rounded rectangle.
-		:returns:         The element.
+		:param polygon: The cornered polygon.
+		:returns:       The element.
 		"""
-		number =     self._FormatNumber
-		corners =    rectangle._points
-		first =      corners[0]
-		second =     corners[1]
-		third =      corners[2]
-		deltaX =     second._x - first._x
-		deltaY =     second._y - first._y
-		width =      sqrt(deltaX * deltaX + deltaY * deltaY)
-		height =     sqrt((third._x - second._x) ** 2 + (third._y - second._y) ** 2)
-		centerX =    (first._x + third._x) / 2
-		centerY =    self._yFactor * (first._y + third._y) / 2
-		radius =     number(rectangle._cornerRadius)
-		angle =      number(degrees(atan2(self._yFactor * deltaY, deltaX)))
-		attributes = {
-			"x":      number(centerX - width / 2),
-			"y":      number(centerY - height / 2),
-			"width":  number(width),
-			"height": number(height),
-			"rx":     radius,
-			"ry":     radius
-		}
-		if angle != "0":
-			attributes["transform"] = f"rotate({angle} {number(centerX)} {number(centerY)})"
+		segments = polygon.Outline._segments
+		commands = [f"M {self._Point(segments[0]._start)}"]
+		for segment in segments:
+			commands.append(self._SegmentCommand(segment))
 
-		attributes.update(self._Style(rectangle._stroke, rectangle._fill))
-		yield Element("rect", attributes)
+		commands.append("Z")
+
+		attributes = {"d": " ".join(commands)}
+		attributes.update(self._Style(polygon._stroke, polygon._fill))
+		yield Element("path", attributes)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Element]:
 		"""

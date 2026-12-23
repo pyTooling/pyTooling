@@ -43,16 +43,6 @@ Version 10.x (2026)
        :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`) beside its Moore actions. The documentation
        compares the model with UML state machines.
 
-   * :mod:`pyTooling.Cartesian2D`
-
-     * Rounded shapes: a :class:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle` is a rectangle with quarter circles of
-       a corner radius at its corners, drawn by the SVG renderer as ``<rect>`` with ``rx`` and ``ry``, by the TikZ
-       renderer with ``rounded corners`` and by matplotlib as its outline; :func:`~pyTooling.Cartesian2D.cutCorners`
-       cuts the corners of a polyline by cubic Bezier curves, rounded by a radius or smooth through the edges'
-       midpoints. :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws routes in an
-       :class:`~pyTooling.Graph.Layout.Drawing.EdgeStyle` (``edgeStyle``, ``edgeRadius``) and vertices with rounded
-       corners (``vertexRadius``).
-
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 
    .. rubric:: New Features

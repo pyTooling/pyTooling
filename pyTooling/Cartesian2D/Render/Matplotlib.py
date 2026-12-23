@@ -63,8 +63,8 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
-                                          Parallelogram, Rectangle, RoundedRectangle, Square, Rhombus, Kite, Circle, \
-                                          Ellipse, RegularPolygon, CircularSector, CircularSegment, Annulus, \
+                                          Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
+                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
                                           AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
                                           Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
@@ -449,15 +449,15 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			**self._Style(polygon._stroke, polygon._fill)
 		)
 
-	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[Artist]:
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[Artist]:
 		"""
-		Render a drawable rounded rectangle as a path patch of its outline, in any direction of its edges.
+		Render a drawable cornered polygon as a path patch of its outline.
 
-		:param rectangle: The rounded rectangle.
-		:returns:         The element's patch.
+		:param polygon: The cornered polygon.
+		:returns:       The element's patch.
 		"""
-		outline = rectangle.Outline
-		yield self._PathPatch(outline._segments, True, self._FrameTransform(rectangle), rectangle._stroke, rectangle._fill)
+		outline = polygon.Outline
+		yield self._PathPatch(outline._segments, True, self._FrameTransform(polygon), polygon._stroke, polygon._fill)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Artist]:
 		"""

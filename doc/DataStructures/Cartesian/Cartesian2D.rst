@@ -43,15 +43,13 @@ Features
 * **Paths** - a :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or
   closed, like SVG's ``<path>``; a :class:`~pyTooling.Cartesian2D.Shapes.Polyline` is a path of line segments, built
   from points. Paths, polylines and polygons convert into each other, where no approximation is needed.
-  :func:`~pyTooling.Cartesian2D.cutCorners` rounds or smooths the corners of a polyline by Bezier curves.
 * **Shapes placed by their corners**, so a shape is positioned by the points it is built from - a circle by its
   center.
 * Shapes validated on construction: a :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with any number of corners, the
   three-cornered :class:`~pyTooling.Cartesian2D.Shapes.Triangle` narrowed down to a right, isosceles or equilateral
   triangle, the four-cornered :class:`~pyTooling.Cartesian2D.Shapes.Trapezium` narrowed down to a
   :class:`~pyTooling.Cartesian2D.Shapes.Parallelogram`, :class:`~pyTooling.Cartesian2D.Shapes.Rhombus` or
-  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a rectangle with rounded corners
-  (:class:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle`), a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
+  :class:`~pyTooling.Cartesian2D.Shapes.Square`, a :class:`~pyTooling.Cartesian2D.Shapes.Kite`, a
   :class:`~pyTooling.Cartesian2D.Shapes.RegularPolygon` with any number of corners, a
   :class:`~pyTooling.Cartesian2D.Shapes.Circle`, an :class:`~pyTooling.Cartesian2D.Shapes.Ellipse` along any direction,
   a :class:`~pyTooling.Cartesian2D.Shapes.CircularSector` (pie slice) between two angles, a
@@ -1665,69 +1663,8 @@ A rectangle keeps the parallelogram's center, the trapezium's diagonals, and one
 
    :ref:`STRUCT/Cartesian2D/Parallelogram`
       |rarr| Its base-class, the trapezium with parallel opposite edges.
-   :ref:`STRUCT/Cartesian2D/RoundedRectangle`
-      |rarr| The rectangle with rounded corners.
    :ref:`STRUCT/Cartesian3D/Cuboid`
       |rarr| Its counterpart, the volume a rectangle corresponds to.
-
-
-.. _STRUCT/Cartesian2D/RoundedRectangle:
-
-RoundedRectangle
-================
-
-A :class:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle` is a rectangle, whose corners are rounded by quarter
-circles of a :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.CornerRadius`, like the boxes of a state chart or a
-block diagram. It is placed by the corners of the rectangle it rounds, which the constructor checks as a rectangle's,
-and the corner radius follows them as the fifth parameter. The radius must be positive and at most half the shorter
-edge, else the constructor raises :exc:`ValueError`; at half the shorter edge, the shorter edges have no straight part
-left, and the rectangle becomes a stadium.
-
-Corners, edges, diagonals, center and circumcircle are the rectangle's. The measures follow the rounded corners:
-
-* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.Area` - the rectangle's area minus ``(4 - pi) * r * r``.
-* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.Perimeter` - the rectangle's perimeter minus
-  ``(8 - 2 * pi) * r``.
-* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.BoundingBox` - the box of the quarter circles, which is
-  smaller than the corners' box, when the rectangle is rotated by an angle that isn't a multiple of 90 |degree|.
-* :attr:`~pyTooling.Cartesian2D.Shapes.RoundedRectangle.Outline` - a closed path of four line segments and four arc
-  segments, starting on the first edge.
-
-.. code-block:: Python
-
-   from pyTooling.Cartesian2D        import Point2D
-   from pyTooling.Cartesian2D.Shapes import RoundedRectangle
-
-   state = RoundedRectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), 5)
-   state.CornerRadius                 # 5
-   state.Area                         # 778.5398163397448
-   state.Perimeter                    # 111.41592653589794
-
-.. pytooling:canvas::
-   :caption: A rounded rectangle, a rotated one, and one with a corner radius of half its shorter edge.
-
-   stroke = Stroke(1, CurrentColor())
-   fill =   Fill(RGBAColor(70, 130, 180, 0.3))
-
-   RoundedRectangle(
-     Point2D(0, 0), Point2D(120, 0), Point2D(120, 60), Point2D(0, 60), 12, stroke=stroke, fill=fill, parent=canvas
-   )
-   RoundedRectangle(
-     Point2D(170, 10), Point2D(220, 60), Point2D(200, 80), Point2D(150, 30), 8, stroke=stroke, fill=fill, parent=canvas
-   )
-   RoundedRectangle(
-     Point2D(260, 10), Point2D(360, 10), Point2D(360, 50), Point2D(260, 50), 20, stroke=stroke, fill=fill, parent=canvas
-   )
-
-The renderers draw it as a rounded rectangle of their format: SVG as ``<rect>`` with ``rx`` and ``ry``, TikZ with the
-option ``rounded corners``, :term:`matplotlib` as a path of its outline.
-
-.. seealso::
-
-   :ref:`STRUCT/Cartesian2D/Rectangle`
-      |rarr| Its base-class, the parallelogram with four right angles.
-   :ref:`STRUCT/Cartesian2D/CornerCutting`
-      |rarr| Rounded corners of a polyline.
 
 
 .. _STRUCT/Cartesian2D/Square:
@@ -2791,56 +2728,6 @@ curve, as a curve can't be converted without an approximation.
       |rarr| Its base-class, the chain of segments of any kind.
    :ref:`STRUCT/Cartesian2D/Polygon`
       |rarr| The closed shape of straight edges, which encloses an area.
-   :ref:`STRUCT/Cartesian2D/CornerCutting`
-      |rarr| A polyline's corners rounded or smoothed by Bezier curves.
-
-
-.. _STRUCT/Cartesian2D/CornerCutting:
-
-Corner Cutting
-==============
-
-:func:`~pyTooling.Cartesian2D.cutCorners` turns the points of a polyline into segments of a
-:ref:`path <STRUCT/Cartesian2D/Path>`, whose corners are cut by cubic Bezier curves, like a routed edge of a graph
-drawn with round bends. Each curve starts on the edge leading into a corner and ends on the edge leading out of it;
-its control points are on these edges, so the curve joins both edges in their directions. The rest of each edge stays
-a line segment.
-
-* **Rounded** - a finite radius rounds each corner by an arc of that radius, approximated by the curve: at a right
-  angle, the curve touches both edges the radius away from the corner. Where that's more than half the shorter of the
-  two edges, the arc touches that edge at its midpoint, and its radius gets smaller.
-* **Smooth** - the default radius ``math.inf`` cuts each corner from the midpoint of the incoming edge to the midpoint
-  of the outgoing edge. Neighboring curves meet at the midpoints, so the polyline becomes a smooth curve through the
-  midpoints of its edges; only the first half of the first edge and the last half of the last edge stay straight.
-
-A point on a straight line through its neighbors, or one where the polyline turns back, isn't cut. Consecutive points
-at the same position count as one point.
-
-.. code-block:: Python
-
-   from pyTooling.Cartesian2D        import Point2D, cutCorners
-   from pyTooling.Cartesian2D.Shapes import Path
-
-   route =   (Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30))
-   rounded = Path(cutCorners(route, 10))   # line, curve, line, curve, line
-   smooth =  Path(cutCorners(route))       # line, curve, curve, line
-
-.. pytooling:canvas::
-   :caption: A polyline (dashed), its corners rounded by a radius of 12, and smoothed.
-
-   route =  (Point2D(0, 0), Point2D(80, 0), Point2D(80, 60), Point2D(160, 60), Point2D(160, 0))
-   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
-   for column, segments in enumerate((cutCorners(route, 12), cutCorners(route))):
-     group = Group2D(Offset2D(column * 200, 0), parent=canvas)
-     Polyline(route, stroke=dashed, parent=group)
-     Path(segments, stroke=Stroke(2, RGBAColor(230, 120, 30)), parent=group)
-
-.. seealso::
-
-   :ref:`STRUCT/Cartesian2D/Polyline`
-      |rarr| The path of line segments, whose corners are cut.
-   :ref:`STRUCT/Cartesian2D/BezierSegment2D`
-      |rarr| The cubic Bezier curves cutting the corners.
 
 
 .. _STRUCT/Cartesian2D/Outline:

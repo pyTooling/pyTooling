@@ -35,13 +35,13 @@ from pathlib                       import Path
 from tempfile                      import TemporaryDirectory
 from typing                        import Iterator
 
-from pyTooling.Cartesian2D         import Angle, Point2D, Offset2D, Size2D, Cartesian2DError, Shapes, \
+from pyTooling.Cartesian2D         import Angle, Point2D, Offset2D, Size2D, Cartesian2DError, Shapes, ArcCorner, \
                                           LineSegment2D as GeometricLineSegment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection, EmptyGroupError
 from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, RGBAColor, Stroke, Font, LineSegment2D, \
                                           ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
-                                          CubicBezierSegment2D, Polygon, Trapezium, Parallelogram, Rectangle, \
-                                          RoundedRectangle, Square, Rhombus, Kite, RegularPolygon, Circle, Ellipse, \
+                                          CubicBezierSegment2D, Polygon, Trapezium, Parallelogram, Rectangle, Square, \
+                                          Rhombus, Kite, RegularPolygon, CorneredPolygon, Circle, Ellipse, \
                                           CircularSector, CircularSegment, Annulus, AnnularSector, EllipticalSector, \
                                           EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Common              import StringEnum
@@ -98,8 +98,8 @@ class NameRenderer(Renderer[str, str]):
 	def _RenderPolygon(self, polygon: Polygon) -> Iterator[str]:
 		yield "Polygon"
 
-	def _RenderRoundedRectangle(self, rectangle: RoundedRectangle) -> Iterator[str]:
-		yield "RoundedRectangle"
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[str]:
+		yield "CorneredPolygon"
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		yield "Circle"
@@ -305,11 +305,11 @@ class Dispatch(Testcase):
 
 		self.assertEqual("Polygon\nPolygon\nPolygon\nPolygon", NameRenderer(canvas).Render())
 
-	def test_RoundedRectangle(self) -> None:
+	def test_CorneredPolygon(self) -> None:
 		canvas = Canvas2D()
-		RoundedRectangle(*_Corners(0, 0, 2, 1), 0.5, parent=canvas)
+		CorneredPolygon(_Corners(0, 0, 2, 1), {0: ArcCorner(0.5)}, parent=canvas)
 
-		self.assertEqual("RoundedRectangle", NameRenderer(canvas).Render())
+		self.assertEqual("CorneredPolygon", NameRenderer(canvas).Render())
 
 	def test_Quadrilaterals(self) -> None:
 		canvas = Canvas2D()
