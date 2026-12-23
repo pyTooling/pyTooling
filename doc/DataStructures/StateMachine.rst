@@ -63,7 +63,7 @@ The following example code demonstrates a few features in a compact form:
            label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
            edgeLabel=lambda edge: edge.Value.Condition,
            group=lambda vertex: vertex.get("group")
-         ).Compute(controller.ToGraph())
+         ).Compute(controller.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
 
@@ -177,7 +177,7 @@ second one raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
            label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
            edgeLabel=lambda edge: edge.Value.Condition,
            group=lambda vertex: vertex.get("group")
-         ).Compute(machine.ToGraph())
+         ).Compute(machine.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
 
@@ -268,7 +268,7 @@ the statemachine, by parameter ``stateMachine`` of the state, or by
            label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
            edgeLabel=lambda edge: edge.Value.Condition,
            group=lambda vertex: vertex.get("group")
-         ).Compute(controller.ToGraph())
+         ).Compute(controller.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
 
@@ -363,7 +363,7 @@ parent already (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Elemen
            label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
            edgeLabel=lambda edge: edge.Value.Condition,
            group=lambda vertex: vertex.get("group")
-         ).Compute(machine.ToGraph())
+         ).Compute(machine.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
 .. condensed-class:: pyTooling.StateMachine.StateMachine
@@ -409,7 +409,7 @@ statemachines, only the root statemachine declares inputs and outputs (see :ref:
            label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
            edgeLabel=lambda edge: edge.Value.Condition,
            group=lambda vertex: vertex.get("group")
-         ).Compute(machine.ToGraph())
+         ).Compute(machine.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
 
@@ -461,7 +461,7 @@ unassigned outputs of the root statemachine.
            label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
            edgeLabel=lambda edge: edge.Value.Condition,
            group=lambda vertex: vertex.get("group")
-         ).Compute(machine.ToGraph())
+         ).Compute(machine.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
 
@@ -497,7 +497,7 @@ statemachine is a frame beside its composite state, labelled with the composite 
      label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
      edgeLabel=lambda edge: edge.Value.Condition,
      group=lambda vertex: vertex.get("group")
-   ).Compute(controller.ToGraph())
+   ).Compute(controller.ToGraph(groupKey="group"))
    canvas = CanvasBuilder(margin=10).Build(layout)
 
    print(layout.Groups[0].Path)  # Busy

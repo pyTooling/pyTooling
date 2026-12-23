@@ -2022,7 +2022,7 @@ class Nesting(Testcase):
 
 class GraphConversion(Testcase):
 	def test_Empty(self) -> None:
-		graph = StateMachine().ToGraph()
+		graph = StateMachine().ToGraph(groupKey="group")
 
 		self.assertIsInstance(graph, Graph)
 		self.assertIsNone(graph.Name)
@@ -2033,7 +2033,7 @@ class GraphConversion(Testcase):
 	def test_NameAndKeyValuePairs(self) -> None:
 		"""The graph is named like the statemachine and carries a copy of its key-value-pairs."""
 		machine = StateMachine("controller", keyValuePairs={"clock": "clk"})
-		graph =   machine.ToGraph()
+		graph =   machine.ToGraph(groupKey="group")
 
 		graph["clock"] = "clock"
 
@@ -2046,7 +2046,7 @@ class GraphConversion(Testcase):
 		machine = StateMachine()
 		idle =    State("idle", keyValuePairs={"color": "red"}, parent=machine)
 		busy =    State("busy", parent=machine)
-		graph =   machine.ToGraph()
+		graph =   machine.ToGraph(groupKey="group")
 
 		vertices = list(graph.IterateVertices())
 		self.assertEqual(2, graph.VertexCount)
@@ -2061,7 +2061,7 @@ class GraphConversion(Testcase):
 		"""An ID of any hashable type is kept in the path."""
 		machine = StateMachine()
 		first =   State(1, parent=machine)
-		graph =   machine.ToGraph()
+		graph =   machine.ToGraph(groupKey="group")
 
 		self.assertIs(first, graph.GetVertexByID((1, )).Value)
 
@@ -2073,7 +2073,7 @@ class GraphConversion(Testcase):
 		start =   Transition(idle, busy, "start")
 		done =    Transition(busy, idle, "done")
 		wait =    Transition(busy, busy, implicit=True)
-		graph =   machine.ToGraph()
+		graph =   machine.ToGraph(groupKey="group")
 
 		edges = list(graph.IterateEdges())
 		self.assertEqual(3, graph.EdgeCount)
@@ -2090,7 +2090,7 @@ class GraphConversion(Testcase):
 		machine = StateMachine()
 		idle =    State("idle", parent=machine)
 		busy =    State("busy", initial=True, parent=machine)
-		graph =   machine.ToGraph()
+		graph =   machine.ToGraph(groupKey="group")
 
 		self.assertListEqual([busy], [vertex.Value for vertex in graph.EntryPoints])
 		self.assertFalse(graph.GetVertexByID((idle.ID, )).IsEntryPoint)
@@ -2110,7 +2110,7 @@ class GraphConversion(Testcase):
 		Transition(busy,    idle)
 		Transition(address, data)
 		Transition(beat,    nestedIdle)
-		graph = controller.ToGraph()
+		graph = controller.ToGraph(groupKey="group")
 
 		vertices = list(graph.IterateVertices())
 		self.assertListEqual(
@@ -2140,7 +2140,7 @@ class GraphConversion(Testcase):
 		busy =     State("Busy", parent=StateMachine())
 		transfer = StateMachine("transfer", parent=busy)
 		address =  State("Address", parent=transfer)
-		graph =    transfer.ToGraph()
+		graph =    transfer.ToGraph(groupKey="group")
 
 		self.assertEqual("transfer", graph.Name)
 		self.assertIs(address, graph.GetVertexByID(("Address", )).Value)
@@ -2153,10 +2153,36 @@ class GraphConversion(Testcase):
 		outer =   State(2, parent=machine)
 		inner =   State(3, parent=StateMachine(parent=outer))
 		State(4, parent=StateMachine(parent=inner))
-		graph =   machine.ToGraph()
+		graph =   machine.ToGraph(groupKey="group")
 
 		self.assertEqual("2", graph.GetVertexByID((2, 3))["group"])
 		self.assertEqual("2/3", graph.GetVertexByID((2, 3, 4))["group"])
+
+	def test_GroupKey_None(self) -> None:
+		"""Without parameter 'groupKey', no vertex carries a group path."""
+		machine = StateMachine()
+		busy =    State("Busy", parent=machine)
+		State("Address", parent=StateMachine(parent=busy))
+		graph =   machine.ToGraph()
+
+		self.assertEqual(0, len(graph.GetVertexByID(("Busy", "Address"))))
+
+	def test_GroupKey_Caller(self) -> None:
+		"""The group path is written under the key the caller names."""
+		machine = StateMachine()
+		busy =    State("Busy", parent=machine)
+		State("Address", parent=StateMachine(parent=busy))
+		graph =   machine.ToGraph(groupKey="region")
+
+		self.assertEqual("Busy", graph.GetVertexByID(("Busy", "Address"))["region"])
+		self.assertNotIn("group", graph.GetVertexByID(("Busy", "Address")))
+
+	def test_GroupKey_Unhashable(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			StateMachine().ToGraph(groupKey=["group"])
+
+		self.assertEqual("Parameter 'groupKey' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 	def test_Layout(self) -> None:
 		"""The key-value-pair 'group' gives a layered layout the groups of the nested statemachines."""
@@ -2168,6 +2194,6 @@ class GraphConversion(Testcase):
 		layout = LayeredLayout(
 			label=lambda vertex: vertex.Value.ID,
 			group=lambda vertex: vertex.get("group")
-		).Compute(controller.ToGraph())
+		).Compute(controller.ToGraph(groupKey="group"))
 
 		self.assertListEqual(["Busy", "Busy/Data"], [group.Path for group in layout.Groups])

@@ -1093,7 +1093,7 @@ class StateMachine(Base):
 
 		return self._root._unassignedOutputs
 
-	def ToGraph(self) -> Graph:
+	def ToGraph(self, groupKey: Nullable[Hashable] = None) -> Graph:
 		"""
 		Convert the statemachine and its nested statemachines into a :class:`~pyTooling.Graph.Graph`.
 
@@ -1106,19 +1106,27 @@ class StateMachine(Base):
 		of its nested statemachines, each in the order the states were added; the edges follow the order of the
 		transitions.
 
-		The states of a nested statemachine form a group for :mod:`pyTooling.Graph.Layout`: their vertices carry the
-		key-value-pair ``group``, the group's path, which are the IDs of the composite states as text, separated by
-		slashes, e.g. ``"Busy"``. A vertex of this statemachine has no ``group``. A layout groups the vertices by
-		:pycode:`LayeredLayout(group=lambda vertex: vertex.get("group"))`; the frame of a nested statemachine is drawn
-		beside its composite state.
+		The states of a nested statemachine form a group for :mod:`pyTooling.Graph.Layout`: with parameter ``groupKey``,
+		their vertices carry a key-value-pair under that key, the group's path, which are the IDs of the composite states
+		as text, separated by slashes, e.g. ``"Busy"``. A vertex of this statemachine has none. A layout groups the
+		vertices by :pycode:`LayeredLayout(group=lambda vertex: vertex.get("group"))` for ``groupKey="group"``; the frame
+		of a nested statemachine is drawn beside its composite state.
 
 		The graph carries a copy of the statemachine's key-value-pairs. The initial states of this statemachine and of the
 		nested statemachines, as far as they are set, are the graph's entry points
 		(:attr:`~pyTooling.Graph.BaseGraph.EntryPoints`), this statemachine's first; without any, the graph's entry points
 		are unknown (``None``).
 
-		:returns: The graph, named like the statemachine.
+		:param groupKey:   Optional, if not ``None``, the vertices of nested statemachines carry their group path as a
+		                   key-value-pair under this key. Default: ``None``.
+		:returns:          The graph, named like the statemachine.
+		:raises TypeError: If parameter 'groupKey' is not hashable.
 		"""
+		if groupKey is not None and not isinstance(groupKey, Hashable):
+			ex = TypeError("Parameter 'groupKey' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(groupKey)}'.")
+			raise ex
+
 		graph =       Graph(name=self._name, keyValuePairs=self._dict)
 		entryPoints = []
 
@@ -1130,7 +1138,7 @@ class StateMachine(Base):
 			:param path:         The path of state IDs to the composite state containing the statemachine.
 			:param group:        The group path of the statemachine's states, or ``None`` for this statemachine.
 			"""
-			keyValuePairs = None if group is None else {"group": group}
+			keyValuePairs = None if group is None or groupKey is None else {groupKey: group}
 			vertices =      {}
 			for state in stateMachine._states.values():
 				vertices[state] = Vertex(vertexID=(*path, state._id), value=state, keyValuePairs=keyValuePairs, graph=graph)
