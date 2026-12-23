@@ -6,8 +6,8 @@ StateMachine
 The :mod:`pyTooling.StateMachine` package provides a data model of finite state machines (FSMs): a
 :class:`~pyTooling.StateMachine.StateMachine` contains :class:`~pyTooling.StateMachine.State` objects, identified by an
 ID, and the :class:`~pyTooling.StateMachine.Transition` objects between them. A state can carry a value, a transition a
-condition. Values and conditions are of any type, e.g. text or an expression object, so the model is independent of the
-language a statemachine was written in or extracted from.
+condition and a value. Values and conditions are of any type, e.g. text or an expression object, so the model is
+independent of the language a statemachine was written in or extracted from.
 
 .. #contents:: Table of Contents
    :local:
@@ -69,9 +69,10 @@ Features
 * Every element knows its parent: a state and a transition belong to a statemachine.
 * Every element carries key-value-pairs.
 * A state has an optional name for display and an optional value.
-* A transition has an optional condition, and can be marked implicit: it stands for staying in a state, because nothing
-  assigns another one.
+* A transition has an optional condition and an optional value, and can be marked implicit: it stands for staying in a
+  state, because nothing assigns another one.
 * One of the states is the initial state; :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks it's set.
+* Every exception carries the data it reports as fields, e.g. the ID of a state not found.
 * States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
 
 
@@ -165,8 +166,8 @@ Transition
 ==========
 
 A transition connects a source state with a destination state of the same statemachine. It has an optional condition of
-any type - ``None`` means always. An implicit transition stands for staying in a state, because nothing assigns another
-one.
+any type - ``None`` means always - and an optional value of any type. An implicit transition stands for staying in a
+state, because nothing assigns another one.
 
 .. condensed-class:: pyTooling.StateMachine.Transition
 
@@ -185,8 +186,30 @@ transition is added only between states of the same statemachine, else a
 :exc:`~pyTooling.StateMachine.NotInSameStateMachineError` is raised. The dunder methods of a statemachine serve its
 key-value-pairs (:pycode:`machine["clock"]`, :pycode:`"clock" in machine`), not its states.
 
-:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.MissingInitialStateError`,
-if the statemachine has no initial state.
+Reading :attr:`~pyTooling.StateMachine.StateMachine.InitialState` raises a
+:exc:`~pyTooling.StateMachine.MissingInitialStateError`, if the statemachine has no initial state;
+:attr:`~pyTooling.StateMachine.StateMachine.HasInitialState` tells, whether it has one. Assigning ``None`` unsets the
+initial state. :meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a
+:exc:`~pyTooling.StateMachine.MissingInitialStateError` too, if the statemachine has no initial state.
+
+Each exception carries the data it reports as read-only properties: the ID of the state
+(:attr:`~pyTooling.StateMachine.StateNotFoundError.StateID`,
+:attr:`~pyTooling.StateMachine.NotInSameStateMachineError.StateID`,
+:attr:`~pyTooling.StateMachine.DuplicateStateError.StateID`), the IDs of the initial state and of a second one
+(:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.InitialStateID`,
+:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.StateID`), or the element belonging to another parent already
+(:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Element`).
+
+.. code-block:: python
+
+   machine = StateMachine()
+   State("Idle", parent=machine)
+
+   print(machine.HasInitialState)  # False
+   try:
+     machine.GetState("Busy")
+   except StateNotFoundError as ex:
+     print(ex.StateID)             # Busy
 
 .. condensed-class:: pyTooling.StateMachine.StateMachine
 

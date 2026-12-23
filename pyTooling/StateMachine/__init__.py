@@ -32,8 +32,9 @@
 This packages provides a data structure to describe statemachines.
 
 A :class:`StateMachine` contains :class:`State` objects, identified by an ID, and the :class:`Transition` objects
-between them. A state can carry a value, a transition a condition. Values and conditions are of any type, e.g. text or
-an expression object, so a statemachine is independent of the language it was written in or extracted from.
+between them. A state can carry a value, a transition a condition and a value. Values and conditions are of any type,
+e.g. text or an expression object, so a statemachine is independent of the language it was written in or extracted
+from.
 
 Every element knows its parent: a state and a transition belong to a statemachine. Every element can carry
 key-value-pairs.
@@ -94,6 +95,39 @@ class DuplicateStateError(StateMachineError, DuplicateElementError):
 class DuplicateInitialStateError(StateMachineError):
 	"""The exception is raised when a statemachine gets a second initial state."""
 
+	_initialStateID: Hashable  #: ID of the statemachine's initial state.
+	_stateID:        Hashable  #: ID of the state, which should become a second initial state.
+
+	def __init__(self, message: str, /, *, initialStateID: Hashable, stateID: Hashable) -> None:
+		"""
+		Initializes the exception with the IDs of the initial state and of the second one.
+
+		:param message:        The exception's message.
+		:param initialStateID: The ID of the statemachine's initial state.
+		:param stateID:        The ID of the state, which should become a second initial state.
+		"""
+		super().__init__(message)
+		self._initialStateID = initialStateID
+		self._stateID =        stateID
+
+	@readonly
+	def InitialStateID(self) -> Hashable:
+		"""
+		Read-only property to access the ID of the statemachine's initial state (:attr:`_initialStateID`).
+
+		:returns: The ID of the initial state.
+		"""
+		return self._initialStateID
+
+	@readonly
+	def StateID(self) -> Hashable:
+		"""
+		Read-only property to access the ID of the state, which should become a second initial state (:attr:`_stateID`).
+
+		:returns: The ID of the second initial state.
+		"""
+		return self._stateID
+
 
 @export
 class MissingInitialStateError(StateMachineError):
@@ -104,18 +138,82 @@ class MissingInitialStateError(StateMachineError):
 class StateNotFoundError(StateMachineError, ElementNotFoundError):
 	"""The exception is raised when a state ID names no state of a statemachine."""
 
+	_stateID: Hashable  #: ID of the state, which the statemachine doesn't contain.
+
+	def __init__(self, message: str, /, *, stateID: Hashable) -> None:
+		"""
+		Initializes the exception with the state ID that names no state.
+
+		:param message: The exception's message.
+		:param stateID: The state ID that names no state of the statemachine.
+		"""
+		super().__init__(message)
+		self._stateID = stateID
+
+	@readonly
+	def StateID(self) -> Hashable:
+		"""
+		Read-only property to access the state ID that names no state (:attr:`_stateID`).
+
+		:returns: The state ID that wasn't found.
+		"""
+		return self._stateID
+
 
 @export
 class AlreadyInStateMachineError(StateMachineError, AlreadyInHierarchyError):
 	"""The exception is raised when an element is given to an element of a statemachine, but belongs to one already."""
+
+	_element: Element  #: The element, which belongs to another element already.
+
+	def __init__(self, message: str, /, *, element: Element) -> None:
+		"""
+		Initializes the exception with the element that belongs to another element already.
+
+		:param message: The exception's message.
+		:param element: The element that belongs to another element already.
+		"""
+		super().__init__(message)
+		self._element = element
+
+	@readonly
+	def Element(self) -> Element:
+		"""
+		Read-only property to access the element that belongs to another element already (:attr:`_element`).
+
+		:returns: The element, which has a parent already.
+		"""
+		return self._element
 
 
 @export
 class NotInSameStateMachineError(StateMachineError, NotInSameHierarchyError):
 	"""The exception is raised when a state is used with a statemachine, but the state belongs to none or another one."""
 
+	_stateID: Hashable  #: ID of the state, which isn't a state of the statemachine.
+
+	def __init__(self, message: str, /, *, stateID: Hashable) -> None:
+		"""
+		Initializes the exception with the ID of the state that isn't a state of the statemachine.
+
+		:param message: The exception's message.
+		:param stateID: The ID of the state that isn't a state of the statemachine.
+		"""
+		super().__init__(message)
+		self._stateID = stateID
+
+	@readonly
+	def StateID(self) -> Hashable:
+		"""
+		Read-only property to access the ID of the state that isn't a state of the statemachine (:attr:`_stateID`).
+
+		:returns: The ID of the state of another or no statemachine.
+		"""
+		return self._stateID
+
 
 @export
+@abstractclass
 class Base(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 	"""
 	Base-class for all elements of a statemachine diagram, adding a dictionary of arbitrary key-value-pairs to them.
@@ -266,11 +364,18 @@ class StateMachine(Base):
 				ex.add_note(f"Got type '{getFullyQualifiedName(initialState)}'.")
 				raise ex
 			elif initialState._parent is not self:
-				ex = NotInSameStateMachineError(f"State '{initialState._id}' isn't a state of this statemachine.")
+				ex = NotInSameStateMachineError(
+					f"State '{initialState._id}' isn't a state of this statemachine.",
+					stateID=initialState._id
+				)
 				ex.add_note("Pass it in parameter 'states' too.")
 				raise ex
 			elif self._initialState is not None and self._initialState is not initialState:
-				ex = DuplicateInitialStateError(f"Statemachine has an initial state '{self._initialState._id}' already.")
+				ex = DuplicateInitialStateError(
+					f"Statemachine has an initial state '{self._initialState._id}' already.",
+					initialStateID=self._initialState._id,
+					stateID=initialState._id
+				)
 				ex.add_note("Pass parameter 'initialState' or create a state with 'initial=True', not both.")
 				raise ex
 
@@ -286,18 +391,26 @@ class StateMachine(Base):
 		return self._name
 
 	@property
-	def InitialState(self) -> Nullable[State]:
+	def InitialState(self) -> State:
 		"""
 		Property to access the state the statemachine starts in (:attr:`_initialState`).
 
 		The assigned state must be a state of this statemachine; ``None`` unsets the initial state. A state created with
-		``initial=True`` becomes the initial state, when the statemachine adds it.
+		``initial=True`` becomes the initial state, when the statemachine adds it. Use :attr:`HasInitialState` to check,
+		if an initial state is set.
 
-		:returns:                           The initial state, or ``None`` if none is set.
+		:returns:                           The initial state.
 		:raises TypeError:                  If the assigned value is not of type :class:`State`.
 		:raises NotInSameStateMachineError: If the assigned state isn't a state of this statemachine. |br|
 		                                    Add it with :meth:`AddState` first.
+		:raises MissingInitialStateError:   If the statemachine has no initial state. |br|
+		                                    Set it with :attr:`InitialState` or create a state with ``initial=True``.
 		"""
+		if self._initialState is None:
+			ex = MissingInitialStateError("Statemachine has no initial state.")
+			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
+			raise ex
+
 		return self._initialState
 
 	@InitialState.setter
@@ -308,11 +421,20 @@ class StateMachine(Base):
 				ex.add_note(f"Got type '{getFullyQualifiedName(state)}'.")
 				raise ex
 			elif state._parent is not self:
-				ex = NotInSameStateMachineError(f"State '{state._id}' isn't a state of this statemachine.")
+				ex = NotInSameStateMachineError(f"State '{state._id}' isn't a state of this statemachine.", stateID=state._id)
 				ex.add_note("Add it with 'AddState' first.")
 				raise ex
 
 		self._initialState = state
+
+	@readonly
+	def HasInitialState(self) -> bool:
+		"""
+		Read-only property to return whether the statemachine has an initial state (:attr:`_initialState`).
+
+		:returns: ``True``, if an initial state is set.
+		"""
+		return self._initialState is not None
 
 	@readonly
 	def States(self) -> tuple[State, ...]:
@@ -389,7 +511,7 @@ class StateMachine(Base):
 		try:
 			return self._states[id]
 		except KeyError as cause:
-			ex = StateNotFoundError(f"Statemachine contains no state '{id}'.")
+			ex = StateNotFoundError(f"Statemachine contains no state '{id}'.", stateID=id)
 			ex.add_note("Add it with 'AddState'.")
 			raise ex from cause
 
@@ -416,11 +538,15 @@ class StateMachine(Base):
 			ex.add_note(f"Got type '{getFullyQualifiedName(state)}'.")
 			raise ex
 		elif state._parent is not None:
-			raise AlreadyInStateMachineError(f"State '{state._id}' belongs to a statemachine already.")
+			raise AlreadyInStateMachineError(f"State '{state._id}' belongs to a statemachine already.", element=state)
 		elif state._id in self._states:
 			raise DuplicateStateError(f"Statemachine contains a state '{state._id}' already.", stateID=state._id)
 		elif state._initial and self._initialState is not None:
-			ex = DuplicateInitialStateError(f"Statemachine has an initial state '{self._initialState._id}' already.")
+			ex = DuplicateInitialStateError(
+				f"Statemachine has an initial state '{self._initialState._id}' already.",
+				initialStateID=self._initialState._id,
+				stateID=state._id
+			)
 			ex.add_note("Unset it with 'InitialState = None' first.")
 			raise ex
 
@@ -457,16 +583,20 @@ class StateMachine(Base):
 			ex.add_note(f"Got type '{getFullyQualifiedName(transition)}'.")
 			raise ex
 		elif transition._parent is not None:
-			ex = AlreadyInStateMachineError("Transition belongs to a statemachine already.")
+			ex = AlreadyInStateMachineError("Transition belongs to a statemachine already.", element=transition)
 			ex.add_note("A transition created between states of a statemachine belongs to it.")
 			raise ex
 		elif transition._source._parent is not self:
-			ex = NotInSameStateMachineError(f"Source state '{transition._source._id}' isn't a state of this statemachine.")
+			ex = NotInSameStateMachineError(
+				f"Source state '{transition._source._id}' isn't a state of this statemachine.",
+				stateID=transition._source._id
+			)
 			ex.add_note("Add it with 'AddState' first.")
 			raise ex
 		elif transition._destination._parent is not self:
 			ex = NotInSameStateMachineError(
-				f"Destination state '{transition._destination._id}' isn't a state of this statemachine."
+				f"Destination state '{transition._destination._id}' isn't a state of this statemachine.",
+				stateID=transition._destination._id
 			)
 			ex.add_note("Add it with 'AddState' first.")
 			raise ex
@@ -663,8 +793,8 @@ class Transition(Element):
 	"""
 	Represents a transition (edge) in a statemachine diagram (directed graph).
 
-	A transition has a condition. An implicit transition stands for staying in a state, because nothing assigns another
-	one.
+	A transition has a condition and an optional value. An implicit transition stands for staying in a state, because
+	nothing assigns another one.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (StateMachine, )  #: A transition is contained in a statemachine.
@@ -673,6 +803,7 @@ class Transition(Element):
 	_destination: State  #: Destination state.
 	_condition:   Any    #: Condition of the transition.
 	_implicit:    bool   #: ``True`` for an implicit transition.
+	_value:       Any    #: Value of the transition.
 
 	def __init__(
 		self,
@@ -681,6 +812,7 @@ class Transition(Element):
 		condition:     Any = None,
 		*,
 		implicit:      bool = False,
+		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[StateMachine] = None
 	) -> None:
@@ -695,6 +827,7 @@ class Transition(Element):
 		:param condition:                   Optional, condition of the transition. ``None`` means always. Default:
 		                                    ``None``.
 		:param implicit:                    Optional, ``True`` for an implicit transition. Default: ``False``.
+		:param value:                       Optional, value of the transition. Default: ``None``.
 		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:                      Optional, statemachine the transition is added to. Default: the statemachine
 		                                    of the source state.
@@ -734,6 +867,7 @@ class Transition(Element):
 		self._destination = destination
 		self._condition =   condition
 		self._implicit =    implicit
+		self._value =       value
 
 		statemachine = source._parent if parent is None else parent
 		if statemachine is not None:
@@ -765,6 +899,15 @@ class Transition(Element):
 		:returns: Condition of the transition, or ``None`` if it's always taken.
 		"""
 		return self._condition
+
+	@readonly
+	def Value(self) -> Any:
+		"""
+		Read-only property to access the transition's value (:attr:`_value`).
+
+		:returns: Value of the transition, or ``None`` if it has none.
+		"""
+		return self._value
 
 	@readonly
 	def IsImplicit(self) -> bool:
