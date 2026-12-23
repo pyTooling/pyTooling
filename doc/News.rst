@@ -10,6 +10,23 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.8.0 - unreleased <pyTooling/pyTooling/releases/v10.8.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.StateMachine`
+
+     * Statemachine data model: a :class:`~pyTooling.StateMachine.StateMachine` contains
+       :class:`~pyTooling.StateMachine.State` objects with an ID, an optional name and an optional value, and the
+       :class:`~pyTooling.StateMachine.Transition` objects between them with an optional condition, an optional value
+       and an implicit flag. Values and conditions are of any type. It has an initial state (settable, or a state
+       created with ``initial=True``; reading a missing one raises, ``HasInitialState`` tests it),
+       :meth:`~pyTooling.StateMachine.StateMachine.Validate`, looks up states by ID and iterates states and
+       transitions; every state and transition knows its statemachine (a transition the one of its source state), every
+       element carries key-value-pairs, and every exception carries the data it reports. ⚠️ A
+       :class:`~pyTooling.StateMachine.State` requires an ID, and the initial state is passed by keyword
+       ``initialState`` and must be one of the statemachine's states.
+
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 
    .. rubric:: New Features
