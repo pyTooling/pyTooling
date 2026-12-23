@@ -338,41 +338,49 @@ class StateMachine(Base):
 	"""
 
 	_name:              Nullable[str]                   #: Name of the statemachine.
+	_inputs:            dict[Hashable, None]            #: Declared inputs as keys, in the order they were declared.
+	_outputs:           dict[Hashable, None]            #: Declared outputs as keys, in the order they were declared.
 	_states:            dict[Hashable, State]           #: States of the statemachine by ID, in the order they were added.
 	_transitions:       list[Transition]                #: Transitions of the statemachine, in the order they were added.
 	_initialState:      Nullable[State]                 #: The state the statemachine starts in.
 	_unreachableStates: Nullable[tuple[State, ...]]     #: States no path from the initial state reaches, if computed.
 	_deadStates:        Nullable[tuple[State, ...]]     #: States without a transition to another state, if computed.
-	_inputs:            dict[Hashable, None]            #: Declared inputs as keys, in the order they were declared.
-	_outputs:           dict[Hashable, None]            #: Declared outputs as keys, in the order they were declared.
 	_unassignedOutputs: Nullable[tuple[Hashable, ...]]  #: Declared outputs no assignment action assigns, if computed.
 
 	def __init__(
 		self,
 		name:          Nullable[str] = None,
 		*,
+		inputs:        Nullable[Iterable[Hashable]] = None,
+		outputs:       Nullable[Iterable[Hashable]] = None,
 		states:        Nullable[Iterable[State]] = None,
 		transitions:   Nullable[Iterable[Transition]] = None,
 		initialState:  Nullable[State] = None,
-		inputs:        Nullable[Iterable[Hashable]] = None,
-		outputs:       Nullable[Iterable[Hashable]] = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
 	) -> None:
 		"""
 		Initializes a (finite) state machine (FSM).
 
-		The states are added first, then the transitions between them; the initial state is one of the given states, or
-		the state created with ``initial=True``.
+		The inputs and outputs are declared first, then the states are added, then the transitions between them; the
+		initial state is one of the given states, or the state created with ``initial=True``.
 
 		:param name:                        Optional, name of the statemachine. Default: ``None``.
+		:param inputs:                      Optional, declared inputs of the statemachine. Default: ``None``.
+		:param outputs:                     Optional, declared outputs of the statemachine. Default: ``None``.
 		:param states:                      Optional, states of the statemachine. Default: ``None``.
 		:param transitions:                 Optional, transitions between the given states. Default: ``None``.
 		:param initialState:                Optional, the state the statemachine starts in. Default: ``None``.
-		:param inputs:                      Optional, declared inputs of the statemachine. Default: ``None``.
-		:param outputs:                     Optional, declared outputs of the statemachine. Default: ``None``.
 		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:raises TypeError:                  If parameter 'name' is not of type :class:`str`.
 		:raises ValueError:                 If parameter 'name' is empty.
+		:raises TypeError:                  If parameter 'inputs' is not iterable.
+		:raises ValueError:                 If an element of parameter 'inputs' is ``None``.
+		:raises TypeError:                  If an element of parameter 'inputs' is not hashable.
+		:raises DuplicateInputError:        If an element of parameter 'inputs' equals an input declared before.
+		:raises TypeError:                  If parameter 'outputs' is not iterable.
+		:raises ValueError:                 If an element of parameter 'outputs' is ``None``.
+		:raises TypeError:                  If an element of parameter 'outputs' is not hashable.
+		:raises DuplicateOutputError:       If an element of parameter 'outputs' equals an output declared before.
 		:raises TypeError:                  If parameter 'states' is not iterable.
 		:raises ValueError:                 If an element of parameter 'states' is ``None``.
 		:raises TypeError:                  If an element of parameter 'states' is not of type :class:`State`.
@@ -393,14 +401,6 @@ class StateMachine(Base):
 		:raises DuplicateInitialStateError: If parameter 'initialState' is given, while an element of parameter 'states'
 		                                    was created with ``initial=True``. |br|
 		                                    Pass parameter 'initialState' or create a state with 'initial=True', not both.
-		:raises TypeError:                  If parameter 'inputs' is not iterable.
-		:raises ValueError:                 If an element of parameter 'inputs' is ``None``.
-		:raises TypeError:                  If an element of parameter 'inputs' is not hashable.
-		:raises DuplicateInputError:        If an element of parameter 'inputs' equals an input declared before.
-		:raises TypeError:                  If parameter 'outputs' is not iterable.
-		:raises ValueError:                 If an element of parameter 'outputs' is ``None``.
-		:raises TypeError:                  If an element of parameter 'outputs' is not hashable.
-		:raises DuplicateOutputError:       If an element of parameter 'outputs' equals an output declared before.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
 		"""
 		super().__init__(keyValuePairs)
@@ -414,14 +414,32 @@ class StateMachine(Base):
 				raise ValueError("Parameter 'name' is empty.")
 
 		self._name =              name
+		self._inputs =            {}
+		self._outputs =           {}
 		self._states =            {}
 		self._transitions =       []
 		self._initialState =      None
 		self._unreachableStates = None
 		self._deadStates =        None
-		self._inputs =            {}
-		self._outputs =           {}
 		self._unassignedOutputs = None
+
+		if inputs is not None:
+			if not isinstance(inputs, Iterable):
+				ex = TypeError("Parameter 'inputs' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(inputs)}'.")
+				raise ex
+
+			for input in inputs:
+				self.AddInput(input)
+
+		if outputs is not None:
+			if not isinstance(outputs, Iterable):
+				ex = TypeError("Parameter 'outputs' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(outputs)}'.")
+				raise ex
+
+			for output in outputs:
+				self.AddOutput(output)
 
 		if states is not None:
 			if not isinstance(states, Iterable):
@@ -463,24 +481,6 @@ class StateMachine(Base):
 				raise ex
 
 			self._initialState = initialState
-
-		if inputs is not None:
-			if not isinstance(inputs, Iterable):
-				ex = TypeError("Parameter 'inputs' is not iterable.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(inputs)}'.")
-				raise ex
-
-			for input in inputs:
-				self.AddInput(input)
-
-		if outputs is not None:
-			if not isinstance(outputs, Iterable):
-				ex = TypeError("Parameter 'outputs' is not iterable.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(outputs)}'.")
-				raise ex
-
-			for output in outputs:
-				self.AddOutput(output)
 
 	@readonly
 	def Name(self) -> Nullable[str]:
