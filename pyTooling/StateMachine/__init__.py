@@ -1110,8 +1110,10 @@ class Action(Element):
 
 	.. seealso::
 
-	   * :class:`Assignment action <pyTooling.StateMachine.AssignmentAction>`
-	   * :class:`Reset action <pyTooling.StateMachine.ResetAction>`
+	   :class:`~pyTooling.StateMachine.AssignmentAction`
+	      |rarr| An action assigning a value to a target.
+	   :class:`~pyTooling.StateMachine.ResetAction`
+	      |rarr| An action resetting the statemachine.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (State, Transition)  #: An action belongs to a state or a transition.
