@@ -42,7 +42,7 @@ The following example code demonstrates a few features in a compact form:
 
    from pyTooling.StateMachine import AssignmentAction, State, StateMachine, Transition
 
-   controller = StateMachine("controller")
+   controller = StateMachine("controller", inputs=["request", "we", "ready"])
    idle =  State("Idle",  value="00", initial=True, parent=controller)
    read =  State("Read",  value="01", actions=[AssignmentAction("busy", "'1'")], parent=controller)
    write = State("Write", value="10", actions=[AssignmentAction("busy", "'1'")], parent=controller)
@@ -58,6 +58,7 @@ The following example code demonstrates a few features in a compact form:
 
    print(controller.GetState("Read").Value)  # 01
    print(controller.ContainsState("Done"))   # True
+   print(controller.Inputs)                  # ('request', 'we', 'ready')
    print(controller.Outputs)                 # ('busy', 'ack')
    print(controller.UnreachableStates)       # ()
    print(controller.DeadStates)              # ()
@@ -76,6 +77,8 @@ Features
 * A transition has an optional condition, an optional value, Mealy actions, and can be marked implicit: it stands for
   staying in a state, because nothing assigns another one.
 * One of the states is the initial state; :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks it's set.
+* A statemachine declares its inputs and outputs; without declared outputs, the targets of its assignment actions are
+  its outputs.
 * Every exception carries the data it reports as fields, e.g. the ID of a state not found.
 * States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
 * Checks find unreachable states and dead states.
@@ -223,7 +226,9 @@ Each exception carries the data it reports as read-only properties: the state ID
 :attr:`~pyTooling.StateMachine.DuplicateStateError.StateID`), the state of another or no statemachine
 (:attr:`~pyTooling.StateMachine.NotInSameStateMachineError.State`), the initial state and a second one
 (:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.InitialState`,
-:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.State`), or the element belonging to another parent already
+:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.State`), the input or output declared already
+(:attr:`~pyTooling.StateMachine.DuplicateInputError.Input`,
+:attr:`~pyTooling.StateMachine.DuplicateOutputError.Output`), or the element belonging to another parent already
 (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Element`).
 
 .. code-block:: python
@@ -240,6 +245,36 @@ Each exception carries the data it reports as read-only properties: the state ID
 .. condensed-class:: pyTooling.StateMachine.StateMachine
 
 
+.. _STRUCT/StateMachine/InputsAndOutputs:
+
+Inputs and Outputs
+------------------
+
+A statemachine declares its inputs and outputs by parameters ``inputs`` and ``outputs`` or by
+:meth:`~pyTooling.StateMachine.StateMachine.AddInput` and :meth:`~pyTooling.StateMachine.StateMachine.AddOutput`. An
+input or output is of any hashable type, e.g. a signal name or an object of the front end, which extracted the
+statemachine; inputs and outputs are compared as dictionary keys. Declaring one twice raises a
+:exc:`~pyTooling.StateMachine.DuplicateInputError` or :exc:`~pyTooling.StateMachine.DuplicateOutputError`.
+:attr:`~pyTooling.StateMachine.StateMachine.Inputs` returns the declared inputs: the model can't derive them from the
+conditions, which are of any type. :attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the declared outputs,
+or, if none are declared, the targets of all assignment actions: those of the states' Moore actions first, then of the
+transitions' Mealy actions. :attr:`~pyTooling.StateMachine.StateMachine.HasDeclaredOutputs` tells, which of both it
+returns.
+
+.. code-block:: python
+
+   machine = StateMachine(inputs=["start"])
+   idle =    State("Idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
+
+   print(machine.Inputs)              # ('start',)
+   print(machine.Outputs)             # ('ready',)
+   print(machine.HasDeclaredOutputs)  # False
+
+   machine.AddOutput("ready")
+   machine.AddOutput("busy")
+   print(machine.Outputs)             # ('ready', 'busy')
+
+
 .. _STRUCT/StateMachine/Checks:
 
 Checks
@@ -252,7 +287,6 @@ transitions from the initial state reaches, :attr:`~pyTooling.StateMachine.State
 a transition to another state: a statemachine reaching such a state stays in it. Reading them before
 :meth:`~pyTooling.StateMachine.StateMachine.Analyze` raises a :exc:`~pyTooling.StateMachine.NotAnalyzedError`; adding
 a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachine.InitialState`, resets them.
-:attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the targets of all assignment actions.
 
 .. code-block:: python
 

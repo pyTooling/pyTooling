@@ -37,8 +37,9 @@ between them. A state can carry a value and Moore actions, a transition a condit
 conditions are of any type, e.g. text or an expression object; targets and assigned values are text. So a statemachine
 is independent of the language it was written in or extracted from.
 
-Every element knows its parent: a state and a transition belong to a statemachine, an action belongs to a state or a
-transition. Every element can carry key-value-pairs.
+A statemachine declares its inputs and outputs, e.g. signal names or objects of a front end. Every element knows its
+parent: a state and a transition belong to a statemachine, an action belongs to a state or a transition. Every element
+can carry key-value-pairs.
 
 .. hint::
 
@@ -128,6 +129,58 @@ class DuplicateInitialStateError(StateMachineError):
 		:returns: The second initial state.
 		"""
 		return self._state
+
+
+@export
+class DuplicateInputError(StateMachineError, DuplicateElementError):
+	"""The exception is raised when a statemachine declares an input already."""
+
+	_input: Hashable  #: The input, which the statemachine declares already.
+
+	def __init__(self, message: str, /, *, input: Hashable) -> None:
+		"""
+		Initializes the exception with the input that is declared already.
+
+		:param message: The exception's message.
+		:param input:   The input that is declared already.
+		"""
+		super().__init__(message)
+		self._input = input
+
+	@readonly
+	def Input(self) -> Hashable:
+		"""
+		Read-only property to access the input that is declared already (:attr:`_input`).
+
+		:returns: The duplicate input.
+		"""
+		return self._input
+
+
+@export
+class DuplicateOutputError(StateMachineError, DuplicateElementError):
+	"""The exception is raised when a statemachine declares an output already."""
+
+	_output: Hashable  #: The output, which the statemachine declares already.
+
+	def __init__(self, message: str, /, *, output: Hashable) -> None:
+		"""
+		Initializes the exception with the output that is declared already.
+
+		:param message: The exception's message.
+		:param output:  The output that is declared already.
+		"""
+		super().__init__(message)
+		self._output = output
+
+	@readonly
+	def Output(self) -> Hashable:
+		"""
+		Read-only property to access the output that is declared already (:attr:`_output`).
+
+		:returns: The duplicate output.
+		"""
+		return self._output
 
 
 @export
@@ -281,7 +334,7 @@ class StateMachine(Base):
 
 	A statemachine contains states with unique IDs and the transitions between its states. One of its states can be the
 	initial state. :meth:`Validate` checks it's complete, :meth:`Analyze` computes the unreachable and dead states; a
-	change of the statemachine resets them.
+	change of the statemachine resets them. A statemachine declares its inputs and outputs.
 	"""
 
 	_name:              Nullable[str]                #: Name of the statemachine.
@@ -290,6 +343,8 @@ class StateMachine(Base):
 	_initialState:      Nullable[State]              #: The state the statemachine starts in.
 	_unreachableStates: Nullable[tuple[State, ...]]  #: States no path from the initial state reaches, if computed.
 	_deadStates:        Nullable[tuple[State, ...]]  #: States without a transition to another state, if computed.
+	_inputs:            dict[Hashable, None]         #: Declared inputs as keys, in the order they were declared.
+	_outputs:           dict[Hashable, None]         #: Declared outputs as keys, in the order they were declared.
 
 	def __init__(
 		self,
@@ -298,6 +353,8 @@ class StateMachine(Base):
 		states:        Nullable[Iterable[State]] = None,
 		transitions:   Nullable[Iterable[Transition]] = None,
 		initialState:  Nullable[State] = None,
+		inputs:        Nullable[Iterable[Hashable]] = None,
+		outputs:       Nullable[Iterable[Hashable]] = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None
 	) -> None:
 		"""
@@ -310,6 +367,8 @@ class StateMachine(Base):
 		:param states:                      Optional, states of the statemachine. Default: ``None``.
 		:param transitions:                 Optional, transitions between the given states. Default: ``None``.
 		:param initialState:                Optional, the state the statemachine starts in. Default: ``None``.
+		:param inputs:                      Optional, declared inputs of the statemachine. Default: ``None``.
+		:param outputs:                     Optional, declared outputs of the statemachine. Default: ``None``.
 		:param keyValuePairs:               Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:raises TypeError:                  If parameter 'name' is not of type :class:`str`.
 		:raises ValueError:                 If parameter 'name' is empty.
@@ -333,6 +392,14 @@ class StateMachine(Base):
 		:raises DuplicateInitialStateError: If parameter 'initialState' is given, while an element of parameter 'states'
 		                                    was created with ``initial=True``. |br|
 		                                    Pass parameter 'initialState' or create a state with 'initial=True', not both.
+		:raises TypeError:                  If parameter 'inputs' is not iterable.
+		:raises ValueError:                 If an element of parameter 'inputs' is ``None``.
+		:raises TypeError:                  If an element of parameter 'inputs' is not hashable.
+		:raises DuplicateInputError:        If an element of parameter 'inputs' equals an input declared before.
+		:raises TypeError:                  If parameter 'outputs' is not iterable.
+		:raises ValueError:                 If an element of parameter 'outputs' is ``None``.
+		:raises TypeError:                  If an element of parameter 'outputs' is not hashable.
+		:raises DuplicateOutputError:       If an element of parameter 'outputs' equals an output declared before.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
 		"""
 		super().__init__(keyValuePairs)
@@ -351,6 +418,8 @@ class StateMachine(Base):
 		self._initialState =      None
 		self._unreachableStates = None
 		self._deadStates =        None
+		self._inputs =            {}
+		self._outputs =           {}
 
 		if states is not None:
 			if not isinstance(states, Iterable):
@@ -392,6 +461,24 @@ class StateMachine(Base):
 				raise ex
 
 			self._initialState = initialState
+
+		if inputs is not None:
+			if not isinstance(inputs, Iterable):
+				ex = TypeError("Parameter 'inputs' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(inputs)}'.")
+				raise ex
+
+			for input in inputs:
+				self.AddInput(input)
+
+		if outputs is not None:
+			if not isinstance(outputs, Iterable):
+				ex = TypeError("Parameter 'outputs' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(outputs)}'.")
+				raise ex
+
+			for output in outputs:
+				self.AddOutput(output)
 
 	@readonly
 	def Name(self) -> Nullable[str]:
@@ -626,6 +713,56 @@ class StateMachine(Base):
 
 		return transition
 
+	def AddInput(self, input: Hashable) -> Hashable:
+		"""
+		Declare an input of the statemachine.
+
+		An input is e.g. a signal name or an object of a front end, which the conditions of the transitions read.
+
+		:param input:                The input to declare.
+		:returns:                    The declared input.
+		:raises ValueError:          If parameter 'input' is None.
+		:raises TypeError:           If parameter 'input' is not hashable.
+		:raises DuplicateInputError: If the statemachine declares this input already.
+		"""
+		if input is None:
+			raise ValueError("Parameter 'input' is None.")
+		elif not isinstance(input, Hashable):
+			ex = TypeError("Parameter 'input' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(input)}'.")
+			raise ex
+		elif input in self._inputs:
+			raise DuplicateInputError(f"Statemachine declares an input '{input}' already.", input=input)
+
+		self._inputs[input] = None
+
+		return input
+
+	def AddOutput(self, output: Hashable) -> Hashable:
+		"""
+		Declare an output of the statemachine.
+
+		An output is e.g. a signal name or an object of a front end, which the actions assign.
+
+		:param output:                The output to declare.
+		:returns:                     The declared output.
+		:raises ValueError:           If parameter 'output' is None.
+		:raises TypeError:            If parameter 'output' is not hashable.
+		:raises DuplicateOutputError: If the statemachine declares this output already.
+		"""
+		if output is None:
+			raise ValueError("Parameter 'output' is None.")
+		elif not isinstance(output, Hashable):
+			ex = TypeError("Parameter 'output' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(output)}'.")
+			raise ex
+		elif output in self._outputs:
+			raise DuplicateOutputError(f"Statemachine declares an output '{output}' already.", output=output)
+
+		self._outputs[output] = None
+
+		return output
+
 	def IterateStates(self, predicate: Nullable[Predicate[State]] = None) -> Generator[State, None, None]:
 		"""
 		Iterate all or selected states of this statemachine.
@@ -704,17 +841,41 @@ class StateMachine(Base):
 		)
 
 	@readonly
-	def Outputs(self) -> tuple[str, ...]:
+	def Inputs(self) -> tuple[Hashable, ...]:
 		"""
-		Read-only property to return the targets of all assignment actions.
+		Read-only property to return the declared inputs (:attr:`_inputs`) as a tuple.
 
-		:returns: Tuple of assignment targets without duplicates: the targets of the states' Moore actions first, then of
-		          the transitions' Mealy actions.
+		:returns: Tuple of inputs, in the order they were declared.
 		"""
+		return tuple(self._inputs)
+
+	@readonly
+	def Outputs(self) -> tuple[Hashable, ...]:
+		"""
+		Read-only property to return the declared outputs (:attr:`_outputs`), else the targets of all assignment actions.
+
+		Use :attr:`HasDeclaredOutputs` to check, which of both it returns.
+
+		:returns: Tuple of the declared outputs, in the order they were declared. Without declared outputs, tuple of the
+		          assignment targets without duplicates: the targets of the states' Moore actions first, then of the
+		          transitions' Mealy actions.
+		"""
+		if len(self._outputs) > 0:
+			return tuple(self._outputs)
+
 		return tuple(dict.fromkeys(
 			action._target for element in (*self._states.values(), *self._transitions) for action in element._actions
 			if isinstance(action, AssignmentAction)
 		))
+
+	@readonly
+	def HasDeclaredOutputs(self) -> bool:
+		"""
+		Read-only property to return whether the statemachine declares outputs (:attr:`_outputs`).
+
+		:returns: ``True``, if at least one output is declared; :attr:`Outputs` returns the declared outputs then.
+		"""
+		return len(self._outputs) > 0
 
 	@readonly
 	def UnreachableStates(self) -> tuple[State, ...]:

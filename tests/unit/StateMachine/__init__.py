@@ -36,9 +36,10 @@ from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementErro
                                    NotInSameHierarchyError, ToolingException
 from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
-                                   DuplicateInitialStateError, DuplicateStateError, Element, MissingInitialStateError, \
-                                   NotInSameStateMachineError, NotAnalyzedError, ResetAction, State, StateMachine, \
-                                   StateMachineError, StateNotFoundError, Transition
+                                   DuplicateInitialStateError, DuplicateInputError, DuplicateOutputError, \
+                                   DuplicateStateError, Element, MissingInitialStateError, NotInSameStateMachineError, \
+                                   NotAnalyzedError, ResetAction, State, StateMachine, StateMachineError, \
+                                   StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
 
@@ -69,6 +70,22 @@ class Exceptions(Testcase):
 		self.assertEqual("Message.", str(ex))
 		self.assertIs(initial, ex.InitialState)
 		self.assertIs(second, ex.State)
+
+	def test_DuplicateInputError(self) -> None:
+		ex = DuplicateInputError("Message.", input="start")
+
+		self.assertIsInstance(ex, StateMachineError)
+		self.assertIsInstance(ex, DuplicateElementError)
+		self.assertEqual("Message.", str(ex))
+		self.assertEqual("start", ex.Input)
+
+	def test_DuplicateOutputError(self) -> None:
+		ex = DuplicateOutputError("Message.", output="busy")
+
+		self.assertIsInstance(ex, StateMachineError)
+		self.assertIsInstance(ex, DuplicateElementError)
+		self.assertEqual("Message.", str(ex))
+		self.assertEqual("busy", ex.Output)
 
 	def test_MissingInitialStateError(self) -> None:
 		self.assertTrue(issubclass(MissingInitialStateError, StateMachineError))
@@ -969,6 +986,160 @@ class Machines(Testcase):
 			["Set it with 'InitialState' or create a state with 'initial=True'."],
 			context.exception.__notes__
 		)
+
+
+class Signal:
+	"""A signal object of a front end, hashable by identity."""
+
+	_name: str  #: Name of the signal.
+
+	def __init__(self, name: str) -> None:
+		self._name = name
+
+	def __str__(self) -> str:
+		return self._name
+
+
+class InputsAndOutputs(Testcase):
+	def test_StateMachine(self) -> None:
+		machine = StateMachine()
+
+		self.assertTupleEqual((), machine.Inputs)
+		self.assertTupleEqual((), machine.Outputs)
+		self.assertFalse(machine.HasDeclaredOutputs)
+
+	def test_StateMachine_Parameters(self) -> None:
+		machine = StateMachine(inputs=["start", "ready"], outputs=["busy", "ack"])
+
+		self.assertTupleEqual(("start", "ready"), machine.Inputs)
+		self.assertTupleEqual(("busy", "ack"), machine.Outputs)
+		self.assertTrue(machine.HasDeclaredOutputs)
+
+	def test_StateMachine_ParameterChecks(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			StateMachine(inputs=1)
+
+		self.assertEqual("Parameter 'inputs' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(ValueError) as context:
+			StateMachine(inputs=["start", None])
+
+		self.assertEqual("Parameter 'input' is None.", str(context.exception))
+
+		with self.assertRaises(DuplicateInputError) as context:
+			StateMachine(inputs=["start", "start"])
+
+		self.assertEqual("Statemachine declares an input 'start' already.", str(context.exception))
+		self.assertEqual("start", context.exception.Input)
+
+		with self.assertRaises(TypeError) as context:
+			StateMachine(outputs=1)
+
+		self.assertEqual("Parameter 'outputs' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(ValueError) as context:
+			StateMachine(outputs=["busy", None])
+
+		self.assertEqual("Parameter 'output' is None.", str(context.exception))
+
+		with self.assertRaises(DuplicateOutputError) as context:
+			StateMachine(outputs=["busy", "busy"])
+
+		self.assertEqual("Statemachine declares an output 'busy' already.", str(context.exception))
+		self.assertEqual("busy", context.exception.Output)
+
+	def test_AddInput(self) -> None:
+		machine = StateMachine()
+
+		self.assertEqual("start", machine.AddInput("start"))
+		self.assertEqual("ready", machine.AddInput("ready"))
+		self.assertTupleEqual(("start", "ready"), machine.Inputs)
+
+	def test_AddInput_Checks(self) -> None:
+		machine = StateMachine(inputs=["start"])
+
+		with self.assertRaises(ValueError) as context:
+			machine.AddInput(None)
+
+		self.assertEqual("Parameter 'input' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			machine.AddInput(["ready"])
+
+		self.assertEqual("Parameter 'input' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+		with self.assertRaises(DuplicateInputError) as context:
+			machine.AddInput("start")
+
+		self.assertEqual("Statemachine declares an input 'start' already.", str(context.exception))
+		self.assertEqual("start", context.exception.Input)
+		self.assertTupleEqual(("start", ), machine.Inputs)
+
+	def test_AddOutput(self) -> None:
+		machine = StateMachine()
+
+		self.assertEqual("busy", machine.AddOutput("busy"))
+		self.assertTrue(machine.HasDeclaredOutputs)
+		self.assertEqual("ack", machine.AddOutput("ack"))
+		self.assertTupleEqual(("busy", "ack"), machine.Outputs)
+
+	def test_AddOutput_Checks(self) -> None:
+		machine = StateMachine(outputs=["busy"])
+
+		with self.assertRaises(ValueError) as context:
+			machine.AddOutput(None)
+
+		self.assertEqual("Parameter 'output' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			machine.AddOutput(["ack"])
+
+		self.assertEqual("Parameter 'output' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+		with self.assertRaises(DuplicateOutputError) as context:
+			machine.AddOutput("busy")
+
+		self.assertEqual("Statemachine declares an output 'busy' already.", str(context.exception))
+		self.assertEqual("busy", context.exception.Output)
+		self.assertTupleEqual(("busy", ), machine.Outputs)
+
+	def test_Objects(self) -> None:
+		start =   Signal("start")
+		busy =    Signal("busy")
+		machine = StateMachine(inputs=[start], outputs=[busy])
+
+		self.assertTupleEqual((start, ), machine.Inputs)
+		self.assertTupleEqual((busy, ), machine.Outputs)
+
+		other = Signal("start")
+		self.assertIs(other, machine.AddInput(other))
+		self.assertTupleEqual((start, other), machine.Inputs)
+
+		with self.assertRaises(DuplicateInputError) as context:
+			machine.AddInput(start)
+
+		self.assertEqual("Statemachine declares an input 'start' already.", str(context.exception))
+		self.assertIs(start, context.exception.Input)
+
+	def test_Outputs_Declared(self) -> None:
+		machine = StateMachine(outputs=["busy", "ack", "error"])
+		idle =    State("idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
+		busy =    State("busy", actions=[AssignmentAction("busy", "'1'")], parent=machine)
+		Transition(idle, busy, actions=[AssignmentAction("ack", "'1'")], parent=machine)
+
+		self.assertTrue(machine.HasDeclaredOutputs)
+		self.assertTupleEqual(("busy", "ack", "error"), machine.Outputs)
+
+	def test_Outputs_Computed(self) -> None:
+		machine = StateMachine(inputs=["start"])
+		State("idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
+
+		self.assertFalse(machine.HasDeclaredOutputs)
+		self.assertTupleEqual(("ready", ), machine.Outputs)
 
 
 class Checks(Testcase):
