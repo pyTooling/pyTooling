@@ -8214,6 +8214,10 @@ def _Ends(segment: Segment2D) -> tuple[tuple[float, float], tuple[float, float]]
 	return segment.Start.ToTuple(), segment.End.ToTuple()
 
 
+def _Kinds(path: Path) -> list[tuple[type, tuple[tuple[float, float], tuple[float, float]]]]:
+	return [(type(segment), _Ends(segment)) for segment in path.Segments]
+
+
 class CornerCutting(Testcase):
 	def test_ArcCorner(self) -> None:
 		"""A right angle is rounded by a quarter circle touching both edges the radius away from the corner."""
@@ -8422,10 +8426,15 @@ class CornerCuttingChecks(Testcase):
 		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 	def test_KeyNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = _Route().CutCorners({None: ArcCorner(5)})
-
-		self.assertEqual("A key of parameter 'corners' is None.", str(context.exception))
+		"""Key None gives the corner form of every corner not named."""
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({1: ArcCorner(5), 2: ArcCorner(5)})),
+			_Kinds(_Route().CutCorners({None: ArcCorner(5)}))
+		)
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({1: ArcCorner(5), 2: ChamferCorner(3)})),
+			_Kinds(_Route().CutCorners({None: ArcCorner(5), 2: ChamferCorner(3)}))
+		)
 
 	def test_KeyStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -8458,10 +8467,15 @@ class CornerCuttingChecks(Testcase):
 		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
 
 	def test_ValueNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = _Route().CutCorners({1: None})
-
-		self.assertEqual("A value of parameter 'corners' is None.", str(context.exception))
+		"""Value None keeps a corner sharp, also against key None."""
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({})),
+			_Kinds(_Route().CutCorners({1: None}))
+		)
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({1: ArcCorner(5)})),
+			_Kinds(_Route().CutCorners({None: ArcCorner(5), 2: None}))
+		)
 
 	def test_ValueFloat(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -8484,10 +8498,11 @@ class CornerCuttingChecks(Testcase):
 		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 	def test_Polygon_KeyNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = Polygon(_Box()).CutCorners({None: ArcCorner(5)})
-
-		self.assertEqual("A key of parameter 'corners' is None.", str(context.exception))
+		"""Key None gives the corner form of every corner not named."""
+		self.assertListEqual(
+			_Kinds(Polygon(_Box()).CutCorners(dict.fromkeys(range(4), ArcCorner(5)))),
+			_Kinds(Polygon(_Box()).CutCorners({None: ArcCorner(5)}))
+		)
 
 	def test_Polygon_KeyStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -8511,10 +8526,11 @@ class CornerCuttingChecks(Testcase):
 		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
 
 	def test_Polygon_ValueNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = Polygon(_Box()).CutCorners({0: None})
-
-		self.assertEqual("A value of parameter 'corners' is None.", str(context.exception))
+		"""Value None keeps a corner sharp, also against key None."""
+		self.assertListEqual(
+			_Kinds(Polygon(_Box()).CutCorners({1: ArcCorner(5), 2: ArcCorner(5), 3: ArcCorner(5)})),
+			_Kinds(Polygon(_Box()).CutCorners({None: ArcCorner(5), 0: None}))
+		)
 
 	def test_Polygon_ValueFloat(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -8677,10 +8693,10 @@ class CorneredPolygons(Testcase):
 		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 	def test_KeyNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = CorneredPolygon(_Box(), {None: ArcCorner(5)})
+		"""Key None gives the corner form of every corner not named; the polygon keeps a form per corner."""
+		polygon = CorneredPolygon(_Box(), {None: ArcCorner(5), 2: ChamferCorner(3)})
 
-		self.assertEqual("A key of parameter 'corners' is None.", str(context.exception))
+		self.assertDictEqual({0: ArcCorner(5), 1: ArcCorner(5), 2: ChamferCorner(3), 3: ArcCorner(5)}, polygon.Corners)
 
 	def test_KeyStr(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -8697,10 +8713,11 @@ class CorneredPolygons(Testcase):
 		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
 
 	def test_ValueNone(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			_ = CorneredPolygon(_Box(), {0: None})
+		"""Value None keeps a corner sharp: the corner has no form."""
+		polygon = CorneredPolygon(_Box(), {None: ArcCorner(5), 0: None})
 
-		self.assertEqual("A value of parameter 'corners' is None.", str(context.exception))
+		self.assertDictEqual({1: ArcCorner(5), 2: ArcCorner(5), 3: ArcCorner(5)}, polygon.Corners)
+		self.assertDictEqual({}, CorneredPolygon(_Box(), {0: None}).Corners)
 
 	def test_ValueFloat(self) -> None:
 		with self.assertRaises(TypeError) as context:

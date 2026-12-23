@@ -1947,7 +1947,9 @@ corners are replaced by :ref:`corner forms <STRUCT/Cartesian2D/CornerCutting>`, 
 chart, a block diagram's chamfered blocks or a mix of both. It takes the corners like a polygon, which it copies, and
 a mapping of corner forms by the index of their corner in
 :attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Points`, ``0`` for the first corner; a corner without a form stays
-sharp. An index out of range raises :exc:`ValueError`. The forms are values, so one form can be shared by all corners.
+sharp. Key ``None`` gives the form of every corner not named, value ``None`` keeps a corner sharp:
+``{None: ArcCorner(5), 2: None}`` rounds all corners but the third. An index out of range raises :exc:`ValueError`.
+The forms are values, so one form can be shared by all corners.
 
 Corners, edges, centroid and edge midpoints are the polygon's, so the cornered polygon is placed and checked like a
 polygon. The measures follow the corner forms, each limited to half the shorter of its corner's edges:
@@ -1966,7 +1968,7 @@ polygon. The measures follow the corner forms, each limited to half the shorter 
    from pyTooling.Cartesian2D.Shapes import CorneredPolygon
 
    box =   (Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20))
-   state = CorneredPolygon(box, dict.fromkeys(range(4), ArcCorner(5)))
+   state = CorneredPolygon(box, {None: ArcCorner(5)})
    print(state.Area)                  # 778.5398163397449
    print(state.Perimeter)             # 111.41592653589792
 
@@ -1982,7 +1984,7 @@ polygon. The measures follow the corner forms, each limited to half the shorter 
    box =    (Point2D(0, 0), Point2D(80, 0), Point2D(80, 50), Point2D(0, 50))
    for column, corner in enumerate((ArcCorner(15), BezierCorner(15), BezierCorner(), ChamferCorner(15))):
      group = Group2D(Offset2D(column * 100, 0), parent=canvas)
-     CorneredPolygon(box, dict.fromkeys(range(4), corner), stroke=stroke, fill=fill, parent=group)
+     CorneredPolygon(box, {None: corner}, stroke=stroke, fill=fill, parent=group)
 
    CorneredPolygon(
      (Point2D(400, 0), Point2D(500, 0), Point2D(450, 70)),
@@ -2837,8 +2839,9 @@ except for the smooth :class:`~pyTooling.Cartesian2D.BezierCorner`.
 :meth:`Polygon.CutCorners <pyTooling.Cartesian2D.Shapes.Polygon.CutCorners>` take a mapping of corner forms by the
 index of their point in :attr:`~pyTooling.Cartesian2D.Shapes.Path.Points` and return a new geometric
 :ref:`path <STRUCT/Cartesian2D/Path>`. The corners of an open polyline are its inner points, ``1`` up to the second to
-last point; those of a closed polyline and of a polygon are all its points, from ``0``. An index out of range raises
-:exc:`ValueError`. A polygon's path is closed and starts at the end of the first corner's segment.
+last point; those of a closed polyline and of a polygon are all its points, from ``0``. Key ``None`` gives the form of
+every corner not named, value ``None`` keeps a corner sharp: ``{None: ArcCorner(5)}`` rounds every corner. An index
+out of range raises :exc:`ValueError`. A polygon's path is closed and starts at the end of the first corner's segment.
 
 .. code-block:: Python
 

@@ -585,8 +585,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		if self._edgeCorner is None or len(bendPoints) < 3:
 			line: Shape[float] = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
 		else:
-			corners = dict.fromkeys(range(1, len(bendPoints) - 1), self._edgeCorner)
-			line =    Path(Polyline(bendPoints).CutCorners(corners).Segments, stroke=stroke, labels=labels)
+			line = Path(Polyline(bendPoints).CutCorners({None: self._edgeCorner}).Segments, stroke=stroke, labels=labels)
 
 		arrowhead = Polygon(
 			(
@@ -655,7 +654,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		if (corner := self._VertexCorner(placement)) is not None:
 			return CorneredPolygon(
 				(Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom)),
-				dict.fromkeys(range(4), corner),
+				{None: corner},
 				stroke=self._VertexStroke(placement),
 				fill=self._VertexFill(placement),
 				labels=[AreaLabel("label", text, AreaLabelPlacement.Center)],

@@ -3149,7 +3149,7 @@ class CorneredPolygon(Shapes.CorneredPolygon[Coordinate], StyleMixin, Generic[Co
 	def __init__(
 		self,
 		points:        Iterable[Point2D[Coordinate]],
-		corners:       Mapping[int, Corner],
+		corners:       Mapping[Nullable[int], Nullable[Corner]],
 		*,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
@@ -3164,7 +3164,8 @@ class CorneredPolygon(Shapes.CorneredPolygon[Coordinate], StyleMixin, Generic[Co
 
 		:param points:                 Corners of the polygon.
 		:param corners:                Corner forms by the index of their corner in ``points``, ``0`` for the first
-		                               corner. A corner without a form stays sharp.
+		                               corner. Key ``None`` gives the form of every corner not named, value ``None``
+		                               keeps a corner sharp, as does a corner without a form.
 		:param stroke:                 Optional, style of the outline. Default: ``None``, no outline.
 		:param fill:                   Optional, style of the area. Default: ``None``, transparent.
 		:param labels:                 Optional, labels of the cornered polygon. Default: ``None``, no labels.
@@ -3182,10 +3183,8 @@ class CorneredPolygon(Shapes.CorneredPolygon[Coordinate], StyleMixin, Generic[Co
 		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
 		:raises ValueError:            If parameter 'corners' is None.
 		:raises TypeError:             If parameter 'corners' is not a mapping.
-		:raises ValueError:            If a key of parameter 'corners' is None.
 		:raises TypeError:             If a key of parameter 'corners' is not of type :class:`int`.
 		:raises ValueError:            If a key of parameter 'corners' is out of range of the corners' indices.
-		:raises ValueError:            If a value of parameter 'corners' is None.
 		:raises TypeError:             If a value of parameter 'corners' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Corner`.
 		:raises TypeError:             If parameter 'stroke' is not of type :class:`Stroke`.

@@ -2704,7 +2704,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		"""
 		return Polyline(self._points, closed=True)
 
-	def CutCorners(self, corners: Mapping[int, Corner]) -> Path[float]:
+	def CutCorners(self, corners: Mapping[Nullable[int], Nullable[Corner]]) -> Path[float]:
 		"""
 		Create a new closed path tracing the polygon's outline, whose corners are replaced by corner forms.
 
@@ -2718,14 +2718,13 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		   square =  Polygon((Point2D(0, 0), Point2D(40, 0), Point2D(40, 40), Point2D(0, 40)))
 		   outline = square.CutCorners({0: ArcCorner(10), 2: ChamferCorner(10)})  # 5 lines, then the arc
 
-		:param corners:     Corner forms by the index of their corner in :attr:`Points`, ``0`` for the first corner.
+		:param corners:     Corner forms by the index of their corner in :attr:`Points`, ``0`` for the first corner. Key
+		                    ``None`` gives the form of every corner not named, value ``None`` keeps a corner sharp.
 		:returns:           A new closed geometric path without parent, ports and values.
 		:raises ValueError: If parameter 'corners' is None.
 		:raises TypeError:  If parameter 'corners' is not a mapping.
-		:raises ValueError: If a key of parameter 'corners' is None.
 		:raises TypeError:  If a key of parameter 'corners' is not of type :class:`int`.
 		:raises ValueError: If a key of parameter 'corners' is out of range of the corners' indices.
-		:raises ValueError: If a value of parameter 'corners' is None.
 		:raises TypeError:  If a value of parameter 'corners' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
 		"""
 		if corners is None:
@@ -2737,25 +2736,29 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 		count = len(self._points)
 		for index, corner in corners.items():
-			if index is None:
-				raise ValueError("A key of parameter 'corners' is None.")
-			elif not isinstance(index, int):
-				ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
-				raise ex
-			elif not 0 <= index < count:
-				ex = ValueError(f"A key of parameter 'corners' is out of range 0..{count - 1}.")
-				ex.add_note(f"Got value '{index}'.")
-				raise ex
+			if index is not None:
+				if not isinstance(index, int):
+					ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+					raise ex
+				elif not 0 <= index < count:
+					ex = ValueError(f"A key of parameter 'corners' is out of range 0..{count - 1}.")
+					ex.add_note(f"Got value '{index}'.")
+					raise ex
 
-			if corner is None:
-				raise ValueError("A value of parameter 'corners' is None.")
-			elif not isinstance(corner, Corner):
+			if corner is not None and not isinstance(corner, Corner):
 				ex = TypeError("A value of parameter 'corners' is not of type 'Corner'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 				raise ex
 
-		return Path(Corner._CutCorners(self._points, corners, True), closed=True)
+		default =  corners.get(None, None)
+		resolved = {}
+		for index in range(0, count):
+			corner = corners.get(index, default)
+			if corner is not None:
+				resolved[index] = corner
+
+		return Path(Corner._CutCorners(self._points, resolved, True), closed=True)
 
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
@@ -4964,7 +4967,7 @@ class CorneredPolygon(Polygon[Coordinate], Generic[Coordinate]):
 	def __init__(
 		self,
 		points:        Iterable[Point2D[Coordinate]],
-		corners:       Mapping[int, Corner],
+		corners:       Mapping[Nullable[int], Nullable[Corner]],
 		*,
 		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
@@ -4980,7 +4983,8 @@ class CorneredPolygon(Polygon[Coordinate], Generic[Coordinate]):
 
 		:param points:                 Corners of the polygon.
 		:param corners:                Corner forms by the index of their corner in ``points``, ``0`` for the first
-		                               corner. A corner without a form stays sharp.
+		                               corner. Key ``None`` gives the form of every corner not named, value ``None``
+		                               keeps a corner sharp, as does a corner without a form.
 		:param labels:                 Optional, labels of the cornered polygon. Default: ``None``, no labels.
 		:param ports:                  Optional, ports of the cornered polygon. Default: ``None``, no ports.
 		:param value:                  Optional, value of the cornered polygon. Default: ``None``.
@@ -4996,10 +5000,8 @@ class CorneredPolygon(Polygon[Coordinate], Generic[Coordinate]):
 		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
 		:raises ValueError:            If parameter 'corners' is None.
 		:raises TypeError:             If parameter 'corners' is not a mapping.
-		:raises ValueError:            If a key of parameter 'corners' is None.
 		:raises TypeError:             If a key of parameter 'corners' is not of type :class:`int`.
 		:raises ValueError:            If a key of parameter 'corners' is out of range of the corners' indices.
-		:raises ValueError:            If a value of parameter 'corners' is None.
 		:raises TypeError:             If a value of parameter 'corners' is not of type
 		                               :class:`~pyTooling.Cartesian2D.Corner`.
 		:raises TypeError:             If parameter 'labels' is not iterable.
@@ -5029,25 +5031,29 @@ class CorneredPolygon(Polygon[Coordinate], Generic[Coordinate]):
 
 		count = len(self._points)
 		for index, corner in corners.items():
-			if index is None:
-				raise ValueError("A key of parameter 'corners' is None.")
-			elif not isinstance(index, int):
-				ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
-				raise ex
-			elif not 0 <= index < count:
-				ex = ValueError(f"A key of parameter 'corners' is out of range 0..{count - 1}.")
-				ex.add_note(f"Got value '{index}'.")
-				raise ex
+			if index is not None:
+				if not isinstance(index, int):
+					ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+					raise ex
+				elif not 0 <= index < count:
+					ex = ValueError(f"A key of parameter 'corners' is out of range 0..{count - 1}.")
+					ex.add_note(f"Got value '{index}'.")
+					raise ex
 
-			if corner is None:
-				raise ValueError("A value of parameter 'corners' is None.")
-			elif not isinstance(corner, Corner):
+			if corner is not None and not isinstance(corner, Corner):
 				ex = TypeError("A value of parameter 'corners' is not of type 'Corner'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 				raise ex
 
-		self._corners = dict(corners)
+		default =  corners.get(None, None)
+		resolved = {}
+		for index in range(0, count):
+			corner = corners.get(index, default)
+			if corner is not None:
+				resolved[index] = corner
+
+		self._corners = resolved
 
 		self.Parent = parent
 
@@ -10136,7 +10142,7 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		"""
 		return Polyline(self._points, closed=self._closed)
 
-	def CutCorners(self, corners: Mapping[int, Corner]) -> Path[float]:
+	def CutCorners(self, corners: Mapping[Nullable[int], Nullable[Corner]]) -> Path[float]:
 		"""
 		Create a new path tracing the polyline, whose corners are replaced by corner forms.
 
@@ -10152,16 +10158,15 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		   rounded = route.CutCorners({1: ArcCorner(10), 2: ArcCorner(10)})  # line, arc, line, arc, line
 		   smooth =  route.CutCorners({1: BezierCorner(), 2: BezierCorner()})  # line, curve, curve, line
 
-		:param corners:     Corner forms by the index of their point in :attr:`Points`, ``0`` for the first point.
+		:param corners:     Corner forms by the index of their point in :attr:`Points`, ``0`` for the first point. Key
+		                    ``None`` gives the form of every corner not named, value ``None`` keeps a corner sharp.
 		:returns:           A new geometric path without parent, ports and values, open or closed like the polyline.
 		:raises ValueError: If parameter 'corners' is None.
 		:raises TypeError:  If parameter 'corners' is not a mapping.
-		:raises ValueError: If a key of parameter 'corners' is None.
 		:raises TypeError:  If a key of parameter 'corners' is not of type :class:`int`.
 		:raises ValueError: If a key of parameter 'corners' is out of range of the corners' indices, from ``1`` to the
 		                    index of the second to last point for an open polyline, from ``0`` to the index of the last
 		                    point for a closed polyline.
-		:raises ValueError: If a value of parameter 'corners' is None.
 		:raises TypeError:  If a value of parameter 'corners' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
 		"""
 		if corners is None:
@@ -10175,25 +10180,29 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		first =  0 if closed else 1
 		last =   len(self._points) - (1 if closed else 2)
 		for index, corner in corners.items():
-			if index is None:
-				raise ValueError("A key of parameter 'corners' is None.")
-			elif not isinstance(index, int):
-				ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
-				raise ex
-			elif not first <= index <= last:
-				ex = ValueError(f"A key of parameter 'corners' is out of range {first}..{last}.")
-				ex.add_note(f"Got value '{index}'.")
-				raise ex
+			if index is not None:
+				if not isinstance(index, int):
+					ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+					raise ex
+				elif not first <= index <= last:
+					ex = ValueError(f"A key of parameter 'corners' is out of range {first}..{last}.")
+					ex.add_note(f"Got value '{index}'.")
+					raise ex
 
-			if corner is None:
-				raise ValueError("A value of parameter 'corners' is None.")
-			elif not isinstance(corner, Corner):
+			if corner is not None and not isinstance(corner, Corner):
 				ex = TypeError("A value of parameter 'corners' is not of type 'Corner'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 				raise ex
 
-		return Path(Corner._CutCorners(self._points, corners, closed), closed=closed)
+		default =  corners.get(None, None)
+		resolved = {}
+		for index in range(first, last + 1):
+			corner = corners.get(index, default)
+			if corner is not None:
+				resolved[index] = corner
+
+		return Path(Corner._CutCorners(self._points, resolved, closed), closed=closed)
 
 	def Copy(self) -> Self:
 		"""
