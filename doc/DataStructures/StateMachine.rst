@@ -153,8 +153,8 @@ State
 A state has an ID, unique within its statemachine, e.g. an enumeration literal. It has an optional name for display and
 an optional value of any type, e.g. a bit pattern. A state created with ``initial=True`` becomes the initial state of
 its statemachine, when the statemachine adds it; a second such state raises a
-:exc:`~pyTooling.StateMachine.StateMachineError`. Its inbound and outbound transitions are set, when the statemachine
-adds a transition.
+:exc:`~pyTooling.StateMachine.DuplicateInitialStateError`. Its inbound and outbound transitions are set, when the
+statemachine adds a transition.
 
 .. condensed-class:: pyTooling.StateMachine.State
 

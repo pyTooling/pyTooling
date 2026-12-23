@@ -35,8 +35,8 @@ key-value-pairs, lookup, iteration and validation.
 from pyTooling.Exceptions   import AlreadyInHierarchyError, DuplicateElementError, ElementNotFoundError, \
                                    NotInSameHierarchyError, ToolingException
 from pyTooling.MetaClasses  import AbstractClassError
-from pyTooling.StateMachine import AlreadyInStateMachineError, Base, DuplicateStateError, Element, \
-                                   NotInSameStateMachineError, State, StateMachine, StateMachineError, \
+from pyTooling.StateMachine import AlreadyInStateMachineError, Base, DuplicateInitialStateError, DuplicateStateError, \
+                                   Element, NotInSameStateMachineError, State, StateMachine, StateMachineError, \
                                    StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
@@ -58,6 +58,9 @@ class Exceptions(Testcase):
 		self.assertIsInstance(ex, DuplicateElementError)
 		self.assertEqual("Message.", str(ex))
 		self.assertEqual("idle", ex.StateID)
+
+	def test_DuplicateInitialStateError(self) -> None:
+		self.assertTrue(issubclass(DuplicateInitialStateError, StateMachineError))
 
 	def test_StateNotFoundError(self) -> None:
 		self.assertTrue(issubclass(StateNotFoundError, StateMachineError))
@@ -441,7 +444,7 @@ class Machines(Testcase):
 		self.assertIs(idle, machine.InitialState)
 
 		busy = State("busy")
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(DuplicateInitialStateError) as context:
 			StateMachine(states=[State("wait", initial=True), busy], initialState=busy)
 
 		self.assertEqual("Statemachine has an initial state 'wait' already.", str(context.exception))
@@ -451,7 +454,7 @@ class Machines(Testcase):
 		)
 
 	def test_StateMachine_SecondInitial(self) -> None:
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(DuplicateInitialStateError) as context:
 			StateMachine(states=[State("idle", initial=True), State("busy", initial=True)])
 
 		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
@@ -541,7 +544,7 @@ class Machines(Testcase):
 		busy =    State("busy", initial=True)
 
 		machine.InitialState = idle
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(DuplicateInitialStateError) as context:
 			machine.AddState(busy)
 
 		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
@@ -549,7 +552,7 @@ class Machines(Testcase):
 		self.assertIsNone(busy.Parent)
 		self.assertTupleEqual((idle, ), machine.States)
 
-		with self.assertRaises(StateMachineError) as context:
+		with self.assertRaises(DuplicateInitialStateError) as context:
 			State("wait", initial=True, parent=machine)
 
 		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))

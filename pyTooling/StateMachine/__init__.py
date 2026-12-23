@@ -91,6 +91,11 @@ class DuplicateStateError(StateMachineError, DuplicateElementError):
 
 
 @export
+class DuplicateInitialStateError(StateMachineError):
+	"""The exception is raised when a statemachine gets a second initial state."""
+
+
+@export
 class StateNotFoundError(StateMachineError, ElementNotFoundError):
 	"""The exception is raised when a state ID names no state of a statemachine."""
 
@@ -200,7 +205,7 @@ class StateMachine(Base):
 		:raises TypeError:                  If an element of parameter 'states' is not of type :class:`State`.
 		:raises AlreadyInStateMachineError: If an element of parameter 'states' belongs to a statemachine already.
 		:raises DuplicateStateError:        If an element of parameter 'states' has the ID of a state added before.
-		:raises StateMachineError:          If a second element of parameter 'states' was created with ``initial=True``.
+		:raises DuplicateInitialStateError: If a second element of parameter 'states' was created with ``initial=True``.
 		:raises TypeError:                  If parameter 'transitions' is not iterable.
 		:raises ValueError:                 If an element of parameter 'transitions' is ``None``.
 		:raises TypeError:                  If an element of parameter 'transitions' is not of type :class:`Transition`.
@@ -212,7 +217,7 @@ class StateMachine(Base):
 		:raises TypeError:                  If parameter 'initialState' is not of type :class:`State`.
 		:raises NotInSameStateMachineError: If parameter 'initialState' isn't a state of this statemachine. |br|
 		                                    Pass it in parameter 'states' too.
-		:raises StateMachineError:          If parameter 'initialState' is given, while an element of parameter 'states'
+		:raises DuplicateInitialStateError: If parameter 'initialState' is given, while an element of parameter 'states'
 		                                    was created with ``initial=True``. |br|
 		                                    Pass parameter 'initialState' or create a state with 'initial=True', not both.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
@@ -260,7 +265,7 @@ class StateMachine(Base):
 				ex.add_note("Pass it in parameter 'states' too.")
 				raise ex
 			elif self._initialState is not None and self._initialState is not initialState:
-				ex = StateMachineError(f"Statemachine has an initial state '{self._initialState._id}' already.")
+				ex = DuplicateInitialStateError(f"Statemachine has an initial state '{self._initialState._id}' already.")
 				ex.add_note("Pass parameter 'initialState' or create a state with 'initial=True', not both.")
 				raise ex
 
@@ -395,7 +400,7 @@ class StateMachine(Base):
 		:raises TypeError:                  If parameter 'state' is not of type :class:`State`.
 		:raises AlreadyInStateMachineError: If parameter 'state' belongs to a statemachine already.
 		:raises DuplicateStateError:        If the statemachine contains a state of the same ID already.
-		:raises StateMachineError:          If parameter 'state' was created with ``initial=True``, while the statemachine
+		:raises DuplicateInitialStateError: If parameter 'state' was created with ``initial=True``, while the statemachine
 		                                    has an initial state. |br|
 		                                    Unset it with :pycode:`InitialState = None` first.
 		"""
@@ -410,7 +415,7 @@ class StateMachine(Base):
 		elif state._id in self._states:
 			raise DuplicateStateError(f"Statemachine contains a state '{state._id}' already.", stateID=state._id)
 		elif state._initial and self._initialState is not None:
-			ex = StateMachineError(f"Statemachine has an initial state '{self._initialState._id}' already.")
+			ex = DuplicateInitialStateError(f"Statemachine has an initial state '{self._initialState._id}' already.")
 			ex.add_note("Unset it with 'InitialState = None' first.")
 			raise ex
 
@@ -561,7 +566,7 @@ class State(Element):
 		:raises ValueError:                 If parameter 'name' is empty.
 		:raises ValueError:                 If parameter 'initial' is None.
 		:raises TypeError:                  If parameter 'initial' is not of type :class:`bool`.
-		:raises StateMachineError:          If parameter 'initial' is ``True``, while parameter 'parent' has an initial
+		:raises DuplicateInitialStateError: If parameter 'initial' is ``True``, while parameter 'parent' has an initial
 		                                    state. |br|
 		                                    Unset it with :pycode:`InitialState = None` first.
 		:raises TypeError:                  If parameter 'keyValuePairs' is not a mapping.
