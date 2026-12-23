@@ -213,7 +213,9 @@ the statemachine, by parameter ``stateMachine`` of the state, or by
   :exc:`~pyTooling.StateMachine.NotInSameStateMachineError`.
 * A statemachine can't be nested in one of its own states, or in a state of one of its nested statemachines: a
   :exc:`~pyTooling.StateMachine.StateMachineCycleError` is raised.
-* :meth:`~pyTooling.StateMachine.StateMachine.Validate` validates the nested statemachines too.
+* :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks the nested statemachines too, and
+  :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states and the unassigned
+  outputs of each nested statemachine.
 
 .. code-block:: python
 
@@ -229,11 +231,13 @@ the statemachine, by parameter ``stateMachine`` of the state, or by
    Transition(address, data)
    Transition(data,    address)
    controller.Validate()
+   controller.Analyze()
 
    print(transfer.Parent is busy)        # True
    print(transfer.Root is controller)    # True
    print(busy.HasNestedStateMachine)     # True
    print(data.Parent is transfer)        # True
+   print(transfer.UnreachableStates)     # ()
 
 
 .. _STRUCT/StateMachine/Transition:
@@ -510,5 +514,6 @@ table lists the UML features and their counterpart in :mod:`pyTooling.StateMachi
      - yes
    * - Validation
      - well-formedness constraints
-     - :meth:`~pyTooling.StateMachine.StateMachine.Validate`: initial state, unreachable and dead states
+     - :meth:`~pyTooling.StateMachine.StateMachine.Validate`: initial state;
+       :meth:`~pyTooling.StateMachine.StateMachine.Analyze`: unreachable and dead states
      - partial

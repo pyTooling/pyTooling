@@ -1817,3 +1817,68 @@ class Nesting(Testcase):
 		self.assertEqual("Source state 'idle' isn't a state of this statemachine.", str(context.exception))
 		self.assertTupleEqual((), machine.Transitions)
 		self.assertTupleEqual((), inner.Transitions)
+
+	def test_Validate(self) -> None:
+		"""Validate() checks the nested statemachines too, but computes nothing."""
+		machine = StateMachine()
+		busy =    State("busy", initial=True, parent=machine)
+		inner =   StateMachine(parent=busy)
+		State("fetch", initial=True, parent=inner)
+		machine.Validate()
+
+		with self.assertRaises(NotAnalyzedError):
+			_ = inner.UnreachableStates
+
+	def test_Validate_NoInitialState(self) -> None:
+		"""A nested statemachine without initial state raises; its note names the state containing it."""
+		machine = StateMachine()
+		busy =    State("busy", initial=True, parent=machine)
+		inner =   StateMachine(parent=busy)
+		State("fetch", parent=inner)
+
+		with self.assertRaises(MissingInitialStateError) as context:
+			machine.Validate()
+
+		self.assertEqual("Statemachine has no initial state.", str(context.exception))
+		self.assertListEqual(
+			["Set it with 'InitialState' or create a state with 'initial=True'.", "Statemachine is nested in state 'busy'."],
+			context.exception.__notes__
+		)
+
+	def test_Analyze(self) -> None:
+		"""Analyze() computes the unreachable and dead states of each nested statemachine too."""
+		machine = StateMachine()
+		idle =    State("idle", initial=True, parent=machine)
+		busy =    State("busy", parent=machine)
+		inner =   StateMachine(parent=busy)
+		fetch =   State("fetch", initial=True, parent=inner)
+		lost =    State("lost", parent=inner)
+		Transition(idle, busy)
+		Transition(busy, idle)
+		Transition(fetch, fetch)
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnreachableStates)
+		self.assertTupleEqual((), machine.DeadStates)
+		self.assertTupleEqual((lost, ), inner.UnreachableStates)
+		self.assertTupleEqual((fetch, lost), inner.DeadStates)
+
+	def test_Analyze_NoInitialState(self) -> None:
+		"""A nested statemachine without initial state raises; the statemachines before it keep their results."""
+		machine = StateMachine()
+		busy =    State("busy", initial=True, parent=machine)
+		inner =   StateMachine(parent=busy)
+		State("fetch", parent=inner)
+
+		with self.assertRaises(MissingInitialStateError) as context:
+			machine.Analyze()
+
+		self.assertEqual("Statemachine has no initial state.", str(context.exception))
+		self.assertListEqual(
+			["Set it with 'InitialState' or create a state with 'initial=True'.", "Statemachine is nested in state 'busy'."],
+			context.exception.__notes__
+		)
+		self.assertTupleEqual((), machine.UnreachableStates)
+
+		with self.assertRaises(NotAnalyzedError):
+			_ = inner.UnreachableStates

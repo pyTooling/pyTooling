@@ -916,17 +916,22 @@ class StateMachine(Element):
 
 	def Analyze(self) -> None:
 		"""
-		Analyze the statemachine: compute its unreachable states, dead states and unassigned outputs.
+		Analyze the statemachine and its nested statemachines.
 
-		The results are :attr:`UnreachableStates`, :attr:`DeadStates` and :attr:`UnassignedOutputs`. Unreachable or dead
-		states and unassigned outputs make a statemachine not optimal, but not invalid.
+		Each statemachine computes its own unreachable states (:attr:`UnreachableStates`), dead states
+		(:attr:`DeadStates`) and unassigned outputs (:attr:`UnassignedOutputs`): the statemachine first, then its nested
+		statemachines in the order of their states. Unreachable or dead states and unassigned outputs make a statemachine
+		not optimal, but not invalid.
 
-		:raises MissingInitialStateError: If the statemachine has no initial state to compute reachability from. |br|
+		:raises MissingInitialStateError: If the statemachine or one of its nested statemachines has no initial state to
+		                                  compute reachability from. |br|
 		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
 		"""
 		if self._initialState is None:
 			ex = MissingInitialStateError("Statemachine has no initial state.")
 			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
+			if self._parent is not None:
+				ex.add_note(f"Statemachine is nested in state '{self._parent._id}'.")
 			raise ex
 
 		reached = {self._initialState}
@@ -955,6 +960,10 @@ class StateMachine(Element):
 			if isinstance(action, AssignmentAction)
 		)
 		self._unassignedOutputs = tuple(output for output in self._outputs if output not in assigned)
+
+		for state in self._states.values():
+			if state._stateMachine is not None:
+				state._stateMachine.Analyze()
 
 	def _ResetAnalysis(self) -> None:
 		"""
