@@ -7,8 +7,8 @@ The :mod:`pyTooling.StateMachine` package provides a data model of finite state 
 :class:`~pyTooling.StateMachine.StateMachine` contains :class:`~pyTooling.StateMachine.State` objects, identified by an
 ID, and the :class:`~pyTooling.StateMachine.Transition` objects between them. A state can carry a value and Moore
 actions, a transition a condition, a value and Mealy actions. Values and conditions are of any type, e.g. text or an
-expression object; actions are text. So the model is independent of the language a statemachine was written in or
-extracted from.
+expression object; targets of actions are hashable like the outputs they assign. So the model is independent of the
+language a statemachine was written in or extracted from.
 
 .. #contents:: Table of Contents
    :local:
@@ -188,9 +188,9 @@ Action
 :class:`~pyTooling.StateMachine.Action` is the abstract base-class of the actions. A state or a transition without
 actions does nothing; a change of state isn't an action, but the transition to its destination.
 
-* An :class:`~pyTooling.StateMachine.AssignmentAction` assigns a value to a target, e.g. an output. Target and value are
-  text, e.g. a signal name and an expression; a composite target is text too, e.g. ``(a, b)``. Two assignment actions
-  are equal, if their targets and values are equal.
+* An :class:`~pyTooling.StateMachine.AssignmentAction` assigns a value to a target, e.g. an output. The target is
+  hashable like an output, e.g. a signal name or an object of a front end; the value is of any type, e.g. text or an
+  expression object. Two assignment actions are equal, if their targets and values are equal.
 * A :class:`~pyTooling.StateMachine.ResetAction` resets the statemachine: the next state is its initial state. All reset
   actions are equal.
 

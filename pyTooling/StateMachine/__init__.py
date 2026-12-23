@@ -34,8 +34,8 @@ This packages provides a data structure to describe statemachines.
 A :class:`StateMachine` contains :class:`State` objects, identified by an ID, and the :class:`Transition` objects
 between them. A state can carry a value and Moore actions, a transition a condition, a value and Mealy actions; an
 :class:`AssignmentAction` assigns a value to a target, a :class:`ResetAction` resets the statemachine. Values and
-conditions are of any type, e.g. text or an expression object; targets and assigned values are text. So a statemachine
-is independent of the language it was written in or extracted from.
+conditions are of any type, e.g. text or an expression object; targets are hashable like the outputs they assign. So a
+statemachine is independent of the language it was written in or extracted from.
 
 A statemachine declares its inputs and outputs, e.g. signal names or objects of a front end. Every element knows its
 parent: a state and a transition belong to a statemachine, an action belongs to a state or a transition. Every element
@@ -1327,18 +1327,18 @@ class AssignmentAction(Action):
 	"""
 	Represents an action assigning a value to a target.
 
-	The target is e.g. an output. Target and value are text, e.g. a signal name like ``"busy"`` and an expression like
-	``"'1'"``; a composite target is text too, e.g. ``"(a, b)"``. Two assignment actions are equal, if their targets and
-	values are equal.
+	The target is e.g. an output: a signal name like ``"busy"`` or an object of a front end. The value is of any type,
+	e.g. text like ``"'1'"`` or an expression object. Two assignment actions are equal, if their targets and values are
+	equal.
 	"""
 
-	_target: str  #: Target of the assignment.
-	_value:  str  #: Assigned value.
+	_target: Hashable  #: Target of the assignment.
+	_value:  Any       #: Assigned value.
 
 	def __init__(
 		self,
-		target:        str,
-		value:         str,
+		target:        Hashable,
+		value:         Any,
 		*,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[State | Transition] = None
@@ -1351,28 +1351,22 @@ class AssignmentAction(Action):
 		:param keyValuePairs: Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:        Optional, state or transition the action is added to. Default: ``None``.
 		:raises ValueError:   If parameter 'target' is None.
-		:raises TypeError:    If parameter 'target' is not of type :class:`str`.
-		:raises ValueError:   If parameter 'target' is empty.
+		:raises TypeError:    If parameter 'target' is not hashable.
 		:raises ValueError:   If parameter 'value' is None.
-		:raises TypeError:    If parameter 'value' is not of type :class:`str`.
-		:raises ValueError:   If parameter 'value' is empty.
 		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:    If parameter 'parent' is not of type :class:`State` or :class:`Transition`.
 		"""
 		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 
-		for parameterName, text in (
-			("target", target),
-			("value",  value)
-		):
-			if text is None:
-				raise ValueError(f"Parameter '{parameterName}' is None.")
-			elif not isinstance(text, str):
-				ex = TypeError(f"Parameter '{parameterName}' is not of type 'str'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
-				raise ex
-			elif text == "":
-				raise ValueError(f"Parameter '{parameterName}' is empty.")
+		if target is None:
+			raise ValueError("Parameter 'target' is None.")
+		elif not isinstance(target, Hashable):
+			ex = TypeError("Parameter 'target' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(target)}'.")
+			raise ex
+
+		if value is None:
+			raise ValueError("Parameter 'value' is None.")
 
 		self._target = target
 		self._value =  value
@@ -1381,7 +1375,7 @@ class AssignmentAction(Action):
 			parent.AddAction(self)
 
 	@readonly
-	def Target(self) -> str:
+	def Target(self) -> Hashable:
 		"""
 		Read-only property to access the target of the assignment (:attr:`_target`).
 
@@ -1390,7 +1384,7 @@ class AssignmentAction(Action):
 		return self._target
 
 	@readonly
-	def Value(self) -> str:
+	def Value(self) -> Any:
 		"""
 		Read-only property to access the assigned value (:attr:`_value`).
 
@@ -1418,11 +1412,11 @@ class AssignmentAction(Action):
 
 	def __hash__(self) -> int:
 		"""
-		Return a hash value computed from target and value.
+		Return a hash value computed from the target.
 
 		:returns: Hash value of the action.
 		"""
-		return hash((self._target, self._value))
+		return hash(self._target)
 
 
 @export

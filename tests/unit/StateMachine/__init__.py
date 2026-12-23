@@ -509,38 +509,33 @@ class Actions(Testcase):
 		self.assertEqual("Parameter 'parent' is not of type 'State' or 'Transition'.", str(context.exception))
 		self.assertListEqual(["Got type 'pyTooling.StateMachine.StateMachine'."], context.exception.__notes__)
 
-	def test_Action_Texts(self) -> None:
+	def test_Action_Objects(self) -> None:
+		"""Target and value can be objects of a front end, an unhashable value too."""
+		target = ("a", "b")
+		value =  ["'1'", "'0'"]
+		action = AssignmentAction(target, value)
+
+		self.assertIs(target, action.Target)
+		self.assertIs(value, action.Value)
+		self.assertEqual(AssignmentAction(("a", "b"), ["'1'", "'0'"]), action)
+		self.assertEqual(hash(AssignmentAction(("a", "b"), ["'1'", "'0'"])), hash(action))
+
+	def test_Action_Parameters(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			AssignmentAction(None, "'1'")
 
 		self.assertEqual("Parameter 'target' is None.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
-			AssignmentAction(1, "'1'")
+			AssignmentAction(["a", "b"], "'1'")
 
-		self.assertEqual("Parameter 'target' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-
-		with self.assertRaises(ValueError) as context:
-			AssignmentAction("", "'1'")
-
-		self.assertEqual("Parameter 'target' is empty.", str(context.exception))
+		self.assertEqual("Parameter 'target' is not hashable.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
 
 		with self.assertRaises(ValueError) as context:
 			AssignmentAction("busy", None)
 
 		self.assertEqual("Parameter 'value' is None.", str(context.exception))
-
-		with self.assertRaises(TypeError) as context:
-			AssignmentAction("busy", 1)
-
-		self.assertEqual("Parameter 'value' is not of type 'str'.", str(context.exception))
-		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-
-		with self.assertRaises(ValueError) as context:
-			AssignmentAction("busy", "")
-
-		self.assertEqual("Parameter 'value' is empty.", str(context.exception))
 
 	def test_Action_ParentCheck(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -1176,14 +1171,15 @@ class Checks(Testcase):
 		self.assertTupleEqual(("done", ), machine.UnassignedOutputs)
 
 	def test_UnassignedOutputs_Objects(self) -> None:
-		"""An output object of a front end is assigned by a target equal to it as dictionary key."""
+		"""An output object of a front end is assigned by a target equal to it as dictionary key, not by its name."""
 		busy =    Signal("busy")
-		machine = StateMachine(outputs=[busy, "ack"])
-		State("idle", initial=True, actions=[AssignmentAction("busy", "'1'")], parent=machine)
-		State("busy", actions=[AssignmentAction("ack", "'1'")], parent=machine)
+		done =    Signal("done")
+		machine = StateMachine(outputs=[busy, done])
+		State("idle", initial=True, actions=[AssignmentAction(busy, "'1'")], parent=machine)
+		State("busy", actions=[AssignmentAction("done", "'1'")], parent=machine)
 		machine.Analyze()
 
-		self.assertTupleEqual((busy, ), machine.UnassignedOutputs)
+		self.assertTupleEqual((done, ), machine.UnassignedOutputs)
 
 	def test_UnassignedOutputs_NotComputed(self) -> None:
 		machine = StateMachine(outputs=["busy"])
