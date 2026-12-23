@@ -358,6 +358,35 @@ class RoutingMixin(
 		"""
 		return max([length, (spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
 
+	@staticmethod
+	def _SpreadPositions(count: int, fixed: list[float], length: float) -> list[float]:
+		"""
+		Return the positions of the connection points spread evenly on a side of a box, between the fixed ones.
+
+		The fixed connection points divide the side into gaps. Each spread connection point in turn goes into the gap, in
+		which it leaves the largest distance to its neighbours; the connection points of a gap are spread evenly in it. So
+		the spread connection points keep their order, and, without fixed ones, divide the side into equal parts.
+
+		:param count:  Number of connection points spread evenly.
+		:param fixed:  Positions of the fixed connection points, relative to the side's center.
+		:param length: Length of the side.
+		:returns:      The position of each spread connection point, relative to the side's center, in their order.
+		"""
+		bounds = [-length / 2] + sorted(fixed) + [length / 2]
+		counts = [0] * (len(bounds) - 1)
+		for _ in range(count):
+			gap = max(range(len(counts)), key=lambda number: (bounds[number + 1] - bounds[number]) / (counts[number] + 2))
+			counts[gap] += 1
+
+		positions = []
+		for number, gapCount in enumerate(counts):
+			start = bounds[number]
+			width = bounds[number + 1] - start
+			for slot in range(1, gapCount + 1):
+				positions.append(start + width * slot / (gapCount + 1))
+
+		return positions
+
 	def _RankPorts(
 		self,
 		chains:      list[list[int]],
@@ -411,23 +440,27 @@ class RoutingMixin(
 			ordered.sort(key=lambda item: item[0])
 			spread = [item for item in ordered if item[1][3] is None]
 			fixed =  [key for _, key in ordered if key[3] is not None]
-			length = self._SideLength(len(spread), [key[3] for key in fixed], sizes[node] if alongRank else depths[node])
+			length = self._SideLength(
+				len(spread) + len(fixed) if len(spread) > 0 else 0,
+				[key[3] for key in fixed],
+				sizes[node] if alongRank else depths[node]
+			)
+			for key in fixed:
+				estimate[key] = length / 2 - key[3] if flipped and not alongRank else -length / 2 + key[3]
 
-			start = 0
+			positions = self._SpreadPositions(len(spread), [estimate[key] for key in fixed], length)
+			start =     0
 			while start < len(spread):
 				stop = start + 1
 				if spread[start][1][2] is None:
 					while stop < len(spread) and spread[stop][1][2] is None and spread[stop][0][0] == spread[start][0][0]:
 						stop += 1
 
-				value = -length / 2 + length * (start + stop + 1) / 2 / (len(spread) + 1)
+				value = sum(positions[start:stop]) / (stop - start)
 				for _, key in spread[start:stop]:
 					estimate[key] = value
 
 				start = stop
-
-			for key in fixed:
-				estimate[key] = length / 2 - key[3] if flipped and not alongRank else -length / 2 + key[3]
 
 		# Ranks: the order of a walk around the box, the lines around the box on the west first, on the east last.
 		ends: dict[tuple[int, bool], list[int]] = {}
@@ -573,23 +606,24 @@ class RoutingMixin(
 
 		for (node, side), keys in sides.items():
 			keys.sort(key=sortKey)
-			spread = [key for key in keys if key[3] is None]
-			fixed =  [key for key in keys if key[3] is not None]
+			spread =      [key for key in keys if key[3] is None]
+			fixed =       [key for key in keys if key[3] is not None]
+			spreadCount = len(spread) + len(fixed) if len(spread) > 0 else 0
 			if side is PortSide.North or side is PortSide.South:
-				sizes[node] = length = self._SideLength(len(spread), [key[3] for key in fixed], sizes[node])
+				sizes[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], sizes[node])
 			else:
-				depths[node] = length = self._SideLength(len(spread), [key[3] for key in fixed], depths[node])
-
-			for number, key in enumerate(spread, start=1):
-				keyValue[key] = value = -length / 2 + length * number / (len(spread) + 1)
-				for end in points[key]:
-					endPosition[end] = value
+				depths[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], depths[node])
 
 			for key in fixed:
 				value = -length / 2 + key[3]
 				if flipped and (side is PortSide.West or side is PortSide.East):
 					value = -value
 
+				keyValue[key] = value
+				for end in points[key]:
+					endPosition[end] = value
+
+			for key, value in zip(spread, self._SpreadPositions(len(spread), [keyValue[key] for key in fixed], length)):
 				keyValue[key] = value
 				for end in points[key]:
 					endPosition[end] = value

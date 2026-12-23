@@ -295,6 +295,22 @@ class Ports(Testcase):
 			route = layout.GetRoute(next(center.IterateOutboundEdges(lambda edge: edge.Destination is other)))
 			self.assertAlmostEqual(box.MinX + offset, route.Start.X)
 
+	def test_FixedPosition_Spread(self) -> None:
+		"""Ports, whose position the layout chooses, are spread between the fixed ones of their side."""
+		graph, center, others = fan(3)
+		offsets = {others[1]: 20}
+		layout =  LayeredLayout(
+			port=lambda vertex, edge: Port(PortSide.South, offset=offsets.get(edge.Destination, None))
+			if vertex is center else None
+		).Compute(graph)
+		box =    layout.GetPlacement(center).BoundingBox
+		starts = sorted(route.Start.X - box.MinX for route in layout.Routes)
+
+		self.assertGreaterEqual(box.Width, 40)
+		self.assertIn(20, starts)
+		for left, right in zip(starts, starts[1:]):
+			self.assertGreaterEqual(right - left, 10 - 1e-6)
+
 	def test_BoxGrows(self) -> None:
 		graph, center, others = fan(6, outbound=False)
 		layout = LayeredLayout(font=LayeredLayout().Font, portSpacing=12).Compute(graph)
