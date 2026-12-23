@@ -37,7 +37,7 @@ from pyTooling.Exceptions   import AlreadyInHierarchyError, CycleError, Duplicat
 from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
                                    DuplicateInitialStateError, DuplicateInputError, DuplicateNestedStateMachineError, \
-                                   DuplicateOutputError, DuplicateStateError, Element, EntryExitActionsMixin, \
+                                   DuplicateOutputError, DuplicateStateError, EntryExitActionsMixin, \
                                    MissingInitialStateError, NestedDeclarationError, NotAnalyzedError, \
                                    NotInSameStateMachineError, ResetAction, State, StateMachine, \
                                    StateMachineCycleError, StateMachineError, StateNotFoundError, Transition
@@ -149,23 +149,21 @@ class Exceptions(Testcase):
 
 class Elements(Testcase):
 	def test_Base(self) -> None:
-		self.assertTrue(issubclass(Element, Base))
-		self.assertTrue(issubclass(StateMachine, Element))
+		self.assertTrue(issubclass(StateMachine, Base))
+		self.assertTrue(issubclass(State, Base))
+		self.assertTrue(issubclass(Transition, Base))
+		self.assertTrue(issubclass(Action, Base))
 
 		with self.assertRaises(AbstractClassError):
 			Base()
 
 	def test_Base_Derived(self) -> None:
-		"""The abstract class marker of 'Base' and 'Element' isn't inherited."""
+		"""The abstract class marker of 'Base' isn't inherited."""
 		idle = State("idle")
 
 		self.assertIsInstance(StateMachine(), Base)
-		self.assertIsInstance(idle, Element)
-		self.assertIsInstance(Transition(idle, idle), Element)
-
-	def test_Element(self) -> None:
-		with self.assertRaises(AbstractClassError):
-			Element()
+		self.assertIsInstance(idle, Base)
+		self.assertIsInstance(Transition(idle, idle), Base)
 
 
 class KeyValuePairs(Testcase):

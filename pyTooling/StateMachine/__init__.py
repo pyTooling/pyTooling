@@ -223,9 +223,9 @@ class StateNotFoundError(StateMachineError, ElementNotFoundError):
 class AlreadyInStateMachineError(StateMachineError, AlreadyInHierarchyError):
 	"""The exception is raised when an element is given to an element of a statemachine, but belongs to one already."""
 
-	_element: Element  #: The element, which belongs to another element already.
+	_element: Base  #: The element, which belongs to another element already.
 
-	def __init__(self, message: str, /, *, element: Element) -> None:
+	def __init__(self, message: str, /, *, element: Base) -> None:
 		"""
 		Initializes the exception with the element that belongs to another element already.
 
@@ -236,7 +236,7 @@ class AlreadyInStateMachineError(StateMachineError, AlreadyInHierarchyError):
 		self._element = element
 
 	@readonly
-	def Element(self) -> Element:
+	def Element(self) -> Base:
 		"""
 		Read-only property to access the element that belongs to another element already (:attr:`_element`).
 
@@ -353,21 +353,13 @@ class StateMachineCycleError(StateMachineError, CycleError):
 @abstractclass
 class Base(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 	"""
-	Base-class for all elements of a statemachine diagram, adding a dictionary of arbitrary key-value-pairs to them.
-
-	Every statemachine, state, transition and action can carry data attached by its user:
-	:pycode:`state["color"] = "red"`. The element's dunder methods serve this dictionary.
-	"""
-
-
-@export
-@abstractclass
-class Element(Base):
-	"""
-	Base-class for all elements of a statemachine diagram, which have a parent.
+	Base-class for all elements of a statemachine diagram, adding a parent and a dictionary of arbitrary key-value-pairs.
 
 	A state and a transition belong to a :class:`StateMachine`, an action to a :class:`State` or a :class:`Transition`,
 	a nested statemachine to a state. An element gets its parent, when the parent adds it.
+
+	Every statemachine, state, transition and action can carry data attached by its user:
+	:pycode:`state["color"] = "red"`. The element's dunder methods serve this dictionary.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent must have.
@@ -406,7 +398,7 @@ class Element(Base):
 
 
 @export
-class StateMachine(Element):
+class StateMachine(Base):
 	"""
 	Represents a statemachine (graph) in a statemachine diagram (directed graph).
 
@@ -1370,7 +1362,7 @@ class EntryExitActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_paren
 
 
 @export
-class State(Element, ActionsMixin, EntryExitActionsMixin):
+class State(Base, ActionsMixin, EntryExitActionsMixin):
 	"""
 	Represents a state (node/vertex) in a statemachine diagram (directed graph).
 
@@ -1613,7 +1605,7 @@ _State = State
 
 
 @export
-class Transition(Element, ActionsMixin):
+class Transition(Base, ActionsMixin):
 	"""
 	Represents a transition (edge) in a statemachine diagram (directed graph).
 
@@ -1761,7 +1753,7 @@ class Transition(Element, ActionsMixin):
 
 @export
 @abstractclass
-class Action(Element):
+class Action(Base):
 	"""
 	Represents the base-class of all actions of a state (entry, Moore or exit action) or a transition (Mealy action).
 
