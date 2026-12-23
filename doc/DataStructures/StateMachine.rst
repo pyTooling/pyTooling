@@ -42,7 +42,7 @@ The following example code demonstrates a few features in a compact form:
 
    from pyTooling.StateMachine import AssignmentAction, State, StateMachine, Transition
 
-   controller = StateMachine("controller", inputs=["request", "we", "ready"])
+   controller = StateMachine("controller", inputs=["request", "we", "ready"], outputs=["busy", "ack", "error"])
    idle =  State("Idle",  value="00", initial=True, parent=controller)
    read =  State("Read",  value="01", actions=[AssignmentAction("busy", "'1'")], parent=controller)
    write = State("Write", value="10", actions=[AssignmentAction("busy", "'1'")], parent=controller)
@@ -59,9 +59,10 @@ The following example code demonstrates a few features in a compact form:
    print(controller.GetState("Read").Value)  # 01
    print(controller.ContainsState("Done"))   # True
    print(controller.Inputs)                  # ('request', 'we', 'ready')
-   print(controller.Outputs)                 # ('busy', 'ack')
+   print(controller.Outputs)                 # ('busy', 'ack', 'error')
    print(controller.UnreachableStates)       # ()
    print(controller.DeadStates)              # ()
+   print(controller.UnassignedOutputs)       # ('error',)
 
 
 .. _STRUCT/StateMachine/Features:
@@ -77,11 +78,10 @@ Features
 * A transition has an optional condition, an optional value, Mealy actions, and can be marked implicit: it stands for
   staying in a state, because nothing assigns another one.
 * One of the states is the initial state; :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks it's set.
-* A statemachine declares its inputs and outputs; without declared outputs, the targets of its assignment actions are
-  its outputs.
+* A statemachine declares its inputs and outputs.
 * Every exception carries the data it reports as fields, e.g. the ID of a state not found.
 * States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
-* Checks find unreachable states and dead states.
+* Checks find unreachable states, dead states and declared outputs no action assigns.
 
 
 
@@ -255,24 +255,22 @@ A statemachine declares its inputs and outputs by parameters ``inputs`` and ``ou
 input or output is of any hashable type, e.g. a signal name or an object of the front end, which extracted the
 statemachine; inputs and outputs are compared as dictionary keys. Declaring one twice raises a
 :exc:`~pyTooling.StateMachine.DuplicateInputError` or :exc:`~pyTooling.StateMachine.DuplicateOutputError`.
-:attr:`~pyTooling.StateMachine.StateMachine.Inputs` returns the declared inputs: the model can't derive them from the
-conditions, which are of any type. :attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the declared outputs,
-or, if none are declared, the targets of all assignment actions: those of the states' Moore actions first, then of the
-transitions' Mealy actions. :attr:`~pyTooling.StateMachine.StateMachine.HasDeclaredOutputs` tells, which of both it
-returns.
+:attr:`~pyTooling.StateMachine.StateMachine.Inputs` and :attr:`~pyTooling.StateMachine.StateMachine.Outputs` return
+the declared inputs and outputs in the order they were declared: the model can't derive the inputs from the conditions,
+which are of any type. The declared outputs no assignment action assigns are computed by
+:meth:`~pyTooling.StateMachine.StateMachine.Analyze` (see :ref:`STRUCT/StateMachine/Checks`).
 
 .. code-block:: python
 
    machine = StateMachine(inputs=["start"])
    idle =    State("Idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
 
-   print(machine.Inputs)              # ('start',)
-   print(machine.Outputs)             # ('ready',)
-   print(machine.HasDeclaredOutputs)  # False
+   print(machine.Inputs)   # ('start',)
+   print(machine.Outputs)  # ()
 
    machine.AddOutput("ready")
    machine.AddOutput("busy")
-   print(machine.Outputs)             # ('ready', 'busy')
+   print(machine.Outputs)  # ('ready', 'busy')
 
 
 .. _STRUCT/StateMachine/Checks:
@@ -281,18 +279,27 @@ Checks
 ------
 
 :meth:`~pyTooling.StateMachine.StateMachine.Validate` checks the statemachine is complete: it has an initial state.
-:meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states, which make a statemachine
-not optimal, but not invalid: :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates` are the states no path of
-transitions from the initial state reaches, :attr:`~pyTooling.StateMachine.StateMachine.DeadStates` the states without
-a transition to another state: a statemachine reaching such a state stays in it. Reading them before
-:meth:`~pyTooling.StateMachine.StateMachine.Analyze` raises a :exc:`~pyTooling.StateMachine.NotAnalyzedError`; adding
-a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachine.InitialState`, resets them.
+:meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states and the unassigned
+outputs, which make a statemachine not optimal, but not invalid:
+
+* :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates` are the states no path of transitions from the initial
+  state reaches.
+* :attr:`~pyTooling.StateMachine.StateMachine.DeadStates` are the states without a transition to another state: a
+  statemachine reaching such a state stays in it.
+* :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs` are the declared outputs, which no assignment action of
+  a state or a transition assigns, in the order they were declared. An output and a target are compared as dictionary
+  keys.
+
+Reading them before :meth:`~pyTooling.StateMachine.StateMachine.Analyze` raises a
+:exc:`~pyTooling.StateMachine.NotAnalyzedError`. A change of the statemachine resets them: adding a state, a
+transition, an output or an action of a state or a transition of the statemachine, or assigning
+:attr:`~pyTooling.StateMachine.StateMachine.InitialState`.
 
 .. code-block:: python
 
-   machine = StateMachine()
+   machine = StateMachine(outputs=["busy", "error"])
    idle =    State("Idle", initial=True, parent=machine)
-   busy =    State("Busy", parent=machine)
+   busy =    State("Busy", actions=[AssignmentAction("busy", "'1'")], parent=machine)
    trap =    State("Trap", parent=machine)
    Transition(idle, busy)
    Transition(busy, idle)
@@ -300,3 +307,4 @@ a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachin
 
    print([state.ID for state in machine.UnreachableStates])  # ['Trap']
    print([state.ID for state in machine.DeadStates])         # ['Trap']
+   print(machine.UnassignedOutputs)                          # ('error',)

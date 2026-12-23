@@ -333,18 +333,19 @@ class StateMachine(Base):
 	Represents a statemachine (graph) in a statemachine diagram (directed graph).
 
 	A statemachine contains states with unique IDs and the transitions between its states. One of its states can be the
-	initial state. :meth:`Validate` checks it's complete, :meth:`Analyze` computes the unreachable and dead states; a
-	change of the statemachine resets them. A statemachine declares its inputs and outputs.
+	initial state. A statemachine declares its inputs and outputs. :meth:`Validate` checks it's complete, :meth:`Analyze`
+	computes the unreachable and dead states and the unassigned outputs; a change of the statemachine resets them.
 	"""
 
-	_name:              Nullable[str]                #: Name of the statemachine.
-	_states:            dict[Hashable, State]        #: States of this statemachine by ID, in the order they were added.
-	_transitions:       list[Transition]             #: Transitions of this statemachine, in the order they were added.
-	_initialState:      Nullable[State]              #: The state the statemachine starts in.
-	_unreachableStates: Nullable[tuple[State, ...]]  #: States no path from the initial state reaches, if computed.
-	_deadStates:        Nullable[tuple[State, ...]]  #: States without a transition to another state, if computed.
-	_inputs:            dict[Hashable, None]         #: Declared inputs as keys, in the order they were declared.
-	_outputs:           dict[Hashable, None]         #: Declared outputs as keys, in the order they were declared.
+	_name:              Nullable[str]                   #: Name of the statemachine.
+	_states:            dict[Hashable, State]           #: States of the statemachine by ID, in the order they were added.
+	_transitions:       list[Transition]                #: Transitions of the statemachine, in the order they were added.
+	_initialState:      Nullable[State]                 #: The state the statemachine starts in.
+	_unreachableStates: Nullable[tuple[State, ...]]     #: States no path from the initial state reaches, if computed.
+	_deadStates:        Nullable[tuple[State, ...]]     #: States without a transition to another state, if computed.
+	_inputs:            dict[Hashable, None]            #: Declared inputs as keys, in the order they were declared.
+	_outputs:           dict[Hashable, None]            #: Declared outputs as keys, in the order they were declared.
+	_unassignedOutputs: Nullable[tuple[Hashable, ...]]  #: Declared outputs no assignment action assigns, if computed.
 
 	def __init__(
 		self,
@@ -420,6 +421,7 @@ class StateMachine(Base):
 		self._deadStates =        None
 		self._inputs =            {}
 		self._outputs =           {}
+		self._unassignedOutputs = None
 
 		if states is not None:
 			if not isinstance(states, Iterable):
@@ -496,7 +498,7 @@ class StateMachine(Base):
 
 		The assigned state must be a state of this statemachine; ``None`` unsets the initial state. A state created with
 		``initial=True`` becomes the initial state, when the statemachine adds it. Use :attr:`HasInitialState` to check,
-		if an initial state is set. Assigning resets the unreachable and dead states.
+		if an initial state is set. Assigning resets the results of :meth:`Analyze`.
 
 		:returns:                           The initial state.
 		:raises TypeError:                  If the assigned value is not of type :class:`State`.
@@ -524,9 +526,8 @@ class StateMachine(Base):
 				ex.add_note("Add it with 'AddState' first.")
 				raise ex
 
-		self._initialState =      state
-		self._unreachableStates = None
-		self._deadStates =        None
+		self._initialState = state
+		self._ResetAnalysis()
 
 	@readonly
 	def HasInitialState(self) -> bool:
@@ -620,7 +621,7 @@ class StateMachine(Base):
 		"""
 		Add a state to the statemachine.
 
-		A state created with ``initial=True`` becomes the initial state. Adding resets the unreachable and dead states.
+		A state created with ``initial=True`` becomes the initial state. Adding resets the results of :meth:`Analyze`.
 
 		:param state:                       State to add.
 		:returns:                           The added state.
@@ -653,8 +654,7 @@ class StateMachine(Base):
 
 		self._states[state._id] = state
 		state._parent =           self
-		self._unreachableStates = None
-		self._deadStates =        None
+		self._ResetAnalysis()
 
 		if state._initial:
 			self._initialState = state
@@ -666,7 +666,7 @@ class StateMachine(Base):
 		Add a transition between two states of this statemachine.
 
 		The transition is added to the outbound transitions of its source and to the inbound transitions of its
-		destination. Adding resets the unreachable and dead states.
+		destination. Adding resets the results of :meth:`Analyze`.
 
 		:param transition:                  Transition to add.
 		:returns:                           The added transition.
@@ -705,9 +705,8 @@ class StateMachine(Base):
 			raise ex
 
 		self._transitions.append(transition)
-		transition._parent =      self
-		self._unreachableStates = None
-		self._deadStates =        None
+		transition._parent = self
+		self._ResetAnalysis()
 		transition._source._outboundTransitions.append(transition)
 		transition._destination._inboundTransitions.append(transition)
 
@@ -742,7 +741,8 @@ class StateMachine(Base):
 		"""
 		Declare an output of the statemachine.
 
-		An output is e.g. a signal name or an object of a front end, which the actions assign.
+		An output is e.g. a signal name or an object of a front end, which the actions assign. Declaring resets the results
+		of :meth:`Analyze`.
 
 		:param output:                The output to declare.
 		:returns:                     The declared output.
@@ -760,6 +760,7 @@ class StateMachine(Base):
 			raise DuplicateOutputError(f"Statemachine declares an output '{output}' already.", output=output)
 
 		self._outputs[output] = None
+		self._ResetAnalysis()
 
 		return output
 
@@ -812,10 +813,10 @@ class StateMachine(Base):
 
 	def Analyze(self) -> None:
 		"""
-		Analyze the statemachine: compute its unreachable states (:attr:`UnreachableStates`) and dead states
-		(:attr:`DeadStates`).
+		Analyze the statemachine: compute its unreachable states, dead states and unassigned outputs.
 
-		Unreachable or dead states make a statemachine not optimal, but not invalid.
+		The results are :attr:`UnreachableStates`, :attr:`DeadStates` and :attr:`UnassignedOutputs`. Unreachable or dead
+		states and unassigned outputs make a statemachine not optimal, but not invalid.
 
 		:raises MissingInitialStateError: If the statemachine has no initial state to compute reachability from. |br|
 		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
@@ -840,6 +841,20 @@ class StateMachine(Base):
 			if all(transition._destination is state for transition in state._outboundTransitions)
 		)
 
+		assigned = {
+			action._target for element in (*self._states.values(), *self._transitions) for action in element._actions
+			if isinstance(action, AssignmentAction)
+		}
+		self._unassignedOutputs = tuple(output for output in self._outputs if output not in assigned)
+
+	def _ResetAnalysis(self) -> None:
+		"""
+		Reset the results of :meth:`Analyze`, after the statemachine changed.
+		"""
+		self._unreachableStates = None
+		self._deadStates =        None
+		self._unassignedOutputs = None
+
 	@readonly
 	def Inputs(self) -> tuple[Hashable, ...]:
 		"""
@@ -852,30 +867,11 @@ class StateMachine(Base):
 	@readonly
 	def Outputs(self) -> tuple[Hashable, ...]:
 		"""
-		Read-only property to return the declared outputs (:attr:`_outputs`), else the targets of all assignment actions.
+		Read-only property to return the declared outputs (:attr:`_outputs`) as a tuple.
 
-		Use :attr:`HasDeclaredOutputs` to check, which of both it returns.
-
-		:returns: Tuple of the declared outputs, in the order they were declared. Without declared outputs, tuple of the
-		          assignment targets without duplicates: the targets of the states' Moore actions first, then of the
-		          transitions' Mealy actions.
+		:returns: Tuple of outputs, in the order they were declared.
 		"""
-		if len(self._outputs) > 0:
-			return tuple(self._outputs)
-
-		return tuple(dict.fromkeys(
-			action._target for element in (*self._states.values(), *self._transitions) for action in element._actions
-			if isinstance(action, AssignmentAction)
-		))
-
-	@readonly
-	def HasDeclaredOutputs(self) -> bool:
-		"""
-		Read-only property to return whether the statemachine declares outputs (:attr:`_outputs`).
-
-		:returns: ``True``, if at least one output is declared; :attr:`Outputs` returns the declared outputs then.
-		"""
-		return len(self._outputs) > 0
+		return tuple(self._outputs)
 
 	@readonly
 	def UnreachableStates(self) -> tuple[State, ...]:
@@ -912,13 +908,33 @@ class StateMachine(Base):
 
 		return self._deadStates
 
+	@readonly
+	def UnassignedOutputs(self) -> tuple[Hashable, ...]:
+		"""
+		Read-only property to access the declared outputs, which no assignment action assigns (:attr:`_unassignedOutputs`).
+
+		The assignment actions of the states (Moore actions) and of the transitions (Mealy actions) are searched; outputs
+		and targets are compared as dictionary keys.
+
+		:returns:                 Tuple of unassigned outputs, in the order they were declared.
+		:raises NotAnalyzedError: If the unassigned outputs aren't computed. |br|
+		                          Compute them with :meth:`Analyze` first.
+		"""
+		if self._unassignedOutputs is None:
+			ex = NotAnalyzedError("Unassigned outputs aren't computed.")
+			ex.add_note("Compute them with 'Analyze' first.")
+			raise ex
+
+		return self._unassignedOutputs
+
 
 @export
-class ActionsMixin(metaclass=ExtendedType, mixin=True):
+class ActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
 	"""
 	Mixin-class for elements carrying actions: a state (Moore actions) and a transition (Mealy actions).
 
-	The actions are kept in the order they were added.
+	The actions are kept in the order they were added. The host class provides the field ``_parent``: the statemachine
+	the element belongs to, whose results of :meth:`StateMachine.Analyze` an added action resets.
 	"""
 
 	_actions: list[Action]  #: Actions of the element, in the order they were added.
@@ -966,6 +982,8 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True):
 		"""
 		Add an action, which is done after the actions the element has already.
 
+		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the element belongs to.
+
 		:param action:                      The action to add.
 		:returns:                           The added action.
 		:raises ValueError:                 If parameter 'action' is None.
@@ -986,6 +1004,9 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True):
 
 		self._actions.append(action)
 		action._parent = self
+
+		if self._parent is not None:
+			self._parent._ResetAnalysis()
 
 		return action
 

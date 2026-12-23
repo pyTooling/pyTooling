@@ -30,11 +30,10 @@ Version 10.x (2026)
        (:class:`~pyTooling.StateMachine.AssignmentAction`, :class:`~pyTooling.StateMachine.ResetAction`).
        :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes
        :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates`, the states no path from the initial state
-       reaches, and :attr:`~pyTooling.StateMachine.StateMachine.DeadStates`, the states without a transition to another
-       state; a change of the statemachine resets them. A statemachine declares its inputs and outputs
-       (:attr:`~pyTooling.StateMachine.StateMachine.Inputs`, :attr:`~pyTooling.StateMachine.StateMachine.Outputs`);
-       without declared outputs, :attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the targets of all
-       assignment actions.
+       reaches, :attr:`~pyTooling.StateMachine.StateMachine.DeadStates`, the states without a transition to another
+       state, and :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs`, the declared outputs no assignment
+       action assigns; a change of the statemachine resets them. A statemachine declares its inputs and outputs
+       (:attr:`~pyTooling.StateMachine.StateMachine.Inputs`, :attr:`~pyTooling.StateMachine.StateMachine.Outputs`).
 
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 

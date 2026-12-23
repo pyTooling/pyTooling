@@ -1006,14 +1006,12 @@ class InputsAndOutputs(Testcase):
 
 		self.assertTupleEqual((), machine.Inputs)
 		self.assertTupleEqual((), machine.Outputs)
-		self.assertFalse(machine.HasDeclaredOutputs)
 
 	def test_StateMachine_Parameters(self) -> None:
 		machine = StateMachine(inputs=["start", "ready"], outputs=["busy", "ack"])
 
 		self.assertTupleEqual(("start", "ready"), machine.Inputs)
 		self.assertTupleEqual(("busy", "ack"), machine.Outputs)
-		self.assertTrue(machine.HasDeclaredOutputs)
 
 	def test_StateMachine_ParameterChecks(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -1082,7 +1080,6 @@ class InputsAndOutputs(Testcase):
 		machine = StateMachine()
 
 		self.assertEqual("busy", machine.AddOutput("busy"))
-		self.assertTrue(machine.HasDeclaredOutputs)
 		self.assertEqual("ack", machine.AddOutput("ack"))
 		self.assertTupleEqual(("busy", "ack"), machine.Outputs)
 
@@ -1126,38 +1123,77 @@ class InputsAndOutputs(Testcase):
 		self.assertIs(start, context.exception.Input)
 
 	def test_Outputs_Declared(self) -> None:
+		"""Outputs returns the declared outputs, not the targets of the assignment actions."""
 		machine = StateMachine(outputs=["busy", "ack", "error"])
 		idle =    State("idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
 		busy =    State("busy", actions=[AssignmentAction("busy", "'1'")], parent=machine)
 		Transition(idle, busy, actions=[AssignmentAction("ack", "'1'")], parent=machine)
 
-		self.assertTrue(machine.HasDeclaredOutputs)
 		self.assertTupleEqual(("busy", "ack", "error"), machine.Outputs)
 
-	def test_Outputs_Computed(self) -> None:
+	def test_Outputs_NotDeclared(self) -> None:
+		"""Without declared outputs, Outputs is empty, even if assignment actions assign targets."""
 		machine = StateMachine(inputs=["start"])
 		State("idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
 
-		self.assertFalse(machine.HasDeclaredOutputs)
-		self.assertTupleEqual(("ready", ), machine.Outputs)
+		self.assertTupleEqual((), machine.Outputs)
 
 
 class Checks(Testcase):
-	def test_Outputs(self) -> None:
-		machine = StateMachine()
-		idle =    State("idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
+	def test_UnassignedOutputs(self) -> None:
+		machine = StateMachine(outputs=["ready", "busy", "load", "error", "ack"])
+		idle =    State("idle", initial=True, actions=[AssignmentAction("ready", "'1'")], parent=machine)
 		busy =    State("busy", actions=[AssignmentAction("ready", "'0'"), AssignmentAction("busy", "'1'")], parent=machine)
 		Transition(idle, busy, actions=[AssignmentAction("load", "'1'"), AssignmentAction("busy", "'1'")], parent=machine)
+		machine.Analyze()
 
-		self.assertTupleEqual(("ready", "busy", "load"), machine.Outputs)
+		self.assertTupleEqual(("error", "ack"), machine.UnassignedOutputs)
 
-	def test_Outputs_Reset(self) -> None:
+	def test_UnassignedOutputs_AllAssigned(self) -> None:
+		machine = StateMachine(outputs=["busy"])
+		State("idle", initial=True, actions=[AssignmentAction("busy", "'0'")], parent=machine)
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
+
+	def test_UnassignedOutputs_NoOutputs(self) -> None:
+		"""Assignment targets, which aren't declared outputs, aren't reported."""
 		machine = StateMachine()
-		idle =    State("idle", parent=machine)
-		busy =    State("busy", actions=[AssignmentAction("busy", "'1'")], parent=machine)
-		Transition(busy, idle, actions=[ResetAction()], parent=machine)
+		State("idle", initial=True, actions=[AssignmentAction("busy", "'0'")], parent=machine)
+		machine.Analyze()
 
-		self.assertTupleEqual(("busy", ), machine.Outputs)
+		self.assertTupleEqual((), machine.UnassignedOutputs)
+
+	def test_UnassignedOutputs_ResetAction(self) -> None:
+		"""A reset action assigns no output."""
+		machine = StateMachine(outputs=["busy", "done"])
+		idle =    State("idle", initial=True, parent=machine)
+		busy =    State("busy", actions=[AssignmentAction("busy", "'1'")], parent=machine)
+		Transition(idle, busy, parent=machine)
+		Transition(busy, idle, actions=[ResetAction()], parent=machine)
+		machine.Analyze()
+
+		self.assertTupleEqual(("done", ), machine.UnassignedOutputs)
+
+	def test_UnassignedOutputs_Objects(self) -> None:
+		"""An output object of a front end is assigned by a target equal to it as dictionary key."""
+		busy =    Signal("busy")
+		machine = StateMachine(outputs=[busy, "ack"])
+		State("idle", initial=True, actions=[AssignmentAction("busy", "'1'")], parent=machine)
+		State("busy", actions=[AssignmentAction("ack", "'1'")], parent=machine)
+		machine.Analyze()
+
+		self.assertTupleEqual((busy, ), machine.UnassignedOutputs)
+
+	def test_UnassignedOutputs_NotComputed(self) -> None:
+		machine = StateMachine(outputs=["busy"])
+		State("idle", initial=True, parent=machine)
+
+		with self.assertRaises(NotAnalyzedError) as context:
+			_ = machine.UnassignedOutputs
+
+		self.assertEqual("Unassigned outputs aren't computed.", str(context.exception))
+		self.assertListEqual(["Compute them with 'Analyze' first."], context.exception.__notes__)
 
 	def test_UnreachableStates(self) -> None:
 		machine = StateMachine()
@@ -1210,7 +1246,7 @@ class Checks(Testcase):
 
 	def test_Analyze_NoInitialState(self) -> None:
 		"""Without initial state, nothing is computed."""
-		machine = StateMachine()
+		machine = StateMachine(outputs=["busy"])
 		State("idle", parent=machine)
 
 		with self.assertRaises(StateMachineError):
@@ -1221,6 +1257,9 @@ class Checks(Testcase):
 
 		with self.assertRaises(StateMachineError):
 			_ = machine.DeadStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
 
 	def test_Reset_AddState(self) -> None:
 		machine = StateMachine()
@@ -1234,6 +1273,9 @@ class Checks(Testcase):
 
 		with self.assertRaises(StateMachineError):
 			_ = machine.DeadStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
 
 	def test_Validate_AddedInitialState(self) -> None:
 		machine = StateMachine()
@@ -1264,6 +1306,9 @@ class Checks(Testcase):
 		with self.assertRaises(StateMachineError):
 			_ = machine.DeadStates
 
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
+
 		machine.Analyze()
 
 		self.assertTupleEqual((), machine.UnreachableStates)
@@ -1282,3 +1327,91 @@ class Checks(Testcase):
 
 		with self.assertRaises(StateMachineError):
 			_ = machine.DeadStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
+
+	def test_Reset_AddOutput(self) -> None:
+		machine = StateMachine(outputs=["busy"])
+		State("idle", initial=True, actions=[AssignmentAction("busy", "'0'")], parent=machine)
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
+
+		machine.AddOutput("ack")
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
+
+		machine.Analyze()
+
+		self.assertTupleEqual(("ack", ), machine.UnassignedOutputs)
+
+	def test_Reset_AddAction_State(self) -> None:
+		"""Adding a Moore action to a state of the statemachine resets the results."""
+		machine = StateMachine(outputs=["busy"])
+		idle =    State("idle", initial=True, parent=machine)
+		machine.Analyze()
+
+		self.assertTupleEqual(("busy", ), machine.UnassignedOutputs)
+
+		idle.AddAction(AssignmentAction("busy", "'0'"))
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
+
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
+
+	def test_Reset_AddAction_Transition(self) -> None:
+		"""Adding a Mealy action to a transition of the statemachine resets the results."""
+		machine = StateMachine(outputs=["ack"])
+		idle =    State("idle", initial=True, parent=machine)
+		start =   Transition(idle, idle)
+		machine.Analyze()
+
+		self.assertTupleEqual(("ack", ), machine.UnassignedOutputs)
+
+		AssignmentAction("ack", "'1'", parent=start)
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnassignedOutputs
+
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
+
+	def test_AddAction_NoStateMachine(self) -> None:
+		"""An action added to a state of no statemachine is counted, when the statemachine adds the state."""
+		machine = StateMachine(outputs=["busy"])
+		State("idle", initial=True, parent=machine)
+		machine.Analyze()
+
+		busy = State("busy")
+		busy.AddAction(AssignmentAction("busy", "'1'"))
+
+		self.assertTupleEqual(("busy", ), machine.UnassignedOutputs)
+
+		machine.AddState(busy)
+		machine.Analyze()
+
+		self.assertTupleEqual((), machine.UnassignedOutputs)
