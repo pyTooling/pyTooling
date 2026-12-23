@@ -34,6 +34,14 @@ Version 10.x (2026)
        state, and :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs`, the declared outputs no assignment
        action assigns; a change of the statemachine resets them. A statemachine declares its inputs and outputs
        (:attr:`~pyTooling.StateMachine.StateMachine.Inputs`, :attr:`~pyTooling.StateMachine.StateMachine.Outputs`).
+     * Composite states and entry/exit actions, as in UML: a state can contain a nested statemachine
+       (:attr:`~pyTooling.StateMachine.State.NestedStateMachine`), whose parent is the state and whose
+       :attr:`~pyTooling.StateMachine.StateMachine.Root` is the topmost statemachine; nested statemachines are validated
+       and analyzed too. Only the root statemachine declares inputs and outputs, its
+       :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs` cover the actions of all nested statemachines. A
+       state carries entry and exit actions (:attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnEntryActions`,
+       :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`) beside its Moore actions. The documentation
+       compares the model with UML state machines.
 
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 
