@@ -60,12 +60,14 @@ class Exceptions(Testcase):
 		self.assertEqual("idle", ex.StateID)
 
 	def test_DuplicateInitialStateError(self) -> None:
-		ex = DuplicateInitialStateError("Message.", initialStateID="idle", stateID="busy")
+		initial = State("idle")
+		second =  State("busy")
+		ex =      DuplicateInitialStateError("Message.", initialState=initial, state=second)
 
 		self.assertIsInstance(ex, StateMachineError)
 		self.assertEqual("Message.", str(ex))
-		self.assertEqual("idle", ex.InitialStateID)
-		self.assertEqual("busy", ex.StateID)
+		self.assertIs(initial, ex.InitialState)
+		self.assertIs(second, ex.State)
 
 	def test_MissingInitialStateError(self) -> None:
 		self.assertTrue(issubclass(MissingInitialStateError, StateMachineError))
@@ -89,12 +91,13 @@ class Exceptions(Testcase):
 		self.assertIs(state, ex.Element)
 
 	def test_NotInSameStateMachineError(self) -> None:
-		ex = NotInSameStateMachineError("Message.", stateID="idle")
+		state = State("idle")
+		ex =    NotInSameStateMachineError("Message.", state=state)
 
 		self.assertIsInstance(ex, StateMachineError)
 		self.assertIsInstance(ex, NotInSameHierarchyError)
 		self.assertEqual("Message.", str(ex))
-		self.assertEqual("idle", ex.StateID)
+		self.assertIs(state, ex.State)
 
 
 class Elements(Testcase):
@@ -329,13 +332,13 @@ class Transitions(Testcase):
 
 		self.assertEqual("Destination state 'busy' isn't a state of this statemachine.", str(context.exception))
 		self.assertListEqual(["Add it with 'AddState' first."], context.exception.__notes__)
-		self.assertEqual("busy", context.exception.StateID)
+		self.assertEqual("busy", context.exception.State.ID)
 
 		with self.assertRaises(NotInSameStateMachineError) as context:
 			Transition(idle, State("other", parent=StateMachine()))
 
 		self.assertEqual("Destination state 'other' isn't a state of this statemachine.", str(context.exception))
-		self.assertEqual("other", context.exception.StateID)
+		self.assertEqual("other", context.exception.State.ID)
 		self.assertTupleEqual((), machine.Transitions)
 
 	def test_Transition_States(self) -> None:
@@ -390,14 +393,14 @@ class Transitions(Testcase):
 
 		self.assertEqual("Source state 'other' isn't a state of this statemachine.", str(context.exception))
 		self.assertListEqual(["Add it with 'AddState' first."], context.exception.__notes__)
-		self.assertEqual("other", context.exception.StateID)
+		self.assertEqual("other", context.exception.State.ID)
 
 		with self.assertRaises(NotInSameStateMachineError) as context:
 			Transition(idle, State("busy"), parent=machine)
 
 		self.assertEqual("Destination state 'busy' isn't a state of this statemachine.", str(context.exception))
 		self.assertListEqual(["Add it with 'AddState' first."], context.exception.__notes__)
-		self.assertEqual("busy", context.exception.StateID)
+		self.assertEqual("busy", context.exception.State.ID)
 
 
 class Machines(Testcase):
@@ -473,7 +476,7 @@ class Machines(Testcase):
 
 		self.assertEqual("State 'idle' isn't a state of this statemachine.", str(context.exception))
 		self.assertListEqual(["Pass it in parameter 'states' too."], context.exception.__notes__)
-		self.assertEqual("idle", context.exception.StateID)
+		self.assertEqual("idle", context.exception.State.ID)
 
 	def test_StateMachine_Initial(self) -> None:
 		idle =    State("idle")
@@ -497,8 +500,8 @@ class Machines(Testcase):
 			["Pass parameter 'initialState' or create a state with 'initial=True', not both."],
 			context.exception.__notes__
 		)
-		self.assertEqual("wait", context.exception.InitialStateID)
-		self.assertEqual("busy", context.exception.StateID)
+		self.assertEqual("wait", context.exception.InitialState.ID)
+		self.assertEqual("busy", context.exception.State.ID)
 
 	def test_StateMachine_SecondInitial(self) -> None:
 		with self.assertRaises(DuplicateInitialStateError) as context:
@@ -506,8 +509,8 @@ class Machines(Testcase):
 
 		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
 		self.assertListEqual(["Unset it with 'InitialState = None' first."], context.exception.__notes__)
-		self.assertEqual("idle", context.exception.InitialStateID)
-		self.assertEqual("busy", context.exception.StateID)
+		self.assertEqual("idle", context.exception.InitialState.ID)
+		self.assertEqual("busy", context.exception.State.ID)
 
 	def test_InitialState(self) -> None:
 		machine = StateMachine()
@@ -556,7 +559,7 @@ class Machines(Testcase):
 
 		self.assertEqual("State 'idle' isn't a state of this statemachine.", str(context.exception))
 		self.assertListEqual(["Add it with 'AddState' first."], context.exception.__notes__)
-		self.assertEqual("idle", context.exception.StateID)
+		self.assertEqual("idle", context.exception.State.ID)
 
 	def test_AddState(self) -> None:
 		machine = StateMachine()
@@ -615,8 +618,8 @@ class Machines(Testcase):
 
 		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
 		self.assertListEqual(["Unset it with 'InitialState = None' first."], context.exception.__notes__)
-		self.assertEqual("idle", context.exception.InitialStateID)
-		self.assertEqual("busy", context.exception.StateID)
+		self.assertEqual("idle", context.exception.InitialState.ID)
+		self.assertEqual("busy", context.exception.State.ID)
 		self.assertIsNone(busy.Parent)
 		self.assertTupleEqual((idle, ), machine.States)
 
@@ -624,7 +627,7 @@ class Machines(Testcase):
 			State("wait", initial=True, parent=machine)
 
 		self.assertEqual("Statemachine has an initial state 'idle' already.", str(context.exception))
-		self.assertEqual("wait", context.exception.StateID)
+		self.assertEqual("wait", context.exception.State.ID)
 
 		machine.InitialState = None
 		machine.AddState(busy)

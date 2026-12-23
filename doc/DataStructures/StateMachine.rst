@@ -192,12 +192,12 @@ Reading :attr:`~pyTooling.StateMachine.StateMachine.InitialState` raises a
 initial state. :meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a
 :exc:`~pyTooling.StateMachine.MissingInitialStateError` too, if the statemachine has no initial state.
 
-Each exception carries the data it reports as read-only properties: the ID of the state
+Each exception carries the data it reports as read-only properties: the state ID, where only the ID is known
 (:attr:`~pyTooling.StateMachine.StateNotFoundError.StateID`,
-:attr:`~pyTooling.StateMachine.NotInSameStateMachineError.StateID`,
-:attr:`~pyTooling.StateMachine.DuplicateStateError.StateID`), the IDs of the initial state and of a second one
-(:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.InitialStateID`,
-:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.StateID`), or the element belonging to another parent already
+:attr:`~pyTooling.StateMachine.DuplicateStateError.StateID`), the state of another or no statemachine
+(:attr:`~pyTooling.StateMachine.NotInSameStateMachineError.State`), the initial state and a second one
+(:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.InitialState`,
+:attr:`~pyTooling.StateMachine.DuplicateInitialStateError.State`), or the element belonging to another parent already
 (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Element`).
 
 .. code-block:: python

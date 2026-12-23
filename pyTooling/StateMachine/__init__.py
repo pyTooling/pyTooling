@@ -95,38 +95,38 @@ class DuplicateStateError(StateMachineError, DuplicateElementError):
 class DuplicateInitialStateError(StateMachineError):
 	"""The exception is raised when a statemachine gets a second initial state."""
 
-	_initialStateID: Hashable  #: ID of the statemachine's initial state.
-	_stateID:        Hashable  #: ID of the state, which should become a second initial state.
+	_initialState: _State  #: The statemachine's initial state.
+	_state:        _State  #: The state, which should become a second initial state.
 
-	def __init__(self, message: str, /, *, initialStateID: Hashable, stateID: Hashable) -> None:
+	def __init__(self, message: str, /, *, initialState: _State, state: _State) -> None:
 		"""
-		Initializes the exception with the IDs of the initial state and of the second one.
+		Initializes the exception with the initial state and the second one.
 
-		:param message:        The exception's message.
-		:param initialStateID: The ID of the statemachine's initial state.
-		:param stateID:        The ID of the state, which should become a second initial state.
+		:param message:      The exception's message.
+		:param initialState: The statemachine's initial state.
+		:param state:        The state, which should become a second initial state.
 		"""
 		super().__init__(message)
-		self._initialStateID = initialStateID
-		self._stateID =        stateID
+		self._initialState = initialState
+		self._state =        state
 
 	@readonly
-	def InitialStateID(self) -> Hashable:
+	def InitialState(self) -> _State:
 		"""
-		Read-only property to access the ID of the statemachine's initial state (:attr:`_initialStateID`).
+		Read-only property to access the statemachine's initial state (:attr:`_initialState`).
 
-		:returns: The ID of the initial state.
+		:returns: The initial state.
 		"""
-		return self._initialStateID
+		return self._initialState
 
 	@readonly
-	def StateID(self) -> Hashable:
+	def State(self) -> _State:
 		"""
-		Read-only property to access the ID of the state, which should become a second initial state (:attr:`_stateID`).
+		Read-only property to access the state, which should become a second initial state (:attr:`_state`).
 
-		:returns: The ID of the second initial state.
+		:returns: The second initial state.
 		"""
-		return self._stateID
+		return self._state
 
 
 @export
@@ -190,26 +190,26 @@ class AlreadyInStateMachineError(StateMachineError, AlreadyInHierarchyError):
 class NotInSameStateMachineError(StateMachineError, NotInSameHierarchyError):
 	"""The exception is raised when a state is used with a statemachine, but the state belongs to none or another one."""
 
-	_stateID: Hashable  #: ID of the state, which isn't a state of the statemachine.
+	_state: _State  #: The state, which isn't a state of the statemachine.
 
-	def __init__(self, message: str, /, *, stateID: Hashable) -> None:
+	def __init__(self, message: str, /, *, state: _State) -> None:
 		"""
-		Initializes the exception with the ID of the state that isn't a state of the statemachine.
+		Initializes the exception with the state that isn't a state of the statemachine.
 
 		:param message: The exception's message.
-		:param stateID: The ID of the state that isn't a state of the statemachine.
+		:param state:   The state that isn't a state of the statemachine.
 		"""
 		super().__init__(message)
-		self._stateID = stateID
+		self._state = state
 
 	@readonly
-	def StateID(self) -> Hashable:
+	def State(self) -> _State:
 		"""
-		Read-only property to access the ID of the state that isn't a state of the statemachine (:attr:`_stateID`).
+		Read-only property to access the state that isn't a state of the statemachine (:attr:`_state`).
 
-		:returns: The ID of the state of another or no statemachine.
+		:returns: The state of another or no statemachine.
 		"""
-		return self._stateID
+		return self._state
 
 
 @export
@@ -366,15 +366,15 @@ class StateMachine(Base):
 			elif initialState._parent is not self:
 				ex = NotInSameStateMachineError(
 					f"State '{initialState._id}' isn't a state of this statemachine.",
-					stateID=initialState._id
+					state=initialState
 				)
 				ex.add_note("Pass it in parameter 'states' too.")
 				raise ex
 			elif self._initialState is not None and self._initialState is not initialState:
 				ex = DuplicateInitialStateError(
 					f"Statemachine has an initial state '{self._initialState._id}' already.",
-					initialStateID=self._initialState._id,
-					stateID=initialState._id
+					initialState=self._initialState,
+					state=initialState
 				)
 				ex.add_note("Pass parameter 'initialState' or create a state with 'initial=True', not both.")
 				raise ex
@@ -421,7 +421,7 @@ class StateMachine(Base):
 				ex.add_note(f"Got type '{getFullyQualifiedName(state)}'.")
 				raise ex
 			elif state._parent is not self:
-				ex = NotInSameStateMachineError(f"State '{state._id}' isn't a state of this statemachine.", stateID=state._id)
+				ex = NotInSameStateMachineError(f"State '{state._id}' isn't a state of this statemachine.", state=state)
 				ex.add_note("Add it with 'AddState' first.")
 				raise ex
 
@@ -544,8 +544,8 @@ class StateMachine(Base):
 		elif state._initial and self._initialState is not None:
 			ex = DuplicateInitialStateError(
 				f"Statemachine has an initial state '{self._initialState._id}' already.",
-				initialStateID=self._initialState._id,
-				stateID=state._id
+				initialState=self._initialState,
+				state=state
 			)
 			ex.add_note("Unset it with 'InitialState = None' first.")
 			raise ex
@@ -589,14 +589,14 @@ class StateMachine(Base):
 		elif transition._source._parent is not self:
 			ex = NotInSameStateMachineError(
 				f"Source state '{transition._source._id}' isn't a state of this statemachine.",
-				stateID=transition._source._id
+				state=transition._source
 			)
 			ex.add_note("Add it with 'AddState' first.")
 			raise ex
 		elif transition._destination._parent is not self:
 			ex = NotInSameStateMachineError(
 				f"Destination state '{transition._destination._id}' isn't a state of this statemachine.",
-				stateID=transition._destination._id
+				state=transition._destination
 			)
 			ex.add_note("Add it with 'AddState' first.")
 			raise ex
@@ -786,6 +786,10 @@ class State(Element):
 		:returns: Tuple of transitions starting in this state.
 		"""
 		return tuple(self._outboundTransitions)
+
+
+_State = State
+"""Module alias of :class:`State`, for annotations in classes with a property ``State``."""
 
 
 @export
