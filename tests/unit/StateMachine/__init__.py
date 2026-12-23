@@ -959,7 +959,7 @@ class Checks(Testcase):
 
 	def test_UnreachableStates(self) -> None:
 		machine = StateMachine()
-		idle =    State("idle", parent=machine)
+		idle =    State("idle", initial=True, parent=machine)
 		busy =    State("busy", parent=machine)
 		done =    State("done", parent=machine)
 		lost =    State("lost", parent=machine)
@@ -968,23 +968,23 @@ class Checks(Testcase):
 		Transition(busy, done, parent=machine)
 		Transition(done, idle, parent=machine)
 		Transition(lost, idle, parent=machine)
-		machine.InitialState = idle
+		machine.Validate()
 
-		self.assertTupleEqual((lost, orphan), machine.UnreachableStates())
+		self.assertTupleEqual((lost, orphan), machine.UnreachableStates)
 
-	def test_UnreachableStates_NoInitialState(self) -> None:
+	def test_UnreachableStates_NotComputed(self) -> None:
 		machine = StateMachine()
-		State("idle", parent=machine)
+		State("idle", initial=True, parent=machine)
 
 		with self.assertRaises(StateMachineError) as context:
-			machine.UnreachableStates()
+			_ = machine.UnreachableStates
 
-		self.assertEqual("Statemachine has no initial state.", str(context.exception))
-		self.assertListEqual(["Set it with 'InitialState'."], context.exception.__notes__)
+		self.assertEqual("Unreachable states aren't computed.", str(context.exception))
+		self.assertListEqual(["Compute them with 'Validate' first."], context.exception.__notes__)
 
 	def test_DeadStates(self) -> None:
 		machine = StateMachine()
-		idle =    State("idle", parent=machine)
+		idle =    State("idle", initial=True, parent=machine)
 		busy =    State("busy", parent=machine)
 		trap =    State("trap", parent=machine)
 		done =    State("done", parent=machine)
@@ -992,5 +992,91 @@ class Checks(Testcase):
 		Transition(busy, idle, parent=machine)
 		Transition(busy, trap, parent=machine)
 		Transition(trap, trap, parent=machine)
+		machine.Validate()
 
-		self.assertTupleEqual((trap, done), machine.DeadStates())
+		self.assertTupleEqual((trap, done), machine.DeadStates)
+
+	def test_DeadStates_NotComputed(self) -> None:
+		machine = StateMachine()
+		State("idle", initial=True, parent=machine)
+
+		with self.assertRaises(StateMachineError) as context:
+			_ = machine.DeadStates
+
+		self.assertEqual("Dead states aren't computed.", str(context.exception))
+		self.assertListEqual(["Compute them with 'Validate' first."], context.exception.__notes__)
+
+	def test_Validate_NoInitialState(self) -> None:
+		"""Without initial state, nothing is computed."""
+		machine = StateMachine()
+		State("idle", parent=machine)
+
+		with self.assertRaises(StateMachineError):
+			machine.Validate()
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates
+
+	def test_Reset_AddState(self) -> None:
+		machine = StateMachine()
+		State("idle", initial=True, parent=machine)
+		machine.Validate()
+
+		machine.AddState(State("busy"))
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates
+
+	def test_Validate_AddedInitialState(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", initial=True, parent=machine)
+		machine.Validate()
+
+		machine.InitialState = None
+		busy =                 machine.AddState(State("busy", initial=True))
+		Transition(busy, idle)
+		machine.Validate()
+
+		self.assertTupleEqual((), machine.UnreachableStates)
+		self.assertTupleEqual((idle, ), machine.DeadStates)
+
+	def test_Reset_AddTransition(self) -> None:
+		machine = StateMachine()
+		idle =    State("idle", initial=True, parent=machine)
+		busy =    State("busy", parent=machine)
+		machine.Validate()
+
+		self.assertTupleEqual((busy, ), machine.UnreachableStates)
+
+		Transition(idle, busy)
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates
+
+		machine.Validate()
+
+		self.assertTupleEqual((), machine.UnreachableStates)
+		self.assertTupleEqual((busy, ), machine.DeadStates)
+
+	def test_Reset_InitialState(self) -> None:
+		machine = StateMachine()
+		State("idle", initial=True, parent=machine)
+		busy =    State("busy", parent=machine)
+		machine.Validate()
+
+		machine.InitialState = busy
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.UnreachableStates
+
+		with self.assertRaises(StateMachineError):
+			_ = machine.DeadStates

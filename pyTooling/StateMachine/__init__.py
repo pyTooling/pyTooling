@@ -275,13 +275,15 @@ class StateMachine(Base):
 	Represents a statemachine (graph) in a statemachine diagram (directed graph).
 
 	A statemachine contains states with unique IDs and the transitions between its states. One of its states can be the
-	initial state.
+	initial state. :meth:`Validate` computes the unreachable and dead states; a change of the statemachine resets them.
 	"""
 
-	_name:         Nullable[str]          #: Name of the statemachine.
-	_states:       dict[Hashable, State]  #: States of this statemachine by ID, in the order they were added.
-	_transitions:  list[Transition]       #: Transitions of this statemachine, in the order they were added.
-	_initialState: Nullable[State]        #: The state the statemachine starts in.
+	_name:              Nullable[str]                #: Name of the statemachine.
+	_states:            dict[Hashable, State]        #: States of this statemachine by ID, in the order they were added.
+	_transitions:       list[Transition]             #: Transitions of this statemachine, in the order they were added.
+	_initialState:      Nullable[State]              #: The state the statemachine starts in.
+	_unreachableStates: Nullable[tuple[State, ...]]  #: States no path from the initial state reaches, if computed.
+	_deadStates:        Nullable[tuple[State, ...]]  #: States without a transition to another state, if computed.
 
 	def __init__(
 		self,
@@ -337,10 +339,12 @@ class StateMachine(Base):
 			elif name == "":
 				raise ValueError("Parameter 'name' is empty.")
 
-		self._name =         name
-		self._states =       {}
-		self._transitions =  []
-		self._initialState = None
+		self._name =              name
+		self._states =            {}
+		self._transitions =       []
+		self._initialState =      None
+		self._unreachableStates = None
+		self._deadStates =        None
 
 		if states is not None:
 			if not isinstance(states, Iterable):
@@ -399,7 +403,7 @@ class StateMachine(Base):
 
 		The assigned state must be a state of this statemachine; ``None`` unsets the initial state. A state created with
 		``initial=True`` becomes the initial state, when the statemachine adds it. Use :attr:`HasInitialState` to check,
-		if an initial state is set.
+		if an initial state is set. Assigning resets the unreachable and dead states.
 
 		:returns:                           The initial state.
 		:raises TypeError:                  If the assigned value is not of type :class:`State`.
@@ -427,7 +431,9 @@ class StateMachine(Base):
 				ex.add_note("Add it with 'AddState' first.")
 				raise ex
 
-		self._initialState = state
+		self._initialState =      state
+		self._unreachableStates = None
+		self._deadStates =        None
 
 	@readonly
 	def HasInitialState(self) -> bool:
@@ -521,7 +527,7 @@ class StateMachine(Base):
 		"""
 		Add a state to the statemachine.
 
-		A state created with ``initial=True`` becomes the initial state.
+		A state created with ``initial=True`` becomes the initial state. Adding resets the unreachable and dead states.
 
 		:param state:                       State to add.
 		:returns:                           The added state.
@@ -554,6 +560,8 @@ class StateMachine(Base):
 
 		self._states[state._id] = state
 		state._parent =           self
+		self._unreachableStates = None
+		self._deadStates =        None
 
 		if state._initial:
 			self._initialState = state
@@ -565,7 +573,7 @@ class StateMachine(Base):
 		Add a transition between two states of this statemachine.
 
 		The transition is added to the outbound transitions of its source and to the inbound transitions of its
-		destination.
+		destination. Adding resets the unreachable and dead states.
 
 		:param transition:                  Transition to add.
 		:returns:                           The added transition.
@@ -604,7 +612,9 @@ class StateMachine(Base):
 			raise ex
 
 		self._transitions.append(transition)
-		transition._parent = self
+		transition._parent =      self
+		self._unreachableStates = None
+		self._deadStates =        None
 		transition._source._outboundTransitions.append(transition)
 		transition._destination._inboundTransitions.append(transition)
 
@@ -647,7 +657,7 @@ class StateMachine(Base):
 
 	def Validate(self) -> None:
 		"""
-		Validate the statemachine.
+		Validate the statemachine and compute its unreachable and dead states.
 
 		:raises MissingInitialStateError: If the statemachine has no initial state. |br|
 		                                  Set it with :attr:`InitialState` or create a state with ``initial=True``.
@@ -656,6 +666,21 @@ class StateMachine(Base):
 			ex = MissingInitialStateError("Statemachine has no initial state.")
 			ex.add_note("Set it with 'InitialState' or create a state with 'initial=True'.")
 			raise ex
+
+		reached = {self._initialState}
+		stack =   [self._initialState]
+		while len(stack) > 0:
+			for transition in stack.pop()._outboundTransitions:
+				destination = transition._destination
+				if destination not in reached:
+					reached.add(destination)
+					stack.append(destination)
+
+		self._unreachableStates = tuple(state for state in self._states.values() if state not in reached)
+		self._deadStates =        tuple(
+			state for state in self._states.values()
+			if all(transition._destination is state for transition in state._outboundTransitions)
+		)
 
 	@readonly
 	def Outputs(self) -> tuple[str, ...]:
@@ -670,42 +695,40 @@ class StateMachine(Base):
 			if isinstance(action, AssignmentAction)
 		))
 
+	@readonly
 	def UnreachableStates(self) -> tuple[State, ...]:
 		"""
-		Return the states, which no path of transitions from the initial state reaches.
+		Read-only property to access the states, which no path of transitions from the initial state reaches
+		(:attr:`_unreachableStates`).
 
 		:returns:                  Tuple of unreachable states, in the order they were added.
-		:raises StateMachineError: If the statemachine has no initial state. |br|
-		                           Set it with :attr:`InitialState`.
+		:raises StateMachineError: If the unreachable states aren't computed. |br|
+		                           Compute them with :meth:`Validate` first.
 		"""
-		if self._initialState is None:
-			ex = StateMachineError("Statemachine has no initial state.")
-			ex.add_note("Set it with 'InitialState'.")
+		if self._unreachableStates is None:
+			ex = StateMachineError("Unreachable states aren't computed.")
+			ex.add_note("Compute them with 'Validate' first.")
 			raise ex
 
-		reached = {self._initialState}
-		stack =   [self._initialState]
-		while len(stack) > 0:
-			for transition in stack.pop()._outboundTransitions:
-				destination = transition._destination
-				if destination not in reached:
-					reached.add(destination)
-					stack.append(destination)
+		return self._unreachableStates
 
-		return tuple(state for state in self._states.values() if state not in reached)
-
+	@readonly
 	def DeadStates(self) -> tuple[State, ...]:
 		"""
-		Return the states without a transition to another state.
+		Read-only property to access the states without a transition to another state (:attr:`_deadStates`).
 
 		A statemachine reaching such a state stays in it.
 
-		:returns: Tuple of dead states, in the order they were added.
+		:returns:                  Tuple of dead states, in the order they were added.
+		:raises StateMachineError: If the dead states aren't computed. |br|
+		                           Compute them with :meth:`Validate` first.
 		"""
-		return tuple(
-			state for state in self._states.values()
-			if all(transition._destination is state for transition in state._outboundTransitions)
-		)
+		if self._deadStates is None:
+			ex = StateMachineError("Dead states aren't computed.")
+			ex.add_note("Compute them with 'Validate' first.")
+			raise ex
+
+		return self._deadStates
 
 
 @export

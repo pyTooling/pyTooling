@@ -58,8 +58,8 @@ The following example code demonstrates a few features in a compact form:
    print(controller.GetState("Read").Value)  # 01
    print(controller.ContainsState("Done"))   # True
    print(controller.Outputs)                 # ('busy', 'ack')
-   print(controller.UnreachableStates())     # ()
-   print(controller.DeadStates())            # ()
+   print(controller.UnreachableStates)       # ()
+   print(controller.DeadStates)              # ()
 
 
 .. _STRUCT/StateMachine/Features:
@@ -244,20 +244,23 @@ Each exception carries the data it reports as read-only properties: the state ID
 Checks
 ------
 
-:meth:`~pyTooling.StateMachine.StateMachine.UnreachableStates` returns the states no path of transitions from the
-initial state reaches. :meth:`~pyTooling.StateMachine.StateMachine.DeadStates` returns the states without a transition
-to another state: a statemachine reaching such a state stays in it. :attr:`~pyTooling.StateMachine.StateMachine.Outputs`
-returns the targets of all assignment actions.
+:meth:`~pyTooling.StateMachine.StateMachine.Validate` checks the statemachine has an initial state and computes the
+unreachable and dead states: :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates` are the states no path of
+transitions from the initial state reaches, :attr:`~pyTooling.StateMachine.StateMachine.DeadStates` the states without
+a transition to another state: a statemachine reaching such a state stays in it. Reading them before
+:meth:`~pyTooling.StateMachine.StateMachine.Validate` raises a :exc:`~pyTooling.StateMachine.StateMachineError`; adding
+a state or a transition, or assigning :attr:`~pyTooling.StateMachine.StateMachine.InitialState`, resets them.
+:attr:`~pyTooling.StateMachine.StateMachine.Outputs` returns the targets of all assignment actions.
 
 .. code-block:: python
 
    machine = StateMachine()
-   idle =    State("Idle", parent=machine)
+   idle =    State("Idle", initial=True, parent=machine)
    busy =    State("Busy", parent=machine)
    trap =    State("Trap", parent=machine)
-   Transition(idle, busy, parent=machine)
-   Transition(busy, idle, parent=machine)
-   machine.InitialState = idle
+   Transition(idle, busy)
+   Transition(busy, idle)
+   machine.Validate()
 
-   print([state.Name for state in machine.UnreachableStates()])  # ['Trap']
-   print([state.Name for state in machine.DeadStates()])         # ['Trap']
+   print([state.ID for state in machine.UnreachableStates])  # ['Trap']
+   print([state.ID for state in machine.DeadStates])         # ['Trap']
