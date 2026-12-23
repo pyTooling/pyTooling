@@ -797,7 +797,10 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
 			raise ex
 		elif action._parent is not None:
-			raise AlreadyInStateMachineError(f"Action '{action.__class__.__name__}' belongs to an element already.")
+			raise AlreadyInStateMachineError(
+				f"Action '{action.__class__.__name__}' belongs to an element already.",
+				element=action
+			)
 
 		self._actions.append(action)
 		action._parent = self

@@ -169,7 +169,7 @@ Transition
 ==========
 
 A transition connects a source state with a destination state of the same statemachine. It has an optional condition of
-any type - ``None`` means always -, an optional value of any type and Mealy actions: the actions done, when the
+any type (``None`` means always), an optional value of any type and Mealy actions: the actions done, when the
 statemachine takes the transition. An implicit transition stands for staying in a state, because nothing assigns
 another one.
 

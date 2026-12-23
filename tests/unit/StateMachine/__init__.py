@@ -587,6 +587,7 @@ class Actions(Testcase):
 			state.AddAction(action)
 
 		self.assertEqual("Action 'AssignmentAction' belongs to an element already.", str(context.exception))
+		self.assertIs(action, context.exception.Element)
 
 	def test_Actions_Iterable(self) -> None:
 		with self.assertRaises(TypeError) as context:
