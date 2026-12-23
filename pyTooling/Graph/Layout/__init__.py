@@ -1202,25 +1202,41 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 
 	A group is named by its path, e.g. ``lib_utilities/utilities_pkg``: the path of its enclosing group, a slash and its
 	own name, which is its label. The label is written in the box' upper left corner.
+
+	A group may have a vertex, which is drawn as the group's frame, like a composite state around its nested state
+	machine: the vertex' placement has the group's box, and its label is written in the box' upper left corner instead.
 	"""
 
-	_path: str  #: The group's path.
+	_path:   str                #: The group's path.
+	_vertex: Nullable[_Vertex]  #: The vertex drawn as the group's frame, or ``None``.
 
-	def __init__(self, path: str, boundingBox: BoundingBox2D[float], *, parent: Nullable[GraphLayout] = None) -> None:
+	def __init__(
+		self,
+		path:        str,
+		boundingBox: BoundingBox2D[float],
+		*,
+		vertex:      Nullable[_Vertex] = None,
+		parent:      Nullable[GraphLayout] = None
+	) -> None:
 		"""
 		Initializes the placement of a group and registers it at its layout.
 
-		:param path:                 The group's path, its names separated by slashes.
-		:param boundingBox:          The box of the group.
-		:param parent:               Optional, the layout holding the placement. Default: ``None``, no layout.
-		:raises ValueError:          If parameter 'path' is None.
-		:raises TypeError:           If parameter 'path' is not of type :class:`str`.
-		:raises ValueError:          If parameter 'path' is empty.
-		:raises ValueError:          If parameter 'boundingBox' is None.
-		:raises TypeError:           If parameter 'boundingBox' is not of type
-		                             :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
-		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
-		:raises DuplicateGroupError: If the layout given by parameter 'parent' places the group already.
+		:param path:                  The group's path, its names separated by slashes.
+		:param boundingBox:           The box of the group.
+		:param vertex:                Optional, the vertex drawn as the group's frame. Default: ``None``, no vertex.
+		:param parent:                Optional, the layout holding the placement. Default: ``None``, no layout.
+		:raises ValueError:           If parameter 'path' is None.
+		:raises TypeError:            If parameter 'path' is not of type :class:`str`.
+		:raises ValueError:           If parameter 'path' is empty.
+		:raises ValueError:           If parameter 'boundingBox' is None.
+		:raises TypeError:            If parameter 'boundingBox' is not of type
+		                              :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:            If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises NotInSameLayoutError: If the vertex of parameter 'vertex' isn't placed in the layout given by parameter
+		                              'parent'. |br|
+		                              Create the vertex' placement first.
+		:raises DuplicateGroupError:  If the layout given by parameter 'parent' places the group already.
 		"""
 		super().__init__(boundingBox, parent=parent)
 
@@ -1233,7 +1249,19 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 		elif path == "":
 			raise ValueError("Parameter 'path' is empty.")
 
-		self._path = path
+		if vertex is not None:
+			if not isinstance(vertex, Vertex):
+				ex = TypeError("Parameter 'vertex' is not of type 'Vertex'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(vertex)}'.")
+				raise ex
+			elif parent is not None and vertex not in parent._placements:
+				ex = NotInSameLayoutError("Vertex of parameter 'vertex' isn't placed in the layout of parameter 'parent'.")
+				ex.add_note(f"Got vertex {vertex!r}.")
+				ex.add_note("Create the vertex' placement first.")
+				raise ex
+
+		self._path =   path
+		self._vertex = vertex
 
 		if parent is not None:
 			parent._AddGroup(self)
@@ -1255,6 +1283,17 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:returns: The label.
 		"""
 		return self._path.rsplit("/", 1)[-1]
+
+	@readonly
+	def Vertex(self) -> Nullable[_Vertex]:
+		"""
+		Read-only property to access the vertex drawn as the group's frame (:attr:`_vertex`).
+
+		The vertex' placement has the group's box; edges to and from the vertex end at the group's border.
+
+		:returns: The vertex, or ``None``, if the group has no vertex.
+		"""
+		return self._vertex
 
 	@readonly
 	def Depth(self) -> int:

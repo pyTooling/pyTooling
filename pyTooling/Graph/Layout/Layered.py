@@ -340,6 +340,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
 	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]           #: Function naming an edge's port.
 	_group:            Nullable[Callable[[Vertex], Nullable[str]]]                      #: Function returning a vertex' group path.
+	_groupVertex:      Nullable[Callable[[Vertex], bool]] #: Function marking the vertex drawn as its group's frame.
 
 	def __init__(
 		self,
@@ -370,7 +371,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
 		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
 		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None,
-		group:            Nullable[Callable[[Vertex], Nullable[str]]] = None
+		group:            Nullable[Callable[[Vertex], Nullable[str]]] = None,
+		groupVertex:      Nullable[Callable[[Vertex], bool]] = None
 	) -> None:
 		"""
 		Initializes a layered layout with its settings.
@@ -430,6 +432,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                         Default: ``None``, no edge uses a named port.
 		:param group:            Optional, function returning the path of a vertex' group, its names separated by slashes,
 		                         or ``None`` for a vertex outside of groups. Default: ``None``, no groups.
+		:param groupVertex:      Optional, function returning ``True`` for the vertex of its group, which is drawn as the
+		                         group's frame, and ``False`` for any other vertex. Default: ``None``, no group has a
+		                         vertex.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
 		:raises ValueError:      If parameter 'cycleBreaking' is None.
@@ -492,6 +497,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises TypeError:       If parameter 'ports' is not callable.
 		:raises TypeError:       If parameter 'edgePort' is not callable.
 		:raises TypeError:       If parameter 'group' is not callable.
+		:raises TypeError:       If parameter 'groupVertex' is not callable.
+		:raises ValueError:      If parameter 'groupVertex' is given without parameter 'group'. |br|
+		                         Return the group paths from a group function.
+		:raises ValueError:      If parameter 'groupVertex' is given with groups laid out integrated (parameter
+		                         'groupLayout' is ``GroupLayout.Integrated``). |br|
+		                         Use ``groupLayout=GroupLayout.Recursive`` for groups with vertices.
 		"""
 		if direction is None:
 			raise ValueError("Parameter 'direction' is None.")
@@ -608,12 +619,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			raise ex
 
 		for name, function in (
-			("label",     label),
-			("edgeLabel", edgeLabel),
-			("port",      port),
-			("ports",     ports),
-			("edgePort",  edgePort),
-			("group",     group)
+			("label",       label),
+			("edgeLabel",   edgeLabel),
+			("port",        port),
+			("ports",       ports),
+			("edgePort",    edgePort),
+			("group",       group),
+			("groupVertex", groupVertex)
 		):
 			if function is not None and not callable(function):
 				ex = TypeError(f"Parameter '{name}' is not callable.")
@@ -624,6 +636,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			ex = ValueError("Parameter 'borderPorts' isn't supported with groups laid out integrated.")
 			ex.add_note("Use 'groupLayout=GroupLayout.Recursive' for border ports with groups.")
 			raise ex
+
+		if groupVertex is not None:
+			if group is None:
+				ex = ValueError("Parameter 'groupVertex' is given without parameter 'group'.")
+				ex.add_note("Return the group paths from a group function.")
+				raise ex
+			elif groupLayout is GroupLayout.Integrated:
+				ex = ValueError("Parameter 'groupVertex' isn't supported with groups laid out integrated.")
+				ex.add_note("Use 'groupLayout=GroupLayout.Recursive' for groups with vertices.")
+				raise ex
 
 		self._direction =        direction
 		self._cycleBreaking =    cycleBreaking
@@ -652,6 +674,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._ports =            ports
 		self._edgePort =         edgePort
 		self._group =            group
+		self._groupVertex =      groupVertex
 
 	@readonly
 	def Direction(self) -> LayoutDirection:
@@ -882,6 +905,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises LayoutError:    If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:      If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
 		:raises TypeError:      If the group function returns neither a :class:`str` nor ``None``.
+		:raises TypeError:      If the group vertex function returns no :class:`bool`.
+		:raises LayoutError:    If the group vertex function returns ``True`` for a vertex outside of groups. |br|
+		                        Return a group path for the vertex from the group function, or ``False`` from the group
+		                        vertex function.
+		:raises LayoutError:    If the group vertex function returns ``True`` for two vertices of one group.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -1005,29 +1033,34 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, {},
 				self._RequestPort, None
 			)
-			layout = GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
+			groups =        {}
+			groupVertices = {}
+			layout =        GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
 		else:
 			if self._groupLayout is GroupLayout.Recursive or self._group is None:
-				boxes, ranks, orders, ports, routes, groups, borderPorts, frame = self._ArrangeGroups(
-					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, borderLabels
+				boxes, ranks, orders, ports, routes, groups, groupVertices, borderPorts, frame = self._ArrangeGroups(
+					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, borderLabels,
+					labels
 				)
 			else:
 				boxes, ranks, orders, ports, routes, groups = self._ArrangeIntegrated(
 					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints
 				)
-				borderPorts = {}
-				frame =       None
+				groupVertices = {}
+				borderPorts =   {}
+				frame =         None
 
 			layout = GraphLayout(
 				graph, self._direction, font, self._arrowLength, omittedEdges, frame if self._borderPorts else None
 			)
-			for path, box in groups.items():
-				GroupPlacement(path, box, parent=layout)
 
 		for node, vertex in enumerate(vertexList):
 			placement = VertexPlacement(vertex, labels[vertex], boxes[node], ranks[node], orders[node], parent=layout)
 			for name, (side, position) in ports[node].items():
 				PortPlacement(name, side, position, parent=placement)
+
+		for path, box in groups.items():
+			GroupPlacement(path, box, vertex=groupVertices.get(path, None), parent=layout)
 
 		for edge, vertex in zip(borderEdges, leftOut):
 			side, position, labelBox = borderPorts[edge]
