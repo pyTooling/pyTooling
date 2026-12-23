@@ -59,6 +59,15 @@ Version 10.x (2026)
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` cuts the routes' bends (``edgeCorner``) and the boxes'
        corners (``vertexCorner``, per vertex by overriding ``_VertexCorner``).
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Group vertices: parameter ``groupVertex`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` marks the
+       vertex of a group, which is drawn as the group's frame, like a UML composite state around its region
+       (:attr:`GroupPlacement.Vertex <pyTooling.Graph.Layout.GroupPlacement.Vertex>`): edges from outside end at the
+       frame's outside, edges to the group's members start at its inside;
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the frame styled like a box, with the vertex' label
+       and ports. Ports chosen by the layout are spread between the ports with an offset on their side.
+
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 
    .. rubric:: New Features
