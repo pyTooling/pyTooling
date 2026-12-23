@@ -32,16 +32,19 @@
 Unit tests for :mod:`pyTooling.StateMachine`: states, transitions, actions and statemachines, their parent relations,
 key-value-pairs, lookup, iteration, validation, checks and nested statemachines.
 """
-from pyTooling.Exceptions   import AlreadyInHierarchyError, CycleError, DuplicateElementError, ElementNotFoundError, \
-                                   NotInSameHierarchyError, ToolingException
-from pyTooling.MetaClasses  import AbstractClassError
-from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
-                                   DuplicateInitialStateError, DuplicateInputError, DuplicateNestedStateMachineError, \
-                                   DuplicateOutputError, DuplicateStateError, EntryExitActionsMixin, \
-                                   MissingInitialStateError, NestedDeclarationError, NotAnalyzedError, \
-                                   NotInSameStateMachineError, ResetAction, State, StateMachine, \
-                                   StateMachineCycleError, StateMachineError, StateNotFoundError, Transition
-from pyTooling.Testing      import Testcase
+from pyTooling.Exceptions           import AlreadyInHierarchyError, CycleError, DuplicateElementError, \
+                                           ElementNotFoundError, NotInSameHierarchyError, ToolingException
+from pyTooling.Graph                import Graph
+from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.MetaClasses          import AbstractClassError
+from pyTooling.StateMachine         import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
+                                           DuplicateInitialStateError, DuplicateInputError, \
+                                           DuplicateNestedStateMachineError, DuplicateOutputError, \
+                                           DuplicateStateError, EntryExitActionsMixin, MissingInitialStateError, \
+                                           NestedDeclarationError, NotAnalyzedError, NotInSameStateMachineError, \
+                                           ResetAction, State, StateMachine, StateMachineCycleError, \
+                                           StateMachineError, StateNotFoundError, Transition
+from pyTooling.Testing              import Testcase
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -2015,3 +2018,156 @@ class Nesting(Testcase):
 
 		with self.assertRaises(NestedDeclarationError):
 			State("idle", stateMachine=StateMachine(inputs=["ready"]))
+
+
+class GraphConversion(Testcase):
+	def test_Empty(self) -> None:
+		graph = StateMachine().ToGraph()
+
+		self.assertIsInstance(graph, Graph)
+		self.assertIsNone(graph.Name)
+		self.assertEqual(0, graph.VertexCount)
+		self.assertEqual(0, graph.EdgeCount)
+		self.assertIsNone(graph.EntryPoints)
+
+	def test_NameAndKeyValuePairs(self) -> None:
+		"""The graph is named like the statemachine and carries a copy of its key-value-pairs."""
+		machine = StateMachine("controller", keyValuePairs={"clock": "clk"})
+		graph =   machine.ToGraph()
+
+		graph["clock"] = "clock"
+
+		self.assertEqual("controller", graph.Name)
+		self.assertEqual("clock", graph["clock"])
+		self.assertEqual("clk", machine["clock"])
+
+	def test_Vertices(self) -> None:
+		"""A vertex per state: the state as value, the path of state IDs as ID, no group."""
+		machine = StateMachine()
+		idle =    State("idle", keyValuePairs={"color": "red"}, parent=machine)
+		busy =    State("busy", parent=machine)
+		graph =   machine.ToGraph()
+
+		vertices = list(graph.IterateVertices())
+		self.assertEqual(2, graph.VertexCount)
+		self.assertListEqual([("idle", ), ("busy", )], [vertex.ID for vertex in vertices])
+		self.assertIs(idle, vertices[0].Value)
+		self.assertIs(busy, vertices[1].Value)
+		self.assertIs(busy, graph.GetVertexByID(("busy", )).Value)
+		for vertex in vertices:
+			self.assertEqual(0, len(vertex))
+
+	def test_Vertices_IDs(self) -> None:
+		"""An ID of any hashable type is kept in the path."""
+		machine = StateMachine()
+		first =   State(1, parent=machine)
+		graph =   machine.ToGraph()
+
+		self.assertIs(first, graph.GetVertexByID((1, )).Value)
+
+	def test_Edges(self) -> None:
+		"""An edge per transition in their order, the transition as value, also for a self-loop."""
+		machine = StateMachine()
+		idle =    State("idle", parent=machine)
+		busy =    State("busy", parent=machine)
+		start =   Transition(idle, busy, "start")
+		done =    Transition(busy, idle, "done")
+		wait =    Transition(busy, busy, implicit=True)
+		graph =   machine.ToGraph()
+
+		edges = list(graph.IterateEdges())
+		self.assertEqual(3, graph.EdgeCount)
+		self.assertListEqual([start, done, wait], [edge.Value for edge in edges])
+		self.assertIs(idle, edges[0].Source.Value)
+		self.assertIs(busy, edges[0].Destination.Value)
+		self.assertIs(busy, edges[1].Source.Value)
+		self.assertIs(idle, edges[1].Destination.Value)
+		self.assertIs(edges[2].Source, edges[2].Destination)
+		self.assertIs(busy, edges[2].Source.Value)
+
+	def test_EntryPoints(self) -> None:
+		"""The initial state's vertex is the graph's entry point."""
+		machine = StateMachine()
+		idle =    State("idle", parent=machine)
+		busy =    State("busy", initial=True, parent=machine)
+		graph =   machine.ToGraph()
+
+		self.assertListEqual([busy], [vertex.Value for vertex in graph.EntryPoints])
+		self.assertFalse(graph.GetVertexByID((idle.ID, )).IsEntryPoint)
+
+	def test_Nested(self) -> None:
+		"""Nested statemachines: paths as IDs, a reused ID, groups as text, entry points of every level."""
+		controller = StateMachine("controller")
+		idle =       State("Idle", initial=True, parent=controller)
+		busy =       State("Busy", parent=controller)
+		transfer =   StateMachine("transfer", parent=busy)
+		address =    State("Address", initial=True, parent=transfer)
+		data =       State("Data", parent=transfer)
+		burst =      StateMachine("burst", parent=data)
+		beat =       State("Beat", parent=burst)
+		nestedIdle = State("Idle", parent=burst)
+		Transition(idle,    busy)
+		Transition(busy,    idle)
+		Transition(address, data)
+		Transition(beat,    nestedIdle)
+		graph = controller.ToGraph()
+
+		vertices = list(graph.IterateVertices())
+		self.assertListEqual(
+			[
+				("Idle", ), ("Busy", ), ("Busy", "Address"), ("Busy", "Data"), ("Busy", "Data", "Beat"),
+				("Busy", "Data", "Idle")
+			],
+			[vertex.ID for vertex in vertices]
+		)
+		self.assertListEqual(
+			[idle, busy, address, data, beat, nestedIdle],
+			[vertex.Value for vertex in vertices]
+		)
+		self.assertListEqual(
+			[None, None, "Busy", "Busy", "Busy/Data", "Busy/Data"],
+			[vertex.get("group") for vertex in vertices]
+		)
+		self.assertListEqual([idle, address], [vertex.Value for vertex in graph.EntryPoints])
+
+		edges = list(graph.IterateEdges())
+		self.assertEqual(4, graph.EdgeCount)
+		self.assertIs(beat, edges[3].Source.Value)
+		self.assertIs(nestedIdle, edges[3].Destination.Value)
+
+	def test_Nested_FromNestedStateMachine(self) -> None:
+		"""A nested statemachine converts with paths starting at itself."""
+		busy =     State("Busy", parent=StateMachine())
+		transfer = StateMachine("transfer", parent=busy)
+		address =  State("Address", parent=transfer)
+		graph =    transfer.ToGraph()
+
+		self.assertEqual("transfer", graph.Name)
+		self.assertIs(address, graph.GetVertexByID(("Address", )).Value)
+		self.assertNotIn("group", graph.GetVertexByID(("Address", )))
+		self.assertIsNone(graph.EntryPoints)
+
+	def test_Nested_IDs(self) -> None:
+		"""The group path is the text of the composite states' IDs."""
+		machine = StateMachine()
+		outer =   State(2, parent=machine)
+		inner =   State(3, parent=StateMachine(parent=outer))
+		State(4, parent=StateMachine(parent=inner))
+		graph =   machine.ToGraph()
+
+		self.assertEqual("2", graph.GetVertexByID((2, 3))["group"])
+		self.assertEqual("2/3", graph.GetVertexByID((2, 3, 4))["group"])
+
+	def test_Layout(self) -> None:
+		"""The key-value-pair 'group' gives a layered layout the groups of the nested statemachines."""
+		controller = StateMachine("controller")
+		busy =       State("Busy", initial=True, parent=controller)
+		data =       State("Data", parent=StateMachine(parent=busy))
+		State("Beat", parent=StateMachine(parent=data))
+
+		layout = LayeredLayout(
+			label=lambda vertex: vertex.Value.ID,
+			group=lambda vertex: vertex.get("group")
+		).Compute(controller.ToGraph())
+
+		self.assertListEqual(["Busy", "Busy/Data"], [group.Path for group in layout.Groups])
