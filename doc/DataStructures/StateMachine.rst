@@ -39,31 +39,32 @@ extracted from. Its terms follow UML state machines, see :ref:`STRUCT/StateMachi
 
 The following example code demonstrates a few features in a compact form:
 
-.. code-block:: python
+.. grid:: 2
 
-   from pyTooling.StateMachine import AssignmentAction, State, StateMachine, Transition
+   .. grid-item::
+      :columns: 6
 
-   controller = StateMachine("controller", inputs=["request", "we", "ready"], outputs=["busy", "ack", "error"])
-   idle =  State("Idle",  value="00", initial=True, parent=controller)
-   read =  State("Read",  value="01", actions=[AssignmentAction("busy", "'1'")], parent=controller)
-   write = State("Write", value="10", actions=[AssignmentAction("busy", "'1'")], parent=controller)
-   done =  State("Done",  value="11", parent=controller)
+      .. literalinclude:: ../../tests/example/StateMachine/Comprehensive.py
+         :language: python
+         :start-at: from pyTooling.StateMachine
+         :tab-width: 2
 
-   Transition(idle,  read,  "request = '1' and we = '0'")
-   Transition(idle,  write, "request = '1' and we = '1'", actions=[AssignmentAction("ack", "'1'")])
-   Transition(read,  done,  "ready = '1'")
-   Transition(write, done,  "ready = '1'")
-   Transition(done,  idle)
-   controller.Validate()
-   controller.Analyze()
+   .. grid-item::
+      :columns: 6
 
-   print(controller.GetState("Read").Value)  # 01
-   print(controller.ContainsState("Done"))   # True
-   print(controller.Inputs)                  # ('request', 'we', 'ready')
-   print(controller.Outputs)                 # ('busy', 'ack', 'error')
-   print(controller.UnreachableStates)       # ()
-   print(controller.DeadStates)              # ()
-   print(controller.UnassignedOutputs)       # ('error',)
+      .. pytooling:canvas::
+         :caption: The statemachine of the comprehensive example.
+
+         from pyTooling.Graph.Layout.Layered import LayeredLayout
+         from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+         from tests.example.StateMachine.Comprehensive import controller
+
+         layout = LayeredLayout(
+           label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+           edgeLabel=lambda edge: edge.Value.Condition,
+           group=lambda vertex: vertex.get("group")
+         ).Compute(controller.ToGraph())
+         canvas = CanvasBuilder(margin=10).Build(layout)
 
 
 .. _STRUCT/StateMachine/Features:
@@ -85,6 +86,8 @@ Features
 * Every exception carries the data it reports as fields, e.g. the ID of a state not found.
 * States are looked up by ID; states and transitions are iterated, optionally filtered by a predicate.
 * Checks find unreachable states, dead states and declared outputs no action assigns.
+* A statemachine converts into a :class:`~pyTooling.Graph.Graph`, which :mod:`pyTooling.Graph.Layout` lays out and
+  draws.
 
 
 
@@ -104,6 +107,8 @@ Planned Features
 
 * Orthogonal states (several regions), pseudo-states, final states, events and transition kinds, following UML state
   machines (see :ref:`STRUCT/StateMachine/UML`).
+* Drawings in UML notation: a composite state as the frame of its nested statemachine, transitions ending at the frame,
+  and the initial state marked by a filled circle with an arrow.
 
 
 
@@ -116,7 +121,6 @@ Out of Scope
   the clock or the reset, belong to a class deriving from :class:`~pyTooling.StateMachine.StateMachine` next to the
   extraction.
 * **Simulation.** A statemachine is a description; it isn't executed.
-* **Drawing.** A statechart drawing is made from a statemachine by a front end.
 
 
 
@@ -149,15 +153,32 @@ transition; a nested statemachine belongs to a state. An element gets its parent
 statemachine of its source state, if the source state belongs to one. An element belongs to one parent; adding it to a
 second one raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
 
-.. code-block:: python
+.. grid:: 2
 
-   machine = StateMachine()
-   idle =    State("Idle", parent=machine)
-   busy =    machine.AddState(State("Busy"))
-   start =   Transition(idle, busy)
+   .. grid-item::
+      :columns: 6
 
-   print(idle.Parent is machine)   # True
-   print(start.Parent is machine)  # True
+      .. literalinclude:: ../../tests/example/StateMachine/ParentRelations.py
+         :language: python
+         :start-at: from pyTooling.StateMachine
+         :tab-width: 2
+
+   .. grid-item::
+      :columns: 6
+
+      .. pytooling:canvas::
+         :caption: A statemachine with two states and a transition.
+
+         from pyTooling.Graph.Layout.Layered import LayeredLayout
+         from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+         from tests.example.StateMachine.ParentRelations import machine
+
+         layout = LayeredLayout(
+           label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+           edgeLabel=lambda edge: edge.Value.Condition,
+           group=lambda vertex: vertex.get("group")
+         ).Compute(machine.ToGraph())
+         canvas = CanvasBuilder(margin=10).Build(layout)
 
 
 .. _STRUCT/StateMachine/State:
@@ -223,29 +244,32 @@ the statemachine, by parameter ``stateMachine`` of the state, or by
   :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes the unreachable and dead states of each nested
   statemachine. The root statemachine computes the unassigned outputs of the whole hierarchy.
 
-.. code-block:: python
+.. grid:: 2
 
-   controller = StateMachine("controller", outputs=["busy", "strobe"])
-   idle =       State("Idle", initial=True, parent=controller)
-   busy =       State("Busy", parent=controller)
-   transfer =   StateMachine("transfer", parent=busy)
-   address =    State("Address", initial=True, parent=transfer)
-   data =       State("Data", actions=[AssignmentAction("strobe", "'1'")], parent=transfer)
+   .. grid-item::
+      :columns: 6
 
-   Transition(idle,    busy)
-   Transition(busy,    idle)
-   Transition(address, data)
-   Transition(data,    address)
-   controller.Validate()
-   controller.Analyze()
+      .. literalinclude:: ../../tests/example/StateMachine/Composite.py
+         :language: python
+         :start-at: from pyTooling.StateMachine
+         :tab-width: 2
 
-   print(transfer.Parent is busy)        # True
-   print(transfer.Root is controller)    # True
-   print(transfer.Outputs)               # ('busy', 'strobe')
-   print(controller.UnassignedOutputs)   # ('busy',)
-   print(busy.HasNestedStateMachine)     # True
-   print(data.Parent is transfer)        # True
-   print(transfer.UnreachableStates)     # ()
+   .. grid-item::
+      :columns: 6
+
+      .. pytooling:canvas::
+         :caption: Composite state Busy, its nested statemachine beside it.
+
+         from pyTooling.Graph.Layout.Layered import LayeredLayout
+         from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+         from tests.example.StateMachine.Composite import controller
+
+         layout = LayeredLayout(
+           label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+           edgeLabel=lambda edge: edge.Value.Condition,
+           group=lambda vertex: vertex.get("group")
+         ).Compute(controller.ToGraph())
+         canvas = CanvasBuilder(margin=10).Build(layout)
 
 
 .. _STRUCT/StateMachine/Transition:
@@ -315,16 +339,32 @@ inputs or outputs (:attr:`~pyTooling.StateMachine.NestedDeclarationError.StateMa
 its own statemachine (:attr:`~pyTooling.StateMachine.StateMachineCycleError.State`), or the element belonging to another
 parent already (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Element`).
 
-.. code-block:: python
+.. grid:: 2
 
-   machine = StateMachine()
-   State("Idle", parent=machine)
+   .. grid-item::
+      :columns: 6
 
-   print(machine.HasInitialState)  # False
-   try:
-     machine.GetState("Busy")
-   except StateNotFoundError as ex:
-     print(ex.StateID)             # Busy
+      .. literalinclude:: ../../tests/example/StateMachine/Lookup.py
+         :language: python
+         :start-at: from pyTooling.StateMachine
+         :tab-width: 2
+
+   .. grid-item::
+      :columns: 6
+
+      .. pytooling:canvas::
+         :caption: A statemachine with one state.
+
+         from pyTooling.Graph.Layout.Layered import LayeredLayout
+         from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+         from tests.example.StateMachine.Lookup import machine
+
+         layout = LayeredLayout(
+           label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+           edgeLabel=lambda edge: edge.Value.Condition,
+           group=lambda vertex: vertex.get("group")
+         ).Compute(machine.ToGraph())
+         canvas = CanvasBuilder(margin=10).Build(layout)
 
 .. condensed-class:: pyTooling.StateMachine.StateMachine
 
@@ -345,17 +385,32 @@ which are of any type. The declared outputs no assignment action assigns are com
 :meth:`~pyTooling.StateMachine.StateMachine.Analyze` (see :ref:`STRUCT/StateMachine/Checks`). With nested
 statemachines, only the root statemachine declares inputs and outputs (see :ref:`STRUCT/StateMachine/Composite`).
 
-.. code-block:: python
+.. grid:: 2
 
-   machine = StateMachine(inputs=["start"])
-   idle =    State("Idle", actions=[AssignmentAction("ready", "'1'")], parent=machine)
+   .. grid-item::
+      :columns: 6
 
-   print(machine.Inputs)   # ('start',)
-   print(machine.Outputs)  # ()
+      .. literalinclude:: ../../tests/example/StateMachine/InputsAndOutputs.py
+         :language: python
+         :start-at: from pyTooling.StateMachine
+         :tab-width: 2
 
-   machine.AddOutput("ready")
-   machine.AddOutput("busy")
-   print(machine.Outputs)  # ('ready', 'busy')
+   .. grid-item::
+      :columns: 6
+
+      .. pytooling:canvas::
+         :caption: A statemachine with one state.
+
+         from pyTooling.Graph.Layout.Layered import LayeredLayout
+         from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+         from tests.example.StateMachine.InputsAndOutputs import machine
+
+         layout = LayeredLayout(
+           label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+           edgeLabel=lambda edge: edge.Value.Condition,
+           group=lambda vertex: vertex.get("group")
+         ).Compute(machine.ToGraph())
+         canvas = CanvasBuilder(margin=10).Build(layout)
 
 
 .. _STRUCT/StateMachine/Checks:
@@ -382,19 +437,70 @@ transition, an output or an action of a state or a transition of the statemachin
 :attr:`~pyTooling.StateMachine.StateMachine.InitialState`; nesting a statemachine or changing a nested one resets the
 unassigned outputs of the root statemachine.
 
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      .. literalinclude:: ../../tests/example/StateMachine/Checks.py
+         :language: python
+         :start-at: from pyTooling.StateMachine
+         :tab-width: 2
+
+   .. grid-item::
+      :columns: 6
+
+      .. pytooling:canvas::
+         :caption: State Trap is unreachable and dead.
+
+         from pyTooling.Graph.Layout.Layered import LayeredLayout
+         from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+         from tests.example.StateMachine.Checks import machine
+
+         layout = LayeredLayout(
+           label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+           edgeLabel=lambda edge: edge.Value.Condition,
+           group=lambda vertex: vertex.get("group")
+         ).Compute(machine.ToGraph())
+         canvas = CanvasBuilder(margin=10).Build(layout)
+
+
+.. _STRUCT/StateMachine/Graph:
+
+Graph and Drawing
+-----------------
+
+:meth:`~pyTooling.StateMachine.StateMachine.ToGraph` converts a statemachine and its nested statemachines into a
+:class:`~pyTooling.Graph.Graph`:
+
+* A state becomes a vertex, whose value is the state. Its ID is the path of state IDs from the statemachine to the
+  state, a tuple like ``("Idle", )`` or ``("Busy", "Address")`` for a state of the statemachine nested in state
+  ``Busy``, so a nested statemachine may reuse an ID.
+* A transition becomes an edge from its source's vertex to its destination's vertex, whose value is the transition.
+* The vertices of a nested statemachine carry the key-value-pair ``group``: the IDs of the composite states as text,
+  separated by slashes, e.g. ``"Busy"``.
+* The initial states are the graph's :ref:`entry points <STRUCT/Graph/EntryPoints>`, the statemachine's first.
+* The graph is named like the statemachine and carries a copy of its key-value-pairs.
+
+:class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` lays out the graph and
+:class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it (see :ref:`STRUCT/Graph/Layout`). The label functions
+choose the texts: the model has no text form of a condition or an action. The drawings on this page are made by this
+code, here for ``controller`` of the :ref:`composite state's example <STRUCT/StateMachine/Composite>`. A nested
+statemachine is a frame beside its composite state, labelled with the composite state's ID.
+
 .. code-block:: python
 
-   machine = StateMachine(outputs=["busy", "error"])
-   idle =    State("Idle", initial=True, parent=machine)
-   busy =    State("Busy", actions=[AssignmentAction("busy", "'1'")], parent=machine)
-   trap =    State("Trap", parent=machine)
-   Transition(idle, busy)
-   Transition(busy, idle)
-   machine.Analyze()
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 
-   print([state.ID for state in machine.UnreachableStates])  # ['Trap']
-   print([state.ID for state in machine.DeadStates])         # ['Trap']
-   print(machine.UnassignedOutputs)                          # ('error',)
+   layout = LayeredLayout(
+     label=lambda vertex: vertex.Value.Name or str(vertex.Value.ID),
+     edgeLabel=lambda edge: edge.Value.Condition,
+     group=lambda vertex: vertex.get("group")
+   ).Compute(controller.ToGraph())
+   canvas = CanvasBuilder(margin=10).Build(layout)
+
+   print(layout.Groups[0].Path)  # Busy
 
 
 .. _STRUCT/StateMachine/UML:
