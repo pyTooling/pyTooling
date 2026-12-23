@@ -1063,8 +1063,12 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
 	Mixin-class for elements carrying actions: a state (Moore actions) and a transition (Mealy actions).
 
 	The actions are kept in the order they were added. The host class provides the field ``_parent``: the statemachine
-	the element belongs to, whose results of :meth:`StateMachine.Analyze` an added action resets. A state's entry and exit
-	actions are fields of :class:`State`.
+	the element belongs to, whose results of :meth:`StateMachine.Analyze` an added action resets.
+
+	.. seealso::
+
+	   :class:`~pyTooling.StateMachine.EntryExitActionsMixin`
+	      |rarr| The entry and exit actions of a state.
 	"""
 
 	_actions: list[Action]  #: Actions of the element, in the order they were added.
@@ -1142,7 +1146,171 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
 
 
 @export
-class State(Element, ActionsMixin):
+class EntryExitActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
+	"""
+	Mixin-class for elements carrying entry and exit actions: a state.
+
+	The entry actions are done, when the statemachine enters the state (UML entry behavior), the exit actions, when it
+	leaves the state (UML exit behavior). Both are kept in the order they were added. The host class provides the field
+	``_parent``: the statemachine the element belongs to, whose results of :meth:`StateMachine.Analyze` an added action
+	resets.
+
+	.. seealso::
+
+	   :class:`~pyTooling.StateMachine.ActionsMixin`
+	      |rarr| The Moore actions of a state and the Mealy actions of a transition.
+	"""
+
+	_onEntryActions: list[Action]  #: Entry actions of the element, in the order they were added.
+	_onExitActions:  list[Action]  #: Exit actions of the element, in the order they were added.
+
+	def __init__(
+		self,
+		onEntryActions: Nullable[Iterable[Action]] = None,
+		onExitActions:  Nullable[Iterable[Action]] = None
+	) -> None:
+		"""
+		Initializes the entry and exit actions of an element.
+
+		:param onEntryActions:              Optional, entry actions of the element. Default: ``None``.
+		:param onExitActions:               Optional, exit actions of the element. Default: ``None``.
+		:raises TypeError:                  If parameter 'onEntryActions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'onEntryActions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'onEntryActions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'onEntryActions' belongs to an element already.
+		:raises TypeError:                  If parameter 'onExitActions' is not iterable.
+		:raises ValueError:                 If an element of parameter 'onExitActions' is ``None``.
+		:raises TypeError:                  If an element of parameter 'onExitActions' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If an element of parameter 'onExitActions' belongs to an element already.
+		"""
+		self._onEntryActions = []
+		self._onExitActions =  []
+
+		if onEntryActions is not None:
+			if not isinstance(onEntryActions, Iterable):
+				ex = TypeError("Parameter 'onEntryActions' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(onEntryActions)}'.")
+				raise ex
+
+			for action in onEntryActions:
+				self.AddOnEntryAction(action)
+
+		if onExitActions is not None:
+			if not isinstance(onExitActions, Iterable):
+				ex = TypeError("Parameter 'onExitActions' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(onExitActions)}'.")
+				raise ex
+
+			for action in onExitActions:
+				self.AddOnExitAction(action)
+
+	@readonly
+	def OnEntryActions(self) -> tuple[Action, ...]:
+		"""
+		Read-only property to return the element's entry actions (:attr:`_onEntryActions`) as a tuple.
+
+		They are done, when the statemachine enters the state (UML entry behavior).
+
+		:returns: Tuple of entry actions, in the order they were added.
+		"""
+		return tuple(self._onEntryActions)
+
+	@readonly
+	def OnEntryActionCount(self) -> int:
+		"""
+		Read-only property to return the number of entry actions of the element.
+
+		:returns: The number of entry actions.
+		"""
+		return len(self._onEntryActions)
+
+	def AddOnEntryAction(self, action: Action) -> Action:
+		"""
+		Add an entry action, which is done after the entry actions the element has already.
+
+		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the element belongs to.
+
+		:param action:                      The action to add.
+		:returns:                           The added action.
+		:raises ValueError:                 If parameter 'action' is None.
+		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
+		"""
+		if action is None:
+			raise ValueError("Parameter 'action' is None.")
+		elif not isinstance(action, Action):
+			ex = TypeError("Parameter 'action' is not of type 'Action'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
+			raise ex
+		elif action._parent is not None:
+			raise AlreadyInStateMachineError(
+				f"Action '{action.__class__.__name__}' belongs to an element already.",
+				element=action
+			)
+
+		self._onEntryActions.append(action)
+		action._parent = self
+
+		if self._parent is not None:
+			self._parent._ResetAnalysis()
+
+		return action
+
+	@readonly
+	def OnExitActions(self) -> tuple[Action, ...]:
+		"""
+		Read-only property to return the element's exit actions (:attr:`_onExitActions`) as a tuple.
+
+		They are done, when the statemachine leaves the state (UML exit behavior).
+
+		:returns: Tuple of exit actions, in the order they were added.
+		"""
+		return tuple(self._onExitActions)
+
+	@readonly
+	def OnExitActionCount(self) -> int:
+		"""
+		Read-only property to return the number of exit actions of the element.
+
+		:returns: The number of exit actions.
+		"""
+		return len(self._onExitActions)
+
+	def AddOnExitAction(self, action: Action) -> Action:
+		"""
+		Add an exit action, which is done after the exit actions the element has already.
+
+		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the element belongs to.
+
+		:param action:                      The action to add.
+		:returns:                           The added action.
+		:raises ValueError:                 If parameter 'action' is None.
+		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
+		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
+		"""
+		if action is None:
+			raise ValueError("Parameter 'action' is None.")
+		elif not isinstance(action, Action):
+			ex = TypeError("Parameter 'action' is not of type 'Action'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
+			raise ex
+		elif action._parent is not None:
+			raise AlreadyInStateMachineError(
+				f"Action '{action.__class__.__name__}' belongs to an element already.",
+				element=action
+			)
+
+		self._onExitActions.append(action)
+		action._parent = self
+
+		if self._parent is not None:
+			self._parent._ResetAnalysis()
+
+		return action
+
+
+@export
+class State(Element, ActionsMixin, EntryExitActionsMixin):
 	"""
 	Represents a state (node/vertex) in a statemachine diagram (directed graph).
 
@@ -1161,8 +1329,6 @@ class State(Element, ActionsMixin):
 	_name:                Nullable[str]           #: Name of the state for display.
 	_value:               Any                     #: Value of the state.
 	_initial:             bool                    #: ``True``, if the state becomes the initial state, when it's added.
-	_onEntryActions:      list[Action]            #: Entry actions of the state, in the order they were added.
-	_onExitActions:       list[Action]            #: Exit actions of the state, in the order they were added.
 	_stateMachine:        Nullable[StateMachine]  #: The nested statemachine, if any.
 	_inboundTransitions:  list[Transition]        #: List of inbound transitions.
 	_outboundTransitions: list[Transition]        #: List of outbound transitions.
@@ -1228,6 +1394,7 @@ class State(Element, ActionsMixin):
 		"""
 		super().__init__(keyValuePairs=keyValuePairs, parent=parent)
 		ActionsMixin.__init__(self, actions)
+		EntryExitActionsMixin.__init__(self, onEntryActions, onExitActions)
 
 		if id is None:
 			raise ValueError("Parameter 'id' is None.")
@@ -1255,29 +1422,9 @@ class State(Element, ActionsMixin):
 		self._name =                name
 		self._value =               value
 		self._initial =             initial
-		self._onEntryActions =      []
-		self._onExitActions =       []
 		self._stateMachine =        None
 		self._inboundTransitions =  []
 		self._outboundTransitions = []
-
-		if onEntryActions is not None:
-			if not isinstance(onEntryActions, Iterable):
-				ex = TypeError("Parameter 'onEntryActions' is not iterable.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(onEntryActions)}'.")
-				raise ex
-
-			for action in onEntryActions:
-				self.AddOnEntryAction(action)
-
-		if onExitActions is not None:
-			if not isinstance(onExitActions, Iterable):
-				ex = TypeError("Parameter 'onExitActions' is not iterable.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(onExitActions)}'.")
-				raise ex
-
-			for action in onExitActions:
-				self.AddOnExitAction(action)
 
 		if stateMachine is not None:
 			self.AddStateMachine(stateMachine)
@@ -1329,110 +1476,6 @@ class State(Element, ActionsMixin):
 		:returns: Tuple of transitions starting in this state.
 		"""
 		return tuple(self._outboundTransitions)
-
-	@readonly
-	def OnEntryActions(self) -> tuple[Action, ...]:
-		"""
-		Read-only property to return the state's entry actions (:attr:`_onEntryActions`) as a tuple.
-
-		They are done, when the statemachine enters the state (UML entry behavior).
-
-		:returns: Tuple of entry actions, in the order they were added.
-		"""
-		return tuple(self._onEntryActions)
-
-	@readonly
-	def OnEntryActionCount(self) -> int:
-		"""
-		Read-only property to return the number of entry actions of the state.
-
-		:returns: The number of entry actions.
-		"""
-		return len(self._onEntryActions)
-
-	def AddOnEntryAction(self, action: Action) -> Action:
-		"""
-		Add an entry action, which is done after the entry actions the state has already.
-
-		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the state belongs to.
-
-		:param action:                      The action to add.
-		:returns:                           The added action.
-		:raises ValueError:                 If parameter 'action' is None.
-		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
-		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
-		"""
-		if action is None:
-			raise ValueError("Parameter 'action' is None.")
-		elif not isinstance(action, Action):
-			ex = TypeError("Parameter 'action' is not of type 'Action'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
-			raise ex
-		elif action._parent is not None:
-			raise AlreadyInStateMachineError(
-				f"Action '{action.__class__.__name__}' belongs to an element already.",
-				element=action
-			)
-
-		self._onEntryActions.append(action)
-		action._parent = self
-
-		if self._parent is not None:
-			self._parent._ResetAnalysis()
-
-		return action
-
-	@readonly
-	def OnExitActions(self) -> tuple[Action, ...]:
-		"""
-		Read-only property to return the state's exit actions (:attr:`_onExitActions`) as a tuple.
-
-		They are done, when the statemachine leaves the state (UML exit behavior).
-
-		:returns: Tuple of exit actions, in the order they were added.
-		"""
-		return tuple(self._onExitActions)
-
-	@readonly
-	def OnExitActionCount(self) -> int:
-		"""
-		Read-only property to return the number of exit actions of the state.
-
-		:returns: The number of exit actions.
-		"""
-		return len(self._onExitActions)
-
-	def AddOnExitAction(self, action: Action) -> Action:
-		"""
-		Add an exit action, which is done after the exit actions the state has already.
-
-		Adding resets the results of :meth:`StateMachine.Analyze` of the statemachine the state belongs to.
-
-		:param action:                      The action to add.
-		:returns:                           The added action.
-		:raises ValueError:                 If parameter 'action' is None.
-		:raises TypeError:                  If parameter 'action' is not of type :class:`Action`.
-		:raises AlreadyInStateMachineError: If parameter 'action' belongs to an element already.
-		"""
-		if action is None:
-			raise ValueError("Parameter 'action' is None.")
-		elif not isinstance(action, Action):
-			ex = TypeError("Parameter 'action' is not of type 'Action'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(action)}'.")
-			raise ex
-		elif action._parent is not None:
-			raise AlreadyInStateMachineError(
-				f"Action '{action.__class__.__name__}' belongs to an element already.",
-				element=action
-			)
-
-		self._onExitActions.append(action)
-		action._parent = self
-
-		if self._parent is not None:
-			self._parent._ResetAnalysis()
-
-		return action
 
 	@readonly
 	def NestedStateMachine(self) -> Nullable[StateMachine]:

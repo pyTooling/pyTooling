@@ -143,7 +143,8 @@ transition; a nested statemachine belongs to a state. An element gets its parent
 ``parent`` of the element, by a parameter of the parent (``states``, ``transitions``, ``actions``, ``onEntryActions``,
 ``onExitActions``, ``stateMachine``), or by an ``Add...`` method (:meth:`~pyTooling.StateMachine.StateMachine.AddState`,
 :meth:`~pyTooling.StateMachine.StateMachine.AddTransition`, :meth:`~pyTooling.StateMachine.ActionsMixin.AddAction`,
-:meth:`~pyTooling.StateMachine.State.AddOnEntryAction`, :meth:`~pyTooling.StateMachine.State.AddOnExitAction`,
+:meth:`~pyTooling.StateMachine.EntryExitActionsMixin.AddOnEntryAction`,
+:meth:`~pyTooling.StateMachine.EntryExitActionsMixin.AddOnExitAction`,
 :meth:`~pyTooling.StateMachine.State.AddStateMachine`). A transition without parameter ``parent`` is added to the
 statemachine of its source state, if the source state belongs to one. An element belongs to one parent; adding it to a
 second one raises an :exc:`~pyTooling.StateMachine.AlreadyInStateMachineError`.
@@ -167,13 +168,15 @@ State
 A state has an ID, unique within its statemachine, e.g. an enumeration literal. It has an optional name for display,
 an optional value of any type, e.g. a bit pattern, and three lists of actions, as the behaviors of a UML state:
 
-* entry actions (:attr:`~pyTooling.StateMachine.State.OnEntryActions`, UML entry behavior): done, when the statemachine
-  enters the state,
+* entry actions (:attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnEntryActions`, UML entry behavior): done, when
+  the statemachine enters the state,
 * Moore actions (:attr:`~pyTooling.StateMachine.ActionsMixin.Actions`, UML do activity): done, while the statemachine is
   in the state,
-* exit actions (:attr:`~pyTooling.StateMachine.State.OnExitActions`, UML exit behavior): done, when the statemachine
-  leaves the state.
+* exit actions (:attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`, UML exit behavior): done, when the
+  statemachine leaves the state.
 
+The Moore actions come from :class:`~pyTooling.StateMachine.ActionsMixin`, which a transition shares for its Mealy
+actions; the entry and exit actions from :class:`~pyTooling.StateMachine.EntryExitActionsMixin`, which only a state has.
 Each list keeps its actions in the order they were added; an action belongs to one list of one element. A state created
 with ``initial=True`` becomes the initial state of its statemachine, when the statemachine adds it; a second such state
 raises a :exc:`~pyTooling.StateMachine.DuplicateInitialStateError`. Its inbound and outbound transitions are set, when
@@ -454,7 +457,7 @@ table lists the UML features and their counterpart in :mod:`pyTooling.StateMachi
      - no
    * - Entry behavior
      - ``State.entry``
-     - :attr:`~pyTooling.StateMachine.State.OnEntryActions`
+     - :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnEntryActions`
      - yes
    * - Do activity
      - ``State.doActivity``
@@ -462,7 +465,7 @@ table lists the UML features and their counterpart in :mod:`pyTooling.StateMachi
      - yes
    * - Exit behavior
      - ``State.exit``
-     - :attr:`~pyTooling.StateMachine.State.OnExitActions`
+     - :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`
      - yes
    * - Transition
      - ``Transition`` (source, target)

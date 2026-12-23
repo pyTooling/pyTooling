@@ -37,9 +37,10 @@ from pyTooling.Exceptions   import AlreadyInHierarchyError, CycleError, Duplicat
 from pyTooling.MetaClasses  import AbstractClassError
 from pyTooling.StateMachine import Action, ActionsMixin, AlreadyInStateMachineError, AssignmentAction, Base, \
                                    DuplicateInitialStateError, DuplicateInputError, DuplicateNestedStateMachineError, \
-                                   DuplicateOutputError, DuplicateStateError, Element, MissingInitialStateError, \
-                                   NotAnalyzedError, NotInSameStateMachineError, ResetAction, State, StateMachine, \
-                                   StateMachineCycleError, StateMachineError, StateNotFoundError, Transition
+                                   DuplicateOutputError, DuplicateStateError, Element, EntryExitActionsMixin, \
+                                   MissingInitialStateError, NotAnalyzedError, NotInSameStateMachineError, \
+                                   ResetAction, State, StateMachine, StateMachineCycleError, StateMachineError, \
+                                   StateNotFoundError, Transition
 from pyTooling.Testing      import Testcase
 
 
@@ -636,6 +637,15 @@ class Actions(Testcase):
 
 
 class EntryAndExitActions(Testcase):
+	def test_Mixin(self) -> None:
+		"""Entry and exit actions come from their own mixin, which only a state has."""
+		state =      State("idle")
+		transition = Transition(state, state)
+
+		self.assertIsInstance(state, EntryExitActionsMixin)
+		self.assertIsInstance(state, ActionsMixin)
+		self.assertNotIsInstance(transition, EntryExitActionsMixin)
+
 	def test_State(self) -> None:
 		state = State("idle")
 
