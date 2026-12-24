@@ -34,7 +34,8 @@ Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
 :mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and its
 arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, or a group's vertex drawn
-as its frame, and the layout's frame with its border ports. A renderer then writes the canvas in a picture format.
+as its frame with a separator below its label, and the layout's frame with its border ports. A renderer then writes the
+canvas in a picture format.
 
 .. code-block:: python
 
@@ -62,8 +63,8 @@ from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D, Corner
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Circle, Polygon, CorneredPolygon, Path, \
-                                          Polyline, Rectangle, Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, LineSegment2D, Circle, Polygon, Path, \
+                                          CorneredPolygon, Polyline, Rectangle, Text, TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, EdgeRoute, \
                                           EdgeLabelPlacement, GroupPlacement, BorderPortPlacement
@@ -87,9 +88,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	* Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose
 	  value is the group's path. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the group's
 	  label in the layout's font, in the frame's top left corner; enclosing groups come first. A group with a vertex
-	  (:attr:`GroupPlacement.Vertex <pyTooling.Graph.Layout.GroupPlacement.Vertex>`) becomes the vertex' shape instead
-	  (:meth:`_DrawGroupVertex`): a rectangle styled like a group's frame with the corners of a box, whose value is the
-	  vertex, with the vertex' label in the top left corner and the vertex' ports.
+	  (:attr:`GroupPlacement.Vertex <pyTooling.Graph.Layout.GroupPlacement.Vertex>`) becomes a
+	  :class:`~pyTooling.Cartesian2D.Groups.Group2D` instead, whose value is the group's path, holding the vertex' shape
+	  (:meth:`_DrawGroupVertex`), a rectangle styled like a group's frame with the corners of a box, whose value is the
+	  vertex, with the vertex' label in the top left corner and the vertex' ports, and with a
+	  :attr:`GroupPlacement.Header <pyTooling.Graph.Layout.GroupPlacement.Header>` the separator below the label
+	  (:meth:`_DrawGroupVertexSeparator`), like a UML composite state's name compartment.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, or with an :attr:`EdgeCorner` a
@@ -109,11 +113,13 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
 	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`).
 
-	The styles of a box, a label, an edge, an edge's label, a group and the frame are returned by :meth:`_VertexStroke`,
-	:meth:`_VertexFill`, :meth:`_LabelFill`, :meth:`_EdgeStroke`, :meth:`_EdgeLabelFill`, :meth:`_GroupStroke` and
-	:meth:`_FrameStroke`, the corners of a box by :meth:`_VertexCorner`, which a derived class overrides to style each
-	element, e.g. by a vertex' key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding
-	:meth:`_PortMarker`, and at a border port, like an off-page connector, by overriding :meth:`_BorderPortMarker`.
+	The styles of a box, a label, an edge, an edge's label, a group, a group's vertex, its separator and the frame are
+	returned by :meth:`_VertexStroke`, :meth:`_VertexFill`, :meth:`_LabelFill`, :meth:`_EdgeStroke`,
+	:meth:`_EdgeLabelFill`, :meth:`_GroupStroke`, :meth:`_GroupVertexStroke`, :meth:`_GroupVertexFill`,
+	:meth:`_GroupVertexSeparatorStroke` and :meth:`_FrameStroke`, the corners of a box by :meth:`_VertexCorner`, which a
+	derived class overrides to style each element, e.g. by a vertex' key-value-pairs. A derived class draws a marker at a
+	port, like a pin, by overriding :meth:`_PortMarker`, and at a border port, like an off-page connector, by overriding
+	:meth:`_BorderPortMarker`.
 	"""
 
 	_PORT_DIRECTIONS: ClassVar[dict[PortSide, tuple[int, int]]] = {
@@ -468,11 +474,17 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			vertex = group._vertex
 			if vertex is None:
 				canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
-			else:
-				vertexShapes[vertex] = shape = self._DrawGroupVertex(
-					placements[vertex], group, edgeEnds.get(vertex, ()), layout, xOffset, yOffset
-				)
-				canvas.AddChild(shape)
+				continue
+
+			placement =            placements[vertex]
+			vertexShapes[vertex] = shape = self._DrawGroupVertex(
+				placement, group, edgeEnds.get(vertex, ()), layout, xOffset, yOffset
+			)
+			shapes: list[Union[Shape[float], LineSegment2D[float]]] = [shape]
+			if group._header is not None:
+				shapes.append(self._DrawGroupVertexSeparator(placement, group, xOffset, yOffset))
+
+			canvas.AddChild(Group2D(None, shapes, value=group._path))
 
 		boxes: list[Shape[float]] = []
 		for vertex, placement in placements.items():
@@ -751,6 +763,36 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			value=placement._vertex
 		)
 
+	def _DrawGroupVertexSeparator(
+		self,
+		placement: VertexPlacement,
+		group:     GroupPlacement,
+		xOffset:   float,
+		yOffset:   float
+	) -> LineSegment2D[float]:
+		"""
+		Return the separator of a group's vertex: a line across the frame, which closes the header with the vertex' label.
+
+		The line runs from the frame's left to its right side, :attr:`GroupPlacement.Header
+		<pyTooling.Graph.Layout.GroupPlacement.Header>` below the frame's top, moved by the offsets, with the stroke of
+		:meth:`_GroupVertexSeparatorStroke`. An edge between the group's vertex and a member of the group, which ends at the
+		frame's top side from the inside, ends at it.
+
+		:param placement: The vertex' placement, whose box is the group's box.
+		:param group:     The group's placement, which has a header.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The line segment in the canvas' coordinates.
+		"""
+		box = group._boundingBox
+		y =   box._minY + group._header + yOffset
+		return LineSegment2D(
+			Point2D(box._minX + xOffset, y),
+			Point2D(box._maxX + xOffset, y),
+			copyPoints=False,
+			stroke=self._GroupVertexSeparatorStroke(group, placement)
+		)
+
 	def _DrawPort(
 		self,
 		placement: VertexPlacement,
@@ -991,6 +1033,18 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         ``None`` by default, no fill, as a group's frame.
 		"""
 		return None
+
+	def _GroupVertexSeparatorStroke(self, group: GroupPlacement, placement: VertexPlacement) -> Stroke:
+		"""
+		Return the line of the separator below the header of a group's vertex.
+
+		A derived class overrides this method, e.g. to return a solid line below a dashed frame.
+
+		:param group:     The group's placement.
+		:param placement: The placement of the group's vertex.
+		:returns:         The stroke of the group vertex' frame (:meth:`_GroupVertexStroke`) by default.
+		"""
+		return self._GroupVertexStroke(group, placement)
 
 	def _FrameStroke(self, layout: GraphLayout) -> Stroke:
 		"""
