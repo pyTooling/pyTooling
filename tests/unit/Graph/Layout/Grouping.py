@@ -154,6 +154,32 @@ class Groups(Testcase):
 			else:
 				self.assertTrue(inside(placement.BoundingBox, layout.GetGroup(path).BoundingBox, 8))
 
+	def test_LabelWidth(self) -> None:
+		"""A group is at least as wide as its label plus the padding on both sides, also around a narrow content."""
+		name =  "a_rather_long_library_name"
+		graph = Graph()
+		Vertex(vertexID="x", graph=graph)
+		layout = LayeredLayout(group=lambda vertex: name, groupPadding=8).Compute(graph)
+		font =   layout.Font
+		box =    layout.GetGroup(name).BoundingBox
+
+		self.assertGreaterEqual(box.MaxX - box.MinX, len(name) * font.CharacterWidth * font.Size + 2 * 8)
+
+	def test_LabelWidth_Horizontal(self) -> None:
+		"""A horizontal layout grows the group to its label's width, too."""
+		name =  "a_rather_long_library_name"
+		graph = Graph()
+		Vertex(vertexID="x", graph=graph)
+		layout = LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			group=lambda vertex: name,
+			groupPadding=8
+		).Compute(graph)
+		font = layout.Font
+		box =  layout.GetGroup(name).BoundingBox
+
+		self.assertGreaterEqual(box.MaxX - box.MinX, len(name) * font.CharacterWidth * font.Size + 2 * 8)
+
 	def test_Nested(self) -> None:
 		graph =  libraries()
 		paths =  {"a.top": "a/x", "a.mid": "a/x"}

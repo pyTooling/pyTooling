@@ -261,7 +261,8 @@ class GroupingMixin(
 			if depth == 0:
 				margins = frameMargins
 			elif groupVertex is None:
-				margins = (padding, padding + header, padding, padding)
+				labelWidth = self._TextSize(level[-1])[0]
+				margins =    (padding, padding + header, padding, padding)
 			else:
 				labelWidth, labelHeight = self._TextSize(labels[vertexList[groupVertex]])
 				margins =                 (padding, padding + labelHeight + header - self._font._size, padding, padding)
@@ -531,7 +532,7 @@ class GroupingMixin(
 			height =      dy + margins[3] + max(
 				[box._maxY for box in boxes + labelBoxes] + [point._y for point in routePoints], default=0.0
 			)
-			if groupVertex is not None:
+			if depth > 0:
 				width = max(width, labelWidth + 2 * padding)
 
 			# Continue each edge between the group's vertex and a member straight from its end point to the group's border.

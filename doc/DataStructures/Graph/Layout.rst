@@ -261,7 +261,8 @@ return the same data model and draw the same frames.
 
 The groups are laid out recursively, from the innermost ones outwards: a group's own vertices and subgroups are laid
 out on their own, then the group is one box in the layout of its enclosing group, ``groupPadding`` larger than its
-content on each side, plus a line for its label. An edge leaving a group leaves its content's last rank (an entering
+content on each side, plus a line for its label, and at least as wide as its label plus ``groupPadding`` on both sides.
+An edge leaving a group leaves its content's last rank (an entering
 edge: enters its first rank) and crosses the group's border straight: on the enclosing level, its port on the group's
 box is fixed at that position. The route is joined from the parts of each level; its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort` name
@@ -378,7 +379,7 @@ the vertex' label.
   these ends.
 * A self-loop of the group's vertex is a loop beside the frame.
 * The frame's header is as high as the vertex' label, and the frame at least as wide as the label plus ``groupPadding``
-  on both sides. A group without other members is a frame of that size.
+  on both sides, as any group. A group without other members is a frame of that size.
 * On the enclosing level, the group is an entry or exit point, if its vertex is one.
 * Group vertices use the recursive group layout: ``groupVertex`` with :attr:`GroupLayout.Integrated
   <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>`, or without ``group``, raises :exc:`ValueError`.
