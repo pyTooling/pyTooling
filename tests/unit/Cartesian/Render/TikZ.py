@@ -35,6 +35,7 @@ from pathlib                           import Path
 from tempfile                          import TemporaryDirectory
 
 from pyTooling.Cartesian2D             import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
+                                              ArcCorner, ChamferCorner, \
                                               LineSegment2D as GeometricLineSegment2D, \
                                               ArcSegment2D as GeometricArcSegment2D, \
                                               EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
@@ -44,9 +45,9 @@ from pyTooling.Cartesian2D.Groups      import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                               CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                               EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
-                                              Polygon, Rectangle, Circle, Ellipse, CircularSector, CircularSegment, \
-                                              Annulus, AnnularSector, EllipticalSector, EllipticalSegment, \
-                                              Path as DrawablePath, Polyline, Text
+                                              Polygon, Rectangle, CorneredPolygon, Circle, Ellipse, CircularSector, \
+                                              CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                              EllipticalSegment, Path as DrawablePath, Polyline, Text
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
 from pyTooling.Testing                 import Testcase
 
@@ -58,6 +59,14 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 BLACK = Stroke(1, RGBAColor(0, 0, 0))
+
+
+def _CorneredPolygon() -> CorneredPolygon:
+	return CorneredPolygon(
+		(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)),
+		{0: ChamferCorner(0.5), 2: ArcCorner(1)},
+		stroke=BLACK
+	)
 
 
 def _Lines(*children: object, direction: YAxisDirection = YAxisDirection.Up) -> list[str]:
@@ -224,6 +233,21 @@ class Elements(Testcase):
 		line = _Child(Rectangle(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)))
 
 		self.assertEqual("\\path (0,0) -- (4,0) -- (4,2) -- (0,2) -- cycle;", line)
+
+	def test_CorneredPolygon(self) -> None:
+		"""A cornered polygon is a closed path of its outline: a line and an arc per cut corner."""
+		line = _Child(_CorneredPolygon())
+
+		self.assertEqual(
+			"\\path[draw={rgb,255:red,0;green,0;blue,0}, line width=1pt] (0.5,0) -- (4,0) -- (4,1) "
+			"arc[start angle=0, delta angle=90, radius=1] -- (0,2) -- (0,0.5) -- (0.5,0) -- cycle;",
+			line
+		)
+
+	def test_CorneredPolygon_Down(self) -> None:
+		line = _Child(_CorneredPolygon(), direction=YAxisDirection.Down)
+
+		self.assertIn("(4,-1) arc[start angle=0, delta angle=-90, radius=1] -- (0,-2)", line)
 
 	def test_Circle(self) -> None:
 		line = _Child(Circle(Point2D(5, 6), 2.5))

@@ -33,14 +33,15 @@ Unit tests for :mod:`pyTooling.Cartesian2D`: points, offsets and sizes, their co
 arithmetic.
 """
 from copy                         import copy, deepcopy
-from math                         import isclose, nextafter, pi, sqrt
+from math                         import inf, isclose, nextafter, pi, sqrt
 
 from pyTooling.Cartesian2D        import Base2D, Element2D, Origin2D, Point2D, DerivedPoint2D, BaseVector2D, Vector2D, \
                                          Offset2D, Size2D, BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
                                          EllipticalArcSegment2D, BezierSegment2D, QuadraticBezierSegment2D, \
                                          CubicBezierSegment2D, Alignment2D, Line2D, VerticalLine2D, HorizontalLine2D, \
-                                         Ray2D, SweepDirection, Angle, AlreadyOwnedError, DuplicatePointError, \
-                                         NoAreaError, NotOwnedError, chordPoint, circumcenter
+                                         Ray2D, SweepDirection, Angle, Corner, ArcCorner, BezierCorner, ChamferCorner, \
+                                         AlreadyOwnedError, DuplicatePointError, NoAreaError, NotOwnedError, \
+                                         chordPoint, circumcenter
 from pyTooling.Cartesian2D.Shapes import Polygon, Rectangle, Circle, Ellipse, EllipticalSector, Path, Shape
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian3D        import Point3D, Offset3D
@@ -680,6 +681,156 @@ class GeometryFunctions(Testcase):
 			["Got points (0, 0), (2, 1) and (4, 2).", "Three points on one line have no circle through them."],
 			context.exception.__notes__
 		)
+
+
+class Corners(Testcase):
+	def test_Corner(self) -> None:
+		with self.assertRaises(AbstractClassError) as context:
+			_ = Corner()
+
+		self.assertEqual(
+			"Class 'Corner' is abstract. The following methods: '_Distance', '_Segment' need to be overridden in a derived "
+			"class.",
+			str(context.exception)
+		)
+
+	def test_ArcCorner(self) -> None:
+		corner = ArcCorner(4)
+
+		self.assertEqual(4, corner.Radius)
+		self.assertEqual("ArcCorner(4)", repr(corner))
+
+	def test_ArcCorner_RadiusNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ArcCorner(None)
+
+		self.assertEqual("Parameter 'radius' is None.", str(context.exception))
+
+	def test_ArcCorner_RadiusStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ArcCorner("4")
+
+		self.assertEqual("Parameter 'radius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_ArcCorner_RadiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ArcCorner(0)
+
+		self.assertEqual("Parameter 'radius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_ArcCorner_RadiusNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ArcCorner(-1.5)
+
+		self.assertEqual("Parameter 'radius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '-1.5'."], context.exception.__notes__)
+
+	def test_ArcCorner_RadiusInf(self) -> None:
+		"""An arc of infinite radius is no arc: the smooth corner is a :class:`BezierCorner`."""
+		with self.assertRaises(ValueError) as context:
+			_ = ArcCorner(inf)
+
+		self.assertEqual("Parameter 'radius' isn't finite.", str(context.exception))
+		self.assertListEqual(["Got value 'inf'."], context.exception.__notes__)
+
+	def test_BezierCorner(self) -> None:
+		corner = BezierCorner(4.5)
+
+		self.assertEqual(4.5, corner.Radius)
+		self.assertEqual("BezierCorner(4.5)", repr(corner))
+
+	def test_BezierCorner_Smooth(self) -> None:
+		"""The default radius ``math.inf`` means a smooth curve through the edges' midpoints."""
+		corner = BezierCorner()
+
+		self.assertEqual(inf, corner.Radius)
+		self.assertEqual("BezierCorner(inf)", repr(corner))
+		self.assertEqual(BezierCorner(inf), corner)
+
+	def test_BezierCorner_RadiusNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BezierCorner(None)
+
+		self.assertEqual("Parameter 'radius' is None.", str(context.exception))
+
+	def test_BezierCorner_RadiusStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = BezierCorner("inf")
+
+		self.assertEqual("Parameter 'radius' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_BezierCorner_RadiusZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BezierCorner(0)
+
+		self.assertEqual("Parameter 'radius' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_ChamferCorner(self) -> None:
+		corner = ChamferCorner(3)
+
+		self.assertEqual(3, corner.Distance)
+		self.assertEqual("ChamferCorner(3)", repr(corner))
+
+	def test_ChamferCorner_DistanceNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ChamferCorner(None)
+
+		self.assertEqual("Parameter 'distance' is None.", str(context.exception))
+
+	def test_ChamferCorner_DistanceStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ChamferCorner("3")
+
+		self.assertEqual("Parameter 'distance' is not of type 'float' or 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_ChamferCorner_DistanceZero(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ChamferCorner(0)
+
+		self.assertEqual("Parameter 'distance' isn't positive.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_ChamferCorner_DistanceInf(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = ChamferCorner(inf)
+
+		self.assertEqual("Parameter 'distance' isn't finite.", str(context.exception))
+		self.assertListEqual(["Got value 'inf'."], context.exception.__notes__)
+
+	def test_Equal(self) -> None:
+		"""Corner forms compare by class and size."""
+		self.assertTrue(ArcCorner(4) == ArcCorner(4.0))
+		self.assertFalse(ArcCorner(4) == ArcCorner(5))
+		self.assertFalse(ArcCorner(4) == BezierCorner(4))
+		self.assertFalse(ChamferCorner(4) == ArcCorner(4))
+
+	def test_Unequal(self) -> None:
+		self.assertTrue(ArcCorner(4) != ArcCorner(5))
+		self.assertTrue(ArcCorner(4) != BezierCorner(4))
+		self.assertFalse(ChamferCorner(4) != ChamferCorner(4.0))
+
+	def test_Hash(self) -> None:
+		self.assertEqual(1, len({ArcCorner(4), ArcCorner(4.0)}))
+		self.assertEqual(3, len({ArcCorner(4), BezierCorner(4), ChamferCorner(4)}))
+
+	def test_EqualInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ArcCorner(4) == 4
+
+		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
+		self.assertListEqual(["Got type 'int'.", "Supported types for second operand: Corner"], context.exception.__notes__)
+
+	def test_UnequalInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = ChamferCorner(4) != 4
+
+		self.assertEqual("Second operand is not supported by != operator.", str(context.exception))
+		self.assertListEqual(["Got type 'int'.", "Supported types for second operand: Corner"], context.exception.__notes__)
 
 
 class LineSegment(Testcase):

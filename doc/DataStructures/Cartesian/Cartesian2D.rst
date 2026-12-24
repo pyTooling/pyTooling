@@ -43,6 +43,10 @@ Features
 * **Paths** - a :class:`~pyTooling.Cartesian2D.Shapes.Path` chains line segments, arcs and Bezier curves, open or
   closed, like SVG's ``<path>``; a :class:`~pyTooling.Cartesian2D.Shapes.Polyline` is a path of line segments, built
   from points. Paths, polylines and polygons convert into each other, where no approximation is needed.
+* **Corner forms** - an :class:`~pyTooling.Cartesian2D.ArcCorner`, a :class:`~pyTooling.Cartesian2D.BezierCorner` or a
+  :class:`~pyTooling.Cartesian2D.ChamferCorner` per corner cuts the corners of a polyline or a polygon into a path
+  (:meth:`~pyTooling.Cartesian2D.Shapes.Polyline.CutCorners`), and a
+  :class:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon` keeps them, like the rounded boxes of a state chart.
 * **Shapes placed by their corners**, so a shape is positioned by the points it is built from - a circle by its
   center.
 * Shapes validated on construction: a :class:`~pyTooling.Cartesian2D.Shapes.Polygon` with any number of corners, the
@@ -1408,6 +1412,8 @@ Two kinds of :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` are kept
       |rarr| The four-cornered polygon with two pairs of adjacent equally long edges.
    :ref:`STRUCT/Cartesian2D/RegularPolygons`
       |rarr| The mixin-classes of polygons with equally long edges and equal inner angles.
+   :ref:`STRUCT/Cartesian2D/CorneredPolygon`
+      |rarr| The polygon, whose corners are rounded, smoothed or chamfered.
 
 
 .. _STRUCT/Cartesian2D/Triangle:
@@ -1926,6 +1932,75 @@ indices after the centroid, and the edge midpoints follow them.
       |rarr| Its base-class, the closed shape with any number of corners.
    :ref:`STRUCT/Cartesian2D/RegularPolygons`
       |rarr| Its mixin-classes, for equally long edges and equal inner angles.
+
+
+.. _STRUCT/Cartesian2D/CorneredPolygon:
+
+CorneredPolygon
+===============
+
+.. class-tree:: pyTooling.Cartesian2D.Shapes.CorneredPolygon
+   :mixins:
+
+A :class:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon` is a :ref:`polygon <STRUCT/Cartesian2D/Polygon>`, whose
+corners are replaced by :ref:`corner forms <STRUCT/Cartesian2D/CornerCutting>`, like the rounded boxes of a state
+chart, a block diagram's chamfered blocks or a mix of both. It takes the corners like a polygon, which it copies, and
+a mapping of corner forms by the index of their corner in
+:attr:`~pyTooling.Cartesian2D.Shapes.Polygon.Points`, ``0`` for the first corner; a corner without a form stays
+sharp. Key ``None`` gives the form of every corner not named, value ``None`` keeps a corner sharp:
+``{None: ArcCorner(5), 2: None}`` rounds all corners but the third. An index out of range raises :exc:`ValueError`.
+The forms are values, so one form can be shared by all corners.
+
+Corners, edges, centroid and edge midpoints are the polygon's, so the cornered polygon is placed and checked like a
+polygon. The measures follow the corner forms, each limited to half the shorter of its corner's edges:
+
+* :attr:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon.Outline` - a closed :ref:`path <STRUCT/Cartesian2D/Path>` of
+  line segments and the corners' arcs, curves or chamfers, which starts at the end of the first corner's segment.
+* :attr:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon.Area` and
+  :attr:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon.Perimeter` - those of the outline: exact for arcs and
+  chamfers, numerical for Bezier curves.
+* :attr:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon.BoundingBox` - the box of the outline, which is smaller than
+  the corners' box, where a corner on the box' edge is cut.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D, ArcCorner, ChamferCorner
+   from pyTooling.Cartesian2D.Shapes import CorneredPolygon
+
+   box =   (Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20))
+   state = CorneredPolygon(box, {None: ArcCorner(5)})
+   print(state.Area)                  # 778.5398163397449
+   print(state.Perimeter)             # 111.41592653589792
+
+   block = CorneredPolygon(box, {1: ChamferCorner(6), 3: ChamferCorner(6)})
+   print(block.Area)                  # 764.0
+
+.. pytooling:canvas::
+   :caption: A rectangle with arc corners, one with Bezier corners of the same radius, a smooth one, a chamfered one,
+             and a triangle with a corner of each form.
+
+   stroke = Stroke(1, CurrentColor())
+   fill =   Fill(RGBAColor(70, 130, 180, 0.3))
+   box =    (Point2D(0, 0), Point2D(80, 0), Point2D(80, 50), Point2D(0, 50))
+   for column, corner in enumerate((ArcCorner(15), BezierCorner(15), BezierCorner(), ChamferCorner(15))):
+     group = Group2D(Offset2D(column * 100, 0), parent=canvas)
+     CorneredPolygon(box, {None: corner}, stroke=stroke, fill=fill, parent=group)
+
+   CorneredPolygon(
+     (Point2D(400, 0), Point2D(500, 0), Point2D(450, 70)),
+     {0: ArcCorner(12), 1: ChamferCorner(12), 2: BezierCorner()},
+     stroke=stroke, fill=fill, parent=canvas
+   )
+
+The renderers draw it by its outline: SVG as ``<path>``, TikZ as a path of its segments, :term:`matplotlib` as a
+:class:`~matplotlib.patches.PathPatch`.
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Polygon`
+      |rarr| Its base-class, the closed shape with sharp corners.
+   :ref:`STRUCT/Cartesian2D/CornerCutting`
+      |rarr| The corner forms, and corner cutting of a polyline or polygon.
 
 
 .. _STRUCT/Cartesian2D/EllipticalGeometry2D:
@@ -2728,6 +2803,81 @@ curve, as a curve can't be converted without an approximation.
       |rarr| Its base-class, the chain of segments of any kind.
    :ref:`STRUCT/Cartesian2D/Polygon`
       |rarr| The closed shape of straight edges, which encloses an area.
+   :ref:`STRUCT/Cartesian2D/CornerCutting`
+      |rarr| A polyline's corners rounded, smoothed or chamfered.
+
+
+.. _STRUCT/Cartesian2D/CornerCutting:
+
+Corner Cutting
+==============
+
+A corner form (:class:`~pyTooling.Cartesian2D.Corner`) replaces a corner of a polyline or a polygon by a segment,
+which starts on the edge leading into the corner and ends on the edge leading out of it; the rest of each edge stays a
+line segment. A corner form is a value: it can't be changed after creation, compares by its class and size, and can be
+shared by any number of corners.
+
+* :class:`~pyTooling.Cartesian2D.ArcCorner` - rounds the corner by an exact :class:`~pyTooling.Cartesian2D.ArcSegment2D`
+  of a radius, which touches both edges ``radius * tan(angle / 2)`` away from the corner, at a right angle the radius
+  itself, where ``angle`` is the angle the edges turn by.
+* :class:`~pyTooling.Cartesian2D.BezierCorner` - cuts the corner by a
+  :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`, whose control points are on the edges, so it joins both edges
+  in their directions. A finite radius approximates the arc of an :class:`~pyTooling.Cartesian2D.ArcCorner`; the
+  default radius ``math.inf`` cuts from the midpoint of the incoming edge to the midpoint of the outgoing edge, so a
+  polyline becomes a smooth curve through the midpoints of its edges.
+* :class:`~pyTooling.Cartesian2D.ChamferCorner` - cuts the corner by a straight line (a chamfer), a distance before
+  and after the corner.
+
+A corner form is limited to half the shorter of its corner's two edges: an arc gets a smaller radius, a chamfer a
+shorter distance, so the forms of two neighboring corners never overlap. A corner on a straight line through its
+neighbors, a corner where the edges turn back, and a corner next to an edge without length stay sharp. The size is
+checked like other lengths: ``None`` raises :exc:`ValueError`, a type other than :class:`int` or :class:`float`
+:exc:`TypeError`, a size that isn't positive :exc:`ValueError`, and an infinite radius or distance :exc:`ValueError`,
+except for the smooth :class:`~pyTooling.Cartesian2D.BezierCorner`.
+
+:meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>` and
+:meth:`Polygon.CutCorners <pyTooling.Cartesian2D.Shapes.Polygon.CutCorners>` take a mapping of corner forms by the
+index of their point in :attr:`~pyTooling.Cartesian2D.Shapes.Path.Points` and return a new geometric
+:ref:`path <STRUCT/Cartesian2D/Path>`. The corners of an open polyline are its inner points, ``1`` up to the second to
+last point; those of a closed polyline and of a polygon are all its points, from ``0``. Key ``None`` gives the form of
+every corner not named, value ``None`` keeps a corner sharp: ``{None: ArcCorner(5)}`` rounds every corner, as
+:meth:`CutAllCorners(ArcCorner(5)) <pyTooling.Cartesian2D.Shapes.Polygon.CutAllCorners>` does. An index out of range
+raises :exc:`ValueError`. A polygon's path is closed and starts at the end of the first corner's segment.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D        import Point2D, ArcCorner, BezierCorner, ChamferCorner
+   from pyTooling.Cartesian2D.Shapes import Polyline
+
+   route =   Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30)))
+   rounded = route.CutCorners({1: ArcCorner(10), 2: ArcCorner(10)})       # line, arc, line, arc, line
+   smooth =  route.CutCorners({1: BezierCorner(), 2: BezierCorner()})     # line, curve, curve, line
+   mixed =   route.CutCorners({1: ChamferCorner(10)})                     # line, line, line, line
+
+.. pytooling:canvas::
+   :caption: A polyline (dashed), its corners cut by an arc corner of radius 15, a smooth Bezier corner, a chamfer
+             corner of 15, and the three forms mixed.
+
+   route =  Polyline((Point2D(0, 0), Point2D(60, 0), Point2D(60, 50), Point2D(120, 50), Point2D(120, 0)))
+   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+   for column, corners in enumerate((
+     {1: ArcCorner(15), 2: ArcCorner(15), 3: ArcCorner(15)},
+     {1: BezierCorner(), 2: BezierCorner(), 3: BezierCorner()},
+     {1: ChamferCorner(15), 2: ChamferCorner(15), 3: ChamferCorner(15)},
+     {1: ArcCorner(15), 2: BezierCorner(), 3: ChamferCorner(15)}
+   )):
+     group = Group2D(Offset2D(column * 150, 0), parent=canvas)
+     Polyline(route.Points, stroke=dashed, parent=group)
+     Path(route.CutCorners(corners).Segments, stroke=Stroke(2, RGBAColor(230, 120, 30)), parent=group)
+
+.. seealso::
+
+   :ref:`STRUCT/Cartesian2D/Polyline`
+      |rarr| The path of line segments, whose corners are cut.
+   :ref:`STRUCT/Cartesian2D/CorneredPolygon`
+      |rarr| The polygon keeping a corner form per corner.
+   :ref:`STRUCT/Cartesian2D/BezierSegment2D`
+      |rarr| The cubic Bezier curves of a Bezier corner.
 
 
 .. _STRUCT/Cartesian2D/Outline:
@@ -2742,6 +2892,8 @@ and orientation depend on the shape; *counterclockwise* means with the y-axis po
 
 * polygon, trapezium, rectangle, square - a closed :ref:`polyline <STRUCT/Cartesian2D/Polyline>` through the corners.
   It starts at the first corner and runs in the order the corners are given, counterclockwise or clockwise;
+* cornered polygon - a closed path of line segments and the corners' segments. It starts at the end of the first
+  corner's segment, or at the first corner, if it stays sharp, and runs in the order the corners are given;
 * circle - a closed path of two semicircular :class:`~pyTooling.Cartesian2D.ArcSegment2D`. It starts at the point
   right of the center, in the positive x-direction, and runs counterclockwise;
 * ellipse - a closed path of four :class:`~pyTooling.Cartesian2D.CubicBezierSegment2D`, one per quarter. It starts at

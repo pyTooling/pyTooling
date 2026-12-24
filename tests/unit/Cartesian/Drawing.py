@@ -35,7 +35,7 @@ from copy                          import copy, deepcopy
 from math                          import isclose
 
 from pyTooling.Cartesian2D         import Angle, Point2D, Vector2D, Offset2D, Size2D, BoundingBox2D, Alignment2D, \
-                                          SweepDirection, Line2D, Shapes, AlreadyOwnedError, \
+                                          SweepDirection, Line2D, Shapes, AlreadyOwnedError, ArcCorner, ChamferCorner, \
                                           LineSegment2D as GeometricLineSegment2D, \
                                           ArcSegment2D as GeometricArcSegment2D, \
                                           EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
@@ -47,9 +47,9 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, VerticalAnchor, LineSty
                                           ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
                                           CubicBezierSegment2D, Polygon, Triangle, RightTriangle, IsoscelesTriangle, \
                                           EquilateralTriangle, Trapezium, Parallelogram, Rectangle, Square, Rhombus, \
-                                          Kite, RegularPolygon, Circle, Ellipse, CircularSector, CircularSegment, \
-                                          Annulus, AnnularSector, EllipticalSector, EllipticalSegment, Path, Polyline, \
-                                          Text
+                                          Kite, RegularPolygon, CorneredPolygon, Circle, Ellipse, CircularSector, \
+                                          CircularSegment, Annulus, AnnularSector, EllipticalSector, \
+                                          EllipticalSegment, Path, Polyline, Text
 from pyTooling.Exceptions          import InvalidOperationError
 from pyTooling.MetaClasses         import ExtendedType, AbstractClassError
 from pyTooling.Testing             import Testcase
@@ -665,6 +665,10 @@ TRIANGLE = (
 """The edges of a triangle, shared by the tests: a path copies its segments."""
 
 
+def _Box() -> tuple[Point2D, Point2D, Point2D, Point2D]:
+	return Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)
+
+
 class Drawables(Testcase):
 	def test_LineSegment(self) -> None:
 		line = LineSegment2D(Point2D(1, 2), Point2D(4, 6), stroke=STROKE)
@@ -791,6 +795,24 @@ class Drawables(Testcase):
 		"""The geometry is checked as for a geometric kite."""
 		with self.assertRaises(ValueError):
 			_ = Kite(Point2D(0, 0), Point2D(4, 0), Point2D(5, 2), Point2D(1, 2), stroke=STROKE)
+
+	def test_CorneredPolygon(self) -> None:
+		polygon = CorneredPolygon(_Box(), {1: ChamferCorner(1)}, stroke=STROKE, fill=FILL)
+
+		self.assertIsInstance(polygon, Shapes.CorneredPolygon)
+		self.assertNotIsInstance(polygon, Polygon)
+		self.assertDictEqual({1: ChamferCorner(1)}, polygon.Corners)
+		self.assertIs(STROKE, polygon.Stroke)
+		self.assertIs(FILL, polygon.Fill)
+		self.assertAlmostEqual(7.5, polygon.Area)
+
+	def test_CorneredPolygon_Corners(self) -> None:
+		"""The corner forms are checked as for a geometric cornered polygon."""
+		with self.assertRaises(ValueError) as context:
+			_ = CorneredPolygon(_Box(), {4: ChamferCorner(1)}, stroke=STROKE)
+
+		self.assertEqual("A key of parameter 'corners' is out of range 0..3.", str(context.exception))
+		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
 
 	def test_RegularPolygon(self) -> None:
 		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), stroke=STROKE, fill=FILL)
@@ -1202,6 +1224,13 @@ class StyleParameters(Testcase):
 		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 
 
+	def test_CorneredPolygon_FillStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = CorneredPolygon(_Box(), {0: ArcCorner(0.5)}, fill="red")
+
+		self.assertEqual("Parameter 'fill' is not of type 'Fill'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
 	def test_RegularPolygon_StrokeStr(self) -> None:
 		"""Referenced corners are released, when a style is rejected."""
 		points = (Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1))
@@ -1571,6 +1600,12 @@ class Parents(Testcase):
 		self.assertEqual("Parameter 'parent' is not of type 'Group2D' or 'Canvas2D'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 		self.assertIsNone(corner.Parent)
+
+	def test_CorneredPolygon(self) -> None:
+		group =   Group2D()
+		polygon = CorneredPolygon(_Box(), {0: ArcCorner(0.5)}, parent=group)
+
+		self.assertTupleEqual((polygon, ), group.Children)
 
 	def test_RegularPolygon(self) -> None:
 		group =   Group2D()
@@ -2024,6 +2059,17 @@ class Copies(Testcase):
 		self.assertIs(STROKE, newKite.Stroke)
 		self.assertIsNot(kite.Value, newKite.Value)
 		self.assertListEqual([1], newKite.Value)
+
+	def test_CorneredPolygon(self) -> None:
+		polygon = CorneredPolygon(_Box(), {0: ArcCorner(0.5), 2: ChamferCorner(1)}, stroke=STROKE, fill=FILL, value=[1])
+
+		for newPolygon in (polygon.Copy(), copy(polygon), deepcopy(polygon)):
+			self.assertIs(CorneredPolygon, type(newPolygon))
+			self.assertIsNot(polygon.Points[0], newPolygon.Points[0])
+			self.assertDictEqual({0: ArcCorner(0.5), 2: ChamferCorner(1)}, newPolygon.Corners)
+			self.assertIs(STROKE, newPolygon.Stroke)
+			self.assertIs(FILL, newPolygon.Fill)
+			self.assertListEqual([1], newPolygon.Value)
 
 	def test_RegularPolygon(self) -> None:
 		polygon = RegularPolygon((Point2D(1, 0), Point2D(0, 1), Point2D(-1, 0), Point2D(0, -1)), stroke=STROKE, fill=FILL)

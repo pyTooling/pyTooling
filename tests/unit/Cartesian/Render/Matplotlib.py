@@ -40,7 +40,8 @@ from unittest                                import skipUnless
 from unittest.mock                           import patch
 
 from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, \
-                                                    Shapes, LineSegment2D as GeometricLineSegment2D, \
+                                                    Shapes, ArcCorner, ChamferCorner, \
+                                                    LineSegment2D as GeometricLineSegment2D, \
                                                     ArcSegment2D as GeometricArcSegment2D, \
                                                     EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
                                                     QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
@@ -49,8 +50,8 @@ from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDire
 from pyTooling.Cartesian2D.Drawing           import TextAlignment, VerticalAnchor, LineStyle, FontStyle, RGBAColor, \
                                                     CurrentColor, Stroke, Fill, Font, LineSegment2D, ArcSegment2D, \
                                                     EllipticalArcSegment2D, QuadraticBezierSegment2D, \
-                                                    CubicBezierSegment2D, Polygon, Rectangle, Circle, Ellipse, \
-                                                    CircularSector, CircularSegment, Annulus, AnnularSector, \
+                                                    CubicBezierSegment2D, Polygon, Rectangle, CorneredPolygon, Circle, \
+                                                    Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
                                                     EllipticalSector, EllipticalSegment, Path as DrawablePath, \
                                                     Polyline, Text
 from pyTooling.Exceptions                    import MissingDependencyError
@@ -67,6 +68,14 @@ if __name__ == "__main__":  # pragma: no cover
 BLACK =          Stroke(1, RGBAColor(0, 0, 0))
 PNG_SIGNATURE =  b"\x89PNG\r\n\x1a\n"
 HAS_MATPLOTLIB = find_spec("matplotlib") is not None
+
+
+def _CorneredPolygon() -> CorneredPolygon:
+	return CorneredPolygon(
+		(Point2D(0, 0), Point2D(4, 0), Point2D(4, 2), Point2D(0, 2)),
+		{0: ChamferCorner(0.5), 2: ArcCorner(1)},
+		stroke=BLACK
+	)
 
 
 def _Canvas(*children: object, direction: YAxisDirection = YAxisDirection.Down) -> Canvas2D:
@@ -300,6 +309,17 @@ class Artists(Testcase):
 		polygon =   self._Artists(rectangle)[0]
 
 		self.assertEqual([[0, 0], [4, 0], [4, 2], [0, 2], [0, 0]], polygon.get_xy().tolist())
+
+	def test_CorneredPolygon(self) -> None:
+		"""A cornered polygon is a path patch of its outline; an arc becomes cubic Bezier curves."""
+		path =     self._Artists(_CorneredPolygon())[0].get_path()
+		vertices = path.vertices.tolist()
+
+		self.assertEqual([[0.5, 0], [4, 0], [4, 1]], vertices[:3])
+		self.assertEqual([[0, 2], [0, 0.5], [0.5, 0]], [[round(x, 9), round(y, 9)] for x, y in vertices[9:12]])
+		self.assertEqual(2, max(y for _, y in vertices))
+		self.assertEqual(path.CURVE4, path.codes[3])
+		self.assertEqual(path.CLOSEPOLY, path.codes[-1])
 
 	def test_Circle(self) -> None:
 		circle = self._Artists(Circle(Point2D(5, 6), 2.5, stroke=BLACK))[0]
@@ -575,6 +595,16 @@ class Rotation(Testcase):
 	def _Artists(self, element: object, direction: YAxisDirection = YAxisDirection.Down) -> list:
 		canvas = Canvas2D(direction, Size2D(100, 50), (element, ))
 		return list(MatplotlibRenderer(canvas)._RenderElement(element))
+
+	def test_CorneredPolygon(self) -> None:
+		group =    Group2D(Offset2D(10, 0), (_CorneredPolygon(), ), rotation=90)
+		vertices = self._Artists(group)[0].get_path().vertices.tolist()
+
+		self.assertEqual(
+			[[10, 0.5], [10, 4], [9, 4]],
+			[[round(x, 9), round(y, 9)] for x, y in vertices[:3]]
+		)
+		self.assertAlmostEqual(8, min(x for x, _ in vertices))
 
 	def test_Circle(self) -> None:
 		group =  Group2D(Offset2D(10, 20), (Circle(Point2D(1, 2), 1, stroke=BLACK), ), rotation=90)

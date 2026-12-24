@@ -42,8 +42,8 @@ from __future__            import annotations
 
 from copy                  import deepcopy
 from enum                  import Enum
-from math                  import atan2, copysign, cos, degrees as toDegrees, isclose, isfinite, pi, radians, sin, \
-                                  sqrt
+from math                  import atan2, copysign, cos, degrees as toDegrees, inf, isclose, isfinite, pi, radians, \
+                                  sin, sqrt, tan
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
@@ -7452,3 +7452,500 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 		:returns: The string equivalent of the 2D cubic Bezier curve segment.
 		"""
 		return f"({self._start} .. controls {self._controlPoints[0]} and {self._controlPoints[1]} .. {self._end})"
+
+
+@export
+@abstractclass
+class Corner(metaclass=ExtendedType, slots=True):
+	"""
+	Abstract base-class of a corner form, which replaces a corner of a polyline or a polygon by a segment.
+
+	The segment starts on the edge leading into the corner and ends on the edge leading out of it; the rest of each edge
+	stays a line segment. The form's size is limited to half the shorter of both edges, so the forms of two neighboring
+	corners don't overlap. A corner on a straight line through its neighbors, a corner where the edges turn back, and a
+	corner next to an edge without length stay sharp.
+
+	A corner form is a value: it can't be changed after creation, compares by its class and size, and can be shared by
+	any number of corners and shapes.
+
+	A derived class implements :meth:`_Distance` and :meth:`_Segment`.
+
+	.. seealso::
+
+	   :meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>`
+	      |rarr| Cut the corners of a polyline.
+	   :meth:`Polygon.CutCorners <pyTooling.Cartesian2D.Shapes.Polygon.CutCorners>`
+	      |rarr| Cut the corners of a polygon.
+	   :class:`CorneredPolygon <pyTooling.Cartesian2D.Shapes.CorneredPolygon>`
+	      |rarr| A polygon keeping a corner form per corner.
+	"""
+
+	_size: float  #: Size of the corner form, a radius or a distance along the edges.
+
+	@abstractmethod
+	def _Distance(self, sine: float, cosine: float) -> float:
+		"""
+		Compute the distance of the segment's start and end point from the corner, before it's limited by the edges.
+
+		:param sine:   Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine: Cosine of the angle the edges turn by.
+		:returns:      The distance along each edge, or ``math.inf`` for the midpoints of both edges.
+		"""
+
+	@abstractmethod
+	def _Segment(
+		self,
+		entryX:  float,
+		entryY:  float,
+		cornerX: float,
+		cornerY: float,
+		leaveX:  float,
+		leaveY:  float,
+		sine:    float,
+		cosine:  float
+	) -> Segment2D[float]:
+		"""
+		Create the segment replacing the corner.
+
+		:param entryX:  X-coordinate of the segment's start point on the edge leading into the corner.
+		:param entryY:  Y-coordinate of the segment's start point.
+		:param cornerX: X-coordinate of the corner.
+		:param cornerY: Y-coordinate of the corner.
+		:param leaveX:  X-coordinate of the segment's end point on the edge leading out of the corner.
+		:param leaveY:  Y-coordinate of the segment's end point.
+		:param sine:    Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine:  Cosine of the angle the edges turn by.
+		:returns:       A new segment without parent.
+		"""
+
+	@staticmethod
+	def _CutCorners(
+		points:  tuple[Point2D[Coordinate], ...],
+		corners: Mapping[int, Corner],
+		closed:  bool
+	) -> list[Segment2D[float]]:
+		"""
+		Compute the segments of a polyline or polygon, whose corners are replaced by corner forms.
+
+		An open chain starts at its first point and ends at its last point. A closed chain starts at the end of the first
+		corner's segment, or at the first corner, if it stays sharp, and ends there.
+
+		:param points:  Points of the chain, in drawing order.
+		:param corners: Corner forms by the index of their point; the indices are checked.
+		:param closed:  If ``True``, the last point is connected back to the first point.
+		:returns:       Line segments and the corners' segments without parent, each starting at the end point of the
+		                previous one.
+		"""
+		count = len(points)
+		cuts =  {}
+		for index, corner in corners.items():
+			previous =  points[index - 1]
+			point =     points[index]
+			following = points[(index + 1) % count]
+			inLength =  sqrt((point._x - previous._x) ** 2 + (point._y - previous._y) ** 2)
+			outLength = sqrt((following._x - point._x) ** 2 + (following._y - point._y) ** 2)
+			if inLength == 0 or outLength == 0:
+				continue
+
+			inX =    (point._x - previous._x) / inLength
+			inY =    (point._y - previous._y) / inLength
+			outX =   (following._x - point._x) / outLength
+			outY =   (following._y - point._y) / outLength
+			sine =   inX * outY - inY * outX
+			cosine = inX * outX + inY * outY
+			if isclose(sine, 0, abs_tol=1e-12):
+				continue
+
+			distance = corner._Distance(sine, cosine)
+			if distance == inf:
+				entryX = (previous._x + point._x) / 2
+				entryY = (previous._y + point._y) / 2
+				leaveX = (point._x + following._x) / 2
+				leaveY = (point._y + following._y) / 2
+			else:
+				distance = min(distance, inLength / 2, outLength / 2)
+				if distance == inLength / 2:
+					entryX = (previous._x + point._x) / 2
+					entryY = (previous._y + point._y) / 2
+				else:
+					entryX = point._x - inX * distance
+					entryY = point._y - inY * distance
+
+				if distance == outLength / 2:
+					leaveX = (point._x + following._x) / 2
+					leaveY = (point._y + following._y) / 2
+				else:
+					leaveX = point._x + outX * distance
+					leaveY = point._y + outY * distance
+
+			cuts[index] = corner._Segment(entryX, entryY, point._x, point._y, leaveX, leaveY, sine, cosine)
+
+		if closed and 0 in cuts:
+			currentX = cuts[0]._end._x
+			currentY = cuts[0]._end._y
+		else:
+			currentX = points[0]._x
+			currentY = points[0]._y
+
+		segmentList: list[Segment2D[float]] = []
+		for index in (*range(1, count), 0) if closed else range(1, count):
+			if index in cuts:
+				cut =   cuts[index]
+				entry = cut._start
+				if entry._x != currentX or entry._y != currentY:
+					segmentList.append(LineSegment2D(Point2D(currentX, currentY), Point2D(entry._x, entry._y), copyPoints=False))
+
+				segmentList.append(cut)
+				currentX = cut._end._x
+				currentY = cut._end._y
+			else:
+				point = points[index]
+				segmentList.append(LineSegment2D(Point2D(currentX, currentY), Point2D(point._x, point._y), copyPoints=False))
+				currentX = point._x
+				currentY = point._y
+
+		return segmentList
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two corner forms for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both corner forms are of the same class and have the same size.
+		:raises TypeError: If the second operand is not of type :class:`Corner`.
+		"""
+		if not isinstance(other, Corner):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: Corner")
+			raise ex
+
+		return self.__class__ is other.__class__ and self._size == other._size
+
+	def __ne__(self, other: Any) -> bool:
+		"""
+		Compare two corner forms for inequality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if the corner forms differ in class or size.
+		:raises TypeError: If the second operand is not of type :class:`Corner`.
+		"""
+		if not isinstance(other, Corner):
+			ex = TypeError("Second operand is not supported by != operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: Corner")
+			raise ex
+
+		return self.__class__ is not other.__class__ or self._size != other._size
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the corner form's class and size, so equal corner forms have the same hash.
+
+		:returns: The hash value.
+		"""
+		return hash((self.__class__, self._size))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the corner form's string representation.
+
+		:returns: The string representation of the corner form and its size.
+		"""
+		return f"{self.__class__.__name__}({self._size})"
+
+
+@export
+class ArcCorner(Corner):
+	"""
+	A corner form rounding a corner by a circular arc of a radius, which touches both edges.
+
+	The arc touches the edges ``radius * tan(angle / 2)`` away from the corner, at a right angle the radius itself, where
+	``angle`` is the angle the edges turn by. If that is more than half the shorter edge, the arc touches the shorter
+	edge at its midpoint, and its radius is smaller. The segment is an exact :class:`ArcSegment2D`.
+	"""
+
+	def __init__(self, radius: float) -> None:
+		"""
+		Initializes an arc corner form from its radius.
+
+		:param radius:      Radius of the arc.
+		:raises ValueError: If parameter 'radius' is None.
+		:raises TypeError:  If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radius' isn't positive.
+		:raises ValueError: If parameter 'radius' isn't finite.
+		"""
+		super().__init__()
+
+		if radius is None:
+			raise ValueError("Parameter 'radius' is None.")
+		elif not isinstance(radius, (float, int)):
+			ex = TypeError("Parameter 'radius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+			raise ex
+		elif radius <= 0:
+			ex = ValueError("Parameter 'radius' isn't positive.")
+			ex.add_note(f"Got value '{radius}'.")
+			raise ex
+		elif not isfinite(radius):
+			ex = ValueError("Parameter 'radius' isn't finite.")
+			ex.add_note(f"Got value '{radius}'.")
+			raise ex
+
+		self._size = radius
+
+	@readonly
+	def Radius(self) -> float:
+		"""
+		Read-only property to access the radius of the arc (:attr:`_size`).
+
+		:returns: The radius, before it's limited by the edges.
+		"""
+		return self._size
+
+	def _Distance(self, sine: float, cosine: float) -> float:
+		"""
+		Compute the distance of the arc's start and end point from the corner, ``radius * tan(angle / 2)``.
+
+		:param sine:   Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine: Cosine of the angle the edges turn by.
+		:returns:      The distance along each edge.
+		"""
+		return self._size * abs(sine) / (1 + cosine)
+
+	def _Segment(
+		self,
+		entryX:  float,
+		entryY:  float,
+		cornerX: float,
+		cornerY: float,
+		leaveX:  float,
+		leaveY:  float,
+		sine:    float,
+		cosine:  float
+	) -> ArcSegment2D[float]:
+		"""
+		Create the arc touching both edges at the start and end point.
+
+		:param entryX:  X-coordinate of the arc's start point on the edge leading into the corner.
+		:param entryY:  Y-coordinate of the arc's start point.
+		:param cornerX: X-coordinate of the corner.
+		:param cornerY: Y-coordinate of the corner.
+		:param leaveX:  X-coordinate of the arc's end point on the edge leading out of the corner.
+		:param leaveY:  Y-coordinate of the arc's end point.
+		:param sine:    Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine:  Cosine of the angle the edges turn by.
+		:returns:       A new arc segment without parent.
+		"""
+		distance = sqrt((cornerX - entryX) ** 2 + (cornerY - entryY) ** 2)
+		radius =   distance * (1 + cosine) / abs(sine)
+		normalX =  -(cornerY - entryY) / distance * radius
+		normalY =  (cornerX - entryX) / distance * radius
+		if sine > 0:
+			return ArcSegment2D(
+				Point2D(entryX, entryY),
+				Point2D(leaveX, leaveY),
+				center=Point2D(entryX + normalX, entryY + normalY),
+				direction=SweepDirection.Counterclockwise,
+				copyPoints=False
+			)
+
+		return ArcSegment2D(
+			Point2D(entryX, entryY),
+			Point2D(leaveX, leaveY),
+			center=Point2D(entryX - normalX, entryY - normalY),
+			direction=SweepDirection.Clockwise,
+			copyPoints=False
+		)
+
+
+@export
+class BezierCorner(Corner):
+	"""
+	A corner form cutting a corner by a cubic Bezier curve, which joins both edges in their directions.
+
+	A finite radius approximates the arc of an :class:`ArcCorner` of that radius: the curve touches the edges at the
+	arc's start and end point, and its control points are on the edges. An infinite radius cuts the corner from the
+	midpoint of the edge leading into it to the midpoint of the edge leading out of it, the curve of a quadratic Bezier
+	curve with the corner as its control point. Neighboring curves then meet at the edges' midpoints, so a polyline
+	becomes a smooth curve through the midpoints of its edges.
+	"""
+
+	def __init__(self, radius: float = inf) -> None:
+		"""
+		Initializes a Bezier corner form from the radius of the arc it approximates.
+
+		:param radius:      Optional, radius of the approximated arc. Default: ``math.inf``, a smooth curve through the
+		                    edges' midpoints.
+		:raises ValueError: If parameter 'radius' is None.
+		:raises TypeError:  If parameter 'radius' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'radius' isn't positive.
+		"""
+		super().__init__()
+
+		if radius is None:
+			raise ValueError("Parameter 'radius' is None.")
+		elif not isinstance(radius, (float, int)):
+			ex = TypeError("Parameter 'radius' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(radius)}'.")
+			raise ex
+		elif radius <= 0:
+			ex = ValueError("Parameter 'radius' isn't positive.")
+			ex.add_note(f"Got value '{radius}'.")
+			raise ex
+
+		self._size = radius
+
+	@readonly
+	def Radius(self) -> float:
+		"""
+		Read-only property to access the radius of the approximated arc (:attr:`_size`).
+
+		:returns: The radius, before it's limited by the edges, or ``math.inf`` for a smooth curve through the edges'
+		          midpoints.
+		"""
+		return self._size
+
+	def _Distance(self, sine: float, cosine: float) -> float:
+		"""
+		Compute the distance of the curve's start and end point from the corner, ``radius * tan(angle / 2)``.
+
+		:param sine:   Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine: Cosine of the angle the edges turn by.
+		:returns:      The distance along each edge, or ``math.inf`` for the midpoints of both edges.
+		"""
+		if self._size == inf:
+			return inf
+
+		return self._size * abs(sine) / (1 + cosine)
+
+	def _Segment(
+		self,
+		entryX:  float,
+		entryY:  float,
+		cornerX: float,
+		cornerY: float,
+		leaveX:  float,
+		leaveY:  float,
+		sine:    float,
+		cosine:  float
+	) -> CubicBezierSegment2D[float]:
+		"""
+		Create the curve from the start to the end point, whose control points are on the edges.
+
+		For a finite radius, both control points are ``4/3 * tan(angle / 4)`` times the arc's radius away from the start
+		and end point, the cubic approximation of the arc. For an infinite radius, they are two thirds of the way from the
+		start and end point to the corner.
+
+		:param entryX:  X-coordinate of the curve's start point on the edge leading into the corner.
+		:param entryY:  Y-coordinate of the curve's start point.
+		:param cornerX: X-coordinate of the corner.
+		:param cornerY: Y-coordinate of the corner.
+		:param leaveX:  X-coordinate of the curve's end point on the edge leading out of the corner.
+		:param leaveY:  Y-coordinate of the curve's end point.
+		:param sine:    Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine:  Cosine of the angle the edges turn by.
+		:returns:       A new cubic Bezier segment without parent.
+		"""
+		if self._size == inf:
+			return CubicBezierSegment2D(
+				Point2D(entryX, entryY),
+				Point2D(entryX + 2 * (cornerX - entryX) / 3, entryY + 2 * (cornerY - entryY) / 3),
+				Point2D(leaveX + 2 * (cornerX - leaveX) / 3, leaveY + 2 * (cornerY - leaveY) / 3),
+				Point2D(leaveX, leaveY),
+				copyPoints=False
+			)
+
+		turn =   abs(sine)
+		handle = 4 / 3 * tan(atan2(turn, cosine) / 4) * (1 + cosine) / turn
+		return CubicBezierSegment2D(
+			Point2D(entryX, entryY),
+			Point2D(entryX + (cornerX - entryX) * handle, entryY + (cornerY - entryY) * handle),
+			Point2D(leaveX + (cornerX - leaveX) * handle, leaveY + (cornerY - leaveY) * handle),
+			Point2D(leaveX, leaveY),
+			copyPoints=False
+		)
+
+
+@export
+class ChamferCorner(Corner):
+	"""
+	A corner form cutting a corner by a straight line, a chamfer, from a distance before to a distance after the corner.
+
+	If the distance is more than half the shorter edge, the line starts or ends at the shorter edge's midpoint, and both
+	distances are smaller.
+	"""
+
+	def __init__(self, distance: float) -> None:
+		"""
+		Initializes a chamfer corner form from its distance along the edges.
+
+		:param distance:    Distance of the line's start and end point from the corner, along each edge.
+		:raises ValueError: If parameter 'distance' is None.
+		:raises TypeError:  If parameter 'distance' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'distance' isn't positive.
+		:raises ValueError: If parameter 'distance' isn't finite.
+		"""
+		super().__init__()
+
+		if distance is None:
+			raise ValueError("Parameter 'distance' is None.")
+		elif not isinstance(distance, (float, int)):
+			ex = TypeError("Parameter 'distance' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(distance)}'.")
+			raise ex
+		elif distance <= 0:
+			ex = ValueError("Parameter 'distance' isn't positive.")
+			ex.add_note(f"Got value '{distance}'.")
+			raise ex
+		elif not isfinite(distance):
+			ex = ValueError("Parameter 'distance' isn't finite.")
+			ex.add_note(f"Got value '{distance}'.")
+			raise ex
+
+		self._size = distance
+
+	@readonly
+	def Distance(self) -> float:
+		"""
+		Read-only property to access the distance of the line's start and end point from the corner (:attr:`_size`).
+
+		:returns: The distance along each edge, before it's limited by the edges.
+		"""
+		return self._size
+
+	def _Distance(self, sine: float, cosine: float) -> float:
+		"""
+		Return the distance of the line's start and end point from the corner, the same at every angle.
+
+		:param sine:   Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine: Cosine of the angle the edges turn by.
+		:returns:      The distance along each edge.
+		"""
+		return self._size
+
+	def _Segment(
+		self,
+		entryX:  float,
+		entryY:  float,
+		cornerX: float,
+		cornerY: float,
+		leaveX:  float,
+		leaveY:  float,
+		sine:    float,
+		cosine:  float
+	) -> LineSegment2D[float]:
+		"""
+		Create the line from the start to the end point.
+
+		:param entryX:  X-coordinate of the line's start point on the edge leading into the corner.
+		:param entryY:  Y-coordinate of the line's start point.
+		:param cornerX: X-coordinate of the corner.
+		:param cornerY: Y-coordinate of the corner.
+		:param leaveX:  X-coordinate of the line's end point on the edge leading out of the corner.
+		:param leaveY:  Y-coordinate of the line's end point.
+		:param sine:    Sine of the angle the edges turn by at the corner, positive for a counterclockwise turn.
+		:param cosine:  Cosine of the angle the edges turn by.
+		:returns:       A new line segment without parent.
+		"""
+		return LineSegment2D(Point2D(entryX, entryY), Point2D(leaveX, leaveY), copyPoints=False)

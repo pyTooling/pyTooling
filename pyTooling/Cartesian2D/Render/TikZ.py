@@ -62,8 +62,9 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
+                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -454,6 +455,22 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		corners = " -- ".join(self._Point(point) for point in polygon._points)
 		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {corners} -- cycle;"
+
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[str]:
+		"""
+		Render a drawable cornered polygon as a closed path of its outline, with an operation per segment.
+
+		:param polygon: The cornered polygon.
+		:returns:       The element's line.
+		"""
+		segments =   polygon.Outline._segments
+		operations = [self._Point(segments[0]._start)]
+		for segment in segments:
+			operations.append(self._SegmentOperation(segment))
+
+		operations.append("-- cycle")
+
+		yield f"\\path{self._Options(polygon._stroke, polygon._fill)} {' '.join(operations)};"
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[str]:
 		"""

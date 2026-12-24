@@ -33,22 +33,23 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Shapes` - polygon, polyline, triangle
 ellipse and path.
 """
 from copy                         import copy, deepcopy
-from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt
+from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt, tan
 from typing                       import ClassVar
 
 from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
+                                         Segment2D, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
                                          QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, SweepDirection, \
                                          Line2D, VerticalLine2D, HorizontalLine2D, AlreadyOwnedError, \
                                          DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
-                                         NotInSameFrameError, CrossingEdgesError, Cartesian2DError
+                                         NotInSameFrameError, CrossingEdgesError, Cartesian2DError, ArcCorner, \
+                                         BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
                                          RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                          Parallelogram, Rectangle, Square, Rhombus, Kite, RegularPolygon, \
                                          EquilateralMixin, RegularPolygonMixin, Circle, Ellipse, ArcAnglesMixin, \
                                          CircularArcGeometry2D, CircularSector, CircularSegment, Annulus, \
                                          AnnularSector, EllipticalArcGeometry2D, EllipticalSector, EllipticalSegment, \
-                                         Path
+                                         Path, CorneredPolygon
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Exceptions         import DataInconsistencyError, InvalidOperationError
 from pyTooling.MetaClasses        import ExtendedType, AbstractClassError, UnfulfilledExpectationError
@@ -8199,3 +8200,563 @@ class Conversions(Testcase):
 			_ = path.ToPolygon()
 
 		self.assertEqual("Path has a segment, which isn't a line segment.", str(context.exception))
+
+
+def _Route() -> Polyline:
+	return Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30)))
+
+
+def _Box() -> tuple[Point2D, ...]:
+	return Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20)
+
+
+def _Ends(segment: Segment2D) -> tuple[tuple[float, float], tuple[float, float]]:
+	return segment.Start.ToTuple(), segment.End.ToTuple()
+
+
+def _Kinds(path: Path) -> list[tuple[type, tuple[tuple[float, float], tuple[float, float]]]]:
+	return [(type(segment), _Ends(segment)) for segment in path.Segments]
+
+
+class CornerCutting(Testcase):
+	def test_ArcCorner(self) -> None:
+		"""A right angle is rounded by a quarter circle touching both edges the radius away from the corner."""
+		path = Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30))).CutCorners({1: ArcCorner(10)})
+		line1, arc, line2 = path.Segments
+
+		self.assertIs(Path, type(path))
+		self.assertFalse(path.IsClosed)
+		self.assertIs(LineSegment2D, type(line1))
+		self.assertIs(ArcSegment2D, type(arc))
+		self.assertIs(LineSegment2D, type(line2))
+		self.assertTupleEqual(((0, 0), (30.0, 0.0)), _Ends(line1))
+		self.assertTupleEqual(((30.0, 0.0), (40.0, 10.0)), _Ends(arc))
+		self.assertTupleEqual(((40.0, 10.0), (40, 30)), _Ends(line2))
+		self.assertAlmostEqual(10, arc.Radius)
+		self.assertAlmostEqual(30, arc.Center.X)
+		self.assertAlmostEqual(10, arc.Center.Y)
+		self.assertIs(SweepDirection.Counterclockwise, arc.Direction)
+
+	def test_ArcCorner_Clockwise(self) -> None:
+		"""A turn to the right is rounded clockwise."""
+		path = Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, -30))).CutCorners({1: ArcCorner(10)})
+		arc =  path.Segments[1]
+
+		self.assertTupleEqual(((30.0, 0.0), (40.0, -10.0)), _Ends(arc))
+		self.assertAlmostEqual(-10, arc.Center.Y)
+		self.assertIs(SweepDirection.Clockwise, arc.Direction)
+
+	def test_ArcCorner_Oblique(self) -> None:
+		"""A turn by 60 degrees: the arc touches both edges ``radius * tan(30)`` away from the corner."""
+		end =      Point2D(10 + 10 * cos(radians(60)), 10 * sin(radians(60)))
+		path =     Polyline((Point2D(0, 0), Point2D(10, 0), end)).CutCorners({1: ArcCorner(4)})
+		arc =      path.Segments[1]
+		distance = 4 * tan(radians(30))
+
+		self.assertAlmostEqual(10 - distance, arc.Start.X)
+		self.assertAlmostEqual(distance, sqrt((arc.End.X - 10) ** 2 + arc.End.Y ** 2))
+		self.assertAlmostEqual(4, arc.Radius)
+
+	def test_ArcCorner_Limited(self) -> None:
+		"""A radius larger than half the shorter edge is limited: the arc touches that edge's midpoint."""
+		path = _Route().CutCorners({1: ArcCorner(100), 2: ArcCorner(100)})
+		line1, arc1, arc2, line2 = path.Segments
+
+		self.assertTupleEqual(((0, 0), (25.0, 0.0)), _Ends(line1))
+		self.assertTupleEqual(((25.0, 0.0), (40.0, 15.0)), _Ends(arc1))
+		self.assertTupleEqual(((40.0, 15.0), (55.0, 30.0)), _Ends(arc2))
+		self.assertTupleEqual(((55.0, 30.0), (80, 30)), _Ends(line2))
+		self.assertAlmostEqual(15, arc1.Radius)
+
+	def test_BezierCorner(self) -> None:
+		"""A finite radius approximates the arc: the control points are ``radius * kappa`` from the curve's ends."""
+		kappa = 4 * (sqrt(2) - 1) / 3
+		path =  Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30))).CutCorners({1: BezierCorner(10)})
+		curve = path.Segments[1]
+
+		self.assertIs(CubicBezierSegment2D, type(curve))
+		self.assertTupleEqual(((30.0, 0.0), (40.0, 10.0)), _Ends(curve))
+		control1, control2 = curve.ControlPoints
+		self.assertAlmostEqual(30 + 10 * kappa, control1.X)
+		self.assertAlmostEqual(0, control1.Y)
+		self.assertAlmostEqual(40, control2.X)
+		self.assertAlmostEqual(10 - 10 * kappa, control2.Y)
+
+	def test_BezierCorner_Smooth(self) -> None:
+		"""An infinite radius cuts from midpoint to midpoint, the control points two thirds towards the corner."""
+		path = _Route().CutCorners({1: BezierCorner(), 2: BezierCorner()})
+		line1, curve1, curve2, line2 = path.Segments
+
+		self.assertTupleEqual(((0, 0), (20.0, 0.0)), _Ends(line1))
+		self.assertTupleEqual(((20.0, 0.0), (40.0, 15.0)), _Ends(curve1))
+		control1, control2 = curve1.ControlPoints
+		self.assertAlmostEqual(20 + 40 / 3, control1.X)
+		self.assertAlmostEqual(0, control1.Y)
+		self.assertAlmostEqual(40, control2.X)
+		self.assertAlmostEqual(5, control2.Y)
+		self.assertTupleEqual(((40.0, 15.0), (60.0, 30.0)), _Ends(curve2))
+		self.assertTupleEqual(((60.0, 30.0), (80, 30)), _Ends(line2))
+
+	def test_ChamferCorner(self) -> None:
+		path = Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30))).CutCorners({1: ChamferCorner(5)})
+
+		self.assertListEqual(
+			[((0, 0), (35.0, 0.0)), ((35.0, 0.0), (40.0, 5.0)), ((40.0, 5.0), (40, 30))],
+			[_Ends(segment) for segment in path.Segments]
+		)
+
+	def test_ChamferCorner_Limited(self) -> None:
+		path = Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 10))).CutCorners({1: ChamferCorner(8)})
+
+		self.assertListEqual(
+			[((0, 0), (35.0, 0.0)), ((35.0, 0.0), (40.0, 5.0)), ((40.0, 5.0), (40, 10))],
+			[_Ends(segment) for segment in path.Segments]
+		)
+
+	def test_Mixed(self) -> None:
+		"""Each corner has its own form; a corner without a form stays sharp."""
+		points = (Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30), Point2D(80, 60))
+		path =   Polyline(points).CutCorners({1: ChamferCorner(5), 3: ArcCorner(5)})
+
+		self.assertListEqual(
+			[LineSegment2D, LineSegment2D, LineSegment2D, LineSegment2D, ArcSegment2D, LineSegment2D],
+			[type(segment) for segment in path.Segments]
+		)
+		self.assertTupleEqual(((40.0, 5.0), (40, 30)), _Ends(path.Segments[2]))
+		self.assertTupleEqual(((40, 30), (75.0, 30.0)), _Ends(path.Segments[3]))
+
+	def test_Straight(self) -> None:
+		"""A point on a straight line through its neighbors isn't a corner."""
+		path = Polyline((Point2D(0, 0), Point2D(20, 0), Point2D(40, 0))).CutCorners({1: ArcCorner(10)})
+
+		self.assertListEqual([((0, 0), (20, 0)), ((20, 0), (40, 0))], [_Ends(segment) for segment in path.Segments])
+
+	def test_Reversal(self) -> None:
+		"""A point, where the polyline turns back, stays sharp."""
+		path = Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(20, 0))).CutCorners({1: ArcCorner(10)})
+
+		self.assertListEqual([((0, 0), (40, 0)), ((40, 0), (20, 0))], [_Ends(segment) for segment in path.Segments])
+
+	def test_EdgeWithoutLength(self) -> None:
+		"""A corner next to an edge without length stays sharp."""
+		points = (Point2D(0, 0), Point2D(40, 0), Point2D(40, 0), Point2D(40, 30))
+		path =   Polyline(points).CutCorners({1: ArcCorner(10), 2: ArcCorner(10)})
+
+		self.assertListEqual(
+			[((0, 0), (40, 0)), ((40, 0), (40, 0)), ((40, 0), (40, 30))],
+			[_Ends(segment) for segment in path.Segments]
+		)
+
+	def test_Empty(self) -> None:
+		path = _Route().CutCorners({})
+
+		self.assertListEqual(
+			[((0, 0), (40, 0)), ((40, 0), (40, 30)), ((40, 30), (80, 30))],
+			[_Ends(segment) for segment in path.Segments]
+		)
+
+	def test_ClosedPolyline(self) -> None:
+		"""A closed polyline's first point is a corner; the path starts at the end of its segment."""
+		polyline = Polyline(_Box(), closed=True)
+		path =     polyline.CutCorners({0: ChamferCorner(5)})
+
+		self.assertTrue(path.IsClosed)
+		self.assertListEqual(
+			[
+				((5.0, 0.0), (40, 0)), ((40, 0), (40, 20)), ((40, 20), (0, 20)), ((0, 20), (0.0, 5.0)),
+				((0.0, 5.0), (5.0, 0.0))
+			],
+			[_Ends(segment) for segment in path.Segments]
+		)
+
+	def test_Polygon(self) -> None:
+		path = Polygon(_Box()).CutCorners({0: ArcCorner(5), 2: ArcCorner(5)})
+
+		self.assertIs(Path, type(path))
+		self.assertTrue(path.IsClosed)
+		self.assertListEqual(
+			[LineSegment2D, LineSegment2D, ArcSegment2D, LineSegment2D, LineSegment2D, ArcSegment2D],
+			[type(segment) for segment in path.Segments]
+		)
+		self.assertTupleEqual((5.0, 0.0), path.Points[0].ToTuple())
+		self.assertAlmostEqual(800 - (4 - pi) * 25 / 2, abs(path.SignedArea))
+
+	def test_Polygon_SharpFirstCorner(self) -> None:
+		"""The path starts at the first corner, if it stays sharp."""
+		path = Polygon(_Box()).CutCorners({1: ChamferCorner(5)})
+
+		self.assertListEqual(
+			[
+				((0, 0), (35.0, 0.0)), ((35.0, 0.0), (40.0, 5.0)), ((40.0, 5.0), (40, 20)), ((40, 20), (0, 20)),
+				((0, 20), (0, 0))
+			],
+			[_Ends(segment) for segment in path.Segments]
+		)
+
+	def test_Polygon_Smooth(self) -> None:
+		"""Smooth curves at all corners meet at the edges' midpoints: no line segment is left."""
+		path = Polygon(_Box()).CutCorners(dict.fromkeys(range(4), BezierCorner()))
+
+		self.assertListEqual([CubicBezierSegment2D] * 4, [type(segment) for segment in path.Segments])
+		self.assertTupleEqual((40.0, 10.0), path.Points[1].ToTuple())
+
+	def test_Geometric(self) -> None:
+		"""The path is a new geometric path without parent, ports and values."""
+		group =    Group2D()
+		polyline = Polyline(_Route().Points, value="route", parent=group)
+		path =     polyline.CutCorners({1: ArcCorner(5)})
+
+		self.assertIsNone(path.Parent)
+		self.assertIsNone(path.Value)
+		self.assertEqual(4, len(polyline.Points))
+
+
+class CornerCuttingChecks(Testcase):
+	def test_CornersNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Route().CutCorners(None)
+
+		self.assertEqual("Parameter 'corners' is None.", str(context.exception))
+
+	def test_CornersList(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Route().CutCorners([ArcCorner(5)])
+
+		self.assertEqual("Parameter 'corners' is not a mapping.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+	def test_KeyNone(self) -> None:
+		"""Key None gives the corner form of every corner not named."""
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({1: ArcCorner(5), 2: ArcCorner(5)})),
+			_Kinds(_Route().CutCorners({None: ArcCorner(5)}))
+		)
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({1: ArcCorner(5), 2: ChamferCorner(3)})),
+			_Kinds(_Route().CutCorners({None: ArcCorner(5), 2: ChamferCorner(3)}))
+		)
+
+	def test_KeyStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Route().CutCorners({"1": ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_KeyFirstPoint(self) -> None:
+		"""The first point of an open polyline isn't a corner."""
+		with self.assertRaises(ValueError) as context:
+			_ = _Route().CutCorners({0: ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is out of range 1..2.", str(context.exception))
+		self.assertListEqual(["Got value '0'."], context.exception.__notes__)
+
+	def test_KeyLastPoint(self) -> None:
+		"""The last point of an open polyline isn't a corner."""
+		with self.assertRaises(ValueError) as context:
+			_ = _Route().CutCorners({3: ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is out of range 1..2.", str(context.exception))
+		self.assertListEqual(["Got value '3'."], context.exception.__notes__)
+
+	def test_KeyClosedPolyline(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Polyline(_Box(), closed=True).CutCorners({4: ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is out of range 0..3.", str(context.exception))
+		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
+
+	def test_CutAllCorners(self) -> None:
+		"""One corner form for every corner is 'CutCorners' with key None."""
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({None: ArcCorner(5)})),
+			_Kinds(_Route().CutAllCorners(ArcCorner(5)))
+		)
+		self.assertListEqual(
+			_Kinds(Polygon(_Box()).CutCorners({None: ChamferCorner(3)})),
+			_Kinds(Polygon(_Box()).CutAllCorners(ChamferCorner(3)))
+		)
+
+	def test_CutAllCorners_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Route().CutAllCorners(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = Polygon(_Box()).CutAllCorners(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+	def test_CutAllCorners_Float(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Route().CutAllCorners(5.0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(_Box()).CutAllCorners(5.0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_ValueNone(self) -> None:
+		"""Value None keeps a corner sharp, also against key None."""
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({})),
+			_Kinds(_Route().CutCorners({1: None}))
+		)
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({1: ArcCorner(5)})),
+			_Kinds(_Route().CutCorners({None: ArcCorner(5), 2: None}))
+		)
+
+	def test_ValueFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Route().CutCorners({1: 5.0})
+
+		self.assertEqual("A value of parameter 'corners' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_Polygon_CornersNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Polygon(_Box()).CutCorners(None)
+
+		self.assertEqual("Parameter 'corners' is None.", str(context.exception))
+
+	def test_Polygon_CornersList(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(_Box()).CutCorners([ArcCorner(5)])
+
+		self.assertEqual("Parameter 'corners' is not a mapping.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+	def test_Polygon_KeyNone(self) -> None:
+		"""Key None gives the corner form of every corner not named."""
+		self.assertListEqual(
+			_Kinds(Polygon(_Box()).CutCorners(dict.fromkeys(range(4), ArcCorner(5)))),
+			_Kinds(Polygon(_Box()).CutCorners({None: ArcCorner(5)}))
+		)
+
+	def test_Polygon_KeyStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(_Box()).CutCorners({"0": ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_Polygon_KeyNegative(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Polygon(_Box()).CutCorners({-1: ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is out of range 0..3.", str(context.exception))
+		self.assertListEqual(["Got value '-1'."], context.exception.__notes__)
+
+	def test_Polygon_KeyLarge(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Polygon(_Box()).CutCorners({4: ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is out of range 0..3.", str(context.exception))
+		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
+
+	def test_Polygon_ValueNone(self) -> None:
+		"""Value None keeps a corner sharp, also against key None."""
+		self.assertListEqual(
+			_Kinds(Polygon(_Box()).CutCorners({1: ArcCorner(5), 2: ArcCorner(5), 3: ArcCorner(5)})),
+			_Kinds(Polygon(_Box()).CutCorners({None: ArcCorner(5), 0: None}))
+		)
+
+	def test_Polygon_ValueFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(_Box()).CutCorners({0: 5.0})
+
+		self.assertEqual("A value of parameter 'corners' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+
+class CorneredPolygons(Testcase):
+	def test_CorneredPolygon(self) -> None:
+		corner =  ArcCorner(5)
+		polygon = CorneredPolygon(_Box(), {0: corner, 2: corner})
+
+		self.assertIsInstance(polygon, Polygon)
+		self.assertTupleEqual(((0, 0), (40, 0), (40, 20), (0, 20)), tuple(point.ToTuple() for point in polygon.Points))
+		self.assertDictEqual({0: corner, 2: corner}, polygon.Corners)
+		self.assertEqual(4, len(polygon.Segments))
+
+	def test_Corners_Copied(self) -> None:
+		"""The polygon keeps a copy of the mapping."""
+		corners = {0: ArcCorner(5)}
+		polygon = CorneredPolygon(_Box(), corners)
+
+		corners[1] = ArcCorner(5)
+
+		self.assertDictEqual({0: ArcCorner(5)}, polygon.Corners)
+
+	def test_Centroid(self) -> None:
+		"""Centroid and edge midpoints are the polygon's."""
+		polygon = CorneredPolygon(_Box(), {0: ChamferCorner(10)})
+
+		self.assertTupleEqual((20.0, 10.0), polygon.Centroid.ToTuple())
+		self.assertTupleEqual((20.0, 0.0), polygon.EdgeMidpoint(polygon.Segments[0]).ToTuple())
+
+	def test_Area_ArcCorner(self) -> None:
+		polygon = CorneredPolygon(_Box(), dict.fromkeys(range(4), ArcCorner(5)))
+
+		self.assertAlmostEqual(800 - (4 - pi) * 25, polygon.Area)
+
+	def test_Area_ChamferCorner(self) -> None:
+		polygon = CorneredPolygon(_Box(), {0: ChamferCorner(4), 1: ChamferCorner(6)})
+
+		self.assertAlmostEqual(800 - 8 - 18, polygon.Area)
+
+	def test_Area_BezierCorner(self) -> None:
+		"""A Bezier curve approximates the arc of its radius."""
+		polygon = CorneredPolygon(_Box(), dict.fromkeys(range(4), BezierCorner(5)))
+
+		self.assertAlmostEqual(800 - (4 - pi) * 25, polygon.Area, places=1)
+
+	def test_Area_Sharp(self) -> None:
+		self.assertEqual(800, CorneredPolygon(_Box(), {}).Area)
+
+	def test_Perimeter_ArcCorner(self) -> None:
+		polygon = CorneredPolygon(_Box(), dict.fromkeys(range(4), ArcCorner(5)))
+
+		self.assertAlmostEqual(120 - (8 - 2 * pi) * 5, polygon.Perimeter)
+
+	def test_Perimeter_ChamferCorner(self) -> None:
+		polygon = CorneredPolygon(_Box(), {3: ChamferCorner(4)})
+
+		self.assertAlmostEqual(120 - 8 + 4 * sqrt(2), polygon.Perimeter)
+
+	def test_Perimeter_Limited(self) -> None:
+		"""A radius larger than half the shorter edge is limited: the shorter edges become half circles."""
+		polygon = CorneredPolygon(_Box(), dict.fromkeys(range(4), ArcCorner(50)))
+
+		self.assertAlmostEqual(2 * 20 + 10 * 2 * pi, polygon.Perimeter)
+
+	def test_BoundingBox(self) -> None:
+		polygon = CorneredPolygon(_Box(), dict.fromkeys(range(4), ArcCorner(5)))
+		box =     polygon.BoundingBox
+
+		self.assertAlmostEqual(0, box.MinX)
+		self.assertAlmostEqual(0, box.MinY)
+		self.assertAlmostEqual(40, box.MaxX)
+		self.assertAlmostEqual(20, box.MaxY)
+
+	def test_BoundingBox_CutCorner(self) -> None:
+		"""A cut corner on the box' edge makes the box smaller than the corners' box."""
+		polygon = CorneredPolygon((Point2D(0, 0), Point2D(40, 0), Point2D(20, 30)), {2: ChamferCorner(10)})
+		box =     polygon.BoundingBox
+
+		self.assertAlmostEqual(30 - 10 * 30 / sqrt(1300), box.MaxY)
+
+	def test_RotatedBoundingBox(self) -> None:
+		"""Rotated by 45 degrees, the box encloses the arcs, not the corners."""
+		points =  (Point2D(0, 0), Point2D(40, 0), Point2D(40, 40), Point2D(0, 40))
+		polygon = CorneredPolygon(points, dict.fromkeys(range(4), ArcCorner(10)))
+		box =     polygon._RotatedBoundingBox(sin(radians(45)), cos(radians(45)))
+		reach =   10 * sqrt(2) + 10
+
+		self.assertAlmostEqual(-reach, box.MinX)
+		self.assertAlmostEqual(reach, box.MaxX)
+		self.assertAlmostEqual(20 * sqrt(2) - reach, box.MinY)
+		self.assertAlmostEqual(20 * sqrt(2) + reach, box.MaxY)
+
+	def test_Outline(self) -> None:
+		polygon = CorneredPolygon(_Box(), dict.fromkeys(range(4), ArcCorner(5)))
+		outline = polygon.Outline
+
+		self.assertIs(Path, type(outline))
+		self.assertTrue(outline.IsClosed)
+		self.assertListEqual([LineSegment2D, ArcSegment2D] * 4, [type(segment) for segment in outline.Segments])
+		self.assertTupleEqual(((5.0, 0.0), (35.0, 0.0)), _Ends(outline.Segments[0]))
+		self.assertIsNone(outline.Parent)
+
+	def test_Moving(self) -> None:
+		"""The outline follows the moved corners."""
+		polygon = CorneredPolygon(_Box(), {0: ChamferCorner(5)})
+		polygon.Move(Offset2D(10, 10))
+
+		self.assertTupleEqual(((15.0, 10.0), (50, 10)), _Ends(polygon.Outline.Segments[0]))
+
+	def test_Mirroring(self) -> None:
+		"""A mirrored polygon keeps its corner forms by index; its arcs turn the other way."""
+		polygon = CorneredPolygon(_Box(), {0: ArcCorner(5)})
+		polygon.MirrorX(Alignment2D.CenterX)
+
+		self.assertDictEqual({0: ArcCorner(5)}, polygon.Corners)
+		self.assertIs(SweepDirection.Clockwise, polygon.Outline.Segments[-1].Direction)
+
+	def test_Copy(self) -> None:
+		polygon = CorneredPolygon(_Box(), {0: ArcCorner(5)}, value="state", keyValuePairs={"a": 1})
+
+		for newPolygon in (polygon.Copy(), copy(polygon), deepcopy(polygon)):
+			self.assertIs(CorneredPolygon, type(newPolygon))
+			self.assertDictEqual({0: ArcCorner(5)}, newPolygon.Corners)
+			self.assertEqual("state", newPolygon.Value)
+			self.assertEqual(1, newPolygon["a"])
+			self.assertIsNot(polygon.Points[0], newPolygon.Points[0])
+
+	def test_Repr(self) -> None:
+		polygon = CorneredPolygon(_Box(), {0: ArcCorner(5), 2: ChamferCorner(3)})
+
+		self.assertEqual(
+			"CorneredPolygon((0, 0), (40, 0), (40, 20), (0, 20), {0: ArcCorner(5), 2: ChamferCorner(3)})",
+			repr(polygon)
+		)
+
+	def test_Parent(self) -> None:
+		group =   Group2D()
+		polygon = CorneredPolygon(_Box(), {0: ArcCorner(5)}, parent=group)
+
+		self.assertIs(group, polygon.Parent)
+		self.assertTupleEqual((polygon, ), group.Children)
+
+	def test_CornersNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CorneredPolygon(_Box(), None)
+
+		self.assertEqual("Parameter 'corners' is None.", str(context.exception))
+
+	def test_CornersList(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = CorneredPolygon(_Box(), [ArcCorner(5)])
+
+		self.assertEqual("Parameter 'corners' is not a mapping.", str(context.exception))
+		self.assertListEqual(["Got type 'list'."], context.exception.__notes__)
+
+	def test_KeyNone(self) -> None:
+		"""Key None gives the corner form of every corner not named; the polygon keeps a form per corner."""
+		polygon = CorneredPolygon(_Box(), {None: ArcCorner(5), 2: ChamferCorner(3)})
+
+		self.assertDictEqual({0: ArcCorner(5), 1: ArcCorner(5), 2: ChamferCorner(3), 3: ArcCorner(5)}, polygon.Corners)
+
+	def test_KeyStr(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = CorneredPolygon(_Box(), {"0": ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is not of type 'int'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_KeyLarge(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CorneredPolygon(_Box(), {4: ArcCorner(5)})
+
+		self.assertEqual("A key of parameter 'corners' is out of range 0..3.", str(context.exception))
+		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
+
+	def test_ValueNone(self) -> None:
+		"""Value None keeps a corner sharp: the corner has no form."""
+		polygon = CorneredPolygon(_Box(), {None: ArcCorner(5), 0: None})
+
+		self.assertDictEqual({1: ArcCorner(5), 2: ArcCorner(5), 3: ArcCorner(5)}, polygon.Corners)
+		self.assertDictEqual({}, CorneredPolygon(_Box(), {0: None}).Corners)
+
+	def test_ValueFloat(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = CorneredPolygon(_Box(), {0: 5.0})
+
+		self.assertEqual("A value of parameter 'corners' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)

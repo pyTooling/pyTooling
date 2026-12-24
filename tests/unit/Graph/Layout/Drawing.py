@@ -31,13 +31,15 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on a canvas.
 """
+from math                           import pi
 from typing                         import Hashable, Iterable, Optional as Nullable
 
-from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D
+from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, ArcSegment2D, \
+                                           CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, Polyline, \
-                                           Rectangle, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, \
+                                           CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout
@@ -76,6 +78,28 @@ class Settings(Testcase):
 		self.assertEqual(5, builder.JunctionSize)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed), builder.GroupStroke)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.FrameStroke)
+		self.assertIsNone(builder.VertexCorner)
+		self.assertIsNone(builder.EdgeCorner)
+
+	def test_Corners(self) -> None:
+		builder = CanvasBuilder(vertexCorner=ArcCorner(3), edgeCorner=BezierCorner())
+
+		self.assertEqual(ArcCorner(3), builder.VertexCorner)
+		self.assertEqual(BezierCorner(), builder.EdgeCorner)
+
+	def test_VertexCorner_Float(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			CanvasBuilder(vertexCorner=3.0)
+
+		self.assertEqual("Parameter 'vertexCorner' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+	def test_EdgeCorner_Float(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			CanvasBuilder(edgeCorner=10.0)
+
+		self.assertEqual("Parameter 'edgeCorner' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
 
 	def test_Parameters(self) -> None:
 		for keywords, exceptionType, message in (
@@ -296,6 +320,124 @@ class Build(Testcase):
 		group =  CanvasBuilder().Build(layout).Children[0]
 
 		self.assertIsNone(group.Children[0].Labels)
+
+	def _BentLayout(self) -> GraphLayout:
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(40, 40, 50, 50), 1, 0, parent=layout)
+		route =       EdgeRoute(
+			source.EdgeToVertex(destination),
+			(Point2D(5, 10), Point2D(5, 25), Point2D(45, 25), Point2D(45, 40)),
+			parent=layout
+		)
+		EdgeLabelPlacement("label", BoundingBox2D(15, 15, 35, 23), parent=route)
+
+		return layout
+
+	def test_Edge_Straight(self) -> None:
+		line = CanvasBuilder(margin=0).Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertIs(Polyline, type(line))
+		self.assertListEqual([(5, 10), (5, 25), (45, 25), (45, 32)], [point.ToTuple() for point in line.Points])
+
+	def test_Edge_ArcCorner(self) -> None:
+		"""A bend's arc is limited to half of the shorter line next to it: 7.5 at the first, 3.5 at the second bend."""
+		line = CanvasBuilder(margin=0, edgeCorner=ArcCorner(10)).Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertIs(Path, type(line))
+		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), line.Stroke)
+		self.assertListEqual(
+			[LineSegment2D, ArcSegment2D, LineSegment2D, ArcSegment2D, LineSegment2D],
+			[type(segment) for segment in line.Segments]
+		)
+		self.assertListEqual(
+			[(5, 10), (5.0, 17.5), (12.5, 25.0), (41.5, 25.0), (45.0, 28.5), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Points]
+		)
+		self.assertAlmostEqual(7.5, line.Segments[1].Radius)
+		self.assertAlmostEqual(3.5, line.Segments[3].Radius)
+		self.assertEqual(["label"], [label.Text.Content for label in line.Labels.values()])
+
+	def test_Edge_ArcCorner_Small(self) -> None:
+		line = CanvasBuilder(margin=0, edgeCorner=ArcCorner(2)).Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertListEqual(
+			[(5, 10), (5.0, 23.0), (7.0, 25.0), (43.0, 25.0), (45.0, 27.0), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Points]
+		)
+
+	def test_Edge_BezierCorner(self) -> None:
+		"""The smooth curves meet at the middle line's midpoint; the arrowhead stays on the last line."""
+		group =           CanvasBuilder(margin=0, edgeCorner=BezierCorner()).Build(self._BentLayout()).Children[0]
+		line, arrowhead = group.Children
+
+		self.assertIs(Path, type(line))
+		self.assertListEqual(
+			[LineSegment2D, CubicBezierSegment2D, CubicBezierSegment2D, LineSegment2D],
+			[type(segment) for segment in line.Segments]
+		)
+		self.assertListEqual(
+			[(5, 10), (5.0, 17.5), (25.0, 25.0), (45.0, 28.5), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Points]
+		)
+		self.assertTupleEqual((45, 40), arrowhead.Points[0].ToTuple())
+
+	def test_Edge_ChamferCorner(self) -> None:
+		line = CanvasBuilder(margin=0, edgeCorner=ChamferCorner(2)).Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertListEqual([LineSegment2D] * 5, [type(segment) for segment in line.Segments])
+		self.assertListEqual(
+			[(5, 10), (5.0, 23.0), (7.0, 25.0), (43.0, 25.0), (45.0, 27.0), (45.0, 32.0)],
+			[point.ToTuple() for point in line.Points]
+		)
+
+	def test_Edge_SamePosition(self) -> None:
+		"""A point at the position of the previous one is left out, so its bend is cut."""
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(40, 40, 50, 50), 1, 0, parent=layout)
+		EdgeRoute(
+			source.EdgeToVertex(destination),
+			(Point2D(5, 10), Point2D(5, 25), Point2D(5, 25), Point2D(45, 25), Point2D(45, 40)),
+			parent=layout
+		)
+		line = CanvasBuilder(margin=0, edgeCorner=ArcCorner(2)).Build(layout).Children[0].Children[0]
+
+		self.assertListEqual(
+			[LineSegment2D, ArcSegment2D, LineSegment2D, ArcSegment2D, LineSegment2D],
+			[type(segment) for segment in line.Segments]
+		)
+
+	def test_Edge_Unbent(self) -> None:
+		"""A route without a bend stays a polyline."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		layout = LayeredLayout().Compute(graph)
+		line =   CanvasBuilder(edgeCorner=ArcCorner(5)).Build(layout).Children[0].Children[0]
+
+		self.assertIs(Polyline, type(line))
+
+	def test_Vertex_Corner(self) -> None:
+		children = CanvasBuilder(margin=0, vertexCorner=ArcCorner(3)).Build(self._BentLayout()).Children
+
+		for child in children[1:]:
+			self.assertIs(CorneredPolygon, type(child))
+			self.assertDictEqual(dict.fromkeys(range(4), ArcCorner(3)), child.Corners)
+			self.assertEqual("label", next(iter(child.Labels)))
+
+		self.assertTupleEqual(((0, 0), (10, 0), (10, 10), (0, 10)), tuple(point.ToTuple() for point in children[1].Points))
+
+	def test_Vertex_Corner_Limited(self) -> None:
+		"""A corner larger than half the box' shorter side is limited to it: the box becomes a circle."""
+		children = CanvasBuilder(margin=0, vertexCorner=ArcCorner(20)).Build(self._BentLayout()).Children
+
+		self.assertAlmostEqual(25 * pi, children[1].Area)
 
 	def test_Directions(self) -> None:
 		for direction in LayoutDirection:
@@ -675,6 +817,22 @@ class Styling(Testcase):
 		self.assertEqual(Fill(RGBAColor(0, 0, 255)), children[2].Fill)
 		self.assertEqual(Stroke(2, RED), children[1].Stroke)
 		self.assertEqual(Fill(RED), children[1].Labels["label"].Text.Fill)
+
+	def test_VertexCorner(self) -> None:
+		"""A derived class shapes each box: rounded states beside sharp pseudo-states."""
+		class StateBuilder(CanvasBuilder):
+			def _VertexCorner(self, placement: VertexPlacement) -> Nullable[Corner]:
+				return None if placement.Vertex["kind"] == "initial" else ArcCorner(4)
+
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph, keyValuePairs={"kind": "initial"})
+		b =     Vertex(vertexID="B", graph=graph, keyValuePairs={"kind": "state"})
+		a.EdgeToVertex(b)
+
+		children = StateBuilder().Build(LayeredLayout().Compute(graph)).Children
+
+		self.assertIs(Rectangle, type(children[1]))
+		self.assertIs(CorneredPolygon, type(children[2]))
 
 	def test_PortMarker(self) -> None:
 		class PinBuilder(CanvasBuilder):
