@@ -374,12 +374,17 @@ the vertex' label.
 * An edge between the group's vertex and a member of the group, like a UML local transition from the composite state
   to one of its substates, ends at the frame from the inside: it starts at a point in the group's first rank and runs
   straight to the frame's side facing the first rank (an edge to the group's vertex: from the last rank to the side
-  facing the last rank), like an edge crossing a group's border. The port functions aren't called for this end. Its
-  label is inside the frame. On the side, the ports chosen by the layout for the edges from outside are spread between
-  these ends.
+  facing the last rank), like an edge crossing a group's border. On the frame's top side, it ends at the separator below
+  the header instead, so it doesn't cross the vertex' label; this end of the
+  :class:`~pyTooling.Graph.Layout.EdgeRoute` is inside the vertex' box. The port functions aren't called for this end.
+  Its label is inside the frame. On the side, the ports chosen by the layout for the edges from outside are spread
+  between these ends.
 * A self-loop of the group's vertex is a loop beside the frame.
-* The frame's header is as high as the vertex' label, and the frame at least as wide as the label plus ``groupPadding``
-  on both sides, as any group. A group without other members is a frame of that size.
+* The frame's header, a UML composite state's name compartment, holds the vertex' label, half a font size away from the
+  top border and from the separator below it: :attr:`GroupPlacement.Header
+  <pyTooling.Graph.Layout.GroupPlacement.Header>` is the separator's distance below the box' top. The content starts
+  ``groupPadding`` below the separator. The frame is at least as wide as the label plus ``groupPadding`` on both sides,
+  as any group. A group without other members is a frame of the header's height plus the padding.
 * On the enclosing level, the group is an entry or exit point, if its vertex is one.
 * Group vertices use the recursive group layout: ``groupVertex`` with :attr:`GroupLayout.Integrated
   <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>`, or without ``group``, raises :exc:`ValueError`.
@@ -615,12 +620,16 @@ rectangle:
 
 Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the group's path, with
 an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` in its top left corner, drawn before the edges. A group
-with a vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) becomes the vertex' shape instead, returned by
-``_DrawGroupVertex()``: a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` of the group's box, styled like a group's
-frame (``_GroupVertexStroke()``, ``_GroupVertexFill()``: dashed, without fill), with the corners of a vertex' box
+with a vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+instead, whose value is the group's path. It holds the vertex' shape, returned by ``_DrawGroupVertex()``: a
+:class:`~pyTooling.Cartesian2D.Drawing.Rectangle` of the group's box, styled like a group's frame
+(``_GroupVertexStroke()``, ``_GroupVertexFill()``: dashed, without fill), with the corners of a vertex' box
 (``_VertexCorner()``: a :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon` with a corner form), whose value is the
-vertex, with the vertex' label in its top left corner and the vertex' ports, at which its edges start or end. For a UML
-composite state's solid outline, a derived class returns ``_VertexStroke()`` from ``_GroupVertexStroke()``.
+vertex, with the vertex' label in its top left corner and the vertex' ports, at which its edges start or end. With a
+header, the group holds the separator, too, returned by ``_DrawGroupVertexSeparator()``: a
+:class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D` across the frame, styled like the frame
+(``_GroupVertexSeparatorStroke()``). For a UML composite state's solid outline, a derived class returns
+``_VertexStroke()`` from ``_GroupVertexStroke()``.
 
 A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the laid out graph, drawn
 first. It has a port and an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, both named by the tuple
@@ -631,9 +640,10 @@ left corner). An edge to a vertex left out starts or ends at the frame's port.
 
 The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
 each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()``,
-``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()`` or ``_FrameStroke()``, and
-draws a marker at a port, like a pin, by overriding ``_PortMarker()``, or at a border port, like an off-page connector,
-by overriding ``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the default) for no marker:
+``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``,
+``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding
+``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``; both return a
+new shape per port, or ``None`` (the default) for no marker:
 
 .. code-block:: python
 
