@@ -615,9 +615,11 @@ rectangle:
 Each group becomes a dashed :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the group's path, with
 an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` in its top left corner, drawn before the edges. A group
 with a vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) becomes the vertex' shape instead, returned by
-``_DrawGroupVertex()``: a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` of the group's box, styled like a vertex'
-box (``_VertexStroke()``, ``_VertexFill()``), whose value is the vertex, with the vertex' label in its top left corner
-and the vertex' ports, at which its edges start or end.
+``_DrawGroupVertex()``: a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` of the group's box, styled like a group's
+frame (``_GroupVertexStroke()``, ``_GroupVertexFill()``: dashed, without fill), with the corners of a vertex' box
+(``_VertexCorner()``: a :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon` with a corner form), whose value is the
+vertex, with the vertex' label in its top left corner and the vertex' ports, at which its edges start or end. For a UML
+composite state's solid outline, a derived class returns ``_VertexStroke()`` from ``_GroupVertexStroke()``.
 
 A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the laid out graph, drawn
 first. It has a port and an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, both named by the tuple
@@ -628,9 +630,9 @@ left corner). An edge to a vertex left out starts or ends at the frame's port.
 
 The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
 each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_EdgeStroke()``,
-``_EdgeLabelFill()``, ``_GroupStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding
-``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``; both return
-a new shape per port, or ``None`` (the default) for no marker:
+``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()`` or ``_FrameStroke()``, and
+draws a marker at a port, like a pin, by overriding ``_PortMarker()``, or at a border port, like an off-page connector,
+by overriding ``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the default) for no marker:
 
 .. code-block:: python
 

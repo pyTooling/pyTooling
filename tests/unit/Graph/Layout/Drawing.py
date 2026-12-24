@@ -42,7 +42,8 @@ from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineSt
                                            CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
-                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout
+                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout, \
+                                           GroupPlacement
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -527,8 +528,8 @@ class Build(Testcase):
 		self.assertEqual(layout.RouteCount + layout.PlacementCount, len(children))
 		self.assertIsInstance(frame, Rectangle)
 		self.assertIs(busy, frame.Value)
-		self.assertEqual(builder.VertexStroke, frame.Stroke)
-		self.assertEqual(Fill(RED), frame.Fill)
+		self.assertEqual(builder.GroupStroke, frame.Stroke)
+		self.assertIsNone(frame.Fill)
 		self.assertEqual(
 			BoundingBox2D(box.MinX + xShift, box.MinY + yShift, box.MaxX + xShift, box.MaxY + yShift),
 			frame.BoundingBox
@@ -550,6 +551,33 @@ class Build(Testcase):
 			self.assertEqual((port.AbsolutePosition.X, port.AbsolutePosition.Y), (point.X, point.Y), repr(edge))
 
 		self.assertEqual([idle, a], [child.Value for child in children[-2:]])
+
+	def test_GroupVertex_Style(self) -> None:
+		"""A derived class draws a group's vertex with a box' solid outline and fill, as a UML composite state."""
+		class StateBuilder(CanvasBuilder):
+			def _GroupVertexStroke(self, group: GroupPlacement, placement: VertexPlacement) -> Stroke:
+				return self._VertexStroke(placement)
+
+			def _GroupVertexFill(self, group: GroupPlacement, placement: VertexPlacement) -> Nullable[Fill]:
+				return self._VertexFill(placement)
+
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		a =     Vertex(vertexID="A", graph=graph)
+		idle.EdgeToVertex(busy)
+		busy.EdgeToVertex(a)
+
+		layout =  LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		builder = StateBuilder(margin=0, vertexFill=Fill(RED))
+		frame =   builder.Build(layout).Children[0]
+
+		self.assertIs(busy, frame.Value)
+		self.assertEqual(builder.VertexStroke, frame.Stroke)
+		self.assertEqual(Fill(RED), frame.Fill)
 
 	def test_GroupVertex_Corner(self) -> None:
 		"""A group's vertex takes the corner form of its box, as a UML composite state's rounded rectangle."""

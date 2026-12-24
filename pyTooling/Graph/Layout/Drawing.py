@@ -88,8 +88,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  value is the group's path. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the group's
 	  label in the layout's font, in the frame's top left corner; enclosing groups come first. A group with a vertex
 	  (:attr:`GroupPlacement.Vertex <pyTooling.Graph.Layout.GroupPlacement.Vertex>`) becomes the vertex' shape instead
-	  (:meth:`_DrawGroupVertex`): a rectangle styled like a box, whose value is the vertex, with the vertex' label in the
-	  top left corner and the vertex' ports.
+	  (:meth:`_DrawGroupVertex`): a rectangle styled like a group's frame with the corners of a box, whose value is the
+	  vertex, with the vertex' label in the top left corner and the vertex' ports.
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, or with an :attr:`EdgeCorner` a
@@ -696,7 +696,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		Return the shape a group's vertex becomes: the group's frame with the vertex' label in its top left corner, and the
 		vertex' ports.
 
-		The frame is styled like a vertex' box, also its corners: with a corner form from :meth:`_VertexCorner`, it is a
+		The frame is drawn like a group's frame (:meth:`_GroupVertexStroke`, :meth:`_GroupVertexFill`: dashed, without
+		fill by default), with the corners of a vertex' box: with a corner form from :meth:`_VertexCorner`, it is a
 		:class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon`, like a UML composite state's rounded rectangle. Its corners
 		are the layout's corners moved by the offsets; the label keeps half the font's size from the frame.
 
@@ -734,8 +735,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			return CorneredPolygon(
 				(Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom)),
 				{None: corner},
-				stroke=self._VertexStroke(placement),
-				fill=self._VertexFill(placement),
+				stroke=self._GroupVertexStroke(group, placement),
+				fill=self._GroupVertexFill(group, placement),
 				labels=[label],
 				ports=ports,
 				value=placement._vertex
@@ -743,8 +744,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 		return Rectangle(
 			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
-			stroke=self._VertexStroke(placement),
-			fill=self._VertexFill(placement),
+			stroke=self._GroupVertexStroke(group, placement),
+			fill=self._GroupVertexFill(group, placement),
 			labels=[label],
 			ports=ports,
 			value=placement._vertex
@@ -965,6 +966,31 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:     The stroke, :attr:`GroupStroke` by default.
 		"""
 		return self._groupStroke
+
+	def _GroupVertexStroke(self, group: GroupPlacement, placement: VertexPlacement) -> Stroke:
+		"""
+		Return the outline of a group's vertex, drawn as the group's frame.
+
+		A derived class overrides this method, e.g. to return :meth:`_VertexStroke` for a UML composite state's solid
+		outline.
+
+		:param group:     The group's placement.
+		:param placement: The placement of the group's vertex.
+		:returns:         The stroke of the group's frame (:meth:`_GroupStroke`) by default.
+		"""
+		return self._GroupStroke(group)
+
+	def _GroupVertexFill(self, group: GroupPlacement, placement: VertexPlacement) -> Nullable[Fill]:
+		"""
+		Return the fill of a group's vertex, drawn as the group's frame.
+
+		A derived class overrides this method, e.g. to return :meth:`_VertexFill` for a filled composite state.
+
+		:param group:     The group's placement.
+		:param placement: The placement of the group's vertex.
+		:returns:         ``None`` by default, no fill, as a group's frame.
+		"""
+		return None
 
 	def _FrameStroke(self, layout: GraphLayout) -> Stroke:
 		"""
