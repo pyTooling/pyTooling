@@ -47,7 +47,8 @@ Groups of a layered graph layout: vertices, which belong together, drawn inside 
 A group may have a vertex, which is drawn as the group's frame, like a composite state around its region: on the
 enclosing level, an edge between it and a vertex outside of the group ends at the group's box; inside the group, an edge
 between it and a member of the group ends at a point in the group's first or last rank, and continues straight to the
-group's border. Only the recursive method supports it.
+group's border, or on the top side to the separator below the header with the vertex' label. Only the recursive method
+supports it.
 
 With border ports, the layout's top level is a frame, too: an edge to a vertex left out of the layout ends at a point in
 the top level's last rank (leaving) or first rank (entering), and continues straight to a port on the frame's border.
@@ -112,7 +113,7 @@ class GroupingMixin(
 		labels:       dict[Vertex, str]
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
-		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, Vertex],
+		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
 		dict[Edge, tuple[PortSide, Point2D[float], BoundingBox2D[float]]], BoundingBox2D[float]
 	]:
 		"""
@@ -126,10 +127,12 @@ class GroupingMixin(
 		or exit point is an entry or exit point of the level.
 
 		A group's vertex, for which the group vertex function returns ``True``, gets no box of its own: its box is the
-		group's box, its label the group's label, sized by its text. On the enclosing level, an edge between it and a vertex
-		outside of the group ends at the group's box, at the port requested for the vertex. Inside the group, an edge
-		between it and a member of the group ends at a point in the group's first rank (an edge from the group's vertex)
-		or last rank (an edge to it), and continues straight to the group's border; its label is placed inside the group.
+		group's box, its label the group's label, sized by its text. The group's header holds the label, half a font size
+		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. On
+		the enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
+		requested for the vertex. Inside the group, an edge between it and a member of the group ends at a point in the
+		group's first rank (an edge from the group's vertex) or last rank (an edge to it), and continues straight to the
+		group's border, or on the top side to the separator; its label is placed inside the group.
 
 		With border ports, the top level is framed like a group, without a label line: an edge to a vertex left out ends at
 		a point in the top level's last rank (leaving) or first rank (entering), as wide along the rank as the border
@@ -149,9 +152,9 @@ class GroupingMixin(
 		                     vertex left out, by edge; empty without border ports.
 		:param labels:       The label of each vertex, by vertex.
 		:returns:            The box, rank and order of each vertex, the side and position of each vertex' named ports,
-		                     the route of each edge, the box of each group by path, enclosing groups first, the vertex of
-		                     each group having one by path, the side, position and label box of each border port by edge,
-		                     and the frame.
+		                     the route of each edge, the box of each group by path, enclosing groups first, the vertex and
+		                     the header's height of each group having a vertex by path, the side, position and label box of
+		                     each border port by edge, and the frame.
 		:raises TypeError:   If the group function returns neither a :class:`str` nor ``None``.
 		:raises TypeError:   If the group vertex function returns no :class:`bool`.
 		:raises LayoutError: If the group vertex function returns ``True`` for a vertex outside of groups. |br|
@@ -196,6 +199,11 @@ class GroupingMixin(
 					raise ex
 
 				groupVertices[paths[number]] = number
+
+		# The header of each group's vertex, by path: its label, half a font size from the top border and the separator.
+		headers = {
+			path: self._TextSize(labels[vertexList[number]])[1] + self._font._size for path, number in groupVertices.items()
+		}
 
 		index =      {vertex: number for number, vertex in enumerate(vertexList)}
 		horizontal = self._direction.IsHorizontal
@@ -264,8 +272,8 @@ class GroupingMixin(
 				labelWidth = self._TextSize(level[-1])[0]
 				margins =    (padding, padding + header, padding, padding)
 			else:
-				labelWidth, labelHeight = self._TextSize(labels[vertexList[groupVertex]])
-				margins =                 (padding, padding + labelHeight + header - self._font._size, padding, padding)
+				labelWidth = self._TextSize(labels[vertexList[groupVertex]])[0]
+				margins =    (padding, headers[level] + padding, padding, padding)
 
 			def itemOf(number: int) -> Hashable:
 				"""
@@ -535,14 +543,15 @@ class GroupingMixin(
 			if depth > 0:
 				width = max(width, labelWidth + 2 * padding)
 
-			# Continue each edge between the group's vertex and a member straight from its end point to the group's border.
+			# Continue each edge between the group's vertex and a member straight from its end point to the group's border, on
+			# the top side to the separator below the header.
 			borders: dict[tuple[Edge, EdgeEnd], tuple[PortSide, Point2D[float]]] = {}
 			for edge, kind, route in framedRoutes:
 				points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = route
 				side =  inSide if kind == 2 else outSide
 				inner = points[0] if kind == 2 else points[-1]
 				if side is PortSide.North:
-					border = Point2D(inner._x, 0.0)
+					border = Point2D(inner._x, headers[level])
 				elif side is PortSide.South:
 					border = Point2D(inner._x, height)
 				elif side is PortSide.West:
@@ -632,7 +641,7 @@ class GroupingMixin(
 			[ports[number] for number in range(len(vertexList))],
 			routes,
 			groups,
-			{"/".join(path): vertexList[number] for path, number in groupVertices.items()},
+			{"/".join(path): (vertexList[number], headers[path]) for path, number in groupVertices.items()},
 			borderPorts,
 			frame
 		)

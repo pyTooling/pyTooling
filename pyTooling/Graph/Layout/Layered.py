@@ -1060,7 +1060,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				PortPlacement(name, side, position, parent=placement)
 
 		for path, box in groups.items():
-			GroupPlacement(path, box, vertex=groupVertices.get(path, None), parent=layout)
+			vertex, header = groupVertices.get(path, (None, None))
+			GroupPlacement(path, box, vertex=vertex, header=header, parent=layout)
 
 		for edge, vertex in zip(borderEdges, leftOut):
 			side, position, labelBox = borderPorts[edge]
