@@ -696,8 +696,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		Return the shape a group's vertex becomes: the group's frame with the vertex' label in its top left corner, and the
 		vertex' ports.
 
-		The frame is styled like a vertex' box. Its corners are the layout's corners moved by the offsets; the label keeps
-		half the font's size from the frame.
+		The frame is styled like a vertex' box, also its corners: with a corner form from :meth:`_VertexCorner`, it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon`, like a UML composite state's rounded rectangle. Its corners
+		are the layout's corners moved by the offsets; the label keeps half the font's size from the frame.
 
 		:param placement: The vertex' placement, whose box is the group's box.
 		:param group:     The group's placement.
@@ -705,7 +706,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param layout:    The layout, whose font the label is written in.
 		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
-		:returns:         The rectangle in the canvas' coordinates, whose value is the vertex.
+		:returns:         The rectangle or cornered polygon in the canvas' coordinates, whose value is the vertex.
 		"""
 		box =    group._boundingBox
 		left =   box._minX + xOffset
@@ -728,11 +729,23 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		for portID, side, position in edgeEnds:
 			ports.append(self._DrawPort(placement, portID, side, position, xOffset, yOffset))
 
+		label = AreaLabel("label", text, AreaLabelPlacement.TopLeft, margin=layout._font._size / 2)
+		if (corner := self._VertexCorner(placement)) is not None:
+			return CorneredPolygon(
+				(Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom)),
+				{None: corner},
+				stroke=self._VertexStroke(placement),
+				fill=self._VertexFill(placement),
+				labels=[label],
+				ports=ports,
+				value=placement._vertex
+			)
+
 		return Rectangle(
 			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
 			stroke=self._VertexStroke(placement),
 			fill=self._VertexFill(placement),
-			labels=[AreaLabel("label", text, AreaLabelPlacement.TopLeft, margin=layout._font._size / 2)],
+			labels=[label],
 			ports=ports,
 			value=placement._vertex
 		)

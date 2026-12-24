@@ -551,6 +551,25 @@ class Build(Testcase):
 
 		self.assertEqual([idle, a], [child.Value for child in children[-2:]])
 
+	def test_GroupVertex_Corner(self) -> None:
+		"""A group's vertex takes the corner form of its box, as a UML composite state's rounded rectangle."""
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		a =     Vertex(vertexID="A", graph=graph)
+		idle.EdgeToVertex(busy)
+		busy.EdgeToVertex(a)
+
+		layout = LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		frame =  CanvasBuilder(margin=0, vertexCorner=ArcCorner(6)).Build(layout).Children[0]
+
+		self.assertIsInstance(frame, CorneredPolygon)
+		self.assertIs(busy, frame.Value)
+		self.assertDictEqual({0: ArcCorner(6), 1: ArcCorner(6), 2: ArcCorner(6), 3: ArcCorner(6)}, frame.Corners)
+
 	def test_Frame(self) -> None:
 		"""The frame is drawn first, with a port and a label per border port, at which the edges start or end."""
 		graph =    Graph()
