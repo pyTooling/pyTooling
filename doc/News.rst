@@ -42,6 +42,10 @@ Version 10.x (2026)
        state carries entry and exit actions (:attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnEntryActions`,
        :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`) beside its Moore actions. The documentation
        compares the model with UML state machines.
+     * Conversion into a graph: :meth:`~pyTooling.StateMachine.StateMachine.ToGraph` returns a
+       :class:`~pyTooling.Graph.Graph` with a vertex per state (ID: the path of state IDs) and an edge per transition;
+       the initial states are its entry points, the states of a nested statemachine form a group for
+       :mod:`pyTooling.Graph.Layout`. The documentation draws each example statemachine beside its code.
 
    * :mod:`pyTooling.Cartesian2D`
 

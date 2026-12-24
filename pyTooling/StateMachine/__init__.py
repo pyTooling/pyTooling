@@ -48,7 +48,7 @@ statemachine belongs to a state. Every element can carry key-value-pairs.
 .. seealso::
 
    :mod:`pyTooling.Graph`
-      |rarr| The graph data structure a statemachine is a special case of.
+      |rarr| The graph data structure a statemachine is a special case of; :meth:`StateMachine.ToGraph` converts one.
 """
 from __future__            import annotations
 
@@ -59,6 +59,7 @@ from pyTooling.DataModel   import KeyValuePairsMixin, Predicate
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import AlreadyInHierarchyError, CycleError, DuplicateElementError, ElementNotFoundError, \
                                   NotInSameHierarchyError, ToolingException
+from pyTooling.Graph       import Graph, Vertex
 from pyTooling.MetaClasses import ExtendedType, abstractclass
 
 
@@ -1091,6 +1092,74 @@ class StateMachine(Base):
 			raise ex
 
 		return self._root._unassignedOutputs
+
+	def ToGraph(self, groupKey: Nullable[Hashable] = None) -> Graph:
+		"""
+		Convert the statemachine and its nested statemachines into a :class:`~pyTooling.Graph.Graph`.
+
+		Every state becomes a :class:`~pyTooling.Graph.Vertex` with the state as :attr:`~pyTooling.Graph.Vertex.Value`.
+		Its :attr:`~pyTooling.Graph.Vertex.ID` is the path of state IDs from this statemachine to the state, a tuple: e.g.
+		``("Idle", )`` for a state of this statemachine, ``("Busy", "Address")`` for a state of the statemachine nested in
+		state ``Busy``. So :meth:`Graph.GetVertexByID <pyTooling.Graph.Graph.GetVertexByID>` finds a state's vertex, also
+		if a nested statemachine reuses an ID. Every transition becomes an :class:`~pyTooling.Graph.Edge` from its source's
+		vertex to its destination's vertex, with the transition as value. The vertices of a statemachine come before those
+		of its nested statemachines, each in the order the states were added; the edges follow the order of the
+		transitions.
+
+		The states of a nested statemachine form a group for :mod:`pyTooling.Graph.Layout`: with parameter ``groupKey``,
+		their vertices carry a key-value-pair under that key, the group's path, which are the IDs of the composite states
+		as text, separated by slashes, e.g. ``"Busy"``. A vertex of this statemachine has none. A layout groups the
+		vertices by :pycode:`LayeredLayout(group=lambda vertex: vertex.get("group"))` for ``groupKey="group"``; the frame
+		of a nested statemachine is drawn beside its composite state.
+
+		The graph carries a copy of the statemachine's key-value-pairs. The initial states of this statemachine and of the
+		nested statemachines, as far as they are set, are the graph's entry points
+		(:attr:`~pyTooling.Graph.BaseGraph.EntryPoints`), this statemachine's first; without any, the graph's entry points
+		are unknown (``None``).
+
+		:param groupKey:   Optional, if not ``None``, the vertices of nested statemachines carry their group path as a
+		                   key-value-pair under this key. Default: ``None``.
+		:returns:          The graph, named like the statemachine.
+		:raises TypeError: If parameter 'groupKey' is not hashable.
+		"""
+		if groupKey is not None and not isinstance(groupKey, Hashable):
+			ex = TypeError("Parameter 'groupKey' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(groupKey)}'.")
+			raise ex
+
+		graph =       Graph(name=self._name, keyValuePairs=self._dict)
+		entryPoints = []
+
+		def addStateMachine(stateMachine: StateMachine, path: tuple[Hashable, ...], group: Nullable[str]) -> None:
+			"""
+			Nested function for recursion.
+
+			:param stateMachine: The statemachine, whose states and transitions are added.
+			:param path:         The path of state IDs to the composite state containing the statemachine.
+			:param group:        The group path of the statemachine's states, or ``None`` for this statemachine.
+			"""
+			keyValuePairs = None if group is None or groupKey is None else {groupKey: group}
+			vertices =      {}
+			for state in stateMachine._states.values():
+				vertices[state] = Vertex(vertexID=(*path, state._id), value=state, keyValuePairs=keyValuePairs, graph=graph)
+
+			if stateMachine._initialState is not None:
+				entryPoints.append(vertices[stateMachine._initialState])
+
+			for transition in stateMachine._transitions:
+				vertices[transition._source].EdgeToVertex(vertices[transition._destination], edgeValue=transition)
+
+			for state in stateMachine._states.values():
+				if state._stateMachine is not None:
+					nestedGroup = str(state._id) if group is None else f"{group}/{state._id}"
+					addStateMachine(state._stateMachine, (*path, state._id), nestedGroup)
+
+		addStateMachine(self, (), None)
+
+		if len(entryPoints) > 0:
+			graph.EntryPoints = entryPoints
+
+		return graph
 
 	def _SetRoot(self, root: StateMachine) -> None:
 		"""
