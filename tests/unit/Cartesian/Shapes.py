@@ -8466,6 +8466,41 @@ class CornerCuttingChecks(Testcase):
 		self.assertEqual("A key of parameter 'corners' is out of range 0..3.", str(context.exception))
 		self.assertListEqual(["Got value '4'."], context.exception.__notes__)
 
+	def test_CutAllCorners(self) -> None:
+		"""One corner form for every corner is 'CutCorners' with key None."""
+		self.assertListEqual(
+			_Kinds(_Route().CutCorners({None: ArcCorner(5)})),
+			_Kinds(_Route().CutAllCorners(ArcCorner(5)))
+		)
+		self.assertListEqual(
+			_Kinds(Polygon(_Box()).CutCorners({None: ChamferCorner(3)})),
+			_Kinds(Polygon(_Box()).CutAllCorners(ChamferCorner(3)))
+		)
+
+	def test_CutAllCorners_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = _Route().CutAllCorners(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = Polygon(_Box()).CutAllCorners(None)
+
+		self.assertEqual("Parameter 'corner' is None.", str(context.exception))
+
+	def test_CutAllCorners_Float(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = _Route().CutAllCorners(5.0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(_Box()).CutAllCorners(5.0)
+
+		self.assertEqual("Parameter 'corner' is not of type 'Corner'.", str(context.exception))
+		self.assertListEqual(["Got type 'float'."], context.exception.__notes__)
+
 	def test_ValueNone(self) -> None:
 		"""Value None keeps a corner sharp, also against key None."""
 		self.assertListEqual(

@@ -2840,8 +2840,9 @@ except for the smooth :class:`~pyTooling.Cartesian2D.BezierCorner`.
 index of their point in :attr:`~pyTooling.Cartesian2D.Shapes.Path.Points` and return a new geometric
 :ref:`path <STRUCT/Cartesian2D/Path>`. The corners of an open polyline are its inner points, ``1`` up to the second to
 last point; those of a closed polyline and of a polygon are all its points, from ``0``. Key ``None`` gives the form of
-every corner not named, value ``None`` keeps a corner sharp: ``{None: ArcCorner(5)}`` rounds every corner. An index
-out of range raises :exc:`ValueError`. A polygon's path is closed and starts at the end of the first corner's segment.
+every corner not named, value ``None`` keeps a corner sharp: ``{None: ArcCorner(5)}`` rounds every corner, as
+:meth:`CutAllCorners(ArcCorner(5)) <pyTooling.Cartesian2D.Shapes.Polygon.CutAllCorners>` does. An index out of range
+raises :exc:`ValueError`. A polygon's path is closed and starts at the end of the first corner's segment.
 
 .. code-block:: Python
 

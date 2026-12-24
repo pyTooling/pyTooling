@@ -2760,6 +2760,27 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 		return Path(Corner._CutCorners(self._points, resolved, True), closed=True)
 
+	def CutAllCorners(self, corner: Corner) -> Path[float]:
+		"""
+		Create a new path tracing the polygon's outline, whose corners are all replaced by one corner form.
+
+		It is :meth:`CutCorners` with key ``None``: :pycode:`square.CutAllCorners(ArcCorner(5))` is
+		:pycode:`square.CutCorners({None: ArcCorner(5)})`.
+
+		:param corner:      The corner form of every corner.
+		:returns:           A new geometric path without parent, ports and values.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Corner):
+			ex = TypeError("Parameter 'corner' is not of type 'Corner'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		return self.CutCorners({None: corner})
+
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the polygon by moving all its corners and its derived elements (inplace).
@@ -10203,6 +10224,27 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 				resolved[index] = corner
 
 		return Path(Corner._CutCorners(self._points, resolved, closed), closed=closed)
+
+	def CutAllCorners(self, corner: Corner) -> Path[float]:
+		"""
+		Create a new path tracing the polyline, whose corners are all replaced by one corner form.
+
+		It is :meth:`CutCorners` with key ``None``: :pycode:`route.CutAllCorners(ArcCorner(5))` is
+		:pycode:`route.CutCorners({None: ArcCorner(5)})`.
+
+		:param corner:      The corner form of every corner.
+		:returns:           A new geometric path without parent, ports and values.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Corner):
+			ex = TypeError("Parameter 'corner' is not of type 'Corner'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		return self.CutCorners({None: corner})
 
 	def Copy(self) -> Self:
 		"""

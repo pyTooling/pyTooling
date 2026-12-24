@@ -585,7 +585,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		if self._edgeCorner is None or len(bendPoints) < 3:
 			line: Shape[float] = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
 		else:
-			line = Path(Polyline(bendPoints).CutCorners({None: self._edgeCorner}).Segments, stroke=stroke, labels=labels)
+			line = Path(Polyline(bendPoints).CutAllCorners(self._edgeCorner).Segments, stroke=stroke, labels=labels)
 
 		arrowhead = Polygon(
 			(
