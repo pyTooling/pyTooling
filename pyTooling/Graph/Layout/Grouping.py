@@ -105,6 +105,7 @@ class GroupingMixin(
 		edges:        list[Edge],
 		alongSizes:   list[float],
 		acrossSizes:  list[float],
+		headers:      list[float],
 		namedPorts:   list[Nullable[dict[Hashable, Port]]],
 		edgeLabels:   dict[Edge, tuple[str, float, float]],
 		entryPoints:  list[int],
@@ -148,6 +149,8 @@ class GroupingMixin(
 		:param edges:        The edges between them, in the graph's order.
 		:param alongSizes:   Size of each box along a rank.
 		:param acrossSizes:  Size of each box across the ranks.
+		:param headers:      Height of each box' header row on the screen, above the ports of its west and east side, or
+		                     ``0.0``.
 		:param namedPorts:   Named ports of each vertex by name, or ``None``.
 		:param edgeLabels:   Text, size along a rank and size across the ranks of each edge's label, by edge.
 		:param entryPoints:  Indices of the entry points, in their order.
@@ -218,7 +221,7 @@ class GroupingMixin(
 							raise ex
 
 		# The header of each group's vertex, by path: its label, half a font size from the top border and the separator.
-		headers = {
+		groupHeaders = {
 			path: self._TextSize(labels[vertexList[number]])[1] + self._font._size for path, number in groupVertices.items()
 		}
 
@@ -292,7 +295,7 @@ class GroupingMixin(
 				rooms =      portRooms[groupVertex]
 				labelWidth = self._TextSize(labels[vertexList[groupVertex]])[0]
 				margins =    (
-					padding + rooms[PortSide.West], headers[level] + padding, padding + rooms[PortSide.East],
+					padding + rooms[PortSide.West], groupHeaders[level] + padding, padding + rooms[PortSide.East],
 					padding + rooms[PortSide.South]
 				)
 
@@ -316,17 +319,19 @@ class GroupingMixin(
 
 					items[item] = Vertex(value=item, graph=graph)
 
-			itemList =   list(items)
-			itemIndex =  {item: number for number, item in enumerate(itemList)}
-			tempList =   [items[item] for item in itemList]
-			tempAlong =  []
-			tempAcross = []
-			tempNamed =  []
+			itemList =    list(items)
+			itemIndex =   {item: number for number, item in enumerate(itemList)}
+			tempList =    [items[item] for item in itemList]
+			tempAlong =   []
+			tempAcross =  []
+			tempHeaders = []
+			tempNamed =   []
 			for item in itemList:
 				if isinstance(item, tuple):
 					width, height = children[item][:2]
 					tempAlong.append(height if horizontal else width)
 					tempAcross.append(width if horizontal else height)
+					tempHeaders.append(0.0)
 					if item in groupVertices:
 						# Its vertex' named ports, and a port at each route between its vertex and a member, so the
 						# routes outside start and end beside them.
@@ -341,6 +346,7 @@ class GroupingMixin(
 				else:
 					tempAlong.append(alongSizes[item])
 					tempAcross.append(acrossSizes[item])
+					tempHeaders.append(headers[item])
 					tempNamed.append(namedPorts[item])
 
 			def inside(vertex: Vertex) -> bool:
@@ -383,6 +389,7 @@ class GroupingMixin(
 					tempList.append(end)
 					tempAlong.append(along)
 					tempAcross.append(0.0)
+					tempHeaders.append(0.0)
 					tempNamed.append(None)
 					if sourceInside:
 						temp = items[itemOf(index[edge._source])].EdgeToVertex(end)
@@ -448,8 +455,8 @@ class GroupingMixin(
 			))
 
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
-				tempList, tempEdges, tempAlong, tempAcross, tempNamed, tempLabels, tempEntries, tempExits, pinned, request,
-				None
+				tempList, tempEdges, tempAlong, tempAcross, tempHeaders, tempNamed, tempLabels, tempEntries, tempExits, pinned,
+				request, None
 			)
 
 			dx = margins[0]
@@ -572,7 +579,7 @@ class GroupingMixin(
 				side =  inSide if kind == 2 else outSide
 				inner = points[0] if kind == 2 else points[-1]
 				if side is PortSide.North:
-					border = Point2D(inner._x, headers[level])
+					border = Point2D(inner._x, groupHeaders[level])
 				elif side is PortSide.South:
 					border = Point2D(inner._x, height)
 				elif side is PortSide.West:
@@ -662,7 +669,7 @@ class GroupingMixin(
 			[ports[number] for number in range(len(vertexList))],
 			routes,
 			groups,
-			{"/".join(path): (vertexList[number], headers[path]) for path, number in groupVertices.items()},
+			{"/".join(path): (vertexList[number], groupHeaders[path]) for path, number in groupVertices.items()},
 			borderPorts,
 			frame
 		)
@@ -700,6 +707,7 @@ class GroupingMixin(
 		edges:       list[Edge],
 		alongSizes:  list[float],
 		acrossSizes: list[float],
+		headers:     list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
 		edgeLabels:  dict[Edge, tuple[str, float, float]],
 		entryPoints: list[int],
@@ -721,6 +729,8 @@ class GroupingMixin(
 		:param edges:       The edges between them, in the graph's order.
 		:param alongSizes:  Size of each box along a rank.
 		:param acrossSizes: Size of each box across the ranks.
+		:param headers:     Height of each box' header row on the screen, above the ports of its west and east side, or
+		                    ``0.0``.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
 		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
 		:param entryPoints: Indices of the entry points, in their order.
@@ -745,7 +755,7 @@ class GroupingMixin(
 			groupPaths.append(tuple(groups.setdefault(names[:depth], len(groups)) for depth in range(1, len(names) + 1)))
 
 		boxes, ranks, orders, ports, routes, frames = self._Arrange(
-			vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, {},
+			vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, {},
 			self._RequestPort, groupPaths
 		)
 		return boxes, ranks, orders, ports, routes, {"/".join(path): frames[number] for path, number in groups.items()}

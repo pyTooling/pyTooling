@@ -104,7 +104,8 @@ of an arrowhead, and the number of crossing reduction sweeps.
 * A box is as wide as the label's longest line times the font's
   :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides; parameter
   ``size`` gives a minimum size, see :ref:`STRUCT/Graph/Layout/Sizes`, and port labels grow it, see
-  :ref:`STRUCT/Graph/Layout/PortLabels`.
+  :ref:`STRUCT/Graph/Layout/PortLabels`. Parameter ``labelPosition`` puts the label in a header row instead of the
+  box' center, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * An edge has a label, if parameter ``edgeLabel`` gives a function returning the text, e.g.
   ``edgeLabel=lambda edge: edge.Value``; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
@@ -290,9 +291,11 @@ A block's pins are named inside the block, next to the pin: a named port carries
 
 * A label is inside the box, ``padding`` away from the border: on the west and east side beside the port, on the north
   and south side below or above it. A label keeps inside its side, also of a port near a corner.
-* The vertex' label stays centered: the box grows by twice the longer label of the west and east side (and of the north
-  and south side) plus the padding, so the vertex' label is between the labels of opposite sides. A box is at least as
-  tall as a label on its west or east side, and as wide as a label on its north or south side, plus the padding.
+* The vertex' label stays centered (:attr:`VertexLabelPosition.Center
+  <pyTooling.Graph.Layout.Layered.VertexLabelPosition.Center>`, the default): the box grows by twice the longer label of
+  the west and east side (and of the north and south side) plus the padding, so the vertex' label is between the labels
+  of opposite sides. A box is at least as tall as a label on its west or east side, and as wide as a label on its north
+  or south side, plus the padding. A label in a header row needs less room, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * Several labels on a side are one line high each; a side holds them without overlap, if ``portSpacing`` isn't smaller
   than the font's size.
 * A group's vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) writes its ports' labels inside the frame; the group's
@@ -331,6 +334,91 @@ A block's pins are named inside the block, next to the pin: a named port carries
 
    layout = LayeredLayout(
      direction=LayoutDirection.LeftToRight,
+     label=lambda vertex: vertex.ID,
+     ports=lambda vertex: pins.get(vertex),
+     edgePort=lambda vertex, edge: edge["pins"][0] if vertex is edge.Source else edge["pins"][1],
+     mergeEdges=True,
+     borderPorts=True
+   ).Compute(graph, blocks.values())
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     frameStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(4)
+   ).Build(layout)
+
+
+.. _STRUCT/Graph/Layout/HeaderRows:
+
+Header Rows
+***********
+
+A block diagram names a block above its pins: with ``labelPosition=VertexLabelPosition.Header``
+(:class:`~pyTooling.Graph.Layout.Layered.VertexLabelPosition`), the vertex' label is in a header row at the box' top, a
+separator closes it, and the ports of the box' west and east side are below the separator, so the labels of the west
+and east side share the room below it.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout.Layered import LayeredLayout, VertexLabelPosition
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     labelPosition=VertexLabelPosition.Header,
+     ports=lambda vertex: pins.get(vertex),
+     edgePort=lambda vertex, edge: edge["pins"][0] if vertex is edge.Source else edge["pins"][1]
+   ).Compute(graph)
+
+   placement = layout.GetPlacement(adder)
+   print(placement.Header)                        # 18.0: the separator's distance below the box' top
+
+* The header row is as high as the label plus the padding above and below it:
+  :attr:`VertexPlacement.Header <pyTooling.Graph.Layout.VertexPlacement.Header>` is the separator's distance below the
+  box' top, on the screen in every :class:`~pyTooling.Graph.Layout.LayoutDirection`.
+* A box is as wide as its label plus the padding on both sides, or as the longest label of the west side plus the
+  longest label of the east side plus the padding beside and between them, whichever is wider, and at least as wide as
+  a label on its north or south side plus the padding.
+* Below the separator, a box is one line plus the padding high, or as high as a label on its west or east side plus the
+  padding, plus the room of the labels on its north and south side; ports, which need more room than ``portSpacing``
+  between two of them, grow the box, the header row keeps its height.
+* The layout spreads the ports of the box' west and east side below the separator; a port at a given offset keeps its
+  distance from the side's upper corner. The ports of the north side are on the box' top border, their labels below the
+  separator.
+* A size (see :ref:`STRUCT/Graph/Layout/Sizes`) grows the box below the header row.
+* A group's vertex keeps its label in the group's header (see :ref:`STRUCT/Graph/Layout/GroupVertices`), and its
+  placement has no header row.
+
+.. pytooling:canvas::
+   :caption: The accumulator of :ref:`STRUCT/Graph/Layout/PortLabels` with ``labelPosition=VertexLabelPosition.Header``.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection, Port, PortSide
+   from pyTooling.Graph.Layout.Layered import LayeredLayout, VertexLabelPosition
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   blocks = {}
+   pins =   {}
+   for name, inputs, outputs in (("add", ("a", "b"), ("s", )), ("reg", ("d", "clk"), ("q", )),
+                                 ("clkgen", (), ("clk", )), ("mul", ("a", "b"), ("p", )),
+                                 ("saturate", ("v", ), ("y", ))):
+     blocks[name] = Vertex(vertexID=name, graph=graph)
+     ports =        {pin: Port(PortSide.West, order=order, label=pin) for order, pin in enumerate(inputs)}
+     ports.update({pin: Port(PortSide.East, order=order, label=pin) for order, pin in enumerate(outputs)})
+     pins[blocks[name]] = ports
+
+   vertices = blocks | {name: Vertex(vertexID=name, graph=graph) for name in ("x", "coef", "y")}
+   for source, sourcePin, destination, destinationPin in (
+     ("x", None, "add", "a"), ("add", "s", "reg", "d"), ("clkgen", "clk", "reg", "clk"), ("reg", "q", "saturate", "v"),
+     ("reg", "q", "mul", "a"), ("coef", None, "mul", "b"), ("mul", "p", "add", "b"), ("saturate", "y", "y", None)
+   ):
+     vertices[source].EdgeToVertex(vertices[destination], keyValuePairs={"pins": (sourcePin, destinationPin)})
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     labelPosition=VertexLabelPosition.Header,
      label=lambda vertex: vertex.ID,
      ports=lambda vertex: pins.get(vertex),
      edgePort=lambda vertex, edge: edge["pins"][0] if vertex is edge.Source else edge["pins"][1],
@@ -619,16 +707,17 @@ Layout Data Model
    :descendants: 2
 
 A :class:`~pyTooling.Graph.Layout.GraphLayout` holds a :class:`~pyTooling.Graph.Layout.VertexPlacement` per vertex - its
-label, bounding box, rank, order in the rank and named ports, each a :class:`~pyTooling.Graph.Layout.PortPlacement` with
-its side, position, label and label box - and an :class:`~pyTooling.Graph.Layout.EdgeRoute` per
-edge - the points of a line from the border of the source's box to the border of the destination's box, the sides of its
-ports, its named ports, its junctions, and its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels` - an
-:class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the text and its box beside the route - and a
-:class:`~pyTooling.Graph.Layout.GroupPlacement` per group. A layout with border ports has a
-:attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a :class:`~pyTooling.Graph.Layout.BorderPortPlacement` per
-omitted edge - the edge, its end at the vertex left out, the label, the side of the frame, the position and the label's
-box -, at which the edge's route starts or ends. The coordinates are screen coordinates: x grows to the right, y
-downwards, starting at ``(0, 0)``. Any drawer can read the layout; nothing in it is a color or a line width.
+label, bounding box, rank, order in the rank, header row and named ports, each a
+:class:`~pyTooling.Graph.Layout.PortPlacement` with its side, position, label and label box - and an
+:class:`~pyTooling.Graph.Layout.EdgeRoute` per edge - the points of a line from the border of the source's box to the
+border of the destination's box, the sides of its ports, its named ports, its junctions, and its
+:attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels` - an :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the
+text and its box beside the route - and a :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. A layout with
+border ports has a :attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a
+:class:`~pyTooling.Graph.Layout.BorderPortPlacement` per omitted edge - the edge, its end at the vertex left out, the
+label, the side of the frame, the position and the label's box -, at which the edge's route starts or ends. The
+coordinates are screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the
+layout; nothing in it is a color or a line width.
 
 Each placement has a parent, the element holding it, e.g. the layout for a vertex' placement and the route for an edge's
 label. :class:`~pyTooling.Graph.Layout.Base` holds this relation (:attr:`~pyTooling.Graph.Layout.Base.Parent`), and
@@ -768,6 +857,13 @@ rectangle, returned by ``_DrawPortLabel()``, which writes the port's label in th
 left corner): on the west side starting at the box' left side, on the east side ending at its right side, on the north
 and south side centered. A group's vertex has these labels, too.
 
+A box with a header row (:attr:`VertexPlacement.Header <pyTooling.Graph.Layout.VertexPlacement.Header>`, see
+:ref:`STRUCT/Graph/Layout/HeaderRows`) writes its label centered in the header row
+(:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`) and becomes a
+:class:`~pyTooling.Cartesian2D.Groups.Group2D` holding the rectangle and the separator, returned by
+``_DrawVertexSeparator()``: a :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D` across the box, styled like the box'
+outline (``_VertexSeparatorStroke()``).
+
 An edge's line starts at its source's port and its arrowhead's tip is at its destination's port: both points are copies
 of the ports' :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition`. A segment of the line is horizontal or
 vertical, where the route's segment is. A drawer adding its own lines finds the connection points of a vertex at its
@@ -775,7 +871,11 @@ rectangle:
 
 .. code-block:: python
 
-   shapes = {shape.Value: shape for shape in canvas.Children if isinstance(shape.Value, Vertex)}
+   shapes = {}
+   for child in canvas.Children:
+     shape = child.Children[0] if isinstance(child, Group2D) else child   # a box with a header row, a group's vertex
+     if isinstance(shape.Value, Vertex):
+       shapes[shape.Value] = shape
 
    for route in layout.Routes:
      if route.SourcePort is None:
@@ -806,11 +906,11 @@ out of its side of the frame, and the label writes the port's label in the layou
 left corner). An edge to a vertex left out starts or ends at the frame's port.
 
 The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_LabelFill()``, ``_PortLabelFill()``,
-``_EdgeStroke()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``,
-``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding
-``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``; both return a
-new shape per port, or ``None`` (the default) for no marker:
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``, ``_LabelFill()``,
+``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``,
+``_GroupVertexFill()``, ``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a
+pin, by overriding ``_PortMarker()``, or at a border port, like an off-page connector, by overriding
+``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the default) for no marker:
 
 .. code-block:: python
 

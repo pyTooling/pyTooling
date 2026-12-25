@@ -113,15 +113,18 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  by the tuple ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)``
 	  (:class:`~pyTooling.Graph.Layout.EdgeEnd`). A named port with a label has an
 	  :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``(name, "label")``, which writes the label in the layout's font in
-	  the port's label box (:meth:`_DrawPortLabel`).
+	  the port's label box (:meth:`_DrawPortLabel`). A box with a :attr:`VertexPlacement.Header
+	  <pyTooling.Graph.Layout.VertexPlacement.Header>` writes the label centered in the header row and becomes a
+	  :class:`~pyTooling.Cartesian2D.Groups.Group2D` holding the box and the separator below the header row
+	  (:meth:`_DrawVertexSeparator`); the box' shape is the group's first child.
 
-	The styles of a box, a label, a port's label, an edge, an edge's label, a group, a group's vertex, its separator and
-	the frame are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`, :meth:`_LabelFill`, :meth:`_PortLabelFill`,
-	:meth:`_EdgeStroke`, :meth:`_EdgeLabelFill`, :meth:`_GroupStroke`, :meth:`_GroupVertexStroke`,
-	:meth:`_GroupVertexFill`, :meth:`_GroupVertexSeparatorStroke` and :meth:`_FrameStroke`, the corners of a box by
-	:meth:`_VertexCorner`, which a derived class overrides to style each element, e.g. by a vertex' key-value-pairs. A
-	derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`, and at a border port, like an
-	off-page connector, by overriding :meth:`_BorderPortMarker`.
+	The styles of a box, its separator, a label, a port's label, an edge, an edge's label, a group, a group's vertex, its
+	separator and the frame are returned by :meth:`_VertexStroke`, :meth:`_VertexFill`, :meth:`_VertexSeparatorStroke`,
+	:meth:`_LabelFill`, :meth:`_PortLabelFill`, :meth:`_EdgeStroke`, :meth:`_EdgeLabelFill`, :meth:`_GroupStroke`,
+	:meth:`_GroupVertexStroke`, :meth:`_GroupVertexFill`, :meth:`_GroupVertexSeparatorStroke` and :meth:`_FrameStroke`,
+	the corners of a box by :meth:`_VertexCorner`, which a derived class overrides to style each element, e.g. by a
+	vertex' key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`, and
+	at a border port, like an off-page connector, by overriding :meth:`_BorderPortMarker`.
 	"""
 
 	_PORT_DIRECTIONS: ClassVar[dict[PortSide, tuple[int, int]]] = {
@@ -492,7 +495,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		for vertex, placement in placements.items():
 			if vertex not in vertexShapes:
 				vertexShapes[vertex] = shape = self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
-				boxes.append(shape)
+				if placement._header is None:
+					boxes.append(shape)
+				else:
+					boxes.append(Group2D(None, [shape, self._DrawVertexSeparator(placement, xOffset, yOffset)]))
 
 		for route, sourceID, destinationID in routeEnds:
 			edge = route._edge
@@ -648,7 +654,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		labels.
 
 		The box' corners are the layout's corners moved by the offsets. With a corner form from :meth:`_VertexCorner`, the
-		box is a cornered polygon with that form at each corner.
+		box is a cornered polygon with that form at each corner. With a :attr:`VertexPlacement.Header
+		<pyTooling.Graph.Layout.VertexPlacement.Header>`, the label is centered in the header row instead, at
+		:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`: its position is the
+		offset of the header's center from the box' top left corner.
 
 		:param placement: The vertex' placement.
 		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
@@ -662,16 +671,28 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		top =    box._minY + yOffset
 		right =  box._maxX + xOffset
 		bottom = box._maxY + yOffset
-		text =   Text(
-			Point2D(0, 0),
-			placement._label,
-			copyPoints=False,
-			font=layout._font,
-			fill=self._LabelFill(placement)
-		)
+		if placement._header is None:
+			text =   Text(
+				Point2D(0, 0),
+				placement._label,
+				copyPoints=False,
+				font=layout._font,
+				fill=self._LabelFill(placement)
+			)
+			labels = [AreaLabel("label", text, AreaLabelPlacement.Center)]
+		else:
+			text =   Text(
+				Point2D((right - left) / 2, placement._header / 2),
+				placement._label,
+				copyPoints=False,
+				font=layout._font,
+				alignment=TextAlignment.Center,
+				anchor=VerticalAnchor.Middle,
+				fill=self._LabelFill(placement)
+			)
+			labels = [AreaLabel("label", text, AreaLabelPlacement.Free)]
 
-		labels = [AreaLabel("label", text, AreaLabelPlacement.Center)]
-		ports =  []
+		ports = []
 		if placement._ports is not None:
 			for port in placement._ports.values():
 				ports.append(self._DrawPort(placement, port._name, port._side, port._position, xOffset, yOffset))
@@ -699,6 +720,28 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			labels=labels,
 			ports=ports,
 			value=placement._vertex
+		)
+
+	def _DrawVertexSeparator(self, placement: VertexPlacement, xOffset: float, yOffset: float) -> LineSegment2D[float]:
+		"""
+		Return the separator of a vertex' box with a header row: a line across the box, which closes the header row.
+
+		The line runs from the box' left to its right side, :attr:`VertexPlacement.Header
+		<pyTooling.Graph.Layout.VertexPlacement.Header>` below the box' top, moved by the offsets, with the stroke of
+		:meth:`_VertexSeparatorStroke`.
+
+		:param placement: The vertex' placement, which has a header row.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The line segment in the canvas' coordinates.
+		"""
+		box = placement._boundingBox
+		y =   box._minY + placement._header + yOffset
+		return LineSegment2D(
+			Point2D(box._minX + xOffset, y),
+			Point2D(box._maxX + xOffset, y),
+			copyPoints=False,
+			stroke=self._VertexSeparatorStroke(placement)
 		)
 
 	def _DrawGroupVertex(
@@ -992,6 +1035,17 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The corner form, :attr:`VertexCorner` by default; ``None`` for sharp corners.
 		"""
 		return self._vertexCorner
+
+	def _VertexSeparatorStroke(self, placement: VertexPlacement) -> Stroke:
+		"""
+		Return the line of the separator below the header row of a vertex' box.
+
+		A derived class overrides this method, e.g. to return a thinner line than the box' outline.
+
+		:param placement: The vertex' placement, which has a header row.
+		:returns:         The stroke of the box' outline (:meth:`_VertexStroke`) by default.
+		"""
+		return self._VertexStroke(placement)
 
 	def _LabelFill(self, placement: VertexPlacement) -> Fill:
 		"""

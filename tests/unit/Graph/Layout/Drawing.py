@@ -44,7 +44,7 @@ from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
                                            GraphLayout, GroupPlacement
-from pyTooling.Graph.Layout.Layered import LayeredLayout
+from pyTooling.Graph.Layout.Layered import VertexLabelPosition, LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
 
@@ -1009,6 +1009,69 @@ class PortLabels(Testcase):
 		)
 
 
+class HeaderRows(Testcase):
+	"""A box with a header row writes its label in the header row, with a separator below it."""
+
+	def test_Header(self) -> None:
+		graph = Graph()
+		add =   Vertex(vertexID="add", graph=graph)
+		edge =  Vertex(vertexID="x", graph=graph).EdgeToVertex(add)
+		pins =  {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="sum")}
+
+		layout =    LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			ports=lambda vertex: pins if vertex is add else None,
+			edgePort=lambda vertex, edge: "a" if vertex is add else None,
+			labelPosition=VertexLabelPosition.Header
+		).Compute(graph)
+		placement = layout.GetPlacement(add)
+		box =       placement.BoundingBox
+		builder =   CanvasBuilder(margin=0)
+		children =  builder.Build(layout).Children
+		xShift =    -layout.BoundingBox.MinX
+		yShift =    -layout.BoundingBox.MinY
+
+		self.assertEqual(layout.RouteCount + layout.PlacementCount, len(children))
+		for group in children[layout.RouteCount:]:
+			self.assertIsInstance(group, Group2D)
+			self.assertIsNone(group.Value)
+
+		group = next(child for child in children[layout.RouteCount:] if child.Children[0].Value is add)
+
+		shape, separator = group.Children
+		self.assertIsInstance(shape, Rectangle)
+		self.assertIs(add, shape.Value)
+		self.assertIsInstance(separator, LineSegment2D)
+		self.assertEqual(builder.VertexStroke, separator.Stroke)
+		y = box.MinY + placement.Header + yShift
+		self.assertEqual((box.MinX + xShift, y), (separator.Start.X, separator.Start.Y))
+		self.assertEqual((box.MaxX + xShift, y), (separator.End.X, separator.End.Y))
+
+		label = shape.Labels["label"]
+		self.assertIs(AreaLabelPlacement.Free, label.Placement)
+		self.assertEqual("add", label.Text.Content)
+		self.assertIs(TextAlignment.Center, label.Text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+		self.assertAlmostEqual(box.Width / 2, label.Offset.XOffset)
+		self.assertAlmostEqual(placement.Header / 2, label.Offset.YOffset)
+		self.assertEqual(["label", ("a", "label"), ("s", "label")], list(shape.Labels))
+
+		line = children[0].Children[1].Points[0]
+		port = shape.Ports["a"].AbsolutePosition
+		self.assertEqual((port.X, port.Y), (line.X, line.Y))
+		self.assertTrue(port.Y > y)
+
+	def test_Header_Center(self) -> None:
+		"""A box with a centered label is no group."""
+		graph = Graph()
+		Vertex(vertexID="add", graph=graph)
+
+		shape = CanvasBuilder().Build(LayeredLayout().Compute(graph)).Children[0]
+
+		self.assertIsInstance(shape, Rectangle)
+		self.assertIs(AreaLabelPlacement.Center, shape.Labels["label"].Placement)
+
+
 class Styling(Testcase):
 	def test_Override(self) -> None:
 		class KindBuilder(CanvasBuilder):
@@ -1073,6 +1136,24 @@ class Styling(Testcase):
 
 		self.assertEqual(Fill(RED), shape.Labels[("clk", "label")].Text.Fill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), shape.Labels[("d", "label")].Text.Fill)
+
+	def test_VertexSeparatorStroke(self) -> None:
+		"""A derived class draws the separator below a header row with its own line, the box keeps its stroke."""
+		thin = Stroke(0.5, RED)
+
+		class BlockBuilder(CanvasBuilder):
+			def _VertexSeparatorStroke(self, placement: VertexPlacement) -> Stroke:
+				return thin
+
+		graph = Graph()
+		Vertex(vertexID="reg", graph=graph)
+
+		layout =  LayeredLayout(labelPosition=VertexLabelPosition.Header).Compute(graph)
+		builder = BlockBuilder()
+		shape, separator = builder.Build(layout).Children[0].Children
+
+		self.assertEqual(builder.VertexStroke, shape.Stroke)
+		self.assertIs(thin, separator.Stroke)
 
 	def test_PortMarker(self) -> None:
 		class PinBuilder(CanvasBuilder):

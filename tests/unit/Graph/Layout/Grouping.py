@@ -38,7 +38,8 @@ from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeRoute, GroupPlacement, \
                                            GraphLayout
-from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, LayeredLayout
+from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, \
+                                           VertexLabelPosition, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import stateMachine, controlFlow, blockDiagram, namedPorts, edgePort, boxOverlaps, \
@@ -479,6 +480,25 @@ class Integrated(Testcase):
 								path = group(vertexPlacement.Vertex)
 								if path is not None:
 									self.assertTrue(inside(vertexPlacement.BoundingBox, layout.GetGroup(path).BoundingBox, 10))
+
+	def test_HeaderRows(self) -> None:
+		"""Boxes with header rows in groups laid out integrated."""
+		graph = libraries()
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=library,
+					groupLayout=GroupLayout.Integrated,
+					labelPosition=VertexLabelPosition.Header
+				).Compute(graph)
+
+				for placement in layout.Placements:
+					self.assertAlmostEqual(18, placement.Header)
+
+				self.assertEqual([], frameErrors(layout, library))
+				self.assertEqual([], boxOverlaps(layout))
+				self.assertEqual([], endsOffBorders(layout))
 
 	def test_Deterministic(self) -> None:
 		graph =  libraries()
@@ -1026,6 +1046,31 @@ class GroupVertices(Testcase):
 			self.assertTrue(box.MaxX <= ports["out"].LabelBoundingBox.MinX - 10 + 1e-6)
 			self.assertTrue(box.MinY >= frame.MinY + group.Header + 10 - 1e-6)
 			self.assertTrue(box.MaxY <= ports["err"].LabelBoundingBox.MinY - 10 + 1e-6)
+
+		self.assertEqual(0, throughBoxes(layout))
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_HeaderRows(self) -> None:
+		"""A group's vertex keeps its label in the group's header; the members get header rows."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		plain = LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
+		pins =  {"in": Port(PortSide.West, label="start")}
+		ports = {graph.GetVertexByID("A"): pins, graph.GetVertexByID("B"): {"out": Port(PortSide.East, label="done")}}
+		layout = LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: ports.get(vertex, None),
+			labelPosition=VertexLabelPosition.Header
+		).Compute(graph)
+
+		self.assertIsNone(layout.GetPlacement(busy).Header)
+		self.assertEqual(plain.GetGroup("Busy").Header, layout.GetGroup("Busy").Header)
+		for name in ("Idle", "A", "B"):
+			placement = layout.GetPlacement(graph.GetVertexByID(name))
+			self.assertAlmostEqual(18, placement.Header)
+			for port in (placement.Ports or {}).values():
+				self.assertTrue(port.Position.Y > placement.BoundingBox.MinY + placement.Header)
 
 		self.assertEqual(0, throughBoxes(layout))
 		self.assertEqual([], endsOffBorders(layout))

@@ -44,7 +44,7 @@ from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge as Grap
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeLabelPlacement, \
                                            GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
-                                           GroupLayout, LayeredLayout
+                                           GroupLayout, VertexLabelPosition, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import chain, ring, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
@@ -121,6 +121,7 @@ class Settings(Testcase):
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
+		self.assertIs(VertexLabelPosition.Center, layout.LabelPosition)
 		self.assertEqual(20, layout.VertexSpacing)
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
@@ -153,6 +154,8 @@ class Settings(Testcase):
 			({"padding": None},          ValueError, "Parameter 'padding' is None."),
 			({"padding": "4"},           TypeError,  "Parameter 'padding' is not of type 'float' or 'int'."),
 			({"padding": -1},            ValueError, "Parameter 'padding' is negative."),
+			({"labelPosition": None},    ValueError, "Parameter 'labelPosition' is None."),
+			({"labelPosition": "top"},   TypeError,  "Parameter 'labelPosition' is not of type 'VertexLabelPosition'."),
 			({"vertexSpacing": -1},      ValueError, "Parameter 'vertexSpacing' is negative."),
 			({"componentSpacing": -1},   ValueError, "Parameter 'componentSpacing' is negative."),
 			({"rankSpacing": None},     ValueError, "Parameter 'rankSpacing' is None."),
@@ -584,6 +587,134 @@ class PortLabels(Testcase):
 			],
 			context.exception.__notes__
 		)
+
+
+class HeaderRows(Testcase):
+	"""The vertex' label in a header row above the ports of the box' west and east side (VertexLabelPosition.Header)."""
+
+	@staticmethod
+	def _Block(ports: dict[str, Port], label: str = "add", **keywords) -> GraphLayout:
+		"""
+		Return the layout of a single block with named ports and a header row.
+
+		:param ports:    The named ports.
+		:param label:    The block's label.
+		:param keywords: Further settings of the layout.
+		:returns:        The layout.
+		"""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		return LayeredLayout(
+			label=lambda vertex: label, ports=lambda vertex: ports, labelPosition=VertexLabelPosition.Header, **keywords
+		).Compute(graph)
+
+	def test_Header(self) -> None:
+		"""The header row is the label plus the padding; the box is as wide as the label or the longest pair of labels."""
+		layout = self._Block({
+			"a": Port(PortSide.West, order=0, label="a"),
+			"b": Port(PortSide.West, order=1, label="b"),
+			"s": Port(PortSide.East, label="s")
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+
+		self.assertAlmostEqual(10 + 2 * 4, placement.Header)
+		self.assertAlmostEqual(18 + 2 * 4, box.Width)
+		self.assertAlmostEqual(18 + 3 * 10, box.Height)
+		for name, offset in (("a", 18 + 10), ("b", 18 + 20), ("s", 18 + 15)):
+			self.assertAlmostEqual(box.MinY + offset, placement.Ports[name].Position.Y)
+
+		layout = self._Block({"a": Port(PortSide.West, label="data"), "s": Port(PortSide.East, label="sum")}, label="r")
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertAlmostEqual((24 + 4) + (18 + 4) + 4, box.Width)
+		self.assertAlmostEqual(18 + 18, box.Height)
+
+	def test_Header_NoPorts(self) -> None:
+		"""A box without ports has a header row and a body of one line plus the padding."""
+		layout =    self._Block({}, label="idle")
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(24 + 2 * 4, placement.BoundingBox.Width)
+		self.assertAlmostEqual(18 + 18, placement.BoundingBox.Height)
+		self.assertAlmostEqual(18, placement.Header)
+
+	def test_Header_Labels(self) -> None:
+		"""The labels of the ports are below the separator."""
+		layout = self._Block({
+			"w":  Port(PortSide.West, offset=0, label="w"),
+			"e":  Port(PortSide.East, label="e"),
+			"n":  Port(PortSide.North, label="n"),
+			"s":  Port(PortSide.South, label="s")
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		separator = box.MinY + placement.Header
+		ports =     placement.Ports
+
+		self.assertAlmostEqual(separator + 4, ports["w"].LabelBoundingBox.MinY)
+		self.assertAlmostEqual(separator + 4, ports["n"].LabelBoundingBox.MinY)
+		self.assertAlmostEqual(box.MaxY - 4, ports["s"].LabelBoundingBox.MaxY)
+		self.assertAlmostEqual(box.MinY, ports["n"].Position.Y)
+		self.assertAlmostEqual(18 + (10 + 4) + 18 + (10 + 4), box.Height)
+		for name in ("w", "e", "n", "s"):
+			self.assertTrue(ports[name].LabelBoundingBox.MinY >= separator + 4 - 1e-6)
+
+	def test_Header_Directions(self) -> None:
+		"""The header row is at the box' top on the screen, the ports of the west and east side below it."""
+		graph = Graph()
+		block = Vertex(vertexID="add", graph=graph)
+		pins =  {
+			"a": Port(PortSide.West, label="a"),
+			"b": Port(PortSide.West, label="b"),
+			"s": Port(PortSide.East, label="s")
+		}
+		for number in range(3):
+			Vertex(vertexID=f"in{number}", graph=graph).EdgeToVertex(block)
+			block.EdgeToVertex(Vertex(vertexID=f"out{number}", graph=graph))
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					ports=lambda vertex: pins if vertex is block else None,
+					labelPosition=VertexLabelPosition.Header
+				).Compute(graph)
+				placement = layout.GetPlacement(block)
+				separator = placement.BoundingBox.MinY + placement.Header
+
+				for port in placement.Ports.values():
+					self.assertTrue(port.Position.Y > separator)
+					self.assertTrue(port.LabelBoundingBox.MinY >= separator + 4 - 1e-6)
+
+				for route in layout.Routes:
+					if route.SourceSide in (PortSide.West, PortSide.East) and route.Edge.Source is block:
+						self.assertTrue(route.Start.Y > separator)
+
+					if route.DestinationSide in (PortSide.West, PortSide.East) and route.Edge.Destination is block:
+						self.assertTrue(route.End.Y > separator)
+
+				self.assertEqual([], endsOffBorders(layout))
+				self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_Size(self) -> None:
+		"""A size grows the box below the header row."""
+		layout =    self._Block({"a": Port(PortSide.West, label="a")}, size=lambda vertex: Size2D(60, 80))
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(60, placement.BoundingBox.Width)
+		self.assertAlmostEqual(80, placement.BoundingBox.Height)
+		self.assertAlmostEqual(18, placement.Header)
+
+	def test_Header_Center(self) -> None:
+		"""A centered label has no header row."""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		layout = LayeredLayout(labelPosition=VertexLabelPosition.Center).Compute(graph)
+
+		self.assertIsNone(layout.Placements[0].Header)
 
 
 class EdgeLabels(Testcase):

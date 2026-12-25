@@ -129,12 +129,29 @@ class VertexPlacements(Testcase):
 		self.assertEqual((20, 40), (placement.Center.X, placement.Center.Y))
 		self.assertEqual(2, placement.Rank)
 		self.assertEqual(1, placement.Order)
+		self.assertIsNone(placement.Header)
 		self.assertIsNone(placement.Ports)
 		self.assertIs(placement, layout.GetPlacement(vertex))
 		self.assertTrue(layout.ContainsVertex(vertex))
 		self.assertEqual(1, layout.PlacementCount)
 		self.assertEqual(3, layout.RankCount)
 		self.assertEqual("<VertexPlacement 'A' rank=2 order=1 BoundingBox2D(10, 20, 30, 60)>", repr(placement))
+
+	def test_Placement_Header(self) -> None:
+		box = BoundingBox2D(0, 0, 20, 30)
+
+		self.assertEqual(18, VertexPlacement(Vertex(), "A", box, 0, 0, header=18).Header)
+		self.assertEqual(30, VertexPlacement(Vertex(), "A", box, 0, 0, header=30).Header)
+		for header in (0, -1, 30.5):
+			with self.subTest(header=header):
+				with self.assertRaises(ValueError) as context:
+					VertexPlacement(Vertex(), "A", box, 0, 0, header=header)
+				self.assertEqual("Parameter 'header' isn't positive or exceeds the box' height.", str(context.exception))
+				self.assertListEqual([f"Got value '{header}'.", "Got height '30' of the box."], context.exception.__notes__)
+
+		with self.assertRaises(TypeError) as context:
+			VertexPlacement(Vertex(), "A", box, 0, 0, header="18")
+		self.assertEqual("Parameter 'header' is not of type 'float' or 'int'.", str(context.exception))
 
 	def test_Placement_NoParent(self) -> None:
 		placement = VertexPlacement(Vertex(), "", BoundingBox2D(0, 0, 1, 1), 0, 0)

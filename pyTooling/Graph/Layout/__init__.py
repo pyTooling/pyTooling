@@ -512,12 +512,16 @@ class BaseWithBoundingBox(Base[ParentType]):
 class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 	"""
 	The box of a vertex in a layout: its label, its bounding box, its rank, its order in the rank and its named ports.
+
+	A box may have a header row at its top, which holds the label, like a block's name above its pins: a separator across
+	the box closes it, :attr:`Header` below the box' top, and the ports of the box' west and east side are below it.
 	"""
 
 	_vertex: _Vertex                                  #: The placed vertex.
 	_label:  str                                      #: The text shown in the box, lines separated by newlines.
 	_rank:   int                                      #: Index of the rank holding the vertex.
 	_order:  int                                      #: Index of the vertex in its rank, counted along the rank.
+	_header: Nullable[float]                          #: Height of the header row with the label, or ``None``.
 	_ports:  Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
 
 	def __init__(
@@ -528,6 +532,7 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		rank:        int,
 		order:       int,
 		*,
+		header:      Nullable[float] = None,
 		parent:      Nullable[GraphLayout] = None
 	) -> None:
 		"""
@@ -538,6 +543,8 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:param boundingBox:              The box of the vertex.
 		:param rank:                     Index of the rank holding the vertex.
 		:param order:                    Index of the vertex in its rank.
+		:param header:                   Optional, height of the header row with the label: the distance of the
+		                                 separator below the box' top. Default: ``None``, the label is centered in the box.
 		:param parent:                   Optional, the layout holding the placement. Default: ``None``, no layout.
 		:raises ValueError:              If parameter 'vertex' is None.
 		:raises TypeError:               If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
@@ -552,6 +559,8 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:raises ValueError:              If parameter 'order' is None.
 		:raises TypeError:               If parameter 'order' is not of type :class:`int`.
 		:raises ValueError:              If parameter 'order' is negative.
+		:raises TypeError:               If parameter 'header' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:              If parameter 'header' isn't positive or exceeds the box' height.
 		:raises TypeError:               If parameter 'parent' is not of type :class:`GraphLayout`.
 		:raises DuplicatePlacementError: If the layout given by parameter 'parent' places the vertex already.
 		"""
@@ -586,10 +595,22 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 				ex.add_note(f"Got value '{index}'.")
 				raise ex
 
+		if header is not None:
+			if not isinstance(header, (float, int)):
+				ex = TypeError("Parameter 'header' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(header)}'.")
+				raise ex
+			elif not 0 < header <= boundingBox._maxY - boundingBox._minY:
+				ex = ValueError("Parameter 'header' isn't positive or exceeds the box' height.")
+				ex.add_note(f"Got value '{header}'.")
+				ex.add_note(f"Got height '{boundingBox._maxY - boundingBox._minY}' of the box.")
+				raise ex
+
 		self._vertex = vertex
 		self._label =  label
 		self._rank =   rank
 		self._order =  order
+		self._header = header
 		self._ports =  None
 
 		if parent is not None:
@@ -634,6 +655,18 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:returns: The index in the rank.
 		"""
 		return self._order
+
+	@readonly
+	def Header(self) -> Nullable[float]:
+		"""
+		Read-only property to access the height of the header row with the label (:attr:`_header`).
+
+		The header row is at the box' top: a separator across the box closes it, this distance below the box' top. The
+		ports of the box' west and east side, and the labels of the ports, are below the separator.
+
+		:returns: The height, or ``None``, if the label is centered in the box.
+		"""
+		return self._header
 
 	@readonly
 	def Ports(self) -> Nullable[dict[Hashable, PortPlacement]]:
