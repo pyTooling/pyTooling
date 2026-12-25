@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Grouping`: groups of the layered lay
 """
 from typing                         import Optional as Nullable
 
-from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D          import Point2D, Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeRoute, GroupPlacement, \
@@ -975,6 +975,66 @@ class GroupVertices(Testcase):
 		self.assertTrue(onBorder(ports["out"].Position, frame, PortSide.East))
 		self.assertIs(ports["in"], layout.GetRoute(next(idle.IterateOutboundEdges())).DestinationPort)
 		self.assertIs(ports["out"], layout.GetRoute(next(idle.IterateInboundEdges())).SourcePort)
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_Size(self) -> None:
+		"""The size function gives the minimum size of a group vertex' frame; a larger content grows it."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		sized = LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			size=lambda vertex: Size2D(300, 200) if vertex is busy else None
+		).Compute(graph)
+		small = LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			size=lambda vertex: Size2D(10, 10) if vertex is busy else None
+		).Compute(graph)
+		plain = LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
+		frame = sized.GetGroup("Busy").BoundingBox
+
+		self.assertAlmostEqual(300, frame.Width)
+		self.assertAlmostEqual(200, frame.Height)
+		self.assertEqual(frame, sized.GetPlacement(busy).BoundingBox)
+		self.assertEqual(plain.GetGroup("Busy").BoundingBox, small.GetGroup("Busy").BoundingBox)
+		self.assertEqual(0, throughBoxes(sized))
+		self.assertEqual([], endsOffBorders(sized))
+
+	def test_PortLabels(self) -> None:
+		"""A group vertex' port labels are inside the frame; on the top side below the separator; the content keeps off."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		idle =  graph.GetVertexByID("Idle")
+		pins =  {
+			"in":   Port(PortSide.West, label="start"),
+			"out":  Port(PortSide.East, label="done"),
+			"halt": Port(PortSide.North, label="halt"),
+			"err":  Port(PortSide.South, label="error")
+		}
+		portNames = {next(idle.IterateOutboundEdges()): "in", next(idle.IterateInboundEdges()): "out"}
+		layout =    LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: pins if vertex is busy else None,
+			edgePort=lambda vertex, edge: portNames.get(edge, None) if vertex is busy else None
+		).Compute(graph)
+		group =   layout.GetGroup("Busy")
+		frame =   group.BoundingBox
+		ports =   layout.GetPlacement(busy).Ports
+		members = [layout.GetPlacement(graph.GetVertexByID(name)).BoundingBox for name in ("A", "B")]
+
+		self.assertAlmostEqual(frame.MinX + 4, ports["in"].LabelBoundingBox.MinX)
+		self.assertAlmostEqual(frame.MaxX - 4, ports["out"].LabelBoundingBox.MaxX)
+		self.assertAlmostEqual(frame.MinY + group.Header + 4, ports["halt"].LabelBoundingBox.MinY)
+		self.assertAlmostEqual(frame.MaxY - 4, ports["err"].LabelBoundingBox.MaxY)
+		for box in members:
+			self.assertTrue(box.MinX >= ports["in"].LabelBoundingBox.MaxX + 10 - 1e-6)
+			self.assertTrue(box.MaxX <= ports["out"].LabelBoundingBox.MinX - 10 + 1e-6)
+			self.assertTrue(box.MinY >= ports["halt"].LabelBoundingBox.MaxY + 10 - 1e-6)
+			self.assertTrue(box.MaxY <= ports["err"].LabelBoundingBox.MinY - 10 + 1e-6)
+
+		self.assertEqual(0, throughBoxes(layout))
 		self.assertEqual([], endsOffBorders(layout))
 
 	def test_EntryPoints(self) -> None:

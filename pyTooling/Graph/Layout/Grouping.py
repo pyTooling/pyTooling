@@ -73,7 +73,7 @@ from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
 from pyTooling.MetaClasses   import ExtendedType
 from pyTooling.Graph         import Graph, Vertex, Edge
-from pyTooling.Cartesian2D   import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D   import Point2D, Size2D, BoundingBox2D
 from pyTooling.Graph.Layout  import LayoutError, PortSide, Port, EdgeEnd
 
 if TYPE_CHECKING:
@@ -85,7 +85,7 @@ class GroupingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
 	expects=(
-		"_direction", "_font", "_group", "_groupVertex", "_groupPadding", "_vertexSpacing", "_edgeSpacing",
+		"_direction", "_font", "_padding", "_group", "_groupVertex", "_groupPadding", "_vertexSpacing", "_edgeSpacing",
 		"_edgeLabelSpacing", "_borderPorts", "_LINE_HEIGHT",
 		"_ABSTRACT_SIDES", "_RequestPort", "_Arrange", "_TextSize"
 	)
@@ -93,10 +93,10 @@ class GroupingMixin(
 	"""
 	A mixin providing the groups and the border ports of a layered layout.
 
-	The host provides the settings ``_direction``, ``_font``, ``_group``, ``_groupVertex``, ``_groupPadding``,
-	``_vertexSpacing``, ``_edgeSpacing``, ``_edgeLabelSpacing`` and ``_borderPorts``, the label's line height
-	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end
-	at a vertex, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``, which measures a label.
+	The host provides the settings ``_direction``, ``_font``, ``_padding``, ``_group``, ``_groupVertex``,
+	``_groupPadding``, ``_vertexSpacing``, ``_edgeSpacing``, ``_edgeLabelSpacing`` and ``_borderPorts``, the label's line
+	height ``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an
+	edge's end at a vertex, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``, which measures a label.
 	"""
 
 	def _ArrangeGroups(
@@ -110,7 +110,9 @@ class GroupingMixin(
 		entryPoints:  list[int],
 		exitPoints:   list[int],
 		borderLabels: dict[Edge, tuple[str, float, float]],
-		labels:       dict[Vertex, str]
+		labels:       dict[Vertex, str],
+		minimumSizes: list[Nullable[Size2D[float]]],
+		portRooms:    list[dict[PortSide, float]]
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
 		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
@@ -128,7 +130,9 @@ class GroupingMixin(
 
 		A group's vertex, for which the group vertex function returns ``True``, gets no box of its own: its box is the
 		group's box, its label the group's label, sized by its text. The group's header holds the label, half a font size
-		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. On
+		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. The
+		labels of the vertex' named ports are inside the frame, between its border (on the top side: the separator) and the
+		content, which keeps ``groupPadding`` from them. The frame is at least as large as the size function returns. On
 		the enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
 		requested for the vertex. Inside the group, an edge between it and a member of the group ends at a point in the
 		group's first rank (an edge from the group's vertex) or last rank (an edge to it), and continues straight to the
@@ -151,6 +155,9 @@ class GroupingMixin(
 		:param borderLabels: Text, size along a rank and size across the ranks of the border port's label of each edge to a
 		                     vertex left out, by edge; empty without border ports.
 		:param labels:       The label of each vertex, by vertex.
+		:param minimumSizes: The minimum size of each vertex' box, or ``None``.
+		:param portRooms:    The room of each vertex' port labels on each side of its box: the longest label across the
+		                     side plus the padding, or ``0.0``.
 		:returns:            The box, rank and order of each vertex, the side and position of each vertex' named ports,
 		                     the route of each edge, the box of each group by path, enclosing groups first, the vertex and
 		                     the header's height of each group having a vertex by path, the side, position and label box of
@@ -272,8 +279,12 @@ class GroupingMixin(
 				labelWidth = self._TextSize(level[-1])[0]
 				margins =    (padding, padding + header, padding, padding)
 			else:
+				rooms =      portRooms[groupVertex]
 				labelWidth = self._TextSize(labels[vertexList[groupVertex]])[0]
-				margins =    (padding, headers[level] + padding, padding, padding)
+				margins =    (
+					padding + rooms[PortSide.West], headers[level] + padding + rooms[PortSide.North],
+					padding + rooms[PortSide.East], padding + rooms[PortSide.South]
+				)
 
 			def itemOf(number: int) -> Hashable:
 				"""
@@ -542,6 +553,10 @@ class GroupingMixin(
 			)
 			if depth > 0:
 				width = max(width, labelWidth + 2 * padding)
+
+			if groupVertex is not None and (minimumSize := minimumSizes[groupVertex]) is not None:
+				width =  max(width, minimumSize._width)
+				height = max(height, minimumSize._height)
 
 			# Continue each edge between the group's vertex and a member straight from its end point to the group's border, on
 			# the top side to the separator below the header.

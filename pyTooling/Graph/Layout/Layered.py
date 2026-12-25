@@ -121,7 +121,7 @@ from pyTooling.Common                 import getFullyQualifiedName
 from pyTooling.Decorators             import export, readonly
 from pyTooling.MetaClasses            import ExtendedType
 from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
-from pyTooling.Cartesian2D            import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D            import Point2D, Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
 from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, EdgeEnd, VertexPlacement, \
                                              PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, \
@@ -305,9 +305,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	Computes a layered layout of a directed graph.
 
 	The settings are given once; :meth:`Compute` lays out any number of graphs with them. A vertex' box is as large as its
-	label in :attr:`Font`, plus :attr:`Padding` on each side. The label is the vertex' value, its ID, or an empty text,
-	unless a function computing it is given. An edge has a label, if a function computing it is given; the label's box
-	is as large as its text and :attr:`EdgeLabelSpacing` away from the edge's route.
+	label in :attr:`Font`, plus :attr:`Padding` on each side, and at least as large as a size function returns. The label
+	is the vertex' value, its ID, or an empty text, unless a function computing it is given. An edge has a label, if a
+	function computing it is given; the label's box is as large as its text and :attr:`EdgeLabelSpacing` away from the
+	edge's route.
 	"""
 
 	_LINE_HEIGHT:      ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
@@ -335,6 +336,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_groupLayout:      _GroupLayout                       #: Method laying out the groups.
 	_borderPorts:      bool                               #: If ``True``, edges to vertices left out end on the frame.
 	_label:            Nullable[Callable[[Vertex], str]]                                #: Function computing a vertex' label.
+	_size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]]            #: Function giving a minimum size.
 	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]                        #: Function computing an edge's label.
 	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]               #: Function requesting an edge's port.
 	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
@@ -367,6 +369,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		groupLayout:      _GroupLayout = GroupLayout.Recursive,
 		borderPorts:      bool = False,
 		label:            Nullable[Callable[[Vertex], str]] = None,
+		size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]] = None,
 		edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]] = None,
 		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
 		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
@@ -420,6 +423,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                         edge isn't routed.
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
+		:param size:             Optional, function returning the minimum size of a vertex' box, or ``None`` for a box
+		                         sized by its label; a longer label and the ports grow the box. Default: ``None``, every
+		                         box is sized by its label.
 		:param edgeLabel:        Optional, function returning the label of an edge, or ``None`` or an empty text for an
 		                         edge without label. Default: ``None``, no edge has a label.
 		:param port:             Optional, function returning the port of an edge's end at a vertex, called with the
@@ -492,6 +498,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                         'group' given and 'groupLayout' is ``GroupLayout.Integrated``). |br|
 		                         Use ``groupLayout=GroupLayout.Recursive`` for border ports with groups.
 		:raises TypeError:       If parameter 'label' is not callable.
+		:raises TypeError:       If parameter 'size' is not callable.
 		:raises TypeError:       If parameter 'edgeLabel' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
 		:raises TypeError:       If parameter 'ports' is not callable.
@@ -620,6 +627,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		for name, function in (
 			("label",       label),
+			("size",        size),
 			("edgeLabel",   edgeLabel),
 			("port",        port),
 			("ports",       ports),
@@ -669,6 +677,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._groupLayout =      groupLayout
 		self._borderPorts =      borderPorts
 		self._label =            label
+		self._size =             size
 		self._edgeLabel =        edgeLabel
 		self._port =             port
 		self._ports =            ports
@@ -886,6 +895,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		side. An edge's label is placed beside the edge's route in the middle rank between its ends, so an edge with a
 		label spans at least two ranks; a self-loop's label is placed beside the loop.
 
+		A vertex' box is as large as its label plus :attr:`Padding` on each side, and at least as large as the size
+		function returns for it; an empty label takes no room in a box with a size. A named port's label is written inside
+		the box next to the port, :attr:`Padding` away from the border: the vertex' label is centered between the labels of
+		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. A
+		group's vertex has the group's box, which is at least as large as the size function returns; its ports' labels are
+		inside the frame, on the top side below the separator, and its content keeps :attr:`GroupPadding` from them.
+
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
 		:returns:               The layout.
@@ -897,6 +913,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises TypeError:      If an element of parameter 'vertices' is not of type :class:`~pyTooling.Graph.Vertex`.
 		:raises NotInSameGraph: If an element of parameter 'vertices' isn't a vertex of parameter 'graph'.
 		:raises TypeError:      If the label function returns no :class:`str`.
+		:raises TypeError:      If the size function returns neither ``None`` nor a :class:`~pyTooling.Cartesian2D.Size2D`.
+		:raises ValueError:     If the size function returns a size with a negative width or height.
 		:raises TypeError:      If the edge label function returns neither ``None`` nor a :class:`str`.
 		:raises TypeError:      If the ports function returns no :class:`~typing.Mapping`.
 		:raises ValueError:     If the ports function returns a port named ``None``.
@@ -904,6 +922,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises TypeError:      If the edge port function returns a name, which isn't hashable.
 		:raises LayoutError:    If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:      If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
+		:raises LayoutError:    If the port function returns a port with a label. |br|
+		                        Return a port with a label from the ports function as a named port.
 		:raises TypeError:      If the group function returns neither a :class:`str` nor ``None``.
 		:raises TypeError:      If the group vertex function returns no :class:`bool`.
 		:raises LayoutError:    If the group vertex function returns ``True`` for a vertex outside of groups. |br|
@@ -986,13 +1006,60 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			labels[vertex] = label
 
+		# A box holds its label and its ports' labels: the vertex' label is centered between the labels of opposite sides.
+		# An empty label of a box with a minimum size takes no room.
+		padding = self._padding
+		noRooms = {PortSide.North: 0.0, PortSide.East: 0.0, PortSide.South: 0.0, PortSide.West: 0.0}
+		portRooms:    list[dict[PortSide, float]]   = []
+		minimumSizes: list[Nullable[Size2D[float]]] = []
 		for vertex in vertexList:
-			width, height = self._TextSize(labels[vertex])
-			width += 2 * self._padding
-			height += 2 * self._padding
+			minimumSize = None if self._size is None else self._size(vertex)
+			if minimumSize is not None:
+				if not isinstance(minimumSize, Size2D):
+					ex = TypeError("Size function returned neither None nor a 'Size2D'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(minimumSize)}' for vertex {vertex!r}.")
+					raise ex
+				elif minimumSize._width < 0 or minimumSize._height < 0:
+					ex = ValueError("Size function returned a size with a negative width or height.")
+					ex.add_note(f"Got {minimumSize!r} for vertex {vertex!r}.")
+					raise ex
+
+			if minimumSize is None or labels[vertex] != "":
+				width, height = self._TextSize(labels[vertex])
+				width += 2 * padding
+				height += 2 * padding
+			else:
+				width =  0.0
+				height = 0.0
+
+			vertexPorts = self._NamedPorts(vertex)
+			rooms =       noRooms
+			if vertexPorts is not None:
+				for port in vertexPorts.values():
+					if port._label is None:
+						continue
+					elif rooms is noRooms:
+						rooms = dict(noRooms)
+
+					labelWidth, labelHeight = self._TextSize(port._label)
+					if port._side is PortSide.West or port._side is PortSide.East:
+						rooms[port._side] = max(rooms[port._side], labelWidth + padding)
+						height =            max(height, labelHeight + 2 * padding)
+					else:
+						rooms[port._side] = max(rooms[port._side], labelHeight + padding)
+						width =             max(width, labelWidth + 2 * padding)
+
+			width += 2 * max(rooms[PortSide.West], rooms[PortSide.East])
+			height += 2 * max(rooms[PortSide.North], rooms[PortSide.South])
+			if minimumSize is not None:
+				width =  max(width, minimumSize._width)
+				height = max(height, minimumSize._height)
+
 			alongSizes.append(height if horizontal else width)
 			acrossSizes.append(width if horizontal else height)
-			namedPorts.append(self._NamedPorts(vertex))
+			namedPorts.append(vertexPorts)
+			portRooms.append(rooms)
+			minimumSizes.append(minimumSize)
 
 		borderLabels: dict[Edge, tuple[str, float, float]] = {}
 		for edge, vertex in zip(borderEdges, leftOut):
@@ -1040,7 +1107,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			if self._groupLayout is GroupLayout.Recursive or self._group is None:
 				boxes, ranks, orders, ports, routes, groups, groupVertices, borderPorts, frame = self._ArrangeGroups(
 					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, borderLabels,
-					labels
+					labels, minimumSizes, portRooms
 				)
 			else:
 				boxes, ranks, orders, ports, routes, groups = self._ArrangeIntegrated(
@@ -1054,10 +1121,31 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				graph, self._direction, font, self._arrowLength, omittedEdges, frame if self._borderPorts else None
 			)
 
+		# A port's label is inside the box next to the port, the padding away from the border, and stays on its side; on a
+		# group vertex' top side, it is below the separator.
+		headers = {vertex: header for vertex, header in groupVertices.values()}
 		for node, vertex in enumerate(vertexList):
-			placement = VertexPlacement(vertex, labels[vertex], boxes[node], ranks[node], orders[node], parent=layout)
+			box =       boxes[node]
+			placement = VertexPlacement(vertex, labels[vertex], box, ranks[node], orders[node], parent=layout)
 			for name, (side, position) in ports[node].items():
-				PortPlacement(name, side, position, parent=placement)
+				label = namedPorts[node][name]._label
+				if label is None:
+					PortPlacement(name, side, position, parent=placement)
+					continue
+
+				labelWidth, labelHeight = self._TextSize(label)
+				if side is PortSide.West or side is PortSide.East:
+					x = box._minX + padding if side is PortSide.West else box._maxX - padding - labelWidth
+					y = min(max(position._y - labelHeight / 2, box._minY + padding), box._maxY - padding - labelHeight)
+				else:
+					x = min(max(position._x - labelWidth / 2, box._minX + padding), box._maxX - padding - labelWidth)
+					if side is PortSide.North:
+						y = box._minY + headers.get(vertex, 0.0) + padding
+					else:
+						y = box._maxY - padding - labelHeight
+
+				labelBox = BoundingBox2D(x, y, x + labelWidth, y + labelHeight)
+				PortPlacement(name, side, position, label=label, labelBoundingBox=labelBox, parent=placement)
 
 		for path, box in groups.items():
 			vertex, header = groupVertices.get(path, (None, None))

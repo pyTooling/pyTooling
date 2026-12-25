@@ -200,6 +200,8 @@ class RoutingMixin(
 		:raises TypeError:   If the edge port function returns a name, which isn't hashable.
 		:raises LayoutError: If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:   If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
+		:raises LayoutError: If the port function returns a port with a label. |br|
+		                     Return a port with a label from the ports function as a named port.
 		"""
 		if self._edgePort is not None and (name := self._edgePort(vertex, edge)) is not None:
 			if not isinstance(name, Hashable):
@@ -224,9 +226,16 @@ class RoutingMixin(
 			return None, None
 
 		port = self._port(vertex, edge)
-		if port is not None and not isinstance(port, Port):
+		if port is None:
+			return None, None
+		elif not isinstance(port, Port):
 			ex = TypeError("Port function returned no 'Port'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(port)}' for vertex {vertex!r}.")
+			raise ex
+		elif port._label is not None:
+			ex = LayoutError("Port function returned a port with a label.")
+			ex.add_note(f"Got {port!r} for vertex {vertex!r}.")
+			ex.add_note("Return a port with a label from the ports function as a named port.")
 			raise ex
 
 		return port, None
