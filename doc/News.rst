@@ -23,9 +23,9 @@ Version 10.x (2026)
        created with ``initial=True``; reading a missing one raises, ``HasInitialState`` tests it),
        :meth:`~pyTooling.StateMachine.StateMachine.Validate`, looks up states by ID and iterates states and
        transitions; every state and transition knows its statemachine (a transition the one of its source state), every
-       element carries key-value-pairs, and every exception carries the data it reports. ⚠️ A
-       :class:`~pyTooling.StateMachine.State` requires an ID, and the initial state is passed by keyword
-       ``initialState`` and must be one of the statemachine's states.
+       element carries key-value-pairs, and every exception carries the data it reports. A
+       :class:`~pyTooling.StateMachine.State` has an ID, and the initial state is passed by keyword ``initialState`` and
+       must be one of the statemachine's states.
      * Actions and checks: a state carries Moore actions, a transition Mealy actions
        (:class:`~pyTooling.StateMachine.AssignmentAction`, :class:`~pyTooling.StateMachine.ResetAction`).
        :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes
