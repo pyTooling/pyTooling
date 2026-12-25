@@ -32,7 +32,7 @@
 Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on a canvas.
 """
 from math                           import pi
-from typing                         import Hashable, Iterable, Optional as Nullable
+from typing                         import ClassVar, Hashable, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, ArcSegment2D, \
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
@@ -42,8 +42,8 @@ from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineSt
                                            CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
-                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout, \
-                                           GroupPlacement
+                                           PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
+                                           GraphLayout, GroupPlacement
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -932,6 +932,83 @@ class Ports(Testcase):
 		self.assertAtPorts(layout, canvas)
 
 
+class PortLabels(Testcase):
+	"""A named port's label is an area label of the vertex' shape, written in the port's label box."""
+
+	_PINS: ClassVar[dict[str, Port]] = {
+		"a":  Port(PortSide.West, label="a"),
+		"s":  Port(PortSide.East, label="sum"),
+		"en": Port(PortSide.North, label="en"),
+		"o":  Port(PortSide.South, label="out"),
+		"nc": Port(PortSide.East)
+	}  #: Named ports on each side of a box; ``nc`` has no label.
+
+	def test_PortLabel(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="add", graph=graph)
+
+		layout =    LayeredLayout(ports=lambda vertex: self._PINS).Compute(graph)
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		shape =     CanvasBuilder(margin=5).Build(layout).Children[0]
+
+		self.assertEqual(["label", ("a", "label"), ("s", "label"), ("en", "label"), ("o", "label")], list(shape.Labels))
+		for name, alignment, x in (
+			("a",  TextAlignment.Left,   placement.Ports["a"].LabelBoundingBox.MinX),
+			("s",  TextAlignment.Right,  placement.Ports["s"].LabelBoundingBox.MaxX),
+			("en", TextAlignment.Center, placement.Ports["en"].LabelBoundingBox.Center.X),
+			("o",  TextAlignment.Center, placement.Ports["o"].LabelBoundingBox.Center.X)
+		):
+			with self.subTest(name=name):
+				label = shape.Labels[(name, "label")]
+				port =  placement.Ports[name]
+
+				self.assertIsInstance(label, AreaLabel)
+				self.assertIs(AreaLabelPlacement.Free, label.Placement)
+				self.assertEqual(port.Label, label.Text.Content)
+				self.assertIs(layout.Font, label.Text.Font)
+				self.assertIs(alignment, label.Text.Alignment)
+				self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+				self.assertEqual(Fill(RGBAColor(0, 0, 0)), label.Text.Fill)
+				self.assertAlmostEqual(box.MinX + 5, label.Position.X)
+				self.assertAlmostEqual(box.MinY + 5, label.Position.Y)
+				self.assertAlmostEqual(x - box.MinX, label.Offset.XOffset)
+				self.assertAlmostEqual(port.LabelBoundingBox.Center.Y - box.MinY, label.Offset.YOffset)
+
+	def test_PortLabel_Corner(self) -> None:
+		"""A box with a corner form keeps the port labels."""
+		graph = Graph()
+		Vertex(vertexID="add", graph=graph)
+
+		layout = LayeredLayout(ports=lambda vertex: self._PINS).Compute(graph)
+		shape =  CanvasBuilder(vertexCorner=ArcCorner(4)).Build(layout).Children[0]
+
+		self.assertIsInstance(shape, CorneredPolygon)
+		self.assertEqual(["label", ("a", "label"), ("s", "label"), ("en", "label"), ("o", "label")], list(shape.Labels))
+
+	def test_PortLabel_GroupVertex(self) -> None:
+		"""A group vertex' shape writes its ports' labels inside the frame."""
+		graph = Graph()
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		busy.EdgeToVertex(Vertex(vertexID="A", graph=graph))
+
+		layout = LayeredLayout(
+			group=lambda vertex: "Busy",
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: {"in": Port(PortSide.West, label="start")} if vertex is busy else None
+		).Compute(graph)
+		frame = layout.GetGroup("Busy").BoundingBox
+		shape = CanvasBuilder(margin=0).Build(layout).Children[0].Children[0]
+		label = shape.Labels[("in", "label")]
+
+		self.assertEqual(["label", ("in", "label")], list(shape.Labels))
+		self.assertEqual("start", label.Text.Content)
+		self.assertIs(TextAlignment.Left, label.Text.Alignment)
+		self.assertAlmostEqual(
+			layout.GetPlacement(busy).Ports["in"].LabelBoundingBox.MinX - frame.MinX, label.Offset.XOffset
+		)
+
+
 class Styling(Testcase):
 	def test_Override(self) -> None:
 		class KindBuilder(CanvasBuilder):
@@ -981,6 +1058,21 @@ class Styling(Testcase):
 
 		self.assertIs(Rectangle, type(children[1]))
 		self.assertIs(CorneredPolygon, type(children[2]))
+
+	def test_PortLabelFill(self) -> None:
+		class PinBuilder(CanvasBuilder):
+			def _PortLabelFill(self, port: PortPlacement) -> Fill:
+				return Fill(RED) if port.Name == "clk" else super()._PortLabelFill(port)
+
+		graph = Graph()
+		Vertex(vertexID="reg", graph=graph)
+
+		pins =   {"d": Port(PortSide.West, label="d"), "clk": Port(PortSide.West, label="clk")}
+		layout = LayeredLayout(ports=lambda vertex: pins).Compute(graph)
+		shape =  PinBuilder().Build(layout).Children[0]
+
+		self.assertEqual(Fill(RED), shape.Labels[("clk", "label")].Text.Fill)
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), shape.Labels[("d", "label")].Text.Fill)
 
 	def test_PortMarker(self) -> None:
 		class PinBuilder(CanvasBuilder):
