@@ -131,11 +131,12 @@ class GroupingMixin(
 		group's box, its label the group's label, sized by its text. The group's header holds the label, half a font size
 		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. The
 		labels of the vertex' named ports are inside the frame, between its border and the content, which keeps
-		``groupPadding`` from them; a north port has no label, as the header holds the vertex' label. The size function doesn't apply to a group's vertex. On the
-		enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
-		requested for the vertex. Inside the group, an edge between it and a member of the group ends at a point in the
-		group's first rank (an edge from the group's vertex) or last rank (an edge to it), and continues straight to the
-		group's border, or on the top side to the separator; its label is placed inside the group.
+		``groupPadding`` from them; a north port has no label, as the header holds the vertex' label. The size function
+		doesn't apply to a group's vertex. On the enclosing level, an edge between it and a vertex outside of the group ends
+		at the group's box, at the port requested for the vertex. Inside the group, an edge between it and a member of the
+		group ends at a point in the group's first rank (an edge from the group's vertex) or last rank (an edge to it), and
+		continues straight to the group's border, or on the top side to the separator; its label is placed inside the
+		group.
 
 		With border ports, the top level is framed like a group, without a label line: an edge to a vertex left out ends at
 		a point in the top level's last rank (leaving) or first rank (entering), as wide along the rank as the border
