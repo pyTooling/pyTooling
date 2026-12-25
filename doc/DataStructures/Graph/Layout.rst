@@ -295,8 +295,9 @@ A block's pins are named inside the block, next to the pin: a named port carries
   tall as a label on its west or east side, and as wide as a label on its north or south side, plus the padding.
 * Several labels on a side are one line high each; a side holds them without overlap, if ``portSpacing`` isn't smaller
   than the font's size.
-* A group's vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) writes its ports' labels inside the frame, on the top
-  side below the separator; the group's content keeps ``groupPadding`` from them.
+* A group's vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) writes its ports' labels inside the frame; the group's
+  content keeps ``groupPadding`` from them. Its header holds the vertex' label: a label of a north port raises a
+  :exc:`~pyTooling.Graph.Layout.LayoutError`; place such a port on another side, or return it without a label.
 * Only a named port has a label: a port with a label, which the port function returns, raises a
   :exc:`~pyTooling.Graph.Layout.LayoutError`. A border port is labelled like the vertex left out (see
   :ref:`STRUCT/Graph/Layout/BorderPorts`).
@@ -541,8 +542,8 @@ the vertex' label.
   ``groupPadding`` below the separator. The frame is at least as wide as the label plus ``groupPadding`` on both sides,
   as any group; the size function doesn't apply to the vertex (see :ref:`STRUCT/Graph/Layout/Sizes`). A group without
   other members is a frame of the header's height plus the padding.
-* The labels of the vertex' named ports are inside the frame, on the top side below the separator; the content keeps
-  ``groupPadding`` from them (see :ref:`STRUCT/Graph/Layout/PortLabels`).
+* The labels of the vertex' named ports are inside the frame; the content keeps ``groupPadding`` from them (see
+  :ref:`STRUCT/Graph/Layout/PortLabels`). A north port has no label: the header holds the vertex' label.
 * On the enclosing level, the group is an entry or exit point, if its vertex is one.
 * Group vertices use the recursive group layout: ``groupVertex`` with :attr:`GroupLayout.Integrated
   <pyTooling.Graph.Layout.Layered.GroupLayout.Integrated>`, or without ``group``, raises :exc:`ValueError`.

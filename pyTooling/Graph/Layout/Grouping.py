@@ -130,8 +130,8 @@ class GroupingMixin(
 		A group's vertex, for which the group vertex function returns ``True``, gets no box of its own: its box is the
 		group's box, its label the group's label, sized by its text. The group's header holds the label, half a font size
 		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. The
-		labels of the vertex' named ports are inside the frame, between its border (on the top side: the separator) and the
-		content, which keeps ``groupPadding`` from them. The size function doesn't apply to a group's vertex. On the
+		labels of the vertex' named ports are inside the frame, between its border and the content, which keeps
+		``groupPadding`` from them; a north port has no label, as the header holds the vertex' label. The size function doesn't apply to a group's vertex. On the
 		enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
 		requested for the vertex. Inside the group, an edge between it and a member of the group ends at a point in the
 		group's first rank (an edge from the group's vertex) or last rank (an edge to it), and continues straight to the
@@ -166,6 +166,8 @@ class GroupingMixin(
 		                     Return a group path for the vertex from the group function, or ``False`` from the group vertex
 		                     function.
 		:raises LayoutError: If the group vertex function returns ``True`` for two vertices of one group.
+		:raises LayoutError: If the ports function returns a north port with a label for a group's vertex. |br|
+		                     Return the port without a label, or place it on another side.
 		"""
 		paths: list[tuple[str, ...]] = []
 		for vertex in vertexList:
@@ -204,6 +206,15 @@ class GroupingMixin(
 					raise ex
 
 				groupVertices[paths[number]] = number
+
+				# The header holds the vertex' label: a north port's label has no room.
+				if (vertexPorts := namedPorts[number]) is not None:
+					for name, port in vertexPorts.items():
+						if port._side is PortSide.North and port._label is not None:
+							ex = LayoutError("Ports function returned a north port with a label for a group's vertex.")
+							ex.add_note(f"Got port {name!r} of vertex {vertex!r}.")
+							ex.add_note("Return the port without a label, or place it on another side.")
+							raise ex
 
 		# The header of each group's vertex, by path: its label, half a font size from the top border and the separator.
 		headers = {
@@ -280,8 +291,8 @@ class GroupingMixin(
 				rooms =      portRooms[groupVertex]
 				labelWidth = self._TextSize(labels[vertexList[groupVertex]])[0]
 				margins =    (
-					padding + rooms[PortSide.West], headers[level] + padding + rooms[PortSide.North],
-					padding + rooms[PortSide.East], padding + rooms[PortSide.South]
+					padding + rooms[PortSide.West], headers[level] + padding, padding + rooms[PortSide.East],
+					padding + rooms[PortSide.South]
 				)
 
 			def itemOf(number: int) -> Hashable:

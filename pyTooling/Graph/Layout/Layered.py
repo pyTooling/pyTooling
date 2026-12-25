@@ -901,8 +901,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		next to the port, :attr:`Padding` away from the border: the vertex' label is centered between the labels of
 		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. A
 		group's vertex has the group's box, as large as its content, to which the size function doesn't apply; its ports'
-		labels are inside the frame, on the top side below the separator, and its content keeps :attr:`GroupPadding` from
-		them.
+		labels are inside the frame, and its content keeps :attr:`GroupPadding` from them. Its header holds its label, so
+		a north port of a group's vertex has no label.
 
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
@@ -932,6 +932,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                        Return a group path for the vertex from the group function, or ``False`` from the group
 		                        vertex function.
 		:raises LayoutError:    If the group vertex function returns ``True`` for two vertices of one group.
+		:raises LayoutError:    If the ports function returns a north port with a label for a group's vertex. |br|
+		                        Return the port without a label, or place it on another side.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -1116,9 +1118,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				graph, self._direction, font, self._arrowLength, omittedEdges, frame if self._borderPorts else None
 			)
 
-		# A port's label is inside the box next to the port, the padding away from the border, and stays on its side; on a
-		# group vertex' top side, it is below the separator.
-		headers = {vertex: header for vertex, header in groupVertices.values()}
+		# A port's label is inside the box next to the port, the padding away from the border, and stays on its side.
 		for node, vertex in enumerate(vertexList):
 			box =       boxes[node]
 			placement = VertexPlacement(vertex, labels[vertex], box, ranks[node], orders[node], parent=layout)
@@ -1134,10 +1134,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					y = min(max(position._y - labelHeight / 2, box._minY + padding), box._maxY - padding - labelHeight)
 				else:
 					x = min(max(position._x - labelWidth / 2, box._minX + padding), box._maxX - padding - labelWidth)
-					if side is PortSide.North:
-						y = box._minY + headers.get(vertex, 0.0) + padding
-					else:
-						y = box._maxY - padding - labelHeight
+					y = box._minY + padding if side is PortSide.North else box._maxY - padding - labelHeight
 
 				labelBox = BoundingBox2D(x, y, x + labelWidth, y + labelHeight)
 				PortPlacement(name, side, position, label=label, labelBoundingBox=labelBox, parent=placement)

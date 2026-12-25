@@ -995,14 +995,14 @@ class GroupVertices(Testcase):
 				self.assertEqual(frame, layout.GetPlacement(busy).BoundingBox)
 
 	def test_PortLabels(self) -> None:
-		"""A group vertex' port labels are inside the frame; on the top side below the separator; the content keeps off."""
+		"""A group vertex' port labels are inside the frame; the content keeps off them."""
 		graph = compositeState()
 		busy =  graph.GetVertexByID("Busy")
 		idle =  graph.GetVertexByID("Idle")
 		pins =  {
 			"in":   Port(PortSide.West, label="start"),
 			"out":  Port(PortSide.East, label="done"),
-			"halt": Port(PortSide.North, label="halt"),
+			"halt": Port(PortSide.North),
 			"err":  Port(PortSide.South, label="error")
 		}
 		portNames = {next(idle.IterateOutboundEdges()): "in", next(idle.IterateInboundEdges()): "out"}
@@ -1019,16 +1019,34 @@ class GroupVertices(Testcase):
 
 		self.assertAlmostEqual(frame.MinX + 4, ports["in"].LabelBoundingBox.MinX)
 		self.assertAlmostEqual(frame.MaxX - 4, ports["out"].LabelBoundingBox.MaxX)
-		self.assertAlmostEqual(frame.MinY + group.Header + 4, ports["halt"].LabelBoundingBox.MinY)
+		self.assertIsNone(ports["halt"].Label)
 		self.assertAlmostEqual(frame.MaxY - 4, ports["err"].LabelBoundingBox.MaxY)
 		for box in members:
 			self.assertTrue(box.MinX >= ports["in"].LabelBoundingBox.MaxX + 10 - 1e-6)
 			self.assertTrue(box.MaxX <= ports["out"].LabelBoundingBox.MinX - 10 + 1e-6)
-			self.assertTrue(box.MinY >= ports["halt"].LabelBoundingBox.MaxY + 10 - 1e-6)
+			self.assertTrue(box.MinY >= frame.MinY + group.Header + 10 - 1e-6)
 			self.assertTrue(box.MaxY <= ports["err"].LabelBoundingBox.MinY - 10 + 1e-6)
 
 		self.assertEqual(0, throughBoxes(layout))
 		self.assertEqual([], endsOffBorders(layout))
+
+	def test_PortLabels_North(self) -> None:
+		"""A label of a group vertex' north port raises a LayoutError: the header holds the vertex' label."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		pins =  {"halt": Port(PortSide.North, label="halt")}
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(
+				group=region,
+				groupVertex=lambda vertex: vertex is busy,
+				ports=lambda vertex: pins if vertex is busy else None
+			).Compute(graph)
+
+		self.assertEqual("Ports function returned a north port with a label for a group's vertex.", str(context.exception))
+		self.assertListEqual(
+			[f"Got port 'halt' of vertex {busy!r}.", "Return the port without a label, or place it on another side."],
+			context.exception.__notes__
+		)
 
 	def test_EntryPoints(self) -> None:
 		"""A group's vertex as the graph's entry point makes its group the entry point of the enclosing level."""
