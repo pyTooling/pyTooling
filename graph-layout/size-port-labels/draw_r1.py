@@ -3,7 +3,7 @@ Sketches for pyTooling #930, review round 1 (Q1, Q2, Q3), and the redrawn Box Si
 
 Variants the code produces are rendered by CanvasBuilder; the others take the layout of a nearby setting (ports without
 labels, a `size`, port offsets) and add the missing parts with Cartesian2D primitives (Text, LineSegment2D) at the
-layout's coordinates. Run with PYTHONPATH=/work/_worktrees/pyTooling-size-port-labels.
+layout's coordinates. Run with PYTHONPATH=<checkout of the PR branch>.
 """
 import sys
 from pathlib  import Path
