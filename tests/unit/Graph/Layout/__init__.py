@@ -87,6 +87,16 @@ class Ports(Testcase):
 		self.assertIs(PortConstraint.FixedPosition, port.Constraint)
 		self.assertEqual("<Port North offset=12.5>", repr(port))
 
+	def test_Port_Label(self) -> None:
+		port = Port(PortSide.West, order=1, label="clk")
+
+		self.assertEqual("clk", port.Label)
+		self.assertIs(PortConstraint.FixedOrder, port.Constraint)
+		self.assertEqual("<Port West order=1 label='clk'>", repr(port))
+		self.assertIsNone(Port(PortSide.West).Label)
+		self.assertEqual("<Port East label='q'>", repr(Port(PortSide.East, label="q")))
+		self.assertEqual("<Port South offset=4 label='en'>", repr(Port(PortSide.South, offset=4, label="en")))
+
 	def test_Port_Parameters(self) -> None:
 		for arguments, keywords, exceptionType, message in (
 			((None, ),          {},                        ValueError, "Parameter 'side' is None."),
@@ -96,6 +106,8 @@ class Ports(Testcase):
 			((PortSide.West, ), {"offset": "1"},           TypeError,  "Parameter 'offset' is not of type 'float' or 'int'."),
 			((PortSide.West, ), {"offset": -1},            ValueError, "Parameter 'offset' is negative."),
 			((PortSide.West, ), {"order": 1, "offset": 2}, ValueError, "Parameters 'order' and 'offset' are both given."),
+			((PortSide.West, ), {"label": 1},              TypeError,  "Parameter 'label' is not of type 'str'."),
+			((PortSide.West, ), {"label": ""},             ValueError, "Parameter 'label' is empty."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -177,7 +189,19 @@ class NamedPort(Testcase):
 		self.assertIs(PortSide.East, port.Side)
 		self.assertIs(position, port.Position)
 		self.assertEqual({"out": port}, placement.Ports)
+		self.assertIsNone(port.Label)
+		self.assertIsNone(port.LabelBoundingBox)
 		self.assertEqual("<PortPlacement 'out' East Point2D(20, 4)>", repr(port))
+
+	def test_NamedPort_Label(self) -> None:
+		placement = VertexPlacement(Vertex(), "", BoundingBox2D(0, 0, 20, 10), 0, 0)
+		labelBox =  BoundingBox2D(10, 0, 16, 10)
+		position =  Point2D(20, 5)
+		port =      PortPlacement("out", PortSide.East, position, label="q", labelBoundingBox=labelBox, parent=placement)
+
+		self.assertEqual("q", port.Label)
+		self.assertIs(labelBox, port.LabelBoundingBox)
+		self.assertEqual("<PortPlacement 'out' East Point2D(20, 5) label='q'>", repr(port))
 
 	def test_NamedPort_NoParent(self) -> None:
 		port = PortPlacement(0, PortSide.North, Point2D(0, 0))
@@ -210,6 +234,22 @@ class NamedPort(Testcase):
 		with self.assertRaises(TypeError) as context:
 			PortPlacement("a", PortSide.West, point, parent=Graph())
 		self.assertEqual("Parameter 'parent' is not of type 'VertexPlacement'.", str(context.exception))
+
+		box =       BoundingBox2D(0, 0, 6, 10)
+		withLabel = "Parameter 'labelBoundingBox' is None, while parameter 'label' is given."
+		noBox =     "Parameter 'labelBoundingBox' is not of type 'BoundingBox2D'."
+		noLabel =   "Parameter 'labelBoundingBox' is given without parameter 'label'."
+		for keywords, exceptionType, message in (
+			({"label": 1,   "labelBoundingBox": box},    TypeError,  "Parameter 'label' is not of type 'str'."),
+			({"label": "",  "labelBoundingBox": box},    ValueError, "Parameter 'label' is empty."),
+			({"label": "a"},                             ValueError, withLabel),
+			({"label": "a", "labelBoundingBox": (0, 0)}, TypeError,  noBox),
+			({"labelBoundingBox": box},                  ValueError, noLabel),
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					PortPlacement("a", PortSide.West, point, **keywords)
+				self.assertEqual(message, str(context.exception))
 
 
 class Route(Testcase):
