@@ -753,10 +753,12 @@ class EdgeRoute(Base["GraphLayout"]):
 
 	The first point is on the border of the source's box, the last point on the border of the destination's box, so a
 	drawer puts the arrowhead at the last point; an end at a vertex left out of the layout is at the edge's
-	:class:`BorderPortPlacement` on the layout's frame. These points are the route's ports: the route leaves the source's
-	box at side :attr:`SourceSide` and enters the destination's box at side :attr:`DestinationSide`; an end at a named
-	port names it (:attr:`SourcePort`, :attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`)
-	is still routed from its source to its destination.
+	:class:`BorderPortPlacement` on the layout's frame. An end at a group's vertex, which meets the group's top side from
+	the inside, is on the separator below the group's header (:attr:`GroupPlacement.Header`), inside the vertex' box.
+	These points are the route's ports: the route leaves the source's box at side :attr:`SourceSide` and enters the
+	destination's box at side :attr:`DestinationSide`; an end at a named port names it (:attr:`SourcePort`,
+	:attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`) is still routed from its source to
+	its destination.
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
@@ -1202,25 +1204,51 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 
 	A group is named by its path, e.g. ``lib_utilities/utilities_pkg``: the path of its enclosing group, a slash and its
 	own name, which is its label. The label is written in the box' upper left corner.
+
+	A group may have a vertex, which is drawn as the group's frame, like a composite state around its nested state
+	machine: the vertex' placement has the group's box, and its label is written in the box' upper left corner instead.
+	The frame's header, a UML composite state's name compartment, holds the label; a separator across the frame closes
+	it, :attr:`Header` below the box' top.
 	"""
 
-	_path: str  #: The group's path.
+	_path:   str                #: The group's path.
+	_vertex: Nullable[_Vertex]  #: The vertex drawn as the group's frame, or ``None``.
+	_header: Nullable[float]    #: Height of the header with the vertex' label, above the separator, or ``None``.
 
-	def __init__(self, path: str, boundingBox: BoundingBox2D[float], *, parent: Nullable[GraphLayout] = None) -> None:
+	def __init__(
+		self,
+		path:        str,
+		boundingBox: BoundingBox2D[float],
+		*,
+		vertex:      Nullable[_Vertex] = None,
+		header:      Nullable[float] = None,
+		parent:      Nullable[GraphLayout] = None
+	) -> None:
 		"""
 		Initializes the placement of a group and registers it at its layout.
 
-		:param path:                 The group's path, its names separated by slashes.
-		:param boundingBox:          The box of the group.
-		:param parent:               Optional, the layout holding the placement. Default: ``None``, no layout.
-		:raises ValueError:          If parameter 'path' is None.
-		:raises TypeError:           If parameter 'path' is not of type :class:`str`.
-		:raises ValueError:          If parameter 'path' is empty.
-		:raises ValueError:          If parameter 'boundingBox' is None.
-		:raises TypeError:           If parameter 'boundingBox' is not of type
-		                             :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
-		:raises TypeError:           If parameter 'parent' is not of type :class:`GraphLayout`.
-		:raises DuplicateGroupError: If the layout given by parameter 'parent' places the group already.
+		:param path:                  The group's path, its names separated by slashes.
+		:param boundingBox:           The box of the group.
+		:param vertex:                Optional, the vertex drawn as the group's frame. Default: ``None``, no vertex.
+		:param header:                Optional, height of the header with the vertex' label: the distance of the
+		                              separator below the box' top. Default: ``None``, no separator.
+		:param parent:                Optional, the layout holding the placement. Default: ``None``, no layout.
+		:raises ValueError:           If parameter 'path' is None.
+		:raises TypeError:            If parameter 'path' is not of type :class:`str`.
+		:raises ValueError:           If parameter 'path' is empty.
+		:raises ValueError:           If parameter 'boundingBox' is None.
+		:raises TypeError:            If parameter 'boundingBox' is not of type
+		                              :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:            If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
+		:raises TypeError:            If parameter 'header' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:           If parameter 'header' is given without parameter 'vertex'. |br|
+		                              Only a group's vertex has a header with a separator.
+		:raises ValueError:           If parameter 'header' isn't positive or exceeds the box' height.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`GraphLayout`.
+		:raises NotInSameLayoutError: If the vertex of parameter 'vertex' isn't placed in the layout given by parameter
+		                              'parent'. |br|
+		                              Create the vertex' placement first.
+		:raises DuplicateGroupError:  If the layout given by parameter 'parent' places the group already.
 		"""
 		super().__init__(boundingBox, parent=parent)
 
@@ -1233,7 +1261,35 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 		elif path == "":
 			raise ValueError("Parameter 'path' is empty.")
 
-		self._path = path
+		if vertex is not None:
+			if not isinstance(vertex, Vertex):
+				ex = TypeError("Parameter 'vertex' is not of type 'Vertex'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(vertex)}'.")
+				raise ex
+			elif parent is not None and vertex not in parent._placements:
+				ex = NotInSameLayoutError("Vertex of parameter 'vertex' isn't placed in the layout of parameter 'parent'.")
+				ex.add_note(f"Got vertex {vertex!r}.")
+				ex.add_note("Create the vertex' placement first.")
+				raise ex
+
+		if header is not None:
+			if not isinstance(header, (float, int)):
+				ex = TypeError("Parameter 'header' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(header)}'.")
+				raise ex
+			elif vertex is None:
+				ex = ValueError("Parameter 'header' is given without parameter 'vertex'.")
+				ex.add_note("Only a group's vertex has a header with a separator.")
+				raise ex
+			elif not 0 < header <= boundingBox._maxY - boundingBox._minY:
+				ex = ValueError("Parameter 'header' isn't positive or exceeds the box' height.")
+				ex.add_note(f"Got value '{header}'.")
+				ex.add_note(f"Got height '{boundingBox._maxY - boundingBox._minY}' of the box.")
+				raise ex
+
+		self._path =   path
+		self._vertex = vertex
+		self._header = header
 
 		if parent is not None:
 			parent._AddGroup(self)
@@ -1255,6 +1311,31 @@ class GroupPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:returns: The label.
 		"""
 		return self._path.rsplit("/", 1)[-1]
+
+	@readonly
+	def Vertex(self) -> Nullable[_Vertex]:
+		"""
+		Read-only property to access the vertex drawn as the group's frame (:attr:`_vertex`).
+
+		The vertex' placement has the group's box; edges to and from the vertex end at the group's border, or at the
+		separator below the header (:attr:`Header`).
+
+		:returns: The vertex, or ``None``, if the group has no vertex.
+		"""
+		return self._vertex
+
+	@readonly
+	def Header(self) -> Nullable[float]:
+		"""
+		Read-only property to access the height of the header with the vertex' label (:attr:`_header`).
+
+		The header is a UML composite state's name compartment: a separator across the frame closes it, this distance below
+		the box' top. An edge between the group's vertex and a member of the group, which ends at the frame's top side from
+		the inside, ends at the separator.
+
+		:returns: The height, or ``None``, if the group has no separator.
+		"""
+		return self._header
 
 	@readonly
 	def Depth(self) -> int:

@@ -37,12 +37,13 @@ from typing                         import Hashable, Iterable, Optional as Nulla
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, ArcSegment2D, \
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
-from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, \
                                            CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
-                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout
+                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout, \
+                                           GroupPlacement
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
@@ -503,6 +504,153 @@ class Build(Testcase):
 		self.assertIs(TextAlignment.Left, label.Text.Alignment)
 		self.assertIs(VerticalAnchor.Top, label.Text.Anchor)
 		self.assertEqual(1 + layout.RouteCount + layout.PlacementCount, len(children))
+
+	def test_GroupVertex(self) -> None:
+		"""
+		A group's vertex is drawn as the group's frame with a separator below its label, before the edges; its edges end at
+		the frame.
+		"""
+		graph =    Graph()
+		idle =     Vertex(vertexID="Idle", graph=graph)
+		busy =     Vertex(vertexID="Busy", graph=graph)
+		a =        Vertex(vertexID="A", graph=graph)
+		outside =  idle.EdgeToVertex(busy)
+		entering = busy.EdgeToVertex(a)
+
+		layout =   LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		builder =  CanvasBuilder(margin=0, vertexFill=Fill(RED))
+		children = builder.Build(layout).Children
+		group =    layout.GetGroup("region")
+		box =      group.BoundingBox
+		xShift =   -layout.BoundingBox.MinX
+		yShift =   -layout.BoundingBox.MinY
+
+		self.assertEqual(layout.RouteCount + layout.PlacementCount, len(children))
+		self.assertIsInstance(children[0], Group2D)
+		self.assertEqual("region", children[0].Value)
+		self.assertEqual(2, len(children[0].Children))
+
+		frame, separator = children[0].Children
+		self.assertIsInstance(frame, Rectangle)
+		self.assertIs(busy, frame.Value)
+		self.assertEqual(builder.GroupStroke, frame.Stroke)
+		self.assertIsNone(frame.Fill)
+		self.assertEqual(
+			BoundingBox2D(box.MinX + xShift, box.MinY + yShift, box.MaxX + xShift, box.MaxY + yShift),
+			frame.BoundingBox
+		)
+
+		self.assertIsInstance(separator, LineSegment2D)
+		self.assertEqual(builder.GroupStroke, separator.Stroke)
+		y = box.MinY + group.Header + yShift
+		self.assertEqual((box.MinX + xShift, y), (separator.Start.X, separator.Start.Y))
+		self.assertEqual((box.MaxX + xShift, y), (separator.End.X, separator.End.Y))
+		self.assertEqual(y, frame.Ports[(entering, EdgeEnd.Source)].AbsolutePosition.Y)
+
+		label = frame.Labels["label"]
+		self.assertIs(AreaLabelPlacement.TopLeft, label.Placement)
+		self.assertEqual(layout.Font.Size / 2, label.Margin)
+		self.assertEqual("Busy", label.Text.Content)
+
+		self.assertEqual({(outside, EdgeEnd.Destination), (entering, EdgeEnd.Source)}, set(frame.Ports))
+		self.assertEqual(DIRECTIONS[PortSide.North], frame.Ports[(entering, EdgeEnd.Source)].Direction)
+		shapes = {child.Value: child for child in children[1:]}
+		for edge, port, point in (
+			(outside,  frame.Ports[(outside, EdgeEnd.Destination)], shapes[outside].Children[1].Points[0]),
+			(entering, frame.Ports[(entering, EdgeEnd.Source)],     shapes[entering].Children[0].Points[0])
+		):
+			self.assertEqual((port.AbsolutePosition.X, port.AbsolutePosition.Y), (point.X, point.Y), repr(edge))
+
+		self.assertEqual([idle, a], [child.Value for child in children[-2:]])
+
+	def test_GroupVertex_Style(self) -> None:
+		"""A derived class draws a group's vertex with a box' solid outline and fill, as a UML composite state."""
+		class StateBuilder(CanvasBuilder):
+			def _GroupVertexStroke(self, group: GroupPlacement, placement: VertexPlacement) -> Stroke:
+				return self._VertexStroke(placement)
+
+			def _GroupVertexFill(self, group: GroupPlacement, placement: VertexPlacement) -> Nullable[Fill]:
+				return self._VertexFill(placement)
+
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		a =     Vertex(vertexID="A", graph=graph)
+		idle.EdgeToVertex(busy)
+		busy.EdgeToVertex(a)
+
+		layout =  LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		builder = StateBuilder(margin=0, vertexFill=Fill(RED))
+		frame =   builder.Build(layout).Children[0].Children[0]
+
+		self.assertIs(busy, frame.Value)
+		self.assertEqual(builder.VertexStroke, frame.Stroke)
+		self.assertEqual(Fill(RED), frame.Fill)
+
+	def test_GroupVertex_SeparatorStroke(self) -> None:
+		"""A derived class draws the separator of a group's vertex with its own line, the frame keeps its stroke."""
+		solid = Stroke(2, RED)
+
+		class StateBuilder(CanvasBuilder):
+			def _GroupVertexSeparatorStroke(self, group: GroupPlacement, placement: VertexPlacement) -> Stroke:
+				return solid
+
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		a =     Vertex(vertexID="A", graph=graph)
+		idle.EdgeToVertex(busy)
+		busy.EdgeToVertex(a)
+
+		layout =           LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		builder =          StateBuilder(margin=0)
+		frame, separator = builder.Build(layout).Children[0].Children
+
+		self.assertEqual(builder.GroupStroke, frame.Stroke)
+		self.assertIs(solid, separator.Stroke)
+
+	def test_GroupVertex_NoHeader(self) -> None:
+		"""A group's vertex without a header has no separator."""
+		graph =  Graph()
+		busy =   Vertex(vertexID="Busy", graph=graph)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		box =    BoundingBox2D(0, 0, 50, 30)
+		VertexPlacement(busy, "Busy", box, 0, 0, parent=layout)
+		GroupPlacement("Busy", box, vertex=busy, parent=layout)
+
+		children = CanvasBuilder(margin=0).Build(layout).Children
+
+		self.assertEqual(1, len(children))
+		self.assertEqual("Busy", children[0].Value)
+		self.assertEqual([busy], [child.Value for child in children[0].Children])
+
+	def test_GroupVertex_Corner(self) -> None:
+		"""A group's vertex takes the corner form of its box, as a UML composite state's rounded rectangle."""
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		a =     Vertex(vertexID="A", graph=graph)
+		idle.EdgeToVertex(busy)
+		busy.EdgeToVertex(a)
+
+		layout = LayeredLayout(
+			group=lambda vertex: None if vertex is idle else "region",
+			groupVertex=lambda vertex: vertex is busy
+		).Compute(graph)
+		frame =  CanvasBuilder(margin=0, vertexCorner=ArcCorner(6)).Build(layout).Children[0].Children[0]
+
+		self.assertIsInstance(frame, CorneredPolygon)
+		self.assertIs(busy, frame.Value)
+		self.assertDictEqual({0: ArcCorner(6), 1: ArcCorner(6), 2: ArcCorner(6), 3: ArcCorner(6)}, frame.Corners)
 
 	def test_Frame(self) -> None:
 		"""The frame is drawn first, with a port and a label per border port, at which the edges start or end."""

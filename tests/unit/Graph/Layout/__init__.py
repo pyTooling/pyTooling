@@ -592,6 +592,53 @@ class Group(Testcase):
 	def test_Group_NoParent(self) -> None:
 		self.assertIsNone(GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1)).Parent)
 
+	def test_Group_Vertex(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(graph=graph)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
+		box =    BoundingBox2D(0, 0, 50, 30)
+		VertexPlacement(vertex, "Busy", box, 0, 0, parent=layout)
+		group =  GroupPlacement("Busy", box, vertex=vertex, header=20, parent=layout)
+
+		self.assertIs(vertex, group.Vertex)
+		self.assertEqual(20, group.Header)
+		self.assertIsNone(GroupPlacement("lib", box).Vertex)
+		self.assertIsNone(GroupPlacement("lib", box).Header)
+		self.assertIsNone(GroupPlacement("Busy", box, vertex=vertex).Header)
+
+	def test_Group_Header(self) -> None:
+		vertex = Vertex(graph=Graph())
+		box =    BoundingBox2D(0, 10, 50, 40)
+
+		with self.assertRaises(ValueError) as context:
+			GroupPlacement("lib", box, header=20)
+		self.assertEqual("Parameter 'header' is given without parameter 'vertex'.", str(context.exception))
+		self.assertListEqual(["Only a group's vertex has a header with a separator."], context.exception.__notes__)
+
+		for header in (0, -1, 30.5):
+			with self.subTest(header=header):
+				with self.assertRaises(ValueError) as context:
+					GroupPlacement("Busy", box, vertex=vertex, header=header)
+				self.assertEqual("Parameter 'header' isn't positive or exceeds the box' height.", str(context.exception))
+				self.assertListEqual([f"Got value '{header}'.", "Got height '30' of the box."], context.exception.__notes__)
+
+		self.assertEqual(30, GroupPlacement("Busy", box, vertex=vertex, header=30).Header)
+
+	def test_Group_Vertex_NotPlaced(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(graph=graph)
+		layout = GraphLayout(graph, LayoutDirection.TopToBottom, FONT, 8)
+
+		with self.assertRaises(NotInSameLayoutError) as context:
+			GroupPlacement("Busy", BoundingBox2D(0, 0, 50, 30), vertex=vertex, parent=layout)
+		self.assertEqual(
+			"Vertex of parameter 'vertex' isn't placed in the layout of parameter 'parent'.", str(context.exception)
+		)
+		self.assertListEqual(
+			[f"Got vertex {vertex!r}.", "Create the vertex' placement first."], context.exception.__notes__
+		)
+		self.assertEqual(0, layout.GroupCount)
+
 	def test_Group_Duplicate(self) -> None:
 		layout = GraphLayout(Graph(), LayoutDirection.TopToBottom, FONT, 8)
 		GroupPlacement("lib", BoundingBox2D(0, 0, 1, 1), parent=layout)
@@ -615,6 +662,8 @@ class Group(Testcase):
 			(("",    box),  {},                  ValueError, "Parameter 'path' is empty."),
 			(("lib", None), {},                  ValueError, "Parameter 'boundingBox' is None."),
 			(("lib", 1),    {},                  TypeError,  "Parameter 'boundingBox' is not of type 'BoundingBox2D'."),
+			(("lib", box),  {"vertex": 1},       TypeError,  "Parameter 'vertex' is not of type 'Vertex'."),
+			(("lib", box),  {"header": "1"},     TypeError,  "Parameter 'header' is not of type 'float' or 'int'."),
 			(("lib", box),  {"parent": Graph()}, TypeError,  "Parameter 'parent' is not of type 'GraphLayout'."),
 		):
 			with self.subTest(message=message):
