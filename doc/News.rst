@@ -10,6 +10,14 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.9.0 - unreleased <pyTooling/pyTooling/releases/v10.9.0>`
+
+   .. rubric:: CI Pipeline
+
+   * A test job, which GitHub cancels because no runner was acquired (e.g. on macOS), no longer skips packaging,
+     test and coverage reports, documentation, GitHub Pages, tagging, release page and PyPI upload. Failed tests of a
+     non-blocking test job (``pyTooling/Actions@r9`` from v9.6.0: macOS) don't fail the test report.
+
 .. topic:: :gh:`v10.8.0 - 25.12.2026 <pyTooling/pyTooling/releases/v10.8.0>`
 
    .. rubric:: New Features
