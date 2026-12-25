@@ -18,8 +18,8 @@ Version 10.x (2026)
 
      * Box sizes and port labels: parameter ``size`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives the
        minimum size of a vertex' box (a :class:`~pyTooling.Cartesian2D.Size2D`), e.g. a pseudo-state's dot or blocks of
-       one size; a longer label grows the box, an empty label keeps one line's height, and a group vertex' frame is at
-       least as large. A named port has a label (:attr:`Port.Label <pyTooling.Graph.Layout.Port.Label>`), like a pin's
+       one size; a longer label grows the box, an empty label keeps one line's height, and a group's vertex keeps the
+       group's box. A named port has a label (:attr:`Port.Label <pyTooling.Graph.Layout.Port.Label>`), like a pin's
        name: the layout writes it inside the box next to the port, the vertex' label centered between the labels of
        opposite sides (:attr:`PortPlacement.Label <pyTooling.Graph.Layout.PortPlacement.Label>`,
        :attr:`~pyTooling.Graph.Layout.PortPlacement.LabelBoundingBox`), and

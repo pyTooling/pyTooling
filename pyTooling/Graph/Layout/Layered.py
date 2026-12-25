@@ -424,8 +424,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
 		                         vertex with its value, its ID, or an empty text.
 		:param size:             Optional, function returning the minimum size of a vertex' box, or ``None`` for a box
-		                         sized by its label; a longer label and the ports grow the box. Default: ``None``, every
-		                         box is sized by its label.
+		                         sized by its label; a longer label and the ports grow the box. A group's vertex has
+		                         the group's box, to which no size applies. Default: ``None``, every box is sized by its
+		                         label.
 		:param edgeLabel:        Optional, function returning the label of an edge, or ``None`` or an empty text for an
 		                         edge without label. Default: ``None``, no edge has a label.
 		:param port:             Optional, function returning the port of an edge's end at a vertex, called with the
@@ -899,8 +900,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		function returns for it; an empty label keeps one line's height. A named port's label is written inside the box
 		next to the port, :attr:`Padding` away from the border: the vertex' label is centered between the labels of
 		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. A
-		group's vertex has the group's box, which is at least as large as the size function returns; its ports' labels are
-		inside the frame, on the top side below the separator, and its content keeps :attr:`GroupPadding` from them.
+		group's vertex has the group's box, as large as its content, to which the size function doesn't apply; its ports'
+		labels are inside the frame, on the top side below the separator, and its content keeps :attr:`GroupPadding` from
+		them.
 
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
@@ -1009,8 +1011,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		# A box holds its label and its ports' labels: the vertex' label is centered between the labels of opposite sides.
 		padding = self._padding
 		noRooms = {PortSide.North: 0.0, PortSide.East: 0.0, PortSide.South: 0.0, PortSide.West: 0.0}
-		portRooms:    list[dict[PortSide, float]]   = []
-		minimumSizes: list[Nullable[Size2D[float]]] = []
+		portRooms: list[dict[PortSide, float]] = []
 		for vertex in vertexList:
 			minimumSize = None if self._size is None else self._size(vertex)
 			if minimumSize is not None:
@@ -1054,7 +1055,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			acrossSizes.append(width if horizontal else height)
 			namedPorts.append(vertexPorts)
 			portRooms.append(rooms)
-			minimumSizes.append(minimumSize)
 
 		borderLabels: dict[Edge, tuple[str, float, float]] = {}
 		for edge, vertex in zip(borderEdges, leftOut):
@@ -1102,7 +1102,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			if self._groupLayout is GroupLayout.Recursive or self._group is None:
 				boxes, ranks, orders, ports, routes, groups, groupVertices, borderPorts, frame = self._ArrangeGroups(
 					vertexList, edges, alongSizes, acrossSizes, namedPorts, edgeLabels, entryPoints, exitPoints, borderLabels,
-					labels, minimumSizes, portRooms
+					labels, portRooms
 				)
 			else:
 				boxes, ranks, orders, ports, routes, groups = self._ArrangeIntegrated(

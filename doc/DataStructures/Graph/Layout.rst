@@ -140,8 +140,8 @@ label.
   the default font and padding, a pseudo-state's dot needs a size of at least 18 by 18.
 * Ports, which need more room than ``portSpacing`` between two of them, and port labels grow a box with a size, too.
 * A self-loop's label grows a box across the ranks, as without a size.
-* A group's vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) has the group's box: the size is the frame's minimum
-  size; the frame grows to the right and downwards, the content keeps its place below the header.
+* A group's vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) has the group's box, as large as its content: the
+  size doesn't apply to it.
 * :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises :exc:`TypeError`, if the size function returns
   neither ``None`` nor a :class:`~pyTooling.Cartesian2D.Size2D`, and :exc:`ValueError` for a negative width or height.
 
@@ -539,8 +539,8 @@ the vertex' label.
   top border and from the separator below it: :attr:`GroupPlacement.Header
   <pyTooling.Graph.Layout.GroupPlacement.Header>` is the separator's distance below the box' top. The content starts
   ``groupPadding`` below the separator. The frame is at least as wide as the label plus ``groupPadding`` on both sides,
-  as any group, and at least as large as the size function returns for the vertex (see
-  :ref:`STRUCT/Graph/Layout/Sizes`). A group without other members is a frame of the header's height plus the padding.
+  as any group; the size function doesn't apply to the vertex (see :ref:`STRUCT/Graph/Layout/Sizes`). A group without
+  other members is a frame of the header's height plus the padding.
 * The labels of the vertex' named ports are inside the frame, on the top side below the separator; the content keeps
   ``groupPadding`` from them (see :ref:`STRUCT/Graph/Layout/PortLabels`).
 * On the enclosing level, the group is an entry or exit point, if its vertex is one.

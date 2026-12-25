@@ -73,7 +73,7 @@ from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
 from pyTooling.MetaClasses   import ExtendedType
 from pyTooling.Graph         import Graph, Vertex, Edge
-from pyTooling.Cartesian2D   import Point2D, Size2D, BoundingBox2D
+from pyTooling.Cartesian2D   import Point2D, BoundingBox2D
 from pyTooling.Graph.Layout  import LayoutError, PortSide, Port, EdgeEnd
 
 if TYPE_CHECKING:
@@ -111,7 +111,6 @@ class GroupingMixin(
 		exitPoints:   list[int],
 		borderLabels: dict[Edge, tuple[str, float, float]],
 		labels:       dict[Vertex, str],
-		minimumSizes: list[Nullable[Size2D[float]]],
 		portRooms:    list[dict[PortSide, float]]
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
@@ -132,8 +131,8 @@ class GroupingMixin(
 		group's box, its label the group's label, sized by its text. The group's header holds the label, half a font size
 		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. The
 		labels of the vertex' named ports are inside the frame, between its border (on the top side: the separator) and the
-		content, which keeps ``groupPadding`` from them. The frame is at least as large as the size function returns. On
-		the enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
+		content, which keeps ``groupPadding`` from them. The size function doesn't apply to a group's vertex. On the
+		enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
 		requested for the vertex. Inside the group, an edge between it and a member of the group ends at a point in the
 		group's first rank (an edge from the group's vertex) or last rank (an edge to it), and continues straight to the
 		group's border, or on the top side to the separator; its label is placed inside the group.
@@ -155,7 +154,6 @@ class GroupingMixin(
 		:param borderLabels: Text, size along a rank and size across the ranks of the border port's label of each edge to a
 		                     vertex left out, by edge; empty without border ports.
 		:param labels:       The label of each vertex, by vertex.
-		:param minimumSizes: The minimum size of each vertex' box, or ``None``.
 		:param portRooms:    The room of each vertex' port labels on each side of its box: the longest label across the
 		                     side plus the padding, or ``0.0``.
 		:returns:            The box, rank and order of each vertex, the side and position of each vertex' named ports,
@@ -553,10 +551,6 @@ class GroupingMixin(
 			)
 			if depth > 0:
 				width = max(width, labelWidth + 2 * padding)
-
-			if groupVertex is not None and (minimumSize := minimumSizes[groupVertex]) is not None:
-				width =  max(width, minimumSize._width)
-				height = max(height, minimumSize._height)
 
 			# Continue each edge between the group's vertex and a member straight from its end point to the group's border, on
 			# the top side to the separator below the header.

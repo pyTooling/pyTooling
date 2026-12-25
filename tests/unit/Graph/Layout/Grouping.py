@@ -978,28 +978,21 @@ class GroupVertices(Testcase):
 		self.assertEqual([], endsOffBorders(layout))
 
 	def test_Size(self) -> None:
-		"""The size function gives the minimum size of a group vertex' frame; a larger content grows it."""
+		"""The size function doesn't apply to a group's vertex: its frame is as large as its content."""
 		graph = compositeState()
 		busy =  graph.GetVertexByID("Busy")
-		sized = LayeredLayout(
-			group=region,
-			groupVertex=lambda vertex: vertex is busy,
-			size=lambda vertex: Size2D(300, 200) if vertex is busy else None
-		).Compute(graph)
-		small = LayeredLayout(
-			group=region,
-			groupVertex=lambda vertex: vertex is busy,
-			size=lambda vertex: Size2D(10, 10) if vertex is busy else None
-		).Compute(graph)
 		plain = LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
-		frame = sized.GetGroup("Busy").BoundingBox
+		frame = plain.GetGroup("Busy").BoundingBox
+		for size in (Size2D(300, 200), Size2D(10, 10)):
+			with self.subTest(size=size):
+				layout = LayeredLayout(
+					group=region,
+					groupVertex=lambda vertex: vertex is busy,
+					size=lambda vertex: size if vertex is busy else None
+				).Compute(graph)
 
-		self.assertAlmostEqual(300, frame.Width)
-		self.assertAlmostEqual(200, frame.Height)
-		self.assertEqual(frame, sized.GetPlacement(busy).BoundingBox)
-		self.assertEqual(plain.GetGroup("Busy").BoundingBox, small.GetGroup("Busy").BoundingBox)
-		self.assertEqual(0, throughBoxes(sized))
-		self.assertEqual([], endsOffBorders(sized))
+				self.assertEqual(frame, layout.GetGroup("Busy").BoundingBox)
+				self.assertEqual(frame, layout.GetPlacement(busy).BoundingBox)
 
 	def test_PortLabels(self) -> None:
 		"""A group vertex' port labels are inside the frame; on the top side below the separator; the content keeps off."""
