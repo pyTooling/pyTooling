@@ -33,9 +33,11 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Grouping`: groups of the layered lay
 """
 from typing                         import Optional as Nullable
 
-from pyTooling.Cartesian2D          import BoundingBox2D
+from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Vertex
-from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
+from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeRoute, GroupPlacement, \
+                                           GraphLayout
 from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, LayeredLayout
 from pyTooling.Testing              import Testcase
 
@@ -93,23 +95,38 @@ def inside(inner: BoundingBox2D, outer: BoundingBox2D, distance: float) -> bool:
 	)
 
 
+def linesThrough(route: EdgeRoute, box: BoundingBox2D) -> int:
+	"""
+	Return the number of a route's lines through the inside of a box.
+
+	:param route: The route.
+	:param box:   The box.
+	:returns:     The number of lines.
+	"""
+	count = 0
+	for start, end in zip(route.Points, route.Points[1:]):
+		if (
+			min(start.X, end.X) < box.MaxX - 1e-6 and max(start.X, end.X) > box.MinX + 1e-6 and
+			min(start.Y, end.Y) < box.MaxY - 1e-6 and max(start.Y, end.Y) > box.MinY + 1e-6
+		):
+			count += 1
+
+	return count
+
+
 def throughBoxes(layout: GraphLayout) -> int:
 	"""
-	Return the number of route lines through the inside of a vertex' box.
+	Return the number of route lines through the inside of a vertex' box; a group's vertex' box is the group's frame.
 
 	:param layout: The layout.
 	:returns:      The number of lines.
 	"""
-	count = 0
+	groupVertices = {group.Vertex for group in layout.Groups}
+	count =         0
 	for route in layout.Routes:
-		for start, end in zip(route.Points, route.Points[1:]):
-			for placement in layout.Placements:
-				box = placement.BoundingBox
-				if (
-					min(start.X, end.X) < box.MaxX - 1e-6 and max(start.X, end.X) > box.MinX + 1e-6 and
-					min(start.Y, end.Y) < box.MaxY - 1e-6 and max(start.Y, end.Y) > box.MinY + 1e-6
-				):
-					count += 1
+		for placement in layout.Placements:
+			if placement.Vertex not in groupVertices:
+				count += linesThrough(route, placement.BoundingBox)
 
 	return count
 
@@ -138,6 +155,32 @@ class Groups(Testcase):
 					self.assertFalse(inside(placement.BoundingBox, group.BoundingBox, 0))
 			else:
 				self.assertTrue(inside(placement.BoundingBox, layout.GetGroup(path).BoundingBox, 8))
+
+	def test_LabelWidth(self) -> None:
+		"""A group is at least as wide as its label plus the padding on both sides, also around a narrow content."""
+		name =  "a_rather_long_library_name"
+		graph = Graph()
+		Vertex(vertexID="x", graph=graph)
+		layout = LayeredLayout(group=lambda vertex: name, groupPadding=8).Compute(graph)
+		font =   layout.Font
+		box =    layout.GetGroup(name).BoundingBox
+
+		self.assertGreaterEqual(box.MaxX - box.MinX, len(name) * font.CharacterWidth * font.Size + 2 * 8)
+
+	def test_LabelWidth_Horizontal(self) -> None:
+		"""A horizontal layout grows the group to its label's width, too."""
+		name =  "a_rather_long_library_name"
+		graph = Graph()
+		Vertex(vertexID="x", graph=graph)
+		layout = LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			group=lambda vertex: name,
+			groupPadding=8
+		).Compute(graph)
+		font = layout.Font
+		box =  layout.GetGroup(name).BoundingBox
+
+		self.assertGreaterEqual(box.MaxX - box.MinX, len(name) * font.CharacterWidth * font.Size + 2 * 8)
 
 	def test_Nested(self) -> None:
 		graph =  libraries()
@@ -553,3 +596,461 @@ class Integrated(Testcase):
 						self.assertEqual([], portsOffSides(layout))
 						self.assertEqual([], routeOverlaps(layout, corpusGraph.Settings.get("mergeEdges", False)))
 						self.assertEqual([], junctionsOffRoutes(layout))
+
+
+def compositeState() -> Graph:
+	"""
+	Return a state machine with a composite state ``Busy``: its region holds ``A`` and ``B``; ``Busy`` enters ``A``, and
+	``B`` leaves to ``Busy``'s border.
+
+	:returns: The graph.
+	"""
+	graph =    Graph()
+	vertices = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Busy", "A", "B")}
+	for source, destination in (("Idle", "Busy"), ("Busy", "A"), ("A", "B"), ("B", "Busy"), ("Busy", "Idle")):
+		vertices[source].EdgeToVertex(vertices[destination], edgeValue=f"{source}>{destination}")
+
+	return graph
+
+
+def region(vertex: Vertex) -> Nullable[str]:
+	"""
+	Return the group of a vertex of :func:`compositeState`: ``Busy`` for the composite state and its region.
+
+	:param vertex: The vertex.
+	:returns:      The group's path, or ``None`` for ``Idle``.
+	"""
+	return None if vertex.ID == "Idle" else "Busy"
+
+
+def onBorder(point: Point2D, box: BoundingBox2D, side: PortSide) -> bool:
+	"""
+	Return, if a point is on a side of a box.
+
+	:param point: The point.
+	:param box:   The box.
+	:param side:  The side.
+	:returns:     ``True``, if the point is on the side.
+	"""
+	if side is PortSide.North or side is PortSide.South:
+		return (
+			abs(point.Y - (box.MinY if side is PortSide.North else box.MaxY)) < 1e-6 and
+			box.MinX - 1e-6 <= point.X <= box.MaxX + 1e-6
+		)
+
+	return (
+		abs(point.X - (box.MinX if side is PortSide.West else box.MaxX)) < 1e-6 and
+		box.MinY - 1e-6 <= point.Y <= box.MaxY + 1e-6
+	)
+
+
+def onFrame(point: Point2D, group: GroupPlacement, side: PortSide) -> bool:
+	"""
+	Return, if a point is on a side of a group's frame from the inside: on the top side at the separator below the header.
+
+	:param point: The point.
+	:param group: The group's placement.
+	:param side:  The side.
+	:returns:     ``True``, if the point is on the side.
+	"""
+	box = group.BoundingBox
+	if side is PortSide.North and group.Header is not None:
+		return onBorder(point, BoundingBox2D(box.MinX, box.MinY + group.Header, box.MaxX, box.MaxY), side)
+
+	return onBorder(point, box, side)
+
+
+FIRST_SIDES = {
+	LayoutDirection.TopToBottom: PortSide.North,
+	LayoutDirection.BottomToTop: PortSide.South,
+	LayoutDirection.LeftToRight: PortSide.West,
+	LayoutDirection.RightToLeft: PortSide.East
+}
+"""The side of a box facing the first rank, by layout direction."""
+
+LAST_SIDES = {
+	LayoutDirection.TopToBottom: PortSide.South,
+	LayoutDirection.BottomToTop: PortSide.North,
+	LayoutDirection.LeftToRight: PortSide.East,
+	LayoutDirection.RightToLeft: PortSide.West
+}
+"""The side of a box facing the last rank, by layout direction."""
+
+
+class GroupVertices(Testcase):
+	"""A vertex drawn as its group's frame, like a composite state around its region."""
+
+	def test_Settings(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(group=region, groupVertex=1)
+		self.assertEqual("Parameter 'groupVertex' is not callable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+		with self.assertRaises(ValueError) as context:
+			LayeredLayout(groupVertex=lambda vertex: False)
+		self.assertEqual("Parameter 'groupVertex' is given without parameter 'group'.", str(context.exception))
+		self.assertListEqual(["Return the group paths from a group function."], context.exception.__notes__)
+
+		with self.assertRaises(ValueError) as context:
+			LayeredLayout(group=region, groupVertex=lambda vertex: False, groupLayout=GroupLayout.Integrated)
+		self.assertEqual("Parameter 'groupVertex' isn't supported with groups laid out integrated.", str(context.exception))
+		self.assertListEqual(
+			["Use 'groupLayout=GroupLayout.Recursive' for groups with vertices."], context.exception.__notes__
+		)
+
+	def test_GroupVertex(self) -> None:
+		"""The group's vertex has the group's box; the group's members are inside it, padding away."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy
+				).Compute(graph)
+				group =  layout.GetGroup("Busy")
+
+				self.assertIs(busy, group.Vertex)
+				self.assertAlmostEqual(layout.Font.Size * 2, group.Header)
+				self.assertEqual(graph.VertexCount, layout.PlacementCount)
+				self.assertEqual(graph.EdgeCount, layout.RouteCount)
+				self.assertEqual(group.BoundingBox, layout.GetPlacement(busy).BoundingBox)
+				self.assertEqual("Busy", layout.GetPlacement(busy).Label)
+				self.assertTrue(inside(layout.GetPlacement(graph.GetVertexByID("A")).BoundingBox, group.BoundingBox, 10))
+				self.assertTrue(inside(layout.GetPlacement(graph.GetVertexByID("B")).BoundingBox, group.BoundingBox, 10))
+				self.assertFalse(inside(layout.GetPlacement(graph.GetVertexByID("Idle")).BoundingBox, group.BoundingBox, 0))
+				self.assertEqual(0, throughBoxes(layout))
+				self.assertEqual([], endsOffBorders(layout))
+
+	def test_Routes(self) -> None:
+		"""Edges to and from the group's vertex end at the frame: outside from the outside, inside from its members."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for routing in EdgeRouting:
+			for direction in LayoutDirection:
+				with self.subTest(routing=routing.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						edgeRouting=routing,
+						group=region,
+						groupVertex=lambda vertex: vertex is busy
+					).Compute(graph)
+					group =  layout.GetGroup("Busy")
+					frame =  group.BoundingBox
+					routes = {(route.Edge.Source.ID, route.Edge.Destination.ID): route for route in layout.Routes}
+
+					for key in (("Idle", "Busy"), ("Busy", "Idle")):
+						self.assertEqual(0, linesThrough(routes[key], frame), repr(routes[key]))
+
+					for key in (("Busy", "A"), ("A", "B"), ("B", "Busy")):
+						for point in routes[key].Points:
+							self.assertTrue(inside(BoundingBox2D(point.X, point.Y, point.X, point.Y), frame, 0), repr(routes[key]))
+
+					entering = routes[("Busy", "A")]
+					leaving =  routes[("B", "Busy")]
+					self.assertIs(FIRST_SIDES[direction], entering.SourceSide)
+					self.assertTrue(onFrame(entering.Start, group, FIRST_SIDES[direction]), repr(entering))
+					self.assertIsNone(entering.SourcePort)
+					self.assertIs(LAST_SIDES[direction], leaving.DestinationSide)
+					self.assertTrue(onFrame(leaving.End, group, LAST_SIDES[direction]), repr(leaving))
+					self.assertIsNone(leaving.DestinationPort)
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], routeOverlaps(layout))
+
+	def test_Separator(self) -> None:
+		"""An edge between the group's vertex and a member on the header's side ends at the separator below the header."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for direction, key, end in (
+			(LayoutDirection.TopToBottom, ("Busy", "A"), "Start"),
+			(LayoutDirection.BottomToTop, ("B", "Busy"), "End")
+		):
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy
+				).Compute(graph)
+				group =  layout.GetGroup("Busy")
+				box =    group.BoundingBox
+				routes = {(route.Edge.Source.ID, route.Edge.Destination.ID): route for route in layout.Routes}
+				point =  getattr(routes[key], end)
+
+				self.assertAlmostEqual(box.MinY + group.Header, point.Y, msg=repr(routes[key]))
+				self.assertLess(box.MinX, point.X)
+				self.assertLess(point.X, box.MaxX)
+				self.assertEqual(0, linesThrough(routes[key], BoundingBox2D(box.MinX, box.MinY, box.MaxX, point.Y)))
+
+	def test_Separator_Horizontal(self) -> None:
+		"""In a horizontal layout, the edges between the group's vertex and its members end at the left and right border."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for direction in (LayoutDirection.LeftToRight, LayoutDirection.RightToLeft):
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy
+				).Compute(graph)
+				group =  layout.GetGroup("Busy")
+				box =    group.BoundingBox
+				routes = {(route.Edge.Source.ID, route.Edge.Destination.ID): route for route in layout.Routes}
+
+				self.assertTrue(onBorder(routes[("Busy", "A")].Start, box, FIRST_SIDES[direction]))
+				self.assertTrue(onBorder(routes[("B", "Busy")].End, box, LAST_SIDES[direction]))
+				self.assertGreater(routes[("Busy", "A")].Start.Y, box.MinY + group.Header)
+				self.assertGreater(routes[("B", "Busy")].End.Y, box.MinY + group.Header)
+
+	def test_Header(self) -> None:
+		"""The header holds the label half a font size from the top and the separator; the content is a padding below."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for padding, size in ((10, 10), (0, 10), (2, 40)):
+			with self.subTest(groupPadding=padding, fontSize=size):
+				layout = LayeredLayout(
+					font=Font("monospace", size),
+					group=region,
+					groupVertex=lambda vertex: vertex is busy,
+					groupPadding=padding,
+					label=lambda vertex: "Busy\nworking" if vertex is busy else vertex.ID
+				).Compute(graph)
+				group =     layout.GetGroup("Busy")
+				labelEnd =  group.BoundingBox.MinY + size / 2 + size * (1 + 1.2)
+				separator = group.BoundingBox.MinY + group.Header
+
+				self.assertAlmostEqual(size * (1 + 1.2) + size, group.Header)
+				self.assertAlmostEqual(labelEnd + size / 2, separator)
+				for name in ("A", "B"):
+					self.assertGreaterEqual(
+						layout.GetPlacement(graph.GetVertexByID(name)).BoundingBox.MinY, separator + padding - 1e-6, name
+					)
+
+	def test_PortsApart(self) -> None:
+		"""An edge from outside and an edge to a member at the same side of the frame don't share a point."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout =   LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy
+				).Compute(graph)
+				routes =   {(route.Edge.Source.ID, route.Edge.Destination.ID): route for route in layout.Routes}
+				outside =  routes[("Idle", "Busy")].End
+				entering = routes[("Busy", "A")].Start
+
+				self.assertGreaterEqual(abs(outside.X - entering.X) + abs(outside.Y - entering.Y), 9)
+
+	def test_EdgeLabels(self) -> None:
+		"""The label of an edge between the group's vertex and a member is inside the frame; any other one outside."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy,
+					edgeLabel=lambda edge: edge.Value
+				).Compute(graph)
+				frame =   layout.GetGroup("Busy").BoundingBox
+				atFrame = f"box of {layout.GetPlacement(busy)!r}"
+
+				self.assertEqual([], [overlap for overlap in labelOverlaps(layout) if not overlap.endswith(atFrame)])
+				for route in layout.Routes:
+					self.assertEqual([route.Edge.Value], [label.Label for label in route.Labels])
+					box = route.Labels[0].BoundingBox
+					if route.Edge.Source.ID == "Idle" or route.Edge.Destination.ID == "Idle":
+						self.assertFalse(inside(box, frame, 0), repr(route))
+					else:
+						self.assertTrue(inside(box, frame, 10), repr(route))
+
+	def test_SelfLoop(self) -> None:
+		"""A self-loop of the group's vertex is a loop beside the frame."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		loop =  busy.EdgeToVertex(busy)
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy
+				).Compute(graph)
+				route = layout.GetRoute(loop)
+				frame = layout.GetGroup("Busy").BoundingBox
+
+				self.assertTrue(route.IsSelfLoop)
+				self.assertEqual(0, linesThrough(route, frame))
+				self.assertEqual([], endsOffBorders(layout))
+
+	def test_Nested(self) -> None:
+		"""A group's vertex inside another group: edges to the enclosing group's vertex end inside its frame."""
+		graph =    Graph()
+		vertices = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Outer", "Inner", "X", "Y")}
+		paths =    {"Outer": "Outer", "Inner": "Outer/Inner", "X": "Outer/Inner", "Y": "Outer"}
+		for source, destination in (
+			("Idle", "Outer"), ("Outer", "Inner"), ("Inner", "X"), ("X", "Y"), ("Y", "Idle"), ("Inner", "Outer")
+		):
+			vertices[source].EdgeToVertex(vertices[destination])
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=lambda vertex: paths.get(vertex.ID, None),
+					groupVertex=lambda vertex: vertex.ID in ("Outer", "Inner")
+				).Compute(graph)
+				outer =  layout.GetGroup("Outer")
+				inner =  layout.GetGroup("Outer/Inner")
+				routes = {(route.Edge.Source.ID, route.Edge.Destination.ID): route for route in layout.Routes}
+
+				self.assertIs(vertices["Outer"], outer.Vertex)
+				self.assertIs(vertices["Inner"], inner.Vertex)
+				self.assertEqual(inner.BoundingBox, layout.GetPlacement(vertices["Inner"]).BoundingBox)
+				self.assertTrue(inside(inner.BoundingBox, outer.BoundingBox, 10))
+				self.assertTrue(onFrame(routes[("Outer", "Inner")].Start, outer, FIRST_SIDES[direction]))
+				self.assertTrue(onFrame(routes[("Inner", "Outer")].End, outer, LAST_SIDES[direction]))
+				self.assertEqual(0, linesThrough(routes[("Outer", "Inner")], inner.BoundingBox))
+				self.assertEqual(0, linesThrough(routes[("Idle", "Outer")], outer.BoundingBox))
+				self.assertEqual(0, throughBoxes(layout))
+				self.assertEqual([], endsOffBorders(layout))
+
+	def test_Empty(self) -> None:
+		"""A group without other members is the header's height and the vertex' label's width, plus the padding."""
+		graph = Graph()
+		idle =  Vertex(vertexID="Idle", graph=graph)
+		empty = Vertex(vertexID="Empty", graph=graph)
+		idle.EdgeToVertex(empty)
+		empty.EdgeToVertex(idle)
+
+		layout = LayeredLayout(
+			group=lambda vertex: "region" if vertex is empty else None,
+			groupVertex=lambda vertex: vertex is empty,
+			label=lambda vertex: f"{vertex.ID} state"
+		).Compute(graph)
+		box =    layout.GetPlacement(empty).BoundingBox
+
+		self.assertEqual(layout.GetGroup("region").BoundingBox, box)
+		self.assertAlmostEqual(len("Empty state") * layout.Font.CharacterWidth * layout.Font.Size + 20, box.Width)
+		self.assertAlmostEqual(layout.Font.Size * 2 + 20, box.Height)
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_LabelLines(self) -> None:
+		"""A vertex' label of two lines makes the frame's header two lines high."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		one =   LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
+		two =   LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			label=lambda vertex: "Busy\nworking" if vertex is busy else vertex.ID
+		).Compute(graph)
+
+		self.assertAlmostEqual(
+			one.GetGroup("Busy").BoundingBox.Height + one.Font.Size * 1.2,
+			two.GetGroup("Busy").BoundingBox.Height
+		)
+
+	def test_NamedPorts(self) -> None:
+		"""A group's vertex has its named ports on the frame; edges from outside end at them."""
+		graph =     compositeState()
+		busy =      graph.GetVertexByID("Busy")
+		idle =      graph.GetVertexByID("Idle")
+		pins =      {"in": Port(PortSide.West), "out": Port(PortSide.East)}
+		portNames = {next(idle.IterateOutboundEdges()): "in", next(idle.IterateInboundEdges()): "out"}
+		layout =    LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: pins if vertex is busy else None,
+			edgePort=lambda vertex, edge: portNames.get(edge, None) if vertex is busy else None
+		).Compute(graph)
+		frame = layout.GetGroup("Busy").BoundingBox
+		ports = layout.GetPlacement(busy).Ports
+
+		self.assertEqual(["in", "out"], list(ports))
+		self.assertTrue(onBorder(ports["in"].Position, frame, PortSide.West))
+		self.assertTrue(onBorder(ports["out"].Position, frame, PortSide.East))
+		self.assertIs(ports["in"], layout.GetRoute(next(idle.IterateOutboundEdges())).DestinationPort)
+		self.assertIs(ports["out"], layout.GetRoute(next(idle.IterateInboundEdges())).SourcePort)
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_EntryPoints(self) -> None:
+		"""A group's vertex as the graph's entry point makes its group the entry point of the enclosing level."""
+		graph =             compositeState()
+		busy =              graph.GetVertexByID("Busy")
+		graph.EntryPoints = [busy]
+		layout =            LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
+
+		self.assertEqual(0, layout.GetPlacement(busy).Rank)
+		self.assertEqual(1, layout.GetPlacement(graph.GetVertexByID("Idle")).Rank)
+
+	def test_GroupVertexFunction_NoBool(self) -> None:
+		graph = compositeState()
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(group=region, groupVertex=lambda vertex: 1).Compute(graph)
+		self.assertEqual("Group vertex function returned no 'bool'.", str(context.exception))
+		self.assertListEqual(
+			[f"Got type 'int' for vertex {graph.GetVertexByID('Idle')!r}."], context.exception.__notes__
+		)
+
+	def test_GroupVertexFunction_Ungrouped(self) -> None:
+		graph = compositeState()
+		idle =  graph.GetVertexByID("Idle")
+
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(group=region, groupVertex=lambda vertex: vertex is idle).Compute(graph)
+		self.assertEqual("Group vertex function returned True for a vertex outside of groups.", str(context.exception))
+		self.assertListEqual(
+			[
+				f"Got vertex {idle!r}.",
+				"Return a group path for the vertex from the group function, or False from the group vertex function."
+			],
+			context.exception.__notes__
+		)
+
+	def test_GroupVertexFunction_Twice(self) -> None:
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		a =     graph.GetVertexByID("A")
+
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(group=region, groupVertex=lambda vertex: vertex in (busy, a)).Compute(graph)
+		self.assertEqual("Group vertex function returned True for two vertices of one group.", str(context.exception))
+		self.assertListEqual([f"Got vertices {busy!r} and {a!r}.", "Got group 'Busy'."], context.exception.__notes__)
+
+	def test_Corpus(self) -> None:
+		"""
+		The corpus' graphs in random nested groups, the first member of each group its vertex: the invariants; orthogonal
+		routes pass no box of a group's member.
+		"""
+		for corpusGraph in corpus():
+			graph =    corpusGraph.Build()
+			groups =   randomGroups(graph)
+			vertices = {}
+			for vertex in graph.IterateVertices():
+				path = groups(vertex)
+				if path is not None:
+					vertices.setdefault(path, vertex)
+
+			isGroupVertex = set(vertices.values()).__contains__
+			for routing in EdgeRouting:
+				with self.subTest(graph=corpusGraph.Name, routing=routing.name):
+					layout = LayeredLayout(
+						edgeRouting=routing,
+						group=groups,
+						groupVertex=isGroupVertex,
+						**corpusGraph.Settings
+					).Compute(graph)
+
+					self.assertEqual(graph.VertexCount, layout.PlacementCount)
+					self.assertEqual(graph.EdgeCount, layout.RouteCount)
+					self.assertEqual(len(vertices), len([group for group in layout.Groups if group.Vertex is not None]))
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], portsOffSides(layout))
+					self.assertEqual([], junctionsOffRoutes(layout))
+					if routing is EdgeRouting.Orthogonal:
+						self.assertEqual(0, throughBoxes(layout))

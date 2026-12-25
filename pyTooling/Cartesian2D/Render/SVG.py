@@ -64,8 +64,9 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
+                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 
@@ -412,6 +413,24 @@ class SVGRenderer(Renderer[str, Element]):
 		attributes = {"points": " ".join(self._Point(point) for point in polygon._points)}
 		attributes.update(self._Style(polygon._stroke, polygon._fill))
 		yield Element("polygon", attributes)
+
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[Element]:
+		"""
+		Render a drawable cornered polygon as ``<path>`` of its outline.
+
+		:param polygon: The cornered polygon.
+		:returns:       The element.
+		"""
+		segments = polygon.Outline._segments
+		commands = [f"M {self._Point(segments[0]._start)}"]
+		for segment in segments:
+			commands.append(self._SegmentCommand(segment))
+
+		commands.append("Z")
+
+		attributes = {"d": " ".join(commands)}
+		attributes.update(self._Style(polygon._stroke, polygon._fill))
+		yield Element("path", attributes)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Element]:
 		"""

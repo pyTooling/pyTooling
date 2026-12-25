@@ -44,6 +44,12 @@ Groups of a layered graph layout: vertices, which belong together, drawn inside 
   routed once. The :term:`Eclipse Layout Kernel` lays out compound graphs in one run with its option
   ``org.eclipse.elk.hierarchyHandling`` set to ``INCLUDE_CHILDREN`` [#ELK]_.
 
+A group may have a vertex, which is drawn as the group's frame, like a composite state around its region: on the
+enclosing level, an edge between it and a vertex outside of the group ends at the group's box; inside the group, an edge
+between it and a member of the group ends at a point in the group's first or last rank, and continues straight to the
+group's border, or on the top side to the separator below the header with the vertex' label. Only the recursive method
+supports it.
+
 With border ports, the layout's top level is a frame, too: an edge to a vertex left out of the layout ends at a point in
 the top level's last rank (leaving) or first rank (entering), and continues straight to a port on the frame's border.
 
@@ -68,7 +74,7 @@ from pyTooling.Decorators    import export
 from pyTooling.MetaClasses   import ExtendedType
 from pyTooling.Graph         import Graph, Vertex, Edge
 from pyTooling.Cartesian2D   import Point2D, BoundingBox2D
-from pyTooling.Graph.Layout  import PortSide, Port
+from pyTooling.Graph.Layout  import LayoutError, PortSide, Port, EdgeEnd
 
 if TYPE_CHECKING:
 	from pyTooling.Graph.Layout.Layered import _Route
@@ -79,18 +85,18 @@ class GroupingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
 	expects=(
-		"_direction", "_font", "_group", "_groupPadding", "_vertexSpacing", "_edgeSpacing", "_edgeLabelSpacing",
-		"_borderPorts", "_LINE_HEIGHT",
-		"_ABSTRACT_SIDES", "_RequestPort", "_Arrange"
+		"_direction", "_font", "_group", "_groupVertex", "_groupPadding", "_vertexSpacing", "_edgeSpacing",
+		"_edgeLabelSpacing", "_borderPorts", "_LINE_HEIGHT",
+		"_ABSTRACT_SIDES", "_RequestPort", "_Arrange", "_TextSize"
 	)
 ):
 	"""
 	A mixin providing the groups and the border ports of a layered layout.
 
-	The host provides the settings ``_direction``, ``_font``, ``_group``, ``_groupPadding``, ``_vertexSpacing``,
-	``_edgeSpacing``, ``_edgeLabelSpacing`` and ``_borderPorts``, the label's line height ``_LINE_HEIGHT``, the sides
-	``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end at a vertex, and
-	``_Arrange``, which lays out a set of vertices.
+	The host provides the settings ``_direction``, ``_font``, ``_group``, ``_groupVertex``, ``_groupPadding``,
+	``_vertexSpacing``, ``_edgeSpacing``, ``_edgeLabelSpacing`` and ``_borderPorts``, the label's line height
+	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end
+	at a vertex, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``, which measures a label.
 	"""
 
 	def _ArrangeGroups(
@@ -103,10 +109,11 @@ class GroupingMixin(
 		edgeLabels:   dict[Edge, tuple[str, float, float]],
 		entryPoints:  list[int],
 		exitPoints:   list[int],
-		borderLabels: dict[Edge, tuple[str, float, float]]
+		borderLabels: dict[Edge, tuple[str, float, float]],
+		labels:       dict[Vertex, str]
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
-		dict[Edge, _Route], dict[str, BoundingBox2D[float]],
+		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
 		dict[Edge, tuple[PortSide, Point2D[float], BoundingBox2D[float]]], BoundingBox2D[float]
 	]:
 		"""
@@ -118,6 +125,14 @@ class GroupingMixin(
 		group's box is fixed at that point's position. The route of an edge is joined from the parts of each level; its
 		label is placed on the level of the innermost group holding both its ends. On each level, an item holding an entry
 		or exit point is an entry or exit point of the level.
+
+		A group's vertex, for which the group vertex function returns ``True``, gets no box of its own: its box is the
+		group's box, its label the group's label, sized by its text. The group's header holds the label, half a font size
+		away from the top border and from the separator below it; the content is ``groupPadding`` below the separator. On
+		the enclosing level, an edge between it and a vertex outside of the group ends at the group's box, at the port
+		requested for the vertex. Inside the group, an edge between it and a member of the group ends at a point in the
+		group's first rank (an edge from the group's vertex) or last rank (an edge to it), and continues straight to the
+		group's border, or on the top side to the separator; its label is placed inside the group.
 
 		With border ports, the top level is framed like a group, without a label line: an edge to a vertex left out ends at
 		a point in the top level's last rank (leaving) or first rank (entering), as wide along the rank as the border
@@ -135,10 +150,17 @@ class GroupingMixin(
 		:param exitPoints:   Indices of the exit points, which go to the last rank.
 		:param borderLabels: Text, size along a rank and size across the ranks of the border port's label of each edge to a
 		                     vertex left out, by edge; empty without border ports.
+		:param labels:       The label of each vertex, by vertex.
 		:returns:            The box, rank and order of each vertex, the side and position of each vertex' named ports,
-		                     the route of each edge, the box of each group by path, enclosing groups first, the side,
-		                     position and label box of each border port by edge, and the frame.
+		                     the route of each edge, the box of each group by path, enclosing groups first, the vertex and
+		                     the header's height of each group having a vertex by path, the side, position and label box of
+		                     each border port by edge, and the frame.
 		:raises TypeError:   If the group function returns neither a :class:`str` nor ``None``.
+		:raises TypeError:   If the group vertex function returns no :class:`bool`.
+		:raises LayoutError: If the group vertex function returns ``True`` for a vertex outside of groups. |br|
+		                     Return a group path for the vertex from the group function, or ``False`` from the group vertex
+		                     function.
+		:raises LayoutError: If the group vertex function returns ``True`` for two vertices of one group.
 		"""
 		paths: list[tuple[str, ...]] = []
 		for vertex in vertexList:
@@ -151,6 +173,37 @@ class GroupingMixin(
 				raise ex
 			else:
 				paths.append(tuple(name for name in path.split("/") if name != ""))
+
+		# The vertex of each group having one, by path.
+		groupVertices: dict[tuple[str, ...], int] = {}
+		if self._groupVertex is not None:
+			for number, vertex in enumerate(vertexList):
+				isGroupVertex = self._groupVertex(vertex)
+				if not isinstance(isGroupVertex, bool):
+					ex = TypeError("Group vertex function returned no 'bool'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(isGroupVertex)}' for vertex {vertex!r}.")
+					raise ex
+				elif not isGroupVertex:
+					continue
+				elif len(paths[number]) == 0:
+					ex = LayoutError("Group vertex function returned True for a vertex outside of groups.")
+					ex.add_note(f"Got vertex {vertex!r}.")
+					ex.add_note(
+						"Return a group path for the vertex from the group function, or False from the group vertex function."
+					)
+					raise ex
+				elif paths[number] in groupVertices:
+					ex = LayoutError("Group vertex function returned True for two vertices of one group.")
+					ex.add_note(f"Got vertices {vertexList[groupVertices[paths[number]]]!r} and {vertex!r}.")
+					ex.add_note(f"Got group '{'/'.join(paths[number])}'.")
+					raise ex
+
+				groupVertices[paths[number]] = number
+
+		# The header of each group's vertex, by path: its label, half a font size from the top border and the separator.
+		headers = {
+			path: self._TextSize(labels[vertexList[number]])[1] + self._font._size for path, number in groupVertices.items()
+		}
 
 		index =      {vertex: number for number, vertex in enumerate(vertexList)}
 		horizontal = self._direction.IsHorizontal
@@ -205,11 +258,22 @@ class GroupingMixin(
 			:param level: The group's path; empty for the top level.
 			:returns:     Width and height of the group's box, the boxes, ranks, orders and named ports of the vertices
 			              inside, the routes of the edges inside, the boxes of the groups inside, the parts of the routes
-			              leaving or entering the group, and the points, where they cross the group's last or first rank.
+			              leaving or entering the group, the points, where they cross the group's last or first rank, and
+			              the side and point of each route between the group's vertex and a member at the group's border.
 			"""
-			depth =   len(level)
-			members = [number for number in range(len(vertexList)) if paths[number][:depth] == level]
-			margins = frameMargins if depth == 0 else (padding, padding + header, padding, padding)
+			depth =       len(level)
+			groupVertex = groupVertices.get(level, None)
+			members =     [
+				number for number in range(len(vertexList)) if paths[number][:depth] == level and number != groupVertex
+			]
+			if depth == 0:
+				margins = frameMargins
+			elif groupVertex is None:
+				labelWidth = self._TextSize(level[-1])[0]
+				margins =    (padding, padding + header, padding, padding)
+			else:
+				labelWidth = self._TextSize(labels[vertexList[groupVertex]])[0]
+				margins =    (padding, headers[level] + padding, padding, padding)
 
 			def itemOf(number: int) -> Hashable:
 				"""
@@ -242,25 +306,50 @@ class GroupingMixin(
 					width, height = children[item][:2]
 					tempAlong.append(height if horizontal else width)
 					tempAcross.append(width if horizontal else height)
-					tempNamed.append(None)
+					if item in groupVertices:
+						# Its vertex' named ports, and a port at each route between its vertex and a member, so the
+						# routes outside start and end beside them.
+						vertexPorts = namedPorts[groupVertices[item]]
+						named =       {} if vertexPorts is None else dict(vertexPorts)
+						for key, (side, point) in children[item][10].items():
+							named[key] = Port(side, offset=point._x if side is PortSide.North or side is PortSide.South else point._y)
+
+						tempNamed.append(named if len(named) > 0 else None)
+					else:
+						tempNamed.append(None)
 				else:
 					tempAlong.append(alongSizes[item])
 					tempAcross.append(acrossSizes[item])
 					tempNamed.append(namedPorts[item])
 
+			def inside(vertex: Vertex) -> bool:
+				"""
+				Nested function returning, if a vertex is inside this level: a member of the group, but not its vertex.
+
+				:param vertex: The vertex.
+				:returns:      ``True``, if the vertex is inside.
+				"""
+				number = index.get(vertex, None)
+				return number is not None and number != groupVertex and paths[number][:depth] == level
+
 			# Edges on this level: between two items, or to an end point in the first or last rank, if they cross the border.
-			tempEdges:  list[Edge]                          = []
-			original:   dict[Edge, tuple[Edge, int]]        = {}
-			pinned:     dict[int, bool]                     = {}
+			# An edge between the group's vertex and a member ends at the group's border; a self-loop of a subgroup's vertex
+			# is a self-loop of the subgroup.
+			tempEdges:  list[Edge]                           = []
+			original:   dict[Edge, tuple[Edge, int]]         = {}
+			pinned:     dict[int, bool]                      = {}
 			tempLabels: dict[Edge, tuple[str, float, float]] = {}
 			borderEnds: dict[Vertex, float]                  = {}
+			framed:     set[Edge]                            = set()
 			for edge in edges + list(borderLabels):
-				sourceInside =      edge._source in index and paths[index[edge._source]][:depth] == level
-				destinationInside = edge._destination in index and paths[index[edge._destination]][:depth] == level
+				sourceInside =      inside(edge._source)
+				destinationInside = inside(edge._destination)
 				if sourceInside and destinationInside:
 					source =      itemOf(index[edge._source])
 					destination = itemOf(index[edge._destination])
-					if source == destination and isinstance(source, tuple):
+					if source == destination and isinstance(source, tuple) and (
+						edge._source is not edge._destination or groupVertices.get(source, None) != index[edge._source]
+					):
 						continue
 
 					temp = items[source].EdgeToVertex(items[destination])
@@ -283,7 +372,13 @@ class GroupingMixin(
 				else:
 					continue
 
-				if edge in edgeLabels and (kind == 0 or depth == 0):
+				isFramed = groupVertex is not None and (
+					edge._source is vertexList[groupVertex] or edge._destination is vertexList[groupVertex]
+				)
+				if isFramed:
+					framed.add(temp)
+
+				if edge in edgeLabels and (kind == 0 or depth == 0 or isFramed):
 					tempLabels[temp] = edgeLabels[edge]
 
 				tempEdges.append(temp)
@@ -295,7 +390,8 @@ class GroupingMixin(
 				ports:  Nullable[dict[Hashable, Port]]
 			) -> tuple[Nullable[Port], Hashable]:
 				"""
-				Nested function returning the port of an edge's end: fixed at a subgroup's end point, else the requested one.
+				Nested function returning the port of an edge's end: fixed at a subgroup's end point, else the requested one;
+				at a subgroup's box for its vertex, the one requested for the vertex.
 
 				:param vertex: The item's vertex.
 				:param temp:   The edge on this level.
@@ -313,6 +409,10 @@ class GroupingMixin(
 					return self._RequestPort(vertexList[item], edge, ports)
 
 				leaving = vertex is temp._source
+				end =     edge._source if leaving else edge._destination
+				if item in groupVertices and vertexList[groupVertices[item]] is end:
+					return self._RequestPort(end, edge, namedPorts[groupVertices[item]])
+
 				point =   children[item][9][(edge, leaving)]
 				side =    outSide if leaving else inSide
 				offset =  point._x if side is PortSide.North or side is PortSide.South else point._y
@@ -320,10 +420,10 @@ class GroupingMixin(
 
 			# Entry and exit points on this level: the items holding them, in their order.
 			tempEntries = list(dict.fromkeys(
-				itemIndex[itemOf(number)] for number in entryPoints if paths[number][:depth] == level
+				itemIndex[itemOf(number)] for number in entryPoints if inside(vertexList[number])
 			))
 			tempExits =   list(dict.fromkeys(
-				itemIndex[itemOf(number)] for number in exitPoints if paths[number][:depth] == level
+				itemIndex[itemOf(number)] for number in exitPoints if inside(vertexList[number])
 			))
 
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
@@ -350,8 +450,18 @@ class GroupingMixin(
 					resultPorts[item] =  {name: (side, shift(point, dx, dy)) for name, (side, point) in ports[number].items()}
 					continue
 
-				# Move the subgroup's content into its box.
-				_, _, childBoxes, childRanks, childOrders, childPorts, childRoutes, childGroups, childParts, _ = children[item]
+				# The subgroup's vertex is placed at the subgroup's box; move the subgroup's content into its box.
+				if item in groupVertices:
+					vertex =               groupVertices[item]
+					resultBoxes[vertex] =  box
+					resultRanks[vertex] =  ranks[number]
+					resultOrders[vertex] = orders[number]
+					resultPorts[vertex] =  {
+						name: (side, shift(point, dx, dy)) for name, (side, point) in ports[number].items()
+						if name not in children[item][10]
+					}
+
+				childBoxes, childRanks, childOrders, childPorts, childRoutes, childGroups, childParts = children[item][2:9]
 				resultGroups["/".join(item)] = box
 				for vertex, childBox in childBoxes.items():
 					resultBoxes[vertex] = move(childBox, box._minX, box._minY)
@@ -388,6 +498,7 @@ class GroupingMixin(
 					)
 
 			# Join each edge's route from the parts inside the subgroups and the part on this level.
+			framedRoutes: list[tuple[Edge, int, _Route]] = []
 			for temp in tempEdges:
 				edge, kind = original[temp]
 				points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[temp]
@@ -408,6 +519,12 @@ class GroupingMixin(
 					resultRoutes[edge] = (
 						points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label
 					)
+				elif temp in framed:
+					framedRoutes.append((
+						edge,
+						kind,
+						(points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label)
+					))
 				elif kind == 1:
 					parts[(edge, True)] = (points, sourceSide, sourceName, junctions)
 					ends[(edge, True)] =  points[-1]
@@ -418,16 +535,47 @@ class GroupingMixin(
 			labelBoxes =  [route[7][1] for route in routes.values() if route[7] is not None]
 			routePoints = [point for route in routes.values() for point in route[0]]
 			width =       dx + margins[2] + max(
-				[box._maxX for box in boxes + labelBoxes] + [point._x for point in routePoints]
+				[box._maxX for box in boxes + labelBoxes] + [point._x for point in routePoints], default=0.0
 			)
 			height =      dy + margins[3] + max(
-				[box._maxY for box in boxes + labelBoxes] + [point._y for point in routePoints]
+				[box._maxY for box in boxes + labelBoxes] + [point._y for point in routePoints], default=0.0
 			)
+			if depth > 0:
+				width = max(width, labelWidth + 2 * padding)
+
+			# Continue each edge between the group's vertex and a member straight from its end point to the group's border, on
+			# the top side to the separator below the header.
+			borders: dict[tuple[Edge, EdgeEnd], tuple[PortSide, Point2D[float]]] = {}
+			for edge, kind, route in framedRoutes:
+				points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = route
+				side =  inSide if kind == 2 else outSide
+				inner = points[0] if kind == 2 else points[-1]
+				if side is PortSide.North:
+					border = Point2D(inner._x, headers[level])
+				elif side is PortSide.South:
+					border = Point2D(inner._x, height)
+				elif side is PortSide.West:
+					border = Point2D(0.0, inner._y)
+				else:
+					border = Point2D(width, inner._y)
+
+				if kind == 2:
+					borders[(edge, EdgeEnd.Source)] = (side, border)
+					resultRoutes[edge] = (
+						[border] + points, isReversed, side, destinationSide, None, destinationName, junctions, label
+					)
+				else:
+					borders[(edge, EdgeEnd.Destination)] = (side, border)
+					resultRoutes[edge] = (
+						points + [border], isReversed, sourceSide, side, sourceName, None, junctions, label
+					)
+
 			return (
-				width, height, resultBoxes, resultRanks, resultOrders, resultPorts, resultRoutes, resultGroups, parts, ends
+				width, height, resultBoxes, resultRanks, resultOrders, resultPorts, resultRoutes, resultGroups, parts, ends,
+				borders
 			)
 
-		width, height, boxes, ranks, orders, ports, routes, groups, _, _ = arrange(())
+		width, height, boxes, ranks, orders, ports, routes, groups, _, _, _ = arrange(())
 		if self._borderPorts:
 			frame = BoundingBox2D(
 				frameMargins[0] - padding,
@@ -493,6 +641,7 @@ class GroupingMixin(
 			[ports[number] for number in range(len(vertexList))],
 			routes,
 			groups,
+			{"/".join(path): (vertexList[number], headers[path]) for path, number in groupVertices.items()},
 			borderPorts,
 			frame
 		)

@@ -55,8 +55,9 @@ from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, Lin
                                           EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
+                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                          Polyline, Text
 
 
 _Content = TypeVar("_Content")
@@ -109,6 +110,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Rhombus:                  "_RenderPolygon",
 		Kite:                     "_RenderPolygon",
 		RegularPolygon:           "_RenderPolygon",
+		CorneredPolygon:          "_RenderCorneredPolygon",
 		Circle:                   "_RenderCircle",
 		Ellipse:                  "_RenderEllipse",
 		CircularSector:           "_RenderCircularSector",
@@ -482,6 +484,15 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 
 		:param polygon: The polygon.
 		:returns:       The parts the polygon is rendered to.
+		"""
+
+	@abstractmethod
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[_Item]:
+		"""
+		Render a drawable cornered polygon.
+
+		:param polygon: The cornered polygon.
+		:returns:       The parts the cornered polygon is rendered to.
 		"""
 
 	@abstractmethod

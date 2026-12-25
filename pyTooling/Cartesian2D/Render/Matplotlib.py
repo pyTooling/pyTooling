@@ -64,8 +64,9 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Triangle, \
                                           RightTriangle, IsoscelesTriangle, EquilateralTriangle, Trapezium, \
                                           Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
-                                          RegularPolygon, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                          EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                          RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
+                                          AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
+                                          Polyline, Text
 from pyTooling.Cartesian2D.Render  import Renderer
 
 if TYPE_CHECKING:
@@ -447,6 +448,16 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 			closed=True,
 			**self._Style(polygon._stroke, polygon._fill)
 		)
+
+	def _RenderCorneredPolygon(self, polygon: CorneredPolygon) -> Iterator[Artist]:
+		"""
+		Render a drawable cornered polygon as a path patch of its outline.
+
+		:param polygon: The cornered polygon.
+		:returns:       The element's patch.
+		"""
+		outline = polygon.Outline
+		yield self._PathPatch(outline._segments, True, self._FrameTransform(polygon), polygon._stroke, polygon._fill)
 
 	def _RenderCircle(self, circle: Circle) -> Iterator[Artist]:
 		"""

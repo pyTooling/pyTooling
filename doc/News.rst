@@ -10,6 +10,66 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.8.0 - 25.12.2026 <pyTooling/pyTooling/releases/v10.8.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.StateMachine`
+
+     * Statemachine data model: a :class:`~pyTooling.StateMachine.StateMachine` contains
+       :class:`~pyTooling.StateMachine.State` objects with an ID, an optional name and an optional value, and the
+       :class:`~pyTooling.StateMachine.Transition` objects between them with an optional condition, an optional value
+       and an implicit flag. Values and conditions are of any type. It has an initial state (settable, or a state
+       created with ``initial=True``; reading a missing one raises, ``HasInitialState`` tests it),
+       :meth:`~pyTooling.StateMachine.StateMachine.Validate`, looks up states by ID and iterates states and
+       transitions; every state and transition knows its statemachine (a transition the one of its source state), every
+       element carries key-value-pairs, and every exception carries the data it reports. A
+       :class:`~pyTooling.StateMachine.State` has an ID, and the initial state is passed by keyword ``initialState`` and
+       must be one of the statemachine's states.
+     * Actions and checks: a state carries Moore actions, a transition Mealy actions
+       (:class:`~pyTooling.StateMachine.AssignmentAction`, :class:`~pyTooling.StateMachine.ResetAction`).
+       :meth:`~pyTooling.StateMachine.StateMachine.Analyze` computes
+       :attr:`~pyTooling.StateMachine.StateMachine.UnreachableStates`, the states no path from the initial state
+       reaches, :attr:`~pyTooling.StateMachine.StateMachine.DeadStates`, the states without a transition to another
+       state, and :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs`, the declared outputs no assignment
+       action assigns; a change of the statemachine resets them. A statemachine declares its inputs and outputs
+       (:attr:`~pyTooling.StateMachine.StateMachine.Inputs`, :attr:`~pyTooling.StateMachine.StateMachine.Outputs`).
+     * Composite states and entry/exit actions, as in UML: a state can contain a nested statemachine
+       (:attr:`~pyTooling.StateMachine.State.NestedStateMachine`), whose parent is the state and whose
+       :attr:`~pyTooling.StateMachine.StateMachine.Root` is the topmost statemachine; nested statemachines are validated
+       and analyzed too. Only the root statemachine declares inputs and outputs, its
+       :attr:`~pyTooling.StateMachine.StateMachine.UnassignedOutputs` cover the actions of all nested statemachines. A
+       state carries entry and exit actions (:attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnEntryActions`,
+       :attr:`~pyTooling.StateMachine.EntryExitActionsMixin.OnExitActions`) beside its Moore actions. The documentation
+       compares the model with UML state machines.
+     * Conversion into a graph: :meth:`~pyTooling.StateMachine.StateMachine.ToGraph` returns a
+       :class:`~pyTooling.Graph.Graph` with a vertex per state (ID: the path of state IDs) and an edge per transition;
+       the initial states are its entry points, the states of a nested statemachine form a group for
+       :mod:`pyTooling.Graph.Layout`. The documentation draws each example statemachine beside its code.
+
+   * :mod:`pyTooling.Cartesian2D`
+
+     * Corner forms: an :class:`~pyTooling.Cartesian2D.ArcCorner` (exact arc), a
+       :class:`~pyTooling.Cartesian2D.BezierCorner` (cubic Bezier curve, smooth through the edges' midpoints by default)
+       or a :class:`~pyTooling.Cartesian2D.ChamferCorner` (straight cut) per corner, limited to half the shorter edge.
+       :meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>` and
+       :meth:`Polygon.CutCorners <pyTooling.Cartesian2D.Shapes.Polygon.CutCorners>` return a path with cut corners; a
+       :class:`~pyTooling.Cartesian2D.Shapes.CorneredPolygon` keeps a form per corner, with area, perimeter, bounding
+       box and outline following them, drawn by all renderers by its outline.
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` cuts the routes' bends (``edgeCorner``) and the boxes'
+       corners (``vertexCorner``, per vertex by overriding ``_VertexCorner``).
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Group vertices: parameter ``groupVertex`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` marks the
+       vertex of a group, which is drawn as the group's frame, like a UML composite state around its region
+       (:attr:`GroupPlacement.Vertex <pyTooling.Graph.Layout.GroupPlacement.Vertex>`): edges from outside end at the
+       frame's outside, edges to the group's members start at its inside, on the top side at the separator below the
+       header with the vertex' label (:attr:`GroupPlacement.Header <pyTooling.Graph.Layout.GroupPlacement.Header>`, a
+       UML name compartment); :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the frame styled like a box,
+       with the vertex' label, its ports and the separator. Ports chosen by the layout are spread between the ports with
+       an offset on their side.
+
 .. topic:: :gh:`v10.7.0 - 17.12.2026 <pyTooling/pyTooling/releases/v10.7.0>`
 
    .. rubric:: New Features

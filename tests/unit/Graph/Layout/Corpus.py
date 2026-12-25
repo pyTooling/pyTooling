@@ -959,10 +959,15 @@ def endsOffBorders(layout: GraphLayout) -> list[str]:
 	"""
 	Return the route ends, which aren't on the border of their vertex' box, or, at a vertex left out, at its border port.
 
+	An end at a group's vertex may be on the separator below the group's header instead.
+
 	:param layout: The layout.
 	:returns:      A description per route end.
 	"""
-	found = []
+	separators = {
+		group.Vertex: group.BoundingBox.MinY + group.Header for group in layout.Groups if group.Header is not None
+	}
+	found =      []
 	for route in layout.Routes:
 		for point, vertex in ((route.Start, route.Edge.Source), (route.End, route.Edge.Destination)):
 			if not layout.ContainsVertex(vertex):
@@ -975,6 +980,9 @@ def endsOffBorders(layout: GraphLayout) -> list[str]:
 			box =       layout.GetPlacement(vertex).BoundingBox
 			xDistance = min(abs(point.X - box.MinX), abs(point.X - box.MaxX))
 			yDistance = min(abs(point.Y - box.MinY), abs(point.Y - box.MaxY))
+			if vertex in separators:
+				yDistance = min(yDistance, abs(point.Y - separators[vertex]))
+
 			if (
 				not box.MinX - EPSILON <= point.X <= box.MaxX + EPSILON or
 				not box.MinY - EPSILON <= point.Y <= box.MaxY + EPSILON or

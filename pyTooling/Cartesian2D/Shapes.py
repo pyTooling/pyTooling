@@ -45,8 +45,8 @@ from pyTooling.Cartesian2D import Coordinate, Base2D, Point2D, DerivedPoint2D, B
                                   BoundingBox2D, Element2D, Segment2D, LineSegment2D, ArcSegment2D, \
                                   EllipticalArcSegment2D, BezierSegment2D, CubicBezierSegment2D, SweepDirection, \
                                   AlreadyOwnedError, DuplicatePointError, DuplicatePortError, DuplicateLabelError, \
-                                  NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, Angle, chordPoint, \
-                                  circumcenter, toSineAndCosine
+                                  NotEnoughCornersError, CrossingEdgesError, NotInSameFrameError, Angle, Corner, \
+                                  chordPoint, circumcenter, toSineAndCosine
 
 if TYPE_CHECKING:
 	from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D
@@ -2704,6 +2704,83 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		"""
 		return Polyline(self._points, closed=True)
 
+	def CutCorners(self, corners: Mapping[Nullable[int], Nullable[Corner]]) -> Path[float]:
+		"""
+		Create a new closed path tracing the polygon's outline, whose corners are replaced by corner forms.
+
+		A corner form (:class:`~pyTooling.Cartesian2D.Corner`) replaces its corner by an arc, a Bezier curve or a straight
+		cut, limited to half the shorter of the corner's edges; a corner without a form stays sharp. The path runs through
+		the corners in their order and starts at the end of the first corner's segment, or at the first corner, if it stays
+		sharp.
+
+		.. code-block:: Python
+
+		   square =  Polygon((Point2D(0, 0), Point2D(40, 0), Point2D(40, 40), Point2D(0, 40)))
+		   outline = square.CutCorners({0: ArcCorner(10), 2: ChamferCorner(10)})  # 5 lines, then the arc
+
+		:param corners:     Corner forms by the index of their corner in :attr:`Points`, ``0`` for the first corner. Key
+		                    ``None`` gives the form of every corner not named, value ``None`` keeps a corner sharp.
+		:returns:           A new closed geometric path without parent, ports and values.
+		:raises ValueError: If parameter 'corners' is None.
+		:raises TypeError:  If parameter 'corners' is not a mapping.
+		:raises TypeError:  If a key of parameter 'corners' is not of type :class:`int`.
+		:raises ValueError: If a key of parameter 'corners' is out of range of the corners' indices.
+		:raises TypeError:  If a value of parameter 'corners' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		"""
+		if corners is None:
+			raise ValueError("Parameter 'corners' is None.")
+		elif not isinstance(corners, Mapping):
+			ex = TypeError("Parameter 'corners' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corners)}'.")
+			raise ex
+
+		count = len(self._points)
+		for index, corner in corners.items():
+			if index is not None:
+				if not isinstance(index, int):
+					ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+					raise ex
+				elif not 0 <= index < count:
+					ex = ValueError(f"A key of parameter 'corners' is out of range 0..{count - 1}.")
+					ex.add_note(f"Got value '{index}'.")
+					raise ex
+
+			if corner is not None and not isinstance(corner, Corner):
+				ex = TypeError("A value of parameter 'corners' is not of type 'Corner'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+				raise ex
+
+		default =  corners.get(None, None)
+		resolved = {}
+		for index in range(0, count):
+			corner = corners.get(index, default)
+			if corner is not None:
+				resolved[index] = corner
+
+		return Path(Corner._CutCorners(self._points, resolved, True), closed=True)
+
+	def CutAllCorners(self, corner: Corner) -> Path[float]:
+		"""
+		Create a new path tracing the polygon's outline, whose corners are all replaced by one corner form.
+
+		It is :meth:`CutCorners` with key ``None``: :pycode:`square.CutAllCorners(ArcCorner(5))` is
+		:pycode:`square.CutCorners({None: ArcCorner(5)})`.
+
+		:param corner:      The corner form of every corner.
+		:returns:           A new geometric path without parent, ports and values.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Corner):
+			ex = TypeError("Parameter 'corner' is not of type 'Corner'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		return self.CutCorners({None: corner})
+
 	def _Move(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the polygon by moving all its corners and its derived elements (inplace).
@@ -4894,6 +4971,221 @@ class RegularPolygon(Polygon[Coordinate], EquilateralMixin, RegularPolygonMixin)
 			keyValuePairs=keyValuePairs,
 			parent=parent
 		)
+
+
+@export
+class CorneredPolygon(Polygon[Coordinate], Generic[Coordinate]):
+	"""
+	A cornered polygon is a polygon, whose corners are replaced by corner forms: arcs, Bezier curves or straight cuts.
+
+	Its corners, edges, centroid and edge midpoints are those of the polygon, so it is placed and checked like a polygon.
+	Its outline, area, perimeter and bounding box follow the corner forms (:class:`~pyTooling.Cartesian2D.Corner`), each
+	limited to half the shorter of its corner's edges; a corner without a form stays sharp.
+	"""
+
+	_corners: dict[int, Corner]  #: Corner forms by the index of their corner in :attr:`Points`.
+
+	def __init__(
+		self,
+		points:        Iterable[Point2D[Coordinate]],
+		corners:       Mapping[Nullable[int], Nullable[Corner]],
+		*,
+		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
+		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		value:         Any = None,
+		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
+		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
+	) -> None:
+		"""
+		Initializes a cornered polygon from its corners and a corner form per corner.
+
+		The cornered polygon copies the given corners, as a :class:`Polygon` does by default. It references the corner
+		forms, which are values.
+
+		:param points:                 Corners of the polygon.
+		:param corners:                Corner forms by the index of their corner in ``points``, ``0`` for the first
+		                               corner. Key ``None`` gives the form of every corner not named, value ``None``
+		                               keeps a corner sharp, as does a corner without a form.
+		:param labels:                 Optional, labels of the cornered polygon. Default: ``None``, no labels.
+		:param ports:                  Optional, ports of the cornered polygon. Default: ``None``, no ports.
+		:param value:                  Optional, value of the cornered polygon. Default: ``None``.
+		:param keyValuePairs:          Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
+		:param parent:                 Optional, the group or canvas the cornered polygon is added to. Default: ``None``,
+		                               no parent.
+		:raises ValueError:            If parameter 'points' is None.
+		:raises TypeError:             If parameter 'points' is not iterable.
+		:raises ValueError:            If an element of parameter 'points' is None.
+		:raises TypeError:             If an element of parameter 'points' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises NotEnoughCornersError: If parameter 'points' has fewer than 3 points.
+		:raises CrossingEdgesError:    If two edges have a point in common, which isn't their shared corner.
+		:raises ValueError:            If parameter 'corners' is None.
+		:raises TypeError:             If parameter 'corners' is not a mapping.
+		:raises TypeError:             If a key of parameter 'corners' is not of type :class:`int`.
+		:raises ValueError:            If a key of parameter 'corners' is out of range of the corners' indices.
+		:raises TypeError:             If a value of parameter 'corners' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Corner`.
+		:raises TypeError:             If parameter 'labels' is not iterable.
+		:raises ValueError:            If an element of parameter 'labels' is None.
+		:raises TypeError:             If an element of parameter 'labels' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Label`.
+		:raises AlreadyOwnedError:     If an element of parameter 'labels' belongs to another shape or group.
+		:raises DuplicateLabelError:   If two elements of parameter 'labels' have the same ID.
+		:raises TypeError:             If parameter 'ports' is not iterable.
+		:raises ValueError:            If an element of parameter 'ports' is None.
+		:raises TypeError:             If an element of parameter 'ports' is not of type
+		                               :class:`~pyTooling.Cartesian2D.Shapes.Port`.
+		:raises AlreadyOwnedError:     If an element of parameter 'ports' belongs to another shape or group.
+		:raises DuplicatePortError:    If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:             If parameter 'keyValuePairs' is not a mapping.
+		:raises TypeError:             If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D`
+		                               or :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
+		"""
+		super().__init__(points, labels=labels, ports=ports, value=value, keyValuePairs=keyValuePairs)
+
+		if corners is None:
+			raise ValueError("Parameter 'corners' is None.")
+		elif not isinstance(corners, Mapping):
+			ex = TypeError("Parameter 'corners' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corners)}'.")
+			raise ex
+
+		count = len(self._points)
+		for index, corner in corners.items():
+			if index is not None:
+				if not isinstance(index, int):
+					ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+					raise ex
+				elif not 0 <= index < count:
+					ex = ValueError(f"A key of parameter 'corners' is out of range 0..{count - 1}.")
+					ex.add_note(f"Got value '{index}'.")
+					raise ex
+
+			if corner is not None and not isinstance(corner, Corner):
+				ex = TypeError("A value of parameter 'corners' is not of type 'Corner'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+				raise ex
+
+		default =  corners.get(None, None)
+		resolved = {}
+		for index in range(0, count):
+			corner = corners.get(index, default)
+			if corner is not None:
+				resolved[index] = corner
+
+		self._corners = resolved
+
+		self.Parent = parent
+
+	@readonly
+	def Corners(self) -> dict[int, Corner]:
+		"""
+		Read-only property to access the corner forms (:attr:`_corners`).
+
+		:returns: Corner forms by the index of their corner in :attr:`Points`.
+		"""
+		return self._corners
+
+	@readonly
+	def Area(self) -> float:
+		"""
+		Read-only property to return the area enclosed by the cornered polygon's outline.
+
+		The area of an arc is exact, the area of a Bezier curve is computed by Gauss-Legendre quadrature.
+
+		:returns: Area of the cornered polygon.
+		"""
+		return abs(self.Outline._SignedArea())
+
+	@readonly
+	def Perimeter(self) -> float:
+		"""
+		Read-only property to return the perimeter of the cornered polygon, the length of its outline.
+
+		The length of an arc is exact, the length of a Bezier curve is computed numerically.
+
+		:returns: Perimeter of the cornered polygon.
+		"""
+		return self.Outline.Length
+
+	@readonly
+	def BoundingBox(self) -> BoundingBox2D[float]:
+		"""
+		Read-only property to return the smallest axis-aligned bounding box enclosing the cornered polygon's outline.
+
+		It's smaller than the box of the corners, if a corner on the box' edge is cut.
+
+		:returns: A new bounding box.
+		"""
+		return self.Outline.BoundingBox
+
+	def _RotatedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
+		"""
+		Compute the smallest axis-aligned bounding box enclosing the outline rotated about its frame's origin.
+
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      A new bounding box, in the cornered polygon's frame.
+		"""
+		return self.Outline._RotatedBoundingBox(sine, cosine)
+
+	@readonly
+	def Outline(self) -> Path[float]:
+		"""
+		Read-only property to return a closed path of line segments and the corners' segments, tracing the outline.
+
+		The path runs through the corners in their order and starts at the end of the first corner's segment, or at the
+		first corner, if it stays sharp. An edge, whose corners' segments meet, has no line segment.
+
+		:returns: A new closed geometric path without parent, ports and values.
+		"""
+		return Path(Corner._CutCorners(self._points, self._corners, True), closed=True)
+
+	def Copy(self) -> Self:
+		"""
+		Create a new cornered polygon as a copy of this cornered polygon.
+
+		The copy holds copies of the corners, shared by its edges, and the same corner forms. It references the same
+		:attr:`Value` and holds a shallow copy of the key-value-pairs.
+
+		:returns: Copy of this cornered polygon.
+		"""
+		return self.__class__(
+			self._points,
+			self._corners,
+			labels=self._CopyLabels(),
+			ports=self._CopyPorts(),
+			value=self._value,
+			keyValuePairs=self._dict
+		)
+
+	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
+		"""
+		Returns a copy of this cornered polygon for :func:`copy.deepcopy`.
+
+		The copy holds copies of the corners, shared by its edges, the same corner forms, and deep copies of the
+		:attr:`Value` and the key-value-pairs.
+
+		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
+		:returns:    Copy of this cornered polygon.
+		"""
+		return self.__class__(
+			self._points,
+			self._corners,
+			labels=self._DeepCopyLabels(memo),
+			ports=self._DeepCopyPorts(memo),
+			value=deepcopy(self._value, memo),
+			keyValuePairs=deepcopy(self._dict, memo)
+		)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the cornered polygon's string representation.
+
+		:returns: The string representation of the cornered polygon, its corners and its corner forms.
+		"""
+		return f"{self.__class__.__name__}({', '.join(str(point) for point in self._points)}, {self._corners!r})"
 
 
 @export
@@ -9870,6 +10162,89 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 		:returns: A new geometric polyline without parent, ports and values.
 		"""
 		return Polyline(self._points, closed=self._closed)
+
+	def CutCorners(self, corners: Mapping[Nullable[int], Nullable[Corner]]) -> Path[float]:
+		"""
+		Create a new path tracing the polyline, whose corners are replaced by corner forms.
+
+		A corner form (:class:`~pyTooling.Cartesian2D.Corner`) replaces its corner by an arc, a Bezier curve or a straight
+		cut, limited to half the shorter of the corner's edges; a corner without a form stays sharp. The corners of an open
+		polyline are its inner points; it starts at its first point and ends at its last point. A closed polyline's
+		corners are all its points; it starts at the end of the first corner's segment, or at the first point, if it stays
+		sharp.
+
+		.. code-block:: Python
+
+		   route =   Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30), Point2D(80, 30)))
+		   rounded = route.CutCorners({1: ArcCorner(10), 2: ArcCorner(10)})  # line, arc, line, arc, line
+		   smooth =  route.CutCorners({1: BezierCorner(), 2: BezierCorner()})  # line, curve, curve, line
+
+		:param corners:     Corner forms by the index of their point in :attr:`Points`, ``0`` for the first point. Key
+		                    ``None`` gives the form of every corner not named, value ``None`` keeps a corner sharp.
+		:returns:           A new geometric path without parent, ports and values, open or closed like the polyline.
+		:raises ValueError: If parameter 'corners' is None.
+		:raises TypeError:  If parameter 'corners' is not a mapping.
+		:raises TypeError:  If a key of parameter 'corners' is not of type :class:`int`.
+		:raises ValueError: If a key of parameter 'corners' is out of range of the corners' indices, from ``1`` to the
+		                    index of the second to last point for an open polyline, from ``0`` to the index of the last
+		                    point for a closed polyline.
+		:raises TypeError:  If a value of parameter 'corners' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		"""
+		if corners is None:
+			raise ValueError("Parameter 'corners' is None.")
+		elif not isinstance(corners, Mapping):
+			ex = TypeError("Parameter 'corners' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corners)}'.")
+			raise ex
+
+		closed = self._closed
+		first =  0 if closed else 1
+		last =   len(self._points) - (1 if closed else 2)
+		for index, corner in corners.items():
+			if index is not None:
+				if not isinstance(index, int):
+					ex = TypeError("A key of parameter 'corners' is not of type 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+					raise ex
+				elif not first <= index <= last:
+					ex = ValueError(f"A key of parameter 'corners' is out of range {first}..{last}.")
+					ex.add_note(f"Got value '{index}'.")
+					raise ex
+
+			if corner is not None and not isinstance(corner, Corner):
+				ex = TypeError("A value of parameter 'corners' is not of type 'Corner'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+				raise ex
+
+		default =  corners.get(None, None)
+		resolved = {}
+		for index in range(first, last + 1):
+			corner = corners.get(index, default)
+			if corner is not None:
+				resolved[index] = corner
+
+		return Path(Corner._CutCorners(self._points, resolved, closed), closed=closed)
+
+	def CutAllCorners(self, corner: Corner) -> Path[float]:
+		"""
+		Create a new path tracing the polyline, whose corners are all replaced by one corner form.
+
+		It is :meth:`CutCorners` with key ``None``: :pycode:`route.CutAllCorners(ArcCorner(5))` is
+		:pycode:`route.CutCorners({None: ArcCorner(5)})`.
+
+		:param corner:      The corner form of every corner.
+		:returns:           A new geometric path without parent, ports and values.
+		:raises ValueError: If parameter 'corner' is None.
+		:raises TypeError:  If parameter 'corner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		"""
+		if corner is None:
+			raise ValueError("Parameter 'corner' is None.")
+		elif not isinstance(corner, Corner):
+			ex = TypeError("Parameter 'corner' is not of type 'Corner'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
+			raise ex
+
+		return self.CutCorners({None: corner})
 
 	def Copy(self) -> Self:
 		"""

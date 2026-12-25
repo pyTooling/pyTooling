@@ -1,9 +1,9 @@
 -r ../../requirements.txt
 
 # Static Type Checking
-mypy[reports] ~= 2.4
+mypy[reports] ~= 2.5
 typing_extensions ~= 4.16
-types-colorama >= 0.4.15
+types-colorama ~= 0.4.15
 types-setuptools ~= 84.2
 lxml ~= 6.2
 
