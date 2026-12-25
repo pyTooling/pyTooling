@@ -132,11 +132,12 @@ label.
 
    layout = LayeredLayout(
      label=lambda vertex: "" if vertex is initial else vertex.ID,
-     size=lambda vertex: Size2D(12, 12) if vertex is initial else Size2D(80, 30)
+     size=lambda vertex: Size2D(18, 18) if vertex is initial else Size2D(80, 30)
    ).Compute(graph)
 
 * The size is a minimum: a longer label, its text size plus the padding on each side, grows the box. An empty label
-  takes no room in a box with a size, so a pseudo-state's box is exactly as large as its size.
+  keeps one line's height plus the padding, as in a box without a size: a size of 12 by 12 gives a 12 by 18 box with
+  the default font and padding, a pseudo-state's dot needs a size of at least 18 by 18.
 * Ports, which need more room than ``portSpacing`` between two of them, and port labels grow a box with a size, too.
 * A self-loop's label grows a box across the ranks, as without a size.
 * A group's vertex (see :ref:`STRUCT/Graph/Layout/GroupVertices`) has the group's box: the size is the frame's minimum
@@ -145,7 +146,7 @@ label.
   neither ``None`` nor a :class:`~pyTooling.Cartesian2D.Size2D`, and :exc:`ValueError` for a negative width or height.
 
 .. pytooling:canvas::
-   :caption: A UART receiver: the initial pseudo-state is a 12 by 12 box drawn as a dot (``vertexCorner``).
+   :caption: A UART receiver: the initial pseudo-state is an 18 by 18 box drawn as a dot (``_VertexCorner()``).
 
    from pyTooling.Cartesian2D          import Size2D, ArcCorner
    from pyTooling.Graph                import Graph, Vertex
@@ -155,6 +156,9 @@ label.
    class StateBuilder(CanvasBuilder):
      def _VertexFill(self, placement):
        return Fill(CurrentColor()) if placement.Vertex.ID == "initial" else super()._VertexFill(placement)
+
+     def _VertexCorner(self, placement):
+       return ArcCorner(9) if placement.Vertex.ID == "initial" else super()._VertexCorner(placement)
 
    graph =  Graph()
    states = {name: Vertex(vertexID=name, graph=graph) for name in ("initial", "Idle", "Start", "Data", "Stop")}
@@ -166,7 +170,7 @@ label.
    graph.EntryPoints = [states["initial"]]
    layout = LayeredLayout(
      label=lambda vertex: "" if vertex.ID == "initial" else vertex.ID,
-     size=lambda vertex: Size2D(12, 12) if vertex.ID == "initial" else None,
+     size=lambda vertex: Size2D(18, 18) if vertex.ID == "initial" else None,
      edgeLabel=lambda edge: edge.Value
    ).Compute(graph)
    canvas = StateBuilder(

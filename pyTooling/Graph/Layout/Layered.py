@@ -896,8 +896,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		label spans at least two ranks; a self-loop's label is placed beside the loop.
 
 		A vertex' box is as large as its label plus :attr:`Padding` on each side, and at least as large as the size
-		function returns for it; an empty label takes no room in a box with a size. A named port's label is written inside
-		the box next to the port, :attr:`Padding` away from the border: the vertex' label is centered between the labels of
+		function returns for it; an empty label keeps one line's height. A named port's label is written inside the box
+		next to the port, :attr:`Padding` away from the border: the vertex' label is centered between the labels of
 		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. A
 		group's vertex has the group's box, which is at least as large as the size function returns; its ports' labels are
 		inside the frame, on the top side below the separator, and its content keeps :attr:`GroupPadding` from them.
@@ -1007,7 +1007,6 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			labels[vertex] = label
 
 		# A box holds its label and its ports' labels: the vertex' label is centered between the labels of opposite sides.
-		# An empty label of a box with a minimum size takes no room.
 		padding = self._padding
 		noRooms = {PortSide.North: 0.0, PortSide.East: 0.0, PortSide.South: 0.0, PortSide.West: 0.0}
 		portRooms:    list[dict[PortSide, float]]   = []
@@ -1024,13 +1023,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					ex.add_note(f"Got {minimumSize!r} for vertex {vertex!r}.")
 					raise ex
 
-			if minimumSize is None or labels[vertex] != "":
-				width, height = self._TextSize(labels[vertex])
-				width += 2 * padding
-				height += 2 * padding
-			else:
-				width =  0.0
-				height = 0.0
+			width, height = self._TextSize(labels[vertex])
+			width += 2 * padding
+			height += 2 * padding
 
 			vertexPorts = self._NamedPorts(vertex)
 			rooms =       noRooms

@@ -365,20 +365,21 @@ class Sizes(Testcase):
 		self.assertAlmostEqual(30, box.Height)
 
 	def test_Size_EmptyLabel(self) -> None:
-		"""An empty label takes no room in a box with a size, like a pseudo-state."""
+		"""An empty label keeps one line's height plus the padding in a box with a size, like a pseudo-state."""
 		graph = Graph()
 		Vertex(vertexID="initial", graph=graph)
+		Vertex(vertexID="dot", graph=graph)
 		Vertex(vertexID="unsized", graph=graph)
+		sizes = {"initial": Size2D(12, 12), "dot": Size2D(18, 18)}
 
-		layout = LayeredLayout(
-			label=lambda vertex: "",
-			size=lambda vertex: Size2D(4, 6) if vertex.ID == "initial" else None
-		).Compute(graph)
+		layout = LayeredLayout(label=lambda vertex: "", size=lambda vertex: sizes.get(vertex.ID)).Compute(graph)
 
-		self.assertAlmostEqual(4, layout.Placements[0].BoundingBox.Width)
-		self.assertAlmostEqual(6, layout.Placements[0].BoundingBox.Height)
-		self.assertAlmostEqual(8, layout.Placements[1].BoundingBox.Width)
+		self.assertAlmostEqual(12, layout.Placements[0].BoundingBox.Width)
+		self.assertAlmostEqual(10 + 8, layout.Placements[0].BoundingBox.Height)
+		self.assertAlmostEqual(18, layout.Placements[1].BoundingBox.Width)
 		self.assertAlmostEqual(18, layout.Placements[1].BoundingBox.Height)
+		self.assertAlmostEqual(8, layout.Placements[2].BoundingBox.Width)
+		self.assertAlmostEqual(10 + 8, layout.Placements[2].BoundingBox.Height)
 
 	def test_Size_Directions(self) -> None:
 		"""Width and height of the size are those of the box on the screen, in every direction."""
@@ -544,7 +545,7 @@ class PortLabels(Testcase):
 		layout = self._Block(ports, label="", size=lambda vertex: Size2D(20, 40))
 		box =    layout.Placements[0].BoundingBox
 
-		self.assertAlmostEqual(2 * (18 + 4), box.Width)
+		self.assertAlmostEqual(2 * 4 + 2 * (18 + 4), box.Width)
 		self.assertAlmostEqual(40, box.Height)
 
 	def test_Routes(self) -> None:
