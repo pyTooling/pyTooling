@@ -613,7 +613,10 @@ Other kinds of layouts fit other graphs. They are out of scope of :mod:`pyToolin
 * **Orthogonal** - block diagrams without a main direction: topology-shape-metrics with bend minimization
   [#Tamassia1987]_.
 * **Circular and radial** - rings and networks: Six and Tollis [#Six1999]_ (Graphviz ``circo``), Graphviz ``twopi``.
-* **Statecharts** - nested states with transitions in both directions [#Castello2001]_.
+
+Statecharts - nested states with transitions in both directions [#Castello2001]_ - are drawn by the layered layout: a
+composite state is the vertex of a group, drawn as the frame around its region
+(:ref:`STRUCT/Graph/Layout/GroupVertices`).
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Measuring:
