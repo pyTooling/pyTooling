@@ -10,6 +10,17 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.10.0 - unreleased <pyTooling/pyTooling/releases/v10.10.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Compound vertices: the box of a vertex holds the layouts of subgraphs, e.g. the regions of a composite state or
+       the content of a hierarchical block. The function given by ``LayeredLayout(children=...)`` returns the subgraphs of
+       a vertex. The box' regions and their layouts are in
+       :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>`.
+
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features
