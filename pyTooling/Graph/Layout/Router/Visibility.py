@@ -84,8 +84,8 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 	_runEnd:        list[int]                         #: The place behind the last one of the run, by place.
 	_costTo:        list[int]                         #: Cost from the run's start to the place, by place.
 	_costFrom:      list[int]                         #: The same plus the cost of crossing the place's node straight.
-	_crossed:       set[int]                          #: Places, where a route found before crosses the line.
-	_shared:        set[int]                          #: Places, behind which a route found before runs on the line.
+	_crossed:       dict[int, int]                    #: Number of routes crossing the line, by place.
+	_shared:        dict[int, int]                    #: Number of routes running on the line behind a place, by place.
 	_crossingCost:  int                               #: Cost of crossing a route found before.
 	_sharePenalty:  float                             #: Cost per length of running on top of a route found before.
 
@@ -150,8 +150,8 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 		self._costTo =       costTo = []
 		self._rows =         rowPlaces = {}
 		self._columns =      columnPlaces = {}
-		self._crossed =      set()
-		self._shared =       set()
+		self._crossed =      {}
+		self._shared =       {}
 		self._crossingCost = crossingCost
 		self._sharePenalty = sharePenalty
 
@@ -362,6 +362,23 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 
 		:param points: The points of the route, including the terminals.
 		"""
+		self._Charge(points, 1)
+
+	def Release(self, points: list[tuple[int, int]]) -> None:
+		"""
+		Remove a route entered by :meth:`Occupy`.
+
+		:param points: The points of the route, including the terminals.
+		"""
+		self._Charge(points, -1)
+
+	def _Charge(self, points: list[tuple[int, int]], change: int) -> None:
+		"""
+		Change the number of routes on all places of a route, and the costs, where it's the first or was the last one.
+
+		:param points: The points of the route, including the terminals.
+		:param change: ``1`` to enter the route, ``-1`` to remove it.
+		"""
 		vertical = self._vertical
 		for (startX, startY), (endX, endY) in zip(points, points[1:]):
 			if startY == endY:
@@ -386,23 +403,29 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 				crossedPlaces = [nodes[(startX, y)] for y in positions[firstIndex:lastIndex]]
 
 			for place in crossedPlaces:
-				if place not in self._crossed:
-					self._crossed.add(place)
-					self._AddCost(place, place + 1, self._crossingCost)
+				before =               self._crossed.get(place, 0)
+				self._crossed[place] = before + change
+				if before == 0 or before + change == 0:
+					self._AddCost(place, place + 1, change * self._crossingCost)
 
 			for index in range(firstIndex, lastIndex - 1):
 				place = firstPlace + index
-				if place not in self._shared and self._run[place] == self._run[place + 1]:
-					self._shared.add(place)
-					self._AddCost(place + 1, place + 1, round(self._sharePenalty * (positions[index + 1] - positions[index])))
+				if self._run[place] != self._run[place + 1]:
+					continue
+
+				before =              self._shared.get(place, 0)
+				self._shared[place] = before + change
+				if before == 0 or before + change == 0:
+					cost = round(self._sharePenalty * (positions[index + 1] - positions[index]))
+					self._AddCost(place + 1, place + 1, change * cost)
 
 	def _AddCost(self, fromPlace: int, toPlace: int, cost: int) -> None:
 		"""
-		Raise the costs of a run behind a place.
+		Change the costs of a run behind a place.
 
 		:param fromPlace: The first place, behind whose node the cost is due (:attr:`_costFrom`).
 		:param toPlace:   The first place, up to which the cost is due (:attr:`_costTo`).
-		:param cost:      The cost.
+		:param cost:      The cost to add.
 		"""
 		end = self._runEnd[fromPlace]
 

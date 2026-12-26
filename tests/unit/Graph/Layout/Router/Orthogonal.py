@@ -130,6 +130,17 @@ class Parameters(Testcase):
 					router.Route(connections)
 				self.assertEqual(message, str(context.exception))
 
+	def test_Route_ReroutingPasses(self) -> None:
+		for passes, exceptionType, message in (
+			(None, ValueError, "Parameter 'reroutingPasses' is None."),
+			(1.0,  TypeError,  "Parameter 'reroutingPasses' is not of type 'int'."),
+			(-1,   ValueError, "Parameter 'reroutingPasses' is negative.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					OrthogonalRouter().Route([], reroutingPasses=passes)
+				self.assertEqual(message, str(context.exception))
+
 	def test_Route_Nudge(self) -> None:
 		for nudge, exceptionType, message in (
 			(None, ValueError, "Parameter 'nudge' is None."),
@@ -373,6 +384,63 @@ class ManyRoutes(Testcase):
 				]
 
 				self.assertEqual(penalty == 0, len(verticals[0] & verticals[1]) > 0)
+
+
+class Rerouting(Testcase):
+	def test_CrossingRemoved(self) -> None:
+		"""
+		The first connector passes the box in the middle below, which is a bit shorter, and the second one has to cross it.
+		Routed again, the first one passes above.
+		"""
+		boxes =          [(0, 0, 60, 40), (300, 0, 360, 40), (150, -20, 210, 50), (150, 400, 210, 440)]
+		router, solids = createRouter(boxes)
+		connections =    [
+			Connector("first",  [pin(solids[0], PortSide.East, 20)], [pin(solids[1], PortSide.West, 20)]),
+			Connector("second", [pin(solids[2], PortSide.South, 30)], [pin(solids[3], PortSide.North, 30)])
+		]
+		counts =         []
+		for passes in (0, 1):
+			routes = router.Route(connections, reroutingPasses=passes)
+			counts.append(crossingCount(routes))
+			self.assertEqual([], violations(router, routes))
+
+		self.assertEqual([1, 0], counts)
+
+	def test_Random(self) -> None:
+		"""Rerouting removes crossings in total, and leaves all invariants."""
+		crossings = {0: 0, 1: 0, 3: 0}
+		for seed in range(1, 9):
+			router, solids = createRouter(randomBoxes(16, seed))
+			connections =    [*createConnectors(solids, randomPairs(20, 16, seed)), *randomNets(solids, 5, seed)]
+			for passes in crossings:
+				with self.subTest(seed=seed, passes=passes):
+					routes =             router.Route(connections, reroutingPasses=passes)
+					crossings[passes] += crossingCount(routes)
+
+					self.assertEqual(25, len(routes))
+					self.assertEqual([], violations(router, routes))
+
+		self.assertLess(crossings[1], crossings[0])
+
+	def test_CostsRestored(self) -> None:
+		"""Releasing all routes leaves the costs of an empty graph."""
+		router, solids = createRouter(randomBoxes(9, 2))
+		connectors =     createConnectors(solids, randomPairs(12, 9, 2))
+		graph, _ =       router._CreateGraph([terminal for connector in connectors for terminal in connector.Terminals])
+		costTo =   list(graph._costTo)
+		costFrom = list(graph._costFrom)
+		polylines =      [
+			[(round(point.X * 1024), round(point.Y * 1024)) for point in route.Points]
+			for route in router.Route(connectors, nudge=False).values()
+		]
+		for polyline in polylines:
+			graph.Occupy(polyline)
+		self.assertNotEqual(costTo, graph._costTo)
+
+		for polyline in polylines:
+			graph.Release(polyline)
+		self.assertEqual(costTo, graph._costTo)
+		self.assertEqual(costFrom, graph._costFrom)
 
 
 class Nets(Testcase):
