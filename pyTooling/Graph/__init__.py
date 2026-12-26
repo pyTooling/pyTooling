@@ -3019,6 +3019,11 @@ class BaseGraph(
 
 		:returns:              ``True``, if the graph contains a cycle.
 		:raises InternalError: If the graph's data structure is corrupted.
+
+		.. seealso::
+
+		   :meth:`IterateStronglyConnectedComponents`
+		      |rarr| Iterate the strongly connected components: the vertices of a cycle are in one component.
 		"""
 		# IsAcyclic ?
 
@@ -3064,6 +3069,138 @@ class BaseGraph(
 			return True
 
 		raise InternalError("Graph data structure is corrupted.")  # pragma: no cover
+
+	def IterateStronglyConnectedComponents(
+		self,
+		vertexPredicate: Nullable[Predicate[Vertex]] = None,
+		edgePredicate: Nullable[Predicate[Edge]] = None
+	) -> Generator[tuple[Vertex, ...], None, None]:
+		"""
+		Iterate the strongly connected components of the graph, or of a selected part of it.
+
+		Two vertices are in the same *strongly connected* component, if each of them is reachable from the other one along
+		the edges' direction. Thus, the vertices of a cycle are in one component, and every other vertex is a component of
+		its own. In contrast, a :class:`Component` is a *weakly* connected component: its vertices are connected regardless
+		of the direction of edges and links.
+
+		**Order of the components:** A component is yielded after every other component its outbound edges lead to, so the
+		components without outbound edges to other components come first. That's the direction of
+		:meth:`IterateTopologically`: if an edge points to a dependency, dependencies come first; the roots come last. The
+		components of a graph without cycles are single vertices in a topological order. Unlike
+		:meth:`IterateTopologically`, this method also orders a graph with cycles.
+
+		**Order of the vertices:** The vertices of a component are in the order of :meth:`IterateVertices`: vertices without
+		an ID, then vertices with an ID, both in insertion order. The same graph always yields the same sequence.
+
+		If parameter ``vertexPredicate`` is not None, the given filter function is used to skip vertices and the edges from
+		and to these vertices. If parameter ``edgePredicate`` is not None, the given filter function is used to skip edges;
+		their vertices are still iterated. Links are never followed.
+
+		All vertices and edges are read before the first component is yielded, so the graph can be modified while iterating.
+		The components are computed by Nuutila's variant of Tarjan's algorithm, without recursion and in linear time.
+
+		:param vertexPredicate: Optional, filter function accepting any vertex and returning a boolean.
+		:param edgePredicate:   Optional, filter function accepting any edge and returning a boolean.
+		:returns:               A generator to iterate all strongly connected components, each a tuple of vertices.
+
+		.. seealso::
+
+		   :meth:`IsStronglyConnected`
+		      |rarr| Check if all vertices of the graph are in one strongly connected component.
+		   :meth:`HasCycle`
+		      |rarr| Check if the graph contains at least one cycle.
+		   :meth:`IterateTopologically`
+		      |rarr| Iterate all or selected vertices of a graph without cycles in topological order.
+		   :class:`Component`
+		      |rarr| A weakly connected component of a graph.
+
+		.. rubric:: References
+
+		* R. Tarjan: *Depth-First Search and Linear Graph Algorithms*. SIAM Journal on Computing 1 (2), 1972, pp. 146-160,
+		  :doi:`10.1137/0201010`.
+		* E. Nuutila, E. Soisalon-Soininen: *On finding the strongly connected components in a directed graph*. Information
+		  Processing Letters 49 (1), 1994, pp. 9-14, :doi:`10.1016/0020-0190(94)90047-7`.
+		"""
+		vertices =    tuple(self.IterateVertices(vertexPredicate))
+		vertexCount = len(vertices)
+		positions =   {vertex: position for position, vertex in enumerate(vertices)}
+
+		# From here on, a vertex is represented by its position.
+		if edgePredicate is None:
+			successors = [[
+				positions[edge._destination] for edge in vertex._outboundEdges
+				if edge._destination in positions
+			] for vertex in vertices]
+		else:
+			successors = [[
+				positions[edge._destination] for edge in vertex._outboundEdges
+				if edge._destination in positions and edgePredicate(edge)
+			] for vertex in vertices]
+
+		visitedCount = 0
+		indices =      [-1] * vertexCount  # Order of visiting the vertices; -1: not visited.
+		lowLinks =     [-1] * vertexCount  # Lowest index known to be reachable; vertexCount: component was yielded.
+		pending =      []                  # Finished vertices of components, which aren't complete.
+
+		for root in range(vertexCount):
+			if indices[root] != -1:
+				continue
+
+			indices[root] = lowLinks[root] = visitedCount
+			visitedCount += 1
+			path =      [root]
+			iterators = [iter(successors[root])]
+			while len(path) > 0:
+				current = path[-1]
+				for successor in iterators[-1]:
+					if indices[successor] == -1:
+						indices[successor] = lowLinks[successor] = visitedCount
+						visitedCount += 1
+						path.append(successor)
+						iterators.append(iter(successors[successor]))
+						break
+					elif lowLinks[successor] < lowLinks[current]:
+						lowLinks[current] = lowLinks[successor]
+				else:
+					path.pop()
+					iterators.pop()
+
+					# An earlier vertex on the path is reachable, so its component isn't complete.
+					if lowLinks[current] < indices[current]:
+						pending.append(current)
+						if lowLinks[current] < lowLinks[path[-1]]:
+							lowLinks[path[-1]] = lowLinks[current]
+						continue
+
+					component = [current]
+					while len(pending) > 0 and indices[pending[-1]] > indices[current]:
+						component.append(pending.pop())
+
+					for position in component:
+						lowLinks[position] = vertexCount
+
+					component.sort()
+					yield tuple([vertices[position] for position in component])
+
+	def IsStronglyConnected(self) -> bool:
+		"""
+		Check if every vertex of the graph is reachable from every other vertex along the edges' direction.
+
+		Then all vertices are in one strongly connected component. A graph with a single vertex is strongly connected, an
+		empty graph isn't: it has no component.
+
+		:returns: ``True``, if the graph has exactly one strongly connected component.
+
+		.. seealso::
+
+		   :meth:`IterateStronglyConnectedComponents`
+		      |rarr| Iterate the strongly connected components of the graph.
+		"""
+		# Handle trivial case if graph is empty
+		if (vertexCount := self.VertexCount) == 0:
+			return False
+
+		return len(next(self.IterateStronglyConnectedComponents())) == vertexCount
 
 	def IterateTransitiveEdges(self) -> Generator[Edge, None, None]:
 		"""
@@ -3387,7 +3524,15 @@ class Component(
 	]
 ):
 	"""
-	.. todo:: GRAPH::Component Needs documentation.
+	A *weakly connected* component of a graph.
+
+	Its vertices are connected with each other by edges and links, regardless of their direction. The graph maintains its
+	components: a new vertex is a component of its own, and a new edge or link between two components merges them.
+
+	.. seealso::
+
+	   :meth:`BaseGraph.IterateStronglyConnectedComponents`
+	      |rarr| Iterate the *strongly connected* components: vertices reaching each other along the edges' direction.
 	"""
 
 	def __init__(
@@ -3679,13 +3824,6 @@ class Graph(
 	# 	raise NotImplementedError()
 	# 	# Bellman-Ford
 	# 	# Floyd-Warshall
-	#
-	# def IsStronglyConnected(self):
-	# 	raise NotImplementedError()
-	#
-	# def GetStronglyConnectedComponents(self):
-	# 	raise NotImplementedError()
-	# 	# Tarjan's and Kosaraju's algorithm
 	#
 	# def TravelingSalesmanProblem(self):
 	# 	raise NotImplementedError()

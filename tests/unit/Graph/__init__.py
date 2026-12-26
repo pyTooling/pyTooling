@@ -34,7 +34,7 @@ weight, key-value-pairs), the iteration methods, and the conversion of a graph i
 """
 from enum     import Enum
 from gc       import disable as gc_disable, enable as gc_enable, isenabled as gc_isenabled
-from typing   import Any, KeysView, Optional as Nullable, List, Tuple, get_type_hints
+from typing   import Any, Iterable, KeysView, Optional as Nullable, List, Tuple, get_type_hints
 from weakref  import ref
 
 from pytest   import mark
@@ -1782,6 +1782,224 @@ class GraphProperties(Iterate):
 			vList1[u].EdgeToVertex(vList1[v], edgeWeight=w)
 
 		self.assertTrue(g1.HasCycle())
+
+
+class StronglyConnectedComponents(Iterate):
+	"""Strongly connected components of graphs and subgraphs, checked against the definition by reachability."""
+
+	@staticmethod
+	def _IDs(components: Iterable[Tuple[Vertex, ...]]) -> List[Tuple[Any, ...]]:
+		"""
+		Replace the vertices of components by their IDs.
+
+		:param components: The components.
+		:returns:          List of components, each a tuple of vertex IDs.
+		"""
+		return [tuple(vertex.ID for vertex in component) for component in components]
+
+	@staticmethod
+	def _CreateGraph(vertexIDs: Iterable[Any], edges: Iterable[Tuple[Any, Any]]) -> Graph:
+		"""
+		Create a graph of vertices with IDs.
+
+		:param vertexIDs: IDs of the vertices, in insertion order.
+		:param edges:     Edges as tuples of source and destination vertex ID.
+		:returns:         The graph.
+		"""
+		graph =    Graph()
+		vertices = {vertexID: Vertex(vertexID=vertexID, graph=graph) for vertexID in vertexIDs}
+		for source, destination in edges:
+			vertices[source].EdgeToVertex(vertices[destination])
+
+		return graph
+
+	def test_EmptyGraph(self) -> None:
+		graph = Graph()
+
+		self.assertListEqual([], list(graph.IterateStronglyConnectedComponents()))
+		self.assertFalse(graph.IsStronglyConnected())
+
+	def test_SingleVertex(self) -> None:
+		graph = self._CreateGraph("A", ())
+
+		self.assertListEqual([("A", )], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertTrue(graph.IsStronglyConnected())
+
+	def test_UnconnectedVertices(self) -> None:
+		graph = self._CreateGraph("CAB", ())
+
+		self.assertListEqual([("C", ), ("A", ), ("B", )], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertFalse(graph.IsStronglyConnected())
+
+	def test_SelfLoop(self) -> None:
+		"""A vertex with an edge to itself is a component of its own, like a vertex without."""
+		graph = self._CreateGraph("AB", ("AA", "AB"))
+
+		self.assertListEqual([("B", ), ("A", )], self._IDs(graph.IterateStronglyConnectedComponents()))
+
+	def test_Chain(self) -> None:
+		"""Without a cycle, the components are single vertices in the direction of the topological order."""
+		graph = self._CreateGraph("ABC", ("AB", "BC"))
+
+		self.assertListEqual([("C", ), ("B", ), ("A", )], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertListEqual(["C", "B", "A"], [vertex.ID for vertex in graph.IterateTopologically()])
+		self.assertFalse(graph.IsStronglyConnected())
+
+	def test_TwoVertices(self) -> None:
+		graph = self._CreateGraph("AB", ("AB", "BA"))
+
+		self.assertListEqual([("A", "B")], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertTrue(graph.IsStronglyConnected())
+
+	def test_ThreeVertices(self) -> None:
+		"""The vertices of a component are in the order of the graph, not in the order of the cycle."""
+		graph = self._CreateGraph("BCA", ("AC", "CB", "BA"))
+
+		self.assertListEqual([("B", "C", "A")], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertTrue(graph.IsStronglyConnected())
+
+	def test_ParallelEdges(self) -> None:
+		graph = self._CreateGraph("AB", ("AB", "AB", "BA"))
+
+		self.assertListEqual([("A", "B")], self._IDs(graph.IterateStronglyConnectedComponents()))
+
+	def test_SeveralComponents(self) -> None:
+		"""A component is yielded after the components its edges lead to."""
+		graph = self._CreateGraph("ABCDEFGH", ("AB", "BA", "BC", "CD", "DE", "ED", "FE", "FG", "GF"))
+
+		self.assertListEqual(
+			[("D", "E"), ("C", ), ("A", "B"), ("F", "G"), ("H", )],
+			self._IDs(graph.IterateStronglyConnectedComponents())
+		)
+		self.assertFalse(graph.IsStronglyConnected())
+
+	def test_NestedCycles(self) -> None:
+		"""Cycles sharing a vertex are one component."""
+		graph = self._CreateGraph("ABCDEF", ("AB", "BC", "CA", "CD", "DC", "DE", "EB", "EF"))
+
+		self.assertListEqual([("F", ), ("A", "B", "C", "D", "E")], self._IDs(graph.IterateStronglyConnectedComponents()))
+
+	def test_WithAndWithoutID(self) -> None:
+		"""In a component, vertices without an ID come first, like in the iteration of vertices."""
+		graph =   Graph()
+		vertex1 = Vertex(vertexID=1, graph=graph)
+		vertex2 = Vertex(value="2", graph=graph)
+		vertex3 = Vertex(vertexID=3, graph=graph)
+		vertex4 = Vertex(value="4", graph=graph)
+		vertex1.EdgeToVertex(vertex2)
+		vertex2.EdgeToVertex(vertex3)
+		vertex3.EdgeToVertex(vertex4)
+		vertex4.EdgeToVertex(vertex1)
+
+		self.assertListEqual([(vertex2, vertex4, vertex1, vertex3)], list(graph.IterateStronglyConnectedComponents()))
+
+	def test_VertexPredicate(self) -> None:
+		"""A skipped vertex takes its edges with it."""
+		graph = self._CreateGraph("ABCD", ("AB", "BC", "CA", "CD", "DC"))
+
+		components = graph.IterateStronglyConnectedComponents(vertexPredicate=lambda vertex: vertex.ID != "B")
+
+		self.assertListEqual([("A", ), ("C", "D")], self._IDs(components))
+
+	def test_VertexPredicate_None(self) -> None:
+		graph = self._CreateGraph("AB", ("AB", "BA"))
+
+		self.assertListEqual([], list(graph.IterateStronglyConnectedComponents(vertexPredicate=lambda vertex: False)))
+
+	def test_EdgePredicate(self) -> None:
+		"""The vertices of a skipped edge are still iterated."""
+		graph = self._CreateGraph("ABC", ("AB", "BC"))
+		graph.GetVertexByID("C").EdgeToVertex(graph.GetVertexByID("A"), edgeKind=EdgeKind.Transitive)
+
+		components = graph.IterateStronglyConnectedComponents(edgePredicate=lambda edge: edge.Kind is EdgeKind.Default)
+
+		self.assertTrue(graph.IsStronglyConnected())
+		self.assertListEqual([("C", ), ("B", ), ("A", )], self._IDs(components))
+
+	def test_VertexAndEdgePredicate(self) -> None:
+		graph = self._CreateGraph("ABCD", ("AB", "BA", "BC", "CB", "CD", "DC"))
+
+		components = graph.IterateStronglyConnectedComponents(
+			vertexPredicate=lambda vertex: vertex.ID != "D",
+			edgePredicate=lambda edge: edge.Source.ID != "A"
+		)
+
+		self.assertListEqual([("A", ), ("B", "C")], self._IDs(components))
+
+	def test_View(self) -> None:
+		"""The components of a view: its vertices are selected by a predicate."""
+		graph = self._CreateGraph("ABCD", ("AB", "BA", "BC", "CB"))
+		view =  View(graph, vertices=(graph.GetVertexByID(vertexID) for vertexID in "BCD"))
+
+		components = graph.IterateStronglyConnectedComponents(vertexPredicate=view.Vertices.__contains__)
+
+		self.assertListEqual([("B", "C"), ("D", )], self._IDs(components))
+
+	def test_Subgraph(self) -> None:
+		"""A subgraph's components are its own; links aren't followed."""
+		graph =    Graph()
+		subgraph = Subgraph(graph, name="sub")
+		a, b, c =  (Vertex(vertexID=name, graph=graph) for name in "ABC")
+		x, y, z =  (Vertex(vertexID=name, subgraph=subgraph) for name in "XYZ")
+		for source, destination in ((a, b), (b, a), (b, c), (x, y), (y, z), (z, y)):
+			source.EdgeToVertex(destination)
+
+		c.LinkToVertex(x)
+
+		self.assertListEqual([("C", ), ("A", "B")], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertListEqual([("Y", "Z"), ("X", )], self._IDs(subgraph.IterateStronglyConnectedComponents()))
+		self.assertFalse(subgraph.IsStronglyConnected())
+
+	def test_Lazy(self) -> None:
+		"""The graph can be modified while iterating: vertices and edges are read before the first component is yielded."""
+		graph = self._CreateGraph("ABCD", ("AB", "BC", "CB", "CD"))
+
+		componentIDs = []
+		for component in graph.IterateStronglyConnectedComponents():
+			componentIDs.append(tuple(vertex.ID for vertex in component))
+			for vertex in component:
+				vertex.Delete()
+
+		self.assertListEqual([("D", ), ("B", "C"), ("A", )], componentIDs)
+		self.assertEqual(0, graph.VertexCount)
+
+	def test_DeepGraph(self) -> None:
+		"""The depth of a graph isn't limited by Python's recursion limit."""
+		vertexCount = 100_000
+		graph =       self._CreateGraph(range(vertexCount), ((i, i + 1) for i in range(vertexCount - 1)))
+
+		components = self._IDs(graph.IterateStronglyConnectedComponents())
+		self.assertListEqual([(i, ) for i in reversed(range(vertexCount))], components)
+
+		graph.GetVertexByID(vertexCount - 1).EdgeToVertex(graph.GetVertexByID(0))
+
+		self.assertListEqual([tuple(range(vertexCount))], self._IDs(graph.IterateStronglyConnectedComponents()))
+		self.assertTrue(graph.IsStronglyConnected())
+
+	def test_ExampleGraphs(self) -> None:
+		"""Components, their order and the order of their vertices fit to the definition by reachability."""
+		for testGraph in (self._GRAPH0, self._GRAPH1, self._GRAPH2, self._TREE0):
+			with self.subTest(edgeCount=testGraph.EdgeCount):
+				vertexIDs =  range(testGraph.VertexCount)
+				edges =      [(u, v) for u, v, _ in testGraph.Edges]
+				graph =      self._CreateGraph(vertexIDs, edges)
+				reachable =  {vertex.ID: {v.ID for v in vertex.IterateVerticesDFS()} for vertex in graph.IterateVertices()}
+				expected =   {tuple(v for v in vertexIDs if v in reachable[u] and u in reachable[v]) for u in vertexIDs}
+				components = self._IDs(graph.IterateStronglyConnectedComponents())
+
+				self.assertEqual(len(expected), len(components))
+				self.assertSetEqual(expected, set(components))
+				self.assertEqual(graph.HasCycle(), any(len(component) > 1 for component in components))
+
+				positions = {vertexID: i for i, component in enumerate(components) for vertexID in component}
+				for source, destination in edges:
+					self.assertGreaterEqual(positions[source], positions[destination])
+
+				self.assertListEqual(components, self._IDs(graph.IterateStronglyConnectedComponents()))
+				self.assertListEqual(
+					components,
+					self._IDs(self._CreateGraph(vertexIDs, edges).IterateStronglyConnectedComponents())
+				)
 
 
 class IterateStartingFromVertex(Iterate):
