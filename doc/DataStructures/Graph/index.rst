@@ -295,13 +295,12 @@ transitiveKind=Dependency.Implied)``.
 
 .. _STRUCT/Graph/StronglyConnectedComponents:
 
-Strongly Connected Components
-=============================
+Strongly Connected Components (SCC)
+===================================
 
-Two vertices are *strongly connected*, if each of them is reachable from the other one along the edges' direction. A
-:term:`strongly connected component` is a largest possible group of such vertices: the vertices of a cycle are in one
-component, cycles sharing a vertex are in the same component, and a vertex in no cycle is a component of its own.
-:meth:`~pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents` yields every component as a tuple of vertices.
+Method :meth:`~pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents` splits a graph into its
+:term:`strongly connected components <Strongly Connected Component>` and yields the vertices of every component as a
+tuple.
 
 .. mermaid::
    :caption: A directed graph with three strongly connected components (frames), but one weakly connected component.
@@ -372,9 +371,9 @@ transitive reduction, a subgraph has its own components, and links aren't follow
 
 .. note::
 
-   A :class:`~pyTooling.Graph.Component` in :attr:`Graph.Components <pyTooling.Graph.Graph.Components>` is a *weakly*
-   connected component: the edges' direction doesn't matter. The graph maintains them while vertices, edges and links
-   are added. The graph above has one weakly connected component, but three strongly connected components.
+   A :class:`~pyTooling.Graph.Component` in :attr:`Graph.Components <pyTooling.Graph.Graph.Components>` is a
+   :term:`weakly connected component <Weakly Connected Component>`. The graph maintains them while vertices, edges and
+   links are added. The graph above has one weakly connected component, but three strongly connected components.
 
 
 .. _STRUCT/Graph/Delete:

@@ -182,18 +182,21 @@ Glossary
      :meth:`~pyTooling.CLIAbstraction.Program.ToArgumentList` renders.
 
    Connected Component
+   SCC
    Strongly Connected Component
    Weakly Connected Component
-     A *connected component* of a :term:`graph` is a largest possible group of :term:`vertices <vertex>` connected with
-     each other. A :term:`directed graph <DG>` has two kinds:
+     A *connected component* of a :term:`graph` is a maximal connected subgraph: its :term:`vertices <vertex>` are
+     connected with each other, and no further vertex of the graph can be added without losing this property. A
+     :term:`directed graph <DG>` has two kinds of connected components:
 
-     * **strongly connected**: every vertex of the component is reachable from every other one along the direction of
-       the :term:`edges <edge>`, so the vertices of a cycle are in one component.
-     * **weakly connected**: every vertex of the component is reachable from every other one, if the direction of the
-       edges is ignored.
+     * **strongly connected component** (SCC): every vertex is reachable from every other vertex of the component along
+       the direction of the :term:`edges <edge>`. Thus, the vertices of a cycle are in one component, cycles sharing a
+       vertex are in the same component, and a vertex in no cycle is a component of its own.
+     * **weakly connected component**: every vertex is reachable from every other vertex of the component, if the
+       direction of the edges is ignored.
 
-     Every strongly connected component is part of one weakly connected component. A :term:`DAG` has no strongly
-     connected component with more than one vertex.
+     Every vertex is in exactly one strongly and in exactly one weakly connected component. A :term:`DAG` has no
+     strongly connected component with more than one vertex.
 
      :meth:`BaseGraph.IterateStronglyConnectedComponents <pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents>`
      yields the strongly connected components - see :ref:`STRUCT/Graph/StronglyConnectedComponents`. A
