@@ -1217,6 +1217,62 @@ class CrossLevelLinks(CompoundTestcase):
 				with self.subTest(seed=seed, direction=direction.name):
 					self._Check(LayeredLayout(direction=direction, children=regions).Compute(graph))
 
+	def test_Groups(self) -> None:
+		"""Links between vertices in groups of different levels cross the frames of the groups and the compound vertices."""
+		graph, states = statechart()
+		links =         (
+			states["Error"].LinkFromVertex(states["Data"], linkValue="fatal"),
+			states["PowerOff"].LinkToVertex(states["Up"], linkValue="resume"),
+			states["Error"].LinkToVertex(states["Down"], linkValue="retry"),
+			states["Data"].LinkToVertex(states["Idle"], linkValue="abort"),
+			states["Operational"].LinkToVertex(states["Address"], linkValue="enter")
+		)
+		for groupLayout in GroupLayout:
+			for direction in LayoutDirection:
+				with self.subTest(groupLayout=groupLayout.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						groupLayout=groupLayout,
+						edgeLabel=lambda edge: edge.Value,
+						group=stateGroups,
+						children=regions
+					).Compute(graph)
+					self._Check(layout)
+					self.assertEqual((), layout.OmittedEdges)
+					routes = {route.Edge: route for inner in iterateLayouts(layout) for route in inner.Routes}
+					for link in links:
+						self.assertEqual([link.Value], [label.Label for label in routes[link].Labels])
+
+					for inner in iterateLayouts(layout):
+						self.assertEqual([], frameErrors(inner, stateGroups))
+
+	def test_Random_Groups(self) -> None:
+		"""Random hierarchies with groups on every level and links between any two levels keep the invariants."""
+		for seed in range(20):
+			graph = randomHierarchy(seed, 6)
+			for groupLayout in GroupLayout:
+				for direction in LayoutDirection:
+					with self.subTest(seed=seed, groupLayout=groupLayout.name, direction=direction.name):
+						layout = LayeredLayout(
+							direction=direction, groupLayout=groupLayout, group=hierarchyGroups, children=regions
+						).Compute(graph)
+						self._Check(layout)
+						for inner in iterateLayouts(layout):
+							self.assertEqual([], frameErrors(inner, hierarchyGroups))
+
+	def test_BorderPorts_Groups(self) -> None:
+		"""A link into a region crosses the frame of the group holding the compound vertex, inside of the layout's frame."""
+		graph, states = statechart()
+		link =          states["PowerOff"].LinkToVertex(states["Up"])
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction, borderPorts=True, group=stateGroups, children=regions
+				).Compute(graph, (states["PowerOff"], states["Operational"]))
+				self._Check(layout)
+				self.assertEqual(2, layout.BorderPortCount)
+				self.assertTrue(inside(layout.GetRoute(link).BoundingBox, layout.Frame))
+
 
 class Exceptions(Testcase):
 	def _Raises(self, children: object, exceptionType: type[Exception], message: str) -> None:
