@@ -10,6 +10,16 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.10.0 - unreleased <pyTooling/pyTooling/releases/v10.10.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * ``LayeredLayout(modelOrder=True)`` keeps the order, in which the graph's vertices and edges were created, where
+       the crossing reduction finds equally good orders. It adds no crossings between neighbouring ranks
+       (:attr:`~pyTooling.Graph.Layout.Layered.LayeredLayout.ModelOrder`).
+
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features
