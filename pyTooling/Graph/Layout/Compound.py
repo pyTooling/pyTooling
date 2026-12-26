@@ -44,11 +44,13 @@ bottom-up, like the :term:`Eclipse Layout Kernel` with its option ``org.eclipse.
 The regions of a compound vertex follow each other along its ranks, so the first and the last rank of each region face
 the border of the box.
 
-A link between a compound vertex and a vertex in its region ends at an *end point* of the region: a small node in the
-region's first or last rank, from which the route continues straight to the border of the compound vertex, like an edge
-leaving a group in :mod:`pyTooling.Graph.Layout.Grouping`. A named port of the compound vertex is one end point, shared
-by all links ending at it: its position in the region decides the port's position on the border, so the edges outside
-continue at it.
+A link crossing the border of a region ends there at an *end point*: a small node in the region's first or last rank,
+from which the route continues straight to the border of the compound vertex, like an edge leaving a group in
+:mod:`pyTooling.Graph.Layout.Grouping`. There, the link's part on the enclosing level starts, whose port is fixed at
+this position. On the innermost level holding both ends, the link connects two vertices like an edge. A link between a
+compound vertex and a vertex in its region ends at the border. A named port of the compound vertex is one end point,
+shared by all links ending at it: its position in the region decides the port's position on the border, so the edges
+outside continue at it.
 
 .. seealso::
 
@@ -95,22 +97,25 @@ class EndPoint(metaclass=ExtendedType, slots=True):
 
 	_isFirst:  bool                            #: If ``True``, the node is in the first rank, else in the last one.
 	_name:     Hashable                        #: Name of the compound vertex' port; ``None``, if it isn't a named port.
+	_crosses:  bool                            #: If ``True``, the routes continue outside of the compound vertex.
 	_label:    Nullable[str]                   #: The label of the compound vertex' port, or ``None``.
 	_along:    float                           #: Size along the rank.
 	_across:   float                           #: Size across the ranks.
 	_box:      Nullable[BoundingBox2D[float]]  #: The box of the node in the region's layout.
 	_position: Nullable[Point2D[float]]        #: The position of the node's port in the region's layout.
 
-	def __init__(self, isFirst: bool, name: Hashable, label: Nullable[str]) -> None:
+	def __init__(self, isFirst: bool, name: Hashable, crosses: bool, label: Nullable[str]) -> None:
 		"""
 		Initializes an end point without size.
 
 		:param isFirst: If ``True``, the node is in the first rank, else in the last one.
 		:param name:    The name of the compound vertex' port, or ``None``, if it isn't a named port.
+		:param crosses: If ``True``, the routes continue outside of the compound vertex.
 		:param label:   The label of the compound vertex' port, or ``None``.
 		"""
 		self._isFirst =  isFirst
 		self._name =     name
+		self._crosses =  crosses
 		self._label =    label
 		self._along =    0.0
 		self._across =   0.0
@@ -130,13 +135,15 @@ class LinkPart(metaclass=ExtendedType, slots=True):
 	_destination: Union[Vertex, EndPoint]  #: Where the part ends.
 	_link:        Link                     #: The link.
 	_isReversed:  bool                     #: If ``True``, the part points against the link.
+	_isLabelled:  bool                     #: If ``True``, the link's label is placed beside this part.
 
 	def __init__(
 		self,
 		source:      Union[Vertex, EndPoint],
 		destination: Union[Vertex, EndPoint],
 		link:        Link,
-		isReversed:  bool
+		isReversed:  bool,
+		isLabelled:  bool
 	) -> None:
 		"""
 		Initializes a part of a link.
@@ -145,11 +152,13 @@ class LinkPart(metaclass=ExtendedType, slots=True):
 		:param destination: Where the part ends.
 		:param link:        The link.
 		:param isReversed:  If ``True``, the part points against the link.
+		:param isLabelled:  If ``True``, the link's label is placed beside this part.
 		"""
 		self._source =      source
 		self._destination = destination
 		self._link =        link
 		self._isReversed =  isReversed
+		self._isLabelled =  isLabelled
 
 
 @export
@@ -169,7 +178,7 @@ class Level(metaclass=ExtendedType, slots=True):
 	_regions:       dict[Vertex, list[Level]]             #: The regions of each compound vertex.
 	_omittedLinks:  list[Link]                            #: Links, which aren't routed; only at the outermost level.
 	_links:         dict[Link, list[Level]]               #: Per link routed on this level, the levels it crosses.
-	_crossings:     dict[Link, tuple[Vertex, bool]]       #: Per link at the border, its vertex, and if it enters.
+	_crossings:     dict[Link, tuple[Vertex, bool]]       #: Per link crossing the border, its vertex, and if it enters.
 	_endPoints:     dict[Hashable, EndPoint]              #: End points by port name, or by link without a named port.
 	_linkParts:     dict[Link, LinkPart]                  #: The parts of links on this level.
 	_edges:         list[Edge]                            #: The edges between the vertices.
@@ -321,8 +330,9 @@ class CompoundMixin(
 		"""
 		Collect the regions of the compound vertices from the outermost graph inwards, and the links between their vertices.
 
-		A link between a compound vertex and a vertex in one of its regions is recorded at the level of the compound vertex
-		and at the region. Any other link isn't routed, and is recorded at the outermost level.
+		A link is routed on the innermost level holding both ends, directly or in regions. It is recorded there, and in
+		each region it crosses. A link to a vertex left out, or between two regions of one compound vertex, isn't routed,
+		and is recorded at the outermost level.
 
 		:param graph:           The outermost graph.
 		:param vertexList:      The vertices of the outermost graph to lay out, in the graph's order.
@@ -399,31 +409,53 @@ class CompoundMixin(
 	@staticmethod
 	def _RecordLink(link: Link, levelOf: dict[Vertex, Level]) -> bool:
 		"""
-		Record a link between a compound vertex and a vertex in one of its regions at both levels.
+		Record a link at the innermost level holding both ends, directly or in regions, and in each region it crosses.
 
 		:param link:    The link.
 		:param levelOf: The level of each vertex.
-		:returns:       ``False``, if the link isn't routed, because it doesn't connect a compound vertex with its region.
+		:returns:       ``False``, if the link isn't routed, because it connects two regions of one compound vertex.
 		"""
-		sourceLevel =      levelOf[link._source]
-		destinationLevel = levelOf[link._destination]
-		if destinationLevel._owner is link._source:
-			destinationLevel._crossings[link] = (link._destination, True)
-			sourceLevel._links[link] =          [destinationLevel]
-		elif sourceLevel._owner is link._destination:
-			sourceLevel._crossings[link] =  (link._source, False)
-			destinationLevel._links[link] = [sourceLevel]
-		else:
+		# From each end outwards: the levels enclosing it, each with its vertex holding the end.
+		chains: list[dict[Level, Vertex]] = []
+		for vertex in (link._source, link._destination):
+			chain = {}
+			level = levelOf[vertex]
+			while level is not None:
+				chain[level] = vertex
+				vertex =       level._owner
+				level =        level._parent
+
+			chains.append(chain)
+
+		sources, destinations = chains
+		common =      next(level for level in sources if level in destinations)
+		source =      sources[common]
+		destination = destinations[common]
+		if source is destination and source is not link._source and source is not link._destination:
 			return False
+
+		leaving =  [level for level in sources if level not in destinations]
+		entering = [level for level in destinations if level not in sources]
+		for level in leaving:
+			level._crossings[link] = (sources[level], False)
+
+		for level in entering:
+			level._crossings[link] = (destinations[level], True)
+
+		if source is destination:
+			common._links[link] = leaving + entering[::-1]
+		else:
+			common._linkParts[link] = LinkPart(source, destination, link, False, True)
+			common._links[link] =     leaving + [common] + entering[::-1]
 
 		return True
 
 	def _ConnectRegion(self, region: Level, vertexPorts: Nullable[dict[Hashable, Port]]) -> None:
 		"""
-		Create the end points of a region for the links to and from its compound vertex, and the parts of these links.
+		Create the end points of a region for the links crossing its border, and the parts of these links in the region.
 
-		An end point is in the rank facing the side of the port requested for the link; without a requested port, a link
-		from the compound vertex starts in the first rank, a link to it ends in the last one.
+		A link entering the region starts in the first rank, a link leaving it ends in the last one. A link ending at the
+		compound vertex itself ends in the rank facing the side of the port requested for it.
 
 		:param region:       The region.
 		:param vertexPorts:  The named ports of the compound vertex, or ``None``.
@@ -434,30 +466,33 @@ class CompoundMixin(
 		endPoints = region._endPoints
 		for link, (member, enters) in region._crossings.items():
 			key =     link
+			name =    None
 			label =   None
 			isFirst = enters
-			port, name = self._RequestPort(owner, link, vertexPorts)
-			if port is not None:
-				side = abstract[port._side]
-				if side is PortSide.West or side is PortSide.East:
-					ex = LayoutError("Link into a region ends at a port, whose side no rank faces.")
-					ex.add_note(f"Got {port!r} of vertex {owner!r}.")
-					ex.add_note(f"Use one of the sides facing the first and last rank of direction '{self._direction.name}'.")
-					raise ex
+			crosses = (link._source if enters else link._destination) is not owner
+			if not crosses:
+				port, name = self._RequestPort(owner, link, vertexPorts)
+				if port is not None:
+					side = abstract[port._side]
+					if side is PortSide.West or side is PortSide.East:
+						ex = LayoutError("Link into a region ends at a port, whose side no rank faces.")
+						ex.add_note(f"Got {port!r} of vertex {owner!r}.")
+						ex.add_note(f"Use one of the sides facing the first and last rank of direction '{self._direction.name}'.")
+						raise ex
 
-				isFirst = side is PortSide.North
-				if name is not None:
-					key =   name
-					label = port._label
+					isFirst = side is PortSide.North
+					if name is not None:
+						key =   name
+						label = port._label
 
 			if key not in endPoints:
-				endPoints[key] = EndPoint(isFirst, name, label)
+				endPoints[key] = EndPoint(isFirst, name, crosses, label)
 
 			endPoint = endPoints[key]
 			if endPoint._isFirst:
-				region._linkParts[link] = LinkPart(endPoint, member, link, not enters)
+				region._linkParts[link] = LinkPart(endPoint, member, link, not enters, not crosses)
 			else:
-				region._linkParts[link] = LinkPart(member, endPoint, link, enters)
+				region._linkParts[link] = LinkPart(member, endPoint, link, enters, not crosses)
 
 	def _ArrangeRegions(
 		self,
@@ -482,7 +517,8 @@ class CompoundMixin(
 		                     * The height of the box.
 		                     * The height of the header row; ``0.0`` for an empty label.
 		                     * The named ports of the compound vertex, or ``None``: a port, at which a link into a region
-		                       ends, has a fixed position; a link ending at no named port has a port named by the link.
+		                       ends, has a fixed position; a link, which crosses the border or ends at it, but at no named
+		                       port, has a port named by the link.
 		:raises LayoutError: If the links into two regions end at the same named port.
 		"""
 		horizontal = self._direction.IsHorizontal
@@ -555,7 +591,7 @@ class CompoundMixin(
 				if header > 0:
 					for endPoint in region._endPoints.values():
 						side = firstSide if endPoint._isFirst else lastSide
-						if side is PortSide.North and endPoint._name is not None:
+						if side is PortSide.North and (endPoint._crosses or endPoint._name is not None):
 							clearance = width - self._font._size / 2 + self._edgeLabelSpacing
 							before =    max(before, clearance - position - endPoint._position._x)
 
@@ -624,6 +660,8 @@ class CompoundMixin(
 		"""
 		Return the port requested for the end of an edge or of a link's part on a level, and its name.
 
+		A link, which crosses the border of a compound vertex, crosses it at the port named by the link.
+
 		:param vertex: The vertex or end point.
 		:param edge:   The edge or the part of a link.
 		:param ports:  The named ports of the vertex or end point by name, or ``None``, if it has none.
@@ -635,7 +673,11 @@ class CompoundMixin(
 		if isinstance(vertex, EndPoint):
 			return ports[vertex], vertex
 		elif isinstance(edge, LinkPart):
-			return self._RequestPort(vertex, edge._link, ports)
+			link = edge._link
+			if ports is not None and link in ports:
+				return ports[link], link
+
+			return self._RequestPort(vertex, link, ports)
 
 		return self._RequestPort(vertex, edge, ports)
 

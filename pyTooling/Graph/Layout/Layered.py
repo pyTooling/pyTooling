@@ -1080,11 +1080,14 @@ class LayeredLayout(
 		has a header row with its label, whatever its box style is, and is as large as its regions, or as the size function
 		returns. An edge between two vertices of a subgraph is routed in the layout of its region.
 
-		A link between a compound vertex and a vertex in one of its regions is routed inside the box, in the layout placing
-		the compound vertex; the functions for the labels and ports of edges are called with it, too. A named port of the
-		compound vertex, at which such a link ends, is a hierarchical port: the layout of the region decides its position,
-		an order or offset given by the ports function doesn't apply. Any other link of the laid out vertices isn't routed,
-		but listed in :attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
+		With compound vertices, links are routed, too; the functions for the labels and ports of edges are called with them.
+		The route of a link is in the innermost layout placing both ends, directly or in regions. It leaves a region from
+		its last rank and enters a region at its first rank, straight across the border of the compound vertex. A link
+		between a compound vertex and a vertex inside ends at the box from the inside. A named port of the compound vertex,
+		at which such a link ends, is a hierarchical port: the layout of the region decides its position, an order or
+		offset given by the ports function doesn't apply. A link between two regions of one compound vertex, or to a vertex
+		left out, isn't routed, but listed in
+		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
 
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
@@ -1301,7 +1304,7 @@ class LayeredLayout(
 
 		edgeLabels: dict[Union[Edge, LinkPart], tuple[str, float, float]] = {}
 		if self._edgeLabel is not None:
-			for edge in edges + borderEdges + list(level._linkParts.values()):
+			for edge in edges + borderEdges + [part for part in level._linkParts.values() if part._isLabelled]:
 				text = self._edgeLabel(edge._link if isinstance(edge, LinkPart) else edge)
 				if text is None:
 					continue
@@ -1336,7 +1339,7 @@ class LayeredLayout(
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
-		if len(level._linkParts) > 0:
+		if len(level._linkParts) > 0 and not hasBorderPorts:
 			boxes, ranks, orders, ports, routes = self._ArrangeLinks(
 				level, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
 			)
@@ -1349,8 +1352,8 @@ class LayeredLayout(
 			(
 				boxes, ranks, orders, ports, routes, level._groups, level._groupVertices, level._borderPorts, frame
 			) = self._ArrangeGroups(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
-				borderLabels, labels, portRooms
+				vertexList, edges + list(level._linkParts.values()), alongSizes, acrossSizes, headers, namedPorts, edgeLabels,
+				entryPoints, exitPoints, borderLabels, labels, portRooms, self._RequestLevelPort
 			)
 			if hasBorderPorts:
 				level._frame = frame
