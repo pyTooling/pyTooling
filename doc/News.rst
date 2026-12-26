@@ -76,6 +76,12 @@ Version 10.x (2026)
      * ``method.GetAttributes()`` without an attribute class returns all attributes of a method, as documented. It
        raised a :exc:`TypeError`.
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Lines leading around a box in opposite directions ran over each other, or across the arrowhead of another edge,
+       if the offsets of their ports made them pass each other or another port. This also happened at the frames of
+       groups laid out recursively. Now such lines have distances of their own from the box.
+
    * :mod:`pyTooling.TerminalUI`
 
      * The exception printers, e.g. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`, raised a

@@ -336,6 +336,19 @@ class Groups(Testcase):
 			LayeredLayout(group=lambda vertex: 1).Compute(libraries())
 		self.assertEqual("Group function returned no 'str'.", str(context.exception))
 
+	def test_Corpus_NoOverlap(self) -> None:
+		"""The lines leading around a group's frame from its border points don't run over each other."""
+		names =  ("CliquesInChain", "K20", "StopWatch.Units", "Random30x1.5", "Random30x1.5.Merged")
+		graphs = [graph for graph in corpus() if graph.Name in names]
+		self.assertEqual(len(names), len(graphs))
+		for corpusGraph in graphs:
+			with self.subTest(graph=corpusGraph.Name):
+				graph =  corpusGraph.Build()
+				layout = LayeredLayout(group=randomGroups(graph), **corpusGraph.Settings).Compute(graph)
+
+				self.assertEqual([], routeOverlaps(layout, True))
+
+
 
 class Combinations(Testcase):
 	"""Groups together with the other features of the layered layout."""

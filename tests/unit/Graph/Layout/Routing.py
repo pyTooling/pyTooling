@@ -259,6 +259,39 @@ class Ports(Testcase):
 		self.assertEqual([], routesThroughBoxes(layout))
 		self.assertEqual([], crossedArrowheads(layout))
 
+	def test_AroundBox_CrossedOffsets(self) -> None:
+		"""Lines leading around both sides of a box pass each other and a third port at distances of their own."""
+		graph = Graph()
+		left, middle, right, block, below = (
+			Vertex(vertexID=name, graph=graph) for name in ("left", "middle", "right", "block", "below")
+		)
+		inbound = [vertex.EdgeToVertex(block) for vertex in (left, middle, right)]
+		toLeft =  block.EdgeToVertex(left)
+		toRight = block.EdgeToVertex(right)
+		block.EdgeToVertex(below)
+		back =    below.EdgeToVertex(block)
+		for direction, side in (
+			(LayoutDirection.TopToBottom, PortSide.South),
+			(LayoutDirection.BottomToTop, PortSide.North),
+			(LayoutDirection.LeftToRight, PortSide.East),
+			(LayoutDirection.RightToLeft, PortSide.West)
+		):
+			ports = {
+				"leaving":  {toLeft: Port(side, offset=60), toRight: Port(side, offset=20)},
+				"entering": {inbound[0]: Port(side, offset=60), inbound[2]: Port(side, offset=20)},
+				"passing":  {toLeft: Port(side, offset=60), back: Port(side, offset=20)}
+			}
+			for name, edgePorts in ports.items():
+				with self.subTest(direction=direction.name, ports=name):
+					layout = LayeredLayout(
+						direction=direction,
+						port=lambda vertex, edge: edgePorts.get(edge, None) if vertex is block else None
+					).Compute(graph)
+
+					self.assertEqual([], routesThroughBoxes(layout))
+					self.assertEqual([], routeOverlaps(layout))
+					self.assertEqual([], crossedArrowheads(layout))
+
 	def test_LeftToRight(self) -> None:
 		"""A block diagram: inputs on the west side, outputs on the east side."""
 		graph, center, others = fan(3)

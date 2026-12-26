@@ -146,6 +146,11 @@ class RoutingMixin(
 		(False, PortSide.North): 1,
 		(False, PortSide.East):  1
 	}  #: Walk direction around a box, by line direction (``True``: downwards) and side; ``1`` from the first corner.
+	_LANES:         ClassVar[dict[Nullable[PortSide], int]] = {
+		PortSide.West: 0,
+		None:          1,
+		PortSide.East: 2
+	}  #: Place of a line on the north or south side by its lane; ``None``: it leads straight into the channel.
 	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
 
 	def _NamedPorts(self, vertex: Vertex) -> Nullable[dict[Hashable, Port]]:
@@ -710,6 +715,29 @@ class RoutingMixin(
 				for end in points[key]:
 					endPosition[end] = value
 
+		# Ports leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room of an
+		# arrowhead, if an edge enters the box there. If a given order or offset makes such a line pass another port of its
+		# side, the lines of both lanes have different distances, behind the arrowheads of all ports of the side.
+		for (node, side), nodeLines in lines.items():
+			if side is PortSide.West or side is PortSide.East or not any(line in lane for line in nodeLines):
+				continue
+
+			west = [line for line in nodeLines if lane.get(line, None) is PortSide.West]
+			east = [line for line in nodeLines if lane.get(line, None) is PortSide.East]
+			west.sort(key=lambda line: endPosition[slots[line][0]])
+			east.sort(key=lambda line: endPosition[slots[line][0]], reverse=True)
+			lanes = sorted((endPosition[slots[line][0]], self._LANES[lane.get(line, None)]) for line in nodeLines)
+			if any(first[1] > second[1] for first, second in zip(lanes, lanes[1:])):
+				bundles = ((west + east, nodeLines), )
+			else:
+				bundles = ((west, west), (east, east))
+
+			for bundle, passed in bundles:
+				arrow = self._arrowLength if any(not sources[end] for line in passed for end in slots[line]) else 0.0
+				for number, line in enumerate(bundle, start=1):
+					for end in slots[line]:
+						endAround[end] = arrow + self._channelMargin * number / (len(bundle) + 1)
+
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
 		# the ports leading around the box. The innermost lane is max(edgeSpacing, arrowLength) from the box, the others
 		# edgeSpacing apart; on the east side, the lanes follow the self-loops.
@@ -731,19 +759,10 @@ class RoutingMixin(
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 
-				# A port leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room
-				# of an arrowhead, if an edge enters the box there.
-				around = []
-				for side in (PortSide.North, PortSide.South):
-					keys = [key for key in lines.get((node, side), ()) if lane.get(key, None) is laneSide]
-					keys.sort(key=lambda key: endPosition[slots[key][0]], reverse=laneSide is PortSide.East)
-					arrow = self._arrowLength if any(not sources[end] for key in keys for end in slots[key]) else 0.0
-					for number, key in enumerate(keys, start=1):
-						for end in slots[key]:
-							endAround[end] = arrow + self._channelMargin * number / (len(keys) + 1)
-
-					around.extend(keys)
-
+				around = [
+					key for side in (PortSide.North, PortSide.South) for key in lines.get((node, side), ())
+					if lane.get(key, None) is laneSide
+				]
 				around.sort(key=lambda key: endAround[slots[key][0]])
 				for number, key in enumerate(around, start=len(down) + len(up)):
 					distance = nearest + number * self._edgeSpacing
