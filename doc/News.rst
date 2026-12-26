@@ -86,6 +86,9 @@ Version 10.x (2026)
        and east side, inputs, outputs and unconnected ports were in separate groups, on the north and south side, ports
        with a lane beside the box were outside of the others. Now the ports of a given order keep it on every side in
        every direction.
+     * A :class:`~pyTooling.Graph.Layout.Port` with an ``offset`` was off its place, if the ports of the opposite side
+       grew the box: the offset counted from the corner of the smaller box, unless the opposite side's ports were laid
+       out first.
 
    * :mod:`pyTooling.TerminalUI`
 

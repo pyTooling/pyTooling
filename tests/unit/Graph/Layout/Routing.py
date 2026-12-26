@@ -346,6 +346,37 @@ class Ports(Testcase):
 		for left, right in zip(starts, starts[1:]):
 			self.assertGreaterEqual(right - left, 10 - 1e-6)
 
+	def test_FixedPosition_OppositeSide(self) -> None:
+		"""A port keeps its offset, if the ports of the opposite side grow the box, whichever port is named first."""
+		graph = Graph()
+		block = Vertex(vertexID="block", graph=graph)
+		for side, opposite in (
+			(PortSide.North, PortSide.South), (PortSide.South, PortSide.North),
+			(PortSide.West,  PortSide.East),  (PortSide.East,  PortSide.West)
+		):
+			isAlongX = side is PortSide.North or side is PortSide.South
+			for opposites in (
+				{number: Port(opposite) for number in range(8)}, {"far": Port(opposite, offset=70), 0: Port(opposite)}
+			):
+				pins = {"near": Port(side, offset=6), "free": Port(side), **opposites}
+				for direction in LayoutDirection:
+					for style in (BoxStyle(), BoxStyle(header=True)):
+						with self.subTest(
+							side=side.name, opposites=len(opposites), direction=direction.name, header=style.Header
+						):
+							layout = LayeredLayout(
+								direction=direction, ports=lambda vertex: pins, defaultBoxStyle=style
+							).Compute(graph)
+							placement = layout.GetPlacement(block)
+							box =       placement.BoundingBox
+							start =     box.MinY + (placement.Header or 0.0)
+							for name, port in placement.Ports.items():
+								offset = port.Position.X - box.MinX if isAlongX else port.Position.Y - start
+								if pins[name].Offset is not None:
+									self.assertAlmostEqual(pins[name].Offset, offset)
+								elif name == "free":
+									self.assertAlmostEqual((6 + (box.Width if isAlongX else box.MaxY - start)) / 2, offset)
+
 	def test_BoxGrows(self) -> None:
 		graph, center, others = fan(6, outbound=False)
 		layout = LayeredLayout(font=LayeredLayout().Font, portSpacing=12).Compute(graph)

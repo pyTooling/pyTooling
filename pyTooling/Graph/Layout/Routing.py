@@ -391,6 +391,39 @@ class RoutingMixin(
 		needed = max([(spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
 		return max(length, reserve + needed)
 
+	def _GrowBoxes(
+		self,
+		sides:    dict[tuple[int, PortSide], list[Hashable]],
+		sizes:    list[float],
+		depths:   list[float],
+		reserves: list[float]
+	) -> dict[tuple[int, PortSide], float]:
+		"""
+		Grow the boxes, until each side has the length its connection points need.
+
+		:param sides:    The connection points of each side of a node.
+		:param sizes:    The size of each vertex' box along its rank, grown in place.
+		:param depths:   The size of each vertex' box across the ranks, grown in place.
+		:param reserves: The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                 or ``0.0``.
+		:returns:        The length of each side, on which its connection points are placed: the length of the grown box'
+		                 side, if one of them has an offset, else a part of it in its middle.
+		"""
+		lengths = {}
+		for (node, side), keys in sides.items():
+			alongRank =   side is PortSide.North or side is PortSide.South
+			boxLengths =  sizes if alongRank else depths
+			offsets =     [key[3] for key in keys if key[3] is not None]
+			spreadCount = len(keys) if len(offsets) < len(keys) else 0
+			reserve =     reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			boxLengths[node] = lengths[(node, side)] = self._SideLength(spreadCount, offsets, boxLengths[node], reserve)
+
+		for (node, side), keys in sides.items():
+			if any(key[3] is not None for key in keys):
+				lengths[(node, side)] = sizes[node] if side is PortSide.North or side is PortSide.South else depths[node]
+
+		return lengths
+
 	def _SpreadRange(self, length: float, reserve: float) -> tuple[float, float]:
 		"""
 		Return the part of a side of a box, on which connection points are spread: the side without a header row's end.
@@ -506,6 +539,7 @@ class RoutingMixin(
 		for key in points:
 			sides.setdefault((key[0], key[1]), []).append(key)
 
+		lengths = self._GrowBoxes(sides, list(sizes), list(depths), reserves)
 		estimate: dict[Hashable, float] = {}
 		for (node, side), keys in sides.items():
 			alongRank = side is PortSide.North or side is PortSide.South
@@ -518,12 +552,7 @@ class RoutingMixin(
 			spread =  [key for key in ordered if key[3] is None]
 			fixed =   [key for key in ordered if key[3] is not None]
 			reserve = reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
-			length =  self._SideLength(
-				len(spread) + len(fixed) if len(spread) > 0 else 0,
-				[key[3] for key in fixed],
-				sizes[node] if alongRank else depths[node],
-				reserve
-			)
+			length =  lengths[(node, side)]
 			for key in fixed:
 				offset =        reserve + key[3]
 				estimate[key] = length / 2 - offset if flipped and not alongRank else -length / 2 + offset
@@ -698,18 +727,14 @@ class RoutingMixin(
 
 			return group, 0 if order is not None else 1, nearby, end
 
+		lengths = self._GrowBoxes(sides, sizes, depths, reserves)
 		for (node, side), keys in sides.items():
-			alongRank =   side is PortSide.North or side is PortSide.South
-			ordered =     self._ApplyOrders(sorted(keys, key=sortKey), flipped and not alongRank)
-			spread =      [key for key in ordered if key[3] is None]
-			fixed =       [key for key in ordered if key[3] is not None]
-			spreadCount = len(spread) + len(fixed) if len(spread) > 0 else 0
-			reserve =     reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
-			if alongRank:
-				sizes[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], sizes[node], reserve)
-			else:
-				depths[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], depths[node], reserve)
-
+			alongRank = side is PortSide.North or side is PortSide.South
+			ordered =   self._ApplyOrders(sorted(keys, key=sortKey), flipped and not alongRank)
+			spread =    [key for key in ordered if key[3] is None]
+			fixed =     [key for key in ordered if key[3] is not None]
+			reserve =   reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			length =    lengths[(node, side)]
 			for key in fixed:
 				value = -length / 2 + reserve + key[3]
 				if flipped and (side is PortSide.West or side is PortSide.East):
