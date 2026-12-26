@@ -893,7 +893,8 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		Optionally, the resulting tuple can be constructed in reverse order.
 
 		:param reverse: Optional, parameter, if ``True`` return in reversed order, otherwise in normal order.
-		:returns:       A tuple of this linked list's values.
+		:returns:       A tuple containing the values of this linked list's nodes, from the first to the last node or in
+		                reversed order.
 		"""
 		if self._count == 0:
 			return tuple()

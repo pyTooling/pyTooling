@@ -279,7 +279,7 @@ class Function(BaseWithCountAndValue):
 		"""
 		Read-only property to return the calls of this function.
 
-		:returns: The inbound calls, in the order they were created.
+		:returns: A tuple containing the inbound calls, in the order they were created.
 		"""
 		return tuple(self._inboundCalls)
 
@@ -288,7 +288,7 @@ class Function(BaseWithCountAndValue):
 		"""
 		Read-only property to return the calls this function makes.
 
-		:returns: The outbound calls, in the order they were created.
+		:returns: A tuple containing the outbound calls, in the order they were created.
 		"""
 		return tuple(self._outboundCalls)
 

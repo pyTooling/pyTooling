@@ -397,7 +397,7 @@ class BasicBlock(BaseWithCountAndValue):
 		"""
 		Read-only property to return the edges leading to this block.
 
-		:returns: The inbound edges, in the order they were created.
+		:returns: A tuple containing the inbound edges, in the order they were created.
 		"""
 		return tuple(self._inboundEdges)
 
@@ -406,7 +406,7 @@ class BasicBlock(BaseWithCountAndValue):
 		"""
 		Read-only property to return the edges leading from this block to the blocks control continues with.
 
-		:returns: The outbound edges, in the order they were created.
+		:returns: A tuple containing the outbound edges, in the order they were created.
 		"""
 		return tuple(self._outboundEdges)
 

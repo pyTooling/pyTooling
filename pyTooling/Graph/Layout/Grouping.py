@@ -865,7 +865,8 @@ class GroupingMixin(
 		                    nodes.
 		:param leftExtent:  Size of each node from its center to its left.
 		:param rightExtent: Size of each node from its center to its right.
-		:returns:           The smallest distances as tail, head and length.
+		:returns:           A list containing a 3-tuple for each smallest distance: the number of the left node or border
+		                    (tail), the number of the right node or border (head) and the distance.
 		"""
 		count =   len(leftExtent)
 		padding = self._groupPadding
@@ -947,7 +948,8 @@ class GroupingMixin(
 		:param leftExtent:  Size of each node from its center to its left.
 		:param rightExtent: Size of each node from its center to its right.
 		:param nodePaths:   The numbers of each node's groups, enclosing groups first.
-		:returns:           The smallest and largest coordinate of each group's frame by number.
+		:returns:           A dictionary mapping each group's number to a 2-tuple of the smallest and largest coordinate of
+		                    its frame.
 		"""
 		extents: dict[int, tuple[float, float]] = {}
 		for node, path in enumerate(nodePaths):

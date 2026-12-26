@@ -394,7 +394,11 @@ class Cell(Base, AlignmentMixin):
 		"""
 		Return the elements to look an alignment up in, if the cell has none of its own: its row, its column and its table.
 
-		:returns: The row, the column and the table, each ``None`` if the cell belongs to none.
+		:returns: A 3-tuple consisting of:
+
+		          * The cell's row, or ``None``, if it belongs to none.
+		          * The cell's column, or ``None``, if it belongs to none.
+		          * The cell's table, or ``None``, if it belongs to none.
 		"""
 		return (self._parent, self._column, self._root)
 
@@ -755,7 +759,9 @@ class BaseWithCells(Base, AlignmentMixin):
 		"""
 		Return the elements to look an alignment up in, if the row or column has none of its own: its table.
 
-		:returns: The table, or ``None`` if the row or column belongs to no table.
+		:returns: A 1-tuple consisting of:
+
+		          * The table, or ``None``, if the row or column belongs to no table.
 		"""
 		return (self._root, )
 
@@ -764,7 +770,7 @@ class BaseWithCells(Base, AlignmentMixin):
 		"""
 		Read-only property to return the cells of the row or column.
 
-		:returns: The cells of a row in the order of the columns, of a column in the order of the rows.
+		:returns: A tuple containing the cells: of a row in the order of the columns, of a column in the order of the rows.
 		"""
 		return tuple(self._cells)
 
@@ -1131,7 +1137,7 @@ class RowGroup(BaseGroup):
 		"""
 		Read-only property to return the row group's rows.
 
-		:returns: The rows, from top to bottom.
+		:returns: A tuple containing the rows, from top to bottom.
 		"""
 		return tuple(self._rows)
 
@@ -1440,7 +1446,7 @@ class ColumnGroup(BaseGroup):
 		"""
 		Read-only property to return the column group's columns.
 
-		:returns: The columns, from left to right.
+		:returns: A tuple containing the columns, from left to right.
 		"""
 		return tuple(self._columns)
 
@@ -1829,7 +1835,7 @@ class Table(Base, AlignmentMixin):
 		"""
 		Read-only property to return the table's row groups.
 
-		:returns: The row groups, from top to bottom.
+		:returns: A tuple containing the row groups, from top to bottom.
 		"""
 		return tuple(self._rowGroups)
 
@@ -1847,7 +1853,7 @@ class Table(Base, AlignmentMixin):
 		"""
 		Read-only property to return the table's column groups.
 
-		:returns: The column groups, from left to right.
+		:returns: A tuple containing the column groups, from left to right.
 		"""
 		return tuple(self._columnGroups)
 
@@ -1865,7 +1871,7 @@ class Table(Base, AlignmentMixin):
 		"""
 		Read-only property to return the rows of all row groups.
 
-		:returns: The rows, from top to bottom.
+		:returns: A tuple containing the rows, from top to bottom.
 		"""
 		return tuple(self.IterateRows())
 
@@ -1883,7 +1889,7 @@ class Table(Base, AlignmentMixin):
 		"""
 		Read-only property to return the columns of all column groups.
 
-		:returns: The columns, from left to right.
+		:returns: A tuple containing the columns, from left to right.
 		"""
 		return tuple(self.IterateColumns())
 
@@ -2317,7 +2323,8 @@ class Table(Base, AlignmentMixin):
 
 		:param rowGroup: A row group of the table.
 		:param index:    The index of the inserted row in the row group.
-		:returns:        The anchor of each span and the index of its column among all columns.
+		:returns:        A list containing a 2-tuple for each span: its anchor and the index of its column among all
+		                 columns.
 		"""
 		spans = []
 		for rowIndex, row in enumerate(rowGroup._rows[:index]):
@@ -2332,7 +2339,7 @@ class Table(Base, AlignmentMixin):
 		Find the spans, which a column inserted at an index of all columns enlarges.
 
 		:param index: The index of the inserted column among all columns.
-		:returns:     The anchor of each span and the index of its row among all rows.
+		:returns:     A list containing a 2-tuple for each span: its anchor and the index of its row among all rows.
 		"""
 		spans = []
 		for rowIndex, row in enumerate(self.IterateRows()):

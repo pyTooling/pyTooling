@@ -646,7 +646,7 @@ class StateMachine(Base):
 		"""
 		Read-only property to return the states (:attr:`_states`) as a tuple.
 
-		:returns: Tuple of states, in the order they were added.
+		:returns: A tuple containing the states, in the order they were added.
 		"""
 		return tuple(self._states.values())
 
@@ -664,7 +664,7 @@ class StateMachine(Base):
 		"""
 		Read-only property to return the transitions (:attr:`_transitions`) as a tuple.
 
-		:returns: Tuple of transitions, in the order they were added.
+		:returns: A tuple containing the transitions, in the order they were added.
 		"""
 		return tuple(self._transitions)
 
@@ -1023,7 +1023,7 @@ class StateMachine(Base):
 
 		Only the root statemachine (:attr:`Root`) declares inputs; a nested statemachine returns those of its root.
 
-		:returns: Tuple of inputs, in the order they were declared.
+		:returns: A tuple containing the inputs, in the order they were declared.
 		"""
 		return tuple(self._root._inputs)
 
@@ -1034,7 +1034,7 @@ class StateMachine(Base):
 
 		Only the root statemachine (:attr:`Root`) declares outputs; a nested statemachine returns those of its root.
 
-		:returns: Tuple of outputs, in the order they were declared.
+		:returns: A tuple containing the outputs, in the order they were declared.
 		"""
 		return tuple(self._root._outputs)
 
@@ -1044,7 +1044,7 @@ class StateMachine(Base):
 		Read-only property to access the states, which no path of transitions from the initial state reaches
 		(:attr:`_unreachableStates`).
 
-		:returns:                 Tuple of unreachable states, in the order they were added.
+		:returns:                 A tuple containing the unreachable states, in the order they were added.
 		:raises NotAnalyzedError: If the unreachable states aren't computed. |br|
 		                          Compute them with :meth:`Analyze` first.
 		"""
@@ -1062,7 +1062,7 @@ class StateMachine(Base):
 
 		A statemachine reaching such a state stays in it.
 
-		:returns:                 Tuple of dead states, in the order they were added.
+		:returns:                 A tuple containing the dead states, in the order they were added.
 		:raises NotAnalyzedError: If the dead states aren't computed. |br|
 		                          Compute them with :meth:`Analyze` first.
 		"""
@@ -1082,7 +1082,7 @@ class StateMachine(Base):
 		root statemachine and of all nested statemachines are searched; outputs and targets are compared as dictionary
 		keys. A nested statemachine returns those of its root.
 
-		:returns:                 Tuple of unassigned outputs, in the order they were declared.
+		:returns:                 A tuple containing the unassigned outputs, in the order they were declared.
 		:raises NotAnalyzedError: If the unassigned outputs aren't computed. |br|
 		                          Compute them with :meth:`Analyze` first.
 		"""
@@ -1220,7 +1220,7 @@ class ActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_parent", )):
 		"""
 		Read-only property to return the element's actions (:attr:`_actions`) as a tuple.
 
-		:returns: Tuple of actions, in the order they were added.
+		:returns: A tuple containing the actions, in the order they were added.
 		"""
 		return tuple(self._actions)
 
@@ -1332,7 +1332,7 @@ class EntryExitActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_paren
 
 		They are done, when the statemachine enters the state (UML entry behavior).
 
-		:returns: Tuple of entry actions, in the order they were added.
+		:returns: A tuple containing the entry actions, in the order they were added.
 		"""
 		return tuple(self._onEntryActions)
 
@@ -1384,7 +1384,7 @@ class EntryExitActionsMixin(metaclass=ExtendedType, mixin=True, expects=("_paren
 
 		They are done, when the statemachine leaves the state (UML exit behavior).
 
-		:returns: Tuple of exit actions, in the order they were added.
+		:returns: A tuple containing the exit actions, in the order they were added.
 		"""
 		return tuple(self._onExitActions)
 
@@ -1585,7 +1585,7 @@ class State(Base, ActionsMixin, EntryExitActionsMixin):
 		"""
 		Read-only property to return the inbound transitions (:attr:`_inboundTransitions`) as a tuple.
 
-		:returns: Tuple of transitions ending in this state.
+		:returns: A tuple containing the transitions ending in this state.
 		"""
 		return tuple(self._inboundTransitions)
 
@@ -1594,7 +1594,7 @@ class State(Base, ActionsMixin, EntryExitActionsMixin):
 		"""
 		Read-only property to return the outbound transitions (:attr:`_outboundTransitions`) as a tuple.
 
-		:returns: Tuple of transitions starting in this state.
+		:returns: A tuple containing the transitions starting in this state.
 		"""
 		return tuple(self._outboundTransitions)
 

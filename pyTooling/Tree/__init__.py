@@ -428,7 +428,7 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 
 		Siblings are child nodes of the current node's parent node, without the current node itself.
 
-		:returns:                A tuple of all siblings of the current node.
+		:returns:                A tuple containing all siblings of the current node.
 		:raises NoSiblingsError: If the current node has no parent node and thus no siblings.
 		"""
 		if self._parent is None:
@@ -445,7 +445,7 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 
 		Siblings are child nodes of the current node's parent node, without the current node itself.
 
-		:returns:                A tuple of all siblings left of the current node.
+		:returns:                A tuple containing all siblings left of the current node.
 		:raises NoSiblingsError: If the current node has no parent node and thus no siblings.
 		:raises InternalError:   If the tree's data structure is corrupted, because this node is not one of its parent's
 		                         children.
@@ -473,7 +473,7 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 
 		Siblings are child nodes of the current node's parent node, without the current node itself.
 
-		:returns:                A tuple of all siblings right of the current node.
+		:returns:                A tuple containing all siblings right of the current node.
 		:raises NoSiblingsError: If the current node has no parent node and thus no siblings.
 		:raises InternalError:   If the tree's data structure is corrupted, because this node is not one of its parent's
 		                         children.
@@ -515,7 +515,7 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 		"""
 		Read-only property to return the path from root node to the node as a tuple of nodes.
 
-		:returns: A tuple of nodes describing the path from root node to the node.
+		:returns: A tuple containing the nodes from the root node to this node.
 		"""
 		return tuple(self._GetPathAsLinkedList())
 
@@ -562,7 +562,7 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 		"""
 		Read-only property to return a tuple of all direct children (:attr:`_children`).
 
-		:returns: A tuple of all children, in the order they were added.
+		:returns: A tuple containing all children, in the order they were added.
 		"""
 		return tuple(self._children)
 
