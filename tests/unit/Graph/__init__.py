@@ -42,9 +42,9 @@ from pytest   import mark
 from pyTooling.Decorators import readonly
 from pyTooling.Graph      import Graph, BaseGraph, Subgraph, View, Vertex, BaseEdge, Edge, Link, BaseWithVertices, \
                                  Component, EdgeKind, EdgeKindType, LinkKind, LinkKindType, CycleError, \
-                                 DuplicateVertexError, DuplicateEdgeError, DuplicateLinkError, GraphError, NotInSameGraph, \
-                                 DestinationNotReachable, NotInDifferentSubgraphs, EdgeNotFoundError, \
-                                 LinkNotFoundError, SameGraphError
+                                 DuplicateVertexError, DuplicateEdgeError, DuplicateLinkError, GraphError, \
+                                 NotInSameGraph, DestinationNotReachable, NotInDifferentSubgraphs, \
+                                 EdgeNotFoundError, LinkNotFoundError, SameGraphError
 from pyTooling.Platform   import CurrentPlatform
 from pyTooling.Testing    import Testcase
 
