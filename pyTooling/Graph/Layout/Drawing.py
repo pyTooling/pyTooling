@@ -78,8 +78,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	Builds a canvas from a graph layout.
 
 	The canvas' y-axis points down, like the layout's, and the canvas is as large as the layout plus :attr:`Margin` on
-	each side. The frame comes first in the canvas' children, then the groups, then the edges, then the boxes, so a
-	renderer drawing in this order puts the boxes on top.
+	each side. The frame comes first in the canvas' children, then the groups and compound vertices, those of a region
+	after the ones enclosing it, then the edges, then the boxes, so a renderer drawing in this order puts the boxes on
+	top.
 
 	* A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, whose
 	  value is the laid out graph. It has a :class:`~pyTooling.Cartesian2D.Shapes.Port` per border port, pointing out of
@@ -487,33 +488,37 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 			routeEnds.append((route, sourceID, destinationID))
 
+		# The groups and compound vertices of each layout are on top of those of the layouts enclosing it.
 		vertexShapes: dict[Vertex, Shape[float]] = {}
-		for group in layout._groups.values():
-			vertex = group._vertex
-			if vertex is None:
-				canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
-				continue
+		boxes:        list[Shape[float]]         = []
+		for inner in layouts:
+			for group in inner._groups.values():
+				vertex = group._vertex
+				if vertex is None:
+					canvas.AddChild(self._DrawGroup(group, layout, xOffset, yOffset))
+					continue
 
-			placement =            placements[vertex]
-			vertexShapes[vertex] = shape = self._DrawGroupVertex(
-				placement, group, edgeEnds.get(vertex, ()), layout, xOffset, yOffset
-			)
-			shapes: list[Union[Shape[float], LineSegment2D[float]]] = [shape]
-			if group._header is not None:
-				shapes.append(self._DrawGroupVertexSeparator(placement, group, xOffset, yOffset))
+				placement =            placements[vertex]
+				vertexShapes[vertex] = shape = self._DrawGroupVertex(
+					placement, group, edgeEnds.get(vertex, ()), layout, xOffset, yOffset
+				)
+				shapes: list[Union[Shape[float], LineSegment2D[float]]] = [shape]
+				if group._header is not None:
+					shapes.append(self._DrawGroupVertexSeparator(placement, group, xOffset, yOffset))
 
-			canvas.AddChild(Group2D(None, shapes, value=group._path))
+				canvas.AddChild(Group2D(None, shapes, value=group._path))
 
-		boxes: list[Shape[float]] = []
-		for vertex, placement in placements.items():
-			if vertex not in vertexShapes:
-				vertexShapes[vertex] = shape = self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
-				if placement._regions is not None:
-					canvas.AddChild(self._DrawCompoundVertex(placement, shape, layout, xOffset, yOffset))
-				elif placement._header is None:
-					boxes.append(shape)
-				else:
-					boxes.append(Group2D(None, [shape, self._DrawVertexSeparator(placement, xOffset, yOffset)]))
+			for vertex, placement in inner._placements.items():
+				if vertex not in vertexShapes:
+					vertexShapes[vertex] = shape = self._DrawVertex(
+						placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset
+					)
+					if placement._regions is not None:
+						canvas.AddChild(self._DrawCompoundVertex(placement, shape, layout, xOffset, yOffset))
+					elif placement._header is None:
+						boxes.append(shape)
+					else:
+						boxes.append(Group2D(None, [shape, self._DrawVertexSeparator(placement, xOffset, yOffset)]))
 
 		for route, sourceID, destinationID in routeEnds:
 			edge = route._edge

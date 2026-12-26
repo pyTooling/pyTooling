@@ -1305,6 +1305,35 @@ class CompoundVertices(Testcase):
 			[vertices[name] for name in ("source", "a", "b", "c")], [child.Value for child in canvas.Children[5:]]
 		)
 
+	def test_Groups(self) -> None:
+		"""A group in a region is drawn after the compound vertex, whose group is drawn before it."""
+		graph, vertices, _ = self._Layout(LayoutDirection.TopToBottom)
+		block =   vertices["block"]
+		regions = graph.Subgraphs
+		groups =  {block: "outer", vertices["a"]: "inner", vertices["b"]: "inner/vertex", vertices["c"]: "inner"}
+		layout =  LayeredLayout(
+			group=lambda vertex: groups.get(vertex, None),
+			groupVertex=lambda vertex: vertex is vertices["b"],
+			children=lambda vertex: sorted(regions, key=lambda region: region.Name) if vertex is block else None
+		).Compute(graph)
+		first, second = layout.GetPlacement(block).Regions
+		canvas =        CanvasBuilder().Build(layout)
+		children =      canvas.Children
+
+		self.assertEqual("outer", children[0].Value)
+		self.assertIs(block, children[1].Children[0].Value)
+		self.assertEqual(["inner", "inner/vertex", "inner"], [child.Value for child in children[2:5]])
+		self.assertIs(vertices["b"], children[3].Children[0].Value)
+		for child, group in zip((children[2], children[4]), (first.Layout.Groups[0], second.Layout.Groups[0])):
+			self.assertAlmostEqual(group.BoundingBox.MinX + 10, child.BoundingBox.MinX)
+			self.assertAlmostEqual(group.BoundingBox.MaxY + 10, child.BoundingBox.MaxY)
+
+		routes = [*layout.Routes, *first.Layout.Routes]
+		self.assertEqual([route.Edge for route in routes], [child.Value for child in children[5:9]])
+		self.assertEqual(
+			[vertices[name] for name in ("source", "a", "c")], [child.Value for child in children[9:]]
+		)
+
 	def test_Separators(self) -> None:
 		"""A solid separator closes the header, a dashed one is between the regions."""
 		for direction in LayoutDirection:

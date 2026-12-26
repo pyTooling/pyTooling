@@ -1272,13 +1272,60 @@ connected to the edges outside and to the inner blocks.
   link into a region ends at a port on a side, which neither the first nor the last rank faces, e.g. on the north side
   in a left-to-right layout, or if links into two regions end at the same port.
 
-Groups or Compound Vertices?
+Groups and Compound Vertices
 ============================
 
 A group is a frame around vertices of one graph, optionally with a vertex (see
 :ref:`STRUCT/Graph/Layout/GroupVertices`). A compound vertex suits a vertex with a graph of its own: with several
-regions, or with pins connected to its inside. A layout has either groups or compound vertices: ``children`` with
-``group`` raises :exc:`ValueError`.
+regions, or with pins connected to its inside. A layout can have both, with either
+:class:`~pyTooling.Graph.Layout.Layered.GroupLayout`: a compound vertex is a member of a group like any other vertex,
+and every region has its own groups.
+
+.. pytooling:canvas::
+   :caption: The composite state ``Operational`` is in group ``powered``, its region has a group ``transfer``.
+
+   from pyTooling.Graph                import Graph, Subgraph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =   Graph()
+   control = Subgraph(graph, name="control")
+   states =  {name: Vertex(vertexID=name, graph=graph) for name in ("PowerOff", "Operational", "Error")}
+   states.update({name: Vertex(vertexID=name, subgraph=control) for name in ("Idle", "Fetch", "Burst")})
+   for source, destination, event in (
+     ("PowerOff", "Operational", "power on"), ("Error", "PowerOff", "reset"), ("Idle", "Fetch", "start"),
+     ("Fetch", "Burst", "valid"), ("Burst", "Idle", "done")
+   ):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   states["Error"].LinkFromVertex(states["Burst"], linkValue="fatal")
+   graph.EntryPoints =   (states["PowerOff"], )
+   control.EntryPoints = (states["Idle"], )
+   groups =              {"Operational": "powered", "Error": "powered", "Fetch": "transfer", "Burst": "transfer"}
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     edgeLabel=lambda edge: edge.Value,
+     group=lambda vertex: groups.get(vertex.ID),
+     children=lambda vertex: (control, ) if vertex is states["Operational"] else None
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6),
+     edgeCorner=ArcCorner(5)
+   ).Build(layout)
+
+* The group function is called for the vertices of every region, too. A path names a group of its own region, so the
+  groups of two regions may have the same path. :attr:`GraphLayout.Groups <pyTooling.Graph.Layout.GraphLayout.Groups>`
+  of a region's layout holds the groups of the region.
+* A link enters and leaves a region outside of the region's groups, and crosses the frame of the group holding its end
+  like an edge.
+* A compound vertex can't be the vertex of its group, because a group's vertex has no box of its own:
+  :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises :exc:`~pyTooling.Graph.Layout.LayoutError`, if
+  the group vertex function returns ``True`` for it.
 
 
 .. _STRUCT/Graph/Layout/BorderPorts:
