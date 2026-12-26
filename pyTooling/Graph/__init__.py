@@ -1852,91 +1852,29 @@ class Vertex(
 			yield self
 			return
 
-		# Local struct to create multiple linked-lists forming a paths from current node back to the starting point
-		# (actually a tree). Each node holds a reference to the vertex it represents.
-		# Hint: slotted classes are faster than '@dataclasses.dataclass'.
-		class Node(metaclass=ExtendedType, slots=True):
-			"""A node of the search tree: the vertex it represents and its predecessor on the path."""
-			parent: Node    #: Predecessor on the path back to the starting point.
-			ref:    Vertex  #: The vertex this node represents.
+		# Per discovered vertex: the previous vertex on the path from this vertex.
+		predecessors: dict[Vertex, Vertex] = {self: self}
+		queue:        Deque[Vertex]        = deque((self, ))
 
-			def __init__(self, parent: Node, ref: Vertex) -> None:
-				"""
-				Initialize a search tree node.
-
-				:param parent: Predecessor on the path back to the starting point.
-				:param ref:    The vertex this node represents.
-				"""
-				self.parent = parent
-				self.ref = ref
-
-			def __str__(self) -> str:
-				"""
-				Return a string representation of this search tree node.
-
-				:returns: The ID of the vertex this node represents.
-				"""
-				return f"Vertex: {self.ref.ID}"
-
-		# Initially add all reachable vertices to a queue if vertices to be processed.
-		startNode = Node(None, self)
-		visited: set[Vertex] = set()
-		queue: Deque[Node] = deque()
-
-		# Add starting vertex and all its children to the processing list.
-		# If a child is the destination, break immediately else go into 'else' branch and use BFS algorithm.
-		visited.add(self)
-		for edge in self._outboundEdges:
-			nextVertex = edge.Destination
-			if nextVertex is destination:
-				# Child is destination, so construct the last node for path traversal and break from loop.
-				destinationNode = Node(startNode, nextVertex)
-				break
-
-			if nextVertex is not self:
-				# Ignore backward-edges and side-edges.
-				# Here self-edges, because there is only the starting vertex in the list of visited edges.
-				visited.add(nextVertex)
-				queue.appendleft(Node(startNode, nextVertex))
-		else:
-			# Process queue until destination is found or no further vertices are reachable.
-			while queue:
-				node = queue.pop()
-				for edge in node.ref._outboundEdges:
-					nextVertex = edge.Destination
-					# Next reachable vertex is destination, so construct the last node for path traversal and break from loop.
-					if nextVertex is destination:
-						destinationNode = Node(node, nextVertex)
-						break
-
-					# Ignore backward-edges and side-edges.
-					if nextVertex not in visited:
-						visited.add(nextVertex)
-						queue.appendleft(Node(node, nextVertex))
-				# Next 3 lines realize a double-break if break was called in inner loop, otherwise continue with outer loop.
-				else:
-					continue
-				break
-			else:
+		# Process queue until destination is discovered or no further vertices are reachable.
+		while destination not in predecessors:
+			if len(queue) == 0:
 				# All reachable vertices have been processed, but destination was not among them.
 				raise DestinationNotReachable("Destination is not reachable.")
 
-		# Reverse order of linked list from destinationNode to startNode
-		currentNode = destinationNode
-		previousNode = destinationNode.parent
-		currentNode.parent = None
-		while previousNode is not None:
-			node = previousNode.parent
-			previousNode.parent = currentNode
-			currentNode = previousNode
-			previousNode = node
+			vertex = queue.popleft()
+			for edge in vertex._outboundEdges:
+				nextVertex = edge._destination
+				if nextVertex not in predecessors:
+					predecessors[nextVertex] = vertex
+					queue.append(nextVertex)
 
-		# Scan reversed linked-list and yield referenced vertices
-		yield startNode.ref
-		node = startNode.parent
-		while node is not None:
-			yield node.ref
-			node = node.parent
+		path = [vertex := destination]
+		while vertex is not self:
+			vertex = predecessors[vertex]
+			path.append(vertex)
+
+		yield from reversed(path)
 
 	def ShortestPathToByWeight(self, destination: Vertex) -> Generator[tuple[Vertex, EdgeWeightType], None, None]:
 		"""
@@ -1956,6 +1894,11 @@ class Vertex(
 		:raises DestinationNotReachable: If the destination vertex cannot be reached from this vertex.
 		"""
 		# Improvements: both-sided Dijkstra (search from start and destination to reduce discovered area.
+
+		# Trivial case if start is destination
+		if self is destination:
+			yield self, 0
+			return
 
 		# Per discovered vertex: the previous vertex on the shortest known path, and the path's length.
 		predecessors: dict[Vertex, Vertex]         = {}

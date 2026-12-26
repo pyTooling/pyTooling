@@ -43,6 +43,13 @@ Version 10.x (2026)
        <pyTooling.Graph.Layout.VertexPlacement.Header>`); ``CanvasBuilder`` draws the separator (style hook
        ``_VertexSeparatorStroke()``).
 
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph`
+
+     * :meth:`~pyTooling.Graph.Vertex.ShortestPathToByHops` is 1.5 to 20 times faster: it doesn't create a class per
+       call.
+
    .. rubric:: Bug Fixes
 
    * :mod:`pyTooling.CLIAbstraction`

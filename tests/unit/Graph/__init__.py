@@ -2195,6 +2195,23 @@ class IterateStartingFromVertex(Iterate):
 		with self.assertRaises(DestinationNotReachable):
 			print([v.ID for v in v0.ShortestPathToByHops(vList[9])])
 
+	def test_ShortestPathByHops(self) -> None:
+		"""The first discovered path of the fewest hops: the edges' order decides between equal ones."""
+		graph = Graph()
+		a, b, c, d, e = (Vertex(vertexID=name, graph=graph) for name in "ABCDE")
+		for source, destination in ((a, a), (a, b), (b, a), (b, c), (a, c), (c, d), (b, d)):
+			source.EdgeToVertex(destination)
+
+		self.assertListEqual([a],       list(a.ShortestPathToByHops(a)))
+		self.assertListEqual([a, b],    list(a.ShortestPathToByHops(b)))
+		self.assertListEqual([a, c],    list(a.ShortestPathToByHops(c)))
+		self.assertListEqual([a, b, d], list(a.ShortestPathToByHops(d)))
+		with self.assertRaises(DestinationNotReachable):
+			list(a.ShortestPathToByHops(e))
+
+		with self.assertRaises(DestinationNotReachable):
+			list(d.ShortestPathToByHops(a))
+
 	def test_ShortestPathByFixedWeight(self) -> None:
 		g = Graph()
 		vList = [Vertex(vertexID=i, graph=g) for i in range(0, self._GRAPH2.VertexCount)]
