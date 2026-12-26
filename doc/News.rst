@@ -10,7 +10,7 @@ release.
 Version 10.x (2026)
 *******************
 
-.. topic:: :gh:`v10.8.1 - 26.12.2026 <pyTooling/pyTooling/releases/v10.8.1>`
+.. topic:: :gh:`v10.9.0 - unreleased <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features
 
@@ -30,6 +30,8 @@ Version 10.x (2026)
        west and east side instead, whose offsets count from the separator (:attr:`VertexPlacement.Header
        <pyTooling.Graph.Layout.VertexPlacement.Header>`); ``CanvasBuilder`` draws the separator (style hook
        ``_VertexSeparatorStroke()``).
+
+.. topic:: :gh:`v10.8.1 - 26.12.2026 <pyTooling/pyTooling/releases/v10.8.1>`
 
    .. rubric:: CI Pipeline
 
