@@ -76,7 +76,10 @@ def toSineAndCosine(angle: float) -> tuple[float, float]:
 	   sine, cosine = toSineAndCosine(30)    # (0.49999999999999994, 0.8660254037844387)
 
 	:param angle: The angle in degrees, counterclockwise with the y-axis up.
-	:returns:     The sine and the cosine.
+	:returns:     A 2-tuple consisting of:
+
+	              * The sine of the angle.
+	              * The cosine of the angle.
 	"""
 	quarters, remainder = divmod(angle, 90)
 	if remainder == 0:
@@ -605,7 +608,10 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 		"""
 		Convert this 2D-Point to a simple 2-element tuple.
 
-		:returns: ``(x, y)`` tuple.
+		:returns: A 2-tuple consisting of:
+
+		          * The x-coordinate.
+		          * The y-coordinate.
 		"""
 		return self._x, self._y
 
@@ -1763,7 +1769,10 @@ class BaseVector2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Convert this 2D-vector to a simple 2-element tuple.
 
-		:returns: ``(x, y)`` tuple.
+		:returns: A 2-tuple consisting of:
+
+		          * The x-direction component.
+		          * The y-direction component.
 		"""
 		return self._xOffset, self._yOffset
 
@@ -2737,7 +2746,10 @@ class Size2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Convert this 2D-size to a simple 2-element tuple.
 
-		:returns: ``(width, height)`` tuple.
+		:returns: A 2-tuple consisting of:
+
+		          * The width.
+		          * The height.
 		"""
 		return self._width, self._height
 
@@ -3235,7 +3247,12 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Convert this bounding box to a simple 4-element tuple.
 
-		:returns: ``(minX, minY, maxX, maxY)`` tuple.
+		:returns: A 4-tuple consisting of:
+
+		          * The smallest x-coordinate.
+		          * The smallest y-coordinate.
+		          * The largest x-coordinate.
+		          * The largest y-coordinate.
 		"""
 		return self._minX, self._minY, self._maxX, self._maxY
 
@@ -4883,7 +4900,10 @@ class LineSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		Convert this 2D line segment to a simple 2-element tuple of 2D-point tuples.
 
-		:returns: ``((x1, y1), (x2, y2))`` tuple.
+		:returns: A 2-tuple consisting of:
+
+		          * The start point as a 2-tuple of its x- and y-coordinate.
+		          * The end point as a 2-tuple of its x- and y-coordinate.
 		"""
 		return self._start.ToTuple(), self._end.ToTuple()
 
@@ -6118,8 +6138,10 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		A point of the ellipse at the parametric angle ``t`` has the coordinates ``(cos(t), sin(t))``.
 
 		:param point: The point.
-		:returns:     The coordinate along the first axis divided by the first radius, and the coordinate along the second
-		              axis divided by the second radius.
+		:returns:     A 2-tuple consisting of:
+
+		              * The coordinate along the first axis divided by the first radius.
+		              * The coordinate along the second axis divided by the second radius.
 		"""
 		offsetX =   point._x - self._center._x
 		offsetY =   point._y - self._center._y
@@ -6146,8 +6168,10 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the parametric start angle and the signed parametric sweep angle of the arc.
 
-		:returns: The start angle in degrees, from 0 to 360, and the sweep angle in degrees, positive counterclockwise and
-		          negative clockwise.
+		:returns: A 2-tuple consisting of:
+
+		          * The start angle in degrees, from 0 to 360.
+		          * The sweep angle in degrees, positive counterclockwise and negative clockwise.
 		"""
 		startAngle = self._ParametricAngle(self._start)
 		endAngle =   self._ParametricAngle(self._end)
@@ -6165,7 +6189,10 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		differs from the distance by at most ``1e-12`` of the arc's length, besides the error of :attr:`Length`.
 
 		:param distance: The distance along the arc from its start point, from 0 to the arc's length.
-		:returns:        The new point and the new 2D-vector of length 1, pointing along the arc.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The new point.
+		                 * The unit tangent at that point, a new 2D-vector of length 1, pointing along the arc.
 		"""
 		firstRadius =            self._firstRadius
 		secondRadius =           self._secondRadius
@@ -6304,8 +6331,11 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		:param directionX: X-component of the unit direction.
 		:param directionY: Y-component of the unit direction.
-		:returns:          The new direction, and ``True``, if it was reversed, so the parametric angles turn by 180
-		                   degrees.
+		:returns:          A 2-tuple consisting of:
+
+		                   * The new direction.
+		                   * ``True``, if the direction was reversed, so the parametric angles turn by 180 degrees,
+		                     otherwise ``False``.
 		"""
 		if isReversed := directionX < 0 or (directionX == 0 and directionY < 0):
 			directionX = -directionX
@@ -6601,7 +6631,7 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to access the curve's control points (:attr:`_controlPoints`).
 
-		:returns: Tuple of control points, in curve order.
+		:returns: A tuple containing the control points, in curve order.
 		"""
 		return self._controlPoints
 
@@ -6657,7 +6687,10 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
 
 		:param t: The curve parameter, from 0 to 1.
-		:returns: The derivative's x- and y-component.
+		:returns: A 2-tuple consisting of:
+
+		          * The derivative's x-component.
+		          * The derivative's y-component.
 		"""
 
 	def _LengthBetween(self, start: Union[int, float], end: Union[int, float]) -> float:
@@ -6796,7 +6829,8 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		"""
 		Convert this 2D Bezier curve segment to a simple tuple of 2D-point tuples, in curve order.
 
-		:returns: ``((x0, y0), (x1, y1), ...)`` tuple, from the start point over the control points to the end point.
+		:returns: A tuple containing the points, each as a 2-tuple of its x- and y-coordinate, from the start point over the
+		          control points to the end point.
 		"""
 		return tuple(point.ToTuple() for point in (self._start, *self._controlPoints, self._end))
 
@@ -6952,7 +6986,10 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
 
 		:param t: The curve parameter, from 0 to 1.
-		:returns: The derivative's x- and y-component.
+		:returns: A 2-tuple consisting of:
+
+		          * The derivative's x-component.
+		          * The derivative's y-component.
 		"""
 		start =        self._start
 		controlPoint = self._controlPoints[0]
@@ -7290,7 +7327,10 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 		Compute the derivative of the curve by its curve parameter, the curve's tangent scaled by its speed.
 
 		:param t: The curve parameter, from 0 to 1.
-		:returns: The derivative's x- and y-component.
+		:returns: A 2-tuple consisting of:
+
+		          * The derivative's x-component.
+		          * The derivative's y-component.
 		"""
 		start =         self._start
 		controlPoint1 = self._controlPoints[0]

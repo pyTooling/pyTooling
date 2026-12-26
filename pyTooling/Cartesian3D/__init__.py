@@ -392,7 +392,11 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 		"""
 		Convert this 3D-Point to a simple 3-element tuple.
 
-		:returns: ``(x, y, z)`` tuple.
+		:returns: A 3-tuple consisting of:
+
+		          * The x-coordinate.
+		          * The y-coordinate.
+		          * The z-coordinate.
 		"""
 		return self._x, self._y, self._z
 
@@ -1202,7 +1206,11 @@ class BaseVector3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Convert this 3D-vector to a simple 3-element tuple.
 
-		:returns: ``(x, y, z)`` tuple.
+		:returns: A 3-tuple consisting of:
+
+		          * The x-direction component.
+		          * The y-direction component.
+		          * The z-direction component.
 		"""
 		return self._xOffset, self._yOffset, self._zOffset
 
@@ -1819,7 +1827,11 @@ class Size3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Convert this 3D-size to a simple 3-element tuple.
 
-		:returns: ``(width, height, depth)`` tuple.
+		:returns: A 3-tuple consisting of:
+
+		          * The width.
+		          * The height.
+		          * The depth.
 		"""
 		return self._width, self._height, self._depth
 
@@ -2360,7 +2372,14 @@ class BoundingBox3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		Convert this bounding box to a simple 6-element tuple.
 
-		:returns: ``(minX, minY, minZ, maxX, maxY, maxZ)`` tuple.
+		:returns: A 6-tuple consisting of:
+
+		          * The smallest x-coordinate.
+		          * The smallest y-coordinate.
+		          * The smallest z-coordinate.
+		          * The largest x-coordinate.
+		          * The largest y-coordinate.
+		          * The largest z-coordinate.
 		"""
 		return self._minX, self._minY, self._minZ, self._maxX, self._maxY, self._maxZ
 
@@ -4280,7 +4299,10 @@ class LineSegment3D(Segment3D[Coordinate], Generic[Coordinate]):
 		"""
 		Convert this 3D line segment to a simple 2-element tuple of 3D-point tuples.
 
-		:returns: ``((x1, y1, z1), (x2, y2, z2))`` tuple.
+		:returns: A 2-tuple consisting of:
+
+		          * The start point as a 3-tuple of its x-, y- and z-coordinate.
+		          * The end point as a 3-tuple of its x-, y- and z-coordinate.
 		"""
 		return self._start.ToTuple(), self._end.ToTuple()
 

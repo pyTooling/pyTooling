@@ -411,7 +411,7 @@ class PathPosition(metaclass=ExtendedType, slots=True):
 		"""
 		Return the values identifying the position within its class, for comparing and hashing.
 
-		:returns: Tuple of the position's values.
+		:returns: A tuple containing the position's values.
 		"""
 
 	def __eq__(self, other: Any) -> bool:
@@ -496,7 +496,9 @@ class PathPositionOfPath(PathPosition):
 		"""
 		Return the values identifying the position within its class: the fraction.
 
-		:returns: Tuple of the fraction.
+		:returns: A 1-tuple consisting of:
+
+		          * The fraction.
 		"""
 		return (self._fraction, )
 
@@ -576,7 +578,10 @@ class PathPositionOfSegment(PathPosition):
 		"""
 		Return the values identifying the position within its class: the segment and the fraction.
 
-		:returns: Tuple of the segment's index and the fraction.
+		:returns: A 2-tuple consisting of:
+
+		          * The segment's index.
+		          * The fraction.
 		"""
 		return (self._segment, self._fraction)
 
@@ -634,7 +639,9 @@ class PathPositionAtBend(PathPosition):
 		"""
 		Return the values identifying the position within its class: the bend.
 
-		:returns: Tuple of the bend's index.
+		:returns: A 1-tuple consisting of:
+
+		          * The bend's index.
 		"""
 		return (self._bend, )
 
@@ -2548,7 +2555,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		"""
 		Read-only property to access the polygon's corners (:attr:`_points`).
 
-		:returns: Tuple of corners, in drawing order.
+		:returns: A tuple containing the corners, in drawing order.
 		"""
 		return self._points
 
@@ -2557,7 +2564,7 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 		"""
 		Read-only property to access the polygon's edges (:attr:`_segments`).
 
-		:returns: Tuple of edges, the last one connecting the last corner back to the first one.
+		:returns: A tuple containing the edges, the last one connecting the last corner back to the first one.
 		"""
 		return self._segments
 
@@ -2930,7 +2937,10 @@ class RegularPolygonMixin(
 		"""
 		Compute the center of the regular polygon, the average of its corners.
 
-		:returns: The x- and y-coordinate of the center.
+		:returns: A 2-tuple consisting of:
+
+		          * The x-coordinate of the center.
+		          * The y-coordinate of the center.
 		"""
 		corners = self._points
 		count =   len(corners)
@@ -3115,7 +3125,13 @@ class Triangle(Polygon[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to return the inner angles at the corners.
 
-		:returns: Inner angles in degrees at the corners in :attr:`Points` order; their sum is 180 |degree|.
+		The angles are in the order of :attr:`Points`; their sum is 180 |degree|.
+
+		:returns: A 3-tuple consisting of:
+
+		          * The inner angle at the first corner in degrees.
+		          * The inner angle at the second corner in degrees.
+		          * The inner angle at the third corner in degrees.
 		"""
 		segment0, segment1, segment2 = self._segments
 		return (
@@ -3772,7 +3788,11 @@ class EquilateralTriangle(IsoscelesTriangle[Coordinate], EquilateralMixin, Regul
 		"""
 		Read-only property to return the inner angles at the corners: 60 |degree| each.
 
-		:returns: ``(60.0, 60.0, 60.0)``
+		:returns: A 3-tuple consisting of:
+
+		          * The inner angle at the first corner in degrees: ``60.0``.
+		          * The inner angle at the second corner in degrees: ``60.0``.
+		          * The inner angle at the third corner in degrees: ``60.0``.
 		"""
 		return 60.0, 60.0, 60.0
 
@@ -3868,7 +3888,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		:attr:`Segments` aren't updated. The trapezium takes ownership of the assigned points and releases its previous
 		corners.
 
-		:returns:                    Tuple of corners, in drawing order.
+		:returns:                    A tuple containing the corners, in drawing order.
 		:raises ValueError:          If ``None`` is assigned.
 		:raises TypeError:           If an assigned value is not iterable.
 		:raises ValueError:          If an element of an assigned iterable is None.
@@ -3937,7 +3957,7 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		An assigned iterable is stored as a tuple. Its elements are referenced, not copied, and the corners in
 		:attr:`Points` aren't updated.
 
-		:returns:           Tuple of edges, the last one connecting the last corner back to the first one.
+		:returns:           A tuple containing the edges, the last one connecting the last corner back to the first one.
 		:raises ValueError: If ``None`` is assigned.
 		:raises TypeError:  If an assigned value is not iterable.
 		:raises ValueError: If an element of an assigned iterable is None.
@@ -3980,8 +4000,10 @@ class Trapezium(Polygon[Coordinate], Generic[Coordinate]):
 		Moved, mirrored or rotated on its own, or added to a group, a diagonal disconnects, and the next access creates a
 		new one.
 
-		:returns: Two line segments without parent: from a copy of the first corner to a copy of the third corner, and from
-		          a copy of the second corner to a copy of the fourth corner.
+		:returns: A 2-tuple consisting of:
+
+		          * The line segment from a copy of the first corner to a copy of the third corner, without parent.
+		          * The line segment from a copy of the second corner to a copy of the fourth corner, without parent.
 		"""
 		first =   self._GetDerivedElement(self._DIAGONAL)
 		second =  self._GetDerivedElement(self._DIAGONAL + 1)
@@ -4590,8 +4612,10 @@ class Kite(Polygon[Coordinate], Generic[Coordinate]):
 		access and kept, later accesses return the same line segments, which move, mirror and rotate with the kite. Moved,
 		mirrored or rotated on its own, or added to a group, a diagonal disconnects, and the next access creates a new one.
 
-		:returns: Two line segments without parent: from a copy of the first corner to a copy of the third corner, and from
-		          a copy of the second corner to a copy of the fourth corner.
+		:returns: A 2-tuple consisting of:
+
+		          * The line segment from a copy of the first corner to a copy of the third corner, without parent.
+		          * The line segment from a copy of the second corner to a copy of the fourth corner, without parent.
 		"""
 		first =   self._GetDerivedElement(self._DIAGONAL)
 		second =  self._GetDerivedElement(self._DIAGONAL + 1)
@@ -6076,7 +6100,10 @@ class Ellipse(EllipticalGeometry2D[Coordinate], DerivedElementsMixin, Generic[Co
 		later accesses return the same points, which move, mirror and rotate with the ellipse. Changed on its own, a focus
 		disconnects, and the next access creates a new one.
 
-		:returns: Two points without owner: the first in the direction of the longer axis, the second opposite.
+		:returns: A 2-tuple consisting of:
+
+		          * The focus in the direction of the longer axis, a point without owner.
+		          * The focus opposite to the first one, a point without owner.
 		"""
 		first =  self._GetDerivedElement(self._FOCUS)
 		second = self._GetDerivedElement(self._FOCUS + 1)
@@ -9382,8 +9409,8 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to access the joints of the path's segments (:attr:`_points`).
 
-		:returns: Tuple of joints, from the start point of the first segment to the end point of the last one. A closed
-		          path lists its start point once.
+		:returns: A tuple containing the joints, from the start point of the first segment to the end point of the last one.
+		          A closed path lists its start point once.
 		"""
 		return self._points
 
@@ -9392,7 +9419,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Read-only property to access the path's edges (:attr:`_segments`).
 
-		:returns: Tuple of edges, in drawing order.
+		:returns: A tuple containing the edges, in drawing order.
 		"""
 		return self._segments
 
@@ -9598,7 +9625,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		"""
 		Compute the lengths of the path's segments, numerically for an elliptical arc or a Bezier curve.
 
-		:returns: Tuple of the segments' lengths, in drawing order.
+		:returns: A tuple containing the segments' lengths, in drawing order.
 		"""
 		return tuple(segment.Length for segment in self._segments)
 
@@ -9627,7 +9654,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		:param distance: The distance along the path from its start point, from 0 to the path's length.
 		:param lengths:  The lengths of the path's segments, as computed by :meth:`_SegmentLengths`.
-		:returns:        The new point and the new 2D-vector of length 1.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The new point.
+		                 * The unit tangent at that point, a new 2D-vector of length 1, pointing along the path.
 		"""
 		for index, length in enumerate(lengths):
 			if distance < length:

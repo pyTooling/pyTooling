@@ -5368,7 +5368,7 @@ class Text(Element2D[Coordinate], StyleMixin, Generic[Coordinate]):
 
 		A text without a newline has one line.
 
-		:returns: Tuple of lines, without the newlines.
+		:returns: A tuple containing the lines, without the newlines.
 		"""
 		return tuple(self._content.split("\n"))
 
