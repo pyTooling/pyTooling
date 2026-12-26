@@ -266,8 +266,8 @@ class Port(metaclass=ExtendedType, slots=True):
 	Additionally, it gives the rank of the port among the ports of its side (:attr:`PortConstraint.FixedOrder`), or its
 	distance from the side's first corner (:attr:`PortConstraint.FixedPosition`): the left corner of the north and south
 	side, the upper corner of the east and west side. In a box with a header row (:attr:`VertexPlacement.Header`), the
-	offset of a port on the east and west side counts from the separator, so it doesn't depend on the font's size. Ports
-	of equal side, order and offset are one connection point.
+	offset of a port on the east and west side counts from the separator, so it doesn't depend on the font's size. An
+	offset beyond the side grows the box. Ports of equal side, order and offset are one connection point.
 
 	A named port may have a :attr:`Label`, like a pin's name, which is written inside the box next to the port.
 	"""

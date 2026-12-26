@@ -1088,6 +1088,30 @@ class GroupVertices(Testcase):
 		self.assertEqual(0, throughBoxes(layout))
 		self.assertEqual([], endsOffBorders(layout))
 
+	def test_LargeOffset(self) -> None:
+		"""The frame of a group's vertex grows by a port's offset beyond its side plus the port's room."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		pins =  {
+			"in":  Port(PortSide.West, offset=300, label="start"),
+			"err": Port(PortSide.South, offset=400, label="error")
+		}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy,
+					ports=lambda vertex: pins if vertex is busy else None
+				).Compute(graph)
+				frame = layout.GetGroup("Busy").BoundingBox
+				ports = layout.GetPlacement(busy).Ports
+
+				self.assertAlmostEqual(300 + 10, frame.Height)
+				self.assertAlmostEqual(400 + 15 + 4, frame.Width)
+				self.assertAlmostEqual(frame.MinY + 300, ports["in"].LabelBoundingBox.Center.Y)
+				self.assertAlmostEqual(frame.MinX + 400, ports["err"].LabelBoundingBox.Center.X)
+
 	def test_PortLabels_North(self) -> None:
 		"""A label of a group vertex' north port raises a LayoutError: the header holds the vertex' label."""
 		graph = compositeState()

@@ -83,13 +83,14 @@ from pyTooling.Graph.Layout  import LayoutDirection, LayoutError, PortSide, Port
 _Connections = tuple[
 	list[PortSide], list[Hashable], list[Hashable], dict[Hashable, list[int]], dict[Hashable, list[int]],
 	dict[tuple[int, PortSide], list[Hashable]], dict[Hashable, PortSide], dict[Hashable, int],
-	list[dict[Hashable, Hashable]]
+	list[dict[Hashable, Hashable]], dict[Hashable, float]
 ]
 """
 The connections of the chains' ends to the boxes: for each end, its abstract side, the key of its line leaving the box
 and the key of its connection point; the ends of each connection point and of each line; the lines of each side of a
-node; the side of the lane of each line on the west or east side; the node at the other end of each line; and for each
-vertex, the keys of its named ports by name.
+node; the side of the lane of each line on the west or east side; the node at the other end of each line; for each
+vertex, the keys of its named ports by name; and the room each named port with an offset and a label needs up to the end
+of its side.
 """
 
 
@@ -99,15 +100,16 @@ class RoutingMixin(
 	mixin=True,
 	expects=(
 		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portSpacing", "_mergeEdges", "_port", "_ports",
-		"_edgePort", "_BreakCycles"
+		"_edgePort", "_padding", "_BreakCycles", "_TextSize"
 	)
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
 	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_arrowLength``,
-	``_portSpacing`` and ``_mergeEdges``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting ports, and the
-	cycle breaking ``_BreakCycles``, which orders the tracks of a channel.
+	``_portSpacing``, ``_mergeEdges`` and ``_padding``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting
+	ports, the cycle breaking ``_BreakCycles``, which orders the tracks of a channel, and ``_TextSize``, which measures
+	the ports' labels.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -324,12 +326,17 @@ class RoutingMixin(
 		lane:      dict[Hashable, PortSide]                   = {}
 		other:     dict[Hashable, int]                        = {}
 		namedKeys: list[dict[Hashable, Hashable]]             = []
+		rooms:     dict[Hashable, float]                      = {}
 		for node, ports in enumerate(named):
 			keys = {}
 			if ports is not None:
 				for name, port in ports.items():
 					keys[name] =  key = (node, toAbstract[port._side], port._order, port._offset, None, name)
 					points[key] = []
+					if port._offset is not None and port._label is not None:
+						labelWidth, labelHeight = self._TextSize(port._label)
+						isAlongX =                port._side is PortSide.North or port._side is PortSide.South
+						rooms[key] =              (labelWidth if isAlongX else labelHeight) / 2 + self._padding
 
 			namedKeys.append(keys)
 
@@ -374,26 +381,12 @@ class RoutingMixin(
 				points.setdefault(key, []).append(end)
 				slots[line].append(end)
 
-		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys
-
-	def _SideLength(self, spreadCount: int, offsets: list[float], length: float, reserve: float) -> float:
-		"""
-		Return the length of a side of a box, which its connection points need.
-
-		:param spreadCount: Number of connection points spread evenly on the side.
-		:param offsets:     Offsets of the connection points at a given position, counted from the end of parameter
-		                    ``reserve``.
-		:param length:      Length of the side before.
-		:param reserve:     Length at one end of the side, where no connection point is spread: a header row's height, or
-		                    ``0.0``.
-		:returns:           The length of the side, grown, if its connection points need more room.
-		"""
-		needed = max([(spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
-		return max(length, reserve + needed)
+		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys, rooms
 
 	def _GrowBoxes(
 		self,
 		sides:    dict[tuple[int, PortSide], list[Hashable]],
+		rooms:    dict[Hashable, float],
 		sizes:    list[float],
 		depths:   list[float],
 		reserves: list[float]
@@ -401,26 +394,50 @@ class RoutingMixin(
 		"""
 		Grow the boxes, until each side has the length its connection points need.
 
+		Connection points spread evenly need the port spacing between two of them and up to the ends of the side. An offset
+		beyond the side needs the offset plus the room of the connection point up to the end of the side: the port spacing,
+		or half its label plus the padding, whichever is larger, so its label is beside it. An offset on the side doesn't
+		grow the box.
+
 		:param sides:    The connection points of each side of a node.
+		:param rooms:    The room of the connection points with a label up to the end of their side.
 		:param sizes:    The size of each vertex' box along its rank, grown in place.
 		:param depths:   The size of each vertex' box across the ranks, grown in place.
 		:param reserves: The height of each vertex' header row, above the ports of its west and east side on the screen,
-		                 or ``0.0``.
+		                 or ``0.0``; no connection point is spread there, and their offsets count from the separator.
 		:returns:        The length of each side, on which its connection points are placed: the length of the grown box'
-		                 side, if one of them has an offset, else a part of it in its middle.
+		                 side, if one of them has an offset or an offset grew the box, else a part of it in its middle.
 		"""
-		lengths = {}
+		lengths: dict[tuple[int, PortSide], float] = {}
 		for (node, side), keys in sides.items():
-			alongRank =   side is PortSide.North or side is PortSide.South
-			boxLengths =  sizes if alongRank else depths
-			offsets =     [key[3] for key in keys if key[3] is not None]
-			spreadCount = len(keys) if len(offsets) < len(keys) else 0
-			reserve =     reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
-			boxLengths[node] = lengths[(node, side)] = self._SideLength(spreadCount, offsets, boxLengths[node], reserve)
+			alongRank =  side is PortSide.North or side is PortSide.South
+			boxLengths = sizes if alongRank else depths
+			if len(keys) > 1 and any(key[3] is None for key in keys):
+				reserve =          reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+				boxLengths[node] = max(boxLengths[node], reserve + (len(keys) + 1) * self._portSpacing)
+
+			lengths[(node, side)] = boxLengths[node]
+
+		needs: dict[tuple[int, bool], float] = {}
+		for (node, side), keys in sides.items():
+			alongRank = side is PortSide.North or side is PortSide.South
+			reserve =   reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			length =    sizes[node] if alongRank else depths[node]
+			for key in keys:
+				if key[3] is not None and reserve + key[3] > length + 1e-6:
+					need =                     reserve + key[3] + max(self._portSpacing, rooms.get(key, 0.0))
+					needs[(node, alongRank)] = max(needs.get((node, alongRank), 0.0), need)
+
+		for (node, alongRank), need in needs.items():
+			if alongRank:
+				sizes[node] = need
+			else:
+				depths[node] = need
 
 		for (node, side), keys in sides.items():
-			if any(key[3] is not None for key in keys):
-				lengths[(node, side)] = sizes[node] if side is PortSide.North or side is PortSide.South else depths[node]
+			alongRank = side is PortSide.North or side is PortSide.South
+			if (node, alongRank) in needs or any(key[3] is not None for key in keys):
+				lengths[(node, side)] = sizes[node] if alongRank else depths[node]
 
 		return lengths
 
@@ -530,7 +547,7 @@ class RoutingMixin(
 		                    * For each end, its rank, if its line leads around the box on the east. It equals the first one,
 		                      if the line doesn't lead around the box.
 		"""
-		endSide, _, endPoint, points, _, _, _, _, _ = connections
+		endSide, _, endPoint, points, _, _, _, _, _, rooms = connections
 		flipped =  self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		endCount = len(endSide)
 
@@ -539,7 +556,7 @@ class RoutingMixin(
 		for key in points:
 			sides.setdefault((key[0], key[1]), []).append(key)
 
-		lengths = self._GrowBoxes(sides, list(sizes), list(depths), reserves)
+		lengths = self._GrowBoxes(sides, rooms, list(sizes), list(depths), reserves)
 		estimate: dict[Hashable, float] = {}
 		for (node, side), keys in sides.items():
 			alongRank = side is PortSide.North or side is PortSide.South
@@ -655,7 +672,7 @@ class RoutingMixin(
 		                    * For each vertex, the room its lanes need on its east side.
 		                    * For each vertex, the abstract side and position of each named port by name.
 		"""
-		endSide, endKey, _, points, slots, lines, lane, other, namedKeys = connections
+		endSide, endKey, _, points, slots, lines, lane, other, namedKeys, rooms = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		vertexCount = len(sizes)
 		endCount =    len(endSide)
@@ -727,7 +744,7 @@ class RoutingMixin(
 
 			return group, 0 if order is not None else 1, nearby, end
 
-		lengths = self._GrowBoxes(sides, sizes, depths, reserves)
+		lengths = self._GrowBoxes(sides, rooms, sizes, depths, reserves)
 		for (node, side), keys in sides.items():
 			alongRank = side is PortSide.North or side is PortSide.South
 			ordered =   self._ApplyOrders(sorted(keys, key=sortKey), flipped and not alongRank)

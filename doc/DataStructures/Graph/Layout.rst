@@ -208,10 +208,11 @@ its offset from the side's first corner (in a box with a header row, from the se
 direction. The ports of a side are spread evenly, sorted by their order or by the position of their other end, its port
 included, and a box grows, if its ports need more room than ``portSpacing`` between two of them. Ports with an offset
 divide their side into gaps: each other port in turn goes into the gap, in which it keeps the largest distance to its
-neighbours. A port on a side facing along the rank, or on the side facing away from the edge's other end, is connected
-through a lane beside the box. Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside
-the box; ports of a given order keep it, even if their lines cross there. The innermost lane, like the innermost
-self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
+neighbours. An offset beyond the side grows the box, up to the port's room behind it: ``portSpacing``, or half the
+port's label plus the padding, whichever is larger. A port on a side facing along the rank, or on the side facing away
+from the edge's other end, is connected through a lane beside the box. Ports, whose order the layout chooses, are
+sorted, so that their lines don't cross beside the box; ports of a given order keep it, even if their lines cross there.
+The innermost lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
 
 .. code-block:: python
 
@@ -388,10 +389,10 @@ the default style, e.g. blocks with header rows beside terminals with centered l
   between two of them, grow the box, the header row keeps its height.
 * The layout spreads the ports of the box' west and east side below the separator. The offset of a port on the west or
   east side (:attr:`Port.Offset <pyTooling.Graph.Layout.Port.Offset>`) counts from the separator, so a block's pin
-  offsets don't depend on the font's size; a larger offset grows the box.
-  :attr:`PortPlacement.Position <pyTooling.Graph.Layout.PortPlacement.Position>` is the position on the box. The ports
-  of the north side are on the box' top border, their offsets count from the left corner, their labels are below the
-  separator.
+  offsets don't depend on the font's size; an offset beyond the side grows the box, up to the port's room behind it (see
+  :ref:`STRUCT/Graph/Layout/Ports`). :attr:`PortPlacement.Position
+  <pyTooling.Graph.Layout.PortPlacement.Position>` is the position on the box. The ports of the north side are on the
+  box' top border, their offsets count from the left corner, their labels are below the separator.
 * A size (see :ref:`STRUCT/Graph/Layout/Sizes`) grows the box below the header row.
 * A group's vertex keeps its label in the group's header (see :ref:`STRUCT/Graph/Layout/GroupVertices`), and its
   placement has no header row.

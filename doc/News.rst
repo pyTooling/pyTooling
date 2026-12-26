@@ -89,6 +89,9 @@ Version 10.x (2026)
      * A :class:`~pyTooling.Graph.Layout.Port` with an ``offset`` was off its place, if the ports of the opposite side
        grew the box: the offset counted from the corner of the smaller box, unless the opposite side's ports were laid
        out first.
+     * An ``offset`` of a :class:`~pyTooling.Graph.Layout.Port` beyond its side grew the box only up to the port, so it
+       was on the box' corner, and its label was pushed over the label next to it. Now the box also has the port's room
+       behind it: ``portSpacing``, or half the label plus the padding, whichever is larger.
 
    * :mod:`pyTooling.TerminalUI`
 

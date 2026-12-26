@@ -530,6 +530,75 @@ class PortLabels(Testcase):
 		self.assertAlmostEqual(box.MinY + 4, west.MinY)
 		self.assertAlmostEqual(box.MinX + 4, west.MinX)
 
+	def test_LargeOffset(self) -> None:
+		"""A box grows by a port's offset beyond its side plus the port's room; the label stays beside the port."""
+		for side in PortSide:
+			isAlongX = side is PortSide.North or side is PortSide.South
+			for label, portSpacing, room in (
+				(None,             10, 10),
+				("p",              10, 10),
+				("p",              25, 25),
+				("enable",         10, 18 + 4 if isAlongX else 10),
+				("one\ntwo\nthree", 10, 15 + 4 if isAlongX else 17 + 4)
+			):
+				pins = {"near": Port(side, offset=80 - 2 * room, label="p"), "far": Port(side, offset=80, label=label)}
+				for direction in LayoutDirection:
+					for style in (BoxStyle(), BoxStyle(header=True)):
+						with self.subTest(
+							side=side.name, label=label, spacing=portSpacing, direction=direction.name, header=style.Header
+						):
+							layout =    self._Block(pins, "r", direction=direction, portSpacing=portSpacing, defaultBoxStyle=style)
+							placement = layout.Placements[0]
+							box =       placement.BoundingBox
+							far =       placement.Ports["far"]
+							near =      placement.Ports["near"]
+							if isAlongX:
+								self.assertAlmostEqual(80 + room, box.Width)
+								self.assertAlmostEqual(box.MinX + 80, far.Position.X)
+							else:
+								header = placement.Header or 0.0
+								self.assertAlmostEqual(header + 80 + room, box.Height)
+								self.assertAlmostEqual(box.MinY + header + 80, far.Position.Y)
+
+							if label is not None:
+								center = far.LabelBoundingBox.Center
+								self.assertAlmostEqual(
+									far.Position.X if isAlongX else far.Position.Y, center.X if isAlongX else center.Y
+								)
+								self.assertFalse(overlaps(near.LabelBoundingBox, far.LabelBoundingBox))
+
+	def test_LargeOffset_BothSides(self) -> None:
+		"""Offsets beyond opposite sides both get their room, whichever port is named first."""
+		west = {"w": Port(PortSide.West, offset=50, label="w")}
+		east = {"e": Port(PortSide.East, offset=55, label="e")}
+		for pins in ({**west, **east}, {**east, **west}):
+			for direction in LayoutDirection:
+				with self.subTest(first=next(iter(pins)), direction=direction.name):
+					placement = self._Block(pins, direction=direction).Placements[0]
+					box =       placement.BoundingBox
+
+					self.assertAlmostEqual(55 + 10, box.Height)
+					self.assertAlmostEqual(box.MinY + 50, placement.Ports["w"].Position.Y)
+					self.assertAlmostEqual(box.MinY + 55, placement.Ports["e"].Position.Y)
+
+	def test_LargeOffset_Inside(self) -> None:
+		"""A box, whose side is long enough for an offset, doesn't grow, also for a port near or on the last corner."""
+		for offset in (45, 60):
+			with self.subTest(offset=offset):
+				pins =   {"n": Port(PortSide.North, offset=offset), "w": Port(PortSide.West, offset=offset, label="w")}
+				layout = self._Block(pins, size=lambda vertex: Size2D(60, 60))
+				box =    layout.Placements[0].BoundingBox
+
+				self.assertAlmostEqual(60, box.Width)
+				self.assertAlmostEqual(60, box.Height)
+				self.assertAlmostEqual(box.MinX + offset, layout.Placements[0].Ports["n"].Position.X)
+				self.assertAlmostEqual(box.MinY + offset, layout.Placements[0].Ports["w"].Position.Y)
+
+		pins =   {number: Port(PortSide.West) for number in range(4)}
+		layout = self._Block({"e": Port(PortSide.East, offset=45), **pins})
+
+		self.assertAlmostEqual(5 * 10, layout.Placements[0].BoundingBox.Height)
+
 	def test_Directions(self) -> None:
 		"""A port's side and its label's place are those on the screen, in every direction."""
 		ports = {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="sum")}
@@ -724,8 +793,8 @@ class HeaderRows(Testcase):
 		layout =    self._Block({"a": Port(PortSide.West, offset=40, label="a")})
 		placement = layout.Placements[0]
 
-		self.assertAlmostEqual(18 + 40, placement.BoundingBox.Height)
-		self.assertAlmostEqual(placement.BoundingBox.MaxY, placement.Ports["a"].Position.Y)
+		self.assertAlmostEqual(18 + 40 + 10, placement.BoundingBox.Height)
+		self.assertAlmostEqual(placement.BoundingBox.MinY + 18 + 40, placement.Ports["a"].Position.Y)
 
 	def test_Header_Offsets_Directions(self) -> None:
 		"""The offsets count from the separator in every direction; a font's size doesn't move the ports."""
