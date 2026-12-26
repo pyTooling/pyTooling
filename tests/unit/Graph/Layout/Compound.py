@@ -179,15 +179,17 @@ FIRST_SIDES = {
 """The sides facing the first and the last rank per direction: the sides of the input and output pins."""
 
 
-def randomHierarchy(seed: int) -> Graph:
+def randomHierarchy(seed: int, linkCount: int = 0) -> Graph:
 	"""
 	Return a random graph of compound vertices, nested up to two levels deep, with links at the compound vertices.
 
-	:param seed: Seed of the random numbers.
-	:returns:    The graph.
+	:param seed:      Seed of the random numbers.
+	:param linkCount: Optional, number of links between two vertices of different levels. Default: ``0``.
+	:returns:         The graph.
 	"""
-	random = Random(seed)
-	graph =  Graph()
+	random =  Random(seed)
+	graph =   Graph()
+	members = []
 
 	def fill(container: dict[str, Any], owner: Nullable[Vertex], depth: int) -> None:
 		"""
@@ -201,6 +203,7 @@ def randomHierarchy(seed: int) -> Graph:
 		for _ in range(random.randint(1, 2 * len(vertices))):
 			random.choice(vertices).EdgeToVertex(random.choice(vertices))
 
+		members.extend(vertices)
 		if owner is not None:
 			for _ in range(random.randint(0, 2)):
 				owner.LinkToVertex(random.choice(vertices))
@@ -215,6 +218,18 @@ def randomHierarchy(seed: int) -> Graph:
 					fill({"subgraph": subgraph}, vertex, depth + 1)
 
 	fill({"graph": graph}, None, 0)
+	while linkCount > 0:
+		source =      random.choice(members)
+		destination = random.choice(members)
+		if source._subgraph is destination._subgraph:
+			continue
+		elif destination._subgraph is None:
+			destination.LinkFromVertex(source)
+		else:
+			source.LinkToVertex(destination)
+
+		linkCount -= 1
+
 	return graph
 
 
@@ -670,15 +685,15 @@ class Regions(CompoundTestcase):
 		self._Check(layout)
 		self.assertFalse(layout.GetPlacement(states["Operational"]).IsCompound)
 
-	def test_Links(self) -> None:
-		"""Links between other levels aren't routed, but listed in the outermost layout."""
+	def test_OmittedLinks(self) -> None:
+		"""A link between two regions, and one to a vertex left out, are listed in the outermost layout."""
 		graph, states = statechart()
-		outbound =      states["PowerOff"].LinkToVertex(states["Up"])
-		between =       states["Idle"].LinkToVertex(states["Data"])
-		layout =        LayeredLayout(children=regions).Compute(graph)
+		between = states["Idle"].LinkToVertex(states["Up"])
+		leftOut = states["Error"].LinkFromVertex(states["Data"])
+		layout =  LayeredLayout(children=regions).Compute(graph, (states["PowerOff"], states["Operational"]))
 
 		self._Check(layout)
-		self.assertEqual({outbound, between}, set(layout.OmittedEdges))
+		self.assertEqual({between, leftOut}, {edge for edge in layout.OmittedEdges if isinstance(edge, Link)})
 		self.assertEqual((), layout.GetPlacement(states["Operational"]).Regions[0].Layout.OmittedEdges)
 		self.assertEqual((), LayeredLayout().Compute(graph, graph.IterateVertices()).OmittedEdges)
 
@@ -884,6 +899,99 @@ class OwnerLinks(CompoundTestcase):
 		"""Random hierarchies with links at the compound vertices keep the invariants in every direction."""
 		for seed in range(20):
 			graph = randomHierarchy(seed)
+			for direction in LayoutDirection:
+				with self.subTest(seed=seed, direction=direction.name):
+					self._Check(LayeredLayout(direction=direction, children=regions).Compute(graph))
+
+
+class CrossLevelLinks(CompoundTestcase):
+	def test_Statechart(self) -> None:
+		"""A link leaving two composite states, one entering a composite state, and one within a region."""
+		graph, states = statechart()
+		fatal =  states["Error"].LinkFromVertex(states["Data"], linkValue="fatal")
+		resume = states["PowerOff"].LinkToVertex(states["Up"], linkValue="resume")
+		abort =  states["Data"].LinkToVertex(states["Idle"], linkValue="abort")
+		into =   states["Fetch"].LinkToVertex(states["Address"], linkValue="into")
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					layout = LayeredLayout(
+						direction=direction, edgeRouting=routing, edgeLabel=lambda edge: edge.Value, children=regions
+					).Compute(graph)
+					self._Check(layout)
+					self.assertEqual((), layout.OmittedEdges)
+
+					control =               layout.GetPlacement(states["Operational"]).Regions[0].Layout
+					firstSide, lastSide =   FIRST_SIDES[direction]
+					for link, holder in ((fatal, layout), (resume, layout), (abort, control), (into, control)):
+						route = holder.GetRoute(link)
+						self.assertIs(holder, route.Parent)
+						self.assertIs(lastSide, route.SourceSide)
+						self.assertIs(lastSide if link is abort else firstSide, route.DestinationSide)
+						self.assertIsNone(route.SourcePort)
+						self.assertIsNone(route.DestinationPort)
+						self.assertEqual([link.Value], [label.Label for label in route.Labels])
+
+					self.assertFalse(layout.GetRoute(fatal).IsReversed)
+					self.assertTrue(control.GetRoute(abort).IsReversed)
+
+	def test_Enclosing(self) -> None:
+		"""A link between a compound vertex and a vertex two levels inside ends at the border from the inside."""
+		graph, states = statechart()
+		operational = states["Operational"]
+		enter =       operational.LinkToVertex(states["Address"])
+		leave =       operational.LinkFromVertex(states["Data"])
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(direction=direction, children=regions).Compute(graph)
+				self._Check(layout)
+				self.assertIs(FIRST_SIDES[direction][0], layout.GetRoute(enter).SourceSide)
+				self.assertIs(FIRST_SIDES[direction][1], layout.GetRoute(leave).DestinationSide)
+
+	def test_NamedPorts(self) -> None:
+		"""A link between vertices in two compound vertices ends at their named ports."""
+		graph =    Graph()
+		vertices = {}
+		for name in ("first", "second"):
+			subgraph =                  Subgraph(graph, name=name)
+			vertices[name] =            Vertex(vertexID=name, graph=graph, keyValuePairs={"regions": (subgraph, )})
+			vertices[f"{name}.inner"] = Vertex(vertexID=f"{name}.inner", subgraph=subgraph)
+
+		link =  vertices["first.inner"].LinkToVertex(vertices["second.inner"])
+		inner = {vertices["first.inner"], vertices["second.inner"]}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				firstSide, lastSide = FIRST_SIDES[direction]
+				pins =                {"in": Port(firstSide, label="in"), "out": Port(lastSide, label="out")}
+				layout =              LayeredLayout(
+					direction=direction,
+					children=regions,
+					ports=lambda vertex: pins if vertex in inner else None,
+					edgePort=lambda vertex, edge: "out" if vertex is edge.Source else "in"
+				).Compute(graph)
+				self._Check(layout)
+				route = layout.GetRoute(link)
+				self.assertEqual("out", route.SourcePort.Name)
+				self.assertEqual("in", route.DestinationPort.Name)
+				self.assertEqual("first.inner", route.SourcePort.Parent.Label)
+				self.assertIsNone(layout.GetPlacement(vertices["first"]).Ports)
+
+	def test_BorderPorts(self) -> None:
+		"""The frame of the outermost layout encloses links into regions."""
+		graph, states = statechart()
+		link =          states["PowerOff"].LinkToVertex(states["Up"])
+		layout =        LayeredLayout(borderPorts=True, children=regions).Compute(
+			graph, (states["PowerOff"], states["Operational"])
+		)
+
+		self._Check(layout)
+		self.assertEqual(2, layout.BorderPortCount)
+		self.assertTrue(inside(layout.GetRoute(link).BoundingBox, layout.Frame))
+
+	def test_Random(self) -> None:
+		"""Random hierarchies with links between any two levels keep the invariants in every direction."""
+		for seed in range(20):
+			graph = randomHierarchy(seed, 6)
 			for direction in LayoutDirection:
 				with self.subTest(seed=seed, direction=direction.name):
 					self._Check(LayeredLayout(direction=direction, children=regions).Compute(graph))

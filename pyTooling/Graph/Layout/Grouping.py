@@ -77,7 +77,7 @@ from pyTooling.Cartesian2D   import Point2D, BoundingBox2D
 from pyTooling.Graph.Layout  import LayoutError, PortSide, Port, EdgeEnd
 
 if TYPE_CHECKING:
-	from pyTooling.Graph.Layout.Layered import _Route
+	from pyTooling.Graph.Layout.Layered import _Route, _PortRequest
 
 
 @export
@@ -112,7 +112,8 @@ class GroupingMixin(
 		exitPoints:   list[int],
 		borderLabels: dict[Edge, tuple[str, float, float]],
 		labels:       dict[Vertex, str],
-		portRooms:    list[dict[PortSide, float]]
+		portRooms:    list[dict[PortSide, float]],
+		requestPort:  _PortRequest
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
 		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
@@ -160,6 +161,7 @@ class GroupingMixin(
 		:param labels:       The label of each vertex, by vertex.
 		:param portRooms:    The room of each vertex' port labels on each side of its box: the longest label across the
 		                     side plus the padding, or ``0.0``.
+		:param requestPort:  Function returning the port requested for an edge's end at a vertex, and its name.
 		:returns:            A 9-tuple consisting of:
 
 		                     * The box of each vertex.
@@ -453,12 +455,12 @@ class GroupingMixin(
 
 					return Port(inSide if vertex is temp._destination else outSide, offset=borderEnds[vertex]), None
 				elif not isinstance(item, tuple):
-					return self._RequestPort(vertexList[item], edge, ports)
+					return requestPort(vertexList[item], edge, ports)
 
 				leaving = vertex is temp._source
 				end =     edge._source if leaving else edge._destination
 				if item in groupVertices and vertexList[groupVertices[item]] is end:
-					return self._RequestPort(end, edge, namedPorts[groupVertices[item]])
+					return requestPort(end, edge, namedPorts[groupVertices[item]])
 
 				point =   children[item][9][(edge, leaving)]
 				side =    outSide if leaving else inSide

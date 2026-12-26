@@ -1081,9 +1081,10 @@ class EdgeRoute(Base["GraphLayout"]):
 	:attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`) is still routed from its source to
 	its destination.
 
-	A link between a compound vertex and a vertex in one of its regions is routed, too: :attr:`Edge` is the link, and the
-	route is in the layout placing the compound vertex. At the compound vertex, the route ends at the box from the inside,
-	at a named port, or, on the box' top side without a named port, on the separator below the header row.
+	With compound vertices, a link is routed, too: :attr:`Edge` is the link, and the route is in the innermost layout
+	placing both ends, directly or in regions. It crosses the box of each compound vertex holding one end. An end at the
+	compound vertex holding the other end is at the box from the inside, at a named port, or, on the box' top side without
+	a named port, on the separator below the header row.
 
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
@@ -1301,7 +1302,7 @@ class EdgeRoute(Base["GraphLayout"]):
 		"""
 		Read-only property to access the routed edge (:attr:`_edge`).
 
-		:returns: The edge, or the link between a compound vertex and a vertex in one of its regions.
+		:returns: The edge, or the link between vertices of different levels.
 		"""
 		return self._edge
 
@@ -2095,7 +2096,8 @@ class GraphLayout(Base[RegionPlacement]):
 		Read-only property to access the edges between a laid out vertex and a vertex left out (:attr:`_omittedEdges`).
 
 		An omitted edge is routed to a border port, if the layout has a :attr:`Frame`. In a layout with compound vertices,
-		the links, which aren't routed, are listed in the outermost layout after the edges; they have no border port.
+		the links to a vertex left out, and those between two regions of one compound vertex, are listed in the outermost
+		layout after the edges; they have no border port.
 
 		:returns: A tuple containing the omitted edges and links.
 		"""
@@ -2186,7 +2188,7 @@ class GraphLayout(Base[RegionPlacement]):
 		"""
 		Return the route of an edge.
 
-		:param edge:         The edge, or the link between a compound vertex of the layout and a vertex in its regions.
+		:param edge:         The edge, or the link, whose ends are in different regions of the layout.
 		:returns:            The edge's route.
 		:raises LayoutError: If the layout doesn't route the edge.
 		"""
