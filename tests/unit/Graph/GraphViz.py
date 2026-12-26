@@ -390,6 +390,22 @@ class pyToolingGraphs(Testcase):
 
 				self.assertListEqual(expected, [identifiers[id(treeNode)] for treeNode in treeNodes])
 
+	def test_FromGraph_LinksOfGraph(self) -> None:
+		"""A link between the graph and a subgraph is converted once, whichever of them holds its source."""
+		graph =    pyToolingGraph(name="G")
+		subgraph = pyToolingSubgraph(name="S1", graph=graph)
+		root =     Vertex(vertexID="r", graph=graph)
+		inner =    Vertex(vertexID="a", subgraph=subgraph)
+		root.LinkToVertex(inner)
+		inner.LinkToVertex(root)
+
+		dot = Graph()
+		dot.FromGraph(graph)
+		text = str(dot)
+
+		self.assertEqual(1, text.count('"r" -> "a"'))
+		self.assertEqual(1, text.count('"a" -> "r"'))
+
 	def test_FromGraph(self) -> None:
 		graph = pyToolingGraph(name="G")
 		s1 = pyToolingSubgraph(name="S1", graph=graph)

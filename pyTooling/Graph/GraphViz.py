@@ -1161,10 +1161,10 @@ class Graph(BaseGraph):
 		for edge in graph.IterateEdges():
 			self.AddEdge(self._ConvertEdge(edge, nodes[id(edge._source)], nodes[id(edge._destination)]))
 
-		# a link is known to both subgraphs it connects
+		# a link is known to both subgraphs it connects, or to the graph
 		converted: set[int] = set()
-		for subgraph in subgraphs:
-			for link in subgraph.IterateLinks():
+		for container in (*subgraphs, graph):
+			for link in container.IterateLinks():
 				if id(link) not in converted:
 					converted.add(id(link))
 					self.AddEdge(self._ConvertLink(link, nodes[id(link._source)], nodes[id(link._destination)]))
