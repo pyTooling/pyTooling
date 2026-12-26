@@ -181,6 +181,32 @@ Glossary
      accepts are fixed when its class is written; the parameters are chosen per program instance, and are what
      :meth:`~pyTooling.CLIAbstraction.Program.ToArgumentList` renders.
 
+   Connected Component
+   Strongly Connected Component
+   Weakly Connected Component
+     A *connected component* of a :term:`graph` is a largest possible group of :term:`vertices <vertex>` connected with
+     each other. A :term:`directed graph <DG>` has two kinds:
+
+     * **strongly connected**: every vertex of the component is reachable from every other one along the direction of
+       the :term:`edges <edge>`, so the vertices of a cycle are in one component.
+     * **weakly connected**: every vertex of the component is reachable from every other one, if the direction of the
+       edges is ignored.
+
+     Every strongly connected component is part of one weakly connected component. A :term:`DAG` has no strongly
+     connected component with more than one vertex.
+
+     :meth:`BaseGraph.IterateStronglyConnectedComponents <pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents>`
+     yields the strongly connected components - see :ref:`STRUCT/Graph/StronglyConnectedComponents`. A
+     :class:`pyTooling.Graph.Component` is a weakly connected component.
+
+     Robert Tarjan: *Depth-First Search and Linear Graph Algorithms*, :doi:`10.1137/0201010`
+
+     NIST Dictionary of Algorithms and Data Structures: `strongly connected component
+     <https://xlinux.nist.gov/dads/HTML/stronglyConnectedCompo.html>`__
+
+     Wikipedia: :wiki:`Strongly connected component <Strongly_connected_component>`,
+     :wiki:`Component (graph theory) <Component_(graph_theory)>`
+
    Console Script
    Entry Point
      An *entry point* is a name a distribution publishes for something else to find: the group says what kind of
