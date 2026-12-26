@@ -93,7 +93,7 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 		self,
 		solids:        list[_Rectangle],
 		containers:    list[_Rectangle],
-		stubs:         list[tuple[int, int]],
+		stubs:         list[tuple[int, int, int, int]],
 		buffer:        int,
 		containerCost: int,
 		crossingCost:  int,
@@ -104,7 +104,8 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 
 		:param solids:        The solid boxes: no line passes them, nor their surroundings closer than the buffer.
 		:param containers:    The containers: crossing their border costs, and no line runs on it.
-		:param stubs:         The ends of the terminals' stubs: a horizontal and a vertical line run through each one.
+		:param stubs:         The terminals' stubs: x- and y-coordinate of the terminal, x- and y-coordinate of the stub's
+		                      end. A line runs along each stub, and another one across its end.
 		:param buffer:        Distance of the lines to the boxes.
 		:param containerCost: Cost of crossing a container's border.
 		:param crossingCost:  Cost of crossing a route found before.
@@ -128,9 +129,9 @@ class _VisibilityGraph(metaclass=ExtendedType, slots=True):
 			for x in (minX, maxX):
 				columnSeeds.setdefault(x, []).append((minY, maxY))
 
-		for x, y in stubs:
-			rowSeeds.setdefault(y, []).append((x, x))
-			columnSeeds.setdefault(x, []).append((y, y))
+		for terminalX, terminalY, x, y in stubs:
+			rowSeeds.setdefault(y, []).append((min(terminalX, x), max(terminalX, x)))
+			columnSeeds.setdefault(x, []).append((min(terminalY, y), max(terminalY, y)))
 
 		rowBlocks =    [(minY, maxY, minX, maxX) for minX, minY, maxX, maxY in grown]
 		columnBlocks = [(minX, maxX, minY, maxY) for minX, minY, maxX, maxY in grown]

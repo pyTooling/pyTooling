@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-An orthogonal connector router: routes around obstacles on any placement of boxes.
+An orthogonal connector router: routes of connectors and nets around obstacles on any placement of boxes.
 
 The routes consist of horizontal and vertical lines, keep a distance to the boxes, and leave and enter each terminal
 perpendicular to its side. The router minimizes the cost of each route: its length, plus a penalty per bend, per
@@ -54,10 +54,13 @@ How it works:
 
 1. The *visibility graph* has all lines, on which a shortest route may run: a buffer away from each box, and through
    each terminal's stub, up to the next box (:mod:`pyTooling.Graph.Layout.Router.Visibility`).
-2. The connectors are routed one after the other, the shortest distance first and the self-loops last. A straight line
-   between two terminals is taken at once. Otherwise, a search over the boxes' corners finds the cheapest pair of
-   terminals and the way between them (:mod:`pyTooling.Graph.Layout.Router.Search`).
-3. The lines a route uses or crosses get more expensive for the next connectors.
+2. The connections are routed one after the other: the nets first, then the connectors, the
+   shortest distance first, and the self-loops last. A
+   straight line between two terminals is taken at once. Otherwise, a search over the boxes' corners finds the cheapest
+   pair of terminals and the way between them (:mod:`pyTooling.Graph.Layout.Router.Search`).
+3. A net grows as a tree: the driver is joined with the sink, which is the cheapest to reach, then the tree with the
+   next one, until all sinks are joined.
+4. The lines a route uses or crosses get more expensive for the next connections.
 """
 from __future__                                import annotations
 
@@ -70,18 +73,26 @@ from pyTooling.Warning                         import WarningCollector
 from pyTooling.Cartesian2D                     import Point2D, BoundingBox2D
 from pyTooling.Graph.Layout.Router             import DuplicateObstacleError, DuplicateConnectionError, ObstacleKind, \
                                                       Obstacle, Terminal
-from pyTooling.Graph.Layout.Router.Connections import Connector, ConnectorRoute, UnroutableConnectionWarning
+from pyTooling.Graph.Layout.Router.Connections import Connection, Connector, Net, Route, ConnectorRoute, \
+                                                      NetRoute, UnroutableConnectionWarning, UnreachedSinksWarning
 from pyTooling.Graph.Layout.Router.Visibility  import _Rectangle, _VisibilityGraph
 from pyTooling.Graph.Layout.Router.Search      import _HEADINGS, _OneBendSearch
+
+
+_Route = Route
+"""
+Alias of :class:`~pyTooling.Graph.Layout.Router.Connections.Route` for annotations in a class with a method named
+``Route``, which the class body binds.
+"""
 
 
 @export
 class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 	"""
-	A router for connectors around obstacles.
+	A router for connectors and nets around obstacles.
 
-	The obstacles are added first (:meth:`AddObstacle`), then all connectors are routed together (:meth:`Route`): each one
-	sees the routes found before it. Routing doesn't change the obstacles, so the router can be used again.
+	The obstacles are added first (:meth:`AddObstacle`), then all connections are routed together (:meth:`Route`): each
+	one sees the routes found before it. Routing doesn't change the obstacles, so the router can be used again.
 	"""
 
 	_buffer:           float                     #: Distance of the routes to the boxes.
@@ -229,22 +240,28 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		self._obstacles[key] = obstacle
 		return obstacle
 
-	def Route(self, connections: Iterable[Connector]) -> dict[Hashable, ConnectorRoute]:
+	def Route(self, connections: Iterable[Connection]) -> dict[Hashable, _Route]:
 		"""
-		Route connectors around the obstacles.
+		Route connectors and nets around the obstacles.
 
-		For a connector without a route, an :exc:`~pyTooling.Graph.Layout.Router.Connections.UnroutableConnectionWarning` is
-		reported to the :class:`~pyTooling.Warning.WarningCollector`, and the result has no route for it.
+		A connection without a route is reported to the :class:`~pyTooling.Warning.WarningCollector` by an
+		:exc:`~pyTooling.Graph.Layout.Router.Connections.UnroutableConnectionWarning`, and the result has no route for it.
+		For a net, whose route doesn't reach all sinks, it's an
+		:exc:`~pyTooling.Graph.Layout.Router.Connections.UnreachedSinksWarning`.
 
-		:param connections:                    The connectors.
-		:returns:                              The routes by the connectors' keys, in the order of the connectors.
+		:param connections:                    The connectors and nets.
+		:returns:                              The routes by the connections' keys, in the order of the connections: a
+		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.ConnectorRoute` for a
+		                                       connector, a :class:`~pyTooling.Graph.Layout.Router.Connections.NetRoute` for
+		                                       a net.
 		:raises ValueError:                    If parameter 'connections' is None.
 		:raises TypeError:                     If parameter 'connections' is not iterable.
 		:raises TypeError:                     If an element of parameter 'connections' is not of type
-		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Connector`.
-		:raises DuplicateConnectionError:      If two connectors have the same key.
-		:raises UnhandledCriticalWarningError: If a connector has no route, and no warning collector was found along the
-		                                       call-hierarchy.
+		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Connector` or
+		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Net`.
+		:raises DuplicateConnectionError:      If two connections have the same key.
+		:raises UnhandledCriticalWarningError: If a connection has no route or an incomplete one, and no warning collector
+		                                       was found along the call-hierarchy.
 		"""
 		if connections is None:
 			raise ValueError("Parameter 'connections' is None.")
@@ -253,46 +270,59 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(connections)}'.")
 			raise ex
 
-		routed: dict[Hashable, Connector] = {}
-		for connector in connections:
-			if not isinstance(connector, Connector):
-				ex = TypeError("Element of parameter 'connections' is not of type 'Connector'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(connector)}'.")
+		given: dict[Hashable, Connection] = {}
+		for connection in connections:
+			if not isinstance(connection, (Connector, Net)):
+				ex = TypeError("Element of parameter 'connections' is not of type 'Connector' or 'Net'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(connection)}'.")
 				raise ex
-			elif connector._key in routed:
-				raise DuplicateConnectionError(f"Connection {connector._key!r} is given twice.")
+			elif connection._key in given:
+				raise DuplicateConnectionError(f"Connection {connection._key!r} is given twice.")
 
-			routed[connector._key] = connector
+			given[connection._key] = connection
 
-		if len(routed) == 0:
+		if len(given) == 0:
 			return {}
 
-		terminals = [
-			terminal for connector in routed.values() for terminal in (*connector._sources, *connector._destinations)
-		]
-		graph, search = self._CreateGraph(terminals)
+		graph, search = self._CreateGraph([terminal for connection in given.values() for terminal in connection.Terminals])
 
 		polylines: list[list[tuple[int, int]]] = []
-		found:     dict[Hashable, ConnectorRoute] = {}
-		for connector in sorted(routed.values(), key=self._Priority):
-			result = self._FindRoute(connector._sources, connector._destinations, graph, search, polylines)
-			if result is None:
-				warning = UnroutableConnectionWarning(f"Connection {connector._key!r} has no route.", connection=connector)
-				for terminal in (*connector._sources, *connector._destinations):
-					if len(self._FindStubs((terminal, ), graph)) == 0:
-						warning.add_note(f"No room for a stub of length {self._stubLength} at {terminal!r}.")
+		found:     dict[Hashable, tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]] = {}
+		for connection in sorted(given.values(), key=self._Priority):
+			if isinstance(connection, Connector):
+				result = self._RouteConnector(connection, graph, search, polylines)
+			else:
+				result = self._RouteNet(connection, graph, search, polylines)
 
+			if result is None:
+				warning = UnroutableConnectionWarning(f"Connection {connection._key!r} has no route.", connection=connection)
+				self._AddNotes(warning, connection.Terminals, graph)
 				WarningCollector.Raise(warning)
 				continue
 
-			polyline, source, destination = result
-			polylines.append(polyline)
-			graph.Occupy(polyline)
-			found[connector._key] = ConnectorRoute(
-				connector, self._ConvertPoints(polyline, source, destination), source, destination
-			)
+			found[connection._key] = result
+			for branch in result[0]:
+				polylines.append(branch)
+				graph.Occupy(branch)
 
-		return {key: found[key] for key in routed if key in found}
+		return {key: self._CreateRoute(connection, *found[key]) for key, connection in given.items() if key in found}
+
+	def _AddNotes(
+		self,
+		warning:   UnroutableConnectionWarning | UnreachedSinksWarning,
+		terminals: Iterable[Terminal],
+		graph:     _VisibilityGraph
+	) -> None:
+		"""
+		Add a note to a warning for each terminal, which has no room for its stub.
+
+		:param warning:   The warning.
+		:param terminals: The terminals.
+		:param graph:     The visibility graph.
+		"""
+		for terminal in terminals:
+			if len(self._FindStubs((terminal, ), graph)) == 0:
+				warning.add_note(f"No room for a stub of length {self._stubLength} at {terminal!r}.")
 
 	@staticmethod
 	def _ConvertBox(box: BoundingBox2D[float], distance: float = 0.0) -> _Rectangle:
@@ -364,7 +394,7 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 			boxes = solids if obstacle._kind is ObstacleKind.Solid else containers
 			boxes.append(self._ConvertBox(obstacle._boundingBox))
 
-		stubs =      [self._StubEnd(terminal) for terminal in terminals]
+		stubs =      [(*self._ConvertPoint(terminal), *self._StubEnd(terminal)) for terminal in terminals]
 		resolution = _VisibilityGraph.RESOLUTION
 		graph =      _VisibilityGraph(
 			solids, containers, stubs, round(self._buffer * resolution), round(self._containerPenalty * resolution),
@@ -373,22 +403,170 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		return graph, _OneBendSearch(graph, round(self._bendPenalty * resolution))
 
 	@staticmethod
-	def _Priority(connector: Connector) -> tuple[bool, float]:
+	def _Priority(connection: Connection) -> tuple[int, float]:
 		"""
-		Return the place of a connector in the order of routing.
+		Return the place of a connection in the order of routing.
 
-		:param connector: The connector.
-		:returns:         A 2-tuple consisting of:
+		:param connection: The connector or net.
+		:returns:          A 2-tuple consisting of:
 
-		                  * ``True`` for a self-loop, which has the most ways to go and is routed after the others.
-		                  * The smallest distance of a source to a destination.
+		                   * ``0`` for a net, ``1`` for a connector, ``2`` for a self-loop, which has the most ways to go.
+		                   * For a connector the smallest distance of a source to a destination, for a net the largest
+		                     distance of a sink to the driver.
 		"""
+		if isinstance(connection, Net):
+			point = connection._driver._point
+			return 0, max(abs(sink._point._x - point._x) + abs(sink._point._y - point._y) for sink in connection._sinks)
+
 		distance = min(
 			abs(source._point._x - destination._point._x) + abs(source._point._y - destination._point._y)
-			for source in connector._sources for destination in connector._destinations
+			for source in connection._sources for destination in connection._destinations
 		)
-		owners =   {terminal._owner for terminal in (*connector._sources, *connector._destinations)}
-		return len(owners) == 1 and None not in owners, distance
+		owners =   {terminal._owner for terminal in connection.Terminals}
+		return 2 if len(owners) == 1 and None not in owners else 1, distance
+
+	def _RouteConnector(
+		self,
+		connector: Connector,
+		graph:     _VisibilityGraph,
+		search:    _OneBendSearch,
+		polylines: list[list[tuple[int, int]]]
+	) -> Nullable[tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]]:
+		"""
+		Route a connector.
+
+		:param connector: The connector.
+		:param graph:     The visibility graph.
+		:param search:    The search on the visibility graph.
+		:param polylines: The routes found before.
+		:returns:         A 2-tuple consisting of:
+
+		                  * The points of the route, in a list with one list.
+		                  * The terminals, where it starts and ends, in a 2-tuple.
+
+		                  Or ``None``, if there is no route.
+		"""
+		result = self._FindRoute(connector._sources, connector._destinations, graph, search, polylines)
+		if result is None:
+			return None
+
+		polyline, source, destination = result
+		return [polyline], (source, destination)
+
+	def _RouteNet(
+		self,
+		net:       Net,
+		graph:     _VisibilityGraph,
+		search:    _OneBendSearch,
+		polylines: list[list[tuple[int, int]]]
+	) -> Nullable[tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]]:
+		"""
+		Route a net as a tree, and report the sinks it doesn't reach.
+
+		:param net:       The net.
+		:param graph:     The visibility graph.
+		:param search:    The search on the visibility graph.
+		:param polylines: The routes found before.
+		:returns:         A 2-tuple consisting of:
+
+		                  * The points of the branches, in a list of lists: the first one starts at the driver, the others
+		                    on one before them.
+		                  * The driver and the sink at the end of each branch, in a tuple.
+
+		                  Or ``None``, if no sink is reached.
+		"""
+		result = self._FindRoute((net._driver, ), net._sinks, graph, search, polylines)
+		if result is None:
+			return None
+
+		polyline, driver, first = result
+		branches =  [polyline]
+		terminals = [driver, first]
+		tree =      self._TreeLines(polyline, (True, True))
+		covered =   [self._Enclose(start, end) for start, end in zip(polyline, polyline[1:])]
+		remaining = self._FindStubs([sink for sink in net._sinks if sink is not first], graph)
+		while len(remaining) > 0:
+			found = search.Find([(node, heading, cost) for _, node, heading, cost in remaining], [], tree)
+			if found is None:
+				break
+
+			_, points, index, _ = found
+			sink, _, _, _ =       remaining.pop(index)
+			polyline =            self._CutAtTree(self._Simplify([self._ConvertPoint(sink), *points]), covered)
+			polyline.reverse()
+			branches.append(polyline)
+			terminals.append(sink)
+			tree.extend(self._TreeLines(polyline, (False, True)))
+			covered.extend([self._Enclose(start, end) for start, end in zip(polyline, polyline[1:])])
+
+		unreached = [sink for sink in net._sinks if not any(sink is terminal for terminal in terminals)]
+		if len(unreached) > 0:
+			warning = UnreachedSinksWarning(
+				f"Net {net._key!r} doesn't reach {len(unreached)} of {len(net._sinks)} sinks.", net=net, sinks=unreached
+			)
+			self._AddNotes(warning, unreached, graph)
+			WarningCollector.Raise(warning)
+
+		return branches, tuple(terminals)
+
+	def _TreeLines(self, polyline: list[tuple[int, int]], hasStub: tuple[bool, bool]) -> list[_Rectangle]:
+		"""
+		Return the lines of a branch, on which another branch may start: all but the stubs.
+
+		If a branch is too short for its stubs, another branch may start anywhere on it.
+
+		:param polyline: The points of the branch.
+		:param hasStub:  A 2-tuple consisting of:
+
+		                 * If ``True``, the branch starts at a terminal.
+		                 * If ``True``, the branch ends at a terminal.
+		:returns:        The box around each line, in a list.
+		"""
+		length =  round(self._stubLength * _VisibilityGraph.RESOLUTION)
+		points =  list(polyline)
+		minimum = length * sum(hasStub)
+		if len(points) == 2 and abs(points[0][0] - points[1][0]) + abs(points[0][1] - points[1][1]) < minimum:
+			return [self._Enclose(*points)]
+
+		for index, neighbour, isTerminal in (
+			(0,  1,  hasStub[0]),
+			(-1, -2, hasStub[1])
+		):
+			if isTerminal:
+				x, y =          points[index]
+				nextX, nextY =  points[neighbour]
+				points[index] = (
+					x + length * ((nextX > x) - (nextX < x)),
+					y + length * ((nextY > y) - (nextY < y))
+				)
+
+		return [self._Enclose(start, end) for start, end in zip(points, points[1:])]
+
+	@classmethod
+	def _CutAtTree(cls, polyline: list[tuple[int, int]], tree: list[_Rectangle]) -> list[tuple[int, int]]:
+		"""
+		Cut a branch, where it meets the tree for the first time, which may be at a stub.
+
+		:param polyline: The points of the branch, from the sink to the tree.
+		:param tree:     The lines of the tree, each as the box around it.
+		:returns:        The points up to the first one on the tree.
+		"""
+		for index, (start, end) in enumerate(zip(polyline, polyline[1:])):
+			lowX, lowY, highX, highY = cls._Enclose(start, end)
+			meetings =                 []
+			for treeLowX, treeLowY, treeHighX, treeHighY in tree:
+				if treeLowX <= highX and treeHighX >= lowX and treeLowY <= highY and treeHighY >= lowY:
+					# The point of the common part, which is the nearest to the start.
+					meetings.append((
+						min(max(start[0], treeLowX, lowX), treeHighX, highX),
+						min(max(start[1], treeLowY, lowY), treeHighY, highY)
+					))
+
+			if len(meetings) > 0:
+				nearest = min(meetings, key=lambda point: abs(point[0] - start[0]) + abs(point[1] - start[1]))
+				return cls._Simplify([*polyline[:index + 1], nearest])
+
+		return polyline
 
 	def _FindRoute(
 		self,
@@ -612,31 +790,47 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		return result
 
 	@classmethod
-	def _ConvertPoints(
+	def _CreateRoute(
 		cls,
-		polyline:    list[tuple[int, int]],
-		source:      Terminal,
-		destination: Terminal
-	) -> list[Point2D[float]]:
+		connection: Connection,
+		branches:   list[list[tuple[int, int]]],
+		terminals:  tuple[Terminal, ...]
+	) -> _Route:
 		"""
-		Convert a route from the integer coordinates of the visibility graph.
+		Create the route of a connection from points in the integer coordinates of the visibility graph.
 
 		The lines through a terminal get the terminal's coordinate, which isn't rounded.
 
-		:param polyline:    The points of the route.
-		:param source:      The terminal, where it starts.
-		:param destination: The terminal, where it ends.
-		:returns:           The points, in a list.
+		:param connection: The connector or net.
+		:param branches:   The points of the branches; a connector has one.
+		:param terminals:  The terminal, where the first branch starts, and the one at the end of each branch.
+		:returns:          The route.
 		"""
-		xs = {}
-		ys = {}
-		for terminal in (source, destination):
+		resolution = _VisibilityGraph.RESOLUTION
+		xs =         {}
+		ys =         {}
+		for terminal in terminals:
 			x, y =  cls._ConvertPoint(terminal)
 			xs[x] = terminal._point._x
 			ys[y] = terminal._point._y
 
-		resolution = _VisibilityGraph.RESOLUTION
-		points =     [Point2D(xs.get(x, x / resolution), ys.get(y, y / resolution)) for x, y in polyline]
-		points[0] =  Point2D(source._point._x, source._point._y)
-		points[-1] = Point2D(destination._point._x, destination._point._y)
-		return points
+		def convert(point: tuple[int, int]) -> Point2D[float]:
+			"""
+			Nested function converting a point.
+
+			:param point: The integer coordinates.
+			:returns:     The point.
+			"""
+			x, y = point
+			return Point2D(xs.get(x, x / resolution), ys.get(y, y / resolution))
+
+		points =       [[convert(point) for point in branch] for branch in branches]
+		points[0][0] = Point2D(terminals[0]._point._x, terminals[0]._point._y)
+		for pointList, terminal in zip(points, terminals[1:]):
+			pointList[-1] = Point2D(terminal._point._x, terminal._point._y)
+
+		if isinstance(connection, Connector):
+			return ConnectorRoute(connection, points[0], *terminals)
+
+		junctions = [convert(point) for point in dict.fromkeys(branch[0] for branch in branches[1:])]
+		return NetRoute(connection, points, terminals[1:], junctions)

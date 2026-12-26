@@ -34,8 +34,9 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Router.Connections`: connectors and 
 from pyTooling.Cartesian2D                     import Point2D
 from pyTooling.Graph.Layout                    import LayoutError, PortSide
 from pyTooling.Graph.Layout.Router             import Terminal
-from pyTooling.Graph.Layout.Router.Connections import Connection, Connector, Route, ConnectorRoute, \
-                                                      UnroutableConnectionWarning
+from pyTooling.Graph.Layout.Router.Connections import Connection, Connector, Net, Route, ConnectorRoute, \
+                                                      NetRoute, UnroutableConnectionWarning, \
+                                                      UnreachedSinksWarning
 from pyTooling.MetaClasses                     import AbstractClassError
 from pyTooling.Testing                         import Testcase
 from pyTooling.Warning                         import CriticalWarning
@@ -57,6 +58,7 @@ class Connectors(Testcase):
 		self.assertEqual("a->b", connector.Key)
 		self.assertEqual((source, ), connector.Sources)
 		self.assertEqual((destination, ), connector.Destinations)
+		self.assertEqual((source, destination), connector.Terminals)
 		self.assertEqual("<Connector 'a->b' sources=1 destinations=1>", repr(connector))
 
 	def test_Connector_Parameters(self) -> None:
@@ -77,6 +79,41 @@ class Connectors(Testcase):
 				with self.assertRaises(exceptionType) as context:
 					Connector(*arguments)
 				self.assertEqual(message, str(context.exception))
+
+
+class Nets(Testcase):
+	def test_Net(self) -> None:
+		driver = Terminal(Point2D(0, 0), PortSide.East)
+		sinks =  (Terminal(Point2D(50, 0), PortSide.West), Terminal(Point2D(50, 50), PortSide.West))
+		net =    Net("clk", driver, iter(sinks))
+
+		self.assertIsInstance(net, Connection)
+		self.assertEqual("clk", net.Key)
+		self.assertIs(driver, net.Driver)
+		self.assertEqual(sinks, net.Sinks)
+		self.assertEqual((driver, *sinks), net.Terminals)
+		self.assertEqual("<Net 'clk' sinks=2>", repr(net))
+
+	def test_Net_Parameters(self) -> None:
+		driver = Terminal(Point2D(0, 0), PortSide.East)
+		for arguments, exceptionType, message in (
+			((None, driver, [driver]), ValueError, "Parameter 'key' is None."),
+			(([], driver, [driver]),   TypeError,  "Parameter 'key' is not hashable."),
+			((1, None, [driver]),      ValueError, "Parameter 'driver' is None."),
+			((1, "a", [driver]),       TypeError,  "Parameter 'driver' is not of type 'Terminal'."),
+			((1, driver, None),        ValueError, "Parameter 'sinks' is None."),
+			((1, driver, 5),           TypeError,  "Parameter 'sinks' is not iterable."),
+			((1, driver, ["a"]),       TypeError,  "Element of parameter 'sinks' is not of type 'Terminal'."),
+			((1, driver, []),          ValueError, "Parameter 'sinks' is empty.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					Net(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+	def test_Connection_Abstract(self) -> None:
+		with self.assertRaises(AbstractClassError):
+			Connection("a")
 
 
 class Routes(Testcase):
@@ -134,6 +171,59 @@ class Routes(Testcase):
 		with self.assertRaises(LayoutError) as destinationContext:
 			ConnectorRoute(connector, points, source, source)
 		self.assertEqual("Terminal is not a destination of the connector.", str(destinationContext.exception))
+
+	def test_NetRoute(self) -> None:
+		driver =   Terminal(Point2D(0, 0), PortSide.East)
+		sinks =    (Terminal(Point2D(50, 0), PortSide.West), Terminal(Point2D(50, 50), PortSide.West))
+		net =      Net("clk", driver, sinks)
+		branches = ((Point2D(0, 0), Point2D(50, 0)), (Point2D(20, 0), Point2D(20, 50), Point2D(50, 50)))
+		junction = Point2D(20, 0)
+		route =    NetRoute(net, iter(branches), sinks, [junction])
+
+		self.assertIs(net, route.Net)
+		self.assertEqual(branches, route.Branches)
+		self.assertEqual(sinks, route.Sinks)
+		self.assertEqual((junction, ), route.Junctions)
+		self.assertEqual(1, route.BendCount)
+		self.assertEqual(130, route.Length)
+		self.assertEqual("<NetRoute 'clk' branches=2 junctions=1>", repr(route))
+
+	def test_NetRoute_Parameters(self) -> None:
+		driver =    Terminal(Point2D(0, 0), PortSide.East)
+		sinks =     [Terminal(Point2D(50, 0), PortSide.West)]
+		net =       Net("clk", driver, sinks)
+		branches =  [[Point2D(0, 0), Point2D(50, 0)]]
+		short =     "Element of parameter 'branches' has fewer than 2 points."
+		wrongSink = "Terminal is not a sink of the net."
+		for arguments, exceptionType, message in (
+			((None, branches, sinks, []),     ValueError,  "Parameter 'net' is None."),
+			(("a", branches, sinks, []),      TypeError,   "Parameter 'net' is not of type 'Net'."),
+			((net, None, sinks, []),          ValueError,  "Parameter 'branches' is None."),
+			((net, 5, sinks, []),             TypeError,   "Parameter 'branches' is not iterable."),
+			((net, [5], sinks, []),           TypeError,   "Element of parameter 'branches' is not iterable."),
+			((net, [[5]], sinks, []),         TypeError,   "Point in parameter 'branches' is not of type 'Point2D'."),
+			((net, [branches[0][:1]], sinks, []), ValueError, short),
+			((net, branches, None, []),       ValueError,  "Parameter 'sinks' is None."),
+			((net, branches, 5, []),          TypeError,   "Parameter 'sinks' is not iterable."),
+			((net, branches, [driver], []),   LayoutError, wrongSink),
+			((net, branches, [], []),         ValueError,  "Parameter 'sinks' doesn't have one element per branch."),
+			((net, branches, sinks, None),    ValueError,  "Parameter 'junctions' is None."),
+			((net, branches, sinks, 5),       TypeError,   "Parameter 'junctions' is not iterable."),
+			((net, branches, sinks, ["a"]),   TypeError,   "Element of parameter 'junctions' is not of type 'Point2D'.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					NetRoute(*arguments)
+				self.assertEqual(message, str(context.exception))
+
+	def test_UnreachedSinksWarning(self) -> None:
+		terminals = [Terminal(Point2D(0, 0), PortSide.East)]
+		net =       Net("clk", terminals[0], terminals)
+		warning =   UnreachedSinksWarning("A sink isn't reached.", net=net, sinks=terminals)
+
+		self.assertIsInstance(warning, CriticalWarning)
+		self.assertIs(net, warning.Net)
+		self.assertEqual(tuple(terminals), warning.Sinks)
 
 	def test_UnroutableConnectionWarning(self) -> None:
 		terminals = [Terminal(Point2D(0, 0), PortSide.East)]

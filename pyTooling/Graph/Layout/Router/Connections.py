@@ -33,8 +33,10 @@ What the connector router routes, and the routes it finds.
 
 * A :class:`Connector` joins two ends, each given as one or more candidate terminals; the router picks the cheapest
   pair.
-* A :class:`Route` is a routed connection: a :class:`ConnectorRoute` for a connector.
-* An :exc:`UnroutableConnectionWarning` reports a connection without a route.
+* A :class:`Net` joins a driver with one or more sinks, like a signal in a block diagram.
+* A :class:`Route` is a routed connection: a :class:`ConnectorRoute` for a connector, a :class:`NetRoute` for a net.
+* An :exc:`UnroutableConnectionWarning` reports a connection without a route, an :exc:`UnreachedSinksWarning` the sinks,
+  which the route of a net doesn't reach.
 
 .. seealso::
 
@@ -87,6 +89,15 @@ class Connection(metaclass=ExtendedType, slots=True):
 		:returns: The key.
 		"""
 		return self._key
+
+	@readonly
+	@abstractmethod
+	def Terminals(self) -> tuple[Terminal, ...]:
+		"""
+		Read-only property to return all terminals of the connection.
+
+		:returns: A tuple containing the terminals, those at the start of a route first.
+		"""
 
 
 _Connection = Connection
@@ -176,6 +187,15 @@ class Connector(Connection):
 		"""
 		return self._destinations
 
+	@readonly
+	def Terminals(self) -> tuple[Terminal, ...]:
+		"""
+		Read-only property to return the candidate terminals of both ends.
+
+		:returns: A tuple containing the sources (:attr:`Sources`), then the destinations (:attr:`Destinations`).
+		"""
+		return self._sources + self._destinations
+
 	def __repr__(self) -> str:
 		"""
 		Return a detailed string representation of the connector.
@@ -185,10 +205,106 @@ class Connector(Connection):
 		return f"<Connector {self._key!r} sources={len(self._sources)} destinations={len(self._destinations)}>"
 
 
+@export
+class Net(Connection):
+	"""
+	A connection from a driver to one or more sinks.
+
+	Each end is one terminal, and all of them are joined by one route, which branches at junctions.
+	"""
+
+	_driver: Terminal              #: The terminal, where the route starts.
+	_sinks:  tuple[Terminal, ...]  #: The terminals, where the branches of the route end.
+
+	def __init__(self, key: Hashable, driver: Terminal, sinks: Iterable[Terminal]) -> None:
+		"""
+		Initializes a net.
+
+		:param key:         The key identifying the net among the connections routed together.
+		:param driver:      The terminal, where the route starts.
+		:param sinks:       The terminals, where the branches of the route end.
+		:raises ValueError: If parameter 'key' is None.
+		:raises TypeError:  If parameter 'key' is not hashable.
+		:raises ValueError: If parameter 'driver' is None.
+		:raises TypeError:  If parameter 'driver' is not of type :class:`~pyTooling.Graph.Layout.Router.Terminal`.
+		:raises ValueError: If parameter 'sinks' is None.
+		:raises TypeError:  If parameter 'sinks' is not iterable.
+		:raises TypeError:  If an element of parameter 'sinks' is not of type
+		                    :class:`~pyTooling.Graph.Layout.Router.Terminal`.
+		:raises ValueError: If parameter 'sinks' is empty.
+		"""
+		super().__init__(key)
+
+		if driver is None:
+			raise ValueError("Parameter 'driver' is None.")
+		elif not isinstance(driver, Terminal):
+			ex = TypeError("Parameter 'driver' is not of type 'Terminal'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(driver)}'.")
+			raise ex
+
+		if sinks is None:
+			raise ValueError("Parameter 'sinks' is None.")
+		elif not isinstance(sinks, Iterable):
+			ex = TypeError("Parameter 'sinks' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sinks)}'.")
+			raise ex
+
+		sinkTuple = tuple(sinks)
+		for sink in sinkTuple:
+			if not isinstance(sink, Terminal):
+				ex = TypeError("Element of parameter 'sinks' is not of type 'Terminal'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(sink)}'.")
+				raise ex
+
+		if len(sinkTuple) == 0:
+			raise ValueError("Parameter 'sinks' is empty.")
+
+		self._driver = driver
+		self._sinks =  sinkTuple
+
+	@readonly
+	def Driver(self) -> Terminal:
+		"""
+		Read-only property to access the terminal, where the route starts (:attr:`_driver`).
+
+		:returns: The driver.
+		"""
+		return self._driver
+
+	@readonly
+	def Sinks(self) -> tuple[Terminal, ...]:
+		"""
+		Read-only property to access the terminals, where the branches of the route end (:attr:`_sinks`).
+
+		:returns: A tuple containing the sinks, in the given order.
+		"""
+		return self._sinks
+
+	@readonly
+	def Terminals(self) -> tuple[Terminal, ...]:
+		"""
+		Read-only property to return all terminals of the net.
+
+		:returns: A tuple containing the driver (:attr:`Driver`), then the sinks (:attr:`Sinks`).
+		"""
+		return (self._driver, *self._sinks)
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the net.
+
+		:returns: The key and the number of sinks.
+		"""
+		return f"<Net {self._key!r} sinks={len(self._sinks)}>"
+
+
 _Connector = Connector
 """
 Alias of :class:`Connector` for annotations in a class with a property named ``Connector``, which the class body binds.
 """
+
+_Net = Net
+"""Alias of :class:`Net` for annotations in a class with a property named ``Net``, which the class body binds."""
 
 
 @export
@@ -362,6 +478,172 @@ class ConnectorRoute(Route):
 
 
 @export
+class NetRoute(Route):
+	"""
+	The route of a :class:`Net`: a tree of polylines, one branch per sink.
+
+	The first branch starts at the driver, each further one at a junction on a branch before it. Every branch ends at a
+	sink, so a drawer puts an arrowhead at the last point of each branch and a dot on each junction.
+	"""
+
+	_net:       _Net                                    #: The routed net.
+	_branches:  tuple[tuple[Point2D[float], ...], ...]  #: The points of each branch.
+	_sinks:     tuple[Terminal, ...]                    #: The sinks, where the branches end.
+	_junctions: tuple[Point2D[float], ...]              #: The points, where a branch starts at another branch.
+
+	def __init__(
+		self,
+		net:       _Net,
+		branches:  Iterable[Iterable[Point2D[float]]],
+		sinks:     Iterable[Terminal],
+		junctions: Iterable[Point2D[float]]
+	) -> None:
+		"""
+		Initializes the route of a net.
+
+		:param net:          The routed net.
+		:param branches:     The points of each branch: first the branch from the driver, then the ones starting at a
+		                     junction.
+		:param sinks:        The sinks, where the branches end, in the order of the branches.
+		:param junctions:    The points, where a branch starts at another branch.
+		:raises ValueError:  If parameter 'net' is None.
+		:raises TypeError:   If parameter 'net' is not of type :class:`Net`.
+		:raises ValueError:  If parameter 'branches' is None.
+		:raises TypeError:   If parameter 'branches' is not iterable.
+		:raises TypeError:   If an element of parameter 'branches' is not iterable.
+		:raises TypeError:   If a point in parameter 'branches' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises ValueError:  If an element of parameter 'branches' has fewer than 2 points.
+		:raises ValueError:  If parameter 'sinks' is None.
+		:raises TypeError:   If parameter 'sinks' is not iterable.
+		:raises LayoutError: If an element of parameter 'sinks' is not a sink of the net.
+		:raises ValueError:  If parameter 'sinks' doesn't have one element per branch.
+		:raises ValueError:  If parameter 'junctions' is None.
+		:raises TypeError:   If parameter 'junctions' is not iterable.
+		:raises TypeError:   If an element of parameter 'junctions' is not of type
+		                     :class:`~pyTooling.Cartesian2D.Point2D`.
+		"""
+		super().__init__()
+
+		if net is None:
+			raise ValueError("Parameter 'net' is None.")
+		elif not isinstance(net, Net):
+			ex = TypeError("Parameter 'net' is not of type 'Net'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(net)}'.")
+			raise ex
+
+		if branches is None:
+			raise ValueError("Parameter 'branches' is None.")
+		elif not isinstance(branches, Iterable):
+			ex = TypeError("Parameter 'branches' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(branches)}'.")
+			raise ex
+
+		branchList = []
+		for branch in branches:
+			if not isinstance(branch, Iterable):
+				ex = TypeError("Element of parameter 'branches' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(branch)}'.")
+				raise ex
+
+			points = tuple(branch)
+			for point in points:
+				if not isinstance(point, Point2D):
+					ex = TypeError("Point in parameter 'branches' is not of type 'Point2D'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(point)}'.")
+					raise ex
+
+			if len(points) < 2:
+				ex = ValueError("Element of parameter 'branches' has fewer than 2 points.")
+				ex.add_note(f"Got {len(points)} points.")
+				raise ex
+
+			branchList.append(points)
+
+		if sinks is None:
+			raise ValueError("Parameter 'sinks' is None.")
+		elif not isinstance(sinks, Iterable):
+			ex = TypeError("Parameter 'sinks' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(sinks)}'.")
+			raise ex
+
+		sinkTuple = tuple(sinks)
+		for sink in sinkTuple:
+			if not any(sink is candidate for candidate in net._sinks):
+				ex = LayoutError("Terminal is not a sink of the net.")
+				ex.add_note(f"Got {sink!r}.")
+				raise ex from ValueError("Element of parameter 'sinks' is not a sink of parameter 'net'.")
+
+		if len(sinkTuple) != len(branchList):
+			ex = ValueError("Parameter 'sinks' doesn't have one element per branch.")
+			ex.add_note(f"Got {len(sinkTuple)} sinks and {len(branchList)} branches.")
+			raise ex
+
+		if junctions is None:
+			raise ValueError("Parameter 'junctions' is None.")
+		elif not isinstance(junctions, Iterable):
+			ex = TypeError("Parameter 'junctions' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(junctions)}'.")
+			raise ex
+
+		junctionTuple = tuple(junctions)
+		for junction in junctionTuple:
+			if not isinstance(junction, Point2D):
+				ex = TypeError("Element of parameter 'junctions' is not of type 'Point2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(junction)}'.")
+				raise ex
+
+		self._net =       net
+		self._branches =  tuple(branchList)
+		self._sinks =     sinkTuple
+		self._junctions = junctionTuple
+
+	@readonly
+	def Net(self) -> _Net:
+		"""
+		Read-only property to access the routed net (:attr:`_net`).
+
+		:returns: The net.
+		"""
+		return self._net
+
+	@readonly
+	def Branches(self) -> tuple[tuple[Point2D[float], ...], ...]:
+		"""
+		Read-only property to access the branches of the route (:attr:`_branches`).
+
+		:returns: A tuple containing the points of each branch, in a tuple: the first branch starts at the driver, the
+		          others at a junction; each one ends at the sink of the same index in :attr:`Sinks`.
+		"""
+		return self._branches
+
+	@readonly
+	def Sinks(self) -> tuple[Terminal, ...]:
+		"""
+		Read-only property to access the sinks, where the branches end (:attr:`_sinks`).
+
+		:returns: A tuple containing the sinks, in the order of the branches; a sink, which can't be reached, is missing.
+		"""
+		return self._sinks
+
+	@readonly
+	def Junctions(self) -> tuple[Point2D[float], ...]:
+		"""
+		Read-only property to access the points, where a branch starts at another branch (:attr:`_junctions`).
+
+		:returns: A tuple containing the junctions; more than one branch may start at a junction.
+		"""
+		return self._junctions
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the route.
+
+		:returns: The net's key and the number of branches and junctions.
+		"""
+		return f"<NetRoute {self._net._key!r} branches={len(self._branches)} junctions={len(self._junctions)}>"
+
+
+@export
 class UnroutableConnectionWarning(CriticalWarning):
 	"""
 	A connection has no route: its terminals are enclosed by obstacles, or have no room for a stub.
@@ -394,3 +676,50 @@ class UnroutableConnectionWarning(CriticalWarning):
 		:returns: The connection.
 		"""
 		return self._connection
+
+
+@export
+class UnreachedSinksWarning(CriticalWarning):
+	"""
+	The route of a net doesn't reach all sinks: they are enclosed by obstacles, or have no room for a stub.
+
+	The net's route has a branch for the other sinks only.
+
+	.. important::
+
+	   As a critical warning, it must be collected by a :class:`~pyTooling.Warning.WarningCollector` up the
+	   call-hierarchy, otherwise :exc:`~pyTooling.Warning.UnhandledCriticalWarningError` is raised.
+	"""
+
+	_net:   _Net                  #: The net, whose route is incomplete.
+	_sinks: tuple[Terminal, ...]  #: The sinks, which the route doesn't reach.
+
+	def __init__(self, message: str, /, *, net: _Net, sinks: Iterable[Terminal]) -> None:
+		"""
+		Initializes the warning with the net and the sinks, which its route doesn't reach.
+
+		:param message: The warning's message.
+		:param net:     The net, whose route is incomplete.
+		:param sinks:   The sinks, which the route doesn't reach.
+		"""
+		super().__init__(message)
+		self._net =   net
+		self._sinks = tuple(sinks)
+
+	@readonly
+	def Net(self) -> _Net:
+		"""
+		Read-only property to access the net, whose route is incomplete (:attr:`_net`).
+
+		:returns: The net.
+		"""
+		return self._net
+
+	@readonly
+	def Sinks(self) -> tuple[Terminal, ...]:
+		"""
+		Read-only property to access the sinks, which the route doesn't reach (:attr:`_sinks`).
+
+		:returns: A tuple containing the sinks, in the order of the net's sinks.
+		"""
+		return self._sinks
