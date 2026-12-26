@@ -1000,7 +1000,11 @@ class Layout(Testcase):
 			((graph, down, FONT,   "8"),       TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
 			((graph, down, FONT,   0),         ValueError, "Parameter 'arrowLength' isn't positive."),
 			((graph, down, FONT,   8,    1),   TypeError,  "Parameter 'omittedEdges' is not iterable."),
-			((graph, down, FONT,   8,    [1]), TypeError,  "Element of parameter 'omittedEdges' is not of type 'Edge'."),
+			(
+				(graph, down, FONT,  8,    [1]),
+				TypeError,
+				"Element of parameter 'omittedEdges' is not of type 'Edge' or 'Link'."
+			),
 			((graph, down, FONT,   8,    [],  1), TypeError, "Parameter 'frame' is not of type 'BoundingBox2D'."),
 		):
 			with self.subTest(message=message):

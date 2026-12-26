@@ -66,6 +66,7 @@ a design hierarchy, a control flow. The layout runs in seven phases:
 7. **Edge routes:** orthogonal routes on tracks in the channels between the ranks, or polylines, see
    :class:`EdgeRouting`.
 
+A compound vertex holds subgraphs, which are laid out inside its box, see :mod:`pyTooling.Graph.Layout.Compound`.
 Vertices without a connection between them (components) are laid out on their own and placed side by side. Equal input
 gives equal output: every decision is made in the order of the graph's vertices and edges.
 
@@ -89,6 +90,8 @@ gives equal output: every decision is made in the order of the graph's vertices 
       |rarr| The ports and edge routes.
    :mod:`pyTooling.Graph.Layout.Grouping`
       |rarr| Groups of vertices in nested frames.
+   :mod:`pyTooling.Graph.Layout.Compound`
+      |rarr| Compound vertices holding subgraphs.
    :mod:`pyTooling.Graph.Layout.Drawing`
       |rarr| Drawing a layout on a canvas.
 
@@ -115,7 +118,7 @@ from __future__                       import annotations
 from collections                      import deque
 from enum                             import Enum
 from typing                           import Any, Callable, ClassVar, Hashable, Iterable, Mapping, \
-                                             Optional as Nullable
+                                             Optional as Nullable, Sequence
 
 from pyTooling.Common                 import getFullyQualifiedName
 from pyTooling.Decorators             import export, readonly
@@ -125,11 +128,12 @@ from pyTooling.Cartesian2D            import Point2D, Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
 from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, EdgeEnd, VertexPlacement, \
                                              PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, \
-                                             BorderPortPlacement, GraphLayout
+                                             BorderPortPlacement, RegionPlacement, GraphLayout
 from pyTooling.Graph.Layout.Ranking   import RankingMixin
 from pyTooling.Graph.Layout.Routing   import RoutingMixin
 from pyTooling.Graph.Layout.Placement import PlacementMixin
 from pyTooling.Graph.Layout.Grouping  import GroupingMixin
+from pyTooling.Graph.Layout.Compound  import Level, CompoundMixin
 
 
 _Font = Font
@@ -425,7 +429,9 @@ vertex' named ports, and returns a 2-tuple consisting of:
 
 
 @export
-class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, metaclass=ExtendedType, slots=True):
+class LayeredLayout(
+	RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, CompoundMixin, metaclass=ExtendedType, slots=True
+):
 	"""
 	Computes a layered layout of a directed graph.
 
@@ -460,6 +466,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
 	_groupPadding:     float                              #: Gap between a group's border and its content.
 	_groupLayout:      _GroupLayout                       #: Method laying out the groups.
+	_regionPadding:    float                              #: Gap between a region's border and its content.
 	_borderPorts:      bool                               #: If ``True``, edges to vertices left out end on the frame.
 	_label:            Nullable[Callable[[Vertex], str]]                                #: Function computing a vertex' label.
 	_size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]]            #: Function giving a minimum size.
@@ -470,6 +477,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]           #: Function naming an edge's port.
 	_group:            Nullable[Callable[[Vertex], Nullable[str]]]                      #: Function returning a vertex' group path.
 	_groupVertex:      Nullable[Callable[[Vertex], bool]] #: Function marking the vertex drawn as its group's frame.
+	_children:         Nullable[Callable[[Vertex], Nullable[Sequence[Subgraph]]]]       #: Function returning the regions.
 
 	def __init__(
 		self,
@@ -495,6 +503,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		mergeEdges:       bool = False,
 		groupPadding:     float = 10,
 		groupLayout:      _GroupLayout = GroupLayout.Recursive,
+		regionPadding:    float = 16,
 		borderPorts:      bool = False,
 		label:            Nullable[Callable[[Vertex], str]] = None,
 		size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]] = None,
@@ -504,7 +513,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
 		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None,
 		group:            Nullable[Callable[[Vertex], Nullable[str]]] = None,
-		groupVertex:      Nullable[Callable[[Vertex], bool]] = None
+		groupVertex:      Nullable[Callable[[Vertex], bool]] = None,
+		children:         Nullable[Callable[[Vertex], Nullable[Sequence[Subgraph]]]] = None
 	) -> None:
 		"""
 		Initializes a layered layout with its settings.
@@ -550,6 +560,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param groupPadding:     Optional, gap between a group's border and its content, and between the frame and the
 		                         content with border ports. Default: ``10``.
 		:param groupLayout:      Optional, method laying out the groups. Default: ``GroupLayout.Recursive``.
+		:param regionPadding:    Optional, gap between the border of a compound vertex' region and the region's content.
+		                         Default: ``16``.
 		:param borderPorts:      Optional, if ``True``, the layout has a frame, and an edge to a vertex left out is routed
 		                         to a port on the frame, labelled like the vertex left out. Default: ``False``, such an
 		                         edge isn't routed.
@@ -577,6 +589,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param groupVertex:      Optional, function returning ``True`` for the vertex of its group, which is drawn as the
 		                         group's frame, and ``False`` for any other vertex. Default: ``None``, no group has a
 		                         vertex.
+		:param children:         Optional, function returning the subgraphs of a compound vertex, which are laid out as
+		                         regions inside its box, in their order, or ``None`` for any other vertex. Default:
+		                         ``None``, no compound vertices.
 		:raises ValueError:      If parameter 'direction' is None.
 		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
 		:raises ValueError:      If parameter 'cycleBreaking' is None.
@@ -630,6 +645,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises ValueError:      If parameter 'groupPadding' is negative.
 		:raises ValueError:      If parameter 'groupLayout' is None.
 		:raises TypeError:       If parameter 'groupLayout' is not of type :class:`GroupLayout`.
+		:raises ValueError:      If parameter 'regionPadding' is None.
+		:raises TypeError:       If parameter 'regionPadding' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'regionPadding' is negative.
 		:raises ValueError:      If parameter 'borderPorts' is None.
 		:raises TypeError:       If parameter 'borderPorts' is not of type :class:`bool`.
 		:raises ValueError:      If parameter 'borderPorts' is ``True`` with groups laid out integrated (parameter
@@ -649,6 +667,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises ValueError:      If parameter 'groupVertex' is given with groups laid out integrated (parameter
 		                         'groupLayout' is ``GroupLayout.Integrated``). |br|
 		                         Use ``groupLayout=GroupLayout.Recursive`` for groups with vertices.
+		:raises TypeError:       If parameter 'children' is not callable.
+		:raises ValueError:      If parameter 'children' is given with parameter 'group'. |br|
+		                         Use either groups or compound vertices in a layout.
 		"""
 		if direction is None:
 			raise ValueError("Parameter 'direction' is None.")
@@ -713,7 +734,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			("edgeLabelSpacing", edgeLabelSpacing),
 			("channelMargin",    channelMargin),
 			("portSpacing",      portSpacing),
-			("groupPadding",     groupPadding)
+			("groupPadding",     groupPadding),
+			("regionPadding",    regionPadding)
 		):
 			if distance is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -780,7 +802,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			("ports",       ports),
 			("edgePort",    edgePort),
 			("group",       group),
-			("groupVertex", groupVertex)
+			("groupVertex", groupVertex),
+			("children",    children)
 		):
 			if function is not None and not callable(function):
 				ex = TypeError(f"Parameter '{name}' is not callable.")
@@ -801,6 +824,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				ex = ValueError("Parameter 'groupVertex' isn't supported with groups laid out integrated.")
 				ex.add_note("Use 'groupLayout=GroupLayout.Recursive' for groups with vertices.")
 				raise ex
+
+		if children is not None and group is not None:
+			ex = ValueError("Parameter 'children' isn't supported with parameter 'group'.")
+			ex.add_note("Use either groups or compound vertices in a layout.")
+			raise ex
 
 		self._direction =        direction
 		self._cycleBreaking =    cycleBreaking
@@ -823,6 +851,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._mergeEdges =       mergeEdges
 		self._groupPadding =     groupPadding
 		self._groupLayout =      groupLayout
+		self._regionPadding =    regionPadding
 		self._borderPorts =      borderPorts
 		self._label =            label
 		self._size =             size
@@ -833,6 +862,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._edgePort =         edgePort
 		self._group =            group
 		self._groupVertex =      groupVertex
+		self._children =         children
 
 	@readonly
 	def Direction(self) -> LayoutDirection:
@@ -1029,6 +1059,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		return self._groupLayout
 
 	@readonly
+	def RegionPadding(self) -> float:
+		"""
+		Read-only property to access the gap between the border of a compound vertex' region and the region's content
+		(:attr:`_regionPadding`).
+
+		:returns: The region padding.
+		"""
+		return self._regionPadding
+
+	@readonly
 	def BorderPorts(self) -> bool:
 		"""
 		Read-only property to access, if edges to vertices left out end at ports on the layout's frame
@@ -1068,13 +1108,22 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		labels are inside the frame, and its content keeps :attr:`GroupPadding` from them. Its header holds its label, so a
 		north port of a group's vertex has no label.
 
+		A vertex, for which the children function returns subgraphs, is a compound vertex: every vertex of these subgraphs
+		is laid out, too, in the :attr:`~pyTooling.Graph.Layout.VertexPlacement.Regions` of the vertex' placement. Its box
+		has a header row with its label, whatever its box style is, and is as large as its regions, or as the size function
+		returns. An edge between two vertices of a subgraph is routed in the layout of its region. The links from and to
+		the laid out vertices aren't routed, but listed in
+		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
+
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
 		:returns:               The layout.
 		:raises ValueError:     If parameter 'graph' is None.
 		:raises TypeError:      If parameter 'graph' is not of type :class:`~pyTooling.Graph.BaseGraph`.
-		:raises LayoutError:    If parameter 'graph' is a graph with subgraphs, while parameter 'vertices' is None. |br|
-		                        Pass the graph's own vertices in parameter 'vertices', or lay out each subgraph.
+		:raises LayoutError:    If parameter 'graph' is a graph with subgraphs, which no compound vertex holds, while
+		                        parameter 'vertices' is None. |br|
+		                        Return them from the children function, pass the graph's own vertices in parameter
+		                        'vertices', or lay out each subgraph.
 		:raises TypeError:      If parameter 'vertices' is not iterable.
 		:raises TypeError:      If an element of parameter 'vertices' is not of type :class:`~pyTooling.Graph.Vertex`.
 		:raises NotInSameGraph: If an element of parameter 'vertices' isn't a vertex of parameter 'graph'.
@@ -1099,6 +1148,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises LayoutError:    If the group vertex function returns ``True`` for two vertices of one group.
 		:raises LayoutError:    If the ports function returns a north port with a label for a group's vertex. |br|
 		                        Return the port without a label, or place it on another side.
+		:raises TypeError:      If the children function returns neither ``None`` nor a :class:`~typing.Sequence`.
+		:raises TypeError:      If the children function returns an element, which is no :class:`~pyTooling.Graph.Subgraph`.
+		:raises NotInSameGraph: If the children function returns a subgraph of another graph.
+		:raises LayoutError:    If the children function returns a subgraph twice, or one enclosing the vertex.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -1108,7 +1161,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			raise ex
 
 		if vertices is None:
-			if isinstance(graph, Graph) and len(graph._subgraphs) > 0:
+			if self._children is None and isinstance(graph, Graph) and len(graph._subgraphs) > 0:
 				ex = LayoutError("Graph has subgraphs, whose vertices aren't laid out with it.")
 				ex.add_note(f"Got {len(graph._subgraphs)} subgraphs.")
 				ex.add_note("Pass the graph's own vertices in parameter 'vertices', or lay out each subgraph.")
@@ -1136,7 +1189,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			vertexList = [vertex for vertex in graph.IterateVertices() if vertex in selection]
 
-		index = {vertex: number for number, vertex in enumerate(vertexList)}
+		level = self._CollectLevels(graph, vertexList, vertices is not None)
+		self._ArrangeLevel(level)
+		return self._CreateLayout(level)
+
+	def _ArrangeLevel(self, level: Level) -> None:
+		"""
+		Lay out the vertices of a level and the edges between them, starting at ``(0, 0)``, and record the result in it.
+
+		The regions of its compound vertices are laid out first.
+
+		:param level:       The level.
+		:raises TypeError:  If the label function returns no :class:`str`.
+		:raises TypeError:  If the size function returns neither ``None`` nor a :class:`~pyTooling.Cartesian2D.Size2D`.
+		:raises ValueError: If the size function returns a size with a negative width or height.
+		:raises TypeError:  If the box style function returns neither ``None`` nor a :class:`BoxStyle`.
+		:raises TypeError:  If the edge label function returns neither ``None`` nor a :class:`str`.
+		"""
+		vertexList = level._vertices
+		index =      {vertex: number for number, vertex in enumerate(vertexList)}
 		edges:        list[Edge] = []
 		omittedEdges: list[Edge] = []
 		for vertex in vertexList:
@@ -1150,14 +1221,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				if edge._source not in index:
 					omittedEdges.append(edge)
 
-		borderEdges = omittedEdges if self._borderPorts else []
-		leftOut =     [edge._destination if edge._source in index else edge._source for edge in borderEdges]
-		labels =      {}
-		alongSizes =  []
-		acrossSizes = []
-		namedPorts =  []
-		font =        self._font
-		horizontal =  self._direction.IsHorizontal
+		hasBorderPorts = self._borderPorts and level._owner is None
+		borderEdges =    omittedEdges if hasBorderPorts else []
+		leftOut =        [edge._destination if edge._source in index else edge._source for edge in borderEdges]
+		labels =         {}
+		alongSizes =     []
+		acrossSizes =    []
+		namedPorts =     []
+		horizontal =     self._direction.IsHorizontal
 		for vertex in dict.fromkeys(vertexList + leftOut):
 			if self._label is not None:
 				label = self._label(vertex)
@@ -1223,7 +1294,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 						rooms[port._side] = max(rooms[port._side], labelHeight + padding)
 						width =             max(width, labelWidth + 2 * padding)
 
-			if style._header:
+			if vertex in level._regions:
+				regionWidth, regionHeight, header = self._ArrangeRegions(level._regions[vertex], labels[vertex], rooms)
+				width =  max(width, regionWidth, rooms[PortSide.West] + rooms[PortSide.East] + padding)
+				height = max(regionHeight, header + rowHeight + rooms[PortSide.North] + rooms[PortSide.South])
+				headers.append(header)
+			elif style._header:
 				headers.append(height)
 				width =  max(width, rooms[PortSide.West] + rooms[PortSide.East] + padding)
 				height += max(self._font._size + 2 * padding, rowHeight) + rooms[PortSide.North] + rooms[PortSide.South]
@@ -1264,9 +1340,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				width, height = self._TextSize(text)
 				edgeLabels[edge] = (text, height if horizontal else width, width if horizontal else height)
 
+		level._edges =        edges
+		level._omittedEdges = omittedEdges
+		level._borderEdges =  borderEdges
+		level._leftOut =      leftOut
+		level._labels =       labels
+		level._headers =      headers
+		level._namedPorts =   namedPorts
 		if len(vertexList) == 0:
-			return GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
+			return
 
+		graph =                    level._graph
 		entryPoints: list[int] = []
 		if graph._entryPoints is not None:
 			entryPoints = [index[vertex] for vertex in graph._entryPoints if vertex in index]
@@ -1275,31 +1359,61 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
-		if self._group is None and not self._borderPorts:
+		if self._group is None and not hasBorderPorts:
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
 				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, {},
 				self._RequestPort, None
 			)
-			groups =        {}
-			groupVertices = {}
-			layout =        GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
-		else:
-			if self._groupLayout is GroupLayout.Recursive or self._group is None:
-				boxes, ranks, orders, ports, routes, groups, groupVertices, borderPorts, frame = self._ArrangeGroups(
-					vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
-					borderLabels, labels, portRooms
-				)
-			else:
-				boxes, ranks, orders, ports, routes, groups = self._ArrangeIntegrated(
-					vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
-				)
-				groupVertices = {}
-				borderPorts =   {}
-				frame =         None
-
-			layout = GraphLayout(
-				graph, self._direction, font, self._arrowLength, omittedEdges, frame if self._borderPorts else None
+		elif self._groupLayout is GroupLayout.Recursive or self._group is None:
+			(
+				boxes, ranks, orders, ports, routes, level._groups, level._groupVertices, level._borderPorts, frame
+			) = self._ArrangeGroups(
+				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
+				borderLabels, labels, portRooms
 			)
+			if hasBorderPorts:
+				level._frame = frame
+		else:
+			boxes, ranks, orders, ports, routes, level._groups = self._ArrangeIntegrated(
+				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
+			)
+
+		level._boxes =  boxes
+		level._ranks =  ranks
+		level._orders = orders
+		level._ports =  ports
+		level._routes = routes
+
+	def _CreateLayout(self, level: Level, region: Nullable[RegionPlacement] = None) -> GraphLayout:
+		"""
+		Create the layout of a level, with the layouts of its compound vertices' regions.
+
+		:param level:  The level, whose layout is computed.
+		:param region: Optional, the region holding the layout. Default: ``None``, the outermost layout.
+		:returns:      The layout.
+		"""
+		vertexList =    level._vertices
+		labels =        level._labels
+		headers =       level._headers
+		namedPorts =    level._namedPorts
+		boxes =         level._boxes
+		ranks =         level._ranks
+		orders =        level._orders
+		ports =         level._ports
+		routes =        level._routes
+		groupVertices = level._groupVertices
+		borderEdges =   level._borderEdges
+		borderPorts =   level._borderPorts
+		padding =       self._padding
+		layout =        GraphLayout(
+			level._graph,
+			self._direction,
+			self._font,
+			self._arrowLength,
+			level._omittedEdges + level._omittedLinks,
+			level._frame,
+			parent=region
+		)
 
 		# A port's label is inside the box next to the port, the padding away from the border, and stays on its side; below
 		# a header's separator. A group's vertex keeps its label in the group's header.
@@ -1328,17 +1442,21 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				labelBox = BoundingBox2D(x, y, x + labelWidth, y + labelHeight)
 				PortPlacement(name, side, position, label=label, labelBoundingBox=labelBox, parent=placement)
 
-		for path, box in groups.items():
+			for inner in level._regions.get(vertex, ()):
+				innerBox = self._PlaceRegion(inner, level._regions[vertex][-1] is inner, box)
+				self._CreateLayout(inner, RegionPlacement(inner._graph, innerBox, parent=placement))
+
+		for path, box in level._groups.items():
 			vertex, header = groupVertices.get(path, (None, None))
 			GroupPlacement(path, box, vertex=vertex, header=header, parent=layout)
 
-		for edge, vertex in zip(borderEdges, leftOut):
+		for edge, vertex in zip(borderEdges, level._leftOut):
 			side, position, labelBox = borderPorts[edge]
 			end =                      EdgeEnd.Destination if vertex is edge._destination else EdgeEnd.Source
 			BorderPortPlacement(edge, end, labels[vertex], side, position, labelBox, parent=layout)
 
 		placements = layout._placements
-		for edge in edges + borderEdges:
+		for edge in level._edges + borderEdges:
 			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
 			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
 			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
