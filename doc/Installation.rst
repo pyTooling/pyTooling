@@ -17,7 +17,7 @@ See the list of :ref:`necessary dependencies <DEP>`.
 Using PIP to Install from PyPI
 ******************************
 
-The following instruction are using PIP (Package Installer for Python) as a package manager and PyPI (Python Package
+The following instructions are using PIP (Package Installer for Python) as a package manager and PyPI (Python Package
 Index) as a source of Python packages.
 
 PIP might download further packages as listed in :ref:`package dependencies <DEP/package>`.
@@ -387,7 +387,7 @@ Ensure :ref:`unit testing requirements <DEP/testing>` are installed.
                # Running unit tests with code coverage using Coverage.py
                coverage run --data-file=.coverage --rcfile=pyproject.toml -m pytest -ra --tb=line --color=yes tests/unit
 
-               # Write coverage report to console"
+               # Write coverage report to console
                coverage report
 
                # Convert coverage report to HTML
@@ -431,7 +431,7 @@ Ensure :ref:`unit testing requirements <DEP/testing>` are installed.
                # Running unit tests with code coverage using Coverage.py
                coverage run --data-file=.coverage --rcfile=pyproject.toml -m pytest -ra --tb=line --color=yes tests\unit
 
-               # Write coverage report to console"
+               # Write coverage report to console
                coverage report
 
                # Convert coverage report to HTML
@@ -481,7 +481,7 @@ Ensure :ref:`unit testing requirements <DEP/testing>` are installed.
 Building documentation
 **********************
 
-The documentation can be build locally using `Sphinx <https://www.sphinx-doc.org/>`__. It can generate HTML and LaTeX
+The documentation can be built locally using `Sphinx <https://www.sphinx-doc.org/>`__. It can generate HTML and LaTeX
 outputs. In an additional step, the LaTeX output can be translated to a PDF file using a LaTeX environment like
 `MiKTeX <https://miktex.org/>`__.
 

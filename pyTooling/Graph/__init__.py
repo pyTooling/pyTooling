@@ -2960,8 +2960,8 @@ class BaseGraph(
 		"""
 		Check if the graph contains at least one cycle.
 
-		The graph is traversed depth-first from every unvisited vertex; a vertex reached again while it is still on the
-		current path closes a cycle.
+		The vertices without outbound edges are left out one after the other, together with their inbound edges, until each
+		vertex left has an outbound edge. If vertices remain, they are on a cycle or lead to one. The graph isn't changed.
 
 		:returns:              ``True``, if the graph contains a cycle.
 		:raises InternalError: If the graph's data structure is corrupted.

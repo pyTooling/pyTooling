@@ -47,7 +47,7 @@ Abstract configuration reader.
 from __future__            import annotations
 
 from pathlib               import Path
-from typing                import Any, Union, ClassVar, Generator, Iterator, Optional as Nullable, Tuple
+from typing                import Any, Union, ClassVar, Generator, Iterator, Optional as Nullable
 
 from pyTooling.Common      import getTypeName
 from pyTooling.Decorators  import export, readonly
@@ -346,7 +346,7 @@ class Dictionary(Node):
 		for key in self._keys:
 			yield self[key]
 
-	def IterateItems(self) -> Generator[Tuple[KeyT, ValueT], None, None]:
+	def IterateItems(self) -> Generator[tuple[KeyT, ValueT], None, None]:
 		"""
 		Iterate the key-value pairs of this dictionary node.
 
@@ -356,7 +356,7 @@ class Dictionary(Node):
 		for key in self._keys:
 			yield key, self[key]
 
-	def keys(self) -> Tuple[KeyT, ...]:
+	def keys(self) -> tuple[KeyT, ...]:
 		"""
 		Return this node's keys, so a dictionary node can be handed to code expecting a mapping.
 
@@ -368,7 +368,7 @@ class Dictionary(Node):
 		"""
 		return tuple(self._keys)
 
-	def values(self) -> Tuple[ValueT, ...]:
+	def values(self) -> tuple[ValueT, ...]:
 		"""
 		Return this node's values, so a dictionary node can be handed to code expecting a mapping.
 
@@ -378,7 +378,7 @@ class Dictionary(Node):
 		"""
 		return tuple([self[key] for key in self._keys])
 
-	def items(self) -> Tuple[Tuple[KeyT, ValueT], ...]:
+	def items(self) -> tuple[tuple[KeyT, ValueT], ...]:
 		"""
 		Return this node's key-value pairs, so a dictionary node can be handed to code expecting a mapping.
 

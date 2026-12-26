@@ -807,7 +807,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		The sort operation is **stable**.
 
 		:param key:     Optional, function to access a user-defined key for sorting.
-		:param reverse: Optional, parameter, if ``True`` sort in descending order, otherwise in ascending order.
+		:param reverse: Optional, if ``True``, sort in descending order, otherwise in ascending order.
 
 		.. note::
 
@@ -870,13 +870,13 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			yield node
 			node = previousNode
 
-	def ToList(self, reverse: bool = False) -> list[Node[_NodeKey, _NodeValue]]:
+	def ToList(self, reverse: bool = False) -> list[_NodeValue]:
 		"""
 		Convert the linked list to a :class:`list`.
 
 		Optionally, the resulting list can be constructed in reverse order.
 
-		:param reverse: Optional, parameter, if ``True`` return in reversed order, otherwise in normal order.
+		:param reverse: Optional, if ``True``, return the values in reversed order, otherwise in normal order.
 		:returns:       A list (array) of this linked list's values.
 		"""
 		if self._count == 0:
@@ -886,13 +886,13 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		else:
 			return [n._value for n in self.IterateFromFirst()]
 
-	def ToTuple(self, reverse: bool = False) -> tuple[Node[_NodeKey, _NodeValue], ...]:
+	def ToTuple(self, reverse: bool = False) -> tuple[_NodeValue, ...]:
 		"""
 		Convert the linked list to a :class:`tuple`.
 
 		Optionally, the resulting tuple can be constructed in reverse order.
 
-		:param reverse: Optional, parameter, if ``True`` return in reversed order, otherwise in normal order.
+		:param reverse: Optional, if ``True``, return the values in reversed order, otherwise in normal order.
 		:returns:       A tuple containing the values of this linked list's nodes, from the first to the last node or in
 		                reversed order.
 		"""

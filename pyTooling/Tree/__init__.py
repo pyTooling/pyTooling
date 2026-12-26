@@ -511,7 +511,7 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 		return path
 
 	@readonly
-	def Path(self) -> tuple[Node]:
+	def Path(self) -> tuple[Node, ...]:
 		"""
 		Read-only property to return the path from root node to the node as a tuple of nodes.
 
