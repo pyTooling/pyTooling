@@ -1265,7 +1265,7 @@ class ExtendedType(type):
 					results = []
 					try:
 						for attribute in inst.__pyattr__:  # type: Attribute
-							if isinstance(attribute, predicate):
+							if predicate is None or isinstance(attribute, predicate):
 								results.append(attribute)
 						return tuple(results)
 					except AttributeError:

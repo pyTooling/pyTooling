@@ -1938,11 +1938,13 @@ class Vertex(
 			yield node.ref
 			node = node.parent
 
-	def ShortestPathToByWeight(self, destination: Vertex) -> Generator[Vertex, None, None]:
+	def ShortestPathToByWeight(self, destination: Vertex) -> Generator[tuple[Vertex, EdgeWeightType], None, None]:
 		"""
 		Compute the shortest path (by edge weight) between this vertex and the destination vertex.
 
 		A generator is return to iterate all vertices along the path including source and destination vertex.
+
+		The edges need a weight, which isn't negative.
 
 		The search algorithm is based on Dijkstra algorithm and using :mod:`heapq`. The found solution, if any, is not
 		unique but deterministic as long as the graph was not modified (e.g. ordering of edges on vertices).
@@ -1955,123 +1957,42 @@ class Vertex(
 		"""
 		# Improvements: both-sided Dijkstra (search from start and destination to reduce discovered area.
 
-		# Trivial case if start is destination
-		if self is destination:
-			yield self
-			return
+		# Per discovered vertex: the previous vertex on the shortest known path, and the path's length.
+		predecessors: dict[Vertex, Vertex]         = {}
+		distances:    dict[Vertex, EdgeWeightType] = {self: 0}
 
-		# Local struct to create multiple-linked lists forming a paths from current node back to the starting point
-		# (actually a tree). Each node holds the overall weight from start to current node and a reference to the vertex it
-		# represents.
-		# Hint: slotted classes are faster than '@dataclasses.dataclass'.
-		class Node(metaclass=ExtendedType, slots=True):
-			"""A node of the search tree: the vertex, its predecessor, and the accumulated weight to reach it."""
-			parent:   Node            #: Predecessor on the path back to the starting point.
-			distance: EdgeWeightType  #: Accumulated edge weight from the starting point to this node.
-			ref:      Vertex          #: The vertex this node represents.
+		# Entries: distance, sequence number (so vertices of equal distance aren't compared) and vertex.
+		queue: list[tuple[EdgeWeightType, int, Vertex]] = [(0, 0, self)]
+		sequenceNumber = 0
 
-			def __init__(self, parent: Node, distance: EdgeWeightType, ref: Vertex) -> None:
-				"""
-				Initialize a search tree node.
-
-				:param parent:   Predecessor on the path back to the starting point.
-				:param distance: Accumulated edge weight from the starting point to this node.
-				:param ref:      The vertex this node represents.
-				"""
-				self.parent = parent
-				self.distance = distance
-				self.ref = ref
-
-			def __lt__(self, other: Any) -> bool:
-				"""
-				Compare two search tree nodes by their accumulated distance, so they can be kept in a priority queue.
-
-				:param other: Second operand.
-				:returns:     ``True``, if this node is closer to the starting point than the second operand.
-				"""
-				return self.distance < other.distance
-
-			def __str__(self) -> str:
-				"""
-				Return a string representation of this search tree node.
-
-				:returns: The ID of the vertex this node represents.
-				"""
-				return f"Vertex: {self.ref.ID}"
-
-		visited: set[Vertex] = set()
-		startNode = Node(None, 0, self)
-		priorityQueue = [startNode]
-
-		# Add starting vertex and all its children to the processing list.
-		# If a child is the destination, break immediately else go into 'else' branch and use Dijkstra algorithm.
-		visited.add(self)
-		for edge in self._outboundEdges:
-			nextVertex = edge.Destination
-			# Child is destination, so construct the last node for path traversal and break from loop.
-			if nextVertex is destination:
-				destinationNode = Node(startNode, edge._weight, nextVertex)
+		# Process priority queue until the destination is the closest vertex or no further vertices are reachable.
+		while len(queue) > 0:
+			distance, _, vertex = heapq.heappop(queue)
+			if vertex is destination:
 				break
+			elif distance > distances[vertex]:
+				# A shorter path to this vertex was found, after this entry was added to the queue.
+				continue
 
-			# Ignore backward-edges and side-edges.
-			# Here self-edges, because there is only the starting vertex in the list of visited edges.
-			if nextVertex is not self:
-				visited.add(nextVertex)
-				heapq.heappush(priorityQueue, Node(startNode, edge._weight, nextVertex))
+			for edge in vertex._outboundEdges:
+				nextVertex =   edge._destination
+				nextDistance = distance + edge._weight
+				if nextVertex not in distances or nextDistance < distances[nextVertex]:
+					distances[nextVertex] =    nextDistance
+					predecessors[nextVertex] = vertex
+					sequenceNumber +=          1
+					heapq.heappush(queue, (nextDistance, sequenceNumber, nextVertex))
 		else:
-			# Process priority queue until destination is found or no further vertices are reachable.
-			while priorityQueue:
-				node = heapq.heappop(priorityQueue)
-				for edge in node.ref._outboundEdges:
-					nextVertex = edge.Destination
-					# Next reachable vertex is destination, so construct the last node for path traversal and break from loop.
-					if nextVertex is destination:
-						destinationNode = Node(node, node.distance + edge._weight, nextVertex)
-						break
+			# All reachable vertices have been processed, but destination was not among them.
+			raise DestinationNotReachable("Destination is not reachable.")
 
-					# Ignore backward-edges and side-edges.
-					if nextVertex not in visited:
-						visited.add(nextVertex)
-						heapq.heappush(priorityQueue, Node(node, node.distance + edge._weight, nextVertex))
-				# Next 3 lines realize a double-break if break was called in inner loop, otherwise continue with outer loop.
-				else:
-					continue
-				break
-			else:
-				# All reachable vertices have been processed, but destination was not among them.
-				raise DestinationNotReachable("Destination is not reachable.")
+		path = [vertex]
+		while vertex is not self:
+			vertex = predecessors[vertex]
+			path.append(vertex)
 
-		# Reverse order of linked-list from destinationNode to startNode
-		currentNode = destinationNode
-		previousNode = destinationNode.parent
-		currentNode.parent = None
-		while previousNode is not None:
-			node = previousNode.parent
-			previousNode.parent = currentNode
-			currentNode = previousNode
-			previousNode = node
-
-		# Scan reversed linked-list and yield referenced vertices
-		yield startNode.ref, startNode.distance
-		node = startNode.parent
-		while node is not None:
-			yield node.ref, node.distance
-			node = node.parent
-
-		# Other possible algorithms:
-		# * Bellman-Ford
-		# * Floyd-Warshall
-
-	# def PathExistsTo(self, destination: 'Vertex'):
-	# 	raise NotImplementedError()
-	# 	# DFS
-	# 	# Union find
-	#
-	# def MaximumFlowTo(self, destination: 'Vertex'):
-	# 	raise NotImplementedError()
-	# 	# Ford-Fulkerson algorithm
-	# 	# Edmons-Karp algorithm
-	# 	# Dinic's algorithm
+		for vertex in reversed(path):
+			yield vertex, distances[vertex]
 
 	def ConvertToTree(self) -> Node:
 		"""
