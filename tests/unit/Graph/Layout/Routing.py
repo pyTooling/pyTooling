@@ -294,6 +294,31 @@ class Ports(Testcase):
 					self.assertEqual([], routeOverlaps(layout))
 					self.assertEqual([], crossedArrowheads(layout))
 
+	def test_AroundBox_SharedPort(self) -> None:
+		"""A line leading around the box from a named port, at which another edge enters, keeps off its arrowhead."""
+		graph =  Graph()
+		above, block, below = (Vertex(vertexID=name, graph=graph) for name in ("above", "block", "below"))
+		above.EdgeToVertex(block)
+		block.EdgeToVertex(below)
+		for direction, side in (
+			(LayoutDirection.TopToBottom, PortSide.North),
+			(LayoutDirection.BottomToTop, PortSide.South),
+			(LayoutDirection.LeftToRight, PortSide.West),
+			(LayoutDirection.RightToLeft, PortSide.East)
+		):
+			for merged in (False, True):
+				with self.subTest(direction=direction.name, merged=merged):
+					pins =   {"io": Port(side)}
+					layout = LayeredLayout(
+						direction=direction,
+						mergeEdges=merged,
+						ports=lambda vertex: pins if vertex is block else None,
+						edgePort=lambda vertex, edge: "io" if vertex is block else None
+					).Compute(graph)
+
+					self.assertEqual([], crossedArrowheads(layout))
+					self.assertEqual([], routesThroughBoxes(layout))
+
 	def test_LeftToRight(self) -> None:
 		"""A block diagram: inputs on the west side, outputs on the east side."""
 		graph, center, others = fan(3)
