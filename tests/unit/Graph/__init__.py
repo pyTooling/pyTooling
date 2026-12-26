@@ -34,6 +34,7 @@ weight, key-value-pairs), the iteration methods, and the conversion of a graph i
 """
 from enum     import Enum
 from gc       import disable as gc_disable, enable as gc_enable, isenabled as gc_isenabled
+from random   import Random
 from typing   import Any, Iterable, KeysView, Optional as Nullable, List, Tuple, get_type_hints
 from weakref  import ref
 
@@ -2214,9 +2215,67 @@ class IterateStartingFromVertex(Iterate):
 		for u, v, w in self._GRAPH2.Edges:
 			vList[u].EdgeToVertex(vList[v], edgeWeight=w)
 
-		self.assertListEqual([0, 3, 4, 5, 6, 13, 14], [v.ID for v, w in v0.ShortestPathToByWeight(vList[14])])
+		self.assertListEqual(
+			[(0, 0), (3, 3), (4, 4), (7, 5), (11, 11), (14, 12)],
+			[(v.ID, w) for v, w in v0.ShortestPathToByWeight(vList[14])]
+		)
 		with self.assertRaises(DestinationNotReachable):
 			print([v.ID for v in v0.ShortestPathToByHops(vList[9])])
+
+	def test_ShortestPathByWeight_Detour(self) -> None:
+		"""A path of more edges is shorter than the direct edge, at the start and further inside the graph."""
+		graph = Graph()
+		a, b, c, d = (Vertex(vertexID=name, graph=graph) for name in "ABCD")
+		a.EdgeToVertex(b, edgeWeight=10)
+		a.EdgeToVertex(c, edgeWeight=1)
+		c.EdgeToVertex(d, edgeWeight=9)
+		c.EdgeToVertex(b, edgeWeight=1)
+		b.EdgeToVertex(d, edgeWeight=1)
+
+		self.assertListEqual([(a, 0), (c, 1), (b, 2)],         list(a.ShortestPathToByWeight(b)))
+		self.assertListEqual([(a, 0), (c, 1), (b, 2), (d, 3)], list(a.ShortestPathToByWeight(d)))
+
+	def test_ShortestPathByWeight_StartIsDestination(self) -> None:
+		graph =  Graph()
+		vertex = Vertex(vertexID="A", graph=graph)
+		vertex.EdgeToVertex(vertex, edgeWeight=1)
+
+		self.assertListEqual([(vertex, 0)], list(vertex.ShortestPathToByWeight(vertex)))
+
+	def test_ShortestPathByWeight_RandomGraphs(self) -> None:
+		"""The weight of a path is the smallest one, as computed by relaxing all edges (Bellman-Ford)."""
+		random = Random(4711)
+		for vertexCount in (5, 10, 30):
+			for _ in range(20):
+				edges = {
+					(random.randrange(vertexCount), random.randrange(vertexCount)): random.randint(0, 20)
+					for _ in range(3 * vertexCount)
+				}
+				with self.subTest(vertexCount=vertexCount, edges=edges):
+					graph =    Graph()
+					vertices = [Vertex(vertexID=i, graph=graph) for i in range(vertexCount)]
+					for (source, destination), weight in edges.items():
+						vertices[source].EdgeToVertex(vertices[destination], edgeWeight=weight)
+
+					distances = {0: 0}
+					for _ in range(vertexCount):
+						for (source, destination), weight in edges.items():
+							if source in distances:
+								distance =               distances[source] + weight
+								distances[destination] = min(distance, distances.get(destination, distance))
+
+					for vertex in vertices:
+						if vertex.ID not in distances:
+							with self.assertRaises(DestinationNotReachable):
+								list(vertices[0].ShortestPathToByWeight(vertex))
+
+							continue
+
+						path = list(vertices[0].ShortestPathToByWeight(vertex))
+						self.assertEqual((vertices[0], 0), path[0])
+						self.assertEqual((vertex, distances[vertex.ID]), path[-1])
+						for (source, sourceDistance), (destination, destinationDistance) in zip(path, path[1:]):
+							self.assertEqual(destinationDistance, sourceDistance + edges[(source.ID, destination.ID)])
 
 
 class GraphToTree(Iterate):

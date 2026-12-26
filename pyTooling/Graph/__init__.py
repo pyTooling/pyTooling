@@ -1938,11 +1938,13 @@ class Vertex(
 			yield node.ref
 			node = node.parent
 
-	def ShortestPathToByWeight(self, destination: Vertex) -> Generator[Vertex, None, None]:
+	def ShortestPathToByWeight(self, destination: Vertex) -> Generator[tuple[Vertex, EdgeWeightType], None, None]:
 		"""
 		Compute the shortest path (by edge weight) between this vertex and the destination vertex.
 
 		A generator is return to iterate all vertices along the path including source and destination vertex.
+
+		The edges need a weight, which isn't negative.
 
 		The search algorithm is based on Dijkstra algorithm and using :mod:`heapq`. The found solution, if any, is not
 		unique but deterministic as long as the graph was not modified (e.g. ordering of edges on vertices).
@@ -1957,7 +1959,7 @@ class Vertex(
 
 		# Trivial case if start is destination
 		if self is destination:
-			yield self
+			yield self, 0
 			return
 
 		# Local struct to create multiple-linked lists forming a paths from current node back to the starting point
@@ -1999,47 +2001,29 @@ class Vertex(
 				"""
 				return f"Vertex: {self.ref.ID}"
 
-		visited: set[Vertex] = set()
-		startNode = Node(None, 0, self)
+		startNode =     Node(None, 0, self)
 		priorityQueue = [startNode]
+		distances =     {self: 0}      # Shortest known distance of each discovered vertex.
 
-		# Add starting vertex and all its children to the processing list.
-		# If a child is the destination, break immediately else go into 'else' branch and use Dijkstra algorithm.
-		visited.add(self)
-		for edge in self._outboundEdges:
-			nextVertex = edge.Destination
-			# Child is destination, so construct the last node for path traversal and break from loop.
-			if nextVertex is destination:
-				destinationNode = Node(startNode, edge._weight, nextVertex)
+		# Process priority queue until the destination is the closest vertex or no further vertices are reachable.
+		while len(priorityQueue) > 0:
+			node = heapq.heappop(priorityQueue)
+			if node.ref is destination:
+				destinationNode = node
 				break
+			elif node.distance > distances[node.ref]:
+				# A shorter path to this vertex was found, after this node was added to the queue.
+				continue
 
-			# Ignore backward-edges and side-edges.
-			# Here self-edges, because there is only the starting vertex in the list of visited edges.
-			if nextVertex is not self:
-				visited.add(nextVertex)
-				heapq.heappush(priorityQueue, Node(startNode, edge._weight, nextVertex))
+			for edge in node.ref._outboundEdges:
+				nextVertex = edge._destination
+				distance =   node.distance + edge._weight
+				if nextVertex not in distances or distance < distances[nextVertex]:
+					distances[nextVertex] = distance
+					heapq.heappush(priorityQueue, Node(node, distance, nextVertex))
 		else:
-			# Process priority queue until destination is found or no further vertices are reachable.
-			while priorityQueue:
-				node = heapq.heappop(priorityQueue)
-				for edge in node.ref._outboundEdges:
-					nextVertex = edge.Destination
-					# Next reachable vertex is destination, so construct the last node for path traversal and break from loop.
-					if nextVertex is destination:
-						destinationNode = Node(node, node.distance + edge._weight, nextVertex)
-						break
-
-					# Ignore backward-edges and side-edges.
-					if nextVertex not in visited:
-						visited.add(nextVertex)
-						heapq.heappush(priorityQueue, Node(node, node.distance + edge._weight, nextVertex))
-				# Next 3 lines realize a double-break if break was called in inner loop, otherwise continue with outer loop.
-				else:
-					continue
-				break
-			else:
-				# All reachable vertices have been processed, but destination was not among them.
-				raise DestinationNotReachable("Destination is not reachable.")
+			# All reachable vertices have been processed, but destination was not among them.
+			raise DestinationNotReachable("Destination is not reachable.")
 
 		# Reverse order of linked-list from destinationNode to startNode
 		currentNode = destinationNode

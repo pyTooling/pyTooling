@@ -59,6 +59,28 @@ class ApplyMethodAttributes_NoMetaClass(Testcase):
 		self.assertEqual(0, len(foundMethodsOnAttributeA))
 		self.assertEqual(0, len(foundAttributesAOnClass1Meth1))
 
+	def test_GetAttributes_ByMethod(self) -> None:
+		"""A method returns its attributes of one kind, or all of them."""
+		class AttributeA(Attribute):
+			pass
+
+		class AttributeB(Attribute):
+			pass
+
+		class Class1(metaclass=ExtendedType):
+			@AttributeA()
+			@AttributeB()
+			def meth0(self):
+				pass
+
+			def meth1(self):
+				pass
+
+		self.assertListEqual([AttributeA], [type(a) for a in Class1.meth0.GetAttributes(AttributeA)])
+		self.assertSetEqual({AttributeA, AttributeB}, {type(a) for a in Class1.meth0.GetAttributes()})
+		self.assertEqual(2, len(Class1.meth0.GetAttributes(None)))
+		self.assertTupleEqual((), Class1.meth1.GetAttributes())
+
 	def test_SingleAttribute_SingleClass_SingleMethod(self) -> None:
 		class AttributeA(Attribute):
 			pass
