@@ -34,8 +34,9 @@ Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
 :mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and its
 arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, or a group's vertex drawn
-as its frame with a separator below its label, and the layout's frame with its border ports. A renderer then writes the
-canvas in a picture format.
+as its frame with a separator below its label, and the layout's frame with its border ports. A compound vertex is a
+rectangle below the vertices and edges of its regions, with a dashed separator between two regions. A renderer then
+writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -67,7 +68,8 @@ from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Li
                                           CorneredPolygon, Polyline, Rectangle, Text, TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, PortPlacement, \
-                                          EdgeRoute, EdgeLabelPlacement, GroupPlacement, BorderPortPlacement
+                                          RegionPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, \
+                                          BorderPortPlacement
 
 
 @export
@@ -412,7 +414,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
 		"""
-		Build a canvas from a graph layout.
+		Build a canvas from a graph layout, with the layouts of its compound vertices' regions.
 
 		:param layout:       The layout to draw.
 		:returns:            A new canvas, whose y-axis points down.
@@ -451,10 +453,21 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			frame = self._DrawFrame(layout, xOffset, yOffset)
 			canvas.AddChild(frame)
 
+		# The layout and the layouts of the regions in it, an enclosing one first.
+		layouts =    [layout]
 		placements = layout._placements
+		if len(layout._regions) > 0:
+			placements = dict(placements)
+			for inner in layouts:
+				for placement in inner._placements.values():
+					for region in placement.Regions:
+						if region._layout is not None:
+							layouts.append(region._layout)
+							placements.update(region._layout._placements)
+
 		routeEnds: list[tuple[EdgeRoute, Hashable, Hashable]]                    = []
 		edgeEnds:  dict[Vertex, list[tuple[Hashable, PortSide, Point2D[float]]]] = {}
-		for route in layout._routes.values():
+		for route in (route for inner in layouts for route in inner._routes.values()):
 			edge = route._edge
 			if route._sourcePort is None:
 				sourceID: Hashable = (edge, EdgeEnd.Source)
@@ -495,7 +508,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		for vertex, placement in placements.items():
 			if vertex not in vertexShapes:
 				vertexShapes[vertex] = shape = self._DrawVertex(placement, edgeEnds.get(vertex, ()), layout, xOffset, yOffset)
-				if placement._header is None:
+				if placement._regions is not None:
+					canvas.AddChild(self._DrawCompoundVertex(placement, shape, layout, xOffset, yOffset))
+				elif placement._header is None:
 					boxes.append(shape)
 				else:
 					boxes.append(Group2D(None, [shape, self._DrawVertexSeparator(placement, xOffset, yOffset)]))
@@ -657,7 +672,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		box is a cornered polygon with that form at each corner. With a :attr:`VertexPlacement.Header
 		<pyTooling.Graph.Layout.VertexPlacement.Header>`, the label is centered in the header row instead, at
 		:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`: its position is the
-		offset of the header's center from the box' top left corner.
+		offset of the header's center from the box' top left corner. In the header row of a compound vertex, the label
+		starts at the left, half the font's size from the box' border.
 
 		:param placement: The vertex' placement.
 		:param edgeEnds:  The ends of edges at the vertex, but at no named port: ID, side and position of each port.
@@ -682,11 +698,13 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			labels = [AreaLabel("label", text, AreaLabelPlacement.Center)]
 		else:
 			text =   Text(
-				Point2D((right - left) / 2, placement._header / 2),
+				Point2D(
+					(right - left) / 2 if placement._regions is None else layout._font._size / 2, placement._header / 2
+				),
 				placement._label,
 				copyPoints=False,
 				font=layout._font,
-				alignment=TextAlignment.Center,
+				alignment=TextAlignment.Center if placement._regions is None else TextAlignment.Left,
 				anchor=VerticalAnchor.Middle,
 				fill=self._LabelFill(placement)
 			)
@@ -743,6 +761,48 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			copyPoints=False,
 			stroke=self._VertexSeparatorStroke(placement)
 		)
+
+	def _DrawCompoundVertex(
+		self,
+		placement: VertexPlacement,
+		shape:     Shape[float],
+		layout:    GraphLayout,
+		xOffset:   float,
+		yOffset:   float
+	) -> Group2D[float]:
+		"""
+		Return the group a compound vertex becomes: its box, the separator below its header row, and a separator between
+		two regions.
+
+		The separator of a region runs along the region's border to the next region, moved by the offsets, with the stroke
+		of :meth:`_RegionSeparatorStroke`. The vertices and edges in the regions aren't part of the group.
+
+		:param placement: The placement of the compound vertex.
+		:param shape:     The vertex' box.
+		:param layout:    The layout, whose direction decides, how the regions follow each other.
+		:param xOffset:   Offset of the layout's x-coordinates on the canvas.
+		:param yOffset:   Offset of the layout's y-coordinates on the canvas.
+		:returns:         The group in the canvas' coordinates.
+		"""
+		shapes: list[Union[Shape[float], LineSegment2D[float]]] = [shape]
+		if placement._header is not None:
+			shapes.append(self._DrawVertexSeparator(placement, xOffset, yOffset))
+
+		for region in placement._regions[:-1]:
+			box = region._boundingBox
+			if layout._direction.IsHorizontal:
+				start = Point2D(box._minX + xOffset, box._maxY + yOffset)
+			else:
+				start = Point2D(box._maxX + xOffset, box._minY + yOffset)
+
+			shapes.append(LineSegment2D(
+				start,
+				Point2D(box._maxX + xOffset, box._maxY + yOffset),
+				copyPoints=False,
+				stroke=self._RegionSeparatorStroke(region)
+			))
+
+		return Group2D(None, shapes)
 
 	def _DrawGroupVertex(
 		self,
@@ -1046,6 +1106,19 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The stroke of the box' outline (:meth:`_VertexStroke`) by default.
 		"""
 		return self._VertexStroke(placement)
+
+	def _RegionSeparatorStroke(self, region: RegionPlacement) -> Stroke:
+		"""
+		Return the line of the separator between a region of a compound vertex and the next region.
+
+		A derived class overrides this method, e.g. to return a solid line.
+
+		:param region: The region before the separator, whose :attr:`~pyTooling.Graph.Layout.RegionPlacement.Parent` is the
+		               placement of the compound vertex.
+		:returns:      A dashed line in the width and color of the box' outline (:meth:`_VertexStroke`) by default.
+		"""
+		stroke = self._VertexStroke(region._parent)
+		return Stroke(stroke._width, stroke._color, LineStyle.Dashed)
 
 	def _LabelFill(self, placement: VertexPlacement) -> Fill:
 		"""
