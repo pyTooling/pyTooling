@@ -53,6 +53,12 @@ Version 10.x (2026)
 
      * :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` yields nothing for an empty graph, instead of raising a
        :exc:`~pyTooling.Graph.CycleError`.
+     * :meth:`~pyTooling.Graph.Vertex.LinkToVertex` and :meth:`~pyTooling.Graph.Vertex.LinkFromVertex` raised an
+       :exc:`AttributeError` for a vertex of a subgraph and a vertex of the graph itself. Such a link is registered on
+       the graph, and can be deleted in both directions.
+     * A duplicate link ID between two subgraphs raises a :exc:`~pyTooling.Graph.DuplicateEdgeError`. It replaced the
+       first link. A link refused for its ID isn't attached to the vertices.
+     * :mod:`pyTooling.Graph.GraphViz`: links between the graph and a subgraph are converted, too.
 
    * :mod:`pyTooling.TerminalUI`
 

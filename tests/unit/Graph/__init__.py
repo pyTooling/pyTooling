@@ -343,6 +343,59 @@ class Construction(Testcase):
 		# self.assertEqual("", repr(link12))
 		# self.assertEqual("", str(link12))
 
+	def test_LinkToVertex_GraphAndSubgraph(self) -> None:
+		"""A link from or to a vertex of the graph itself is registered on the graph, whichever vertex creates it."""
+		for linkID in (None, "l1"):
+			for methodName in ("LinkToVertex", "LinkFromVertex"):
+				for inGraphFirst in (True, False):
+					with self.subTest(linkID=linkID, method=methodName, inGraphFirst=inGraphFirst):
+						graph =    Graph()
+						subgraph = Subgraph(graph, name="sub")
+						vertices = [Vertex(vertexID="v1", graph=graph), Vertex(vertexID="v2", subgraph=subgraph)]
+						if not inGraphFirst:
+							vertices.reverse()
+
+						link = getattr(vertices[0], methodName)(vertices[1], linkID=linkID)
+
+						source, destination = vertices if methodName == "LinkToVertex" else reversed(vertices)
+						self.assertIs(source, link.Source)
+						self.assertIs(destination, link.Destination)
+						self.assertTupleEqual((link, ), source.OutboundLinks)
+						self.assertTupleEqual((link, ), destination.InboundLinks)
+						self.assertListEqual([link], list(graph.IterateLinks()))
+						self.assertEqual(0, subgraph.LinkCount)
+
+						link.Delete()
+
+						self.assertEqual(0, graph.LinkCount)
+						self.assertEqual(0, source.LinkCount)
+						self.assertEqual(0, destination.LinkCount)
+
+	def test_Link_DuplicateID(self) -> None:
+		"""A duplicate link ID is reported, and nothing is linked."""
+		for methodName in ("LinkToVertex", "LinkFromVertex"):
+			with self.subTest(method=methodName):
+				graph =     Graph()
+				subgraphs = [Subgraph(graph, name=name) for name in ("sub1", "sub2", "sub3")]
+				first, second, third = (Vertex(vertexID=subgraph.Name, subgraph=subgraph) for subgraph in subgraphs)
+				vertex = Vertex(vertexID="v", graph=graph)
+				link =   first.LinkToVertex(second, linkID="l1")
+
+				with self.assertRaises(DuplicateEdgeError) as context:
+					getattr(third, methodName)(second, linkID="l1")
+
+				self.assertEqual("Link ID 'l1' already exists in one of the subgraphs.", str(context.exception))
+				self.assertEqual(0, third.LinkCount)
+				self.assertListEqual([link], list(subgraphs[1].IterateLinks()))
+
+				vertex.LinkToVertex(first, linkID="l1")
+				with self.assertRaises(DuplicateEdgeError) as context:
+					getattr(third, methodName)(vertex, linkID="l1")
+
+				self.assertEqual("Link ID 'l1' already exists in this graph.", str(context.exception))
+				self.assertEqual(0, third.LinkCount)
+				self.assertEqual(1, graph.LinkCount)
+
 	def test_LinkFromVertex(self) -> None:
 		graph = Graph()
 		subgraph1 = Subgraph(graph=graph)
