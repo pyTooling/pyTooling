@@ -255,7 +255,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Returns the terminal size as tuple (width, height) for Windows, macOS (Darwin), Linux, cygwin (Windows), MinGW32/64 (Windows).
 
-		:returns:                          A tuple containing width and height of the terminal's size in characters.
+		:returns:                          A 2-tuple consisting of:
+
+		                                   * The terminal's width in characters; ``80``, if the size couldn't be determined.
+		                                   * The terminal's height in characters; ``25``, if the size couldn't be
+		                                     determined.
 		:raises PlatformNotSupportedError: When a platform is not yet supported.
 		"""
 		platform = Platform()
@@ -279,7 +283,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		``kernel32.dll:GetConsoleScreenBufferInfo()`` is used to retrieve the information.
 
-		:returns: A tuple containing width and height of the terminal's size in characters.
+		:returns: A 2-tuple consisting of:
+
+		          * The terminal's width in characters.
+		          * The terminal's height in characters.
+
+		          Or ``None``, if the size couldn't be determined.
 		"""
 		try:
 			from ctypes import windll, create_string_buffer
@@ -325,7 +334,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		Call `ioctl` with ``TIOCGWINSZ`` (GetWindowsSize) for the given file descriptor.
 
 		:param fd: File descriptor to query.
-		:returns:  A 2-tuple of terminal width and height, or ``None`` if the size couldn't be determined.
+		:returns:  A 2-tuple consisting of:
+
+		           * The terminal's width in characters.
+		           * The terminal's height in characters.
+
+		           Or ``None``, if the size couldn't be determined.
 		"""
 		try:
 			from array import array
@@ -351,7 +365,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		``ioctl(TIOCGWINSZ)`` is used to retrieve the information. As a fallback, environment variables ``COLUMNS`` and
 		``LINES`` are checked.
 
-		:returns: A tuple containing width and height of the terminal's size in characters.
+		:returns: A 2-tuple consisting of:
+
+		          * The terminal's width in characters.
+		          * The terminal's height in characters.
+
+		          Or ``None``, if the size couldn't be determined.
 		"""
 		# STDIN, STDOUT, STDERR
 		for fd in range(3):
@@ -1227,7 +1246,17 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		                       The note lists the modes that are supported.
 		"""
 		def route(severity: Severity, method: Callable[[str, str], int], colors: dict[str, str]) -> tuple:
-			"""Nested function creating the route of a severity to a writing method with the colors of its stream."""
+			"""
+			Nested function creating the route of a severity to a writing method with the colors of its stream.
+
+			:param severity: The severity.
+			:param method:   The method writing a line to the stream.
+			:param colors:   The colors of the stream.
+			:returns:        A 1-tuple consisting of:
+
+			                 * The writing method, the colors of its stream and the parts of the severity's message format,
+			                   which was split at the message, as a 3-tuple.
+			"""
 			messageFormat = self._LOG_MESSAGE_FORMAT__.get(severity, "{message}")
 			parts =         tuple(messageFormat.format(message="\x00", **colors).split("\x00"))
 			return ((method, colors, parts), )

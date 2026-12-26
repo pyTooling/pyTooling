@@ -112,7 +112,7 @@ class OverloadResolutionError(Exception):
 		"""
 		Read-only property to return warning's attached notes.
 
-		:returns: Attached notes.
+		:returns: A tuple containing the attached notes; empty, if there are none.
 		"""
 		return tuple(self.__notes__) if hasattr(self, "__notes__") else tuple()
 
@@ -152,7 +152,7 @@ class ExceptionBase(Exception):
 		"""
 		Read-only property to return warning's attached notes.
 
-		:returns: Attached notes.
+		:returns: A tuple containing the attached notes; empty, if there are none.
 		"""
 		return tuple(self.__notes__) if hasattr(self, "__notes__") else tuple()
 
@@ -215,7 +215,7 @@ class ToolingException(Exception):
 		"""
 		Read-only property to return warning's attached notes.
 
-		:returns: Attached notes.
+		:returns: A tuple containing the attached notes; empty, if there are none.
 		"""
 		return tuple(self.__notes__) if hasattr(self, "__notes__") else tuple()
 
@@ -344,7 +344,7 @@ class MissingDependencyError(ToolingException, ImportError):
 		because *colorama* is the missing package - can print them itself, and
 		:meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintMissingDependencyError` formats them when it can.
 
-		:returns: One command line per installation option, most specific first.
+		:returns: A tuple containing one command line per installation option, most specific first.
 		"""
 		if self._extra is None:
 			return (f"pip install {self._dependency}", )

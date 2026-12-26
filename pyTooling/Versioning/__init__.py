@@ -2052,7 +2052,18 @@ class PythonVersion(SemanticVersion):
 		final release sorts before its pre-releases: ``1.0.dev0 < 1.0a1 < 1.0``.
 
 		:param version: The version to compute the key for.
-		:returns:       Tuple of the version's parts in comparison order.
+		:returns:       An 8-tuple consisting of:
+
+		                * The epoch.
+		                * The major number.
+		                * The minor number.
+		                * The micro number.
+		                * The release level's value and the release number as a 2-tuple; for a development release of a
+		                  final release, a value below all release levels and ``0``.
+		                * The number of the post release, or ``-1``, if the version isn't a post release.
+		                * ``(0, number)`` with the number of the development release, or ``(1, 0)``, if the version isn't a
+		                  development release.
+		                * The build number.
 		"""
 		level =  version._releaseLevel
 		number = version._releaseNumber
@@ -4440,7 +4451,7 @@ class VersionExpression(Generic[V], metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the constraints a version has to satisfy (:attr:`_constraints`).
 
-		:returns: The constraints, empty if the expression matches every version.
+		:returns: A tuple containing the constraints; empty, if the expression matches every version.
 		"""
 		return self._constraints
 

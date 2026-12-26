@@ -85,7 +85,10 @@ def splitDocString(
 	:param docString:           The doc-string to split, or ``None``.
 	:param maxSummaryLength:    Optional, number of characters the summary may have. Pass ``0`` for no limit.
 	                            Default: :data:`MAXIMUM_SUMMARY_LENGTH`.
-	:returns:                   A tuple of summary and body.
+	:returns:                   A 2-tuple consisting of:
+
+	                            * The summary; an empty string, if the doc-string is ``None``.
+	                            * The body; an empty string, if the doc-string is ``None`` or a single paragraph.
 	:raises DocumentationError: If the summary is longer than ``maxSummaryLength`` characters.
 	"""
 	if docString is None:

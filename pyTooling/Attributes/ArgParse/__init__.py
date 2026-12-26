@@ -91,7 +91,10 @@ def splitFormat(value: str, formats: type[F]) -> tuple[F, Path]:
 
 	:param value:       The option's value, as the command line spelled it.
 	:param formats:     The formats this option accepts.
-	:returns:           The format, and the file to write.
+	:returns:           A 2-tuple consisting of:
+
+	                    * The format; the enumeration's ``DEFAULT``, if the value names none.
+	                    * The path of the file to write.
 	:raises ValueError: If parameter 'value' is ``None``.
 	:raises TypeError:  If parameter 'value' is not of type :class:`str`.
 	:raises ValueError: If the value names a format this option doesn't accept. |br|
@@ -207,7 +210,7 @@ class CommandLineArgument(ArgParseAttribute, _HandlerMixin):
 		A tuple of additional positional parameters (``*args``) passed to the attribute. These additional parameters are
 		passed without modification to :class:`~ArgumentParser`.
 
-		:returns: Tuple of positional parameters.
+		:returns: A tuple containing the positional parameters.
 		"""
 		return self._args
 
@@ -362,7 +365,7 @@ class CommandHandler(ArgParseAttribute, _HandlerMixin):  #, _KwArgsMixin):
 		A tuple of additional positional parameters (``*args``) passed to the attribute. These additional parameters are
 		passed without modification to :class:`~ArgumentParser`.
 
-		:returns: Tuple of positional parameters.
+		:returns: A tuple containing the positional parameters.
 		"""
 		return self._args
 
