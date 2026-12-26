@@ -64,6 +64,7 @@ The following example code demonstrates a few features in a compact form:
 
    Layout
    LayoutPipeline
+   Router
 
 
 .. _STRUCT/Graph/Features:
@@ -83,6 +84,7 @@ Features
 * A graph can be split into its :ref:`strongly connected components <STRUCT/Graph/StronglyConnectedComponents>`: its
   cycles are found, and a graph with cycles is ordered too.
 * A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in ranks (layers) and drawn on a canvas.
+* A :ref:`connector router <STRUCT/Graph/Router>` routes connectors and nets around boxes placed anywhere.
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
 
