@@ -421,6 +421,21 @@ class EpochsInExpressions(Testcase):
 		self.assertEqual(">=1.0,!=1.3", str(expression))
 		self.assertEqual(VersionComparison.Unequal, expression.Constraints[1].Comparison)
 
+	def test_NotEqualAfterWhitespace(self) -> None:
+		"""Whitespace before ``!=`` doesn't make its ``!`` the start of a version."""
+		for source, expected in (
+			(">=1.0, !=1.2",              ">=1.0,!=1.2"),
+			(">=1.0 , !=1.2",             ">=1.0,!=1.2"),
+			(">=1.0 !=1.2",               ">=1.0,!=1.2"),
+			(">=1.0,!=1.2,  !=1.3, <2.0", ">=1.0,!=1.2,!=1.3,<2.0"),
+			(">=1!1.0, != 1!1.2",         ">=1!1.0,!=1!1.2")
+		):
+			with self.subTest(source=source):
+				expression = PythonVersionExpression.Parse(source)
+
+				self.assertEqual(expected, str(expression))
+				self.assertEqual(VersionComparison.Unequal, expression.Constraints[1].Comparison)
+
 	def test_AnEpochOutranksTheReleaseInAComparison(self) -> None:
 		expression = PythonVersionExpression.Parse(">=1!1.0")
 

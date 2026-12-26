@@ -4262,8 +4262,8 @@ def _BuildConstraintPattern(
 
 	The **epoch separator is the exception** and stays allowed: :pep:`440` writes an epoch ``1!1.0``, and ``!`` is
 	also the first character of ``!=``. Excluding it would cut ``>=1!1.0`` short at the epoch. The operator
-	alternation is tried before the version at every position, so ``!=`` is still read as an operator wherever a
-	constraint can begin.
+	alternation is tried before the version at every position, after leading whitespace, so ``!=`` is still read as an
+	operator wherever a constraint can begin.
 
 	This is a function rather than a method, so :class:`VersionExpression` can call it in its own class body. A
 	dialect derived from it is served by :meth:`VersionExpression.__init_subclass__`.
@@ -4281,10 +4281,10 @@ def _BuildConstraintPattern(
 	#   class is built into a variable first. On 3.11 the inlined form is a 'SyntaxError: f-string: unmatched (',
 	#   raised at import, which takes the whole package with it.
 	#   Replace by:
-	#     return re_compile(rf"({alternation})?\s*([^\s{re_escape("".join(sorted(excluded)))}]+)")
+	#     return re_compile(rf"\s*({alternation})?\s*([^\s{re_escape("".join(sorted(excluded)))}]+)")
 	excludedCharacters = re_escape("".join(sorted(excluded)))
 
-	return re_compile(rf"({alternation})?\s*([^\s{excludedCharacters}]+)")
+	return re_compile(rf"\s*({alternation})?\s*([^\s{excludedCharacters}]+)")
 
 
 @export

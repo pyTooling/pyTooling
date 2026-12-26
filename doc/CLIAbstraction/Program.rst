@@ -143,7 +143,7 @@ A program instance behaves like a **dictionary whose keys are the argument class
 .. code-block:: Python
 
    git = Git()
-   git[git.FlagVersion] = True           # a flag: the value is ignored
+   git[git.FlagVersion] = True           # a flag: False leaves it out
    git[git.ValuedOption] = "some value"  # an argument carrying a value
 
 The key is the class, not a string, so a misspelled option is caught by the same tools that catch a misspelled
@@ -155,7 +155,7 @@ attribute. Two mistakes raise instead of being accepted:
 Whether the assigned value is used depends on the argument class.
 :meth:`~pyTooling.CLIAbstraction.Program._NeedsParameterInitialization` decides it: a valued argument is constructed
 *with* the value, a flag is constructed without one. That is why ``True`` above is not a value but a way of saying
-*present*.
+*present*. ``False`` says *absent*, so a condition can be assigned directly: ``git[git.FlagVerbose] = verbose``.
 
 Reading the item back returns the **argument object**, whose
 :attr:`~pyTooling.CLIAbstraction.Argument.ValuedArgument.Value` can be changed afterwards, so a program can be built
