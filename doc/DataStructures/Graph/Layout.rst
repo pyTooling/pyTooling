@@ -454,6 +454,132 @@ the default style, e.g. blocks with header rows beside terminals with centered l
    ).Build(layout)
 
 
+.. _STRUCT/Graph/Layout/Symbols:
+
+Symbols
+*******
+
+A schematic symbol has a size of its own, pins at fixed positions and an outline, which is no box. The layout needs its
+size and its ports only: a vertex' value - here a ``Symbol`` - offers both, and the functions of parameters ``size``,
+``ports`` and ``edgePort`` hand them to the layout. The layout calls these functions only, so the class and its methods
+``LayoutSize()`` and ``LayoutPorts()`` are the application's own.
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D  import Size2D
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   class Symbol:
+     def __init__(self, width, height, pins):
+       self.Width =  width
+       self.Height = height
+       self.Pins =   pins                        # name -> (side, offset)
+
+     def LayoutSize(self) -> Size2D:
+       return Size2D(self.Width, self.Height)
+
+     def LayoutPorts(self) -> dict[str, Port]:
+       return {name: Port(side, offset=offset) for name, (side, offset) in self.Pins.items()}
+
+   def size(vertex):
+     return vertex.Value.LayoutSize() if isinstance(vertex.Value, Symbol) else None
+
+   def ports(vertex):
+     return vertex.Value.LayoutPorts() if isinstance(vertex.Value, Symbol) else None
+
+   def edgePort(vertex, edge):
+     return edge.get("sourcePort" if vertex is edge.Source else "destinationPort")
+
+   layout = LayeredLayout(label=lambda vertex: vertex.ID, size=size, ports=ports, edgePort=edgePort).Compute(graph)
+
+* ``None`` from the size, ports or edge port function keeps the layout's default, so symbols and labelled boxes share a
+  graph. The label function always returns a text: an empty one for a symbol writing its own texts. Without a label
+  function, a vertex is labelled with its value's text, here the symbol's.
+* Ports with offsets are at their offsets in every :class:`~pyTooling.Graph.Layout.LayoutDirection`, also closer to each
+  other than ``portSpacing``. A symbol isn't turned with the direction.
+* The box is exactly as large as the symbol, if each offset is on its side, the vertex' label plus the padding fits into
+  the size (8 by 18 for an empty label with the default font and padding), and no port has a label. A label at a
+  self-loop can grow the box, see :ref:`STRUCT/Graph/Layout/Sizes`.
+* A pin at a slanted or curved outline has its port on the box; the symbol's drawing connects them by a line.
+* A derived :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws the outline in ``_DrawVertex()``, see
+  :ref:`STRUCT/Graph/Layout/Drawing`.
+
+.. pytooling:canvas::
+   :caption: An accumulator: the adder and the register are symbols, ``x`` and ``y`` are boxes sized by their label.
+
+   from pyTooling.Cartesian2D          import Point2D, Size2D
+   from pyTooling.Cartesian2D.Drawing  import Polygon
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection, Port, PortSide
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   class Symbol:
+     def __init__(self, width, height, pins, outline):
+       self.Width =   width
+       self.Height =  height
+       self.Pins =    pins
+       self.Outline = outline
+
+     def LayoutSize(self):
+       return Size2D(self.Width, self.Height)
+
+     def LayoutPorts(self):
+       return {name: Port(side, offset=offset) for name, (side, offset) in self.Pins.items()}
+
+   class SymbolBuilder(CanvasBuilder):
+     def _DrawVertex(self, placement, edgeEnds, layout, xOffset, yOffset):
+       rectangle = super()._DrawVertex(placement, edgeEnds, layout, xOffset, yOffset)
+       symbol =    placement.Vertex.Value
+       if not isinstance(symbol, Symbol):
+         return rectangle
+
+       box = rectangle.BoundingBox
+       return Polygon(
+         [Point2D(box.MinX + x, box.MinY + y) for x, y in symbol.Outline],
+         stroke=rectangle.Stroke,
+         fill=rectangle.Fill,
+         labels=rectangle._CopyLabels(),
+         ports=rectangle._CopyPorts(),
+         value=rectangle.Value
+       )
+
+   adder =    Symbol(
+     30, 60,
+     {"a": (PortSide.West, 12), "b": (PortSide.West, 48), "s": (PortSide.East, 30)},
+     ((0, 0), (30, 15), (30, 45), (0, 60), (0, 36), (6, 30), (0, 24))
+   )
+   register = Symbol(
+     40, 60,
+     {"d": (PortSide.West, 15), "clk": (PortSide.West, 45), "q": (PortSide.East, 15)},
+     ((0, 0), (40, 0), (40, 60), (0, 60), (0, 50), (8, 45), (0, 40))
+   )
+
+   graph =    Graph()
+   vertices = {name: Vertex(vertexID=name, value=symbol, graph=graph)
+               for name, symbol in (("x", None), ("+", adder), ("reg", register), ("y", None))}
+   for source, sourcePort, destination, destinationPort in (
+     ("x", None, "+", "a"), ("+", "s", "reg", "d"), ("reg", "q", "+", "b"), ("reg", "q", "y", None)
+   ):
+     vertices[source].EdgeToVertex(
+       vertices[destination], keyValuePairs={"sourcePort": sourcePort, "destinationPort": destinationPort}
+     )
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     label=lambda vertex: vertex.ID,
+     size=lambda vertex: vertex.Value.LayoutSize() if isinstance(vertex.Value, Symbol) else None,
+     ports=lambda vertex: vertex.Value.LayoutPorts() if isinstance(vertex.Value, Symbol) else None,
+     edgePort=lambda vertex, edge: edge["sourcePort" if vertex is edge.Source else "destinationPort"],
+     mergeEdges=True
+   ).Compute(graph)
+   canvas = SymbolBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor())
+   ).Build(layout)
+
+
 .. _STRUCT/Graph/Layout/EdgeLabels:
 
 Edge Labels
