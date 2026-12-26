@@ -1908,7 +1908,7 @@ class Crossings(Testcase):
 		"""
 		A block's outputs feed blocks in the graph's reverse order: the blocks follow the outputs' order.
 
-		From right to left, the lines lead around the block, to both sides; keeping the outputs' order, they cross there.
+		From right to left, the lines lead around the block; keeping the outputs' order, all of them take the same way.
 		"""
 		graph =  Graph()
 		block =  Vertex(vertexID="A", graph=graph)
@@ -1927,13 +1927,13 @@ class Crossings(Testcase):
 				places = [port.Position.Y for port in layout.GetPlacement(block).Ports.values()]
 
 				self.assertEqual(sorted(places), places)
-				self.assertEqual(2 if direction is LayoutDirection.RightToLeft else 0, crossings(layout))
+				self.assertEqual(0, crossings(layout))
 
 	def test_PortOrder_Inputs(self) -> None:
 		"""
 		Blocks in the graph's order feed a block's inputs in reverse: the blocks follow the inputs' order.
 
-		From right to left, the lines lead around the block, to both sides; keeping the inputs' order, they cross there.
+		From right to left, the lines lead around the block; keeping the inputs' order, all of them take the same way.
 		"""
 		graph =  Graph()
 		block =  Vertex(vertexID="A", graph=graph)
@@ -1952,7 +1952,7 @@ class Crossings(Testcase):
 				places = [port.Position.Y for port in layout.GetPlacement(block).Ports.values()]
 
 				self.assertEqual(sorted(places), places)
-				self.assertEqual(2 if direction is LayoutDirection.RightToLeft else 0, crossings(layout))
+				self.assertEqual(0, crossings(layout))
 
 	def test_SidePorts(self) -> None:
 		"""The ports on one side of a box, which the layout orders, are sorted, so their lines don't cross."""

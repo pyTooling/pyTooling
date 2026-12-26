@@ -31,6 +31,7 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Routing`: ports and edge routes of the layered layout.
 """
+from random                         import Random
 from typing                         import Hashable
 
 from pyTooling.Graph                import Graph, Vertex
@@ -39,7 +40,7 @@ from pyTooling.Graph.Layout.Layered import BoxStyle, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import longSkipEdge, fan, randomGraph, completeBipartite, routesThroughBoxes, \
-                                           routeOverlaps, junctionsOffRoutes, endsOffBorders
+                                           routeOverlaps, junctionsOffRoutes, endsOffBorders, crossings
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -877,6 +878,88 @@ class PortOrders(Testcase):
 				self.assertEqual(["in", "out", "free"], sorted(names, key=("in", "out", "free").index))
 				self.assertLess(names.index("out"), names.index("in"))
 				self._CheckLines(layout, False)
+
+
+class Lanes(Testcase):
+	"""The way of the lines around a box, which end at ports of a given order or offset: the fewest crossings."""
+
+	def test_Feedback(self) -> None:
+		"""A register's feedback leads around the next state logic on the side without the logic's input."""
+		graph =    Graph()
+		register = Vertex(vertexID="register", graph=graph)
+		logic =    Vertex(vertexID="next", graph=graph)
+		decoder =  Vertex(vertexID="decoder", graph=graph)
+		pins =     {
+			register: {
+				"d":   Port(PortSide.West, order=0),
+				"clk": Port(PortSide.West, order=1),
+				"q":   Port(PortSide.East, order=0)
+			},
+			logic:    {"a": Port(PortSide.West, order=0), "sum": Port(PortSide.East, order=0)},
+			decoder:  {"q": Port(PortSide.West, order=0)}
+		}
+		for source, output, destination, inputPin in (
+			(Vertex(vertexID="clock", graph=graph), None,  register, "clk"),
+			(register,                              "q",   logic,    "a"),
+			(logic,                                 "sum", register, "d"),
+			(register,                              "q",   decoder,  "q")
+		):
+			source.EdgeToVertex(destination)["pins"] = (output, inputPin)
+
+		for merged in (False, True):
+			with self.subTest(merged=merged):
+				layout = LayeredLayout(
+					direction=LayoutDirection.LeftToRight,
+					mergeEdges=merged,
+					ports=pins.get,
+					edgePort=lambda vertex, edge: edge["pins"][0 if vertex is edge.Source else 1]
+				).Compute(graph)
+
+				self.assertEqual(0, crossings(layout))
+				self.assertEqual([], routesThroughBoxes(layout))
+				self.assertEqual([], routeOverlaps(layout, True))
+
+	def test_FreePorts(self) -> None:
+		"""Ports, whose order the layout chooses, lead around the box on the side of their other ends."""
+		graph, center, others = fan(5)
+		layout = LayeredLayout(port=lambda vertex, edge: Port(PortSide.North) if vertex is center else None).Compute(graph)
+		box =    layout.GetPlacement(center).BoundingBox
+		for edge, isWest in zip(center.IterateOutboundEdges(), (True, True, False, False, False)):
+			with self.subTest(destination=edge.Destination.ID):
+				lane = layout.GetRoute(edge).Points[2].X
+
+				self.assertTrue(lane < box.MinX if isWest else lane > box.MaxX)
+
+	def test_Split(self) -> None:
+		"""The split has the fewest crossings of all splits of the lines and of the given lanes, and is the shortest one."""
+		generator = Random(4711)
+		for _ in range(200):
+			count =   generator.randint(1, 6)
+			targets = []
+			costs =   []
+			for _ in range(count):
+				low = generator.randint(0, 5)
+				targets.append((low, low + generator.choice((0, 0, 0, 2))))
+				costs.append((generator.randint(-2, 2), generator.randint(-9, 9)))
+
+			isWest =  [generator.random() < 0.5 for _ in range(count)]
+			ratings = {}
+			for split in (None, *range(count + 1)):
+				lanes = isWest if split is None else [number < split for number in range(count)]
+				walk =  [number for number in reversed(range(count)) if lanes[number]]
+				walk += [number for number in reversed(range(count)) if not lanes[number]]
+				ratings[split] = (
+					sum(1 for n, first in enumerate(walk) for second in walk[n + 1:] if targets[first][1] > targets[second][0]) +
+					sum(1 for n in range(count) for later in range(n + 1, count) if not lanes[n] and lanes[later]) +
+					sum(costs[number][0] for number in range(count) if lanes[number]),
+					sum(costs[number][1] for number in range(count) if lanes[number])
+				)
+
+			split = LayeredLayout._SplitLanes(targets, costs, isWest)
+			with self.subTest(targets=targets, costs=costs, isWest=isWest):
+				self.assertEqual(min(ratings.values()), ratings[split])
+				if ratings[None] == min(ratings.values()):
+					self.assertIsNone(split)
 
 
 class Merging(Testcase):

@@ -413,8 +413,16 @@ After the crossing reduction, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixi
 a side evenly and sorts them by the position of their other end, its port included, unless their order or offset is
 given. A box grows, if its ports need more than ``portSpacing`` each. A port on a side facing along the rank, or on the
 side facing away from the other end, is connected through a lane beside the box, for which the box reserves room; the
-innermost lane is ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart. The
-result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
+innermost lane is ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart.
+
+A line from the side facing away from the other end leads around the box on the side of its other end. If a port on that
+side has a given order or offset, which includes the points, at which edges cross the frame of a group laid out
+recursively, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._ChooseLanes` chooses the ways of the side's lines: in
+the order of their ports, the first lines lead around the box on one side, the others on the other side. The split with
+the fewest crossings with the other lines of the box is taken, then the shortest one; its crossings are counted from one
+split to the next in ``O(n log n)``.
+
+The result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
 :attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`; each route reports its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide`, :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`, and
 its :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort`.
