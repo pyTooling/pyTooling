@@ -1052,7 +1052,7 @@ def DescribePythonPackage(
 			"""
 			return int(text) if text.isdigit() else text
 
-		def _createKey(text: str) -> tuple[Union[str, float], ...]:
+		def _createKey(text: str) -> tuple[Union[str, int], ...]:
 			"""
 			Split the text into a tuple of multiple :class:`str` and :class:`int` fields, so embedded numbers can be sorted by
 			their value.

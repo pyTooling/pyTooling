@@ -772,7 +772,7 @@ class RoutingMixin(
 		for key in points:
 			sides.setdefault((key[0], key[1]), []).append(key)
 
-		def sortKey(key: Hashable) -> tuple:
+		def sortKey(key: Hashable) -> tuple[int, int, float, int]:
 			"""
 			Nested function returning the sort key of a connection point on its side.
 

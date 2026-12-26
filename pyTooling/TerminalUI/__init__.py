@@ -1260,7 +1260,11 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		:raises ExceptionBase: If the routing mode is not supported. |br|
 		                       The note lists the modes that are supported.
 		"""
-		def route(severity: Severity, method: Callable[[str, str], int], colors: dict[str, str]) -> tuple:
+		def route(
+			severity: Severity,
+			method:   Callable[[str, str], int],
+			colors:   dict[str, str]
+		) -> tuple[tuple[Callable[[str, str], int], dict[str, str], tuple[str, ...]]]:
 			"""
 			Nested function creating the route of a severity to a writing method with the colors of its stream.
 
