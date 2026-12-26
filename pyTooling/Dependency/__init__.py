@@ -679,7 +679,7 @@ class UndeclaredExtraMarkerWarning(Warning):
 		"""
 		Read-only property to access the requirements whose marker names an undeclared extra (:attr:`_requirements`).
 
-		:returns: Tuple of requirements.
+		:returns: A tuple containing the requirements whose marker names an undeclared extra.
 		"""
 		return self._requirements
 
@@ -1054,7 +1054,7 @@ class ResolutionTimeoutWarning(CriticalWarning):
 		"""
 		Read-only property to access the names of the projects whose requirements weren't resolved (:attr:`_projectNames`).
 
-		:returns: The project names.
+		:returns: A tuple containing the project names.
 		"""
 		return self._projectNames
 
@@ -1234,7 +1234,8 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 		licenses, although one requires both and the other offers a choice. Ask :attr:`LicenseExpression` when that
 		difference matters. A license exception is not a license and is not returned.
 
-		:returns: Licenses this version is published under, or an empty tuple if nothing resolved.
+		:returns: A tuple containing the licenses this version is published under; an
+		          :class:`~pyTooling.Licensing.UnknownLicense`, if nothing resolved.
 		"""
 		return tuple(
 			node

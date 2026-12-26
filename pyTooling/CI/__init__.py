@@ -167,7 +167,7 @@ class NeedDependencyCycleError(NeedDependencyError, CycleError):
 		"""
 		Read-only property to access the elements forming the cycle (:attr:`_cycle`).
 
-		:returns: Tuple of elements in the order they need each other.
+		:returns: A tuple containing the elements, in the order they need each other.
 		"""
 		return self._cycle
 
@@ -1275,7 +1275,10 @@ class JobGroup(Base):
 			Nested function sorting an element without a creation time behind every element that has one.
 
 			:param element: The element.
-			:returns:       The sort key.
+			:returns:       A 2-tuple consisting of:
+
+			                * ``True``, if the element has no creation time, otherwise ``False``.
+			                * The creation time, or :attr:`datetime.min <datetime.datetime.min>`, if the element has none.
 			"""
 			return (element.CreatedAt is None, element.CreatedAt if element.CreatedAt is not None else datetime.min)
 
