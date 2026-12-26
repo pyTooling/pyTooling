@@ -80,6 +80,8 @@ Features
 * A vertex knows its inbound and outbound edges.
 * An edge can have a weight.
 * A directed acyclic graph can be reduced to its transitive reduction.
+* A graph can be split into its :ref:`strongly connected components <STRUCT/Graph/StronglyConnectedComponents>`: its
+  cycles are found, and a graph with cycles is ordered too.
 * A graph, or a part of it, can be :ref:`laid out <STRUCT/Graph/Layout>` in ranks (layers) and drawn on a canvas.
 * A graph no longer needed can be deleted, so its memory is freed without waiting for the garbage collector.
 
@@ -289,6 +291,89 @@ An edge's kind is given when it is created - :attr:`EdgeKind.Default <pyTooling.
 :class:`~pyTooling.Graph.LinkKind`. A kind may be a member of an enumeration of the user's own, e.g.
 ``a.EdgeToVertex(c, edgeKind=Dependency.Implied)`` or ``graph.AnnotateTransitiveEdges(directKind=Dependency.Needed,
 transitiveKind=Dependency.Implied)``.
+
+
+.. _STRUCT/Graph/StronglyConnectedComponents:
+
+Strongly Connected Components (SCC)
+===================================
+
+Method :meth:`~pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents` splits a graph into its
+:term:`strongly connected components <Strongly Connected Component>` and yields the vertices of every component as a
+tuple.
+
+.. mermaid::
+   :caption: A directed graph with three strongly connected components (frames), but one weakly connected component.
+
+   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
+   graph LR
+     subgraph S3 ["3."]
+       A(A); B(B); C(C)
+     end
+     subgraph S2 ["2."]
+       D(D)
+     end
+     subgraph S1 ["1."]
+       E(E); F(F)
+     end
+
+     A --> B --> C --> A
+     C --> D --> E --> F --> E
+
+     classDef node fill:#eee,stroke:#777,font-size:smaller;
+
+.. code-block:: python
+
+   graph = Graph()
+   a, b, c, d, e, f = (Vertex(vertexID=name, graph=graph) for name in "ABCDEF")
+   for source, destination in ((a, b), (b, c), (c, a), (c, d), (d, e), (e, f), (f, e)):
+     source.EdgeToVertex(destination)
+
+   for component in graph.IterateStronglyConnectedComponents():
+     print([vertex.ID for vertex in component])
+   # ['E', 'F']
+   # ['D']
+   # ['A', 'B', 'C']
+
+A component is yielded after every other component its outbound edges lead to - the numbers in the figure. That's the
+direction of :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically`: if an edge points from a vertex to its dependency,
+dependencies come first and the roots come last. A graph without cycles yields single vertices in a topological order;
+a graph with cycles, for which :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` raises a
+:exc:`~pyTooling.Graph.CycleError`, is ordered except for the vertices within a component. These are in the graph's own
+order: vertices without an ID, then vertices with an ID, both in insertion order.
+
+A component with more than one vertex contains at least one cycle. A vertex with an edge to itself is a cycle too, but
+its component has a single vertex:
+
+.. code-block:: python
+
+   for component in graph.IterateStronglyConnectedComponents():
+     if len(component) > 1 or component[0].HasEdgeToDestination(component[0]):
+       print("cycle:", [vertex.ID for vertex in component])
+   # cycle: ['E', 'F']
+   # cycle: ['A', 'B', 'C']
+
+Two filter functions restrict the graph: ``vertexPredicate`` skips vertices with their edges, ``edgePredicate`` skips
+edges, e.g. all edges not stating a dependency. A skipped edge doesn't close a cycle, but its vertices are still
+iterated. The vertices of a :class:`~pyTooling.Graph.View` are selected by ``view.Vertices.__contains__``. As for the
+transitive reduction, a subgraph has its own components, and links aren't followed.
+
+.. code-block:: python
+
+   components = graph.IterateStronglyConnectedComponents(edgePredicate=lambda edge: edge.Destination is not a)
+   print([[vertex.ID for vertex in component] for component in components])   # [['E', 'F'], ['D'], ['C'], ['B'], ['A']]
+
+:meth:`~pyTooling.Graph.BaseGraph.IsStronglyConnected` checks if all vertices of a graph are in one component:
+
+.. code-block:: python
+
+   print(graph.IsStronglyConnected())   # False
+
+.. note::
+
+   A :class:`~pyTooling.Graph.Component` in :attr:`Graph.Components <pyTooling.Graph.Graph.Components>` is a
+   :term:`weakly connected component <Weakly Connected Component>`. The graph maintains them while vertices, edges and
+   links are added. The graph above has one weakly connected component, but three strongly connected components.
 
 
 .. _STRUCT/Graph/Delete:

@@ -14,6 +14,18 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
+   * :mod:`pyTooling.Graph`
+
+     * Strongly connected components:
+       :meth:`~pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents` yields the groups of vertices reaching each
+       other along the edges' direction, e.g. the vertices of a cycle, each as a tuple of vertices. A component follows
+       the components its edges lead to, the direction of
+       :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically`, so a graph with cycles is ordered too. The parameters
+       ``vertexPredicate`` and ``edgePredicate`` restrict it to a part of the graph.
+       :meth:`~pyTooling.Graph.BaseGraph.IsStronglyConnected` checks if all vertices are in one component.
+     * The :exc:`~pyTooling.Graph.CycleError` raised by :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` names a
+       cycle: in its :attr:`~pyTooling.Graph.CycleError.Path` and in a note.
+
    * :mod:`pyTooling.Graph.Layout`
 
      * Box sizes and port labels: parameter ``size`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives the
@@ -32,6 +44,11 @@ Version 10.x (2026)
        ``_VertexSeparatorStroke()``).
 
    .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Graph`
+
+     * :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` yields nothing for an empty graph, instead of raising a
+       :exc:`~pyTooling.Graph.CycleError`.
 
    * :mod:`pyTooling.TerminalUI`
 
