@@ -24,6 +24,9 @@ Version 10.x (2026)
        of a vertex. The box' regions and their layouts are in
        :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>`. Every region can have groups,
        and a compound vertex can be a member of a group.
+     * ``LayeredLayout(edgeLabelPosition=EdgeLabelPosition.Source)`` places the edges' labels next to their sources,
+       e.g. the condition of a state machine's transition next to the state it leaves
+       (:class:`~pyTooling.Graph.Layout.Layered.EdgeLabelPosition`).
 
    * :mod:`pyTooling.Graph.Layout.Router`
 
