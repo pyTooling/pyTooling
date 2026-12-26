@@ -242,7 +242,7 @@ The route of an edge in abstract coordinates ('along' a rank, 'across' the ranks
 * The name of the named port at the source, or ``None``.
 * The name of the named port at the destination, or ``None``.
 * The junctions, in a list.
-* The label, as described at ``_AbstractLabel``, or ``None`` for an edge without label.
+* The label, as described at :data:`_AbstractLabel`, or ``None`` for an edge without label.
 """
 
 _AbstractPort = tuple[PortSide, tuple[float, float]]

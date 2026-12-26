@@ -366,7 +366,7 @@ class RoutingMixin(
 		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
 		:param named:    For each vertex, its named ports by name, or ``None``.
-		:returns:        A 10-tuple of the connections of the ends to the boxes, as described at ``_Connections``.
+		:returns:        A 10-tuple of the connections of the ends to the boxes, as described at :data:`_Connections`.
 		"""
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
 		endCount =   2 * len(chains)
