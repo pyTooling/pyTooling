@@ -32,17 +32,19 @@
 Unit tests for :mod:`pyTooling.Graph.Layout.Compound`: compound vertices of the layered layout, whose box holds the
 layouts of subgraphs.
 """
-from typing                         import Generator, Optional as Nullable, Sequence
+from random                         import Random
+from typing                         import Any, Generator, Hashable, NamedTuple, Optional as Nullable, Sequence, Union
 
-from pyTooling.Cartesian2D          import Size2D, BoundingBox2D
-from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge, NotInSameGraph
+from pyTooling.Cartesian2D          import Point2D, Size2D, BoundingBox2D
+from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge, Link, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, DuplicateRegionError, PortSide, Port, \
-                                           VertexPlacement, RegionPlacement, GraphLayout
+                                           NotInSameLayoutError, VertexPlacement, PortPlacement, RegionPlacement, \
+                                           EdgeRoute, GraphLayout
 from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
-from tests.unit.Graph.Layout.Corpus import boxOverlaps, routesThroughBoxes, routeOverlaps, endsOffBorders, \
-                                           portsOffSides, labelOverlaps
+from tests.unit.Graph.Layout.Corpus import boxOverlaps, routesThroughBoxes, routeOverlaps, portsOffSides, \
+                                           labelOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -107,6 +109,147 @@ def statechart() -> tuple[Graph, dict[str, Vertex]]:
 	return graph, states
 
 
+def receiver(connected: Sequence[str] = ("rx", "clk", "rst", "data", "valid")) -> tuple[Graph, dict[str, Vertex]]:
+	"""
+	Return a UART receiver's block diagram: ``receiver`` is a hierarchical block, connected by links to its inner blocks.
+
+	The key ``pins`` of an edge or link names the pins at its source and destination, or ``None`` for a terminal.
+
+	:param connected: Optional, the pins of ``receiver`` connected to its inner blocks. Default: every pin.
+	:returns:         A 2-tuple consisting of:
+
+	                  * The graph.
+	                  * The vertices by name.
+	"""
+	graph =        Graph(name="uart")
+	architecture = Subgraph(graph, name="rtl")
+	blocks =       {name: Vertex(vertexID=name, graph=graph) for name in ("sync", "receiver", "fifo", "clock", "reset")}
+	blocks.update({name: Vertex(vertexID=name, subgraph=architecture) for name in ("baud", "fsm", "shift")})
+	for source, sourcePin, destination, destinationPin in (
+		("clock",    None,    "sync",     "clk"),
+		("clock",    None,    "receiver", "clk"),
+		("clock",    None,    "fifo",     "clk"),
+		("reset",    None,    "receiver", "rst"),
+		("sync",     "q",     "receiver", "rx"),
+		("receiver", "data",  "fifo",     "din"),
+		("receiver", "valid", "fifo",     "wr"),
+		("baud",     "tick",  "fsm",      "tick"),
+		("fsm",      "shift", "shift",    "en")
+	):
+		blocks[source].EdgeToVertex(blocks[destination], keyValuePairs={"pins": (sourcePin, destinationPin)})
+
+	for pin, inner, innerPin in (
+		("rx",  "fsm",   "rx"),
+		("rx",  "shift", "d"),
+		("clk", "baud",  "clk"),
+		("clk", "fsm",   "clk"),
+		("clk", "shift", "clk"),
+		("rst", "baud",  "rst")
+	):
+		if pin in connected:
+			blocks["receiver"].LinkToVertex(blocks[inner], keyValuePairs={"pins": (pin, innerPin)})
+
+	for inner, innerPin, pin in (
+		("shift", "q",    "data"),
+		("fsm",   "done", "valid")
+	):
+		if pin in connected:
+			blocks["receiver"].LinkFromVertex(blocks[inner], keyValuePairs={"pins": (innerPin, pin)})
+
+	blocks["receiver"]["regions"] = (architecture, )
+	return graph, blocks
+
+
+PINS = {
+	"sync":     (("d", "clk"),                      ("q", )),
+	"receiver": (("rx", "clk", "rst"),              ("data", "valid")),
+	"fifo":     (("din", "wr", "rd", "clk", "rst"), ("dout", "empty")),
+	"baud":     (("clk", "rst"),                    ("tick", )),
+	"fsm":      (("rx", "tick", "clk"),             ("shift", "done")),
+	"shift":    (("d", "en", "clk"),                ("q", ))
+}
+"""The input and output pins of each block of the UART receiver."""
+
+FIRST_SIDES = {
+	LayoutDirection.TopToBottom: (PortSide.North, PortSide.South),
+	LayoutDirection.BottomToTop: (PortSide.South, PortSide.North),
+	LayoutDirection.LeftToRight: (PortSide.West, PortSide.East),
+	LayoutDirection.RightToLeft: (PortSide.East, PortSide.West)
+}
+"""The sides facing the first and the last rank per direction: the sides of the input and output pins."""
+
+
+def randomHierarchy(seed: int) -> Graph:
+	"""
+	Return a random graph of compound vertices, nested up to two levels deep, with links at the compound vertices.
+
+	:param seed: Seed of the random numbers.
+	:returns:    The graph.
+	"""
+	random = Random(seed)
+	graph =  Graph()
+
+	def fill(container: dict[str, Any], owner: Nullable[Vertex], depth: int) -> None:
+		"""
+		Nested function for recursion: create the vertices of a level, their edges, links and regions.
+
+		:param container: The keyword argument naming the graph or subgraph of the vertices.
+		:param owner:     The compound vertex, or ``None`` for the outermost level.
+		:param depth:     The number of levels enclosing the level.
+		"""
+		vertices = [Vertex(vertexID=f"{depth}.{random.randrange(10**9)}", **container) for _ in range(random.randint(2, 6))]
+		for _ in range(random.randint(1, 2 * len(vertices))):
+			random.choice(vertices).EdgeToVertex(random.choice(vertices))
+
+		if owner is not None:
+			for _ in range(random.randint(0, 2)):
+				owner.LinkToVertex(random.choice(vertices))
+
+			for _ in range(random.randint(0, 2)):
+				owner.LinkFromVertex(random.choice(vertices))
+
+		if depth < 2:
+			for vertex in random.sample(vertices, 2):
+				vertex["regions"] = subgraphs = tuple(Subgraph(graph) for _ in range(random.randint(1, 2)))
+				for subgraph in subgraphs:
+					fill({"subgraph": subgraph}, vertex, depth + 1)
+
+	fill({"graph": graph}, None, 0)
+	return graph
+
+
+def blockSettings(direction: LayoutDirection) -> dict[str, Any]:
+	"""
+	Return the settings of the UART receiver's layout: named ports with labels, inputs facing the first rank.
+
+	:param direction: The direction of the ranks.
+	:returns:         The keyword arguments of the layout.
+	"""
+	inputSide, outputSide = FIRST_SIDES[direction]
+
+	def ports(vertex: Vertex) -> Nullable[dict[Hashable, Port]]:
+		"""
+		Nested function returning the pins of a block.
+
+		:param vertex: The vertex.
+		:returns:      The ports by name, or ``None`` for a terminal.
+		"""
+		if vertex.ID not in PINS:
+			return None
+
+		inputs, outputs = PINS[vertex.ID]
+		result = {name: Port(inputSide, order=order, label=name) for order, name in enumerate(inputs)}
+		result.update({name: Port(outputSide, order=order, label=name) for order, name in enumerate(outputs)})
+		return result
+
+	return {
+		"direction": direction,
+		"children":  regions,
+		"ports":     ports,
+		"edgePort":  lambda vertex, edge: edge["pins"][0 if vertex is edge.Source else 1]
+	}
+
+
 def regions(vertex: Vertex) -> Nullable[Sequence[Subgraph]]:
 	"""
 	Return the subgraphs of a compound vertex: the value of its key ``regions``.
@@ -159,26 +302,106 @@ def overlap(first: BoundingBox2D[float], second: BoundingBox2D[float]) -> bool:
 	)
 
 
+class Box(NamedTuple):
+	"""A box, which no route may cross."""
+
+	BoundingBox: BoundingBox2D[float]  #: The box.
+
+
+class Elements(NamedTuple):
+	"""Boxes and routes of several layouts, checked like one layout."""
+
+	Placements: Sequence[Union[VertexPlacement, Box]]  #: The boxes.
+	Routes:     Sequence[EdgeRoute]                    #: The routes.
+
+
+def enclosing(placement: VertexPlacement) -> set[Vertex]:
+	"""
+	Return the compound vertices, whose regions hold a placement.
+
+	:param placement: The placement.
+	:returns:         The compound vertices.
+	"""
+	result = set()
+	while (region := placement.Parent.Parent) is not None:
+		placement = region.Parent
+		result.add(placement.Vertex)
+
+	return result
+
+
 class CompoundTestcase(Testcase):
 	"""Base-class of the testcases checking a layout with compound vertices."""
 
 	def _Check(self, layout: GraphLayout, padding: float = 16) -> None:
 		"""
-		Check the invariants of each layout: no box overlaps, no route through a box, or on another one
-		without a common end, ends at borders.
+		Check the invariants of a layout and the layouts in its regions together.
+
+		No box overlaps another one in its layout, no route passes through a vertex, a label or on another route without a
+		common end, only the routes to or from the inside of a compound vertex cross its box, and routes end at borders.
 
 		:param layout:  The outermost layout.
 		:param padding: Optional, the region padding of the layout. Default: ``16``.
 		"""
-		for inner in iterateLayouts(layout):
+		layouts =    list(iterateLayouts(layout))
+		placements = {placement.Vertex: placement for inner in layouts for placement in inner.Placements}
+		routes =     [route for inner in layouts for route in inner.Routes]
+		simple =     Elements([placement for placement in placements.values() if not placement.IsCompound], routes)
+		self.assertEqual([], routesThroughBoxes(simple))
+		self.assertEqual([], routeOverlaps(simple, buses=True))
+		self.assertEqual([], labelOverlaps(simple))
+
+		labels = []
+		for inner in layouts:
 			self.assertEqual([], boxOverlaps(inner))
-			self.assertEqual([], routesThroughBoxes(inner))
-			self.assertEqual([], routeOverlaps(inner, buses=True))
-			self.assertEqual([], endsOffBorders(inner))
 			self.assertEqual([], portsOffSides(inner))
-			self.assertEqual([], labelOverlaps(inner))
 			for placement in inner.Placements:
 				self._CheckRegions(placement, layout.Direction, padding)
+				if not placement.IsCompound:
+					continue
+
+				box = placement.BoundingBox
+				if placement.Header is not None:
+					left =  box.MinX + 5
+					width = max(len(line) for line in placement.Label.split("\n")) * 6
+					labels.append(Box(
+						BoundingBox2D(left, box.MinY + 4, left + width, box.MinY + placement.Header - 4)
+					))
+
+				if placement.Ports is not None:
+					labels.extend(Box(port.LabelBoundingBox) for port in placement.Ports.values() if port.Label is not None)
+
+		self.assertEqual([], routesThroughBoxes(Elements(labels, routes)))
+		for number, label in enumerate(labels):
+			for other in labels[number + 1:]:
+				self.assertFalse(overlap(label.BoundingBox, other.BoundingBox))
+
+		for route in routes:
+			crossed = {route.Edge.Source, route.Edge.Destination} if isinstance(route.Edge, Link) else set()
+			for point, vertex in ((route.Start, route.Edge.Source), (route.End, route.Edge.Destination)):
+				if vertex in placements:
+					self._CheckEnd(point, placements[vertex])
+					crossed |= enclosing(placements[vertex])
+
+			others = [
+				placement for vertex, placement in placements.items() if placement.IsCompound and vertex not in crossed
+			]
+			self.assertEqual([], routesThroughBoxes(Elements(others, (route, ))))
+
+	def _CheckEnd(self, point: Point2D[float], placement: VertexPlacement) -> None:
+		"""
+		Check, that a route ends at the border of its vertex' box, or at the separator of a compound vertex.
+
+		:param point:     The end of the route.
+		:param placement: The placement of the vertex.
+		"""
+		box =       placement.BoundingBox
+		distances = [abs(point.X - box.MinX), abs(point.X - box.MaxX), abs(point.Y - box.MinY), abs(point.Y - box.MaxY)]
+		if placement.IsCompound and placement.Header is not None:
+			distances.append(abs(point.Y - box.MinY - placement.Header))
+
+		self.assertAlmostEqual(0, min(distances))
+		self.assertTrue(inside(BoundingBox2D(point.X, point.Y, point.X, point.Y), box))
 
 	def _CheckRegions(self, placement: VertexPlacement, direction: LayoutDirection, padding: float) -> None:
 		"""
@@ -448,7 +671,7 @@ class Regions(CompoundTestcase):
 		self.assertFalse(layout.GetPlacement(states["Operational"]).IsCompound)
 
 	def test_Links(self) -> None:
-		"""Links aren't routed, but listed in the outermost layout."""
+		"""Links between other levels aren't routed, but listed in the outermost layout."""
 		graph, states = statechart()
 		outbound =      states["PowerOff"].LinkToVertex(states["Up"])
 		between =       states["Idle"].LinkToVertex(states["Data"])
@@ -458,6 +681,212 @@ class Regions(CompoundTestcase):
 		self.assertEqual({outbound, between}, set(layout.OmittedEdges))
 		self.assertEqual((), layout.GetPlacement(states["Operational"]).Regions[0].Layout.OmittedEdges)
 		self.assertEqual((), LayeredLayout().Compute(graph, graph.IterateVertices()).OmittedEdges)
+
+
+class HierarchicalPorts(CompoundTestcase):
+	def test_Block(self) -> None:
+		"""Every pin of the block is where the links to the inner blocks and the edges outside end."""
+		for direction in LayoutDirection:
+			for merge in (False, True):
+				with self.subTest(direction=direction.name, mergeEdges=merge):
+					graph, blocks = receiver()
+					layout =        LayeredLayout(mergeEdges=merge, **blockSettings(direction)).Compute(graph)
+					self._Check(layout)
+					self.assertEqual((), layout.OmittedEdges)
+
+					block = layout.GetPlacement(blocks["receiver"])
+					inner = block.Regions[0].Layout
+					self.assertEqual(2, inner.RouteCount)
+					self.assertEqual(7 + 8, layout.RouteCount)
+					for link in blocks["receiver"].OutboundLinks:
+						route = layout.GetRoute(link)
+						port =  block.Ports[link["pins"][0]]
+						self.assertIs(port, route.SourcePort)
+						self.assertIs(port.Position, route.Start)
+						self.assertIs(FIRST_SIDES[direction][0], route.SourceSide)
+						self.assertIs(inner.GetPlacement(link.Destination).Ports[link["pins"][1]], route.DestinationPort)
+						self.assertFalse(route.IsReversed)
+
+					for link in blocks["receiver"].InboundLinks:
+						route = layout.GetRoute(link)
+						port =  block.Ports[link["pins"][1]]
+						self.assertIs(port, route.DestinationPort)
+						self.assertIs(port.Position, route.End)
+						self.assertIs(FIRST_SIDES[direction][1], route.DestinationSide)
+						self.assertFalse(route.IsReversed)
+
+					for edge in blocks["receiver"].InboundEdges:
+						self.assertIs(block.Ports[edge["pins"][1]], layout.GetRoute(edge).DestinationPort)
+
+	def test_Properties(self) -> None:
+		"""A port of a compound vertex is hierarchical; a route inside leaves it at the opposite side."""
+		graph, blocks = receiver()
+		layout = LayeredLayout(**blockSettings(LayoutDirection.LeftToRight)).Compute(graph)
+		ports =  layout.GetPlacement(blocks["receiver"]).Ports
+
+		self.assertTrue(ports["clk"].IsHierarchical)
+		self.assertIs(PortSide.West, ports["clk"].Side)
+		self.assertIs(PortSide.East, ports["clk"].InnerSide)
+		self.assertIs(PortSide.West, ports["data"].InnerSide)
+
+		port = layout.GetPlacement(blocks["sync"]).Ports["clk"]
+		self.assertFalse(port.IsHierarchical)
+		self.assertIsNone(port.InnerSide)
+
+		port = PortPlacement("a", PortSide.North, Point2D(0, 0))
+		self.assertFalse(port.IsHierarchical)
+		self.assertIsNone(port.InnerSide)
+
+	def test_InnerSide(self) -> None:
+		graph =     Graph()
+		box =       BoundingBox2D(0, 0, 40, 20)
+		placement = VertexPlacement(Vertex(graph=graph), "", box, 0, 0)
+		RegionPlacement(Subgraph(graph), box, parent=placement)
+		for side, innerSide in (
+			(PortSide.North, PortSide.South),
+			(PortSide.East,  PortSide.West),
+			(PortSide.South, PortSide.North),
+			(PortSide.West,  PortSide.East)
+		):
+			with self.subTest(side=side.name):
+				self.assertIs(innerSide, PortPlacement(side, side, Point2D(0, 0), parent=placement).InnerSide)
+
+	def test_Unconnected(self) -> None:
+		"""A port without a link into a region is placed by the layout; the content keeps off its label."""
+		graph, blocks = receiver(("rx", ))
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(**blockSettings(direction)).Compute(graph)
+				self._Check(layout)
+				block =   layout.GetPlacement(blocks["receiver"])
+				content = block.Regions[0].Layout.BoundingBox
+				self.assertEqual(["clk", "data", "rst", "rx", "valid"], sorted(block.Ports))
+				for name in ("clk", "rst", "data", "valid"):
+					self.assertFalse(overlap(block.Ports[name].LabelBoundingBox, content))
+
+	def test_Feedback(self) -> None:
+		"""A link against the ranks' direction: from an inner block to a port of an input's side."""
+		graph, blocks = receiver()
+		link =          blocks["receiver"].LinkFromVertex(blocks["shift"], keyValuePairs={"pins": ("q", "rst")})
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(**blockSettings(direction)).Compute(graph)
+				self._Check(layout)
+				route = layout.GetRoute(link)
+				self.assertTrue(route.IsReversed)
+				self.assertEqual("q", route.SourcePort.Name)
+				self.assertEqual("rst", route.DestinationPort.Name)
+				self.assertIs(route.DestinationPort.Position, route.End)
+
+	def test_Nested(self) -> None:
+		"""A port of an inner compound vertex is connected to a port of the enclosing one."""
+		graph =    Graph()
+		outer =    Subgraph(graph, name="outer")
+		inner =    Subgraph(graph, name="inner")
+		source =   Vertex(vertexID="source", graph=graph)
+		top =      Vertex(vertexID="top", graph=graph, keyValuePairs={"regions": (outer, )})
+		middle =   Vertex(vertexID="middle", subgraph=outer, keyValuePairs={"regions": (inner, )})
+		register = Vertex(vertexID="register", subgraph=inner)
+		edge =     source.EdgeToVertex(top)
+		first =    top.LinkToVertex(middle)
+		second =   middle.LinkToVertex(register)
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				pin =    {"clk": Port(FIRST_SIDES[direction][0], label="clk")}
+				layout = LayeredLayout(
+					direction=direction,
+					children=regions,
+					ports=lambda vertex: None if vertex is source else pin,
+					edgePort=lambda vertex, edge: None if vertex is source else "clk"
+				).Compute(graph)
+				self._Check(layout)
+				block =   layout.GetPlacement(top)
+				nested =  block.Regions[0].Layout
+				subunit = nested.GetPlacement(middle)
+				self.assertIs(block.Ports["clk"], layout.GetRoute(edge).DestinationPort)
+				self.assertIs(block.Ports["clk"], layout.GetRoute(first).SourcePort)
+				self.assertIs(subunit.Ports["clk"], layout.GetRoute(first).DestinationPort)
+				self.assertIs(subunit.Ports["clk"], nested.GetRoute(second).SourcePort)
+
+	def test_LateralSide(self) -> None:
+		"""No rank faces the north side in a left-to-right layout, so no route continues from there."""
+		graph, blocks = receiver()
+		settings =          blockSettings(LayoutDirection.LeftToRight)
+		settings["ports"] = lambda vertex: {name: Port(PortSide.North) for pins in PINS.get(vertex.ID, ()) for name in pins}
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(**settings).Compute(graph)
+
+		self.assertEqual("Link into a region ends at a port, whose side no rank faces.", str(context.exception))
+		self.assertIn(
+			"Use one of the sides facing the first and last rank of direction 'LeftToRight'.", context.exception.__notes__
+		)
+
+	def test_TwoRegions(self) -> None:
+		"""A port has one position, so it can't continue into two regions."""
+		graph, states = statechart()
+		operational =   states["Operational"]
+		operational.LinkToVertex(states["Idle"])
+		operational.LinkToVertex(states["Down"])
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(
+				children=regions,
+				ports=lambda vertex: {"entry": Port(PortSide.North)} if vertex is operational else None,
+				edgePort=lambda vertex, edge: "entry" if vertex is operational and isinstance(edge, Link) else None
+			).Compute(graph)
+
+		self.assertEqual(
+			"Links into two regions of a compound vertex end at the same named port.", str(context.exception)
+		)
+
+
+class OwnerLinks(CompoundTestcase):
+	def test_Links(self) -> None:
+		"""Without named port, a link starts and ends at the box' border, or at the separator below the header."""
+		graph, states = statechart()
+		operational = states["Operational"]
+		entry =       operational.LinkToVertex(states["Fetch"], linkValue="resume")
+		leave =       operational.LinkFromVertex(states["Up"], linkValue="done")
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					layout = LayeredLayout(
+						direction=direction, edgeRouting=routing, edgeLabel=lambda edge: edge.Value, children=regions
+					).Compute(graph)
+					self._Check(layout)
+					self.assertEqual((), layout.OmittedEdges)
+
+					placement = layout.GetPlacement(operational)
+					self.assertIsNone(placement.Ports)
+					separator = placement.BoundingBox.MinY + placement.Header
+					for link, point, side in (
+						(entry, layout.GetRoute(entry).Start, layout.GetRoute(entry).SourceSide),
+						(leave, layout.GetRoute(leave).End,   layout.GetRoute(leave).DestinationSide)
+					):
+						self.assertIs(FIRST_SIDES[direction][0 if link is entry else 1], side)
+						self.assertEqual([link.Value], [label.Label for label in layout.GetRoute(link).Labels])
+						if side is PortSide.North:
+							self.assertAlmostEqual(separator, point.Y)
+
+	def test_PortSide(self) -> None:
+		"""The port function chooses the side of a link's end at the compound vertex."""
+		graph, states = statechart()
+		link =          states["Operational"].LinkToVertex(states["Idle"])
+		layout =        LayeredLayout(
+			children=regions,
+			port=lambda vertex, edge: Port(PortSide.South) if edge is link and vertex is edge.Source else None
+		).Compute(graph)
+
+		self._Check(layout)
+		self.assertIs(PortSide.South, layout.GetRoute(link).SourceSide)
+		self.assertTrue(layout.GetRoute(link).IsReversed)
+
+	def test_Random(self) -> None:
+		"""Random hierarchies with links at the compound vertices keep the invariants in every direction."""
+		for seed in range(20):
+			graph = randomHierarchy(seed)
+			for direction in LayoutDirection:
+				with self.subTest(seed=seed, direction=direction.name):
+					self._Check(LayeredLayout(direction=direction, children=regions).Compute(graph))
 
 
 class Exceptions(Testcase):
@@ -596,3 +1025,65 @@ class DataModel(Testcase):
 			GraphLayout(subgraph, direction, font, 8, parent=region)
 
 		self.assertEqual("Region has a layout already.", str(context.exception))
+
+	def test_Region_DuplicateInLayout(self) -> None:
+		"""A layout places a subgraph once, also in regions of its regions."""
+		graph =     Graph()
+		subgraph =  Subgraph(graph)
+		enclosing = Subgraph(graph)
+		box =       BoundingBox2D(0, 0, 40, 20)
+		layout =    GraphLayout(graph, LayoutDirection.TopToBottom, LayeredLayout().Font, 8)
+		first =     VertexPlacement(Vertex(graph=graph), "", box, 0, 0, parent=layout)
+		second =    VertexPlacement(Vertex(graph=graph), "", box, 0, 1, parent=layout)
+		RegionPlacement(subgraph, box, parent=first)
+		region = RegionPlacement(enclosing, box, parent=second)
+		inner =  GraphLayout(enclosing, layout.Direction, layout.Font, 8, parent=region)
+		nested = VertexPlacement(Vertex(subgraph=enclosing), "", box, 0, 0, parent=inner)
+		for placement in (second, nested):
+			with self.assertRaises(DuplicateRegionError) as context:
+				RegionPlacement(subgraph, box, parent=placement)
+
+			self.assertEqual("Subgraph is placed in this layout already.", str(context.exception))
+
+		self.assertFalse(nested.IsCompound)
+
+	def test_Route(self) -> None:
+		"""A layout holds the route of a link into its regions; a region's layout doesn't hold a route out of it."""
+		graph =    Graph()
+		subgraph = Subgraph(graph)
+		block =    Vertex(vertexID="block", graph=graph)
+		inner =    Vertex(vertexID="inner", subgraph=subgraph)
+		link =     block.LinkToVertex(inner)
+		layout =   LayeredLayout(
+			children=lambda vertex: (subgraph, ) if vertex is block else None,
+			ports=lambda vertex: {"a": Port(PortSide.North)},
+			edgePort=lambda vertex, edge: "a"
+		).Compute(graph)
+		route =        layout.GetRoute(link)
+		regionLayout = layout.GetPlacement(block).Regions[0].Layout
+
+		self.assertIs(link, route.Edge)
+		self.assertIs(layout, route.Parent)
+		self.assertEqual(0, regionLayout.RouteCount)
+
+		with self.assertRaises(NotInSameLayoutError) as context:
+			EdgeRoute(link, route.Points, sourcePort=route.SourcePort, parent=regionLayout)
+
+		self.assertEqual("Port of parameter 'sourcePort' and the route are not in the same layout.", str(context.exception))
+
+		with self.assertRaises(LayoutError) as context:
+			EdgeRoute(link, route.Points, parent=regionLayout)
+
+		self.assertEqual("Edge connects a vertex, which isn't placed in this layout.", str(context.exception))
+
+	def test_Region_WithoutLayout(self) -> None:
+		"""A vertex of a region without layout isn't placed."""
+		graph =    Graph()
+		subgraph = Subgraph(graph)
+		block =    Vertex(graph=graph)
+		link =     block.LinkToVertex(Vertex(subgraph=subgraph))
+		box =      BoundingBox2D(0, 0, 40, 20)
+		layout =   GraphLayout(graph, LayoutDirection.TopToBottom, LayeredLayout().Font, 8)
+		RegionPlacement(subgraph, box, parent=VertexPlacement(block, "", box, 0, 0, parent=layout))
+		with self.assertRaises(LayoutError):
+			EdgeRoute(link, (Point2D(0, 0), Point2D(0, 5)), parent=layout)

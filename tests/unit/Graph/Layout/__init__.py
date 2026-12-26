@@ -395,7 +395,7 @@ class Route(Testcase):
 		points = (Point2D(0, 0), Point2D(1, 1))
 		for arguments, exceptionType, message in (
 			((None, points),                ValueError, "Parameter 'edge' is None."),
-			((1,    points),                TypeError,  "Parameter 'edge' is not of type 'Edge'."),
+			((1,    points),                TypeError,  "Parameter 'edge' is not of type 'Edge' or 'Link'."),
 			((edge, None),                  ValueError, "Parameter 'points' is None."),
 			((edge, 1),                     TypeError,  "Parameter 'points' is not iterable."),
 			((edge, (Point2D(0, 0), None)), ValueError, "Element of parameter 'points' is None."),

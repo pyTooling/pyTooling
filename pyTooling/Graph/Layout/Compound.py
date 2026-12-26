@@ -44,6 +44,12 @@ bottom-up, like the :term:`Eclipse Layout Kernel` with its option ``org.eclipse.
 The regions of a compound vertex follow each other along its ranks, so the first and the last rank of each region face
 the border of the box.
 
+A link between a compound vertex and a vertex in its region ends at an *end point* of the region: a small node in the
+region's first or last rank, from which the route continues straight to the border of the compound vertex, like an edge
+leaving a group in :mod:`pyTooling.Graph.Layout.Grouping`. A named port of the compound vertex is one end point, shared
+by all links ending at it: its position in the region decides the port's position on the border, so the edges outside
+continue at it.
+
 .. seealso::
 
    :mod:`pyTooling.Graph.Layout.Layered`
@@ -58,7 +64,7 @@ the border of the box.
 """
 from __future__              import annotations
 
-from typing                  import TYPE_CHECKING, Hashable, Optional as Nullable, Sequence
+from typing                  import TYPE_CHECKING, Hashable, Optional as Nullable, Sequence, Union
 
 from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
@@ -79,6 +85,74 @@ _PlacedBorderPort = tuple[PortSide, Point2D[float], BoundingBox2D[float]]
 
 
 @export
+class EndPoint(metaclass=ExtendedType, slots=True):
+	"""
+	A small node in the first or last rank of a region, from which routes continue to the border of the compound vertex.
+
+	The node has one port, at which its routes end. It is as large as the label of the compound vertex' port needs beside
+	the routes.
+	"""
+
+	_isFirst:  bool                            #: If ``True``, the node is in the first rank, else in the last one.
+	_name:     Hashable                        #: Name of the compound vertex' port; ``None``, if it isn't a named port.
+	_label:    Nullable[str]                   #: The label of the compound vertex' port, or ``None``.
+	_along:    float                           #: Size along the rank.
+	_across:   float                           #: Size across the ranks.
+	_box:      Nullable[BoundingBox2D[float]]  #: The box of the node in the region's layout.
+	_position: Nullable[Point2D[float]]        #: The position of the node's port in the region's layout.
+
+	def __init__(self, isFirst: bool, name: Hashable, label: Nullable[str]) -> None:
+		"""
+		Initializes an end point without size.
+
+		:param isFirst: If ``True``, the node is in the first rank, else in the last one.
+		:param name:    The name of the compound vertex' port, or ``None``, if it isn't a named port.
+		:param label:   The label of the compound vertex' port, or ``None``.
+		"""
+		self._isFirst =  isFirst
+		self._name =     name
+		self._label =    label
+		self._along =    0.0
+		self._across =   0.0
+		self._box =      None
+		self._position = None
+
+
+@export
+class LinkPart(metaclass=ExtendedType, slots=True):
+	"""
+	The part of a link on one level, laid out like an edge.
+
+	It points from the first towards the last rank at an end point, so it may point against its link.
+	"""
+
+	_source:      Union[Vertex, EndPoint]  #: Where the part starts.
+	_destination: Union[Vertex, EndPoint]  #: Where the part ends.
+	_link:        Link                     #: The link.
+	_isReversed:  bool                     #: If ``True``, the part points against the link.
+
+	def __init__(
+		self,
+		source:      Union[Vertex, EndPoint],
+		destination: Union[Vertex, EndPoint],
+		link:        Link,
+		isReversed:  bool
+	) -> None:
+		"""
+		Initializes a part of a link.
+
+		:param source:      Where the part starts.
+		:param destination: Where the part ends.
+		:param link:        The link.
+		:param isReversed:  If ``True``, the part points against the link.
+		"""
+		self._source =      source
+		self._destination = destination
+		self._link =        link
+		self._isReversed =  isReversed
+
+
+@export
 class Level(metaclass=ExtendedType, slots=True):
 	"""
 	A graph laid out on its own: the outermost graph, or the subgraph of a compound vertex' region.
@@ -89,9 +163,15 @@ class Level(metaclass=ExtendedType, slots=True):
 
 	_graph:         BaseGraph                             #: The graph or subgraph.
 	_vertices:      list[Vertex]                          #: The vertices to lay out, in the graph's order.
+	_index:         dict[Vertex, int]                     #: The number of each vertex in :attr:`_vertices`.
 	_owner:         Nullable[Vertex]                      #: The compound vertex holding the region, or ``None``.
+	_parent:        Nullable[Level]                       #: The level of the compound vertex, or ``None``.
 	_regions:       dict[Vertex, list[Level]]             #: The regions of each compound vertex.
 	_omittedLinks:  list[Link]                            #: Links, which aren't routed; only at the outermost level.
+	_links:         dict[Link, list[Level]]               #: Per link routed on this level, the levels it crosses.
+	_crossings:     dict[Link, tuple[Vertex, bool]]       #: Per link at the border, its vertex, and if it enters.
+	_endPoints:     dict[Hashable, EndPoint]              #: End points by port name, or by link without a named port.
+	_linkParts:     dict[Link, LinkPart]                  #: The parts of links on this level.
 	_edges:         list[Edge]                            #: The edges between the vertices.
 	_omittedEdges:  list[Edge]                            #: The edges to vertices left out.
 	_borderEdges:   list[Edge]                            #: The edges, which end at a border port.
@@ -103,7 +183,7 @@ class Level(metaclass=ExtendedType, slots=True):
 	_ranks:         list[int]                             #: The rank of each vertex.
 	_orders:        list[int]                             #: The order of each vertex.
 	_ports:         list[dict[Hashable, _PlacedPort]]     #: Each vertex' placed ports.
-	_routes:        dict[Edge, _Route]                    #: The route of each edge.
+	_routes:        dict[Union[Edge, LinkPart], _Route]   #: The route of each edge and part of a link.
 	_groups:        dict[str, BoundingBox2D[float]]       #: The box of each group.
 	_groupVertices: dict[str, tuple[Vertex, float]]       #: Vertex and header per group.
 	_borderPorts:   dict[Edge, _PlacedBorderPort]         #: The border port of each edge.
@@ -111,19 +191,33 @@ class Level(metaclass=ExtendedType, slots=True):
 	_box:           Nullable[BoundingBox2D[float]]        #: The region's box, relative to its compound vertex' box.
 	_content:       Nullable[Point2D[float]]              #: Where the layout starts in its compound vertex' box.
 
-	def __init__(self, graph: BaseGraph, vertices: list[Vertex], owner: Nullable[Vertex] = None) -> None:
+	def __init__(
+		self,
+		graph:    BaseGraph,
+		vertices: list[Vertex],
+		owner:    Nullable[Vertex] = None,
+		*,
+		parent:   Nullable[Level] = None
+	) -> None:
 		"""
 		Initializes a level without a layout.
 
 		:param graph:    The graph or subgraph.
 		:param vertices: The vertices to lay out, in the graph's order.
 		:param owner:    Optional, the compound vertex holding the region. Default: ``None``, the outermost level.
+		:param parent:   Optional, the level of the compound vertex. Default: ``None``, the outermost level.
 		"""
 		self._graph =         graph
 		self._vertices =      vertices
+		self._index =         {vertex: number for number, vertex in enumerate(vertices)}
 		self._owner =         owner
+		self._parent =        parent
 		self._regions =       {}
 		self._omittedLinks =  []
+		self._links =         {}
+		self._crossings =     {}
+		self._endPoints =     {}
+		self._linkParts =     {}
 		self._edges =         []
 		self._omittedEdges =  []
 		self._borderEdges =   []
@@ -153,6 +247,7 @@ class Level(metaclass=ExtendedType, slots=True):
 		          * The height.
 		"""
 		boxes =  self._boxes + [route[7][1] for route in self._routes.values() if route[7] is not None]
+		boxes += [endPoint._box for endPoint in self._endPoints.values()]
 		points = [point for route in self._routes.values() for point in route[0]]
 		return (
 			max([box._maxX for box in boxes] + [point._x for point in points], default=0.0),
@@ -208,19 +303,26 @@ class Level(metaclass=ExtendedType, slots=True):
 class CompoundMixin(
 	metaclass=ExtendedType,
 	mixin=True,
-	expects=("_direction", "_font", "_padding", "_children", "_regionPadding", "_TextSize", "_ArrangeLevel")
+	expects=(
+		"_direction", "_font", "_padding", "_edgeLabelSpacing", "_children", "_regionPadding", "_ABSTRACT_SIDES",
+		"_RequestPort", "_TextSize", "_ArrangeLevel"
+	)
 ):
 	"""
 	A mixin providing the compound vertices of a layered layout.
 
-	The host provides the settings ``_direction``, ``_font``, ``_padding`` and ``_regionPadding``, the function
-	``_children`` returning the subgraphs of a vertex, ``_TextSize``, which measures a label, and ``_ArrangeLevel``, which
-	lays out a level.
+	The host provides the settings ``_direction``, ``_font``, ``_padding``, ``_edgeLabelSpacing`` and ``_regionPadding``,
+	the function ``_children`` returning the subgraphs of a vertex, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which
+	returns the port requested for an edge's end at a vertex, ``_TextSize``, which measures a label, and
+	``_ArrangeLevel``, which lays out a level.
 	"""
 
 	def _CollectLevels(self, graph: BaseGraph, vertexList: list[Vertex], isSelection: bool) -> Level:
 		"""
-		Collect the regions of the compound vertices from the outermost graph inwards, and the links, which aren't routed.
+		Collect the regions of the compound vertices from the outermost graph inwards, and the links between their vertices.
+
+		A link between a compound vertex and a vertex in one of its regions is recorded at the level of the compound vertex
+		and at the region. Any other link isn't routed, and is recorded at the outermost level.
 
 		:param graph:           The outermost graph.
 		:param vertexList:      The vertices of the outermost graph to lay out, in the graph's order.
@@ -238,11 +340,13 @@ class CompoundMixin(
 			return root
 
 		rootGraph = graph if isinstance(graph, Graph) else graph._graph
-		owners: dict[BaseGraph, Nullable[Vertex]] = {graph: None}
-		levels: list[Level]                       = [root]
+		owners:  dict[BaseGraph, Nullable[Vertex]] = {graph: None}
+		levels:  list[Level]                       = [root]
+		levelOf: dict[Vertex, Level]               = {}
 		for level in levels:
 			for vertex in level._vertices:
-				subgraphs = self._children(vertex)
+				levelOf[vertex] = level
+				subgraphs =       self._children(vertex)
 				if subgraphs is None:
 					continue
 				elif not isinstance(subgraphs, Sequence) or isinstance(subgraphs, str):
@@ -270,7 +374,7 @@ class CompoundMixin(
 						raise ex
 
 					owners[subgraph] = vertex
-					regions.append(Level(subgraph, list(subgraph.IterateVertices()), vertex))
+					regions.append(Level(subgraph, list(subgraph.IterateVertices()), vertex, parent=level))
 
 				if len(regions) > 0:
 					level._regions[vertex] = regions
@@ -286,42 +390,142 @@ class CompoundMixin(
 
 		links = {link: None for level in levels for vertex in level._vertices for link in vertex._outboundLinks}
 		links.update((link, None) for level in levels for vertex in level._vertices for link in vertex._inboundLinks)
-		root._omittedLinks = list(links)
+		for link in links:
+			if link._source not in levelOf or link._destination not in levelOf or not self._RecordLink(link, levelOf):
+				root._omittedLinks.append(link)
+
 		return root
+
+	@staticmethod
+	def _RecordLink(link: Link, levelOf: dict[Vertex, Level]) -> bool:
+		"""
+		Record a link between a compound vertex and a vertex in one of its regions at both levels.
+
+		:param link:    The link.
+		:param levelOf: The level of each vertex.
+		:returns:       ``False``, if the link isn't routed, because it doesn't connect a compound vertex with its region.
+		"""
+		sourceLevel =      levelOf[link._source]
+		destinationLevel = levelOf[link._destination]
+		if destinationLevel._owner is link._source:
+			destinationLevel._crossings[link] = (link._destination, True)
+			sourceLevel._links[link] =          [destinationLevel]
+		elif sourceLevel._owner is link._destination:
+			sourceLevel._crossings[link] =  (link._source, False)
+			destinationLevel._links[link] = [sourceLevel]
+		else:
+			return False
+
+		return True
+
+	def _ConnectRegion(self, region: Level, vertexPorts: Nullable[dict[Hashable, Port]]) -> None:
+		"""
+		Create the end points of a region for the links to and from its compound vertex, and the parts of these links.
+
+		An end point is in the rank facing the side of the port requested for the link; without a requested port, a link
+		from the compound vertex starts in the first rank, a link to it ends in the last one.
+
+		:param region:       The region.
+		:param vertexPorts:  The named ports of the compound vertex, or ``None``.
+		:raises LayoutError: If a link ends at a port on a side of the compound vertex, which no rank faces.
+		"""
+		owner =     region._owner
+		abstract =  self._ABSTRACT_SIDES[self._direction]
+		endPoints = region._endPoints
+		for link, (member, enters) in region._crossings.items():
+			key =     link
+			label =   None
+			isFirst = enters
+			port, name = self._RequestPort(owner, link, vertexPorts)
+			if port is not None:
+				side = abstract[port._side]
+				if side is PortSide.West or side is PortSide.East:
+					ex = LayoutError("Link into a region ends at a port, whose side no rank faces.")
+					ex.add_note(f"Got {port!r} of vertex {owner!r}.")
+					ex.add_note(f"Use one of the sides facing the first and last rank of direction '{self._direction.name}'.")
+					raise ex
+
+				isFirst = side is PortSide.North
+				if name is not None:
+					key =   name
+					label = port._label
+
+			if key not in endPoints:
+				endPoints[key] = EndPoint(isFirst, name, label)
+
+			endPoint = endPoints[key]
+			if endPoint._isFirst:
+				region._linkParts[link] = LinkPart(endPoint, member, link, not enters)
+			else:
+				region._linkParts[link] = LinkPart(member, endPoint, link, enters)
 
 	def _ArrangeRegions(
 		self,
-		regions: list[Level],
-		label:   str,
-		rooms:   dict[PortSide, float]
-	) -> tuple[float, float, float]:
+		regions:     list[Level],
+		label:       str,
+		vertexPorts: Nullable[dict[Hashable, Port]]
+	) -> tuple[float, float, float, Nullable[dict[Hashable, Port]]]:
 		"""
 		Lay out the regions of a compound vertex and place them in its box, below its header row.
 
 		The regions follow each other along the ranks. The layout of each region is :attr:`RegionPadding` away from the
-		region's border, and at least the padding away from the labels of the vertex' ports.
+		region's border, and at least the padding away from the labels of the vertex' ports. The label of a port, at which
+		a link into a region ends, is beside the route, so the region reserves its room. A route crossing the header row
+		is beside the label of the vertex.
 
-		:param regions: The regions.
-		:param label:   The label of the compound vertex.
-		:param rooms:   The room of the port labels on each side of the box: the longest label across the side plus the
-		                padding, or ``0.0``.
-		:returns:       A 3-tuple consisting of:
+		:param regions:      The regions.
+		:param label:        The label of the compound vertex.
+		:param vertexPorts:  The named ports of the compound vertex, or ``None``.
+		:returns:            A 4-tuple consisting of:
 
-		                * The width of the box.
-		                * The height of the box.
-		                * The height of the header row; ``0.0`` for an empty label.
+		                     * The width of the box.
+		                     * The height of the box.
+		                     * The height of the header row; ``0.0`` for an empty label.
+		                     * The named ports of the compound vertex, or ``None``: a port, at which a link into a region
+		                       ends, has a fixed position; a link ending at no named port has a port named by the link.
+		:raises LayoutError: If the links into two regions end at the same named port.
 		"""
 		horizontal = self._direction.IsHorizontal
-		margins =    {
-			side: max(self._regionPadding, room + self._padding if room > 0 else 0.0) for side, room in rooms.items()
-		}
+		toSide =     {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
+		firstSide =  toSide[PortSide.North]
+		lastSide =   toSide[PortSide.South]
+		padding =    self._padding
+		connected: dict[Hashable, Level] = {}
+		for region in regions:
+			self._ConnectRegion(region, vertexPorts)
+			for name, endPoint in region._endPoints.items():
+				if name in connected:
+					ex = LayoutError("Links into two regions of a compound vertex end at the same named port.")
+					ex.add_note(f"Got port {name!r} of vertex {region._owner!r}.")
+					ex.add_note(f"Got regions '{connected[name]._graph}' and '{region._graph}'.")
+					raise ex
+
+				connected[name] = region
+
+		# The content keeps off the labels of the ports, at which no link into a region ends.
+		margins = {side: self._regionPadding for side in PortSide}
+		for name, port in ({} if vertexPorts is None else vertexPorts).items():
+			if port._label is not None and name not in connected:
+				labelWidth, labelHeight = self._TextSize(port._label)
+				size =                labelWidth if port._side in (PortSide.West, PortSide.East) else labelHeight
+				margins[port._side] = max(margins[port._side], size + 2 * padding)
+
+		for side in (firstSide, lastSide):
+			self._SizeEndPoints(
+				[
+					endPoint for region in regions for endPoint in region._endPoints.values()
+					if endPoint._isFirst is (side is firstSide) and endPoint._label is not None
+				],
+				margins[side]
+			)
+
 		if label == "":
 			header = 0.0
 			width =  0.0
 		else:
 			width, height = self._TextSize(label)
 			width +=        self._font._size
-			header =        height + 2 * self._padding
+			header =        height + 2 * padding
 
 		# Each region with its padding: regions side by side are as high as the highest one, regions below each other as
 		# wide as the widest one. The first and the last region touch the box' border along the ranks.
@@ -347,6 +551,14 @@ class CompoundMixin(
 				if number == 0:
 					before = margins[PortSide.West]
 
+				# Routes crossing the header row are beside the label of the compound vertex.
+				if header > 0:
+					for endPoint in region._endPoints.values():
+						side = firstSide if endPoint._isFirst else lastSide
+						if side is PortSide.North and endPoint._name is not None:
+							clearance = width - self._font._size / 2 + self._edgeLabelSpacing
+							before =    max(before, clearance - position - endPoint._position._x)
+
 				if number == len(regions) - 1:
 					after = margins[PortSide.East]
 
@@ -368,7 +580,128 @@ class CompoundMixin(
 			for region, (start, end) in zip(regions, spans):
 				region._box = BoundingBox2D(start, header, end, height)
 
-		return width, height, header
+		if len(connected) == 0:
+			return width, height, header, vertexPorts
+
+		# The end points fix the positions of the ports; an offset on the west or east side counts from the header row.
+		ports = {} if vertexPorts is None else dict(vertexPorts)
+		for region in regions:
+			for name, endPoint in region._endPoints.items():
+				if horizontal:
+					offset = region._content._y + endPoint._position._y - header
+				else:
+					offset = region._content._x + endPoint._position._x
+
+				ports[name] = Port(firstSide if endPoint._isFirst else lastSide, offset=offset, label=endPoint._label)
+
+		return width, height, header, ports
+
+	def _SizeEndPoints(self, endPoints: list[EndPoint], margin: float) -> None:
+		"""
+		Size the end points of ports with a label on one side of a compound vertex.
+
+		The label is written beside the route: above it on the west and east side, right of it on the north and south
+		side. The end points are of equal size across the ranks, so their labels start at the same distance from the border.
+
+		:param endPoints: The end points, each with a label.
+		:param margin:    The distance of the end points from the border.
+		"""
+		across = 0.0
+		for endPoint in endPoints:
+			width, height =    self._TextSize(endPoint._label)
+			endPoint._along = (height if self._direction.IsHorizontal else width) + self._edgeLabelSpacing
+			across =          max(across, (width if self._direction.IsHorizontal else height) + 2 * self._padding - margin)
+
+		for endPoint in endPoints:
+			endPoint._across = across
+
+	def _RequestLevelPort(
+		self,
+		vertex: Union[Vertex, EndPoint],
+		edge:   Union[Edge, LinkPart],
+		ports:  Nullable[dict[Hashable, Port]]
+	) -> tuple[Nullable[Port], Hashable]:
+		"""
+		Return the port requested for the end of an edge or of a link's part on a level, and its name.
+
+		:param vertex: The vertex or end point.
+		:param edge:   The edge or the part of a link.
+		:param ports:  The named ports of the vertex or end point by name, or ``None``, if it has none.
+		:returns:      A 2-tuple consisting of:
+
+		               * The requested port, or ``None`` to let the layout choose it.
+		               * The name of the named port, or ``None``, if the port isn't a named port.
+		"""
+		if isinstance(vertex, EndPoint):
+			return ports[vertex], vertex
+		elif isinstance(edge, LinkPart):
+			return self._RequestPort(vertex, edge._link, ports)
+
+		return self._RequestPort(vertex, edge, ports)
+
+	def _ArrangeLinks(
+		self,
+		level:       Level,
+		edges:       list[Edge],
+		alongSizes:  list[float],
+		acrossSizes: list[float],
+		headers:     list[float],
+		namedPorts:  list[Nullable[dict[Hashable, Port]]],
+		edgeLabels:  dict[Union[Edge, LinkPart], tuple[str, float, float]],
+		entryPoints: list[int],
+		exitPoints:  list[int]
+	) -> tuple[
+		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, _PlacedPort]],
+		dict[Union[Edge, LinkPart], _Route]
+	]:
+		"""
+		Lay out the vertices of a level with its end points, and the edges and parts of links between them.
+
+		:param level:       The level, whose end points receive their positions.
+		:param edges:       The edges between the vertices, in the graph's order.
+		:param alongSizes:  Size of each box along a rank.
+		:param acrossSizes: Size of each box across the ranks.
+		:param headers:     Height of each box' header row.
+		:param namedPorts:  Named ports of each vertex by name, or ``None``.
+		:param edgeLabels:  Text, size along a rank and size across the ranks of each label, by edge or part of a link.
+		:param entryPoints: Indices of the entry points, in their order.
+		:param exitPoints:  Indices of the exit points, which go to the last rank.
+		:returns:           A 5-tuple consisting of:
+
+		                    * The box of each vertex.
+		                    * The rank of each vertex; an end point in the first rank counts as a rank.
+		                    * The order of each vertex.
+		                    * The side and position of each vertex' named ports by name.
+		                    * The route of each edge and part of a link.
+		"""
+		count =     len(level._vertices)
+		endPoints = list(level._endPoints.values())
+		toSide =    {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
+		pinned =    {number: endPoint._isFirst for number, endPoint in enumerate(endPoints, start=count)}
+		endPorts =  []
+		for endPoint in endPoints:
+			side = toSide[PortSide.South if endPoint._isFirst else PortSide.North]
+			endPorts.append({endPoint: Port(side, offset=endPoint._along if self._direction.IsHorizontal else 0.0)})
+
+		boxes, ranks, orders, ports, routes, _ = self._Arrange(
+			level._vertices + endPoints,
+			edges + list(level._linkParts.values()),
+			alongSizes + [endPoint._along for endPoint in endPoints],
+			acrossSizes + [endPoint._across for endPoint in endPoints],
+			headers + [0.0] * len(endPoints),
+			namedPorts + endPorts,
+			edgeLabels,
+			entryPoints,
+			exitPoints,
+			pinned,
+			self._RequestLevelPort,
+			None
+		)
+		for endPoint, box, endPointPorts in zip(endPoints, boxes[count:], ports[count:]):
+			endPoint._box =      box
+			endPoint._position = endPointPorts[endPoint][1]
+
+		return boxes[:count], ranks[:count], orders[:count], ports[:count], routes
 
 	def _PlaceRegion(self, region: Level, isLast: bool, box: BoundingBox2D[float]) -> BoundingBox2D[float]:
 		"""
@@ -392,3 +725,110 @@ class CompoundMixin(
 		return BoundingBox2D(
 			box._minX + inner._minX, box._minY + inner._minY, box._maxX if isLast else box._minX + inner._maxX, box._maxY
 		)
+
+	@staticmethod
+	def _LinkEnd(level: Level, link: Link, region: Level) -> tuple[PortSide, Hashable, Point2D[float]]:
+		"""
+		Return the end of a link at a compound vertex, whose region holds the other end.
+
+		:param level:  The level of the compound vertex.
+		:param link:   The link.
+		:param region: The region of the compound vertex.
+		:returns:      A 3-tuple consisting of:
+
+		               * The side of the compound vertex' box.
+		               * The name of the named port, or ``None``, if the link ends at no named port.
+		               * The position: the port, or, on the top side without a named port, a point on the separator below
+		                 the header row.
+		"""
+		part =   region._linkParts[link]
+		name =   (part._source if isinstance(part._source, EndPoint) else part._destination)._name
+		number = level._index[region._owner]
+		side, position = level._ports[number][link if name is None else name]
+		if name is None and side is PortSide.North:
+			position = Point2D(position._x, level._boxes[number]._minY + level._headers[number])
+
+		return side, name, position
+
+	def _JoinLink(self, level: Level, link: Link, crossed: list[Level]) -> _Route:
+		"""
+		Join the route of a link from its parts on the levels it crosses, after they were moved into the compound vertices.
+
+		A part ends at an end point of its region; from there, the route continues straight to the compound vertex' border,
+		where the part on the enclosing level starts.
+
+		:param level:   The level, on which the link is routed.
+		:param link:    The link.
+		:param crossed: The levels with a part of the link, from its source to its destination.
+		:returns:       The route.
+		"""
+		points:    list[Point2D[float]]                       = []
+		junctions: list[Point2D[float]]                       = []
+		ends:      list[tuple[PortSide, Hashable]]            = []
+		label:     Nullable[tuple[str, BoundingBox2D[float]]] = None
+		isReversed = False
+		for inner in crossed:
+			part =  inner._linkParts[link]
+			route = inner._routes[part]
+			if part._isReversed:
+				points.extend(reversed(route[0]))
+				ends.append((route[3], route[5]))
+				ends.append((route[2], route[4]))
+			else:
+				points.extend(route[0])
+				ends.append((route[2], route[4]))
+				ends.append((route[3], route[5]))
+
+			isReversed = isReversed or route[1] is not part._isReversed
+			junctions.extend(route[6])
+			if route[7] is not None:
+				label = route[7]
+
+		sourceSide, sourceName =           ends[0]
+		destinationSide, destinationName = ends[-1]
+		if crossed[0]._owner is link._source:
+			sourceSide, sourceName, position = self._LinkEnd(level, link, crossed[0])
+			points.insert(0, position)
+		elif crossed[-1]._owner is link._destination:
+			destinationSide, destinationName, position = self._LinkEnd(level, link, crossed[-1])
+			points.append(position)
+
+		return (
+			self._Simplify(points), isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label
+		)
+
+	def _HierarchicalLabelPosition(
+		self,
+		side:     PortSide,
+		position: Point2D[float],
+		width:    float,
+		height:   float,
+		box:      BoundingBox2D[float],
+		header:   float
+	) -> tuple[float, float]:
+		"""
+		Return the position of the label of a hierarchical port: inside the box, beside the route continuing from the port.
+
+		The label is above the route on the west and east side, and right of it on the north and south side.
+
+		:param side:     The side of the port.
+		:param position: The position of the port.
+		:param width:    The width of the label.
+		:param height:   The height of the label.
+		:param box:      The box of the compound vertex.
+		:param header:   The height of the header row.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The x-coordinate of the label's upper left corner.
+		                 * The y-coordinate of the label's upper left corner.
+		"""
+		gap =     self._edgeLabelSpacing
+		padding = self._padding
+		if side is PortSide.West or side is PortSide.East:
+			x = box._minX + padding if side is PortSide.West else box._maxX - padding - width
+			y = max(position._y - gap - height, box._minY + header)
+		else:
+			x = min(position._x + gap, box._maxX - padding - width)
+			y = box._minY + header + padding if side is PortSide.North else box._maxY - padding - height
+
+		return x, y

@@ -716,21 +716,33 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 
 	def _AddRegion(self, region: RegionPlacement) -> None:
 		"""
-		Register a region, which names this placement as its parent.
+		Register a region, which names this placement as its parent, also at every layout enclosing it.
 
 		:param region:                The region.
 		:raises DuplicateRegionError: If the vertex has a region with the same subgraph already.
+		:raises DuplicateRegionError: If a layout enclosing the vertex has a region with the same subgraph already.
 		"""
-		if self._regions is None:
-			self._regions = []
-		else:
+		if self._regions is not None:
 			for other in self._regions:
 				if other._graph is region._graph:
 					ex = DuplicateRegionError("Subgraph is placed at this vertex already.")
 					ex.add_note(f"Got subgraph '{region._graph}'.")
 					raise ex
 
-		self._regions.append(region)
+		layouts = [] if self._parent is None else list(self._parent._IterateEnclosing())
+		for layout in layouts:
+			if region._graph in layout._regions:
+				ex = DuplicateRegionError("Subgraph is placed in this layout already.")
+				ex.add_note(f"Got subgraph '{region._graph}'.")
+				raise ex
+
+		for layout in layouts:
+			layout._regions[region._graph] = region
+
+		if self._regions is None:
+			self._regions = [region]
+		else:
+			self._regions.append(region)
 
 	def _AddPort(self, port: PortPlacement) -> None:
 		"""
@@ -766,9 +778,18 @@ class PortPlacement(Base[VertexPlacement]):
 	A route of an edge using the port starts or ends at :attr:`Position`; a named port, which no edge uses, has a
 	position, too. A port's :attr:`Label` is written into :attr:`LabelBoundingBox`, which is inside the vertex' box, next
 	to the port.
+
+	A port of a compound vertex is a hierarchical port (:attr:`IsHierarchical`): a link between the compound vertex and a
+	vertex in one of its regions continues from the port into the box, where it leaves the port at :attr:`InnerSide`.
 	"""
 
-	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (VertexPlacement, )  #: A named port is held by its vertex' placement.
+	_PARENT_TYPE:    ClassVar[tuple[type, ...]] = (VertexPlacement, )  #: A named port is held by its vertex' placement.
+	_OPPOSITE_SIDES: ClassVar[dict[PortSide, PortSide]] = {
+		PortSide.North: PortSide.South,
+		PortSide.East:  PortSide.West,
+		PortSide.South: PortSide.North,
+		PortSide.West:  PortSide.East
+	}  #: The opposite side of each side of a box.
 
 	_name:             Hashable                        #: The name of the port, unique within its vertex.
 	_side:             PortSide                        #: The side of the box.
@@ -908,6 +929,27 @@ class PortPlacement(Base[VertexPlacement]):
 		"""
 		return self._labelBoundingBox
 
+	@readonly
+	def IsHierarchical(self) -> bool:
+		"""
+		Read-only property to return, if the port belongs to a compound vertex.
+
+		:returns: ``True``, if the vertex has regions, into which a route may continue from the port.
+		"""
+		return self._parent is not None and self._parent.IsCompound
+
+	@readonly
+	def InnerSide(self) -> Nullable[PortSide]:
+		"""
+		Read-only property to return the side of a hierarchical port, where a route inside the compound vertex leaves it.
+
+		:returns: The side opposite to :attr:`Side`, or ``None``, if the port isn't a hierarchical port.
+		"""
+		if self._parent is None or not self._parent.IsCompound:
+			return None
+
+		return self._OPPOSITE_SIDES[self._side]
+
 	def __repr__(self) -> str:
 		"""
 		Return a detailed string representation of the named port.
@@ -958,6 +1000,8 @@ class RegionPlacement(BaseWithBoundingBox[VertexPlacement]):
 		                              :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
 		:raises TypeError:            If parameter 'parent' is not of type :class:`VertexPlacement`.
 		:raises DuplicateRegionError: If the placement given by parameter 'parent' has a region with the same subgraph.
+		:raises DuplicateRegionError: If a layout enclosing the placement given by parameter 'parent' has a region with the
+		                              same subgraph.
 		"""
 		super().__init__(boundingBox, parent=parent)
 
@@ -1037,13 +1081,17 @@ class EdgeRoute(Base["GraphLayout"]):
 	:attr:`DestinationPort`). An edge reversed to break a cycle (:attr:`IsReversed`) is still routed from its source to
 	its destination.
 
+	A link between a compound vertex and a vertex in one of its regions is routed, too: :attr:`Edge` is the link, and the
+	route is in the layout placing the compound vertex. At the compound vertex, the route ends at the box from the inside,
+	at a named port, or, on the box' top side without a named port, on the separator below the header row.
+
 	Edges merged into a bus share a part of their routes; the points, where a route branches off another one of its bus,
 	are the route's :attr:`Junctions`, which a drawer marks with a dot.
 
 	An edge's labels are :class:`EdgeLabelPlacement` objects (:attr:`Labels`), each a text and its box beside the route.
 	"""
 
-	_edge:             _Edge                           #: The routed edge.
+	_edge:             Union[_Edge, Link]              #: The routed edge or link.
 	_points:           tuple[Point2D[float], ...]      #: The points of the route, from source to destination.
 	_reversed:         bool                            #: If ``True``, the edge was reversed to break a cycle.
 	_sourceSide:       PortSide                        #: The side of the source's box, where the route leaves it.
@@ -1055,7 +1103,7 @@ class EdgeRoute(Base["GraphLayout"]):
 
 	def __init__(
 		self,
-		edge:             _Edge,
+		edge:             Union[_Edge, Link],
 		points:           Iterable[Point2D[float]],
 		isReversed:       bool = False,
 		*,
@@ -1069,7 +1117,7 @@ class EdgeRoute(Base["GraphLayout"]):
 		"""
 		Initializes the route of an edge and registers it at its layout.
 
-		:param edge:                  The routed edge.
+		:param edge:                  The routed edge or link.
 		:param points:                The points of the route, from source to destination.
 		:param isReversed:            Optional, if ``True``, the edge points against the ranks' direction, because it
 		                              was reversed to break a cycle. Default: ``False``.
@@ -1087,7 +1135,8 @@ class EdgeRoute(Base["GraphLayout"]):
 		                              ``None``, no junction.
 		:param parent:                Optional, the layout holding the route. Default: ``None``, no layout.
 		:raises ValueError:           If parameter 'edge' is None.
-		:raises TypeError:            If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge`.
+		:raises TypeError:            If parameter 'edge' is not of type :class:`~pyTooling.Graph.Edge` or
+		                              :class:`~pyTooling.Graph.Link`.
 		:raises ValueError:           If parameter 'points' is None.
 		:raises TypeError:            If parameter 'points' is not iterable.
 		:raises ValueError:           If an element of parameter 'points' is None.
@@ -1104,28 +1153,28 @@ class EdgeRoute(Base["GraphLayout"]):
 		:raises TypeError:            If parameter 'sourcePort' is not of type :class:`PortPlacement`.
 		:raises LayoutError:          If parameter 'sourcePort' is not a named port of the edge's source's placement.
 		:raises LayoutError:          If parameter 'sourcePort' is not at the first point of the route.
-		:raises NotInSameLayoutError: If parameter 'sourcePort' is a port of a placement not in the layout given by
-		                              parameter 'parent'.
+		:raises NotInSameLayoutError: If parameter 'sourcePort' is a port of a placement neither in the layout given
+		                              by parameter 'parent', nor in one of its regions.
 		:raises TypeError:            If parameter 'destinationPort' is not of type :class:`PortPlacement`.
 		:raises LayoutError:          If parameter 'destinationPort' is not a named port of the edge's destination's
 		                              placement.
 		:raises LayoutError:          If parameter 'destinationPort' is not at the last point of the route.
-		:raises NotInSameLayoutError: If parameter 'destinationPort' is a port of a placement not in the layout given by
-		                              parameter 'parent'.
+		:raises NotInSameLayoutError: If parameter 'destinationPort' is a port of a placement neither in the layout given
+		                              by parameter 'parent', nor in one of its regions.
 		:raises TypeError:            If parameter 'junctions' is not iterable.
 		:raises TypeError:            If an element of parameter 'junctions' is not of type
 		                              :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises TypeError:            If parameter 'parent' is not of type :class:`GraphLayout`.
 		:raises DuplicateRouteError:  If the layout given by parameter 'parent' routes the edge already.
-		:raises LayoutError:          If the layout given by parameter 'parent' neither places a vertex of the edge, nor
-		                              has a border port for the edge's end at it.
+		:raises LayoutError:          If the layout given by parameter 'parent' neither places a vertex of the edge, also
+		                              not in one of its regions, nor has a border port for the edge's end at it.
 		"""
 		super().__init__(parent=parent)
 
 		if edge is None:
 			raise ValueError("Parameter 'edge' is None.")
-		elif not isinstance(edge, Edge):
-			ex = TypeError("Parameter 'edge' is not of type 'Edge'.")
+		elif not isinstance(edge, (Edge, Link)):
+			ex = TypeError("Parameter 'edge' is not of type 'Edge' or 'Link'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(edge)}'.")
 			raise ex
 
@@ -1218,7 +1267,11 @@ class EdgeRoute(Base["GraphLayout"]):
 			("sourcePort",      sourcePort),
 			("destinationPort", destinationPort)
 		):
-			if port is not None and port._parent._parent is not parent:
+			if port is None:
+				continue
+
+			layout = port._parent._parent
+			if layout is not parent and (layout is None or parent not in layout._IterateEnclosing()):
 				ex = NotInSameLayoutError(f"Port of parameter '{name}' and the route are not in the same layout.")
 				ex.add_note(f"Got port {port._name!r} of a placement in layout {port._parent._parent!r}.")
 				ex.add_note(f"Expected a port of a placement in layout {parent!r}.")
@@ -1244,11 +1297,11 @@ class EdgeRoute(Base["GraphLayout"]):
 			parent._AddRoute(self)
 
 	@readonly
-	def Edge(self) -> _Edge:
+	def Edge(self) -> Union[_Edge, Link]:
 		"""
 		Read-only property to access the routed edge (:attr:`_edge`).
 
-		:returns: The edge.
+		:returns: The edge, or the link between a compound vertex and a vertex in one of its regions.
 		"""
 		return self._edge
 
@@ -1837,16 +1890,17 @@ class GraphLayout(Base[RegionPlacement]):
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (RegionPlacement, )  #: The layout of a subgraph is held by its region.
 
-	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
-	_direction:    LayoutDirection                   #: The direction of the ranks.
-	_font:         _Font                             #: The font, the boxes were sized for.
-	_arrowLength:  float                             #: The room of an arrowhead, which the layout reserved.
-	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
-	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
-	_groups:       dict[str, GroupPlacement]         #: The groups, by path, in insertion order.
-	_omittedEdges: tuple[Union[Edge, Link], ...]     #: Edges to a vertex left out, and links, which aren't routed.
-	_frame:        Nullable[BoundingBox2D[float]]    #: The frame around the layout, or ``None``.
-	_borderPorts:  dict[Edge, BorderPortPlacement]   #: The border ports, by edge, in insertion order.
+	_graph:        BaseGraph                           #: The graph or subgraph, which was laid out.
+	_direction:    LayoutDirection                     #: The direction of the ranks.
+	_font:         _Font                               #: The font, the boxes were sized for.
+	_arrowLength:  float                               #: The room of an arrowhead, which the layout reserved.
+	_placements:   dict[Vertex, VertexPlacement]       #: The placements, by vertex, in insertion order.
+	_routes:       dict[Union[Edge, Link], EdgeRoute]  #: The routes, by edge, in insertion order.
+	_groups:       dict[str, GroupPlacement]           #: The groups, by path, in insertion order.
+	_omittedEdges: tuple[Union[Edge, Link], ...]       #: Edges to a vertex left out, and links, which aren't routed.
+	_frame:        Nullable[BoundingBox2D[float]]      #: The frame around the layout, or ``None``.
+	_borderPorts:  dict[Edge, BorderPortPlacement]     #: The border ports, by edge, in insertion order.
+	_regions:      dict[Subgraph, RegionPlacement]     #: The regions in this layout, also nested ones, by subgraph.
 
 	def __init__(
 		self,
@@ -1953,6 +2007,7 @@ class GraphLayout(Base[RegionPlacement]):
 		self._omittedEdges = tuple(edgeList)
 		self._frame =        frame
 		self._borderPorts =  {}
+		self._regions =      {}
 
 		if parent is not None:
 			parent._SetLayout(self)
@@ -2127,11 +2182,11 @@ class GraphLayout(Base[RegionPlacement]):
 			ex.add_note(f"Got vertex {vertex!r}.")
 			raise ex from cause
 
-	def GetRoute(self, edge: Edge) -> EdgeRoute:
+	def GetRoute(self, edge: Union[Edge, Link]) -> EdgeRoute:
 		"""
 		Return the route of an edge.
 
-		:param edge:         The edge.
+		:param edge:         The edge, or the link between a compound vertex of the layout and a vertex in its regions.
 		:returns:            The edge's route.
 		:raises LayoutError: If the layout doesn't route the edge.
 		"""
@@ -2318,6 +2373,34 @@ class GraphLayout(Base[RegionPlacement]):
 
 		self._borderPorts[edge] = borderPort
 
+	def _IterateEnclosing(self) -> Generator[GraphLayout, None, None]:
+		"""
+		Iterate this layout and the layouts enclosing it: from a region's layout to the one placing its compound vertex.
+
+		:returns: A generator to iterate the layouts, from this layout outwards.
+		"""
+		layout = self
+		while layout is not None:
+			yield layout
+			placement = None if layout._parent is None else layout._parent._parent
+			layout =    None if placement is None else placement._parent
+
+	def _FindPlacement(self, vertex: Vertex) -> Nullable[VertexPlacement]:
+		"""
+		Return the placement of a vertex in this layout or in one of its regions.
+
+		:param vertex: The vertex.
+		:returns:      The placement, or ``None``, if the vertex isn't placed.
+		"""
+		if vertex in self._placements:
+			return self._placements[vertex]
+
+		region = self._regions.get(vertex._subgraph, None)
+		if region is None or region._layout is None:
+			return None
+
+		return region._layout._placements.get(vertex, None)
+
 	def _AddRoute(self, route: EdgeRoute) -> None:
 		"""
 		Register a route, which names this layout as its parent.
@@ -2332,7 +2415,7 @@ class GraphLayout(Base[RegionPlacement]):
 			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
 			raise ex
 		elif edge not in self._borderPorts and (
-			edge._source not in self._placements or edge._destination not in self._placements
+			self._FindPlacement(edge._source) is None or self._FindPlacement(edge._destination) is None
 		):
 			ex = LayoutError("Edge connects a vertex, which isn't placed in this layout.")
 			ex.add_note(f"Got edge from {edge._source!r} to {edge._destination!r}.")
