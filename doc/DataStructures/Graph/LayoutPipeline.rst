@@ -224,8 +224,9 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - total span of the edges (network simplex)
    * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
      - ranks, edges
-     - a chain of nodes per edge, one point per rank it passes; the middle one carries the edge's label
-     - ``mergeEdges``
+     - a chain of nodes per edge, one point per rank it passes; the middle one, or the one next to the edge's source,
+       carries the edge's label
+     - ``mergeEdges``, ``edgeLabelPosition``
      - \-
    * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
      - ranks of nodes
@@ -364,10 +365,12 @@ of one rank each. From here on, the steps see only edges between neighbouring ra
 the crossing reduction and the coordinate assignment like vertices without a box. With ``mergeEdges=True``, parallel
 edges with the same ports share one chain, unless one of them has a label.
 
-An edge's label is the extent of its chain's middle node beside the line, so the coordinate assignment keeps the room
-free, and its rank is as thick as the label. For this, the rank assignment lets an edge with a label span at least two
-ranks (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's side is selected after the crossing reduction, from the
-order of its rank: labels next to each other turn away from each other's lines.
+An edge's label is the extent of its chain's middle node beside the line - with ``edgeLabelPosition`` set to
+:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, of the node next to the
+edge's source -, so the coordinate assignment keeps the room free, and its rank is as thick as the label. For this, the
+rank assignment lets an edge with a label span at least two ranks (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's
+side is selected after the crossing reduction, from the order of its rank: labels next to each other turn away from each
+other's lines.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:
