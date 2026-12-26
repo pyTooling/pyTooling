@@ -55,7 +55,8 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst` or
    :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy`, which ignores the entry points. A directed acyclic
    graph keeps all its edges. A reversed edge is still drawn from its source to its destination, against the direction
-   of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
+   of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`); with ``feedbackEdges=True``, it runs beside all
+   ranks, see :ref:`STRUCT/Graph/Layout/FeedbackEdges`.
 2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
    simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
    with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
@@ -99,7 +100,8 @@ The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph
 :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` and :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the
 font and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the distance of an
 edge's label from its route, the channel margin (distance of the outer tracks from the ranks) and components, the room
-of an arrowhead, the number of crossing reduction sweeps, and whether the graph's order breaks their ties.
+of an arrowhead, the number of crossing reduction sweeps, whether the graph's order breaks their ties, and whether
+feedback edges run beside the ranks.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -657,6 +659,94 @@ the model order decides between them [#Domroes2022]_:
    :doi:`10.5220/0010833800003124`.
 
 
+.. _STRUCT/Graph/Layout/FeedbackEdges:
+
+Feedback Edges
+**************
+
+A state machine returns: from its last state to the first one, from a check back to a retry. Such an edge closes a
+cycle, so it points against the direction of the ranks, and by default, it finds its way between the boxes and among the
+other edges, whose ports it shares a side with. With ``feedbackEdges=True``, the edges closing a cycle have a side of
+their own: each one leaves its box there, runs beside all ranks and enters its destination from there - on the east side
+of a vertical layout, on the south side of a horizontal one, where self-loops are drawn, too.
+
+.. code-block:: python
+
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, feedbackEdges=True).Compute(graph)
+
+.. pytooling:canvas::
+   :caption: An SPI master, default: the edges back enter their states beside the edges leaving these states.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Select", "Shift", "Sample", "Hold", "Done")}
+   for source, destination, event in (("Idle", "Select", "start"), ("Select", "Shift", "setup"),
+                                      ("Shift", "Sample", "sck"), ("Sample", "Shift", "bit > 0"),
+                                      ("Sample", "Hold", "bit = 0"), ("Hold", "Select", "more"),
+                                      ("Hold", "Done", "last"), ("Done", "Idle", "ack")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, edgeLabel=lambda edge: edge.Value).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
+
+.. pytooling:canvas::
+   :caption: ``feedbackEdges=True``: the edges forwards run straight, the edges back run below the states.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Select", "Shift", "Sample", "Hold", "Done")}
+   for source, destination, event in (("Idle", "Select", "start"), ("Select", "Shift", "setup"),
+                                      ("Shift", "Sample", "sck"), ("Sample", "Shift", "bit > 0"),
+                                      ("Sample", "Hold", "bit = 0"), ("Hold", "Select", "more"),
+                                      ("Hold", "Done", "last"), ("Done", "Idle", "ack")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     feedbackEdges=True,
+     edgeLabel=lambda edge: edge.Value
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
+
+* A feedback edge is a reversed edge (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`), whose destination leads
+  back to its source over edges, which aren't reversed. A directed acyclic graph has none, so its layout doesn't change.
+* The shortest feedback edge, counted in ranks, runs nearest to the ranks, the longer ones around it.
+* A box in the middle of its rank has other boxes or long edges between it and the feedback edges' side: the edge leaves
+  or enters it on the side facing the next rank like by default, and runs to the feedback edges' side in the channel
+  between the ranks. So do an edge at a box with self-loops and, with ``mergeEdges=True``, the edges of a bus.
+* A port, which the port function or a named port requests, wins (see :ref:`STRUCT/Graph/Layout/Ports`).
+* The feedback edges' labels are beside their lines, away from the ranks, in the rank parameter ``edgeLabelPosition``
+  chooses (see :ref:`STRUCT/Graph/Layout/EdgeLabels`).
+* With groups laid out recursively (see :ref:`STRUCT/Graph/Layout/Groups`), each group has its feedback edges inside its
+  frame; laid out integrated, all feedback edges run beside the frames of the ranks they pass.
+
+Feedback edges suit a graph with a main direction and a few edges back, like the state machine of a protocol: these
+edges stand out, and the edges forwards run straighter. An edge from a box in the middle of its rank crosses what is
+between it and the feedback edges' side, so a graph with many edges back gets more crossings than by default.
+
+
 .. _STRUCT/Graph/Layout/EdgeLabels:
 
 Edge Labels
@@ -698,7 +788,8 @@ span a single rank, so the parts of a graph without labels keep their size, and 
   and another node follows.
 * A self-loop's label is beside its loop, inside the next loop of the vertex; the box grows across the ranks, so the
   labels fit between the loops.
-* A reversed edge's label is beside its route like any other.
+* A reversed edge's label is beside its route like any other; a feedback edge's label (see
+  :ref:`STRUCT/Graph/Layout/FeedbackEdges`) is on the side facing away from the ranks.
 * With ``mergeEdges=True``, an edge with a label isn't merged with its parallel edges: it keeps its route and its label.
   It still shares a bus at a shared port.
 * A polyline leaves or enters a box vertically up to the rank's border, where its straight line would cross a thicker
