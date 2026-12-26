@@ -24,11 +24,12 @@ Version 10.x (2026)
        opposite sides (:attr:`PortPlacement.Label <pyTooling.Graph.Layout.PortPlacement.Label>`,
        :attr:`~pyTooling.Graph.Layout.PortPlacement.LabelBoundingBox`), and
        :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
-       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the box (style hook ``_PortLabelFill()``). With
-       ``labelPosition=VertexLabelPosition.Header`` (:class:`~pyTooling.Graph.Layout.Layered.VertexLabelPosition`), the
-       vertex' label is in a header row above the ports of the west and east side instead
-       (:attr:`VertexPlacement.Header <pyTooling.Graph.Layout.VertexPlacement.Header>`), which ``CanvasBuilder`` closes
-       with a separator (style hook ``_VertexSeparatorStroke()``).
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the box (style hook ``_PortLabelFill()``). In a box with
+       :class:`BoxStyle(header=True) <pyTooling.Graph.Layout.Layered.BoxStyle>` (parameters ``defaultBoxStyle`` and
+       ``boxStyle``, a function returning a vertex' style), the vertex' label is in a header row above the ports of the
+       west and east side instead, whose offsets count from the separator (:attr:`VertexPlacement.Header
+       <pyTooling.Graph.Layout.VertexPlacement.Header>`); ``CanvasBuilder`` draws the separator (style hook
+       ``_VertexSeparatorStroke()``).
 
    .. rubric:: CI Pipeline
 

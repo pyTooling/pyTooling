@@ -104,8 +104,9 @@ of an arrowhead, and the number of crossing reduction sweeps.
 * A box is as wide as the label's longest line times the font's
   :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and size, plus the padding on both sides; parameter
   ``size`` gives a minimum size, see :ref:`STRUCT/Graph/Layout/Sizes`, and port labels grow it, see
-  :ref:`STRUCT/Graph/Layout/PortLabels`. Parameter ``labelPosition`` puts the label in a header row instead of the
-  box' center, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
+  :ref:`STRUCT/Graph/Layout/PortLabels`. A :class:`~pyTooling.Graph.Layout.Layered.BoxStyle` with a header row puts
+  the label in a header row instead of the box' center, for every box by parameter ``defaultBoxStyle`` or per vertex
+  by parameter ``boxStyle``, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * An edge has a label, if parameter ``edgeLabel`` gives a function returning the text, e.g.
   ``edgeLabel=lambda edge: edge.Value``; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
@@ -202,7 +203,8 @@ its port in one of three ways; the first one giving a port wins:
    destination.
 
 A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and optionally its order among the ports of the side, or
-its offset from the side's first corner. The ports of a side are spread evenly, sorted by their order or by the position
+its offset from the side's first corner (in a box with a header row, from the separator on the west and east side, see
+:ref:`STRUCT/Graph/Layout/HeaderRows`). The ports of a side are spread evenly, sorted by their order or by the position
 of their other end, its port included, and a box grows, if its ports need more room than ``portSpacing`` between two of
 them. Ports with an offset divide their side into gaps: each other port in turn goes into the gap, in which it keeps
 the largest distance to its neighbours. A port on a side facing along the rank, or on the side facing away from the
@@ -291,9 +293,8 @@ A block's pins are named inside the block, next to the pin: a named port carries
 
 * A label is inside the box, ``padding`` away from the border: on the west and east side beside the port, on the north
   and south side below or above it. A label keeps inside its side, also of a port near a corner.
-* The vertex' label stays centered (:attr:`VertexLabelPosition.Center
-  <pyTooling.Graph.Layout.Layered.VertexLabelPosition.Center>`, the default): the box grows by twice the longer label of
-  the west and east side (and of the north and south side) plus the padding, so the vertex' label is between the labels
+* The vertex' label stays centered (``BoxStyle()``, the default): the box grows by twice the longer label of the west
+  and east side (and of the north and south side) plus the padding, so the vertex' label is between the labels
   of opposite sides. A box is at least as tall as a label on its west or east side, and as wide as a label on its north
   or south side, plus the padding. A label in a header row needs less room, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * Several labels on a side are one line high each; a side holds them without overlap, if ``portSpacing`` isn't smaller
@@ -354,24 +355,26 @@ A block's pins are named inside the block, next to the pin: a named port carries
 Header Rows
 ***********
 
-A block diagram names a block above its pins: with ``labelPosition=VertexLabelPosition.Header``
-(:class:`~pyTooling.Graph.Layout.Layered.VertexLabelPosition`), the vertex' label is in a header row at the box' top, a
-separator closes it, and the ports of the box' west and east side are below the separator, so the labels of the west
-and east side share the room below it.
+A block diagram names a block above its pins: in a box with a header row
+(:class:`BoxStyle(header=True) <pyTooling.Graph.Layout.Layered.BoxStyle>`), the vertex' label is in a header row at the
+box' top, a separator closes it, and the ports of the box' west and east side are below the separator, so the labels of
+the west and east side share the room below it. Parameter ``defaultBoxStyle`` gives the style of every box (default:
+``BoxStyle()``, the label centered); parameter ``boxStyle`` gives a function returning a vertex' style, or ``None`` for
+the default style, e.g. blocks with header rows beside terminals with centered labels.
 
 .. code-block:: python
 
-   from pyTooling.Graph.Layout.Layered import LayeredLayout, VertexLabelPosition
+   from pyTooling.Graph.Layout.Layered import BoxStyle, LayeredLayout
 
    layout = LayeredLayout(
      direction=LayoutDirection.LeftToRight,
-     labelPosition=VertexLabelPosition.Header,
+     boxStyle=lambda vertex: BoxStyle(header=True) if vertex in pins else None,
      ports=lambda vertex: pins.get(vertex),
      edgePort=lambda vertex, edge: edge["pins"][0] if vertex is edge.Source else edge["pins"][1]
    ).Compute(graph)
 
-   placement = layout.GetPlacement(adder)
-   print(placement.Header)                        # 18.0: the separator's distance below the box' top
+   print(layout.GetPlacement(adder).Header)       # 18.0: the separator's distance below the box' top
+   print(layout.GetPlacement(terminal).Header)    # None: the label is centered
 
 * The header row is as high as the label plus the padding above and below it:
   :attr:`VertexPlacement.Header <pyTooling.Graph.Layout.VertexPlacement.Header>` is the separator's distance below the
@@ -382,20 +385,38 @@ and east side share the room below it.
 * Below the separator, a box is one line plus the padding high, or as high as a label on its west or east side plus the
   padding, plus the room of the labels on its north and south side; ports, which need more room than ``portSpacing``
   between two of them, grow the box, the header row keeps its height.
-* The layout spreads the ports of the box' west and east side below the separator; a port at a given offset keeps its
-  distance from the side's upper corner. The ports of the north side are on the box' top border, their labels below the
+* The layout spreads the ports of the box' west and east side below the separator. The offset of a port on the west or
+  east side (:attr:`Port.Offset <pyTooling.Graph.Layout.Port.Offset>`) counts from the separator, so a block's pin
+  offsets don't depend on the font's size; a larger offset grows the box.
+  :attr:`PortPlacement.Position <pyTooling.Graph.Layout.PortPlacement.Position>` is the position on the box. The ports
+  of the north side are on the box' top border, their offsets count from the left corner, their labels are below the
   separator.
 * A size (see :ref:`STRUCT/Graph/Layout/Sizes`) grows the box below the header row.
 * A group's vertex keeps its label in the group's header (see :ref:`STRUCT/Graph/Layout/GroupVertices`), and its
   placement has no header row.
 
+.. code-block:: python
+
+   pins =   {
+     "d":   Port(PortSide.West, offset=10, label="d"),
+     "en":  Port(PortSide.West, offset=30, label="en"),
+     "clk": Port(PortSide.West, offset=50, label="clk"),
+     "q":   Port(PortSide.East, offset=10, label="q")
+   }
+   layout = LayeredLayout(ports=lambda vertex: pins, defaultBoxStyle=BoxStyle(header=True)).Compute(graph)
+
+   placement = layout.GetPlacement(register)
+   separator = placement.BoundingBox.MinY + placement.Header
+   for name, port in placement.Ports.items():
+     print(name, port.Position.Y - separator)     # d 10.0, en 30.0, clk 50.0, q 10.0 - with any font size
+
 .. pytooling:canvas::
-   :caption: The accumulator of :ref:`STRUCT/Graph/Layout/PortLabels` with ``labelPosition=VertexLabelPosition.Header``.
+   :caption: The accumulator: its blocks with header rows, ``x``, ``coef`` and ``y`` centered (``boxStyle`` function).
 
    from pyTooling.Cartesian2D          import ArcCorner
    from pyTooling.Graph                import Graph, Vertex
    from pyTooling.Graph.Layout         import LayoutDirection, Port, PortSide
-   from pyTooling.Graph.Layout.Layered import LayeredLayout, VertexLabelPosition
+   from pyTooling.Graph.Layout.Layered import BoxStyle, LayeredLayout
    from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 
    graph =  Graph()
@@ -418,13 +439,12 @@ and east side share the room below it.
 
    layout = LayeredLayout(
      direction=LayoutDirection.LeftToRight,
-     labelPosition=VertexLabelPosition.Header,
+     boxStyle=lambda vertex: BoxStyle(header=True) if vertex in pins else None,
      label=lambda vertex: vertex.ID,
      ports=lambda vertex: pins.get(vertex),
      edgePort=lambda vertex, edge: edge["pins"][0] if vertex is edge.Source else edge["pins"][1],
-     mergeEdges=True,
-     borderPorts=True
-   ).Compute(graph, blocks.values())
+     mergeEdges=True
+   ).Compute(graph)
    canvas = CanvasBuilder(
      vertexStroke=Stroke(1, CurrentColor()),
      labelFill=Fill(CurrentColor()),
