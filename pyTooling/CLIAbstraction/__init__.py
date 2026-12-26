@@ -353,7 +353,8 @@ class Program(metaclass=ExtendedType, slots=True):
 		Set a command line argument of this program by its argument class.
 
 		:param key:        Class of the command line argument to set.
-		:param value:      Value of that argument; ignored for arguments needing no value.
+		:param value:      Value of that argument. For an argument needing no value, e.g. a flag, ``False`` leaves the
+		                   argument out; any other value sets it.
 		:raises TypeError: If the key is not a subclass of :class:`~pyTooling.CLIAbstraction.Argument.CommandLineArgument`.
 		:raises KeyError:  If the argument isn't allowed on this program, or was set before.
 		"""
@@ -368,7 +369,7 @@ class Program(metaclass=ExtendedType, slots=True):
 
 		if self._NeedsParameterInitialization(key):
 			self.__cliParameters__[key] = key(value)
-		else:
+		elif value is not False:
 			self.__cliParameters__[key] = key()
 
 	def _CopyParameters(self, tool: Program) -> None:

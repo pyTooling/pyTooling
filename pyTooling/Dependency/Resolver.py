@@ -265,8 +265,8 @@ class ResolvedRequirement(metaclass=ExtendedType, slots=True):
 		With the strategy :attr:`~ResolutionStrategy.Lazy`, the first access resolves them. Below the resolver's limit,
 		they carry the status :attr:`~ResolutionStatus.LimitReached`.
 
-		:returns:                              Tuple of resolved requirements; empty if the requirement wasn't resolved to
-		                                       a release, or closes a cycle.
+		:returns:                              A tuple containing the resolved requirements; empty if the requirement wasn't
+		                                       resolved to a release, or closes a cycle.
 		:raises UnhandledCriticalWarningError: If the dependencies are resolved now, a critical warning (see
 		                                       :class:`Resolver`) is reported and no
 		                                       :class:`~pyTooling.Warning.WarningCollector` collects it.
@@ -347,7 +347,7 @@ class Resolution(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the requirements given to the resolver, resolved (:attr:`_requirements`).
 
-		:returns: Tuple of resolved requirements, in the order they were given.
+		:returns: A tuple containing the resolved requirements, in the order they were given.
 		"""
 		return tuple(self._requirements)
 

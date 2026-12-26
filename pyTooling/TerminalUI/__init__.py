@@ -105,6 +105,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			"ERROR":        Foreground.LIGHTRED_EX,
 			"WARNING":      Foreground.LIGHTYELLOW_EX
 		}                 #: Terminal colors
+		del Foreground
 	except ImportError:  # pragma: no cover
 		FOREGROUND: ClassVar[dict[str, str]] = {
 			"RED":         "",
@@ -255,7 +256,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Returns the terminal size as tuple (width, height) for Windows, macOS (Darwin), Linux, cygwin (Windows), MinGW32/64 (Windows).
 
-		:returns:                          A tuple containing width and height of the terminal's size in characters.
+		:returns:                          A 2-tuple consisting of:
+
+		                                   * The terminal's width in characters; ``80``, if the size couldn't be determined.
+		                                   * The terminal's height in characters; ``25``, if the size couldn't be
+		                                     determined.
 		:raises PlatformNotSupportedError: When a platform is not yet supported.
 		"""
 		platform = Platform()
@@ -279,7 +284,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		``kernel32.dll:GetConsoleScreenBufferInfo()`` is used to retrieve the information.
 
-		:returns: A tuple containing width and height of the terminal's size in characters.
+		:returns: A 2-tuple consisting of:
+
+		          * The terminal's width in characters.
+		          * The terminal's height in characters.
+
+		          Or ``None``, if the size couldn't be determined.
 		"""
 		try:
 			from ctypes import windll, create_string_buffer
@@ -325,7 +335,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		Call `ioctl` with ``TIOCGWINSZ`` (GetWindowsSize) for the given file descriptor.
 
 		:param fd: File descriptor to query.
-		:returns:  A 2-tuple of terminal width and height, or ``None`` if the size couldn't be determined.
+		:returns:  A 2-tuple consisting of:
+
+		           * The terminal's width in characters.
+		           * The terminal's height in characters.
+
+		           Or ``None``, if the size couldn't be determined.
 		"""
 		try:
 			from array import array
@@ -351,7 +366,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		``ioctl(TIOCGWINSZ)`` is used to retrieve the information. As a fallback, environment variables ``COLUMNS`` and
 		``LINES`` are checked.
 
-		:returns: A tuple containing width and height of the terminal's size in characters.
+		:returns: A 2-tuple consisting of:
+
+		          * The terminal's width in characters.
+		          * The terminal's height in characters.
+
+		          Or ``None``, if the size couldn't be determined.
 		"""
 		# STDIN, STDOUT, STDERR
 		for fd in range(3):
@@ -540,6 +560,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		from traceback import format_tb, walk_tb
 
+		escape = self._EscapeBraces
+
 		def location(exception: BaseException) -> str:
 			"""
 			Nested function naming the function, file and line, where an exception was raised.
@@ -548,7 +570,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			:returns:         Function, file and line.
 			"""
 			frame, sourceLine = lastItem(walk_tb(exception.__traceback__))
-			return f"{frame.f_code.co_name}(...) in file '{frame.f_code.co_filename}' at line {sourceLine}"
+			return f"{frame.f_code.co_name}(...) in file '{escape(frame.f_code.co_filename)}' at line {sourceLine}"
 
 		def traceback(exception: BaseException) -> str:
 			"""
@@ -557,19 +579,19 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			:param exception: The exception.
 			:returns:         The traceback's lines.
 			"""
-			return "".join(line.replace("{", "{{").replace("}", "}}") for line in format_tb(exception.__traceback__))
+			return escape("".join(format_tb(exception.__traceback__)))
 
 		exceptionType = getFullyQualifiedName(ex)
 
 		message  = headline
 		message += f"{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}\n"
-		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}\n"
+		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{escape(str(ex))}{{NOCOLOR}}\n"
 
 		if hasattr(ex, "__notes__") and len(ex.__notes__) > 0:
 			note = next(iterator := iter(ex.__notes__))
-			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 			for note in iterator:
-				message += f"{{indent}}                      {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+				message += f"{{indent}}                      {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 
 		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {location(ex)}\n"
 
@@ -577,13 +599,13 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			causeType = getFullyQualifiedName(cause)
 
 			message += f"{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}\n"
-			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{cause!s}{{NOCOLOR}}\n"
+			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{escape(str(cause))}{{NOCOLOR}}\n"
 
 			if hasattr(cause, "__notes__") and len(cause.__notes__) > 0:
 				note = next(iterator := iter(cause.__notes__))
-				message += f"{{indent2}}{{DARK_YELLOW}}Notes:{{NOCOLOR}}              {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+				message += f"{{indent2}}{{DARK_YELLOW}}Notes:{{NOCOLOR}}              {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 				for note in iterator:
-					message += f"{{indent2}}                    {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+					message += f"{{indent2}}                    {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 
 			if cause.__traceback__ is not None:
 				message += f"{{indent2}}{{DARK_YELLOW}}Caused in:{{NOCOLOR}}          {location(cause)}\n"
@@ -601,6 +623,16 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
 		return message
+
+	@staticmethod
+	def _EscapeBraces(text: str) -> str:
+		"""
+		Escape the braces in a text, which becomes part of a format string.
+
+		:param text: The text.
+		:returns:    The text, which :meth:`str.format` returns unchanged.
+		"""
+		return text.replace("{", "{{").replace("}", "}}")
 
 	def PrintMissingDependencyError(self, ex: MissingDependencyError) -> NoReturn:
 		"""
@@ -648,7 +680,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"{{indent}}                      {{DARK_CYAN}}{command}{{NOCOLOR}}\n"
 
 		if (cause := ex.__cause__) is not None:
-			message += f"{{indent}}{{YELLOW}}Caused by:{{NOCOLOR}}            {{RED}}{cause!s}{{NOCOLOR}}\n"
+			causeMessage = self._EscapeBraces(str(cause))
+			message += f"{{indent}}{{YELLOW}}Caused by:{{NOCOLOR}}            {{RED}}{causeMessage}{{NOCOLOR}}\n"
 
 		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.MISSING_DEPENDENCY_EXIT_CODE)
@@ -670,18 +703,19 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		from traceback import walk_tb
 
 		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
-		filename = frame.f_code.co_filename
+		escape =   self._EscapeBraces
+		filename = escape(frame.f_code.co_filename)
 		funcName = frame.f_code.co_name
 
 		message  = "{RED}[NOT IMPLEMENTED] An unimplemented function or abstract method was called!{NOCOLOR}\n"
 		message += f"{{indent}}{{YELLOW}}Function or method:{{NOCOLOR}}   {{DARK_RED}}{funcName}(...){{NOCOLOR}}\n"
-		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}\n"
+		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{escape(str(ex))}{{NOCOLOR}}\n"
 
 		if hasattr(ex, "__notes__") and len(ex.__notes__) > 0:
 			note = next(iterator := iter(ex.__notes__))
-			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 			for note in iterator:
-				message += f"{{indent}}                      {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+				message += f"{{indent}}                      {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 
 		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\n"
 
@@ -1226,8 +1260,20 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 		:raises ExceptionBase: If the routing mode is not supported. |br|
 		                       The note lists the modes that are supported.
 		"""
-		def route(severity: Severity, method: Callable[[str, str], int], colors: dict[str, str]) -> tuple:
-			"""Nested function creating the route of a severity to a writing method with the colors of its stream."""
+		def route(
+			severity: Severity,
+			method:   Callable[[str, str], int],
+			colors:   dict[str, str]
+		) -> tuple[tuple[Callable[[str, str], int], dict[str, str], tuple[str, ...]]]:
+			"""
+			Nested function creating the route of a severity to a writing method with the colors of its stream.
+
+			:param severity: The severity.
+			:param method:   The method writing a line to the stream.
+			:param colors:   The colors of the stream.
+			:returns:        A 1-tuple consisting of the writing method, the colors of its stream and the parts of the
+			                 severity's message format, which was split at the message, as a 3-tuple.
+			"""
 			messageFormat = self._LOG_MESSAGE_FORMAT__.get(severity, "{message}")
 			parts =         tuple(messageFormat.format(message="\x00", **colors).split("\x00"))
 			return ((method, colors, parts), )

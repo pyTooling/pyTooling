@@ -457,7 +457,7 @@ class QueryParameter(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return all values of the parameter, in the order they were written.
 
-		:returns: The parameter's values; one value for a key written once.
+		:returns: A tuple containing the parameter's values; one value for a key written once.
 		"""
 
 	@abstractmethod
@@ -511,7 +511,7 @@ class KeyValuePair(QueryParameter):
 		"""
 		Read-only property to return the parameter's value as a sequence of values.
 
-		:returns: A tuple holding the one value.
+		:returns: A 1-tuple consisting of the parameter's value, or ``None`` for a parameter without ``=``.
 		"""
 		return (self._value, )
 
@@ -581,7 +581,7 @@ class KeySequencePair(QueryParameter):
 		"""
 		Read-only property to access the parameter's values (:attr:`_values`).
 
-		:returns: The parameter's values, in the order they were written.
+		:returns: A tuple containing the parameter's values, in the order they were written.
 		"""
 		return self._values
 

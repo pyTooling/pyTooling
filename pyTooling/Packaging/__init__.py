@@ -188,7 +188,7 @@ def loadReadmeFile(readmeFile: Path) -> Readme:
 	  * ReStructured Text (``*.rst``)
 
 	:param readmeFile:         Path to the `README` file as an instance of :class:`Path`.
-	:returns:                  A tuple containing the file content and the MIME type.
+	:returns:                  The README file's content and MIME type, as an instance of :class:`Readme`.
 	:raises TypeError:         If parameter 'readmeFile' is not of type :class:`~pathlib.Path`.
 	:raises ValueError:        If README file has an unsupported format.
 	:raises FileNotFoundError: If README file does not exist.
@@ -1052,13 +1052,13 @@ def DescribePythonPackage(
 			"""
 			return int(text) if text.isdigit() else text
 
-		def _createKey(text: str) -> tuple[Union[str, float], ...]:
+		def _createKey(text: str) -> tuple[Union[str, int], ...]:
 			"""
 			Split the text into a tuple of multiple :class:`str` and :class:`int` fields, so embedded numbers can be sorted by
 			their value.
 
 			:param text: The text to split.
-			:returns:    Tuple of string and integer fields, usable as a sort key.
+			:returns:    A tuple containing the string and integer fields, usable as a sort key.
 			"""
 			return tuple(_toInt(part) for part in re_split(r"(\d+)", text))
 

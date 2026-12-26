@@ -2052,7 +2052,18 @@ class PythonVersion(SemanticVersion):
 		final release sorts before its pre-releases: ``1.0.dev0 < 1.0a1 < 1.0``.
 
 		:param version: The version to compute the key for.
-		:returns:       Tuple of the version's parts in comparison order.
+		:returns:       An 8-tuple consisting of:
+
+		                * The epoch.
+		                * The major number.
+		                * The minor number.
+		                * The micro number.
+		                * The release level's value and the release number as a 2-tuple; for a development release of a
+		                  final release, a value below all release levels and ``0``.
+		                * The number of the post release, or ``-1``, if the version isn't a post release.
+		                * ``(0, number)`` with the number of the development release, or ``(1, 0)``, if the version isn't a
+		                  development release.
+		                * The build number.
 		"""
 		level =  version._releaseLevel
 		number = version._releaseNumber
@@ -4251,8 +4262,8 @@ def _BuildConstraintPattern(
 
 	The **epoch separator is the exception** and stays allowed: :pep:`440` writes an epoch ``1!1.0``, and ``!`` is
 	also the first character of ``!=``. Excluding it would cut ``>=1!1.0`` short at the epoch. The operator
-	alternation is tried before the version at every position, so ``!=`` is still read as an operator wherever a
-	constraint can begin.
+	alternation is tried before the version at every position, after leading whitespace, so ``!=`` is still read as an
+	operator wherever a constraint can begin.
 
 	This is a function rather than a method, so :class:`VersionExpression` can call it in its own class body. A
 	dialect derived from it is served by :meth:`VersionExpression.__init_subclass__`.
@@ -4270,10 +4281,10 @@ def _BuildConstraintPattern(
 	#   class is built into a variable first. On 3.11 the inlined form is a 'SyntaxError: f-string: unmatched (',
 	#   raised at import, which takes the whole package with it.
 	#   Replace by:
-	#     return re_compile(rf"({alternation})?\s*([^\s{re_escape("".join(sorted(excluded)))}]+)")
+	#     return re_compile(rf"\s*({alternation})?\s*([^\s{re_escape("".join(sorted(excluded)))}]+)")
 	excludedCharacters = re_escape("".join(sorted(excluded)))
 
-	return re_compile(rf"({alternation})?\s*([^\s{excludedCharacters}]+)")
+	return re_compile(rf"\s*({alternation})?\s*([^\s{excludedCharacters}]+)")
 
 
 @export
@@ -4440,7 +4451,7 @@ class VersionExpression(Generic[V], metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the constraints a version has to satisfy (:attr:`_constraints`).
 
-		:returns: The constraints, empty if the expression matches every version.
+		:returns: A tuple containing the constraints; empty, if the expression matches every version.
 		"""
 		return self._constraints
 

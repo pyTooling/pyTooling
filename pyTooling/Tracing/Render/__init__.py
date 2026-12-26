@@ -386,7 +386,7 @@ class CategoryStatistics(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the waiting times of all jobs (:attr:`_waitTimes`).
 
-		:returns: Seconds each job waited for a runner.
+		:returns: A tuple containing the seconds each job waited for a runner.
 		"""
 		return tuple(self._waitTimes)
 
@@ -395,7 +395,7 @@ class CategoryStatistics(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the running times of all jobs (:attr:`_runTimes`).
 
-		:returns: Seconds each job ran.
+		:returns: A tuple containing the seconds each job ran.
 		"""
 		return tuple(self._runTimes)
 
@@ -740,7 +740,7 @@ class GanttLayout(Diagram):
 		"""
 		Read-only property to return the categories of all rows and statistics (:attr:`_categories`).
 
-		:returns: The categories in the order they first appear, without the empty string.
+		:returns: A tuple containing the categories in the order they first appear, without the empty string.
 		"""
 		return tuple(self._categories)
 

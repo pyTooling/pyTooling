@@ -46,7 +46,7 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2017-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "10.8.1"
+__version__ =           "10.9.0"
 __keywords__ =          [
 	"abstract", "argparse", "attributes", "bfs", "cli", "console", "data structure", "decorators", "dfs",
 	"double linked list", "exceptions", "file system statistics", "generators", "generic library", "generic path",
@@ -404,7 +404,10 @@ def firstPair(d: dict[_DictKey1, _DictValue1]) -> tuple[_DictKey1, _DictValue1]:
 	Retrieves the first key-value-pair from a dictionary.
 
 	:param d:           Dictionary to get the first key-value-pair from.
-	:returns:           The first key-value-pair as tuple.
+	:returns:           A 2-tuple consisting of:
+
+	                    * The first key.
+	                    * The first key's value.
 	:raises ValueError: If parameter 'd' is an empty dictionary.
 	"""
 	if len(d) == 0:
@@ -448,8 +451,8 @@ def zipdicts(*dicts: dict[Hashable, Any]) -> Generator[tuple[Any, ...], None, No
 	Iterate multiple dictionaries simultaneously.
 
 	:param dicts:       Tuple of dictionaries to iterate as positional parameters.
-	:returns:           A generator returning a tuple containing the key and values of each dictionary in the order of
-	                    given dictionaries.
+	:returns:           A generator to iterate the keys, each as a tuple containing the key and its value in each
+	                    dictionary, in the order of the given dictionaries.
 	:raises ValueError: If 'zipdicts' got called without any dictionary parameters.
 	:raises ValueError: If not all dictionaries have the same length.
 
@@ -470,7 +473,7 @@ def zipdicts(*dicts: dict[Hashable, Any]) -> Generator[tuple[Any, ...], None, No
 		Nested generator function, so the length check runs when :func:`zipdicts` is called, not on first iteration.
 
 		:param ds: The dictionaries to zip.
-		:returns:  A generator yielding a tuple of the key and one value per dictionary.
+		:returns:  A generator to iterate the keys, each as a tuple containing the key and its value in each dictionary.
 		"""
 		for key, item0 in ds[0].items():
 			yield key, item0, *(d[key] for d in ds[1:])

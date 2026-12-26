@@ -10,6 +10,113 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph`
+
+     * Strongly connected components:
+       :meth:`~pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents` yields the groups of vertices reaching each
+       other along the edges' direction, e.g. the vertices of a cycle, each as a tuple of vertices. A component follows
+       the components its edges lead to, the direction of
+       :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically`, so a graph with cycles is ordered too. The parameters
+       ``vertexPredicate`` and ``edgePredicate`` restrict it to a part of the graph.
+       :meth:`~pyTooling.Graph.BaseGraph.IsStronglyConnected` checks if all vertices are in one component.
+     * The :exc:`~pyTooling.Graph.CycleError` raised by :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` names a
+       cycle: in its :attr:`~pyTooling.Graph.CycleError.Path` and in a note.
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Box sizes and port labels: parameter ``size`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives the
+       minimum size of a vertex' box (a :class:`~pyTooling.Cartesian2D.Size2D`), e.g. a pseudo-state's dot or blocks of
+       one size; a longer label grows the box, an empty label keeps one line's height, and a group's vertex keeps the
+       group's box. A named port has a label (:attr:`Port.Label <pyTooling.Graph.Layout.Port.Label>`), like a pin's
+       name: the layout writes it inside the box next to the port, the vertex' label centered between the labels of
+       opposite sides (:attr:`PortPlacement.Label <pyTooling.Graph.Layout.PortPlacement.Label>`,
+       :attr:`~pyTooling.Graph.Layout.PortPlacement.LabelBoundingBox`), and
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the box (style hook ``_PortLabelFill()``). In a box with
+       :class:`BoxStyle(header=True) <pyTooling.Graph.Layout.Layered.BoxStyle>` (parameters ``defaultBoxStyle`` and
+       ``boxStyle``, a function returning a vertex' style), the vertex' label is in a header row above the ports of the
+       west and east side instead, whose offsets count from the separator (:attr:`VertexPlacement.Header
+       <pyTooling.Graph.Layout.VertexPlacement.Header>`); ``CanvasBuilder`` draws the separator (style hook
+       ``_VertexSeparatorStroke()``).
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph`
+
+     * :meth:`~pyTooling.Graph.Vertex.ShortestPathToByHops` is 1.5 to 20 times faster: it doesn't create a class per
+       call.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.CLIAbstraction`
+
+     * ``program[Flag] = False`` leaves the flag out. The value was ignored, so the flag was passed to the program.
+
+   * :mod:`pyTooling.Graph`
+
+     * :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` yields nothing for an empty graph, instead of raising a
+       :exc:`~pyTooling.Graph.CycleError`.
+     * :meth:`~pyTooling.Graph.Vertex.LinkToVertex` and :meth:`~pyTooling.Graph.Vertex.LinkFromVertex` raised an
+       :exc:`AttributeError` for a vertex of a subgraph and a vertex of the graph itself. Such a link is registered on
+       the graph, and can be deleted in both directions.
+     * A duplicate link ID between two subgraphs raises a :exc:`~pyTooling.Graph.DuplicateLinkError`. It replaced the
+       first link. For a duplicate ID of a graph's links, the new exception replaces
+       :exc:`~pyTooling.Graph.DuplicateEdgeError`. A link refused for its ID isn't attached to the vertices.
+     * :mod:`pyTooling.Graph.GraphViz`: links between the graph and a subgraph are converted, too.
+     * :meth:`~pyTooling.Graph.BaseGraph.RemoveEdges` and :meth:`~pyTooling.Graph.BaseGraph.RemoveLinks` with a filter
+       function remove all selected elements. They skipped elements without ID.
+     * :meth:`~pyTooling.Graph.BaseGraph.RemoveLinks` and :meth:`~pyTooling.Graph.BaseGraph.ReverseLinks` of a subgraph
+       also update the subgraph and the vertices at the links' other ends.
+     * An edge refused for a duplicate ID isn't attached to its vertices. In a subgraph,
+       :meth:`~pyTooling.Graph.Vertex.EdgeFromVertex` replaced the first edge of that ID, and refused an ID used in the
+       graph itself.
+     * :meth:`~pyTooling.Graph.Vertex.EdgeToNewVertex` and :meth:`~pyTooling.Graph.Vertex.EdgeFromNewVertex` raised a
+       :exc:`~pyTooling.Graph.NotInSameGraph` for a vertex in a subgraph. The new vertex is created in that subgraph.
+     * :meth:`~pyTooling.Graph.Vertex.ShortestPathToByWeight` finds the shortest path. It stopped at the first path
+       discovered, e.g. a direct edge of weight 10, although a detour of weight 2 exists. If the vertex itself is the
+       destination, it yields a tuple of vertex and weight like for every other destination.
+
+   * :mod:`pyTooling.MetaClasses`
+
+     * ``method.GetAttributes()`` without an attribute class returns all attributes of a method, as documented. It
+       raised a :exc:`TypeError`.
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Lines leading around a box in opposite directions ran over each other, or across the arrowhead of another edge,
+       if the offsets of their ports made them pass each other or another port. This also happened at the frames of
+       groups laid out recursively. Now such lines have distances of their own from the box.
+     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` ignored the ``order`` of a
+       :class:`~pyTooling.Graph.Layout.Port` between ports, whose edges lead to different sides of the box: on the west
+       and east side, inputs, outputs and unconnected ports were in separate groups, on the north and south side, ports
+       with a lane beside the box were outside of the others. Now the ports of a given order keep it on every side in
+       every direction.
+     * A :class:`~pyTooling.Graph.Layout.Port` with an ``offset`` was off its place, if the ports of the opposite side
+       grew the box: the offset counted from the corner of the smaller box, unless the opposite side's ports were laid
+       out first.
+     * An ``offset`` of a :class:`~pyTooling.Graph.Layout.Port` beyond its side grew the box only up to the port, so it
+       was on the box' corner, and its label was pushed over the label next to it. Now the box also has the port's room
+       behind it: ``portSpacing``, or half the label plus the padding, whichever is larger. For an ``offset`` on its
+       side, close to the last corner, the box grows only as far as the port's label needs.
+
+   * :mod:`pyTooling.TerminalUI`
+
+     * The exception printers, e.g. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`, raised a
+       :exc:`KeyError` or :exc:`ValueError`, if the exception's message or a note contained braces, so the exception
+       itself wasn't printed.
+     * ``TerminalBaseApplication`` has no attribute ``Foreground`` anymore: it was ``colorama``'s class, left over from
+       the import in the class body. The colors are in
+       :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FOREGROUND`.
+
+   * :mod:`pyTooling.Versioning`
+
+     * :meth:`PythonVersionExpression.Parse() <pyTooling.Versioning.PythonVersionExpression.Parse>` accepts whitespace
+       before ``!=``, e.g. ``>=1.0, !=1.2``.
+
 .. topic:: :gh:`v10.8.1 - 26.12.2026 <pyTooling/pyTooling/releases/v10.8.1>`
 
    .. rubric:: CI Pipeline

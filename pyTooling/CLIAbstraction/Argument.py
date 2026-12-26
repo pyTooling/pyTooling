@@ -433,7 +433,10 @@ class NamedTupledArgument(NamedArgument, ValuedArgument[ValueT], Generic[ValueT]
 		Convert this argument instance to a sequence of string representations using the matching
 		pattern based on the internal name and value.
 
-		:returns:           Formatted argument as tuple of strings.
+		:returns:           A 2-tuple consisting of:
+
+		                    * The argument's name, formatted by the pattern.
+		                    * The argument's value, formatted by the value pattern.
 		:raises ValueError: If internal name is None.
 		"""
 		if self._NAME is None:

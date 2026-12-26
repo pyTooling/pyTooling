@@ -300,7 +300,7 @@ class MatplotlibRenderer(Renderer[Figure]):
 		"""
 		Read-only property to return the font families that are installed (:attr:`_families`).
 
-		:returns: The families the chart is drawn with, in the order they are tried.
+		:returns: A tuple containing the font families the chart is drawn with, in the order they are tried.
 		"""
 		return tuple(self._families)
 
@@ -313,7 +313,10 @@ class MatplotlibRenderer(Renderer[Figure]):
 		warning.
 
 		:param fontFamilies: The font families.
-		:returns:            The installed families and their fonts, in the order of the families.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The names of the installed families, in the given order.
+		                     * The font of each of these families.
 		"""
 		installed = {font.name for font in fontManager.ttflist}
 		families: list[str] = []

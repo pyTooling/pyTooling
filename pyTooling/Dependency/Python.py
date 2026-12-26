@@ -449,7 +449,7 @@ class RequirementsFile(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the path from the root down to this file as a tuple.
 
-		:returns: A tuple of requirements files.
+		:returns: A tuple containing the requirements files, from the root down to this file.
 		"""
 		hierarchy: Deque[RequirementsFile] = deque([self])
 		parentRequirementsFile: Nullable[RequirementsFile] = self
@@ -1502,7 +1502,10 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		version.
 
 		:param packageKey:       The key as the file writes it.
-		:returns:                The canonical package name, and the version expression.
+		:returns:                A 2-tuple consisting of:
+
+		                         * The canonical package name.
+		                         * The version expression; without constraints, if the key names only a package.
 		:raises DependencyError: If what follows the name isn't a version expression.
 		"""
 		match = cls._PACKAGE_KEY.match(packageKey)
@@ -1632,8 +1635,13 @@ class LicenseOverrides(metaclass=ExtendedType, slots=True):
 		:param table:       One of the per-package tables.
 		:param packageName: Name of the package.
 		:param version:     The version to answer for. Without one, only an unrestricted key answers.
-		:returns:           That key's version expression, what it states and the overrides it was read from, or
-		                    ``None`` if none applies.
+		:returns:           A 3-tuple consisting of:
+
+		                    * The version expression of the statement's key.
+		                    * What the key states.
+		                    * The overrides the statement was read from.
+
+		                    Or ``None``, if no statement applies.
 		"""
 		if (entries := table.get(canonicalize_name(packageName), None)) is None:
 			return None
@@ -2829,7 +2837,7 @@ class PythonPackageIndex(PackageStorage):
 
 		:meth:`DownloadProject` doesn't ask the index for them again.
 
-		:returns: Tuple of canonical project names.
+		:returns: A tuple containing the canonical project names, in no particular order.
 		"""
 		return tuple(self._unknownProjects)
 

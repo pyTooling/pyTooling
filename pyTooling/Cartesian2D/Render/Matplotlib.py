@@ -249,7 +249,12 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		Convert a color to matplotlib's RGBA tuple.
 
 		:param color: The color.
-		:returns:     Red, green, blue and opacity, from 0.0 to 1.0.
+		:returns:     A 4-tuple consisting of:
+
+		              * The red component, from 0.0 to 1.0.
+		              * The green component, from 0.0 to 1.0.
+		              * The blue component, from 0.0 to 1.0.
+		              * The opacity, from 0.0 to 1.0.
 		"""
 		rgba = color.ToRGBA()
 		return (rgba._red / 255, rgba._green / 255, rgba._blue / 255, rgba._alpha)
@@ -294,7 +299,10 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		is approximated by the image of the curves of the circular arc with its parametric angles on the ellipse.
 
 		:param segment:    The line segment, arc segment, elliptical arc segment or Bezier segment.
-		:returns:          The vertices and codes, without the start point, in the segment's frame.
+		:returns:          A 2-tuple consisting of:
+
+		                   * The x- and y-coordinate of each vertex in the segment's frame, without the start point.
+		                   * The path code of each vertex, without the start point.
 		:raises TypeError: If parameter 'segment' is not a line segment, arc segment, elliptical arc segment or Bezier
 		                   segment.
 		"""

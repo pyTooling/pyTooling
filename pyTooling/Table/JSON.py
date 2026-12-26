@@ -334,7 +334,8 @@ class JSONWriter(Visitor):
 			"""
 			Nested function iterating the table's elements, each with its name in a message and its ID.
 
-			:returns: A generator of the name, the element and its ID (``None`` for an element without an ID).
+			:returns: A generator to iterate the elements, each as a 3-tuple of its name in a message, the element itself and
+			          its ID (``None`` for an element without an ID).
 			"""
 			yield "Table", table, table._id
 

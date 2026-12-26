@@ -113,7 +113,7 @@ class Container3DMixin(metaclass=ExtendedType, mixin=True):
 		"""
 		Read-only property to return the segments and groups of the container (:attr:`_children`).
 
-		:returns: Tuple of children, in insertion order.
+		:returns: A tuple containing the children, in insertion order.
 		"""
 		return tuple(self._children)
 
@@ -305,7 +305,8 @@ class Container3DMixin(metaclass=ExtendedType, mixin=True):
 		:param entries: Smallest coordinate, largest coordinate and child, for each child.
 		:param gap:     The distance between two bounding boxes, or ``None`` for equal gaps between the first and last
 		                child.
-		:returns:       The children to move, each with the distance to move it by.
+		:returns:       A list containing a 2-tuple for each child to move: the child and the distance to move it by, in the
+		                children's order along the axis.
 		"""
 		entries.sort(key=lambda entry: entry[0])
 		first = entries[0]

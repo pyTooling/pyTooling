@@ -365,7 +365,7 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		<pyTooling.Cartesian2D.Drawing.Text.LineHeight>` times the font size apart, downwards on the canvas.
 
 		:param text: The text.
-		:returns:    The baselines' y-coordinates, from the first to the last line.
+		:returns:    A tuple containing the baselines' y-coordinates, from the first to the last line.
 		"""
 		size =   text._font._size
 		step =   text._lineHeight * size
@@ -394,7 +394,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		each line on its own rotates it by the same angle about its anchor.
 
 		:param text: The text.
-		:returns:    The anchors' x- and y-coordinates, from the first to the last line.
+		:returns:    A tuple containing the anchors, each as a 2-tuple of its x- and y-coordinate, from the first to the
+		             last line.
 		"""
 		x = text._position._x
 		y = text._position._y
@@ -409,7 +410,10 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Compute the length of a dash or dot and of a gap of a dashed or dotted stroke.
 
 		:param stroke: The dashed or dotted stroke.
-		:returns:      Length of a dash or dot, and of a gap, in the unit of the coordinates.
+		:returns:      A 2-tuple consisting of:
+
+		               * The length of a dash or dot, in the unit of the coordinates.
+		               * The length of a gap, in the unit of the coordinates.
 		"""
 		pattern = self.DASH_PATTERN if stroke._lineStyle is LineStyle.Dashed else self.DOT_PATTERN
 		width =   stroke._width

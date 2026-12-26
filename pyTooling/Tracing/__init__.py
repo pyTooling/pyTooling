@@ -322,7 +322,7 @@ class TraceElement(KeyValuePairsMixin, metaclass=ExtendedType, slots=True):
 		"""
 		Returns an iterator to iterate all attached attributes as :pycode:`(key, value)` tuples.
 
-		:returns: Iterator to iterate all attributes.
+		:returns: An iterator to iterate all attributes, each as a 2-tuple of its key and its value.
 		"""
 		return iter(self._dict.items())
 
@@ -1883,7 +1883,7 @@ class TraceCollection(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the complete traces of this collection.
 
-		:returns: The traces whose root span has arrived, in the order they were added.
+		:returns: A tuple containing the traces whose root span has arrived, in the order they were added.
 		"""
 		return tuple(self._traces.values())
 
@@ -1895,7 +1895,7 @@ class TraceCollection(metaclass=ExtendedType, slots=True):
 		Only a fragment's **root** is listed; the sub-spans below it are part of the fragment, not fragments
 		themselves.
 
-		:returns: The root timespan of every fragment, in the order they were added.
+		:returns: A tuple containing the root timespan of every fragment, in the order they were added.
 		"""
 		return tuple(self._fragments.values())
 
@@ -2224,8 +2224,12 @@ class TraceCollection(metaclass=ExtendedType, slots=True):
 
 		:param traceID:              Identifier of the trace.
 		:param spans:                The ``(path, mapping)`` pairs of the trace's timespans, in document order.
-		:returns:                    Tuple of the trace (or ``None``, if its root span is absent), every timespan built by
-		                             span identifier, and the fragments.
+		:returns:                    A 3-tuple consisting of:
+
+		                             * The trace, or ``None``, if its root span is absent.
+		                             * A dictionary of span identifiers and the timespans built, including the trace and the
+		                               fragments.
+		                             * A list of the fragments.
 		:raises DuplicateSpanError:  If two timespans carry the same ``spanId``.
 		:raises DuplicateTraceError: If more than one timespan has no ``parentSpanId``.
 		:raises SpanCycleError:      If timespans reference each other in a cycle: every other span is reachable from the

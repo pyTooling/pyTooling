@@ -116,6 +116,10 @@ class Streams(Testcase):
 		self.assertEqual(UNCOLORED, application.StdOutColors)
 		self.assertEqual(UNCOLORED, application.StdErrColors)
 
+	def test_NoForeground(self) -> None:
+		"""``colorama``'s class isn't an attribute of the application's class."""
+		self.assertFalse(hasattr(TerminalBaseApplication, "Foreground"))
+
 	def test_Terminal(self) -> None:
 		class Application(TerminalBaseApplication):
 			pass

@@ -32,7 +32,7 @@
 from io                   import StringIO
 from threading            import Thread
 
-from pyTooling.Exceptions import ExceptionBase
+from pyTooling.Exceptions import ExceptionBase, MissingDependencyError
 from pyTooling.TerminalUI import TerminalApplication
 from pyTooling.Warning    import SupervisedThreadError
 from pyTooling.Testing    import Testcase
@@ -113,6 +113,42 @@ class ExceptionReports(Testcase):
 
 		self.assertIn("Notes:                First note.", output)
 		self.assertIn("                      Second note.", output)
+
+	def test_Braces(self) -> None:
+		"""Braces in the messages and notes of an exception and its cause are printed as they are."""
+		for method, exceptionType in (
+			("PrintException",           ValueError),
+			("PrintExceptionBase",       ExceptionBase),
+			("PrintNotImplementedError", NotImplementedError)
+		):
+			with self.subTest(method=method):
+				cause = KeyError("{cause}")
+				cause.add_note("Known keys: {'a': 1}.")
+				cause.add_note("Unknown key: {}.")
+				ex = exceptionType("Invalid choice (choose from {help,version}).")
+				ex.add_note("Got value '{RED}'.")
+				ex.add_note("A single brace: {")
+				try:
+					raise ex from cause
+				except exceptionType as caught:
+					output = self._Print(method, caught)
+
+				self.assertIn("Exception message:    Invalid choice (choose from {help,version}).", output)
+				self.assertIn("Notes:                Got value '{RED}'.", output)
+				self.assertIn("                      A single brace: {", output)
+				if method != "PrintNotImplementedError":
+					self.assertIn("Caused by message:  '{cause}'", output)
+					self.assertIn("Notes:              Known keys: {'a': 1}.", output)
+					self.assertIn("                    Unknown key: {}.", output)
+
+	def test_Braces_MissingDependencyError(self) -> None:
+		"""Braces in the message of the cause are printed as they are."""
+		try:
+			raise MissingDependencyError(dependency="colorama", extra="terminal") from ImportError("No module '{name}'.")
+		except MissingDependencyError as caught:
+			output = self._Print("PrintMissingDependencyError", caught)
+
+		self.assertIn("Caused by:            No module '{name}'.", output)
 
 	def test_CauseWithoutTraceback(self) -> None:
 		"""A cause, which was never raised, has neither a location nor a traceback."""

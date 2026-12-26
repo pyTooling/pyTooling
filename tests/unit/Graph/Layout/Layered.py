@@ -37,13 +37,14 @@ from typing                         import Hashable
 
 from pytest                         import mark
 
+from pyTooling.Cartesian2D          import Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.ControlFlow          import ControlFlowGraph, BasicBlock, Edge, BlockKind, EdgeKind
 from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge as GraphEdge, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeLabelPlacement, \
                                            GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
-                                           GroupLayout, LayeredLayout
+                                           GroupLayout, BoxStyle, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import chain, ring, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
@@ -120,6 +121,7 @@ class Settings(Testcase):
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
+		self.assertEqual(BoxStyle(), layout.DefaultBoxStyle)
 		self.assertEqual(20, layout.VertexSpacing)
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
@@ -152,6 +154,8 @@ class Settings(Testcase):
 			({"padding": None},          ValueError, "Parameter 'padding' is None."),
 			({"padding": "4"},           TypeError,  "Parameter 'padding' is not of type 'float' or 'int'."),
 			({"padding": -1},            ValueError, "Parameter 'padding' is negative."),
+			({"defaultBoxStyle": None},  ValueError, "Parameter 'defaultBoxStyle' is None."),
+			({"defaultBoxStyle": True},  TypeError,  "Parameter 'defaultBoxStyle' is not of type 'BoxStyle'."),
 			({"vertexSpacing": -1},      ValueError, "Parameter 'vertexSpacing' is negative."),
 			({"componentSpacing": -1},   ValueError, "Parameter 'componentSpacing' is negative."),
 			({"rankSpacing": None},     ValueError, "Parameter 'rankSpacing' is None."),
@@ -180,6 +184,8 @@ class Settings(Testcase):
 			({"borderPorts": None},      ValueError, "Parameter 'borderPorts' is None."),
 			({"borderPorts": 1},         TypeError,  "Parameter 'borderPorts' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
+			({"size": (10, 10)},         TypeError,  "Parameter 'size' is not callable."),
+			({"boxStyle": BoxStyle()},   TypeError,  "Parameter 'boxStyle' is not callable."),
 			({"edgeLabel": "event"},     TypeError,  "Parameter 'edgeLabel' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
 			({"ports": "West"},          TypeError,  "Parameter 'ports' is not callable."),
@@ -315,6 +321,703 @@ class Labels(Testcase):
 		self.assertAlmostEqual(10 + 6, first.Height)
 		self.assertAlmostEqual(10 * 5 + 6, second.Width)
 		self.assertAlmostEqual(10 + 12 + 6, second.Height)
+
+
+def overlaps(first: BoundingBox2D, second: BoundingBox2D) -> bool:
+	"""
+	Return, if the insides of two boxes overlap.
+
+	:param first:  The first box.
+	:param second: The second box.
+	:returns:      ``True``, if the boxes overlap.
+	"""
+	return (
+		first.MinX < second.MaxX - 1e-6 and second.MinX < first.MaxX - 1e-6 and
+		first.MinY < second.MaxY - 1e-6 and second.MinY < first.MaxY - 1e-6
+	)
+
+
+class Sizes(Testcase):
+	"""Parameter ``size``: the minimum size of a vertex' box; a longer label grows the box."""
+
+	def test_Size(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph)
+		Vertex(vertexID="B", graph=graph)
+
+		layout = LayeredLayout(
+			label=lambda vertex: vertex.ID,
+			size=lambda vertex: Size2D(60, 30) if vertex.ID == "A" else None
+		).Compute(graph)
+		first =  layout.Placements[0].BoundingBox
+		second = layout.Placements[1].BoundingBox
+
+		self.assertAlmostEqual(60, first.Width)
+		self.assertAlmostEqual(30, first.Height)
+		self.assertAlmostEqual(6 + 8, second.Width)
+		self.assertAlmostEqual(10 + 8, second.Height)
+
+	def test_Size_LongerLabel(self) -> None:
+		"""A label longer than the size grows the box' width; the size keeps the height."""
+		graph = Graph()
+		Vertex(vertexID="WaitForAcknowledge", graph=graph)
+
+		layout = LayeredLayout(label=lambda vertex: vertex.ID, size=lambda vertex: Size2D(80, 30)).Compute(graph)
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertAlmostEqual(18 * 6 + 8, box.Width)
+		self.assertAlmostEqual(30, box.Height)
+
+	def test_Size_EmptyLabel(self) -> None:
+		"""An empty label keeps one line's height plus the padding in a box with a size, like a pseudo-state."""
+		graph = Graph()
+		Vertex(vertexID="initial", graph=graph)
+		Vertex(vertexID="dot", graph=graph)
+		Vertex(vertexID="unsized", graph=graph)
+		sizes = {"initial": Size2D(12, 12), "dot": Size2D(18, 18)}
+
+		layout = LayeredLayout(label=lambda vertex: "", size=lambda vertex: sizes.get(vertex.ID)).Compute(graph)
+
+		self.assertAlmostEqual(12, layout.Placements[0].BoundingBox.Width)
+		self.assertAlmostEqual(10 + 8, layout.Placements[0].BoundingBox.Height)
+		self.assertAlmostEqual(18, layout.Placements[1].BoundingBox.Width)
+		self.assertAlmostEqual(18, layout.Placements[1].BoundingBox.Height)
+		self.assertAlmostEqual(8, layout.Placements[2].BoundingBox.Width)
+		self.assertAlmostEqual(10 + 8, layout.Placements[2].BoundingBox.Height)
+
+	def test_Size_Directions(self) -> None:
+		"""Width and height of the size are those of the box on the screen, in every direction."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(direction=direction, size=lambda vertex: Size2D(50, 20)).Compute(graph)
+				for placement in layout.Placements:
+					self.assertAlmostEqual(50, placement.BoundingBox.Width)
+					self.assertAlmostEqual(20, placement.BoundingBox.Height)
+
+	def test_Size_Ports(self) -> None:
+		"""Ports, which need more room than the size, still grow the box."""
+		graph =  Graph()
+		source = Vertex(vertexID="S", graph=graph)
+		for number in range(5):
+			source.EdgeToVertex(Vertex(vertexID=f"D{number}", graph=graph))
+
+		layout = LayeredLayout(
+			label=lambda vertex: vertex.ID,
+			size=lambda vertex: Size2D(20, 20) if vertex is source else None
+		).Compute(graph)
+		box =    layout.GetPlacement(source).BoundingBox
+
+		self.assertAlmostEqual(6 * 10, box.Width)
+		self.assertAlmostEqual(20, box.Height)
+
+	def test_Size_NoSize2D(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(size=lambda vertex: (10, 10)).Compute(graph)
+		self.assertEqual("Size function returned neither None nor a 'Size2D'.", str(context.exception))
+		self.assertEqual(["Got type 'tuple' for vertex <vertex: vertexID='A'>."], context.exception.__notes__)
+
+	def test_Size_Negative(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph)
+		for size in (Size2D(-1, 10), Size2D(10, -1)):
+			with self.subTest(size=size):
+				with self.assertRaises(ValueError) as context:
+					LayeredLayout(size=lambda vertex: size).Compute(graph)
+				self.assertEqual("Size function returned a size with a negative width or height.", str(context.exception))
+
+
+class PortLabels(Testcase):
+	"""A named port's label inside the box next to the port; the box holds the labels and the vertex' label."""
+
+	@staticmethod
+	def _Block(ports: dict[str, Port], label: str = "add", **keywords) -> GraphLayout:
+		"""
+		Return the layout of a single block with named ports.
+
+		:param ports:    The named ports.
+		:param label:    The block's label.
+		:param keywords: Further settings of the layout.
+		:returns:        The layout.
+		"""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		return LayeredLayout(label=lambda vertex: label, ports=lambda vertex: ports, **keywords).Compute(graph)
+
+	def test_Label(self) -> None:
+		layout = self._Block({
+			"a": Port(PortSide.West, order=0, label="a"),
+			"b": Port(PortSide.West, order=1, label="b"),
+			"s": Port(PortSide.East, label="sum"),
+			"x": Port(PortSide.East)
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		ports =     placement.Ports
+
+		self.assertEqual(["a", "b", "sum", None], [port.Label for port in ports.values()])
+		self.assertIsNone(ports["x"].LabelBoundingBox)
+		for name in ("a", "b"):
+			labelBox = ports[name].LabelBoundingBox
+			self.assertAlmostEqual(box.MinX + 4, labelBox.MinX)
+			self.assertAlmostEqual(6, labelBox.Width)
+			self.assertAlmostEqual(ports[name].Position.Y, labelBox.Center.Y)
+
+		labelBox = ports["s"].LabelBoundingBox
+		self.assertAlmostEqual(box.MaxX - 4, labelBox.MaxX)
+		self.assertAlmostEqual(18, labelBox.Width)
+		self.assertAlmostEqual(10, labelBox.Height)
+		self.assertAlmostEqual(ports["s"].Position.Y, labelBox.Center.Y)
+
+	def test_BoxSize(self) -> None:
+		"""The vertex' label is centered between the longer label of each pair of opposite sides."""
+		layout = self._Block({"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="sum")})
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertAlmostEqual(18 + 2 * 4 + 2 * (18 + 4), box.Width)
+		self.assertAlmostEqual(10 + 2 * 4, box.Height)
+
+		layout = self._Block({"n": Port(PortSide.North, label="in"), "s": Port(PortSide.South, label="out\nbus")})
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertAlmostEqual(18 + 2 * 4, box.Width)
+		self.assertAlmostEqual(10 + 2 * 4 + 2 * (22 + 4), box.Height)
+
+	def test_NoOverlap(self) -> None:
+		"""The labels of the ports and the vertex' label, centered in the box, don't overlap."""
+		layout = self._Block(
+			{
+				"a":  Port(PortSide.West, label="a"),
+				"d":  Port(PortSide.West, label="data_in"),
+				"b":  Port(PortSide.West, label="b"),
+				"q":  Port(PortSide.East, label="q"),
+				"en": Port(PortSide.North, label="en"),
+				"o":  Port(PortSide.South, label="out")
+			},
+			label="register"
+		)
+		box =         layout.Placements[0].BoundingBox
+		center =      box.Center
+		vertexLabel = BoundingBox2D(center.X - 8 * 3, center.Y - 5, center.X + 8 * 3, center.Y + 5)
+		labelBoxes =  [port.LabelBoundingBox for port in layout.Placements[0].Ports.values()]
+
+		for labelBox in labelBoxes:
+			self.assertFalse(overlaps(vertexLabel, labelBox))
+			self.assertTrue(box.MinX <= labelBox.MinX and labelBox.MaxX <= box.MaxX)
+			self.assertTrue(box.MinY <= labelBox.MinY and labelBox.MaxY <= box.MaxY)
+
+		for number, first in enumerate(labelBoxes):
+			for second in labelBoxes[number + 1:]:
+				self.assertFalse(overlaps(first, second))
+
+	def test_Clamped(self) -> None:
+		"""A label of a port near a corner stays inside its side."""
+		layout = self._Block({
+			"n": Port(PortSide.North, offset=0, label="north"),
+			"w": Port(PortSide.West, offset=0, label="w")
+		})
+		box =   layout.Placements[0].BoundingBox
+		north = layout.Placements[0].Ports["n"].LabelBoundingBox
+		west =  layout.Placements[0].Ports["w"].LabelBoundingBox
+
+		self.assertAlmostEqual(box.MinX + 4, north.MinX)
+		self.assertAlmostEqual(box.MinY + 4, north.MinY)
+		self.assertAlmostEqual(box.MinY + 4, west.MinY)
+		self.assertAlmostEqual(box.MinX + 4, west.MinX)
+
+	def test_LargeOffset(self) -> None:
+		"""A box grows by a port's offset beyond its side plus the port's room; the label stays beside the port."""
+		for side in PortSide:
+			isAlongX = side is PortSide.North or side is PortSide.South
+			for label, portSpacing, room in (
+				(None,             10, 10),
+				("p",              10, 10),
+				("p",              25, 25),
+				("enable",         10, 18 + 4 if isAlongX else 10),
+				("one\ntwo\nthree", 10, 15 + 4 if isAlongX else 17 + 4)
+			):
+				pins = {"near": Port(side, offset=80 - 2 * room, label="p"), "far": Port(side, offset=80, label=label)}
+				for direction in LayoutDirection:
+					for style in (BoxStyle(), BoxStyle(header=True)):
+						with self.subTest(
+							side=side.name, label=label, spacing=portSpacing, direction=direction.name, header=style.Header
+						):
+							layout =    self._Block(pins, "r", direction=direction, portSpacing=portSpacing, defaultBoxStyle=style)
+							placement = layout.Placements[0]
+							box =       placement.BoundingBox
+							far =       placement.Ports["far"]
+							near =      placement.Ports["near"]
+							if isAlongX:
+								self.assertAlmostEqual(80 + room, box.Width)
+								self.assertAlmostEqual(box.MinX + 80, far.Position.X)
+							else:
+								header = placement.Header or 0.0
+								self.assertAlmostEqual(header + 80 + room, box.Height)
+								self.assertAlmostEqual(box.MinY + header + 80, far.Position.Y)
+
+							if label is not None:
+								center = far.LabelBoundingBox.Center
+								self.assertAlmostEqual(
+									far.Position.X if isAlongX else far.Position.Y, center.X if isAlongX else center.Y
+								)
+								self.assertFalse(overlaps(near.LabelBoundingBox, far.LabelBoundingBox))
+
+	def test_LargeOffset_BothSides(self) -> None:
+		"""Offsets beyond opposite sides both get their room, whichever port is named first."""
+		west = {"w": Port(PortSide.West, offset=50, label="w")}
+		east = {"e": Port(PortSide.East, offset=55, label="e")}
+		for pins in ({**west, **east}, {**east, **west}):
+			for direction in LayoutDirection:
+				with self.subTest(first=next(iter(pins)), direction=direction.name):
+					placement = self._Block(pins, direction=direction).Placements[0]
+					box =       placement.BoundingBox
+
+					self.assertAlmostEqual(55 + 10, box.Height)
+					self.assertAlmostEqual(box.MinY + 50, placement.Ports["w"].Position.Y)
+					self.assertAlmostEqual(box.MinY + 55, placement.Ports["e"].Position.Y)
+
+	def test_LargeOffset_Inside(self) -> None:
+		"""A box, whose side is long enough for an offset, doesn't grow for a port without a label near or on the corner."""
+		for offset in (45, 58, 60):
+			with self.subTest(offset=offset):
+				pins =   {"n": Port(PortSide.North, offset=offset), "w": Port(PortSide.West, offset=offset)}
+				layout = self._Block(pins, size=lambda vertex: Size2D(60, 60))
+				box =    layout.Placements[0].BoundingBox
+
+				self.assertAlmostEqual(60, box.Width)
+				self.assertAlmostEqual(60, box.Height)
+				self.assertAlmostEqual(box.MinX + offset, layout.Placements[0].Ports["n"].Position.X)
+				self.assertAlmostEqual(box.MinY + offset, layout.Placements[0].Ports["w"].Position.Y)
+
+		pins =   {number: Port(PortSide.West) for number in range(4)}
+		layout = self._Block({"e": Port(PortSide.East, offset=45), **pins})
+
+		self.assertAlmostEqual(5 * 10, layout.Placements[0].BoundingBox.Height)
+
+	def test_OffsetNearCorner_Neighbour(self) -> None:
+		"""The labels of two ports, which are more than the port spacing apart, don't overlap near the last corner."""
+		layout =    self._Block(
+			{"en": Port(PortSide.West, offset=46, label="en"), "clk": Port(PortSide.West, offset=58, label="clk")},
+			size=lambda vertex: Size2D(90, 60)
+		)
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(90, placement.BoundingBox.Width)
+		self.assertAlmostEqual(58 + 5 + 4, placement.BoundingBox.Height)
+		self.assertFalse(overlaps(placement.Ports["en"].LabelBoundingBox, placement.Ports["clk"].LabelBoundingBox))
+
+	def test_OffsetNearCorner_LabelFits(self) -> None:
+		"""A box doesn't grow for an offset on its side, if the port's label fits, whatever the port spacing is."""
+		for portSpacing in (10, 25):
+			for offset, height in ((9, 18), (10, 19), (18, 27), (19, 19 + max(portSpacing, 9))):
+				with self.subTest(portSpacing=portSpacing, offset=offset):
+					layout =    self._Block({"a": Port(PortSide.West, offset=offset, label="a")}, portSpacing=portSpacing)
+					placement = layout.Placements[0]
+
+					self.assertAlmostEqual(height, placement.BoundingBox.Height)
+					self.assertAlmostEqual(placement.BoundingBox.MinY + offset, placement.Ports["a"].Position.Y)
+
+	def test_OffsetNearCorner(self) -> None:
+		"""A box with a minimum size grows as far as a port's label needs, if the port is on its side near the corner."""
+		for side in PortSide:
+			isAlongX = side is PortSide.North or side is PortSide.South
+			for offset, label, width, height in (
+				(46, "clk",    60,          60),
+				(51, "clk",    51 + 9 + 4,  60),
+				(58, "clk",    58 + 9 + 4,  58 + 5 + 4),
+				(60, "clk",    60 + 9 + 4,  60 + 5 + 4),
+				(46, "enable", 46 + 18 + 4, 60)
+			):
+				pins = {"near": Port(side, offset=offset - 30, label="en"), "last": Port(side, offset=offset, label=label)}
+				for direction in LayoutDirection:
+					for style in (BoxStyle(), BoxStyle(header=True)):
+						with self.subTest(
+							side=side.name, offset=offset, label=label, direction=direction.name, header=style.Header
+						):
+							header =    18 if style.Header else 0
+							layout =    self._Block(
+								pins, "reg", direction=direction, defaultBoxStyle=style, size=lambda vertex: Size2D(60, 60 + header)
+							)
+							placement = layout.Placements[0]
+							box =       placement.BoundingBox
+							last =      placement.Ports["last"]
+							center =    last.LabelBoundingBox.Center
+							if isAlongX:
+								self.assertAlmostEqual(width, box.Width)
+								self.assertAlmostEqual(box.MinX + offset, last.Position.X)
+								self.assertAlmostEqual(last.Position.X, center.X)
+							else:
+								self.assertAlmostEqual(header + height, box.Height)
+								self.assertAlmostEqual(box.MinY + header + offset, last.Position.Y)
+								self.assertAlmostEqual(last.Position.Y, center.Y)
+
+							self.assertFalse(overlaps(placement.Ports["near"].LabelBoundingBox, last.LabelBoundingBox))
+
+	def test_Directions(self) -> None:
+		"""A port's side and its label's place are those on the screen, in every direction."""
+		ports = {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="sum")}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout =    self._Block(ports, direction=direction)
+				placement = layout.Placements[0]
+				box =       placement.BoundingBox
+
+				self.assertAlmostEqual(18 + 2 * 4 + 2 * (18 + 4), box.Width)
+				self.assertAlmostEqual(box.MinX + 4, placement.Ports["a"].LabelBoundingBox.MinX)
+				self.assertAlmostEqual(box.MaxX - 4, placement.Ports["s"].LabelBoundingBox.MaxX)
+
+	def test_Size(self) -> None:
+		"""The port labels grow a box with a smaller size."""
+		ports =  {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="sum")}
+		layout = self._Block(ports, label="", size=lambda vertex: Size2D(20, 40))
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertAlmostEqual(2 * 4 + 2 * (18 + 4), box.Width)
+		self.assertAlmostEqual(40, box.Height)
+
+	def test_Routes(self) -> None:
+		"""Edges between labelled pins end at the pins."""
+		graph = Graph()
+		add =   Vertex(vertexID="add", graph=graph)
+		reg =   Vertex(vertexID="reg", graph=graph)
+		edge =  add.EdgeToVertex(reg)
+		pins =  {
+			add: {"s": Port(PortSide.East, label="sum")},
+			reg: {"d": Port(PortSide.West, label="d"), "q": Port(PortSide.East, label="q")}
+		}
+		layout = LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			ports=lambda vertex: pins[vertex],
+			edgePort=lambda vertex, edge: "s" if vertex is add else "d"
+		).Compute(graph)
+		route = layout.GetRoute(edge)
+
+		self.assertIs(layout.GetPlacement(add).Ports["s"], route.SourcePort)
+		self.assertIs(layout.GetPlacement(reg).Ports["d"], route.DestinationPort)
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_PortFunction(self) -> None:
+		"""A port with a label isn't a named port, if the port function returns it."""
+		graph = Graph()
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(port=lambda vertex, edge: Port(PortSide.East, label="q")).Compute(graph)
+		self.assertEqual("Port function returned a port with a label.", str(context.exception))
+		self.assertEqual(
+			[
+				"Got <Port East label='q'> for vertex <vertex: vertexID='A'>.",
+				"Return a port with a label from the ports function as a named port."
+			],
+			context.exception.__notes__
+		)
+
+
+class BoxStyles(Testcase):
+	"""The style of a vertex' box: its label centered or in a header row."""
+
+	def test_BoxStyle(self) -> None:
+		self.assertFalse(BoxStyle().Header)
+		self.assertTrue(BoxStyle(header=True).Header)
+		self.assertFalse(BoxStyle(False).Header)
+		self.assertEqual("BoxStyle(header=True)", repr(BoxStyle(header=True)))
+
+	def test_BoxStyle_Parameters(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			BoxStyle(header=None)
+		self.assertEqual("Parameter 'header' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			BoxStyle(header=1)
+		self.assertEqual("Parameter 'header' is not of type 'bool'.", str(context.exception))
+		self.assertEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_BoxStyle_Equality(self) -> None:
+		self.assertTrue(BoxStyle() == BoxStyle(header=False))
+		self.assertTrue(BoxStyle(header=True) == BoxStyle(header=True))
+		self.assertFalse(BoxStyle() == BoxStyle(header=True))
+		self.assertTrue(BoxStyle() != BoxStyle(header=True))
+		self.assertFalse(BoxStyle(header=True) != BoxStyle(header=True))
+		self.assertEqual(hash(BoxStyle(header=True)), hash(BoxStyle(header=True)))
+		self.assertEqual(2, len({BoxStyle(), BoxStyle(header=False), BoxStyle(header=True)}))
+
+		for operator, compare in (("==", lambda style: style == True), ("!=", lambda style: style != True)):
+			with self.subTest(operator=operator):
+				with self.assertRaises(TypeError) as context:
+					compare(BoxStyle())
+				self.assertEqual(f"Second operand is not supported by {operator} operator.", str(context.exception))
+				self.assertEqual(
+					["Got type 'bool'.", "Supported types for second operand: BoxStyle"],
+					context.exception.__notes__
+				)
+
+
+class HeaderRows(Testcase):
+	"""The vertex' label in a header row above the ports of the box' west and east side (BoxStyle(header=True))."""
+
+	@staticmethod
+	def _Block(ports: dict[str, Port], label: str = "add", **keywords) -> GraphLayout:
+		"""
+		Return the layout of a single block with named ports and a header row.
+
+		:param ports:    The named ports.
+		:param label:    The block's label.
+		:param keywords: Further settings of the layout.
+		:returns:        The layout.
+		"""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		return LayeredLayout(
+			label=lambda vertex: label, ports=lambda vertex: ports, defaultBoxStyle=BoxStyle(header=True), **keywords
+		).Compute(graph)
+
+	def test_Header(self) -> None:
+		"""The header row is the label plus the padding; the box is as wide as the label or the longest pair of labels."""
+		layout = self._Block({
+			"a": Port(PortSide.West, order=0, label="a"),
+			"b": Port(PortSide.West, order=1, label="b"),
+			"s": Port(PortSide.East, label="s")
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+
+		self.assertAlmostEqual(10 + 2 * 4, placement.Header)
+		self.assertAlmostEqual(18 + 2 * 4, box.Width)
+		self.assertAlmostEqual(18 + 3 * 10, box.Height)
+		for name, offset in (("a", 18 + 10), ("b", 18 + 20), ("s", 18 + 15)):
+			self.assertAlmostEqual(box.MinY + offset, placement.Ports[name].Position.Y)
+
+		layout = self._Block({"a": Port(PortSide.West, label="data"), "s": Port(PortSide.East, label="sum")}, label="r")
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertAlmostEqual((24 + 4) + (18 + 4) + 4, box.Width)
+		self.assertAlmostEqual(18 + 18, box.Height)
+
+	def test_Header_NoPorts(self) -> None:
+		"""A box without ports has a header row and a body of one line plus the padding."""
+		layout =    self._Block({}, label="idle")
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(24 + 2 * 4, placement.BoundingBox.Width)
+		self.assertAlmostEqual(18 + 18, placement.BoundingBox.Height)
+		self.assertAlmostEqual(18, placement.Header)
+
+	def test_Header_Labels(self) -> None:
+		"""The labels of the ports are below the separator."""
+		layout = self._Block({
+			"w":  Port(PortSide.West, offset=0, label="w"),
+			"e":  Port(PortSide.East, label="e"),
+			"n":  Port(PortSide.North, label="n"),
+			"s":  Port(PortSide.South, label="s")
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		separator = box.MinY + placement.Header
+		ports =     placement.Ports
+
+		self.assertAlmostEqual(separator, ports["w"].Position.Y)
+		self.assertAlmostEqual(separator + 4, ports["w"].LabelBoundingBox.MinY)
+		self.assertAlmostEqual(separator + 4, ports["n"].LabelBoundingBox.MinY)
+		self.assertAlmostEqual(box.MaxY - 4, ports["s"].LabelBoundingBox.MaxY)
+		self.assertAlmostEqual(box.MinY, ports["n"].Position.Y)
+		self.assertAlmostEqual(18 + (10 + 4) + 18 + (10 + 4), box.Height)
+		for name in ("w", "e", "n", "s"):
+			self.assertTrue(ports[name].LabelBoundingBox.MinY >= separator + 4 - 1e-6)
+
+	def test_Header_Offsets(self) -> None:
+		"""The offset of a port on the west and east side counts from the separator; on the north side from the corner."""
+		layout = self._Block({
+			"a": Port(PortSide.West, offset=6, label="a"),
+			"b": Port(PortSide.West, offset=16, label="b"),
+			"s": Port(PortSide.East, offset=11, label="s"),
+			"n": Port(PortSide.North, offset=5)
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		separator = box.MinY + placement.Header
+
+		self.assertAlmostEqual(18, placement.Header)
+		for name, offset in (("a", 6), ("b", 16), ("s", 11)):
+			self.assertAlmostEqual(separator + offset, placement.Ports[name].Position.Y)
+			self.assertAlmostEqual(offset, placement.Ports[name].Position.Y - separator)
+
+		self.assertAlmostEqual(box.MinX + 5, placement.Ports["n"].Position.X)
+
+		layout =    self._Block({"a": Port(PortSide.West, offset=40, label="a")})
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(18 + 40 + 10, placement.BoundingBox.Height)
+		self.assertAlmostEqual(placement.BoundingBox.MinY + 18 + 40, placement.Ports["a"].Position.Y)
+
+	def test_Header_Offsets_Directions(self) -> None:
+		"""The offsets count from the separator in every direction; a font's size doesn't move the ports."""
+		graph = Graph()
+		block = Vertex(vertexID="add", graph=graph)
+		pins =  {
+			"a": Port(PortSide.West, offset=5, label="a"),
+			"b": Port(PortSide.West, offset=15, label="b"),
+			"s": Port(PortSide.East, offset=10, label="s")
+		}
+		Vertex(vertexID="in", graph=graph).EdgeToVertex(block)
+		block.EdgeToVertex(Vertex(vertexID="out", graph=graph))
+
+		for direction in LayoutDirection:
+			for size in (10, 16):
+				with self.subTest(direction=direction.name, size=size):
+					layout = LayeredLayout(
+						direction=direction,
+						font=Font("monospace", size),
+						ports=lambda vertex: pins if vertex is block else None,
+						boxStyle=lambda vertex: BoxStyle(header=True) if vertex is block else None
+					).Compute(graph)
+					placement = layout.GetPlacement(block)
+					separator = placement.BoundingBox.MinY + placement.Header
+
+					self.assertAlmostEqual(size + 2 * 4, placement.Header)
+					for name, offset in (("a", 5), ("b", 15), ("s", 10)):
+						self.assertAlmostEqual(separator + offset, placement.Ports[name].Position.Y)
+
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_Directions(self) -> None:
+		"""The header row is at the box' top on the screen, the ports of the west and east side below it."""
+		graph = Graph()
+		block = Vertex(vertexID="add", graph=graph)
+		pins =  {
+			"a": Port(PortSide.West, label="a"),
+			"b": Port(PortSide.West, label="b"),
+			"s": Port(PortSide.East, label="s")
+		}
+		for number in range(3):
+			Vertex(vertexID=f"in{number}", graph=graph).EdgeToVertex(block)
+			block.EdgeToVertex(Vertex(vertexID=f"out{number}", graph=graph))
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					ports=lambda vertex: pins if vertex is block else None,
+					defaultBoxStyle=BoxStyle(header=True)
+				).Compute(graph)
+				placement = layout.GetPlacement(block)
+				separator = placement.BoundingBox.MinY + placement.Header
+
+				for port in placement.Ports.values():
+					self.assertTrue(port.Position.Y > separator)
+					self.assertTrue(port.LabelBoundingBox.MinY >= separator + 4 - 1e-6)
+
+				for route in layout.Routes:
+					if route.SourceSide in (PortSide.West, PortSide.East) and route.Edge.Source is block:
+						self.assertTrue(route.Start.Y > separator)
+
+					if route.DestinationSide in (PortSide.West, PortSide.East) and route.Edge.Destination is block:
+						self.assertTrue(route.End.Y > separator)
+
+				self.assertEqual([], endsOffBorders(layout))
+				self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_Size(self) -> None:
+		"""A size grows the box below the header row."""
+		layout =    self._Block({"a": Port(PortSide.West, label="a")}, size=lambda vertex: Size2D(60, 80))
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(60, placement.BoundingBox.Width)
+		self.assertAlmostEqual(80, placement.BoundingBox.Height)
+		self.assertAlmostEqual(18, placement.Header)
+
+	def test_Header_Center(self) -> None:
+		"""A centered label has no header row."""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		layout = LayeredLayout(defaultBoxStyle=BoxStyle()).Compute(graph)
+
+		self.assertIsNone(layout.Placements[0].Header)
+
+	def test_Header_Function(self) -> None:
+		"""The box style function gives each vertex its style; ``None`` falls back to the default box style."""
+		graph = Graph()
+		x =     Vertex(vertexID="x", graph=graph)
+		block = Vertex(vertexID="add", graph=graph)
+		y =     Vertex(vertexID="y", graph=graph)
+		x.EdgeToVertex(block)
+		block.EdgeToVertex(y)
+		pins =   {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="s")}
+		styles = {block: BoxStyle(header=True), y: BoxStyle()}
+
+		layout = LayeredLayout(
+			ports=lambda vertex: pins if vertex is block else None,
+			boxStyle=lambda vertex: styles.get(vertex, None)
+		).Compute(graph)
+
+		self.assertAlmostEqual(18, layout.GetPlacement(block).Header)
+		self.assertIsNone(layout.GetPlacement(x).Header)
+		self.assertIsNone(layout.GetPlacement(y).Header)
+
+		layout = LayeredLayout(
+			ports=lambda vertex: pins if vertex is block else None,
+			defaultBoxStyle=BoxStyle(header=True),
+			boxStyle=lambda vertex: styles.get(vertex, None)
+		).Compute(graph)
+
+		self.assertAlmostEqual(18, layout.GetPlacement(block).Header)
+		self.assertAlmostEqual(18, layout.GetPlacement(x).Header)
+		self.assertIsNone(layout.GetPlacement(y).Header)
+		self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_Mixed(self) -> None:
+		"""Blocks with header rows beside terminals with centered labels: each box sized by its own style."""
+		graph = Graph()
+		x =     Vertex(vertexID="x", graph=graph)
+		add =   Vertex(vertexID="add", graph=graph)
+		reg =   Vertex(vertexID="reg", graph=graph)
+		y =     Vertex(vertexID="y", graph=graph)
+		x.EdgeToVertex(add)
+		add.EdgeToVertex(reg)
+		reg.EdgeToVertex(y)
+		pins =   {"in": Port(PortSide.West, label="d"), "out": Port(PortSide.East, label="q")}
+		blocks = (add, reg)
+
+		layout = LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			ports=lambda vertex: pins if vertex in blocks else None,
+			edgePort=lambda vertex, edge: ("in" if edge.Destination is vertex else "out") if vertex in blocks else None,
+			boxStyle=lambda vertex: BoxStyle(header=True) if vertex in blocks else None
+		).Compute(graph)
+
+		for vertex in (x, y):
+			placement = layout.GetPlacement(vertex)
+			self.assertIsNone(placement.Header)
+			self.assertAlmostEqual(10 + 2 * 4, placement.BoundingBox.Height)
+
+		for vertex in blocks:
+			placement = layout.GetPlacement(vertex)
+			separator = placement.BoundingBox.MinY + placement.Header
+
+			self.assertAlmostEqual(18, placement.Header)
+			for port in placement.Ports.values():
+				self.assertTrue(port.Position.Y > separator)
+
+		self.assertEqual([], endsOffBorders(layout))
+		self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_FunctionResult(self) -> None:
+		"""A box style function returning neither None nor a BoxStyle raises TypeError."""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(boxStyle=lambda vertex: True).Compute(graph)
+
+		self.assertEqual("Box style function returned neither None nor a 'BoxStyle'.", str(context.exception))
+		self.assertEqual(["Got type 'bool' for vertex <vertex: vertexID='block'>."], context.exception.__notes__)
 
 
 class EdgeLabels(Testcase):
@@ -1202,7 +1905,11 @@ class Crossings(Testcase):
 		self.assertLessEqual(sorted, unsorted)
 
 	def test_PortOrder(self) -> None:
-		"""A block's outputs feed blocks in the graph's reverse order: the blocks follow the outputs' order."""
+		"""
+		A block's outputs feed blocks in the graph's reverse order: the blocks follow the outputs' order.
+
+		From right to left, the lines lead around the block, to both sides; keeping the outputs' order, they cross there.
+		"""
 		graph =  Graph()
 		block =  Vertex(vertexID="A", graph=graph)
 		others = [Vertex(vertexID=name, graph=graph) for name in "BCD"]
@@ -1217,11 +1924,17 @@ class Crossings(Testcase):
 					ports=lambda vertex: pins if vertex is block else None,
 					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
 				).Compute(graph)
+				places = [port.Position.Y for port in layout.GetPlacement(block).Ports.values()]
 
-				self.assertEqual(0, crossings(layout))
+				self.assertEqual(sorted(places), places)
+				self.assertEqual(2 if direction is LayoutDirection.RightToLeft else 0, crossings(layout))
 
 	def test_PortOrder_Inputs(self) -> None:
-		"""Blocks in the graph's order feed a block's inputs in reverse: the blocks follow the inputs' order."""
+		"""
+		Blocks in the graph's order feed a block's inputs in reverse: the blocks follow the inputs' order.
+
+		From right to left, the lines lead around the block, to both sides; keeping the inputs' order, they cross there.
+		"""
 		graph =  Graph()
 		block =  Vertex(vertexID="A", graph=graph)
 		others = [Vertex(vertexID=name, graph=graph) for name in "BCD"]
@@ -1236,8 +1949,10 @@ class Crossings(Testcase):
 					ports=lambda vertex: pins if vertex is block else None,
 					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
 				).Compute(graph)
+				places = [port.Position.Y for port in layout.GetPlacement(block).Ports.values()]
 
-				self.assertEqual(0, crossings(layout))
+				self.assertEqual(sorted(places), places)
+				self.assertEqual(2 if direction is LayoutDirection.RightToLeft else 0, crossings(layout))
 
 	def test_SidePorts(self) -> None:
 		"""The ports on one side of a box, which the layout orders, are sorted, so their lines don't cross."""

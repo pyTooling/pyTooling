@@ -43,8 +43,8 @@ from pyTooling.Exceptions  import AlreadyInHierarchyError, AmbiguousError, Cycle
                                   InUseError, InternalError, MissingDependencyError, NotAChildError, \
                                   NotConfiguredError, NotInSameHierarchyError, PlatformNotSupportedError, \
                                   ToolingException, UnknownKindError
-from pyTooling.Graph       import CycleError as GraphCycleError, DuplicateEdgeError, DuplicateVertexError, \
-                                  GraphError, InternalError as GraphInternalError, NotInSameGraph
+from pyTooling.Graph       import CycleError as GraphCycleError, DuplicateEdgeError, DuplicateLinkError, \
+                                  DuplicateVertexError, GraphError, InternalError as GraphInternalError, NotInSameGraph
 from pyTooling.LinkedList  import InternalError as LinkedListInternalError, LinkedListError, NotInSameListError
 from pyTooling.Testing     import Testcase
 from pyTooling.Tracing     import SpanCycleError
@@ -89,8 +89,8 @@ class Exceptions(Testcase):
 
 class CommonBases(Testcase):
 	def test_DuplicateElementError(self) -> None:
-		for exception in (DuplicateVertexError, DuplicateEdgeError, DuplicateBlockError, ControlFlowDuplicateEdgeError,
-		                  DuplicateFunctionError):
+		for exception in (DuplicateVertexError, DuplicateEdgeError, DuplicateLinkError, DuplicateBlockError,
+		                  ControlFlowDuplicateEdgeError, DuplicateFunctionError):
 			with self.subTest(exception=exception.__name__):
 				self.assertTrue(issubclass(exception, DuplicateElementError))
 				self.assertTrue(issubclass(exception, ToolingException))
