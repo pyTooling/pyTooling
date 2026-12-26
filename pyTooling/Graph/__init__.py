@@ -1847,6 +1847,11 @@ class Vertex(
 		                                 destination vertex.
 		:raises DestinationNotReachable: If the destination vertex cannot be reached from this vertex.
 		"""
+		# Trivial case if start is destination
+		if self is destination:
+			yield self
+			return
+
 		# Per discovered vertex: the previous vertex on the path from this vertex.
 		predecessors: dict[Vertex, Vertex] = {self: self}
 		queue:        Deque[Vertex]        = deque((self, ))
@@ -1889,6 +1894,11 @@ class Vertex(
 		:raises DestinationNotReachable: If the destination vertex cannot be reached from this vertex.
 		"""
 		# Improvements: both-sided Dijkstra (search from start and destination to reduce discovered area.
+
+		# Trivial case if start is destination
+		if self is destination:
+			yield self, 0
+			return
 
 		# Per discovered vertex: the previous vertex on the shortest known path, and the path's length.
 		predecessors: dict[Vertex, Vertex]         = {}
