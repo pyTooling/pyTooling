@@ -244,6 +244,32 @@ class CommonOptions(Testcase, Helper):
 		with self.assertRaises(KeyError):
 			tool[tool.FlagVersion] = True
 
+	def test_Flag_False(self) -> None:
+		"""``False`` leaves an argument without a value out, any other value sets it."""
+		executable = self.GetExecutablePath("git")
+		for value, expected in (
+			(False, []),
+			(True,  ["--version", "commit"]),
+			(None,  ["--version", "commit"])
+		):
+			with self.subTest(value=value):
+				tool =                     Git()
+				tool[tool.FlagVersion] =   value
+				tool[tool.CommandCommit] = value
+
+				self.assertListEqual([executable, *expected], tool.ToArgumentList())
+
+	def test_Flag_FalseThenTrue(self) -> None:
+		"""A flag assigned ``False`` isn't set, so it can be set afterwards."""
+		tool =                   Git()
+		tool[tool.FlagVersion] = False
+		with self.assertRaises(KeyError):
+			_ = tool[tool.FlagVersion]
+
+		tool[tool.FlagVersion] = True
+
+		self.assertListEqual([self.GetExecutablePath("git"), "--version"], tool.ToArgumentList())
+
 	def test_GetUnknownFlag(self) -> None:
 		tool = Git()
 		with self.assertRaises(KeyError):

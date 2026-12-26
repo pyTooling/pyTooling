@@ -45,6 +45,10 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.CLIAbstraction`
+
+     * ``program[Flag] = False`` leaves the flag out. The value was ignored, so the flag was passed to the program.
+
    * :mod:`pyTooling.Graph`
 
      * :meth:`~pyTooling.Graph.BaseGraph.IterateTopologically` yields nothing for an empty graph, instead of raising a
@@ -58,6 +62,11 @@ Version 10.x (2026)
      * ``TerminalBaseApplication`` has no attribute ``Foreground`` anymore: it was ``colorama``'s class, left over from
        the import in the class body. The colors are in
        :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FOREGROUND`.
+
+   * :mod:`pyTooling.Versioning`
+
+     * :meth:`PythonVersionExpression.Parse() <pyTooling.Versioning.PythonVersionExpression.Parse>` accepts whitespace
+       before ``!=``, e.g. ``>=1.0, !=1.2``.
 
 .. topic:: :gh:`v10.8.1 - 26.12.2026 <pyTooling/pyTooling/releases/v10.8.1>`
 
