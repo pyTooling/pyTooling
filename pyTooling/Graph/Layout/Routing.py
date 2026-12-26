@@ -396,8 +396,8 @@ class RoutingMixin(
 
 		Connection points spread evenly need the port spacing between two of them and up to the ends of the side. An offset
 		beyond the side needs the offset plus the room of the connection point up to the end of the side: the port spacing,
-		or half its label plus the padding, whichever is larger, so its label is beside it. An offset on the side doesn't
-		grow the box.
+		or half its label plus the padding, whichever is larger, so its label is beside it. An offset on the side needs only
+		half the label plus the padding up to the end of the side; without a label, it doesn't grow the box.
 
 		:param sides:    The connection points of each side of a node.
 		:param rooms:    The room of the connection points with a label up to the end of their side.
@@ -424,9 +424,17 @@ class RoutingMixin(
 			reserve =   reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
 			length =    sizes[node] if alongRank else depths[node]
 			for key in keys:
-				if key[3] is not None and reserve + key[3] > length + 1e-6:
-					need =                     reserve + key[3] + max(self._portSpacing, rooms.get(key, 0.0))
-					needs[(node, alongRank)] = max(needs.get((node, alongRank), 0.0), need)
+				if key[3] is None:
+					continue
+
+				position = reserve + key[3]
+				room =     rooms.get(key, 0.0)
+				if position > length + 1e-6:
+					room = max(self._portSpacing, room)
+				elif position + room <= length + 1e-6:
+					continue
+
+				needs[(node, alongRank)] = max(needs.get((node, alongRank), 0.0), position + room)
 
 		for (node, alongRank), need in needs.items():
 			if alongRank:

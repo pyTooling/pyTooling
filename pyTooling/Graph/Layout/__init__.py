@@ -269,7 +269,8 @@ class Port(metaclass=ExtendedType, slots=True):
 	offset of a port on the east and west side counts from the separator, so it doesn't depend on the font's size. An
 	offset beyond the side grows the box. Ports of equal side, order and offset are one connection point.
 
-	A named port may have a :attr:`Label`, like a pin's name, which is written inside the box next to the port.
+	A named port may have a :attr:`Label`, like a pin's name, which is written inside the box next to the port. An offset
+	close to the side's last corner grows the box, if the label needs more room there.
 	"""
 
 	_side:   PortSide         #: The side of the box.

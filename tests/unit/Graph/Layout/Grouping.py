@@ -1112,6 +1112,27 @@ class GroupVertices(Testcase):
 				self.assertAlmostEqual(frame.MinY + 300, ports["in"].LabelBoundingBox.Center.Y)
 				self.assertAlmostEqual(frame.MinX + 400, ports["err"].LabelBoundingBox.Center.X)
 
+	def test_OffsetNearCorner(self) -> None:
+		"""The frame of a group's vertex grows as far as a port's label needs, if the port is near the last corner."""
+		graph =    compositeState()
+		busy =     graph.GetVertexByID("Busy")
+		settings = {"group": region, "groupVertex": lambda vertex: vertex is busy}
+		for direction in LayoutDirection:
+			height = LayeredLayout(direction=direction, **settings).Compute(graph).GetGroup("Busy").BoundingBox.Height
+			for label, room in ((None, 2), ("start", 5 + 4)):
+				with self.subTest(direction=direction.name, label=label):
+					pins =   {"in": Port(PortSide.West, offset=height - 2, label=label)}
+					layout = LayeredLayout(
+						direction=direction, ports=lambda vertex: pins if vertex is busy else None, **settings
+					).Compute(graph)
+					frame = layout.GetGroup("Busy").BoundingBox
+					port =  layout.GetPlacement(busy).Ports["in"]
+
+					self.assertAlmostEqual(height - 2 + room, frame.Height)
+					self.assertAlmostEqual(frame.MinY + height - 2, port.Position.Y)
+					if label is not None:
+						self.assertAlmostEqual(port.Position.Y, port.LabelBoundingBox.Center.Y)
+
 	def test_PortLabels_North(self) -> None:
 		"""A label of a group vertex' north port raises a LayoutError: the header holds the vertex' label."""
 		graph = compositeState()

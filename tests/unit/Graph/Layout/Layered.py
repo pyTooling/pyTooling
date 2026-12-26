@@ -582,10 +582,10 @@ class PortLabels(Testcase):
 					self.assertAlmostEqual(box.MinY + 55, placement.Ports["e"].Position.Y)
 
 	def test_LargeOffset_Inside(self) -> None:
-		"""A box, whose side is long enough for an offset, doesn't grow, also for a port near or on the last corner."""
-		for offset in (45, 60):
+		"""A box, whose side is long enough for an offset, doesn't grow for a port without a label near or on the corner."""
+		for offset in (45, 58, 60):
 			with self.subTest(offset=offset):
-				pins =   {"n": Port(PortSide.North, offset=offset), "w": Port(PortSide.West, offset=offset, label="w")}
+				pins =   {"n": Port(PortSide.North, offset=offset), "w": Port(PortSide.West, offset=offset)}
 				layout = self._Block(pins, size=lambda vertex: Size2D(60, 60))
 				box =    layout.Placements[0].BoundingBox
 
@@ -598,6 +598,65 @@ class PortLabels(Testcase):
 		layout = self._Block({"e": Port(PortSide.East, offset=45), **pins})
 
 		self.assertAlmostEqual(5 * 10, layout.Placements[0].BoundingBox.Height)
+
+	def test_OffsetNearCorner_Neighbour(self) -> None:
+		"""The labels of two ports, which are more than the port spacing apart, don't overlap near the last corner."""
+		layout =    self._Block(
+			{"en": Port(PortSide.West, offset=46, label="en"), "clk": Port(PortSide.West, offset=58, label="clk")},
+			size=lambda vertex: Size2D(90, 60)
+		)
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(90, placement.BoundingBox.Width)
+		self.assertAlmostEqual(58 + 5 + 4, placement.BoundingBox.Height)
+		self.assertFalse(overlaps(placement.Ports["en"].LabelBoundingBox, placement.Ports["clk"].LabelBoundingBox))
+
+	def test_OffsetNearCorner_LabelFits(self) -> None:
+		"""A box doesn't grow for an offset on its side, if the port's label fits, whatever the port spacing is."""
+		for portSpacing in (10, 25):
+			for offset, height in ((9, 18), (10, 19), (18, 27), (19, 19 + max(portSpacing, 9))):
+				with self.subTest(portSpacing=portSpacing, offset=offset):
+					layout =    self._Block({"a": Port(PortSide.West, offset=offset, label="a")}, portSpacing=portSpacing)
+					placement = layout.Placements[0]
+
+					self.assertAlmostEqual(height, placement.BoundingBox.Height)
+					self.assertAlmostEqual(placement.BoundingBox.MinY + offset, placement.Ports["a"].Position.Y)
+
+	def test_OffsetNearCorner(self) -> None:
+		"""A box with a minimum size grows as far as a port's label needs, if the port is on its side near the corner."""
+		for side in PortSide:
+			isAlongX = side is PortSide.North or side is PortSide.South
+			for offset, label, width, height in (
+				(46, "clk",    60,          60),
+				(51, "clk",    51 + 9 + 4,  60),
+				(58, "clk",    58 + 9 + 4,  58 + 5 + 4),
+				(60, "clk",    60 + 9 + 4,  60 + 5 + 4),
+				(46, "enable", 46 + 18 + 4, 60)
+			):
+				pins = {"near": Port(side, offset=offset - 30, label="en"), "last": Port(side, offset=offset, label=label)}
+				for direction in LayoutDirection:
+					for style in (BoxStyle(), BoxStyle(header=True)):
+						with self.subTest(
+							side=side.name, offset=offset, label=label, direction=direction.name, header=style.Header
+						):
+							header =    18 if style.Header else 0
+							layout =    self._Block(
+								pins, "reg", direction=direction, defaultBoxStyle=style, size=lambda vertex: Size2D(60, 60 + header)
+							)
+							placement = layout.Placements[0]
+							box =       placement.BoundingBox
+							last =      placement.Ports["last"]
+							center =    last.LabelBoundingBox.Center
+							if isAlongX:
+								self.assertAlmostEqual(width, box.Width)
+								self.assertAlmostEqual(box.MinX + offset, last.Position.X)
+								self.assertAlmostEqual(last.Position.X, center.X)
+							else:
+								self.assertAlmostEqual(header + height, box.Height)
+								self.assertAlmostEqual(box.MinY + header + offset, last.Position.Y)
+								self.assertAlmostEqual(last.Position.Y, center.Y)
+
+							self.assertFalse(overlaps(placement.Ports["near"].LabelBoundingBox, last.LabelBoundingBox))
 
 	def test_Directions(self) -> None:
 		"""A port's side and its label's place are those on the screen, in every direction."""

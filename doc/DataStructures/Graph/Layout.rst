@@ -209,10 +209,12 @@ direction. The ports of a side are spread evenly, sorted by their order or by th
 included, and a box grows, if its ports need more room than ``portSpacing`` between two of them. Ports with an offset
 divide their side into gaps: each other port in turn goes into the gap, in which it keeps the largest distance to its
 neighbours. An offset beyond the side grows the box, up to the port's room behind it: ``portSpacing``, or half the
-port's label plus the padding, whichever is larger. A port on a side facing along the rank, or on the side facing away
-from the edge's other end, is connected through a lane beside the box. Ports, whose order the layout chooses, are
-sorted, so that their lines don't cross beside the box; ports of a given order keep it, even if their lines cross there.
-The innermost lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
+port's label plus the padding, whichever is larger. An offset on the side grows the box only, if half the port's label
+plus the padding doesn't fit between the port and the last corner, and only as far as the label needs. A port on a side
+facing along the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
+Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside the box; ports of a given
+order keep it, even if their lines cross there. The innermost lane, like the innermost self-loop, is at least an
+arrowhead's length (``arrowLength``) away from the box.
 
 .. code-block:: python
 
@@ -294,7 +296,9 @@ A block's pins are named inside the block, next to the pin: a named port carries
      print(name, port.Label, port.LabelBoundingBox)
 
 * A label is inside the box, ``padding`` away from the border: on the west and east side beside the port, on the north
-  and south side below or above it. A label keeps inside its side, also of a port near a corner.
+  and south side below or above it. At an offset close to the side's last corner, the box grows as far as the label
+  needs, so it stays beside the port (see :ref:`STRUCT/Graph/Layout/Ports`). At an offset close to the first corner,
+  the label moves away from the port and keeps inside its side.
 * The vertex' label stays centered (``BoxStyle()``, the default): the box grows by twice the longer label of the west
   and east side (and of the north and south side) plus the padding, so the vertex' label is between the labels
   of opposite sides. A box is at least as tall as a label on its west or east side, and as wide as a label on its north
