@@ -90,7 +90,28 @@ class Terminals(Testcase):
 		self.assertIs(point, terminal.Point)
 		self.assertIs(PortSide.East, terminal.Side)
 		self.assertIsNone(terminal.Owner)
+		self.assertIsNone(terminal.Slide)
 		self.assertEqual("<Terminal (60, 20) East>", repr(terminal))
+
+	def test_Slide(self) -> None:
+		self.assertEqual((5, 35), Terminal(Point2D(60, 20), PortSide.East, slide=(5, 35)).Slide)
+		self.assertEqual((55, 65), Terminal(Point2D(60, 20), PortSide.South, slide=(55, 65)).Slide)
+
+	def test_Slide_Parameters(self) -> None:
+		noRange = "Parameter 'slide' is not a tuple of two numbers."
+		outside = "Parameter 'point' is outside of the range given by parameter 'slide'."
+		for side, slide, exceptionType, message in (
+			(PortSide.East,  5,          TypeError,  noRange),
+			(PortSide.East,  [5, 35],    TypeError,  noRange),
+			(PortSide.East,  (5, 6, 35), TypeError,  noRange),
+			(PortSide.East,  ("5", 35),  TypeError,  noRange),
+			(PortSide.East,  (25, 35),   ValueError, outside),
+			(PortSide.North, (5, 35),    ValueError, outside)
+		):
+			with self.subTest(side=side.name, slide=slide):
+				with self.assertRaises(exceptionType) as context:
+					Terminal(Point2D(60, 20), side, slide=slide)
+				self.assertEqual(message, str(context.exception))
 
 	def test_Owner(self) -> None:
 		obstacle = Obstacle("a", BoundingBox2D(0, 0, 60, 40))
@@ -144,6 +165,7 @@ class Terminals(Testcase):
 		], places(terminals))
 		for terminal in terminals:
 			self.assertIs(obstacle, terminal.Owner)
+			self.assertEqual((4, 36) if terminal.Side in (PortSide.East, PortSide.West) else (6, 54), terminal.Slide)
 
 	def test_BoxSides_Parameters(self) -> None:
 		with self.assertRaises(ValueError) as valueContext:

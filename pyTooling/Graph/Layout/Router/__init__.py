@@ -180,19 +180,33 @@ class Terminal(metaclass=ExtendedType, slots=True):
 	The route leaves and enters the point perpendicular to the side: on the south side, it starts with a line downwards.
 	On the border of a container, a terminal may also lead inwards: on the container's west side, a terminal of side
 	:attr:`~pyTooling.Graph.Layout.PortSide.East` starts a route to a box inside of the container.
+
+	A terminal with a slide range isn't bound to its point: the router may move it along its side to separate it from
+	other routes. A pin has no slide range.
 	"""
 
-	_point: Point2D[float]      #: The point, where the route starts or ends.
-	_side:  PortSide            #: The side of the box, on which the route leaves the point.
-	_owner: Nullable[Obstacle]  #: The obstacle, on whose border the point is, or ``None``.
+	_point: Point2D[float]                   #: The point, where the route starts or ends.
+	_side:  PortSide                         #: The side of the box, on which the route leaves the point.
+	_owner: Nullable[Obstacle]               #: The obstacle, on whose border the point is, or ``None``.
+	_slide: Nullable[tuple[float, float]]    #: Range of the coordinate along the side, or ``None`` for a pin.
 
-	def __init__(self, point: Point2D[float], side: PortSide, *, owner: Nullable[Obstacle] = None) -> None:
+	def __init__(
+		self,
+		point: Point2D[float],
+		side:  PortSide,
+		*,
+		owner: Nullable[Obstacle] = None,
+		slide: Nullable[tuple[float, float]] = None
+	) -> None:
 		"""
 		Initializes a terminal.
 
 		:param point:        The point, where the route starts or ends.
 		:param side:         The side of the box, on which the route leaves the point.
 		:param owner:        Optional, the obstacle, on whose border the point is. Default: ``None``, no obstacle.
+		:param slide:        Optional, the range, in which the router may move the terminal along its side: the smallest and
+		                     the largest y-coordinate on the east and west side, x-coordinate on the north and south side.
+		                     Default: ``None``, the terminal stays at its point.
 		:raises ValueError:  If parameter 'point' is None.
 		:raises TypeError:   If parameter 'point' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
 		:raises ValueError:  If parameter 'side' is None.
@@ -200,6 +214,8 @@ class Terminal(metaclass=ExtendedType, slots=True):
 		:raises TypeError:   If parameter 'owner' is not of type :class:`Obstacle`.
 		:raises LayoutError: If the box of parameter 'owner' has parameter 'point' not on the side given by parameter
 		                     'side'; for a container, also not on the opposite side.
+		:raises TypeError:   If parameter 'slide' is not a tuple of two numbers.
+		:raises ValueError:  If parameter 'slide' is a range, which parameter 'point' is outside of.
 		"""
 		if point is None:
 			raise ValueError("Parameter 'point' is None.")
@@ -240,14 +256,30 @@ class Terminal(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Expected a point on the border of {owner!r}.")
 				raise ex from ValueError("Parameter 'point' is not on the side given by parameter 'side' of parameter 'owner'.")
 
+		if slide is not None:
+			isRange = isinstance(slide, tuple) and len(slide) == 2 and all(isinstance(end, (float, int)) for end in slide)
+			if not isRange:
+				ex = TypeError("Parameter 'slide' is not a tuple of two numbers.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(slide)}'.")
+				raise ex
+
+			coordinate = point._y if side is PortSide.East or side is PortSide.West else point._x
+			if not slide[0] - 1e-6 <= coordinate <= slide[1] + 1e-6:
+				ex = ValueError("Parameter 'point' is outside of the range given by parameter 'slide'.")
+				ex.add_note(f"Got coordinate {coordinate} and range {slide[0]}..{slide[1]}.")
+				raise ex
+
 		self._point = point
 		self._side =  side
 		self._owner = owner
+		self._slide = slide
 
 	@classmethod
 	def BoxSides(cls, obstacle: Obstacle) -> tuple[Terminal, ...]:
 		"""
-		Return a terminal in the middle of each side of an obstacle's box.
+		Return a terminal in the middle of each side of an obstacle's box, which may slide along the side.
+
+		A sliding terminal keeps a tenth of the side's length away from the corners.
 
 		:param obstacle:    The obstacle.
 		:returns:           A 4-tuple consisting of:
@@ -266,14 +298,40 @@ class Terminal(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(obstacle)}'.")
 			raise ex
 
-		box =    obstacle._boundingBox
-		center = box.Center
+		center = obstacle._boundingBox.Center
 		return (
-			cls(Point2D(box._maxX, center._y), PortSide.East,  owner=obstacle),
-			cls(Point2D(center._x, box._maxY), PortSide.South, owner=obstacle),
-			cls(Point2D(box._minX, center._y), PortSide.West,  owner=obstacle),
-			cls(Point2D(center._x, box._minY), PortSide.North, owner=obstacle)
+			cls._OnBorder(obstacle, PortSide.East,  center._y),
+			cls._OnBorder(obstacle, PortSide.South, center._x),
+			cls._OnBorder(obstacle, PortSide.West,  center._y),
+			cls._OnBorder(obstacle, PortSide.North, center._x)
 		)
+
+	@classmethod
+	def _OnBorder(cls, obstacle: Obstacle, border: PortSide, coordinate: float, inwards: bool = False) -> Terminal:
+		"""
+		Return a terminal on a side of an obstacle's box, which may slide along the side.
+
+		:param obstacle:   The obstacle.
+		:param border:     The side of the box.
+		:param coordinate: The coordinate along the side.
+		:param inwards:    Optional, if ``True``, the route leaves to the inside of the box. Default: ``False``.
+		:returns:          The terminal.
+		"""
+		box = obstacle._boundingBox
+		if border is PortSide.East or border is PortSide.West:
+			point =  Point2D(box._maxX if border is PortSide.East else box._minX, coordinate)
+			low =    box._minY
+			high =   box._maxY
+			inside = PortSide.West if border is PortSide.East else PortSide.East
+		else:
+			point =  Point2D(coordinate, box._maxY if border is PortSide.South else box._minY)
+			low =    box._minX
+			high =   box._maxX
+			inside = PortSide.North if border is PortSide.South else PortSide.South
+
+		margin = (high - low) / 10
+		slide =  (min(low + margin, coordinate), max(high - margin, coordinate))
+		return cls(point, inside if inwards else border, owner=obstacle, slide=slide)
 
 	@readonly
 	def Point(self) -> Point2D[float]:
@@ -301,6 +359,15 @@ class Terminal(metaclass=ExtendedType, slots=True):
 		:returns: The obstacle, or ``None``, if the terminal belongs to no obstacle.
 		"""
 		return self._owner
+
+	@readonly
+	def Slide(self) -> Nullable[tuple[float, float]]:
+		"""
+		Read-only property to access the range, in which the terminal may move along its side (:attr:`_slide`).
+
+		:returns: A 2-tuple consisting of the smallest and the largest coordinate, or ``None``, if the terminal is a pin.
+		"""
+		return self._slide
 
 	def __repr__(self) -> str:
 		"""
@@ -358,10 +425,10 @@ def candidateTerminals(source: Obstacle, destination: Obstacle) -> tuple[tuple[T
 		if isInside and box._minY <= innerBox._minY and innerBox._maxY <= box._maxY:
 			center =    innerBox.Center
 			terminals = (
-				Terminal(Point2D(box._maxX, center._y), PortSide.West,  owner=outer),
-				Terminal(Point2D(center._x, box._maxY), PortSide.North, owner=outer),
-				Terminal(Point2D(box._minX, center._y), PortSide.East,  owner=outer),
-				Terminal(Point2D(center._x, box._minY), PortSide.South, owner=outer)
+				Terminal._OnBorder(outer, PortSide.East,  center._y, inwards=True),
+				Terminal._OnBorder(outer, PortSide.South, center._x, inwards=True),
+				Terminal._OnBorder(outer, PortSide.West,  center._y, inwards=True),
+				Terminal._OnBorder(outer, PortSide.North, center._x, inwards=True)
 			)
 			sides = Terminal.BoxSides(inner)
 			return (terminals, sides) if outer is source else (sides, terminals)
@@ -393,19 +460,19 @@ def candidateTerminals(source: Obstacle, destination: Obstacle) -> tuple[tuple[T
 	y = findOverlap(sourceBox._minY, sourceBox._maxY, destinationBox._minY, destinationBox._maxY)
 	if y is not None:
 		if sourceBox._maxX < destinationBox._minX:
-			sources.append(Terminal(Point2D(sourceBox._maxX, y), PortSide.East, owner=source))
-			destinations.append(Terminal(Point2D(destinationBox._minX, y), PortSide.West, owner=destination))
+			sources.append(Terminal._OnBorder(source, PortSide.East, y))
+			destinations.append(Terminal._OnBorder(destination, PortSide.West, y))
 		elif destinationBox._maxX < sourceBox._minX:
-			sources.append(Terminal(Point2D(sourceBox._minX, y), PortSide.West, owner=source))
-			destinations.append(Terminal(Point2D(destinationBox._maxX, y), PortSide.East, owner=destination))
+			sources.append(Terminal._OnBorder(source, PortSide.West, y))
+			destinations.append(Terminal._OnBorder(destination, PortSide.East, y))
 
 	x = findOverlap(sourceBox._minX, sourceBox._maxX, destinationBox._minX, destinationBox._maxX)
 	if x is not None:
 		if sourceBox._maxY < destinationBox._minY:
-			sources.append(Terminal(Point2D(x, sourceBox._maxY), PortSide.South, owner=source))
-			destinations.append(Terminal(Point2D(x, destinationBox._minY), PortSide.North, owner=destination))
+			sources.append(Terminal._OnBorder(source, PortSide.South, x))
+			destinations.append(Terminal._OnBorder(destination, PortSide.North, x))
 		elif destinationBox._maxY < sourceBox._minY:
-			sources.append(Terminal(Point2D(x, sourceBox._minY), PortSide.North, owner=source))
-			destinations.append(Terminal(Point2D(x, destinationBox._maxY), PortSide.South, owner=destination))
+			sources.append(Terminal._OnBorder(source, PortSide.North, x))
+			destinations.append(Terminal._OnBorder(destination, PortSide.South, x))
 
 	return tuple(sources), tuple(destinations)
