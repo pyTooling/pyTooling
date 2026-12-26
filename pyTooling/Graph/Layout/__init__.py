@@ -265,22 +265,36 @@ class Port(metaclass=ExtendedType, slots=True):
 	A port names the side of the box, at which the edge leaves or enters it (:attr:`PortConstraint.FixedSide`).
 	Additionally, it gives the rank of the port among the ports of its side (:attr:`PortConstraint.FixedOrder`), or its
 	distance from the side's first corner (:attr:`PortConstraint.FixedPosition`): the left corner of the north and south
-	side, the upper corner of the east and west side. Ports of equal side, order and offset are one connection point.
+	side, the upper corner of the east and west side. In a box with a header row (:attr:`VertexPlacement.Header`), the
+	offset of a port on the east and west side counts from the separator, so it doesn't depend on the font's size. Ports
+	of equal side, order and offset are one connection point.
+
+	A named port may have a :attr:`Label`, like a pin's name, which is written inside the box next to the port.
 	"""
 
 	_side:   PortSide         #: The side of the box.
 	_order:  Nullable[int]    #: Rank among the ports of the side, counted from the side's first corner.
 	_offset: Nullable[float]  #: Distance of the port from the side's first corner.
+	_label:  Nullable[str]    #: The text written inside the box next to the port, or ``None``.
 
-	def __init__(self, side: PortSide, *, order: Nullable[int] = None, offset: Nullable[float] = None) -> None:
+	def __init__(
+		self,
+		side:   PortSide,
+		*,
+		order:  Nullable[int] = None,
+		offset: Nullable[float] = None,
+		label:  Nullable[str] = None
+	) -> None:
 		"""
 		Initializes a port on a side of a vertex' box.
 
 		:param side:        The side of the box.
 		:param order:       Optional, rank among the ports of the side, counted from the side's first corner. Default:
 		                    ``None``, the layout orders the ports.
-		:param offset:      Optional, distance of the port from the side's first corner. Default: ``None``, the layout
-		                    positions the port.
+		:param offset:      Optional, distance of the port from the side's first corner; on the east and west side of a
+		                    box with a header row, from the separator. Default: ``None``, the layout positions the port.
+		:param label:       Optional, text written inside the box next to the port, lines separated by newlines; only a
+		                    named port has a label. Default: ``None``, no label.
 		:raises ValueError: If parameter 'side' is None.
 		:raises TypeError:  If parameter 'side' is not of type :class:`PortSide`.
 		:raises TypeError:  If parameter 'order' is not of type :class:`int`.
@@ -289,6 +303,8 @@ class Port(metaclass=ExtendedType, slots=True):
 		:raises ValueError: If parameter 'offset' is negative.
 		:raises ValueError: If parameters 'order' and 'offset' are both given. |br|
 		                    A port at a given position has no order.
+		:raises TypeError:  If parameter 'label' is not of type :class:`str`.
+		:raises ValueError: If parameter 'label' is empty.
 		"""
 		if side is None:
 			raise ValueError("Parameter 'side' is None.")
@@ -321,9 +337,18 @@ class Port(metaclass=ExtendedType, slots=True):
 				ex.add_note("A port at a given position has no order.")
 				raise ex
 
+		if label is not None:
+			if not isinstance(label, str):
+				ex = TypeError("Parameter 'label' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+				raise ex
+			elif label == "":
+				raise ValueError("Parameter 'label' is empty.")
+
 		self._side =   side
 		self._order =  order
 		self._offset = offset
+		self._label =  label
 
 	@readonly
 	def Side(self) -> PortSide:
@@ -353,6 +378,15 @@ class Port(metaclass=ExtendedType, slots=True):
 		return self._offset
 
 	@readonly
+	def Label(self) -> Nullable[str]:
+		"""
+		Read-only property to access the text written inside the box next to the port (:attr:`_label`).
+
+		:returns: The label, lines separated by newlines, or ``None``, if the port has no label.
+		"""
+		return self._label
+
+	@readonly
 	def Constraint(self) -> PortConstraint:
 		"""
 		Read-only property to return, how much a layout may change the port.
@@ -370,14 +404,15 @@ class Port(metaclass=ExtendedType, slots=True):
 		"""
 		Return a detailed string representation of the port.
 
-		:returns: The side, and the order or the offset.
+		:returns: The side, the order or the offset, and the label.
 		"""
+		label = "" if self._label is None else f" label={self._label!r}"
 		if self._offset is not None:
-			return f"<Port {self._side.name} offset={self._offset}>"
+			return f"<Port {self._side.name} offset={self._offset}{label}>"
 		elif self._order is not None:
-			return f"<Port {self._side.name} order={self._order}>"
+			return f"<Port {self._side.name} order={self._order}{label}>"
 
-		return f"<Port {self._side.name}>"
+		return f"<Port {self._side.name}{label}>"
 
 
 @export
@@ -479,12 +514,16 @@ class BaseWithBoundingBox(Base[ParentType]):
 class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 	"""
 	The box of a vertex in a layout: its label, its bounding box, its rank, its order in the rank and its named ports.
+
+	A box may have a header row at its top, which holds the label, like a block's name above its pins: a separator across
+	the box closes it, :attr:`Header` below the box' top, and the ports of the box' west and east side are below it.
 	"""
 
 	_vertex: _Vertex                                  #: The placed vertex.
 	_label:  str                                      #: The text shown in the box, lines separated by newlines.
 	_rank:   int                                      #: Index of the rank holding the vertex.
 	_order:  int                                      #: Index of the vertex in its rank, counted along the rank.
+	_header: Nullable[float]                          #: Height of the header row with the label, or ``None``.
 	_ports:  Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
 
 	def __init__(
@@ -495,6 +534,7 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		rank:        int,
 		order:       int,
 		*,
+		header:      Nullable[float] = None,
 		parent:      Nullable[GraphLayout] = None
 	) -> None:
 		"""
@@ -505,6 +545,8 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:param boundingBox:              The box of the vertex.
 		:param rank:                     Index of the rank holding the vertex.
 		:param order:                    Index of the vertex in its rank.
+		:param header:                   Optional, height of the header row with the label: the distance of the
+		                                 separator below the box' top. Default: ``None``, the label is centered in the box.
 		:param parent:                   Optional, the layout holding the placement. Default: ``None``, no layout.
 		:raises ValueError:              If parameter 'vertex' is None.
 		:raises TypeError:               If parameter 'vertex' is not of type :class:`~pyTooling.Graph.Vertex`.
@@ -519,6 +561,8 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:raises ValueError:              If parameter 'order' is None.
 		:raises TypeError:               If parameter 'order' is not of type :class:`int`.
 		:raises ValueError:              If parameter 'order' is negative.
+		:raises TypeError:               If parameter 'header' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:              If parameter 'header' isn't positive or exceeds the box' height.
 		:raises TypeError:               If parameter 'parent' is not of type :class:`GraphLayout`.
 		:raises DuplicatePlacementError: If the layout given by parameter 'parent' places the vertex already.
 		"""
@@ -553,10 +597,22 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 				ex.add_note(f"Got value '{index}'.")
 				raise ex
 
+		if header is not None:
+			if not isinstance(header, (float, int)):
+				ex = TypeError("Parameter 'header' is not of type 'float' or 'int'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(header)}'.")
+				raise ex
+			elif not 0 < header <= boundingBox._maxY - boundingBox._minY:
+				ex = ValueError("Parameter 'header' isn't positive or exceeds the box' height.")
+				ex.add_note(f"Got value '{header}'.")
+				ex.add_note(f"Got height '{boundingBox._maxY - boundingBox._minY}' of the box.")
+				raise ex
+
 		self._vertex = vertex
 		self._label =  label
 		self._rank =   rank
 		self._order =  order
+		self._header = header
 		self._ports =  None
 
 		if parent is not None:
@@ -603,6 +659,18 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		return self._order
 
 	@readonly
+	def Header(self) -> Nullable[float]:
+		"""
+		Read-only property to access the height of the header row with the label (:attr:`_header`).
+
+		The header row is at the box' top: a separator across the box closes it, this distance below the box' top. The
+		ports of the box' west and east side, and the labels of the ports, are below the separator.
+
+		:returns: The height, or ``None``, if the label is centered in the box.
+		"""
+		return self._header
+
+	@readonly
 	def Ports(self) -> Nullable[dict[Hashable, PortPlacement]]:
 		"""
 		Read-only property to access the vertex' named ports by their name (:attr:`_ports`).
@@ -642,25 +710,30 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 @export
 class PortPlacement(Base[VertexPlacement]):
 	"""
-	A named port of a vertex in a layout: the side of the vertex' box and the port's position on it.
+	A named port of a vertex in a layout: the side of the vertex' box, the port's position on it, and its label.
 
 	A route of an edge using the port starts or ends at :attr:`Position`; a named port, which no edge uses, has a
-	position, too.
+	position, too. A port's :attr:`Label` is written into :attr:`LabelBoundingBox`, which is inside the vertex' box, next
+	to the port.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (VertexPlacement, )  #: A named port is held by its vertex' placement.
 
-	_name:     Hashable        #: The name of the port, unique within its vertex.
-	_side:     PortSide        #: The side of the box.
-	_position: Point2D[float]  #: The position of the port on the border of the box.
+	_name:             Hashable                        #: The name of the port, unique within its vertex.
+	_side:             PortSide                        #: The side of the box.
+	_position:         Point2D[float]                  #: The position of the port on the border of the box.
+	_label:            Nullable[str]                   #: The text written next to the port, or ``None``.
+	_labelBoundingBox: Nullable[BoundingBox2D[float]]  #: The box of the label, or ``None`` without label.
 
 	def __init__(
 		self,
-		name:     Hashable,
-		side:     PortSide,
-		position: Point2D[float],
+		name:             Hashable,
+		side:             PortSide,
+		position:         Point2D[float],
 		*,
-		parent:   Nullable[VertexPlacement] = None
+		label:            Nullable[str] = None,
+		labelBoundingBox: Nullable[BoundingBox2D[float]] = None,
+		parent:           Nullable[VertexPlacement] = None
 	) -> None:
 		"""
 		Initializes the placement of a named port and registers it at its vertex' placement.
@@ -668,6 +741,10 @@ class PortPlacement(Base[VertexPlacement]):
 		:param name:                The name of the port, unique within its vertex.
 		:param side:                The side of the box.
 		:param position:            The position of the port on the border of the box.
+		:param label:               Optional, text written next to the port, lines separated by newlines. Default:
+		                            ``None``, no label.
+		:param labelBoundingBox:    Optional, box of the label; required with parameter 'label'. Default: ``None``, no
+		                            label.
 		:param parent:              Optional, the placement of the vertex having the port. Default: ``None``, no vertex.
 		:raises ValueError:         If parameter 'name' is None.
 		:raises TypeError:          If parameter 'name' is not hashable.
@@ -675,6 +752,12 @@ class PortPlacement(Base[VertexPlacement]):
 		:raises TypeError:          If parameter 'side' is not of type :class:`PortSide`.
 		:raises ValueError:         If parameter 'position' is None.
 		:raises TypeError:          If parameter 'position' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:          If parameter 'label' is not of type :class:`str`.
+		:raises ValueError:         If parameter 'label' is empty.
+		:raises ValueError:         If parameter 'labelBoundingBox' is None, while parameter 'label' is given.
+		:raises TypeError:          If parameter 'labelBoundingBox' is not of type
+		                            :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises ValueError:         If parameter 'labelBoundingBox' is given without parameter 'label'.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`VertexPlacement`.
 		:raises DuplicatePortError: If the placement given by parameter 'parent' has a named port with the same name.
 		"""
@@ -701,9 +784,28 @@ class PortPlacement(Base[VertexPlacement]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(position)}'.")
 			raise ex
 
-		self._name =     name
-		self._side =     side
-		self._position = position
+		if label is not None:
+			if not isinstance(label, str):
+				ex = TypeError("Parameter 'label' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(label)}'.")
+				raise ex
+			elif label == "":
+				raise ValueError("Parameter 'label' is empty.")
+
+			if labelBoundingBox is None:
+				raise ValueError("Parameter 'labelBoundingBox' is None, while parameter 'label' is given.")
+			elif not isinstance(labelBoundingBox, BoundingBox2D):
+				ex = TypeError("Parameter 'labelBoundingBox' is not of type 'BoundingBox2D'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(labelBoundingBox)}'.")
+				raise ex
+		elif labelBoundingBox is not None:
+			raise ValueError("Parameter 'labelBoundingBox' is given without parameter 'label'.")
+
+		self._name =             name
+		self._side =             side
+		self._position =         position
+		self._label =            label
+		self._labelBoundingBox = labelBoundingBox
 
 		if parent is not None:
 			parent._AddPort(self)
@@ -737,13 +839,32 @@ class PortPlacement(Base[VertexPlacement]):
 		"""
 		return self._position
 
+	@readonly
+	def Label(self) -> Nullable[str]:
+		"""
+		Read-only property to access the text written next to the port (:attr:`_label`).
+
+		:returns: The label, lines separated by newlines, or ``None``, if the port has no label.
+		"""
+		return self._label
+
+	@readonly
+	def LabelBoundingBox(self) -> Nullable[BoundingBox2D[float]]:
+		"""
+		Read-only property to access the box of the label (:attr:`_labelBoundingBox`).
+
+		:returns: The bounding box inside the vertex' box, or ``None``, if the port has no label.
+		"""
+		return self._labelBoundingBox
+
 	def __repr__(self) -> str:
 		"""
 		Return a detailed string representation of the named port.
 
-		:returns: The name, the side and the position.
+		:returns: The name, the side, the position and the label.
 		"""
-		return f"<PortPlacement {self._name!r} {self._side.name} {self._position!r}>"
+		label = "" if self._label is None else f" label={self._label!r}"
+		return f"<PortPlacement {self._name!r} {self._side.name} {self._position!r}{label}>"
 
 
 @export
@@ -980,7 +1101,7 @@ class EdgeRoute(Base["GraphLayout"]):
 		"""
 		Read-only property to access the points of the route (:attr:`_points`).
 
-		:returns: The points, from the source's box to the destination's box.
+		:returns: A tuple containing the points, from the source's box to the destination's box.
 		"""
 		return self._points
 
@@ -1060,7 +1181,7 @@ class EdgeRoute(Base["GraphLayout"]):
 		Read-only property to access the points, where the route branches off another route of its bus
 		(:attr:`_junctions`).
 
-		:returns: The junctions; empty, if the route isn't part of a bus or branches off nowhere.
+		:returns: A tuple containing the junctions; empty, if the route isn't part of a bus or branches off nowhere.
 		"""
 		return self._junctions
 
@@ -1708,7 +1829,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the placements of the vertices (:attr:`_placements`).
 
-		:returns: The placements, in the order they were added.
+		:returns: A tuple containing the placements, in the order they were added.
 		"""
 		return tuple(self._placements.values())
 
@@ -1726,7 +1847,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the routes of the edges (:attr:`_routes`).
 
-		:returns: The routes, in the order they were added.
+		:returns: A tuple containing the routes, in the order they were added.
 		"""
 		return tuple(self._routes.values())
 
@@ -1746,7 +1867,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 
 		An omitted edge is routed to a border port, if the layout has a :attr:`Frame`.
 
-		:returns: The omitted edges.
+		:returns: A tuple containing the omitted edges.
 		"""
 		return self._omittedEdges
 
@@ -1898,7 +2019,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the placements of the groups (:attr:`_groups`).
 
-		:returns: The groups, in the order they were added; a group before the groups it encloses.
+		:returns: A tuple containing the groups, in the order they were added; a group before the groups it encloses.
 		"""
 		return tuple(self._groups.values())
 
@@ -1945,7 +2066,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the ports on the frame (:attr:`_borderPorts`).
 
-		:returns: The border ports, in the order they were added.
+		:returns: A tuple containing the border ports, in the order they were added.
 		"""
 		return tuple(self._borderPorts.values())
 

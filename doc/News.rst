@@ -10,6 +10,27 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.9.0 - unreleased <pyTooling/pyTooling/releases/v10.9.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Box sizes and port labels: parameter ``size`` of :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` gives the
+       minimum size of a vertex' box (a :class:`~pyTooling.Cartesian2D.Size2D`), e.g. a pseudo-state's dot or blocks of
+       one size; a longer label grows the box, an empty label keeps one line's height, and a group's vertex keeps the
+       group's box. A named port has a label (:attr:`Port.Label <pyTooling.Graph.Layout.Port.Label>`), like a pin's
+       name: the layout writes it inside the box next to the port, the vertex' label centered between the labels of
+       opposite sides (:attr:`PortPlacement.Label <pyTooling.Graph.Layout.PortPlacement.Label>`,
+       :attr:`~pyTooling.Graph.Layout.PortPlacement.LabelBoundingBox`), and
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws it as an
+       :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the box (style hook ``_PortLabelFill()``). In a box with
+       :class:`BoxStyle(header=True) <pyTooling.Graph.Layout.Layered.BoxStyle>` (parameters ``defaultBoxStyle`` and
+       ``boxStyle``, a function returning a vertex' style), the vertex' label is in a header row above the ports of the
+       west and east side instead, whose offsets count from the separator (:attr:`VertexPlacement.Header
+       <pyTooling.Graph.Layout.VertexPlacement.Header>`); ``CanvasBuilder`` draws the separator (style hook
+       ``_VertexSeparatorStroke()``).
+
 .. topic:: :gh:`v10.8.1 - 26.12.2026 <pyTooling/pyTooling/releases/v10.8.1>`
 
    .. rubric:: CI Pipeline

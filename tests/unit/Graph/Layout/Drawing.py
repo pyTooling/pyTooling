@@ -32,7 +32,7 @@
 Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on a canvas.
 """
 from math                           import pi
-from typing                         import Hashable, Iterable, Optional as Nullable
+from typing                         import ClassVar, Hashable, Iterable, Optional as Nullable
 
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, ArcSegment2D, \
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
@@ -42,9 +42,9 @@ from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineSt
                                            CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
-                                           EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, GraphLayout, \
-                                           GroupPlacement
-from pyTooling.Graph.Layout.Layered import LayeredLayout
+                                           PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
+                                           GraphLayout, GroupPlacement
+from pyTooling.Graph.Layout.Layered import BoxStyle, LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
 
@@ -932,6 +932,165 @@ class Ports(Testcase):
 		self.assertAtPorts(layout, canvas)
 
 
+class PortLabels(Testcase):
+	"""A named port's label is an area label of the vertex' shape, written in the port's label box."""
+
+	_PINS: ClassVar[dict[str, Port]] = {
+		"a":  Port(PortSide.West, label="a"),
+		"s":  Port(PortSide.East, label="sum"),
+		"en": Port(PortSide.North, label="en"),
+		"o":  Port(PortSide.South, label="out"),
+		"nc": Port(PortSide.East)
+	}  #: Named ports on each side of a box; ``nc`` has no label.
+
+	def test_PortLabel(self) -> None:
+		graph = Graph()
+		Vertex(vertexID="add", graph=graph)
+
+		layout =    LayeredLayout(ports=lambda vertex: self._PINS).Compute(graph)
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		shape =     CanvasBuilder(margin=5).Build(layout).Children[0]
+
+		self.assertEqual(["label", ("a", "label"), ("s", "label"), ("en", "label"), ("o", "label")], list(shape.Labels))
+		for name, alignment, x in (
+			("a",  TextAlignment.Left,   placement.Ports["a"].LabelBoundingBox.MinX),
+			("s",  TextAlignment.Right,  placement.Ports["s"].LabelBoundingBox.MaxX),
+			("en", TextAlignment.Center, placement.Ports["en"].LabelBoundingBox.Center.X),
+			("o",  TextAlignment.Center, placement.Ports["o"].LabelBoundingBox.Center.X)
+		):
+			with self.subTest(name=name):
+				label = shape.Labels[(name, "label")]
+				port =  placement.Ports[name]
+
+				self.assertIsInstance(label, AreaLabel)
+				self.assertIs(AreaLabelPlacement.Free, label.Placement)
+				self.assertEqual(port.Label, label.Text.Content)
+				self.assertIs(layout.Font, label.Text.Font)
+				self.assertIs(alignment, label.Text.Alignment)
+				self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+				self.assertEqual(Fill(RGBAColor(0, 0, 0)), label.Text.Fill)
+				self.assertAlmostEqual(box.MinX + 5, label.Position.X)
+				self.assertAlmostEqual(box.MinY + 5, label.Position.Y)
+				self.assertAlmostEqual(x - box.MinX, label.Offset.XOffset)
+				self.assertAlmostEqual(port.LabelBoundingBox.Center.Y - box.MinY, label.Offset.YOffset)
+
+	def test_PortLabel_Corner(self) -> None:
+		"""A box with a corner form keeps the port labels."""
+		graph = Graph()
+		Vertex(vertexID="add", graph=graph)
+
+		layout = LayeredLayout(ports=lambda vertex: self._PINS).Compute(graph)
+		shape =  CanvasBuilder(vertexCorner=ArcCorner(4)).Build(layout).Children[0]
+
+		self.assertIsInstance(shape, CorneredPolygon)
+		self.assertEqual(["label", ("a", "label"), ("s", "label"), ("en", "label"), ("o", "label")], list(shape.Labels))
+
+	def test_PortLabel_GroupVertex(self) -> None:
+		"""A group vertex' shape writes its ports' labels inside the frame."""
+		graph = Graph()
+		busy =  Vertex(vertexID="Busy", graph=graph)
+		busy.EdgeToVertex(Vertex(vertexID="A", graph=graph))
+
+		layout = LayeredLayout(
+			group=lambda vertex: "Busy",
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: {"in": Port(PortSide.West, label="start")} if vertex is busy else None
+		).Compute(graph)
+		frame = layout.GetGroup("Busy").BoundingBox
+		shape = CanvasBuilder(margin=0).Build(layout).Children[0].Children[0]
+		label = shape.Labels[("in", "label")]
+
+		self.assertEqual(["label", ("in", "label")], list(shape.Labels))
+		self.assertEqual("start", label.Text.Content)
+		self.assertIs(TextAlignment.Left, label.Text.Alignment)
+		self.assertAlmostEqual(
+			layout.GetPlacement(busy).Ports["in"].LabelBoundingBox.MinX - frame.MinX, label.Offset.XOffset
+		)
+
+
+class HeaderRows(Testcase):
+	"""A box with a header row writes its label in the header row, with a separator below it."""
+
+	def test_Header(self) -> None:
+		graph = Graph()
+		add =   Vertex(vertexID="add", graph=graph)
+		edge =  Vertex(vertexID="x", graph=graph).EdgeToVertex(add)
+		pins =  {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="sum")}
+
+		layout =    LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			ports=lambda vertex: pins if vertex is add else None,
+			edgePort=lambda vertex, edge: "a" if vertex is add else None,
+			defaultBoxStyle=BoxStyle(header=True)
+		).Compute(graph)
+		placement = layout.GetPlacement(add)
+		box =       placement.BoundingBox
+		builder =   CanvasBuilder(margin=0)
+		children =  builder.Build(layout).Children
+		xShift =    -layout.BoundingBox.MinX
+		yShift =    -layout.BoundingBox.MinY
+
+		self.assertEqual(layout.RouteCount + layout.PlacementCount, len(children))
+		for group in children[layout.RouteCount:]:
+			self.assertIsInstance(group, Group2D)
+			self.assertIsNone(group.Value)
+
+		group = next(child for child in children[layout.RouteCount:] if child.Children[0].Value is add)
+
+		shape, separator = group.Children
+		self.assertIsInstance(shape, Rectangle)
+		self.assertIs(add, shape.Value)
+		self.assertIsInstance(separator, LineSegment2D)
+		self.assertEqual(builder.VertexStroke, separator.Stroke)
+		y = box.MinY + placement.Header + yShift
+		self.assertEqual((box.MinX + xShift, y), (separator.Start.X, separator.Start.Y))
+		self.assertEqual((box.MaxX + xShift, y), (separator.End.X, separator.End.Y))
+
+		label = shape.Labels["label"]
+		self.assertIs(AreaLabelPlacement.Free, label.Placement)
+		self.assertEqual("add", label.Text.Content)
+		self.assertIs(TextAlignment.Center, label.Text.Alignment)
+		self.assertIs(VerticalAnchor.Middle, label.Text.Anchor)
+		self.assertAlmostEqual(box.Width / 2, label.Offset.XOffset)
+		self.assertAlmostEqual(placement.Header / 2, label.Offset.YOffset)
+		self.assertEqual(["label", ("a", "label"), ("s", "label")], list(shape.Labels))
+
+		line = children[0].Children[1].Points[0]
+		port = shape.Ports["a"].AbsolutePosition
+		self.assertEqual((port.X, port.Y), (line.X, line.Y))
+		self.assertTrue(port.Y > y)
+
+	def test_Header_Center(self) -> None:
+		"""A box with a centered label is no group."""
+		graph = Graph()
+		Vertex(vertexID="add", graph=graph)
+
+		shape = CanvasBuilder().Build(LayeredLayout().Compute(graph)).Children[0]
+
+		self.assertIsInstance(shape, Rectangle)
+		self.assertIs(AreaLabelPlacement.Center, shape.Labels["label"].Placement)
+
+	def test_Header_Mixed(self) -> None:
+		"""A box style function: the block with a header row is a group, the terminal beside it a plain box."""
+		graph = Graph()
+		x =     Vertex(vertexID="x", graph=graph)
+		add =   Vertex(vertexID="add", graph=graph)
+		x.EdgeToVertex(add)
+
+		layout = LayeredLayout(boxStyle=lambda vertex: BoxStyle(header=True) if vertex is add else None).Compute(graph)
+		shapes = {}
+		for child in CanvasBuilder().Build(layout).Children[layout.RouteCount:]:
+			shape =               child.Children[0] if isinstance(child, Group2D) else child
+			shapes[shape.Value] = child
+
+		self.assertIsInstance(shapes[x], Rectangle)
+		self.assertIs(AreaLabelPlacement.Center, shapes[x].Labels["label"].Placement)
+		self.assertIsInstance(shapes[add], Group2D)
+		self.assertIsInstance(shapes[add].Children[1], LineSegment2D)
+		self.assertIs(AreaLabelPlacement.Free, shapes[add].Children[0].Labels["label"].Placement)
+
+
 class Styling(Testcase):
 	def test_Override(self) -> None:
 		class KindBuilder(CanvasBuilder):
@@ -981,6 +1140,39 @@ class Styling(Testcase):
 
 		self.assertIs(Rectangle, type(children[1]))
 		self.assertIs(CorneredPolygon, type(children[2]))
+
+	def test_PortLabelFill(self) -> None:
+		class PinBuilder(CanvasBuilder):
+			def _PortLabelFill(self, port: PortPlacement) -> Fill:
+				return Fill(RED) if port.Name == "clk" else super()._PortLabelFill(port)
+
+		graph = Graph()
+		Vertex(vertexID="reg", graph=graph)
+
+		pins =   {"d": Port(PortSide.West, label="d"), "clk": Port(PortSide.West, label="clk")}
+		layout = LayeredLayout(ports=lambda vertex: pins).Compute(graph)
+		shape =  PinBuilder().Build(layout).Children[0]
+
+		self.assertEqual(Fill(RED), shape.Labels[("clk", "label")].Text.Fill)
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), shape.Labels[("d", "label")].Text.Fill)
+
+	def test_VertexSeparatorStroke(self) -> None:
+		"""A derived class draws the separator below a header row with its own line, the box keeps its stroke."""
+		thin = Stroke(0.5, RED)
+
+		class BlockBuilder(CanvasBuilder):
+			def _VertexSeparatorStroke(self, placement: VertexPlacement) -> Stroke:
+				return thin
+
+		graph = Graph()
+		Vertex(vertexID="reg", graph=graph)
+
+		layout =  LayeredLayout(defaultBoxStyle=BoxStyle(header=True)).Compute(graph)
+		builder = BlockBuilder()
+		shape, separator = builder.Build(layout).Children[0].Children
+
+		self.assertEqual(builder.VertexStroke, shape.Stroke)
+		self.assertIs(thin, separator.Stroke)
 
 	def test_PortMarker(self) -> None:
 		class PinBuilder(CanvasBuilder):

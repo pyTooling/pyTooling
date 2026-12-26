@@ -33,12 +33,13 @@ Unit tests for :mod:`pyTooling.Graph.Layout.Grouping`: groups of the layered lay
 """
 from typing                         import Optional as Nullable
 
-from pyTooling.Cartesian2D          import Point2D, BoundingBox2D
+from pyTooling.Cartesian2D          import Point2D, Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing  import Font
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeRoute, GroupPlacement, \
                                            GraphLayout
-from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, LayeredLayout
+from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, \
+                                           BoxStyle, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import stateMachine, controlFlow, blockDiagram, namedPorts, edgePort, boxOverlaps, \
@@ -479,6 +480,25 @@ class Integrated(Testcase):
 								path = group(vertexPlacement.Vertex)
 								if path is not None:
 									self.assertTrue(inside(vertexPlacement.BoundingBox, layout.GetGroup(path).BoundingBox, 10))
+
+	def test_HeaderRows(self) -> None:
+		"""Boxes with header rows in groups laid out integrated."""
+		graph = libraries()
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=library,
+					groupLayout=GroupLayout.Integrated,
+					defaultBoxStyle=BoxStyle(header=True)
+				).Compute(graph)
+
+				for placement in layout.Placements:
+					self.assertAlmostEqual(18, placement.Header)
+
+				self.assertEqual([], frameErrors(layout, library))
+				self.assertEqual([], boxOverlaps(layout))
+				self.assertEqual([], endsOffBorders(layout))
 
 	def test_Deterministic(self) -> None:
 		graph =  libraries()
@@ -976,6 +996,102 @@ class GroupVertices(Testcase):
 		self.assertIs(ports["in"], layout.GetRoute(next(idle.IterateOutboundEdges())).DestinationPort)
 		self.assertIs(ports["out"], layout.GetRoute(next(idle.IterateInboundEdges())).SourcePort)
 		self.assertEqual([], endsOffBorders(layout))
+
+	def test_Size(self) -> None:
+		"""The size function doesn't apply to a group's vertex: its frame is as large as its content."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		plain = LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
+		frame = plain.GetGroup("Busy").BoundingBox
+		for size in (Size2D(300, 200), Size2D(10, 10)):
+			with self.subTest(size=size):
+				layout = LayeredLayout(
+					group=region,
+					groupVertex=lambda vertex: vertex is busy,
+					size=lambda vertex: size if vertex is busy else None
+				).Compute(graph)
+
+				self.assertEqual(frame, layout.GetGroup("Busy").BoundingBox)
+				self.assertEqual(frame, layout.GetPlacement(busy).BoundingBox)
+
+	def test_PortLabels(self) -> None:
+		"""A group vertex' port labels are inside the frame; the content keeps off them."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		idle =  graph.GetVertexByID("Idle")
+		pins =  {
+			"in":   Port(PortSide.West, label="start"),
+			"out":  Port(PortSide.East, label="done"),
+			"halt": Port(PortSide.North),
+			"err":  Port(PortSide.South, label="error")
+		}
+		portNames = {next(idle.IterateOutboundEdges()): "in", next(idle.IterateInboundEdges()): "out"}
+		layout =    LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: pins if vertex is busy else None,
+			edgePort=lambda vertex, edge: portNames.get(edge, None) if vertex is busy else None
+		).Compute(graph)
+		group =   layout.GetGroup("Busy")
+		frame =   group.BoundingBox
+		ports =   layout.GetPlacement(busy).Ports
+		members = [layout.GetPlacement(graph.GetVertexByID(name)).BoundingBox for name in ("A", "B")]
+
+		self.assertAlmostEqual(frame.MinX + 4, ports["in"].LabelBoundingBox.MinX)
+		self.assertAlmostEqual(frame.MaxX - 4, ports["out"].LabelBoundingBox.MaxX)
+		self.assertIsNone(ports["halt"].Label)
+		self.assertAlmostEqual(frame.MaxY - 4, ports["err"].LabelBoundingBox.MaxY)
+		for box in members:
+			self.assertTrue(box.MinX >= ports["in"].LabelBoundingBox.MaxX + 10 - 1e-6)
+			self.assertTrue(box.MaxX <= ports["out"].LabelBoundingBox.MinX - 10 + 1e-6)
+			self.assertTrue(box.MinY >= frame.MinY + group.Header + 10 - 1e-6)
+			self.assertTrue(box.MaxY <= ports["err"].LabelBoundingBox.MinY - 10 + 1e-6)
+
+		self.assertEqual(0, throughBoxes(layout))
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_HeaderRows(self) -> None:
+		"""A group's vertex keeps its label in the group's header; the members get header rows."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		plain = LayeredLayout(group=region, groupVertex=lambda vertex: vertex is busy).Compute(graph)
+		pins =  {"in": Port(PortSide.West, label="start")}
+		ports = {graph.GetVertexByID("A"): pins, graph.GetVertexByID("B"): {"out": Port(PortSide.East, label="done")}}
+		layout = LayeredLayout(
+			group=region,
+			groupVertex=lambda vertex: vertex is busy,
+			ports=lambda vertex: ports.get(vertex, None),
+			defaultBoxStyle=BoxStyle(header=True)
+		).Compute(graph)
+
+		self.assertIsNone(layout.GetPlacement(busy).Header)
+		self.assertEqual(plain.GetGroup("Busy").Header, layout.GetGroup("Busy").Header)
+		for name in ("Idle", "A", "B"):
+			placement = layout.GetPlacement(graph.GetVertexByID(name))
+			self.assertAlmostEqual(18, placement.Header)
+			for port in (placement.Ports or {}).values():
+				self.assertTrue(port.Position.Y > placement.BoundingBox.MinY + placement.Header)
+
+		self.assertEqual(0, throughBoxes(layout))
+		self.assertEqual([], endsOffBorders(layout))
+
+	def test_PortLabels_North(self) -> None:
+		"""A label of a group vertex' north port raises a LayoutError: the header holds the vertex' label."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		pins =  {"halt": Port(PortSide.North, label="halt")}
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(
+				group=region,
+				groupVertex=lambda vertex: vertex is busy,
+				ports=lambda vertex: pins if vertex is busy else None
+			).Compute(graph)
+
+		self.assertEqual("Ports function returned a north port with a label for a group's vertex.", str(context.exception))
+		self.assertListEqual(
+			[f"Got port 'halt' of vertex {busy!r}.", "Return the port without a label, or place it on another side."],
+			context.exception.__notes__
+		)
 
 	def test_EntryPoints(self) -> None:
 		"""A group's vertex as the graph's entry point makes its group the entry point of the enclosing level."""

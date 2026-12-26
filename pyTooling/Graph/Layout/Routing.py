@@ -195,11 +195,15 @@ class RoutingMixin(
 		:param vertex:       The vertex at the edge's end.
 		:param edge:         The edge.
 		:param ports:        The vertex' named ports by name, or ``None``, if it has none.
-		:returns:            The requested port, or ``None`` to let the layout choose it; and the name of the named port,
-		                     or ``None``, if it isn't one.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The requested port, or ``None`` to let the layout choose it.
+		                     * The name of the named port, or ``None``, if the port isn't a named port.
 		:raises TypeError:   If the edge port function returns a name, which isn't hashable.
 		:raises LayoutError: If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:   If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
+		:raises LayoutError: If the port function returns a port with a label. |br|
+		                     Return a port with a label from the ports function as a named port.
 		"""
 		if self._edgePort is not None and (name := self._edgePort(vertex, edge)) is not None:
 			if not isinstance(name, Hashable):
@@ -224,9 +228,16 @@ class RoutingMixin(
 			return None, None
 
 		port = self._port(vertex, edge)
-		if port is not None and not isinstance(port, Port):
+		if port is None:
+			return None, None
+		elif not isinstance(port, Port):
 			ex = TypeError("Port function returned no 'Port'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(port)}' for vertex {vertex!r}.")
+			raise ex
+		elif port._label is not None:
+			ex = LayoutError("Port function returned a port with a label.")
+			ex.add_note(f"Got {port!r} for vertex {vertex!r}.")
+			ex.add_note("Return a port with a label from the ports function as a named port.")
 			raise ex
 
 		return port, None
@@ -250,7 +261,10 @@ class RoutingMixin(
 		:param across:   The coordinate of the box' center across the ranks.
 		:param size:     The size of the box along its rank.
 		:param depth:    The size of the box across the ranks.
-		:returns:        The coordinates along the rank and across the ranks.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The coordinate along the rank.
+		                 * The coordinate across the ranks.
 		"""
 		if side is PortSide.North or side is PortSide.South:
 			return along + position, across + (depth / 2 if side is PortSide.South else -depth / 2)
@@ -347,32 +361,61 @@ class RoutingMixin(
 
 		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys
 
-	def _SideLength(self, spreadCount: int, offsets: list[float], length: float) -> float:
+	def _SideLength(self, spreadCount: int, offsets: list[float], length: float, reserve: float) -> float:
 		"""
 		Return the length of a side of a box, which its connection points need.
 
 		:param spreadCount: Number of connection points spread evenly on the side.
-		:param offsets:     Offsets of the connection points at a given position.
+		:param offsets:     Offsets of the connection points at a given position, counted from the end of parameter
+		                    ``reserve``.
 		:param length:      Length of the side before.
+		:param reserve:     Length at one end of the side, where no connection point is spread: a header row's height, or
+		                    ``0.0``.
 		:returns:           The length of the side, grown, if its connection points need more room.
 		"""
-		return max([length, (spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
+		needed = max([(spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
+		return max(length, reserve + needed)
+
+	def _SpreadRange(self, length: float, reserve: float) -> tuple[float, float]:
+		"""
+		Return the part of a side of a box, on which connection points are spread: the side without a header row's end.
+
+		A header row is at the box' top on the screen, so it takes the upper end of the box' west and east side on the
+		screen: of an abstract side across the ranks for a vertical layout direction, along the rank for a horizontal one.
+		That end is the side's end with the larger coordinate for :attr:`LayoutDirection.BottomToTop
+		<pyTooling.Graph.Layout.LayoutDirection.BottomToTop>`, else the one with the smaller coordinate.
+
+		:param length:  Length of the side.
+		:param reserve: Height of the box' header row, if the side is the box' west or east side on the screen, or ``0.0``.
+		:returns:       A 2-tuple consisting of:
+
+		                * The smallest position, relative to the side's center.
+		                * The largest position, relative to the side's center.
+		"""
+		if reserve == 0:
+			return -length / 2, length / 2
+		elif self._direction is LayoutDirection.BottomToTop:
+			return -length / 2, length / 2 - reserve
+
+		return -length / 2 + reserve, length / 2
 
 	@staticmethod
-	def _SpreadPositions(count: int, fixed: list[float], length: float) -> list[float]:
+	def _SpreadPositions(count: int, fixed: list[float], low: float, high: float) -> list[float]:
 		"""
-		Return the positions of the connection points spread evenly on a side of a box, between the fixed ones.
+		Return the positions of the connection points spread evenly on a part of a side of a box, between the fixed ones.
 
-		The fixed connection points divide the side into gaps. Each spread connection point in turn goes into the gap, in
+		The fixed connection points divide the part into gaps. Each spread connection point in turn goes into the gap, in
 		which it leaves the largest distance to its neighbours; the connection points of a gap are spread evenly in it. So
-		the spread connection points keep their order, and, without fixed ones, divide the side into equal parts.
+		the spread connection points keep their order, and, without fixed ones, divide the part into equal parts. A fixed
+		connection point outside the part divides no gap.
 
-		:param count:  Number of connection points spread evenly.
-		:param fixed:  Positions of the fixed connection points, relative to the side's center.
-		:param length: Length of the side.
-		:returns:      The position of each spread connection point, relative to the side's center, in their order.
+		:param count: Number of connection points spread evenly.
+		:param fixed: Positions of the fixed connection points, relative to the side's center.
+		:param low:   Smallest position of the part, relative to the side's center.
+		:param high:  Largest position of the part, relative to the side's center.
+		:returns:     The position of each spread connection point, relative to the side's center, in their order.
 		"""
-		bounds = [-length / 2] + sorted(fixed) + [length / 2]
+		bounds = [low] + sorted(position for position in fixed if low <= position <= high) + [high]
 		counts = [0] * (len(bounds) - 1)
 		for _ in range(count):
 			gap = max(range(len(counts)), key=lambda number: (bounds[number + 1] - bounds[number]) / (counts[number] + 2))
@@ -392,7 +435,8 @@ class RoutingMixin(
 		chains:      list[list[int]],
 		connections: _Connections,
 		sizes:       list[float],
-		depths:      list[float]
+		depths:      list[float],
+		reserves:    list[float]
 	) -> tuple[list[float], list[float]]:
 		"""
 		Rank the ends of each node by the order, in which their lines meet the channel, for the crossing reduction.
@@ -413,8 +457,13 @@ class RoutingMixin(
 		:param connections: The connections of the chains' ends to the boxes.
 		:param sizes:       The size of each vertex' box along its rank.
 		:param depths:      The size of each vertex' box across the ranks.
-		:returns:           For each end, its rank, if its line leads around the box on the west, and if it leads around the
-		                    box on the east; both are the same for other lines.
+		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                    or ``0.0``; their offsets count from the separator.
+		:returns:           A 2-tuple consisting of:
+
+		                    * For each end, its rank, if its line leads around the box on the west.
+		                    * For each end, its rank, if its line leads around the box on the east. It equals the first one,
+		                      if the line doesn't lead around the box.
 		"""
 		endSide, _, endPoint, points, _, _, _, _, _ = connections
 		flipped =  self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -438,17 +487,22 @@ class RoutingMixin(
 				ordered.append(((group, 0 if order is not None else 1, order if order is not None else 0), key))
 
 			ordered.sort(key=lambda item: item[0])
-			spread = [item for item in ordered if item[1][3] is None]
-			fixed =  [key for _, key in ordered if key[3] is not None]
-			length = self._SideLength(
+			spread =  [item for item in ordered if item[1][3] is None]
+			fixed =   [key for _, key in ordered if key[3] is not None]
+			reserve = reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			length =  self._SideLength(
 				len(spread) + len(fixed) if len(spread) > 0 else 0,
 				[key[3] for key in fixed],
-				sizes[node] if alongRank else depths[node]
+				sizes[node] if alongRank else depths[node],
+				reserve
 			)
 			for key in fixed:
-				estimate[key] = length / 2 - key[3] if flipped and not alongRank else -length / 2 + key[3]
+				offset =        reserve + key[3]
+				estimate[key] = length / 2 - offset if flipped and not alongRank else -length / 2 + offset
 
-			positions = self._SpreadPositions(len(spread), [estimate[key] for key in fixed], length)
+			positions = self._SpreadPositions(
+				len(spread), [estimate[key] for key in fixed], *self._SpreadRange(length, reserve)
+			)
 			start =     0
 			while start < len(spread):
 				stop = start + 1
@@ -504,7 +558,8 @@ class RoutingMixin(
 		position:    list[int],
 		sizes:       list[float],
 		depths:      list[float],
-		loopRoom:    list[float]
+		loopRoom:    list[float],
+		reserves:    list[float]
 	) -> tuple[
 		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
 		list[dict[Hashable, tuple[PortSide, float]]]
@@ -527,12 +582,21 @@ class RoutingMixin(
 		:param sizes:       The size of each vertex' box along its rank, grown in place.
 		:param depths:      The size of each vertex' box across the ranks, grown in place.
 		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
-		:returns:           For each end: its abstract side, its position relative to the box' center (along the rank on
-		                    the north and south side, across the ranks on the west and east side), the offset along the
-		                    rank, at which the route meets the channel, relative to the box' center, the distance of the
-		                    line leading around the box from the box' border (``0`` for others), and the key of its line
-		                    leaving the box; for each vertex: the room its lanes need on its west and on its east side, and
-		                    the abstract side and position of each named port.
+		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                    or ``0.0``; no port is spread there, and their offsets count from the separator.
+		:returns:           An 8-tuple consisting of:
+
+		                    * For each end, its abstract side.
+		                    * For each end, its position relative to the box' center: along the rank on the north and south
+		                      side, across the ranks on the west and east side.
+		                    * For each end, the offset along the rank, at which the route meets the channel, relative to the
+		                      box' center.
+		                    * For each end, the distance of the line leading around the box from the box' border; ``0`` for
+		                      other lines.
+		                    * For each end, the key of its line leaving the box.
+		                    * For each vertex, the room its lanes need on its west side.
+		                    * For each vertex, the room its lanes need on its east side.
+		                    * For each vertex, the abstract side and position of each named port by name.
 		"""
 		endSide, endKey, _, points, slots, lines, lane, other, namedKeys = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -577,8 +641,13 @@ class RoutingMixin(
 			Nested function returning the sort key of a connection point on its side.
 
 			:param key: The connection point.
-			:returns:   Group, given order, position of the other end and number of the first end, decided by the line of
-			            the first end; a named port, which no end uses, sorts as an end after all others.
+			:returns:   A 5-tuple consisting of:
+
+			            * The group, decided by the line of the first end.
+			            * ``0``, if an order is given, otherwise ``1``.
+			            * The given order, otherwise ``0``.
+			            * The position of the other end.
+			            * The number of the first end. A named port, which no end uses, sorts as an end after all others.
 			"""
 			node, side, order, _, _ = key[:5]
 			end =  points[key][0] if len(points[key]) > 0 else endCount
@@ -609,13 +678,15 @@ class RoutingMixin(
 			spread =      [key for key in keys if key[3] is None]
 			fixed =       [key for key in keys if key[3] is not None]
 			spreadCount = len(spread) + len(fixed) if len(spread) > 0 else 0
-			if side is PortSide.North or side is PortSide.South:
-				sizes[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], sizes[node])
+			alongRank =   side is PortSide.North or side is PortSide.South
+			reserve =     reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			if alongRank:
+				sizes[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], sizes[node], reserve)
 			else:
-				depths[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], depths[node])
+				depths[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], depths[node], reserve)
 
 			for key in fixed:
-				value = -length / 2 + key[3]
+				value = -length / 2 + reserve + key[3]
 				if flipped and (side is PortSide.West or side is PortSide.East):
 					value = -value
 
@@ -623,7 +694,8 @@ class RoutingMixin(
 				for end in points[key]:
 					endPosition[end] = value
 
-			for key, value in zip(spread, self._SpreadPositions(len(spread), [keyValue[key] for key in fixed], length)):
+			low, high = self._SpreadRange(length, reserve)
+			for key, value in zip(spread, self._SpreadPositions(len(spread), [keyValue[key] for key in fixed], low, high)):
 				keyValue[key] = value
 				for end in points[key]:
 					endPosition[end] = value
@@ -715,9 +787,12 @@ class RoutingMixin(
 		:param nets: Per net: its smallest and largest coordinate along the rank, the coordinates of its vertical lines
 		             from the upper rank and those of its lines to the lower rank.
 		:param near: Distance, below which two vertical lines count as overlapping.
-		:returns:    The track of each net, counted from the upper rank, ``-1`` for a net without a horizontal line, the
-		             number of tracks, and for each net with a dogleg, the coordinate of the dogleg along the rank and the
-		             track of the second part, else ``None``.
+		:returns:    A 3-tuple consisting of:
+
+		             * For each net, its track, counted from the upper rank; ``-1`` for a net without a horizontal line.
+		             * The number of tracks.
+		             * For each net, the coordinate of its dogleg along the rank and the track of the second part; ``None``
+		               for a net without a dogleg.
 		"""
 		bent =       [number for number, net in enumerate(nets) if net[1] - net[0] > 1e-6]
 		lines =      sorted({line for net in nets for line in (*net[2], *net[3])})
@@ -887,10 +962,14 @@ class RoutingMixin(
 		:param rankOf:   The rank of each node.
 		:param along:    The coordinate of each node's center along its rank.
 		:param channels: The number of channels.
-		:returns:        Per chain and channel it passes: the track of its net (``-1`` for a net of vertical lines only),
-		                 and the coordinates of its junctions on the track (before its dogleg); the number of tracks of
-		                 each channel; per chain and channel it passes: the coordinate of its dogleg along the rank, the
-		                 track after it and the coordinates of the junctions on that track, or ``None``.
+		:returns:        A 4-tuple consisting of:
+
+		                 * Per chain and channel it passes, the track of its net; ``-1`` for a net of vertical lines only.
+		                 * Per chain and channel it passes, the coordinates of its junctions on the track (before its
+		                   dogleg).
+		                 * The number of tracks of each channel.
+		                 * Per chain and channel it passes, the coordinate of its dogleg along the rank, the track after it
+		                   and the coordinates of the junctions on that track; ``None`` without a dogleg.
 		"""
 		segments: list[list[tuple[int, int, float, float, Hashable, Hashable]]] = [[] for _ in range(channels)]
 		for number, chain in enumerate(chains):
@@ -1021,7 +1100,10 @@ class RoutingMixin(
 		                    chain passes, on the track before a dogleg; ``None`` for a polyline.
 		:param obstacles:   For a polyline, the boxes and labels of each rank: node, smallest and largest coordinate along
 		                    the rank and across the ranks; ``None`` for an orthogonal route.
-		:returns:           The points and the junctions, in abstract coordinates.
+		:returns:           A 2-tuple consisting of:
+
+		                    * The points, in abstract coordinates.
+		                    * The junctions, in abstract coordinates.
 		"""
 		ends = []
 		for end in (2 * number, 2 * number + 1):
