@@ -72,10 +72,21 @@ if TYPE_CHECKING:
 
 
 _PlacedPort = tuple[PortSide, Point2D[float]]
-"""A named port, as the layout computes it: its side and its position."""
+"""
+A named port, as the layout computes it: a 2-tuple consisting of:
+
+* The side of the box.
+* The position.
+"""
 
 _PlacedBorderPort = tuple[PortSide, Point2D[float], BoundingBox2D[float]]
-"""A border port, as the layout computes it: its side of the frame, its position and its label's box."""
+"""
+A border port, as the layout computes it: a 3-tuple consisting of:
+
+* The side of the frame.
+* The position.
+* The box of its label.
+"""
 
 
 @export
