@@ -61,7 +61,8 @@ How it works:
 3. A net grows as a tree: the driver is joined with the sink, which is the cheapest to reach, then the tree with the
    next one, until all sinks are joined.
 4. The lines a route uses or crosses get more expensive for the next connections.
-5. Lines on top of each other are spread into parallel tracks (:mod:`pyTooling.Graph.Layout.Router.Nudging`).
+5. The first routes didn't know the later ones. So each connection is routed again, knowing all others.
+6. Lines on top of each other are spread into parallel tracks (:mod:`pyTooling.Graph.Layout.Router.Nudging`).
 """
 from __future__                                import annotations
 
@@ -251,7 +252,12 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		self._obstacles[key] = obstacle
 		return obstacle
 
-	def Route(self, connections: Iterable[Connection], nudge: bool = True) -> dict[Hashable, _Route]:
+	def Route(
+		self,
+		connections:     Iterable[Connection],
+		reroutingPasses: int = 1,
+		nudge:           bool = True
+	) -> dict[Hashable, _Route]:
 		"""
 		Route connectors and nets around the obstacles.
 
@@ -261,6 +267,9 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		:exc:`~pyTooling.Graph.Layout.Router.Connections.UnreachedSinksWarning`.
 
 		:param connections:                    The connectors and nets.
+		:param reroutingPasses:                Optional, how often each connection is routed again, after all of them are
+		                                       routed: each pass takes about as long as the first routing and lowers the
+		                                       number of crossings. Default: ``1``.
 		:param nudge:                          Optional, if ``True``, lines on top of each other are spread into parallel
 		                                       tracks. Default: ``True``.
 		:returns:                              The routes by the connections' keys, in the order of the connections: a
@@ -272,6 +281,9 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		:raises TypeError:                     If an element of parameter 'connections' is not of type
 		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Connector` or
 		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Net`.
+		:raises ValueError:                    If parameter 'reroutingPasses' is None.
+		:raises TypeError:                     If parameter 'reroutingPasses' is not of type :class:`int`.
+		:raises ValueError:                    If parameter 'reroutingPasses' is negative.
 		:raises ValueError:                    If parameter 'nudge' is None.
 		:raises TypeError:                     If parameter 'nudge' is not of type :class:`bool`.
 		:raises DuplicateConnectionError:      If two connections have the same key.
@@ -283,6 +295,17 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		elif not isinstance(connections, Iterable):
 			ex = TypeError("Parameter 'connections' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(connections)}'.")
+			raise ex
+
+		if reroutingPasses is None:
+			raise ValueError("Parameter 'reroutingPasses' is None.")
+		elif not isinstance(reroutingPasses, int):
+			ex = TypeError("Parameter 'reroutingPasses' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(reroutingPasses)}'.")
+			raise ex
+		elif reroutingPasses < 0:
+			ex = ValueError("Parameter 'reroutingPasses' is negative.")
+			ex.add_note(f"Got value '{reroutingPasses}'.")
 			raise ex
 
 		if nudge is None:
@@ -308,46 +331,69 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 
 		graph, search = self._CreateGraph([terminal for connection in given.values() for terminal in connection.Terminals])
 
-		polylines: list[list[tuple[int, int]]] = []
-		found:     dict[Hashable, tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]] = {}
-		for connection in sorted(given.values(), key=self._Priority):
-			if isinstance(connection, Connector):
-				result = self._RouteConnector(connection, graph, search, polylines)
-			else:
-				result = self._RouteNet(connection, graph, search, polylines)
+		found: dict[Hashable, tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]] = {}
+		order = sorted(given.values(), key=self._Priority)
+		for pass_ in range(reroutingPasses + 1):
+			for connection in order:
+				if pass_ > 0:
+					branches, terminals = found.get(connection._key, ([], ()))
+					if all(len(branch) == 2 for branch in branches):
+						# No route was found, or it can't get better.
+						continue
 
-			if result is None:
-				warning = UnroutableConnectionWarning(f"Connection {connection._key!r} has no route.", connection=connection)
-				self._AddNotes(warning, connection.Terminals, graph)
-				WarningCollector.Raise(warning)
-				continue
+					del found[connection._key]
+					for branch in branches:
+						graph.Release(branch)
 
-			found[connection._key] = result
-			for branch in result[0]:
-				polylines.append(branch)
-				graph.Occupy(branch)
+				polylines = [branch for otherBranches, _ in found.values() for branch in otherBranches]
+				if isinstance(connection, Connector):
+					result = self._RouteConnector(connection, graph, search, polylines)
+				else:
+					result = self._RouteNet(connection, graph, search, polylines)
 
+				if result is not None:
+					found[connection._key] = result
+					for branch in result[0]:
+						graph.Occupy(branch)
+
+		self._ReportMissing(given.values(), found, graph)
 		if nudge:
 			found = self._Nudge(found)
 
 		return {key: self._CreateRoute(connection, *found[key]) for key, connection in given.items() if key in found}
 
-	def _AddNotes(
+	def _ReportMissing(
 		self,
-		warning:   UnroutableConnectionWarning | UnreachedSinksWarning,
-		terminals: Iterable[Terminal],
-		graph:     _VisibilityGraph
+		connections: Iterable[Connection],
+		found:       dict[Hashable, tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]],
+		graph:       _VisibilityGraph
 	) -> None:
 		"""
-		Add a note to a warning for each terminal, which has no room for its stub.
+		Report the connections without a route, and the sinks, which the route of a net doesn't reach.
 
-		:param warning:   The warning.
-		:param terminals: The terminals.
-		:param graph:     The visibility graph.
+		:param connections: The connectors and nets.
+		:param found:       The points of the branches, and the terminals of each route, by the connection's key.
+		:param graph:       The visibility graph.
 		"""
-		for terminal in terminals:
-			if len(self._FindStubs((terminal, ), graph)) == 0:
-				warning.add_note(f"No room for a stub of length {self._stubLength} at {terminal!r}.")
+		for connection in connections:
+			if connection._key not in found:
+				missing = connection.Terminals
+				warning = UnroutableConnectionWarning(f"Connection {connection._key!r} has no route.", connection=connection)
+			elif isinstance(connection, Net) and len(found[connection._key][0]) < len(connection._sinks):
+				_, terminals = found[connection._key]
+				missing =      [sink for sink in connection._sinks if not any(sink is terminal for terminal in terminals)]
+				warning =      UnreachedSinksWarning(
+					f"Net {connection._key!r} doesn't reach {len(missing)} of {len(connection._sinks)} sinks.",
+					net=connection, sinks=missing
+				)
+			else:
+				continue
+
+			for terminal in missing:
+				if len(self._FindStubs((terminal, ), graph)) == 0:
+					warning.add_note(f"No room for a stub of length {self._stubLength} at {terminal!r}.")
+
+			WarningCollector.Raise(warning)
 
 	@staticmethod
 	def _ConvertBox(box: BoundingBox2D[float], distance: float = 0.0) -> _Rectangle:
@@ -498,7 +544,7 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		polylines: list[list[tuple[int, int]]]
 	) -> Nullable[tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]]:
 		"""
-		Route a net as a tree, and report the sinks it doesn't reach.
+		Route a net as a tree.
 
 		:param net:       The net.
 		:param graph:     The visibility graph.
@@ -508,7 +554,8 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 
 		                  * The points of the branches, in a list of lists: the first one starts at the driver, the others
 		                    on one before them.
-		                  * The driver and the sink at the end of each branch, in a tuple.
+		                  * The driver and the sink at the end of each branch, in a tuple; a sink, which can't be reached,
+		                    is missing.
 
 		                  Or ``None``, if no sink is reached.
 		"""
@@ -535,14 +582,6 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 			terminals.append(sink)
 			tree.extend(self._TreeLines(polyline, (False, True)))
 			covered.extend([self._Enclose(start, end) for start, end in zip(polyline, polyline[1:])])
-
-		unreached = [sink for sink in net._sinks if not any(sink is terminal for terminal in terminals)]
-		if len(unreached) > 0:
-			warning = UnreachedSinksWarning(
-				f"Net {net._key!r} doesn't reach {len(unreached)} of {len(net._sinks)} sinks.", net=net, sinks=unreached
-			)
-			self._AddNotes(warning, unreached, graph)
-			WarningCollector.Raise(warning)
 
 		return branches, tuple(terminals)
 
