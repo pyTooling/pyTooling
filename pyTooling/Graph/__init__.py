@@ -701,7 +701,6 @@ class Vertex(
 		if subgraph is None:
 			self._graph = graph if graph is not None else Graph()
 			self._subgraph = None
-			self._component = Component(self._graph, vertices=(self,))
 
 			if vertexID is None:
 				self._graph._verticesWithoutID.append(self)
@@ -712,7 +711,6 @@ class Vertex(
 		else:
 			self._graph = subgraph._graph
 			self._subgraph = subgraph
-			self._component = Component(self._graph, vertices=(self,))
 
 			if vertexID is None:
 				subgraph._verticesWithoutID.append(self)
@@ -721,6 +719,7 @@ class Vertex(
 			else:
 				raise DuplicateVertexError(f"Vertex ID '{vertexID}' already exists in this subgraph.", vertexID=vertexID)
 
+		self._component =     Component(self._graph, vertices=(self,))
 		self._views =         {}
 		self._inboundEdges =  []
 		self._outboundEdges = []
@@ -1037,34 +1036,23 @@ class Vertex(
 		   :meth:`LinkFromVertex`
 		      |rarr| Create an inbound link from the referenced vertex to this vertex.
 		"""
-		if self._subgraph is vertex._subgraph:
-			edge = Edge(self, vertex, edgeID, edgeValue, edgeWeight, edgeKind, keyValuePairs)
-
-			self._outboundEdges.append(edge)
-			vertex._inboundEdges.append(edge)
-
-			if self._subgraph is None:
-				# TODO: move into Edge?
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._graph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._graph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-			else:
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._subgraph._edgesWithoutID.append(edge)
-				elif edgeID not in self._subgraph._edgesWithID:
-					self._subgraph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this subgraph.", edgeID=edgeID)
-		else:
+		if self._subgraph is not vertex._subgraph:
 			ex = NotInSameGraph(f"Vertex {self!r} and vertex {vertex!r} are not in the same graph or subgraph.")
 			ex.add_note("An edge can only connect vertices within the same graph or subgraph.")
 			ex.add_note("Use LinkToVertex or LinkFromVertex to connect vertices across subgraph boundaries.")
 			raise ex
+
+		edge = Edge(self, vertex, edgeID, edgeValue, edgeWeight, edgeKind, keyValuePairs)
+
+		# TODO: keep _graph pointer in edge and then register edge on graph?
+		container = self._graph if self._subgraph is None else self._subgraph
+		if edgeID is None:
+			container._edgesWithoutID.append(edge)
+		else:
+			container._edgesWithID[edgeID] = edge
+
+		self._outboundEdges.append(edge)
+		vertex._inboundEdges.append(edge)
 
 		return edge
 
@@ -1105,34 +1093,23 @@ class Vertex(
 		   :meth:`LinkFromVertex`
 		      |rarr| Create an inbound link from the referenced vertex to this vertex.
 		"""
-		if self._subgraph is vertex._subgraph:
-			edge = Edge(vertex, self, edgeID, edgeValue, edgeWeight, edgeKind, keyValuePairs)
-
-			vertex._outboundEdges.append(edge)
-			self._inboundEdges.append(edge)
-
-			if self._subgraph is None:
-				# TODO: move into Edge?
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._graph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._graph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-			else:
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._subgraph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._subgraph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-		else:
+		if self._subgraph is not vertex._subgraph:
 			ex = NotInSameGraph(f"Vertex {self!r} and vertex {vertex!r} are not in the same graph or subgraph.")
 			ex.add_note("An edge can only connect vertices within the same graph or subgraph.")
 			ex.add_note("Use LinkToVertex or LinkFromVertex to connect vertices across subgraph boundaries.")
 			raise ex
+
+		edge = Edge(vertex, self, edgeID, edgeValue, edgeWeight, edgeKind, keyValuePairs)
+
+		# TODO: keep _graph pointer in edge and then register edge on graph?
+		container = self._graph if self._subgraph is None else self._subgraph
+		if edgeID is None:
+			container._edgesWithoutID.append(edge)
+		else:
+			container._edgesWithID[edgeID] = edge
+
+		vertex._outboundEdges.append(edge)
+		self._inboundEdges.append(edge)
 
 		return edge
 
@@ -1151,20 +1128,20 @@ class Vertex(
 		"""
 		Create a new vertex and link that vertex by an outbound edge from this vertex.
 
-		:param vertexID:            Optional, the new vertex' optional ID.
-		:param vertexValue:         Optional, the new vertex' optional value.
-		:param vertexWeight:        Optional, the new vertex' optional weight.
-		:param vertexKeyValuePairs: Optional, mapping (dictionary) of key-value-pairs for the new vertex.
-		:param edgeID:              Optional, the edge's optional ID for the new edge object.
-		:param edgeWeight:          Optional, the edge's optional weight for the new edge object.
-		:param edgeValue:           Optional, the edge's optional value for the new edge object.
-		:param edgeKind:            Optional, the kind of the new edge object. Default: :attr:`EdgeKind.Default`.
-		:param edgeKeyValuePairs:   Optional, mapping (dictionary) of key-value-pairs for the new edge object.
-		:returns:                   The edge object linking this vertex and the created vertex.
-		:raises DuplicateEdgeError: If the given edge ID already exists in this graph or subgraph.
-		:raises NotInSameGraph:     If both vertices are not in the same graph or subgraph. |br|
-		                            Use :meth:`LinkToVertex` or :meth:`LinkFromVertex` to connect vertices across
-		                            subgraph boundaries.
+		The new vertex is created in the same subgraph as this vertex, otherwise in the graph.
+
+		:param vertexID:               Optional, the new vertex' optional ID.
+		:param vertexValue:            Optional, the new vertex' optional value.
+		:param vertexWeight:           Optional, the new vertex' optional weight.
+		:param vertexKeyValuePairs:    Optional, mapping (dictionary) of key-value-pairs for the new vertex.
+		:param edgeID:                 Optional, the edge's optional ID for the new edge object.
+		:param edgeWeight:             Optional, the edge's optional weight for the new edge object.
+		:param edgeValue:              Optional, the edge's optional value for the new edge object.
+		:param edgeKind:               Optional, the kind of the new edge object. Default: :attr:`EdgeKind.Default`.
+		:param edgeKeyValuePairs:      Optional, mapping (dictionary) of key-value-pairs for the new edge object.
+		:returns:                      The edge object linking this vertex and the created vertex.
+		:raises DuplicateEdgeError:    If the given edge ID already exists in this graph or subgraph.
+		:raises DuplicateVertexError:  If the given vertex ID already exists in this graph or subgraph.
 
 		.. seealso::
 
@@ -1179,38 +1156,16 @@ class Vertex(
 		   :meth:`LinkFromVertex`
 		      |rarr| Create an inbound link from the referenced vertex to this vertex.
 		"""
-		vertex = Vertex(vertexID, vertexValue, vertexWeight, vertexKeyValuePairs, graph=self._graph)  # , component=self._component)
+		if self._subgraph is None:
+			if edgeID is not None and edgeID in self._graph._edgesWithID:
+				raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
+		elif edgeID is not None and edgeID in self._subgraph._edgesWithID:
+			raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this subgraph.", edgeID=edgeID)
 
-		if self._subgraph is vertex._subgraph:
-			edge = Edge(self, vertex, edgeID, edgeValue, edgeWeight, edgeKind, edgeKeyValuePairs)
-
-			self._outboundEdges.append(edge)
-			vertex._inboundEdges.append(edge)
-
-			if self._subgraph is None:
-				# TODO: move into Edge?
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._graph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._graph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-			else:
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._subgraph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._subgraph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-		else:
-			ex = NotInSameGraph(f"Vertex {self!r} and vertex {vertex!r} are not in the same graph or subgraph.")
-			ex.add_note("An edge can only connect vertices within the same graph or subgraph.")
-			ex.add_note("Use LinkToVertex or LinkFromVertex to connect vertices across subgraph boundaries.")
-			raise ex
-
-		return edge
+		vertex = Vertex(
+			vertexID, vertexValue, vertexWeight, vertexKeyValuePairs, graph=self._graph, subgraph=self._subgraph
+		)
+		return self.EdgeToVertex(vertex, edgeID, edgeWeight, edgeValue, edgeKind, edgeKeyValuePairs)
 
 	def EdgeFromNewVertex(
 		self,
@@ -1227,20 +1182,20 @@ class Vertex(
 		"""
 		Create a new vertex and link that vertex by an inbound edge to this vertex.
 
-		:param vertexID:            Optional, the new vertex' optional ID.
-		:param vertexValue:         Optional, the new vertex' optional value.
-		:param vertexWeight:        Optional, the new vertex' optional weight.
-		:param vertexKeyValuePairs: Optional, mapping (dictionary) of key-value-pairs for the new vertex.
-		:param edgeID:              Optional, the edge's optional ID for the new edge object.
-		:param edgeWeight:          Optional, the edge's optional weight for the new edge object.
-		:param edgeValue:           Optional, the edge's optional value for the new edge object.
-		:param edgeKind:            Optional, the kind of the new edge object. Default: :attr:`EdgeKind.Default`.
-		:param edgeKeyValuePairs:   Optional, mapping (dictionary) of key-value-pairs for the new edge object.
-		:returns:                   The edge object linking this vertex and the created vertex.
-		:raises DuplicateEdgeError: If the given edge ID already exists in this graph or subgraph.
-		:raises NotInSameGraph:     If both vertices are not in the same graph or subgraph. |br|
-		                            Use :meth:`LinkToVertex` or :meth:`LinkFromVertex` to connect vertices across
-		                            subgraph boundaries.
+		The new vertex is created in the same subgraph as this vertex, otherwise in the graph.
+
+		:param vertexID:               Optional, the new vertex' optional ID.
+		:param vertexValue:            Optional, the new vertex' optional value.
+		:param vertexWeight:           Optional, the new vertex' optional weight.
+		:param vertexKeyValuePairs:    Optional, mapping (dictionary) of key-value-pairs for the new vertex.
+		:param edgeID:                 Optional, the edge's optional ID for the new edge object.
+		:param edgeWeight:             Optional, the edge's optional weight for the new edge object.
+		:param edgeValue:              Optional, the edge's optional value for the new edge object.
+		:param edgeKind:               Optional, the kind of the new edge object. Default: :attr:`EdgeKind.Default`.
+		:param edgeKeyValuePairs:      Optional, mapping (dictionary) of key-value-pairs for the new edge object.
+		:returns:                      The edge object linking this vertex and the created vertex.
+		:raises DuplicateEdgeError:    If the given edge ID already exists in this graph or subgraph.
+		:raises DuplicateVertexError:  If the given vertex ID already exists in this graph or subgraph.
 
 		.. seealso::
 
@@ -1255,38 +1210,16 @@ class Vertex(
 		   :meth:`LinkFromVertex`
 		      |rarr| Create an inbound link from the referenced vertex to this vertex.
 		"""
-		vertex = Vertex(vertexID, vertexValue, vertexWeight, vertexKeyValuePairs, graph=self._graph)  # , component=self._component)
+		if self._subgraph is None:
+			if edgeID is not None and edgeID in self._graph._edgesWithID:
+				raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
+		elif edgeID is not None and edgeID in self._subgraph._edgesWithID:
+			raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this subgraph.", edgeID=edgeID)
 
-		if self._subgraph is vertex._subgraph:
-			edge = Edge(vertex, self, edgeID, edgeValue, edgeWeight, edgeKind, edgeKeyValuePairs)
-
-			vertex._outboundEdges.append(edge)
-			self._inboundEdges.append(edge)
-
-			if self._subgraph is None:
-				# TODO: move into Edge?
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._graph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._graph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-			else:
-				# TODO: keep _graph pointer in edge and then register edge on graph?
-				if edgeID is None:
-					self._subgraph._edgesWithoutID.append(edge)
-				elif edgeID not in self._graph._edgesWithID:
-					self._subgraph._edgesWithID[edgeID] = edge
-				else:
-					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
-		else:
-			ex = NotInSameGraph(f"Vertex {self!r} and vertex {vertex!r} are not in the same graph or subgraph.")
-			ex.add_note("An edge can only connect vertices within the same graph or subgraph.")
-			ex.add_note("Use LinkToVertex or LinkFromVertex to connect vertices across subgraph boundaries.")
-			raise ex
-
-		return edge
+		vertex = Vertex(
+			vertexID, vertexValue, vertexWeight, vertexKeyValuePairs, graph=self._graph, subgraph=self._subgraph
+		)
+		return self.EdgeFromVertex(vertex, edgeID, edgeWeight, edgeValue, edgeKind, edgeKeyValuePairs)
 
 	def LinkToVertex(
 		self,
@@ -1316,6 +1249,7 @@ class Vertex(
 		                                 subgraph boundaries. |br|
 		                                 Use :meth:`EdgeToVertex` or :meth:`EdgeFromVertex` to connect vertices within
 		                                 the same subgraph.
+		:raises NotInSameGraph:          If both vertices are not in the same graph.
 
 		.. seealso::
 
@@ -1335,31 +1269,18 @@ class Vertex(
 			ex.add_note("A link can only connect vertices across subgraph boundaries.")
 			ex.add_note("Use EdgeToVertex or EdgeFromVertex to connect vertices within the same subgraph.")
 			raise ex
-		else:
-			link = Link(self, vertex, linkID, linkValue, linkWeight, linkKind, keyValuePairs)
 
-			if self._subgraph is None or vertex._subgraph is None:
-				# TODO: move into Edge?
-				# TODO: keep _graph pointer in link and then register link on graph?
-				if linkID is None:
-					self._graph._linksWithoutID.append(link)
-				elif linkID not in self._graph._linksWithID:
-					self._graph._linksWithID[linkID] = link
-				else:
-					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in this graph.", linkID=linkID)
+		link = Link(self, vertex, linkID, linkValue, linkWeight, linkKind, keyValuePairs)
+
+		# TODO: keep _graph pointer in link and then register link on graph?
+		for container in link._Containers():
+			if linkID is None:
+				container._linksWithoutID.append(link)
 			else:
-				# TODO: keep _graph pointer in link and then register link on graph?
-				if linkID is None:
-					self._subgraph._linksWithoutID.append(link)
-					vertex._subgraph._linksWithoutID.append(link)
-				elif linkID not in self._subgraph._linksWithID and linkID not in vertex._subgraph._linksWithID:
-					self._subgraph._linksWithID[linkID] = link
-					vertex._subgraph._linksWithID[linkID] = link
-				else:
-					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in one of the subgraphs.", linkID=linkID)
+				container._linksWithID[linkID] = link
 
-			self._outboundLinks.append(link)
-			vertex._inboundLinks.append(link)
+		self._outboundLinks.append(link)
+		vertex._inboundLinks.append(link)
 
 		return link
 
@@ -1391,6 +1312,7 @@ class Vertex(
 		                                 subgraph boundaries. |br|
 		                                 Use :meth:`EdgeToVertex` or :meth:`EdgeFromVertex` to connect vertices within
 		                                 the same subgraph.
+		:raises NotInSameGraph:          If both vertices are not in the same graph.
 
 		.. seealso::
 
@@ -1410,31 +1332,18 @@ class Vertex(
 			ex.add_note("A link can only connect vertices across subgraph boundaries.")
 			ex.add_note("Use EdgeToVertex or EdgeFromVertex to connect vertices within the same subgraph.")
 			raise ex
-		else:
-			link = Link(vertex, self, linkID, linkValue, linkWeight, linkKind, keyValuePairs)
 
-			if self._subgraph is None or vertex._subgraph is None:
-				# TODO: move into Edge?
-				# TODO: keep _graph pointer in link and then register link on graph?
-				if linkID is None:
-					self._graph._linksWithoutID.append(link)
-				elif linkID not in self._graph._linksWithID:
-					self._graph._linksWithID[linkID] = link
-				else:
-					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in this graph.", linkID=linkID)
+		link = Link(vertex, self, linkID, linkValue, linkWeight, linkKind, keyValuePairs)
+
+		# TODO: keep _graph pointer in link and then register link on graph?
+		for container in link._Containers():
+			if linkID is None:
+				container._linksWithoutID.append(link)
 			else:
-				# TODO: keep _graph pointer in link and then register link on graph?
-				if linkID is None:
-					self._subgraph._linksWithoutID.append(link)
-					vertex._subgraph._linksWithoutID.append(link)
-				elif linkID not in self._subgraph._linksWithID and linkID not in vertex._subgraph._linksWithID:
-					self._subgraph._linksWithID[linkID] = link
-					vertex._subgraph._linksWithID[linkID] = link
-				else:
-					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in one of the subgraphs.", linkID=linkID)
+				container._linksWithID[linkID] = link
 
-			vertex._outboundLinks.append(link)
-			self._inboundLinks.append(link)
+		vertex._outboundLinks.append(link)
+		self._inboundLinks.append(link)
 
 		return link
 
@@ -2137,18 +2046,19 @@ class Edge(
 		"""
 		Initialize an edge between two vertices of the same graph or subgraph.
 
-		:param source:          The source of the new edge.
-		:param destination:     The destination of the new edge.
-		:param edgeID:          Optional, unique ID for the new edge.
-		:param value:           Optional, value for the new edge.
-		:param weight:          Optional, weight for the new edge.
-		:param kind:            Optional, kind of the new edge - a member of :class:`EdgeKind` or of an enumeration of the
-		                        user's own. Default: :attr:`EdgeKind.Default`.
-		:param keyValuePairs:   Optional, mapping (dictionary) of key-value-pairs.
-		:raises TypeError:      If parameter 'weight' is not of the graph's edge weight type.
-		:raises ValueError:     If parameter 'kind' is None.
-		:raises TypeError:      If parameter 'kind' is not an enumeration member.
-		:raises NotInSameGraph: If source and destination vertex are not in the same graph or subgraph.
+		:param source:              The source of the new edge.
+		:param destination:         The destination of the new edge.
+		:param edgeID:              Optional, unique ID for the new edge.
+		:param value:               Optional, value for the new edge.
+		:param weight:              Optional, weight for the new edge.
+		:param kind:                Optional, kind of the new edge - a member of :class:`EdgeKind` or of an enumeration of
+		                            the user's own. Default: :attr:`EdgeKind.Default`.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs.
+		:raises TypeError:          If parameter 'weight' is not of the graph's edge weight type.
+		:raises ValueError:         If parameter 'kind' is None.
+		:raises TypeError:          If parameter 'kind' is not an enumeration member.
+		:raises NotInSameGraph:     If source and destination vertex are not in the same graph or subgraph.
+		:raises DuplicateEdgeError: If the given edge ID already exists in this graph or subgraph.
 		"""
 		if not isinstance(source, Vertex):
 			ex = TypeError("Parameter 'source' is not of type 'Vertex'.")
@@ -2174,6 +2084,13 @@ class Edge(
 
 		if source._graph is not destination._graph:
 			raise NotInSameGraph("Source vertex and destination vertex are not in same graph.")
+
+		if edgeID is not None:
+			if source._subgraph is None:
+				if edgeID in source._graph._edgesWithID:
+					raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this graph.", edgeID=edgeID)
+			elif edgeID in source._subgraph._edgesWithID:
+				raise DuplicateEdgeError(f"Edge ID '{edgeID}' already exists in this subgraph.", edgeID=edgeID)
 
 		super().__init__(source, destination, edgeID, value, weight, kind, keyValuePairs)
 
@@ -2240,18 +2157,20 @@ class Link(
 		"""
 		Initialize a link between two vertices of different subgraphs.
 
-		:param source:          The source of the new link.
-		:param destination:     The destination of the new link.
-		:param linkID:          Optional, unique ID for the new link.
-		:param value:           Optional, value for the new v.
-		:param weight:          Optional, weight for the new link.
-		:param kind:            Optional, kind of the new link - a member of :class:`LinkKind` or of an enumeration of the
-		                        user's own. Default: :attr:`LinkKind.Default`.
-		:param keyValuePairs:   Optional, mapping (dictionary) of key-value-pairs.
-		:raises TypeError:      If parameter 'weight' is not of the graph's link weight type.
-		:raises ValueError:     If parameter 'kind' is None.
-		:raises TypeError:      If parameter 'kind' is not an enumeration member.
-		:raises NotInSameGraph: If source and destination vertex are in the same subgraph, where an edge is to be used.
+		:param source:              The source of the new link.
+		:param destination:         The destination of the new link.
+		:param linkID:              Optional, unique ID for the new link.
+		:param value:               Optional, value for the new v.
+		:param weight:              Optional, weight for the new link.
+		:param kind:                Optional, kind of the new link - a member of :class:`LinkKind` or of an enumeration of
+		                            the user's own. Default: :attr:`LinkKind.Default`.
+		:param keyValuePairs:       Optional, mapping (dictionary) of key-value-pairs.
+		:raises TypeError:          If parameter 'weight' is not of the graph's link weight type.
+		:raises ValueError:         If parameter 'kind' is None.
+		:raises TypeError:          If parameter 'kind' is not an enumeration member.
+		:raises NotInSameGraph:     If source and destination vertex are not in the same graph.
+		:raises DuplicateLinkError: If the given link ID already exists in one of the subgraphs, or in the graph for a link
+		                            from or to a vertex of the graph itself.
 		"""
 		if not isinstance(source, Vertex):
 			ex = TypeError("Parameter 'source' is not of type 'Vertex'.")
@@ -2278,6 +2197,13 @@ class Link(
 		if source._graph is not destination._graph:
 			raise NotInSameGraph("Source vertex and destination vertex are not in same graph.")
 
+		if linkID is not None:
+			if source._subgraph is None or destination._subgraph is None:
+				if linkID in source._graph._linksWithID:
+					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in this graph.", linkID=linkID)
+			elif linkID in source._subgraph._linksWithID or linkID in destination._subgraph._linksWithID:
+				raise DuplicateLinkError(f"Link ID '{linkID}' already exists in one of the subgraphs.", linkID=linkID)
+
 		super().__init__(source, destination, linkID, value, weight, kind, keyValuePairs)
 
 	def Delete(self) -> None:
@@ -2290,19 +2216,28 @@ class Link(
 		self._Unregister()
 		self._Delete()
 
+	def _Containers(self) -> Union[tuple[Graph], tuple[Subgraph, Subgraph]]:
+		"""
+		Return the graph or the subgraphs this link is registered on.
+
+		:returns: Either a 1-tuple with the graph, for a link from or to a vertex of the graph itself, or a 2-tuple
+		          consisting of:
+
+		          * The subgraph of the source.
+		          * The subgraph of the destination.
+		"""
+		if self._source._subgraph is None or self._destination._subgraph is None:
+			return (self._source._graph, )
+
+		return self._source._subgraph, self._destination._subgraph
+
 	def _Unregister(self) -> None:
 		"""
 		Remove this link from the graph or the subgraphs it was registered on.
 
-		A link between two subgraphs is registered on both subgraphs, a link from or to a vertex of the graph itself on
-		the graph. Called by :meth:`Delete` and by :meth:`Vertex.Delete`, which unlinks the vertices itself.
+		Called by :meth:`Delete` and by :meth:`Vertex.Delete`, which unlinks the vertices itself.
 		"""
-		if self._source._subgraph is None or self._destination._subgraph is None:
-			containers = (self._source._graph, )
-		else:
-			containers = (self._source._subgraph, self._destination._subgraph)
-
-		for container in containers:
+		for container in self._Containers():
 			if self._id is None:
 				container._linksWithoutID.remove(self)
 			else:
@@ -2820,24 +2755,10 @@ class BaseGraph(
 		"""
 		if predicate is None:
 			for link in self._linksWithoutID:
-				swap = link._source
-				link._source = link._destination
-				link._destination = swap
+				link.Reverse()
 
 			for link in self._linksWithID.values():
-				swap = link._source
-				link._source = link._destination
-				link._destination = swap
-
-			for vertex in self._verticesWithoutID:
-				swap = vertex._inboundLinks
-				vertex._inboundLinks = vertex._outboundLinks
-				vertex._outboundLinks = swap
-
-			for vertex in self._verticesWithID.values():
-				swap = vertex._inboundLinks
-				vertex._inboundLinks = vertex._outboundLinks
-				vertex._outboundLinks = swap
+				link.Reverse()
 		else:
 			for link in self._linksWithoutID:
 				if predicate(link):
@@ -2874,64 +2795,55 @@ class BaseGraph(
 				vertex._outboundEdges = []
 
 		else:
-			delEdges = [edge for edge in self._edgesWithID.values() if predicate(edge)]
-			for edge in delEdges:
-				del self._edgesWithID[edge._id]
+			edges =   [edge for edge in (*self._edgesWithoutID, *self._edgesWithID.values()) if predicate(edge)]
+			removed = set(edges)
 
-				edge._source._outboundEdges.remove(edge)
-				edge._destination._inboundEdges.remove(edge)
+			self._edgesWithoutID = [edge for edge in self._edgesWithoutID if edge not in removed]
+			for edge in edges:
+				if edge._id is not None:
+					del self._edgesWithID[edge._id]
+
+			for vertex in {edge._source for edge in edges}:
+				vertex._outboundEdges = [edge for edge in vertex._outboundEdges if edge not in removed]
+
+			for vertex in {edge._destination for edge in edges}:
+				vertex._inboundEdges = [edge for edge in vertex._inboundEdges if edge not in removed]
+
+			for edge in edges:
 				edge._Delete()
-
-			for edge in self._edgesWithoutID:
-				if predicate(edge):
-					self._edgesWithoutID.remove(edge)
-
-					edge._source._outboundEdges.remove(edge)
-					edge._destination._inboundEdges.remove(edge)
-					edge._Delete()
 
 	def RemoveLinks(self, predicate: Nullable[Predicate[Link]] = None) -> None:
 		"""
 		Remove all or selected links of a graph.
+
+		A link between two subgraphs is registered on both, and removed from both.
 
 		If parameter ``predicate`` is not None, the given filter function is used to skip links.
 
 		:param predicate: Optional, filter function accepting any link and returning a boolean.
 		"""
 		if predicate is None:
-			for link in self._linksWithoutID:
-				link._Delete()
-
-			for link in self._linksWithID.values():
-				link._Delete()
-
-			self._linksWithoutID = []
-			self._linksWithID = {}
-
-			for vertex in self._verticesWithoutID:
-				vertex._inboundLinks = []
-				vertex._outboundLinks = []
-
-			for vertex in self._verticesWithID.values():
-				vertex._inboundLinks = []
-				vertex._outboundLinks = []
-
+			links = [*self._linksWithoutID, *self._linksWithID.values()]
 		else:
-			delLinks = [link for link in self._linksWithID.values() if predicate(link)]
-			for link in delLinks:
-				del self._linksWithID[link._id]
+			links = [link for link in (*self._linksWithoutID, *self._linksWithID.values()) if predicate(link)]
 
-				link._source._outboundLinks.remove(link)
-				link._destination._inboundLinks.remove(link)
-				link._Delete()
+		removed = set(links)
+		for container in {container for link in links for container in link._Containers()}:
+			container._linksWithoutID = [link for link in container._linksWithoutID if link not in removed]
 
-			for link in self._linksWithoutID:
-				if predicate(link):
-					self._linksWithoutID.remove(link)
+		for link in links:
+			if link._id is not None:
+				for container in link._Containers():
+					del container._linksWithID[link._id]
 
-					link._source._outboundLinks.remove(link)
-					link._destination._inboundLinks.remove(link)
-					link._Delete()
+		for vertex in {link._source for link in links}:
+			vertex._outboundLinks = [link for link in vertex._outboundLinks if link not in removed]
+
+		for vertex in {link._destination for link in links}:
+			vertex._inboundLinks = [link for link in vertex._inboundLinks if link not in removed]
+
+		for link in links:
+			link._Delete()
 
 	def _DeleteElements(self) -> None:
 		"""

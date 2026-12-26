@@ -67,6 +67,15 @@ Version 10.x (2026)
        first link. For a duplicate ID of a graph's links, the new exception replaces
        :exc:`~pyTooling.Graph.DuplicateEdgeError`. A link refused for its ID isn't attached to the vertices.
      * :mod:`pyTooling.Graph.GraphViz`: links between the graph and a subgraph are converted, too.
+     * :meth:`~pyTooling.Graph.BaseGraph.RemoveEdges` and :meth:`~pyTooling.Graph.BaseGraph.RemoveLinks` with a filter
+       function remove all selected elements. They skipped elements without ID.
+     * :meth:`~pyTooling.Graph.BaseGraph.RemoveLinks` and :meth:`~pyTooling.Graph.BaseGraph.ReverseLinks` of a subgraph
+       also update the subgraph and the vertices at the links' other ends.
+     * An edge refused for a duplicate ID isn't attached to its vertices. In a subgraph,
+       :meth:`~pyTooling.Graph.Vertex.EdgeFromVertex` replaced the first edge of that ID, and refused an ID used in the
+       graph itself.
+     * :meth:`~pyTooling.Graph.Vertex.EdgeToNewVertex` and :meth:`~pyTooling.Graph.Vertex.EdgeFromNewVertex` raised a
+       :exc:`~pyTooling.Graph.NotInSameGraph` for a vertex in a subgraph. The new vertex is created in that subgraph.
      * :meth:`~pyTooling.Graph.Vertex.ShortestPathToByWeight` finds the shortest path. It stopped at the first path
        discovered, e.g. a direct edge of weight 10, although a detour of weight 2 exists. If the vertex itself is the
        destination, it yields a tuple of vertex and weight like for every other destination.
