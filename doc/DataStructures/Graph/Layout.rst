@@ -204,13 +204,14 @@ its port in one of three ways; the first one giving a port wins:
 
 A port fixes its :class:`~pyTooling.Graph.Layout.PortSide`, and optionally its order among the ports of the side, or
 its offset from the side's first corner (in a box with a header row, from the separator on the west and east side, see
-:ref:`STRUCT/Graph/Layout/HeaderRows`). The ports of a side are spread evenly, sorted by their order or by the position
-of their other end, its port included, and a box grows, if its ports need more room than ``portSpacing`` between two of
-them. Ports with an offset divide their side into gaps: each other port in turn goes into the gap, in which it keeps
-the largest distance to its neighbours. A port on a side facing along the rank, or on the side facing away from the
-edge's other end, is connected through a lane beside the box; the ports of a side are sorted, so that their lines don't
-cross beside the box. The innermost lane, like the innermost self-loop, is at least an arrowhead's length
-(``arrowLength``) away from the box.
+:ref:`STRUCT/Graph/Layout/HeaderRows`). The side's first corner is the left or the upper one on the screen, in every
+direction. The ports of a side are spread evenly, sorted by their order or by the position of their other end, its port
+included, and a box grows, if its ports need more room than ``portSpacing`` between two of them. Ports with an offset
+divide their side into gaps: each other port in turn goes into the gap, in which it keeps the largest distance to its
+neighbours. A port on a side facing along the rank, or on the side facing away from the edge's other end, is connected
+through a lane beside the box. Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside
+the box; ports of a given order keep it, even if their lines cross there. The innermost lane, like the innermost
+self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
 
 .. code-block:: python
 

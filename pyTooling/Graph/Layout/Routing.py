@@ -415,6 +415,23 @@ class RoutingMixin(
 		return -length / 2 + reserve, length / 2
 
 	@staticmethod
+	def _ApplyOrders(keys: list[Hashable], flipped: bool) -> list[Hashable]:
+		"""
+		Return the connection points of a side of a box, those with a given order in this order.
+
+		The connection points with a given order swap their places among each other; the others keep theirs. Connection
+		points of equal order keep their sequence.
+
+		:param keys:    The connection points in the sequence, in which their lines meet the channel.
+		:param flipped: If ``True``, the side's first corner on the screen is its end with the larger coordinate.
+		:returns:       The connection points, by their position on the side.
+		"""
+		ordered = iter(sorted(
+			(key for key in keys if key[2] is not None), key=lambda key: -key[2] if flipped else key[2]
+		))
+		return [key if key[2] is None else next(ordered) for key in keys]
+
+	@staticmethod
 	def _SpreadPositions(count: int, fixed: list[float], low: float, high: float) -> list[float]:
 		"""
 		Return the positions of the connection points spread evenly on a part of a side of a box, between the fixed ones.
@@ -492,18 +509,14 @@ class RoutingMixin(
 		estimate: dict[Hashable, float] = {}
 		for (node, side), keys in sides.items():
 			alongRank = side is PortSide.North or side is PortSide.South
-			ordered =   []
-			for key in keys:
-				order = key[2]
-				if order is not None and flipped and not alongRank:
-					order = -order
-
-				group = 1 if alongRank or len(points[key]) == 0 or points[key][0] % 2 == 0 else 0
-				ordered.append(((group, 0 if order is not None else 1, order if order is not None else 0), key))
-
-			ordered.sort(key=lambda item: item[0])
-			spread =  [item for item in ordered if item[1][3] is None]
-			fixed =   [key for _, key in ordered if key[3] is not None]
+			groups =    {
+				key: 1 if alongRank or len(points[key]) == 0 or points[key][0] % 2 == 0 else 0 for key in keys
+			}
+			ordered =   self._ApplyOrders(
+				sorted(keys, key=lambda key: (groups[key], 0 if key[2] is not None else 1)), flipped and not alongRank
+			)
+			spread =  [key for key in ordered if key[3] is None]
+			fixed =   [key for key in ordered if key[3] is not None]
 			reserve = reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
 			length =  self._SideLength(
 				len(spread) + len(fixed) if len(spread) > 0 else 0,
@@ -521,12 +534,12 @@ class RoutingMixin(
 			start =     0
 			while start < len(spread):
 				stop = start + 1
-				if spread[start][1][2] is None:
-					while stop < len(spread) and spread[stop][1][2] is None and spread[stop][0][0] == spread[start][0][0]:
+				if spread[start][2] is None:
+					while stop < len(spread) and spread[stop][2] is None and groups[spread[stop]] == groups[spread[start]]:
 						stop += 1
 
 				value = sum(positions[start:stop]) / (stop - start)
-				for _, key in spread[start:stop]:
+				for key in spread[start:stop]:
 					estimate[key] = value
 
 				start = stop
@@ -656,11 +669,10 @@ class RoutingMixin(
 			Nested function returning the sort key of a connection point on its side.
 
 			:param key: The connection point.
-			:returns:   A 5-tuple consisting of:
+			:returns:   A 4-tuple consisting of:
 
 			            * The group, decided by the line of the first end.
 			            * ``0``, if an order is given, otherwise ``1``.
-			            * The given order, otherwise ``0``.
 			            * The position of the other end.
 			            * The number of the first end. A named port, which no end uses, sorts as an end after all others.
 			"""
@@ -669,8 +681,6 @@ class RoutingMixin(
 			line = endKey[end] if end < endCount else None
 			if side is PortSide.West or side is PortSide.East:
 				group = 0 if end % 2 == 1 else 1
-				if flipped and order is not None:
-					order = -order
 			elif line in lane:
 				group = 0 if lane[line] is PortSide.West else 2
 			else:
@@ -686,14 +696,14 @@ class RoutingMixin(
 			else:
 				nearby = 0.5
 
-			return group, 0 if order is not None else 1, order if order is not None else 0, nearby, end
+			return group, 0 if order is not None else 1, nearby, end
 
 		for (node, side), keys in sides.items():
-			keys.sort(key=sortKey)
-			spread =      [key for key in keys if key[3] is None]
-			fixed =       [key for key in keys if key[3] is not None]
-			spreadCount = len(spread) + len(fixed) if len(spread) > 0 else 0
 			alongRank =   side is PortSide.North or side is PortSide.South
+			ordered =     self._ApplyOrders(sorted(keys, key=sortKey), flipped and not alongRank)
+			spread =      [key for key in ordered if key[3] is None]
+			fixed =       [key for key in ordered if key[3] is not None]
+			spreadCount = len(spread) + len(fixed) if len(spread) > 0 else 0
 			reserve =     reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
 			if alongRank:
 				sizes[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], sizes[node], reserve)

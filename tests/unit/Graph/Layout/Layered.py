@@ -1777,7 +1777,11 @@ class Crossings(Testcase):
 		self.assertLessEqual(sorted, unsorted)
 
 	def test_PortOrder(self) -> None:
-		"""A block's outputs feed blocks in the graph's reverse order: the blocks follow the outputs' order."""
+		"""
+		A block's outputs feed blocks in the graph's reverse order: the blocks follow the outputs' order.
+
+		From right to left, the lines lead around the block, to both sides; keeping the outputs' order, they cross there.
+		"""
 		graph =  Graph()
 		block =  Vertex(vertexID="A", graph=graph)
 		others = [Vertex(vertexID=name, graph=graph) for name in "BCD"]
@@ -1792,11 +1796,17 @@ class Crossings(Testcase):
 					ports=lambda vertex: pins if vertex is block else None,
 					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
 				).Compute(graph)
+				places = [port.Position.Y for port in layout.GetPlacement(block).Ports.values()]
 
-				self.assertEqual(0, crossings(layout))
+				self.assertEqual(sorted(places), places)
+				self.assertEqual(2 if direction is LayoutDirection.RightToLeft else 0, crossings(layout))
 
 	def test_PortOrder_Inputs(self) -> None:
-		"""Blocks in the graph's order feed a block's inputs in reverse: the blocks follow the inputs' order."""
+		"""
+		Blocks in the graph's order feed a block's inputs in reverse: the blocks follow the inputs' order.
+
+		From right to left, the lines lead around the block, to both sides; keeping the inputs' order, they cross there.
+		"""
 		graph =  Graph()
 		block =  Vertex(vertexID="A", graph=graph)
 		others = [Vertex(vertexID=name, graph=graph) for name in "BCD"]
@@ -1811,8 +1821,10 @@ class Crossings(Testcase):
 					ports=lambda vertex: pins if vertex is block else None,
 					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
 				).Compute(graph)
+				places = [port.Position.Y for port in layout.GetPlacement(block).Ports.values()]
 
-				self.assertEqual(0, crossings(layout))
+				self.assertEqual(sorted(places), places)
+				self.assertEqual(2 if direction is LayoutDirection.RightToLeft else 0, crossings(layout))
 
 	def test_SidePorts(self) -> None:
 		"""The ports on one side of a box, which the layout orders, are sorted, so their lines don't cross."""

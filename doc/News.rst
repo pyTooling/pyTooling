@@ -81,6 +81,11 @@ Version 10.x (2026)
      * Lines leading around a box in opposite directions ran over each other, or across the arrowhead of another edge,
        if the offsets of their ports made them pass each other or another port. This also happened at the frames of
        groups laid out recursively. Now such lines have distances of their own from the box.
+     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` ignored the ``order`` of a
+       :class:`~pyTooling.Graph.Layout.Port` between ports, whose edges lead to different sides of the box: on the west
+       and east side, inputs, outputs and unconnected ports were in separate groups, on the north and south side, ports
+       with a lane beside the box were outside of the others. Now the ports of a given order keep it on every side in
+       every direction.
 
    * :mod:`pyTooling.TerminalUI`
 
