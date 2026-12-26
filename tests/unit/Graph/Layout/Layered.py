@@ -1282,20 +1282,22 @@ class LabelPositions(Testcase):
 		return distance
 
 	def test_Source(self) -> None:
-		"""The label of a long edge is in the rank after its source, at the rank's upper border."""
+		"""The label of a long edge is below its source, beside the edge's first piece."""
 		graph =    chain(6)
 		vertices = list(graph.IterateVertices())
 		edge =     vertices[0].EdgeToVertex(vertices[-1], edgeValue="skip")
 
 		layout = LayeredLayout(edgeLabelPosition=EdgeLabelPosition.Source, edgeLabel=lambda edge: edge.Value).Compute(graph)
-		label =  layout.GetRoute(edge).Labels[0]
+		route =  layout.GetRoute(edge)
+		label =  route.Labels[0]
 
 		self.assertEqual([0, 1, 2, 3, 4, 5], [layout.GetPlacement(vertex).Rank for vertex in vertices])
-		self.assertAlmostEqual(layout.GetPlacement(vertices[1]).BoundingBox.MinY, label.BoundingBox.MinY)
+		self.assertAlmostEqual(layout.GetPlacement(vertices[0]).BoundingBox.MaxY + 4, label.BoundingBox.MinY)
+		self.assertAlmostEqual(route.Start.X + 4, label.BoundingBox.MinX)
 		self.assertEqual([], labelOverlaps(layout))
 
 	def test_Source_Reversed(self) -> None:
-		"""The label of a reversed edge is in the rank before its source, at the rank's lower border."""
+		"""The label of a reversed edge is above its source, beside the edge's first piece."""
 		graph =    chain(6)
 		vertices = list(graph.IterateVertices())
 		edge =     vertices[-1].EdgeToVertex(vertices[0], edgeValue="back")
@@ -1304,28 +1306,233 @@ class LabelPositions(Testcase):
 		route =  layout.GetRoute(edge)
 
 		self.assertTrue(route.IsReversed)
-		self.assertAlmostEqual(layout.GetPlacement(vertices[4]).BoundingBox.MaxY, route.Labels[0].BoundingBox.MaxY)
+		self.assertAlmostEqual(layout.GetPlacement(vertices[5]).BoundingBox.MinY - 4, route.Labels[0].BoundingBox.MaxY)
+		self.assertAlmostEqual(route.Start.X + 4, route.Labels[0].BoundingBox.MinX)
 		self.assertEqual([], labelOverlaps(layout))
 
 	def test_Source_ShortEdge(self) -> None:
-		"""Edges spanning two ranks with labels of one size pass one rank as thick as the labels: no difference."""
-		layouts = []
-		for position in EdgeLabelPosition:
-			graph = Graph()
-			a =     Vertex(vertexID="A", graph=graph)
-			b =     Vertex(vertexID="B", graph=graph)
-			a.EdgeToVertex(b, edgeValue="there")
-			b.EdgeToVertex(a, edgeValue="back")
+		"""An edge between neighbouring ranks needs no rank for its label: the lines bend behind the longest label."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		left =  a.EdgeToVertex(b, edgeValue="left")
+		right = a.EdgeToVertex(c, edgeValue="two\nlines")
 
-			layouts.append(LayeredLayout(edgeLabelPosition=position, edgeLabel=eventLabel).Compute(graph))
+		layout = LayeredLayout(edgeLabelPosition=EdgeLabelPosition.Source, edgeLabel=eventLabel).Compute(graph)
+		labels = [layout.GetRoute(edge).Labels[0].BoundingBox for edge in (left, right)]
+		starts = [layout.GetRoute(edge).Start for edge in (left, right)]
 
-		center, source = layouts
+		self.assertAlmostEqual(starts[0].X - 4, labels[0].MaxX)
+		self.assertAlmostEqual(starts[1].X + 4, labels[1].MinX)
+		for start, label in zip(starts, labels):
+			self.assertAlmostEqual(start.Y + 4, label.MinY)
 
-		self.assertEqual(layoutGeometry(center), layoutGeometry(source))
-		self.assertEqual(
-			[label.BoundingBox for route in center.Routes for label in route.Labels],
-			[label.BoundingBox for route in source.Routes for label in route.Labels]
-		)
+		for edge in (left, right):
+			bend = layout.GetRoute(edge).Points[1]
+
+			self.assertGreaterEqual(bend.Y, max(label.MaxY for label in labels))
+
+	def test_Source_Sides(self) -> None:
+		"""Both lines of each side have their label outside, a single line has it above or right of the line."""
+		for direction in LayoutDirection:
+			for routing in EdgeRouting:
+				with self.subTest(direction=direction.name, routing=routing.name):
+					graph = Graph()
+					a =     Vertex(vertexID="A", graph=graph)
+					b =     Vertex(vertexID="B", graph=graph)
+					c =     Vertex(vertexID="C", graph=graph)
+					there = a.EdgeToVertex(b, edgeValue="there")
+					back =  b.EdgeToVertex(a, edgeValue="back")
+					go =    b.EdgeToVertex(c, edgeValue="go")
+
+					layout = LayeredLayout(
+						direction=direction, edgeRouting=routing, edgeLabelPosition=EdgeLabelPosition.Source, edgeLabel=eventLabel
+					).Compute(graph)
+					sides =  []
+					for edge in (there, back, go):
+						route = layout.GetRoute(edge)
+						box =   route.Labels[0].BoundingBox
+						if direction.IsHorizontal:
+							before = route.Start.Y - box.MaxY
+							after =  box.MinY - route.Start.Y
+						else:
+							before = route.Start.X - box.MaxX
+							after =  box.MinX - route.Start.X
+
+						sides.append(-1 if before > 0 else 1)
+
+						self.assertAlmostEqual(4, max(before, after))
+
+					self.assertEqual(0, sides[0] + sides[1])
+					self.assertEqual(-1 if direction.IsHorizontal else 1, sides[2])
+					self.assertEqual([], labelOverlaps(layout))
+
+	def test_Source_Boxes(self) -> None:
+		"""The boxes are as large as without labels."""
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				graph =     stateMachine()
+				unlabeled = LayeredLayout(direction=direction).Compute(graph)
+				labeled =   LayeredLayout(
+					direction=direction, edgeLabelPosition=EdgeLabelPosition.Source, edgeLabel=eventLabel
+				).Compute(graph)
+
+				for placement in unlabeled.Placements:
+					box = labeled.GetPlacement(placement.Vertex).BoundingBox
+
+					self.assertAlmostEqual(placement.BoundingBox.Width, box.Width)
+					self.assertAlmostEqual(placement.BoundingBox.Height, box.Height)
+
+	def test_Source_InnerLines(self) -> None:
+		"""Labels of lines between two others are in the rank after the source; the destinations stay in one rank."""
+		graph =  Graph()
+		source = Vertex(vertexID="S", graph=graph)
+		edges =  [source.EdgeToVertex(Vertex(vertexID=name, graph=graph), edgeValue=f"to {name}") for name in "ABCD"]
+
+		layout = LayeredLayout(edgeLabelPosition=EdgeLabelPosition.Source, edgeLabel=eventLabel).Compute(graph)
+		bottom = layout.GetPlacement(source).BoundingBox.MaxY
+		tops =   sorted(layout.GetRoute(edge).Labels[0].BoundingBox.MinY for edge in edges)
+
+		self.assertEqual({2}, {layout.GetPlacement(edge.Destination).Rank for edge in edges})
+		self.assertAlmostEqual(bottom + 4, tops[0])
+		self.assertAlmostEqual(bottom + 4, tops[1])
+		self.assertGreater(tops[2], tops[1] + 10)
+		self.assertAlmostEqual(tops[2], tops[3])
+		self.assertEqual([], labelOverlaps(layout))
+
+	def test_Source_PortSpacing(self) -> None:
+		"""With room between the lines, the inner labels are at the start of their lines, too, and no edge needs a rank."""
+		graph =  Graph()
+		source = Vertex(vertexID="S", graph=graph)
+		edges =  [source.EdgeToVertex(Vertex(vertexID=name, graph=graph), edgeValue=f"to {name}") for name in "ABCD"]
+
+		for direction in (LayoutDirection.LeftToRight, LayoutDirection.RightToLeft):
+			for portSpacing, rank in ((10, 2), (13, 2), (14, 1), (20, 1)):
+				with self.subTest(direction=direction.name, portSpacing=portSpacing):
+					layout = LayeredLayout(
+						direction=direction,
+						edgeLabelPosition=EdgeLabelPosition.Source,
+						portSpacing=portSpacing,
+						edgeLabel=eventLabel
+					).Compute(graph)
+					box =    layout.GetPlacement(source).BoundingBox
+
+					self.assertEqual({rank}, {layout.GetPlacement(edge.Destination).Rank for edge in edges})
+					self.assertAlmostEqual(5 * portSpacing, box.Height)
+					self.assertEqual([], labelOverlaps(layout))
+					if rank == 1:
+						for edge in edges:
+							label = layout.GetRoute(edge).Labels[0].BoundingBox
+
+							self.assertAlmostEqual(4, label.MinX - box.MaxX if box.MaxX < label.MinX else box.MinX - label.MaxX)
+
+	def test_Source_PortSpacing_Arrowhead(self) -> None:
+		"""A label beside an arrowhead needs half the arrow's length more."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edges = [b.EdgeToVertex(a), a.EdgeToVertex(b, edgeValue="go"), b.EdgeToVertex(a)]
+		graph.EntryPoints = (a, )
+
+		for portSpacing, rank in ((14, 2), (17, 2), (18, 1)):
+			with self.subTest(portSpacing=portSpacing):
+				layout = LayeredLayout(
+					direction=LayoutDirection.LeftToRight,
+					edgeLabelPosition=EdgeLabelPosition.Source,
+					portSpacing=portSpacing,
+					edgeLabel=eventLabel,
+					port=lambda vertex, edge: Port(PortSide.East, order=edges.index(edge)) if vertex is a else None
+				).Compute(graph)
+
+				self.assertEqual(rank, layout.GetPlacement(b).Rank)
+				self.assertEqual(1, len(layout.GetRoute(edges[1]).Labels))
+				self.assertEqual([], labelOverlaps(layout))
+
+	def test_Source_MixedDistances(self) -> None:
+		"""Each label uses the gap, which is wide enough: before its line, or after it."""
+		graph =  Graph()
+		source = Vertex(vertexID="S", graph=graph)
+		edges =  [source.EdgeToVertex(Vertex(vertexID=name, graph=graph), edgeValue=f"to {name}") for name in "ABCD"]
+
+		for offsets, sides in (
+			((10, 30, 50, 70), (-1, -1, -1, 1)),
+			((10, 16, 40, 70), (-1, 1, 1, 1)),
+			((10, 30, 36, 42), None),
+			((10, 16, 36, 42), None)
+		):
+			with self.subTest(offsets=offsets):
+				layout = LayeredLayout(
+					direction=LayoutDirection.LeftToRight,
+					edgeLabelPosition=EdgeLabelPosition.Source,
+					edgeLabel=eventLabel,
+					port=lambda vertex, edge: Port(PortSide.East, offset=offsets[edges.index(edge)]) if vertex is source else None
+				).Compute(graph)
+				routes = [layout.GetRoute(edge) for edge in edges]
+				places = tuple(-1 if route.Labels[0].BoundingBox.MaxY < route.Start.Y else 1 for route in routes)
+				rank =   layout.GetPlacement(edges[0].Destination).Rank
+
+				self.assertEqual([], labelOverlaps(layout))
+				if sides is None:
+					self.assertEqual(2, rank)
+				else:
+					self.assertEqual(1, rank)
+					self.assertEqual(sides, places)
+
+	def test_Source_SharedPort(self) -> None:
+		"""Two lines share the first piece at a named port, so their labels are behind it."""
+		graph =  Graph()
+		source = Vertex(vertexID="S", graph=graph)
+		edges =  [source.EdgeToVertex(Vertex(vertexID=name, graph=graph), edgeValue=f"to {name}") for name in "AB"]
+
+		layout = LayeredLayout(
+			edgeLabelPosition=EdgeLabelPosition.Source,
+			edgeLabel=eventLabel,
+			ports=lambda vertex: {"q": Port(PortSide.South)} if vertex is source else None,
+			edgePort=lambda vertex, edge: "q" if vertex is source else None
+		).Compute(graph)
+
+		self.assertEqual({2}, {layout.GetPlacement(edge.Destination).Rank for edge in edges})
+		self.assertEqual([], labelOverlaps(layout))
+
+	def test_Source_AroundBox(self) -> None:
+		"""A line leading around the box from the side of the labelled line leaves no place for the label."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		a.EdgeToVertex(b)
+		edge = b.EdgeToVertex(c, edgeValue="go")
+
+		for side, rank in ((PortSide.North, 2), (PortSide.South, 3)):
+			with self.subTest(side=side.name):
+				layout = LayeredLayout(
+					edgeLabelPosition=EdgeLabelPosition.Source,
+					edgeLabel=eventLabel,
+					port=lambda vertex, edge: Port(side) if vertex is b and edge.Source is a else None
+				).Compute(graph)
+
+				self.assertEqual(rank, layout.GetPlacement(c).Rank)
+				self.assertEqual(1, len(layout.GetRoute(edge).Labels))
+				self.assertEqual([], labelOverlaps(layout))
+
+	def test_Source_LaneBesideBox(self) -> None:
+		"""A label wider than the box doesn't cover the line of an east port leading down beside the box."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		c =     Vertex(vertexID="C", graph=graph)
+		down =  a.EdgeToVertex(b, edgeValue="a wide label")
+		lane =  a.EdgeToVertex(c)
+
+		layout = LayeredLayout(
+			edgeLabelPosition=EdgeLabelPosition.Source,
+			edgeLabel=eventLabel,
+			port=lambda vertex, edge: Port(PortSide.East) if vertex is a and edge is lane else None
+		).Compute(graph)
+
+		self.assertLess(layout.GetRoute(down).Labels[0].BoundingBox.MaxX, layout.GetRoute(down).Start.X)
+		self.assertEqual([], labelOverlaps(layout))
 
 	def test_Source_SelfLoop(self) -> None:
 		graph =  Graph()
@@ -1370,20 +1577,71 @@ class LabelPositions(Testcase):
 
 						self.assertEqual([], labelOverlaps(layout))
 
+	def test_Source_Directions(self) -> None:
+		"""Random graphs with labels of several sizes and self-loops: no label is missing or overlaps anything."""
+		texts = ("a", "guard > 0 / action", "two\nlines", None)
+		for seed in range(5):
+			graph =    randomGraph(12, 6, 3, seed=seed)
+			vertices = list(graph.IterateVertices())
+			vertices[seed].EdgeToVertex(vertices[seed])
+			labels =   {edge: texts[(number + seed) % 4] for number, edge in enumerate(graph.IterateEdges())}
+			for direction in LayoutDirection:
+				for borderPorts in (False, True):
+					with self.subTest(seed=seed, direction=direction.name, borderPorts=borderPorts):
+						layout = LayeredLayout(
+							direction=direction,
+							edgeLabelPosition=EdgeLabelPosition.Source,
+							borderPorts=borderPorts,
+							edgeLabel=labels.get
+						).Compute(graph, vertices[:-2] if borderPorts else None)
+
+						for route in layout.Routes:
+							self.assertEqual(0 if labels[route.Edge] is None else 1, len(route.Labels))
+
+						self.assertEqual([], labelOverlaps(layout))
+						self.assertEqual([], routesThroughBoxes(layout))
+
 	def test_Source_Groups(self) -> None:
 		graph = randomGraph(30, 15, 4)
 		group = randomGroups(graph)
 		for groupLayout in GroupLayout:
-			with self.subTest(groupLayout=groupLayout.name):
-				layout = LayeredLayout(
-					edgeLabelPosition=EdgeLabelPosition.Source,
-					groupLayout=groupLayout,
-					edgeLabel=lambda edge: edge.Destination.ID,
-					group=group
-				).Compute(graph)
+			for direction in LayoutDirection:
+				with self.subTest(groupLayout=groupLayout.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						edgeLabelPosition=EdgeLabelPosition.Source,
+						groupLayout=groupLayout,
+						edgeLabel=lambda edge: edge.Destination.ID,
+						group=group
+					).Compute(graph)
 
-				self.assertEqual(sum(1 for _ in graph.IterateEdges()), sum(len(route.Labels) for route in layout.Routes))
-				self.assertEqual([], labelOverlaps(layout))
+					self.assertEqual(sum(1 for _ in graph.IterateEdges()), sum(len(route.Labels) for route in layout.Routes))
+					self.assertEqual([], labelOverlaps(layout))
+					self.assertEqual([], frameErrors(layout, group))
+
+	def test_Source_InsideGroup(self) -> None:
+		"""Integrated groups: the label of an edge leaving a group is inside the group's frame, next to the source."""
+		graph = Graph()
+		a =     Vertex(vertexID="A", graph=graph)
+		b =     Vertex(vertexID="B", graph=graph)
+		edge =  a.EdgeToVertex(b, edgeValue="a wide label")
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					edgeLabelPosition=EdgeLabelPosition.Source,
+					groupLayout=GroupLayout.Integrated,
+					edgeLabel=eventLabel,
+					group=lambda vertex: "group" if vertex is a else None
+				).Compute(graph)
+				frame =  layout.Groups[0].BoundingBox
+				label =  layout.GetRoute(edge).Labels[0].BoundingBox
+
+				self.assertLessEqual(frame.MinX + 10, label.MinX + 1e-6)
+				self.assertLessEqual(frame.MinY + 10, label.MinY + 1e-6)
+				self.assertLessEqual(label.MaxX, frame.MaxX - 10 + 1e-6)
+				self.assertLessEqual(label.MaxY, frame.MaxY - 10 + 1e-6)
 
 
 class LabelSides(Testcase):

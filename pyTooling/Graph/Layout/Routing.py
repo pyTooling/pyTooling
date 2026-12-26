@@ -54,7 +54,7 @@ edges to the boxes and route them through the channels between the ranks:
   need. A long edge runs vertically through each rank at its own point.
 * **Polyline routes:** a route runs straight from its upper end to its lower end, and vertically through each rank it
   passes; it leaves or enters a box vertically up to the rank's border, where a straight line would cross a thicker box
-  or a label beside it.
+  or a label beside it, and beside its own label at its start.
 * **Buses:** merged edges, which share a port, share the line from it to the track and the track itself; the points,
   where a route branches off its bus, are its junctions. A bus with a dogleg has its part from the shared port on one
   track and its branches on the other; its junctions move to the dogleg. Without merging, each edge leaves a shared
@@ -1216,7 +1216,8 @@ class RoutingMixin(
 		tracks:      Nullable[list[float]],
 		doglegs:     Nullable[list[Nullable[tuple[float, float, list[float]]]]],
 		junctions:   Nullable[list[list[float]]],
-		obstacles:   Nullable[list[list[tuple[int, float, float, float, float]]]]
+		obstacles:   Nullable[list[list[tuple[int, float, float, float, float]]]],
+		stubs:       Nullable[set[int]]
 	) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
 		"""
 		Return the points of a chain's route, from its first to its last node, and the junctions on it.
@@ -1243,6 +1244,8 @@ class RoutingMixin(
 		                    chain passes, on the track before a dogleg; ``None`` for a polyline.
 		:param obstacles:   For a polyline, the boxes and labels of each rank: node, smallest and largest coordinate along
 		                    the rank and across the ranks; ``None`` for an orthogonal route.
+		:param stubs:       For a polyline, the ends, whose route is vertical up to the rank's border; ``None`` for an
+		                    orthogonal route.
 		:returns:           A 2-tuple consisting of:
 
 		                    * The points, in abstract coordinates.
@@ -1315,8 +1318,8 @@ class RoutingMixin(
 			endBand =     rankOf[chain[-1]]
 			startBorder = (startEntry, bandStart[startBand] + thickness[startBand])
 			endBorder =   (endEntryAlong, bandStart[endBand])
-			startStub =   not startDirect
-			endStub =     not endDirect
+			startStub =   not startDirect or 2 * number in stubs
+			endStub =     not endDirect or 2 * number + 1 in stubs
 			passing =     []
 			for dummy in chain[1:-1]:
 				band = rankOf[dummy]

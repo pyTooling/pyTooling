@@ -110,8 +110,8 @@ of an arrowhead, the number of crossing reduction sweeps, and whether the graph'
   the label in a header row instead of the box' center, for every box by parameter ``defaultBoxStyle`` or per vertex
   by parameter ``boxStyle``, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * An edge has a label, if parameter ``edgeLabel`` gives a function returning the text, e.g.
-  ``edgeLabel=lambda edge: edge.Value``; parameter ``edgeLabelPosition`` places it in the middle of its edge or next to
-  the edge's source; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
+  ``edgeLabel=lambda edge: edge.Value``; parameter ``edgeLabelPosition`` places it in the middle of its edge or at its
+  start, next to the source; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
 * A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
@@ -714,8 +714,8 @@ span a single rank, so the parts of a graph without labels keep their size, and 
 
 A transition's guard and actions belong to the state it leaves. In the middle of a transition over many ranks, like the
 one back to the start state, the label is far away from that state. With ``edgeLabelPosition`` set to
-:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, an edge passes the rank next
-to its source at the point as wide as the label, instead of the middle rank
+:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, the label is at the start of
+its line, beside the first piece, instead of the middle rank
 (:attr:`EdgeLabelPosition.Center <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Center>`, the default).
 
 .. code-block:: python
@@ -727,13 +727,24 @@ to its source at the point as wide as the label, instead of the middle rank
      edgeLabel=lambda edge: edge.Value
    ).Compute(graph)
 
-* The label is at its rank's side facing the source, so only the channel between the two ranks, in which the edge finds
-  its way from the port, separates it from the source's box. A label in the middle is centered in its rank.
-* A reversed edge's label is in the rank before its source, next to it like any other.
-* An edge spanning two ranks passes a single rank, so its label is in the same rank in both positions.
-* The label's room, its side of the line and a self-loop's label are the same as for a label in the middle.
+* The label is ``edgeLabelSpacing`` away from the box and from the line. The first line at a side of the box has its
+  label before it (above it in a left-to-right layout, left of it in a top-to-bottom one), the last line after it, so
+  both are outside of the lines. A single line has its label above it or right of it.
+* A line between two others has its label between the lines, above it or right of it, if their distance has room for the
+  label plus ``edgeLabelSpacing``, and beside an arrowhead plus half the ``arrowLength``. With the default
+  ``portSpacing`` of ``10``, labels don't fit there. A larger one brings all labels to the start of their lines: from
+  left to right, ``portSpacing=14`` for labels of one line in the default font, or ``18``, if edges also end at this
+  side. From top to bottom, ports would have to be as far apart as the labels are long. The label itself moves no port.
+* The boxes and their ports are the same as without labels. The room is reserved around the box: the next box or line of
+  the rank keeps off the label, and the lines bend behind it. An edge needs no additional rank.
+* Some labels have no place at the start of their line: at a line too near to its two neighbours, at a port shared by
+  several lines (also with ``mergeEdges=True``), at a side of the box, from which a line leads around it, or if they
+  would cover a line beside the box. Such a label is at the start of the rank next to the source, only the channel is
+  between it and the box, and all labelled edges at this side of the box pass such a rank.
+* A reversed edge's label is at the start of its line like any other. A self-loop's label is the same as for labels in
+  the middle.
 * With groups laid out recursively (see :ref:`STRUCT/Graph/Layout/Groups`), the label of an edge leaving a group is
-  outside of the frame, next to the group's box; laid out integrated, it is next to the source.
+  outside of the frame, next to the group's box; laid out integrated, it is inside the frame, next to the source.
 
 .. pytooling:canvas::
    :caption: A UART receiver, ``EdgeLabelPosition.Center``: the labels of the two long edges are far from ``Stop`` and
@@ -764,7 +775,7 @@ to its source at the point as wide as the label, instead of the middle rank
    ).Build(layout)
 
 .. pytooling:canvas::
-   :caption: The same with ``EdgeLabelPosition.Source``: each label is next to the state its transition leaves.
+   :caption: The same with ``EdgeLabelPosition.Source``: each label is at the start of its transition's line.
 
    from pyTooling.Cartesian2D          import ArcCorner
    from pyTooling.Graph                import Graph, Vertex

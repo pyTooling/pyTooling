@@ -48,11 +48,12 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
    :class:`ExitPointRanking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends. An edge's
-   label is a box beside the point in the middle rank, as in the :term:`Eclipse Layout Kernel` [#ELK]_, or in the rank
-   next to the edge's source, see :class:`EdgeLabelPosition`, so the following phases reserve its room; for this, an
-   edge with a label spans at least two ranks, as in Gansner et al. After the crossing reduction, a label goes to the
-   side of its line, which faces away from the labelled lines next to it in its rank, like ELK's side selection
-   ``SMART_DOWN``.
+   label is a box beside the point in the middle rank, as in the :term:`Eclipse Layout Kernel` [#ELK]_, so the
+   following phases reserve its room; for this, an edge with a label spans at least two ranks, as in Gansner et al.
+   After the crossing reduction, a label goes to the side of its line, which faces away from the labelled lines next to
+   it in its rank, like ELK's side selection ``SMART_DOWN``. Optionally, a label is at the start of its line instead,
+   see :class:`EdgeLabelPosition`: then the edge needs no rank for it. Only if the ports show, that a label has no place
+   there, the labels of this side of the box get a rank, and the phases up to the ports are repeated.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of the ports, at which their edges
    end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
    crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which
@@ -232,12 +233,18 @@ class EdgeLabelPosition(Enum):
 	"""
 	Position of the edges' labels along their routes in a layered layout.
 
-	A label is beside its edge's route in one of the ranks between the edge's ends, where the layout reserves its room. A
-	self-loop's label is beside the loop with every member.
+	With :attr:`Center`, a label is beside its edge's route in the middle rank between the edge's ends. With
+	:attr:`Source`, it's beside the first piece of the route, next to the source's box, like the guard of a state
+	machine's transition. The first and the last line at this side of the box have their label outside of the lines; the
+	label of a line between two others is there, too, if the distance of the lines has room for it. The room is reserved
+	around the box, so the box and its ports stay as without labels. A label without a place there is at the start of the
+	rank next to the source.
+
+	A self-loop's label is beside the loop with every member.
 	"""
 
 	Center = 0  #: In the middle of the middle rank between the edge's ends.
-	Source = 1  #: At the start of the rank next to the edge's source, like the guard of a state machine's transition.
+	Source = 1  #: At the start of the route, next to the source's box.
 
 
 _EdgeLabelPosition = EdgeLabelPosition
@@ -589,7 +596,10 @@ class LayeredLayout(
 		                          box, and polyline ranks at least this far apart. The drawing's arrowheads are at most
 		                          this long. Default: ``8``.
 		:param portSpacing:       Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
-		                          need more room. Default: ``10``.
+		                          need more room. With ``EdgeLabelPosition.Source``, all labels are at the start of their
+		                          lines, if it has room for a label between two lines: a line's height (from top to
+		                          bottom: the longest label) plus ``edgeLabelSpacing``, beside an arrowhead plus half the
+		                          ``arrowLength``. Default: ``10``.
 		:param sweeps:            Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the
 		                          initial order, which sorts each rank once by the vertices' predecessors. Default:
 		                          ``12``.
@@ -1158,9 +1168,9 @@ class LayeredLayout(
 		the graph or subgraph, which are laid out; the depth-first search starts at them in their order.
 
 		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
-		side. An edge's label is placed beside the edge's route in the middle rank between its ends, or in the rank next to
-		its source (:attr:`EdgeLabelPosition`), so an edge with a label spans at least two ranks; a self-loop's label is
-		placed beside the loop.
+		side. An edge's label is placed beside the edge's route in the middle rank between its ends, so an edge with a label
+		spans at least two ranks, or at the start of the route (:attr:`EdgeLabelPosition`); a self-loop's label is placed
+		beside the loop.
 
 		A vertex' box is as large as its label plus :attr:`Padding` on each side, and at least as large as the size
 		function returns for it; an empty label keeps one line's height. A named port's label is written inside the box
@@ -1648,13 +1658,14 @@ class LayeredLayout(
 		routes:     dict[Edge, _AbstractRoute]                   = {}
 		portPoints: dict[int, dict[Hashable, _AbstractPort]]     = {}
 		frames:     dict[int, tuple[float, float, float, float]] = {}
+		labelRanks =  set() if self._edgeLabelPosition is EdgeLabelPosition.Source else set(edgeLabels)
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
 				nodes, componentEdges[representative], index, alongSizes, acrossSizes, headers, namedPorts, edgeLabels,
-				entryPoints, exitPoints, pinned, request, groupPaths, offset, alongs, acrosses, rankOf, orderOf, routes,
-				portPoints, frames
+				labelRanks, entryPoints, exitPoints, pinned, request, groupPaths, offset, alongs, acrosses, rankOf, orderOf,
+				routes, portPoints, frames
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -1748,6 +1759,7 @@ class LayeredLayout(
 		headers:     list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
 		edgeLabels:  dict[Edge, tuple[str, float, float]],
+		labelRanks:  set[Edge],
 		entryPoints: list[int],
 		exitPoints:  list[int],
 		pinned:      dict[int, bool],
@@ -1765,6 +1777,10 @@ class LayeredLayout(
 		"""
 		Lay out one component in abstract coordinates and record the result in the given lists.
 
+		With :attr:`EdgeLabelPosition.Source`, the component is first laid out without ranks for the labels. If a label has
+		no place at the start of its line, the labels of this side of the box get a rank, and the component is laid out
+		again.
+
 		:param nodes:       Indices of the component's vertices, in the graph's order.
 		:param edges:       Edges of the component, in the graph's order.
 		:param index:       Index of every laid out vertex.
@@ -1774,6 +1790,7 @@ class LayeredLayout(
 		                    ``0.0``.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
 		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param labelRanks:  The edges with a label, which pass a rank for it.
 		:param entryPoints: Indices of the entry points, in their order.
 		:param exitPoints:  Indices of the exit points, which go to the last rank.
 		:param pinned:      Vertices (by index) put into the first (``True``) or last rank (``False``).
@@ -1836,10 +1853,10 @@ class LayeredLayout(
 				oriented.append((destination, source))
 				reversedPairs.append(True)
 
-		# Ranks: an edge with a label passes a node of its own, so it spans at least two ranks, and its label has a rank
-		# between the edge's ends.
+		# Ranks: an edge, whose label needs a rank, passes a node of its own, so it spans at least two ranks, and its label
+		# has a rank between the edge's ends.
 		nodeCount = count
-		if len(edgeLabels) == 0:
+		if len(labelRanks) == 0:
 			rankSequence = sequence
 			rankPairs =    oriented
 		else:
@@ -1848,7 +1865,7 @@ class LayeredLayout(
 
 			passes: dict[int, list[int]] = {}
 			for number, (top, bottom) in enumerate(oriented):
-				if pairEdges[number] in edgeLabels:
+				if pairEdges[number] in labelRanks:
 					rankPairs.append((top, nodeCount))
 					rankPairs.append((nodeCount, bottom))
 					passes.setdefault(top, []).append(nodeCount)
@@ -1966,7 +1983,7 @@ class LayeredLayout(
 				chain.append(dummy)
 
 			chain.append(bottom)
-			if edge in edgeLabels:
+			if edge in labelRanks:
 				if not atSource:
 					labelNodes[len(chains)] = chain[(len(chain) - 1) // 2]
 				else:
@@ -2051,12 +2068,28 @@ class LayeredLayout(
 			for order, node in enumerate(nodeRank):
 				position[node] = order
 
-		labelsBefore = self._SelectLabelSides(ranks, labelNodes.values())
-
 		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
 			connections, sources, westRanks, eastRanks, ranks, rank, position, sizes, depths, loopRoom, reserves
 		)
+
+		# Labels at the start of their lines. The labels without a place there need a rank, like the other labels of the
+		# same side of the box, so the boxes at the lines' other ends stay in one rank: lay out the component again.
+		startLabels: dict[int, tuple[int, int, float]] = {}
+		if atSource and len(edgeLabels) > 0:
+			startLabels, rankLabels = self._PlaceStartLabels(
+				chains, chainEdges, sources, edgeLabels, endSide, endPosition, sizes, loopRoom, lowRoom, highRoom
+			)
+			if not rankLabels <= labelRanks:
+				return self._LayoutComponent(
+					nodes, edges, index, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, labelRanks | rankLabels,
+					entryPoints, exitPoints, pinned, request, groupPaths, offset, alongs, acrosses, rankOf, orderOf, routes,
+					portPoints, frames
+				)
+
+			labelNodes = {number: node for number, node in labelNodes.items() if number not in startLabels}
+
+		labelsBefore = self._SelectLabelSides(ranks, labelNodes.values())
 		for number, node in enumerate(nodes):
 			alongSizes[node] =  sizes[number]
 			acrossSizes[node] = depths[number]
@@ -2072,6 +2105,10 @@ class LayeredLayout(
 				leftExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
 			else:
 				rightExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
+
+		for number, (_, node, low) in startLabels.items():
+			leftExtent[node] =  max(leftExtent[node], -low)
+			rightExtent[node] = max(rightExtent[node], low + edgeLabels[chainEdges[number][0]][1])
 
 		segments = []
 		for number, chain in enumerate(chains):
@@ -2120,6 +2157,19 @@ class LayeredLayout(
 		for number, node in labelNodes.items():
 			thickness[rank[node]] = max(thickness[rank[node]], edgeLabels[chainEdges[number][0]][2])
 
+		# Room above and below the ranks for the labels at the start of the lines.
+		labelsAbove = [0.0] * rankCount
+		labelsBelow = [0.0] * rankCount
+		for number, (_, node, _) in startLabels.items():
+			nodeRank = rank[node]
+			room =     (
+				depths[node] / 2 + self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][2] - thickness[nodeRank] / 2
+			)
+			if chainReversed[number]:
+				labelsAbove[nodeRank] = max(labelsAbove[nodeRank], room)
+			else:
+				labelsBelow[nodeRank] = max(labelsBelow[nodeRank], room)
+
 		orthogonal = self._edgeRouting is EdgeRouting.Orthogonal
 		gaps =       [max(self._rankSpacing, self._arrowLength)] * (rankCount - 1)
 		if orthogonal:
@@ -2130,9 +2180,9 @@ class LayeredLayout(
 				if not sources[end]:
 					endRank = rank[chains[end // 2][0 if end % 2 == 0 else -1]]
 					if side is PortSide.North and endRank > 0:
-						lowerArrows[endRank - 1] = self._arrowLength
+						lowerArrows[endRank - 1] = max(self._arrowLength - labelsAbove[endRank], 0.0)
 					elif side is PortSide.South and endRank < rankCount - 1:
-						upperArrows[endRank] = self._arrowLength
+						upperArrows[endRank] = max(self._arrowLength - labelsBelow[endRank], 0.0)
 
 			tracks, junctions, trackCounts, doglegs = self._AssignChannels(
 				chains, endEntry, endKey, rank, along, rankCount - 1
@@ -2147,11 +2197,16 @@ class LayeredLayout(
 		# above their first rank.
 		if nodePaths is not None:
 			opening, closing, frameStarts, frameEnds = self._FrameRooms(spans, rankCount)
-			for channel in range(rankCount - 1):
-				gaps[channel] += closing[channel] + opening[channel + 1]
 		else:
 			opening = [0.0] * rankCount
 			closing = [0.0] * rankCount
+
+		for number in range(rankCount):
+			opening[number] += labelsAbove[number]
+			closing[number] += labelsBelow[number]
+
+		for channel in range(rankCount - 1):
+			gaps[channel] += closing[channel] + opening[channel + 1]
 
 		# A route leading around a box of the first or last rank needs room before or after the ranks.
 		leading =  0.0
@@ -2194,8 +2249,8 @@ class LayeredLayout(
 				frames[group] = (
 					low + shift,
 					high + shift,
-					bandStart[first] - frameStarts[group] * (self._groupPadding + header),
-					bandStart[last] + thickness[last] + frameEnds[group] * self._groupPadding
+					bandStart[first] - labelsAbove[first] - frameStarts[group] * (self._groupPadding + header),
+					bandStart[last] + thickness[last] + labelsBelow[last] + frameEnds[group] * self._groupPadding
 				)
 
 		# Labels: beside their dummy node, on its selected side; centered in its rank, or at the rank's border, where the
@@ -2215,7 +2270,19 @@ class LayeredLayout(
 
 			chainLabels[number] = (text, start, middle - labelAcross / 2, start + labelAlong, middle + labelAcross / 2)
 
-		# Polylines: the boxes and labels of each rank, which a line from a port to the next rank must not cross.
+		# Labels at the start of their lines: beside the line's first piece.
+		for number, (_, node, low) in startLabels.items():
+			text, labelAlong, labelAcross = edgeLabels[chainEdges[number][0]]
+			start =                         along[node] + low
+			if chainReversed[number]:
+				top = middles[node] - depths[node] / 2 - self._edgeLabelSpacing - labelAcross
+			else:
+				top = middles[node] + depths[node] / 2 + self._edgeLabelSpacing
+
+			chainLabels[number] = (text, start, top, start + labelAlong, top + labelAcross)
+
+		# Polylines: the boxes and labels of each rank, which a line from a port to the next rank must not cross. A line
+		# with a label at its start is vertical up to the end of the label's room.
 		obstacles: list[list[tuple[int, float, float, float, float]]] = [[] for _ in range(rankCount)]
 		if not orthogonal:
 			for number in range(count):
@@ -2228,8 +2295,17 @@ class LayeredLayout(
 				))
 
 			for number, label in chainLabels.items():
-				node = labelNodes[number]
-				obstacles[rank[node]].append((node, label[1], label[3], label[2], label[4]))
+				if number in startLabels:
+					node =  startLabels[number][1]
+					owner = -1
+				else:
+					node = owner = labelNodes[number]
+
+				obstacles[rank[node]].append((owner, label[1], label[3], label[2], label[4]))
+
+			lineStart =  [start - room for start, room in zip(bandStart, labelsAbove)]
+			lineLength = [size + above + below for size, above, below in zip(thickness, labelsAbove, labelsBelow)]
+			stubs =      {end for end, _, _ in startLabels.values()}
 
 		# Routes: from the first to the last node of each chain; a reversed edge's route is turned around.
 		for number, chain in enumerate(chains):
@@ -2250,12 +2326,12 @@ class LayeredLayout(
 
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, trackLines, doglegLines, junctions[number], None
+					thickness, trackLines, doglegLines, junctions[number], None, None
 				)
 			else:
 				points, dots = self._RouteChain(
-					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, None, None, None, obstacles
+					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, lineStart,
+					lineLength, None, None, None, obstacles, stubs
 				)
 
 			if chainReversed[number]:
@@ -2717,6 +2793,128 @@ class LayeredLayout(
 				bestRating = rating
 
 		return best
+
+	def _PlaceStartLabels(
+		self,
+		chains:        list[list[int]],
+		chainEdges:    list[list[Edge]],
+		sources:       list[bool],
+		edgeLabels:    dict[Edge, tuple[str, float, float]],
+		endSide:       list[PortSide],
+		endPosition:   list[float],
+		sizes:         list[float],
+		loopRoom:      list[float],
+		lowRoom:       list[float],
+		highRoom:      list[float]
+	) -> tuple[dict[int, tuple[int, int, float]], set[Edge]]:
+		"""
+		Select the edges, whose label is placed at the start of their line, and the place of the label.
+
+		The label is beside the line's first piece. The first and the last line of a box' side have their label outside, on
+		the side facing away from the other lines. A line between two others has its label between it and one of them, if
+		their distance has room for the label and :attr:`EdgeLabelSpacing`, plus half an arrow's length, if the other line
+		enters the box. The label of an inner or a single line goes before the line, if the ranks follow each other
+		horizontally (above the line), otherwise after it (right of the line), or to the other side, if there is no room.
+
+		There is no place for a label:
+
+		* at a line between two others, which are too near,
+		* at a connection point shared by several lines,
+		* on a side of the box, from which a line leads around the box, or
+		* outside of the lines, if the label is wider than the box and would cover a line leading beside the box.
+
+		:param chains:      The nodes of each chain, from its first to its last rank.
+		:param chainEdges:  The edges of each chain.
+		:param sources:     For each end, if it is at the source of its edge (else at its destination).
+		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param endSide:     For each end, its abstract side.
+		:param endPosition: For each end, its position relative to the box' center.
+		:param sizes:       The size of each vertex' box along its rank.
+		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
+		:param lowRoom:     For each vertex, the room its lanes need on its west side.
+		:param highRoom:    For each vertex, the room its lanes need on its east side.
+		:returns:           A 2-tuple consisting of:
+
+		                    * A dictionary of the labels at the start of their line:
+
+		                      * Key: the number of the chain.
+		                      * Value: a 3-tuple consisting of:
+
+		                        * The number of the end at the source of the edge.
+		                        * The number of the source's node.
+		                        * The smallest coordinate of the label along the rank, relative to the box' center.
+
+		                    * The edges, whose labels need a rank: all labelled edges leaving a side, on which a label has
+		                      no place.
+		"""
+		sides: dict[tuple[int, PortSide], list[int]] = {}
+		for end, side in enumerate(endSide):
+			sides.setdefault((chains[end // 2][-(end % 2)], side), []).append(end)
+
+		horizontal = self._direction.IsHorizontal
+		spacing =    self._edgeLabelSpacing
+		startLabels: dict[int, tuple[int, int, float]] = {}
+		rankLabels:  set[Edge]                         = set()
+		for (node, side), ends in sides.items():
+			labelled = {end for end in ends if sources[end] and chainEdges[end // 2][0] in edgeLabels}
+			if len(labelled) == 0:
+				continue
+
+			if any(side is not (PortSide.South if end % 2 == 0 else PortSide.North) for end in ends):
+				rankLabels.update(chainEdges[end // 2][0] for end in labelled)
+				continue
+
+			# The lines of the side in their order; ends sharing a connection point are one line.
+			ends.sort(key=lambda end: endPosition[end])
+			lines: list[list[int]] = []
+			for end in ends:
+				if len(lines) > 0 and endPosition[end] - endPosition[lines[-1][0]] < 1e-6:
+					lines[-1].append(end)
+				else:
+					lines.append([end])
+
+			# Gap n is before line n. The labels are placed in the order, in which an inner label's preferred gap isn't the
+			# last possible one of the next label.
+			last =  len(lines) - 1
+			taken = set()
+			for number in range(last + 1) if horizontal else range(last, -1, -1):
+				if labelled.isdisjoint(lines[number]):
+					continue
+				elif len(lines[number]) > 1:
+					rankLabels.update(chainEdges[end // 2][0] for end in labelled)
+					continue
+
+				end =      lines[number][0]
+				edge =     chainEdges[end // 2][0]
+				position = endPosition[end]
+				size =     edgeLabels[edge][1]
+				isBefore = number == 0 if last > 0 and number in (0, last) else horizontal
+				for gap in (number, number + 1) if isBefore else (number + 1, number):
+					if gap in taken:
+						continue
+					elif gap == 0:
+						hasRoom =  lowRoom[node] == 0 or spacing + size - position <= sizes[node] / 2
+						distance = spacing
+					elif gap > last:
+						hasRoom =  highRoom[node] == 0 or spacing + size + position <= sizes[node] / 2 + loopRoom[node]
+						distance = spacing
+					else:
+						other = lines[gap - 1 if gap == number else gap]
+						room =  abs(position - endPosition[other[0]]) - size
+						if not all(sources[otherEnd] for otherEnd in other):
+							room -= self._arrowLength / 2
+
+						hasRoom =  room >= spacing - 1e-6
+						distance = min(spacing, room / 2)
+
+					if hasRoom:
+						taken.add(gap)
+						startLabels[end // 2] = (end, node, position - distance - size if gap == number else position + distance)
+						break
+				else:
+					rankLabels.update(chainEdges[other // 2][0] for other in labelled)
+
+		return startLabels, rankLabels
 
 	@staticmethod
 	def _SelectLabelSides(ranks: list[list[int]], labelNodes: Iterable[int]) -> set[int]:
