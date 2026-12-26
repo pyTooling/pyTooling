@@ -35,13 +35,15 @@ from pyTooling.Cartesian2D                     import Point2D, BoundingBox2D
 from pyTooling.Graph.Layout                    import PortSide
 from pyTooling.Graph.Layout.Router             import DuplicateObstacleError, DuplicateConnectionError, ObstacleKind, \
                                                       Terminal, candidateTerminals
-from pyTooling.Graph.Layout.Router.Connections import Connector, ConnectorRoute, UnroutableConnectionWarning
+from pyTooling.Graph.Layout.Router.Connections import Connector, Net, ConnectorRoute, NetRoute, \
+                                                      UnroutableConnectionWarning, UnreachedSinksWarning
 from pyTooling.Graph.Layout.Router.Orthogonal  import OrthogonalRouter
 from pyTooling.Testing                         import Testcase
 from pyTooling.Warning                         import UnhandledCriticalWarningError, WarningCollector
 
 from tests.unit.Graph.Layout.Router.Scenes     import SYMMETRIES, cheapestRoute, createConnectors, createRouter, \
-                                                     crossingCount, pin, randomBoxes, randomPairs, transform, violations
+                                                      crossingCount, pin, randomBoxes, randomNets, randomPairs, \
+                                                      transform, violations
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -121,7 +123,7 @@ class Parameters(Testcase):
 		for connections, exceptionType, message in (
 			(None,  ValueError, "Parameter 'connections' is None."),
 			(5,     TypeError,  "Parameter 'connections' is not iterable."),
-			(["a"], TypeError,  "Element of parameter 'connections' is not of type 'Connector'.")
+			(["a"], TypeError,  "Element of parameter 'connections' is not of type 'Connector' or 'Net'.")
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -361,6 +363,132 @@ class ManyRoutes(Testcase):
 				]
 
 				self.assertEqual(penalty == 0, len(verticals[0] & verticals[1]) > 0)
+
+
+class Nets(Testcase):
+	def test_OneSink(self) -> None:
+		router, (a, b) = createRouter([(0, 0, 60, 40), (200, 80, 260, 120)])
+		net =   Net("n", pin(a, PortSide.East, 20), [pin(b, PortSide.West, 20)])
+		route = router.Route([net])["n"]
+
+		self.assertIsInstance(route, NetRoute)
+		self.assertIs(net, route.Net)
+		self.assertEqual(1, len(route.Branches))
+		self.assertEqual(net.Sinks, route.Sinks)
+		self.assertEqual((), route.Junctions)
+		self.assertEqual([], violations(router, {"n": route}))
+
+	def test_Branch(self) -> None:
+		"""The second sink is joined with the line to the first one."""
+		router, (a, b, c) = createRouter([(0, 0, 60, 40), (200, 0, 260, 40), (100, 100, 160, 140)])
+		net =   Net("n", pin(a, PortSide.East, 20), [pin(b, PortSide.West, 20), pin(c, PortSide.North, 30)])
+		route = router.Route([net])["n"]
+
+		self.assertEqual([(60, 20), (200, 20)], [(point.X, point.Y) for point in route.Branches[0]])
+		self.assertEqual([(130, 20), (130, 100)], [(point.X, point.Y) for point in route.Branches[1]])
+		self.assertEqual([(130, 20)], [(junction.X, junction.Y) for junction in route.Junctions])
+		self.assertEqual(net.Sinks, route.Sinks)
+
+	def test_NearestSinkFirst(self) -> None:
+		"""The branches are in the order of routing, and a sink belongs to each one."""
+		router, (a, b, c) = createRouter([(0, 0, 60, 40), (400, 100, 460, 140), (150, 0, 210, 40)])
+		far =   pin(b, PortSide.West, 20)
+		near =  pin(c, PortSide.West, 20)
+		route = router.Route([Net("n", pin(a, PortSide.East, 20), [far, near])])["n"]
+
+		self.assertEqual((near, far), route.Sinks)
+		self.assertEqual([], violations(router, {"n": route}))
+
+	def test_OwnLinesAreFree(self) -> None:
+		"""The branches of a net don't avoid each other: with the highest penalties, the tree is the same."""
+		trees = []
+		for penalty in (0, 10000):
+			router, solids = createRouter(randomBoxes(9, 3), crossingPenalty=penalty, sharePenalty=penalty)
+			route =          router.Route(randomNets(solids, 1, 5))["net0"]
+			trees.append([[(point.X, point.Y) for point in branch] for branch in route.Branches])
+
+		self.assertGreater(len(trees[0]), 1)
+		self.assertEqual(trees[0], trees[1])
+
+	def test_SameSide(self) -> None:
+		"""The driver and the nearest sink are on the same side of one box."""
+		router, (a, b) = createRouter([(0, 0, 60, 40), (300, 0, 360, 40)])
+		net =   Net("n", pin(a, PortSide.East, 10), [pin(a, PortSide.East, 30), pin(b, PortSide.West, 30)])
+		route = router.Route([net])["n"]
+
+		self.assertEqual(2, len(route.Branches))
+		self.assertEqual([], violations(router, {"n": route}))
+
+	def test_ShortFirstBranch(self) -> None:
+		"""The first branch has no room for its stubs: the second one starts on it nevertheless."""
+		router, (a, b, c) = createRouter([(0, 0, 60, 40), (81, 0, 141, 40), (40, 100, 100, 140)])
+		net =   Net("n", pin(a, PortSide.East, 20), [pin(b, PortSide.West, 20), pin(c, PortSide.North, 31)])
+		route = router.Route([net])["n"]
+
+		self.assertEqual(21, abs(route.Branches[0][0].X - route.Branches[0][-1].X))
+		self.assertEqual(2, len(route.Branches))
+		self.assertEqual([], violations(router, {"n": route}))
+
+	def test_BeforeConnectors(self) -> None:
+		"""Nets are routed first: a connector goes around the net."""
+		boxes =          [(0, 0, 60, 40), (300, 0, 360, 40), (150, -60, 210, -40), (150, 80, 210, 100)]
+		router, solids = createRouter(boxes, crossingPenalty=2000)
+		routes =         router.Route([
+			Connector("vertical", [pin(solids[2], PortSide.South, 30)], [pin(solids[3], PortSide.North, 30)]),
+			Net("net", pin(solids[0], PortSide.East, 20), [pin(solids[1], PortSide.West, 20)])
+		])
+
+		self.assertEqual(["vertical", "net"], list(routes))
+		self.assertEqual(0, routes["net"].BendCount)
+		self.assertGreater(routes["vertical"].BendCount, 0)
+
+	def test_Random(self) -> None:
+		"""Every net reaches all sinks, with containers and connectors around."""
+		for seed in range(1, 21):
+			for name in ("original", "mirrored at x = y"):
+				with self.subTest(seed=seed, symmetry=name):
+					symmetry =   SYMMETRIES[name]
+					boxes =      randomBoxes(16, seed, 170, 130)
+					containers = [(-15, -15, 290, 210)]
+					router, solids = createRouter(
+						[transform(box, symmetry) for box in boxes], [transform(box, symmetry) for box in containers]
+					)
+					nets =   randomNets(solids, 8, seed)
+					routes = router.Route([*createConnectors(solids, randomPairs(10, 16, seed)), *nets])
+
+					self.assertEqual(18, len(routes))
+					self.assertEqual([], violations(router, routes))
+					for net in nets:
+						self.assertEqual(set(net.Sinks), set(routes[net.Key].Sinks))
+
+	def test_UnreachedSink(self) -> None:
+		"""The other sinks are joined, and the warning names the one, which isn't."""
+		router, (a, b, _) = createRouter([(0, 0, 60, 40), (300, 0, 360, 40), (280, 60, 380, 100)])
+		blocked = pin(b, PortSide.South, 30)
+		free =    pin(b, PortSide.West, 20)
+		net =     Net("n", pin(a, PortSide.East, 20), [blocked, free])
+		with WarningCollector() as warnings:
+			routes = router.Route([net])
+
+		self.assertEqual((free, ), routes["n"].Sinks)
+		self.assertEqual(1, len(warnings.Warnings))
+		warning = warnings.Warnings[0]
+		self.assertIsInstance(warning, UnreachedSinksWarning)
+		self.assertIs(net, warning.Net)
+		self.assertEqual((blocked, ), warning.Sinks)
+		self.assertEqual("Net 'n' doesn't reach 1 of 2 sinks.", str(warning))
+		self.assertEqual(["No room for a stub of length 12 at <Terminal (330, 40) South>."], warning.__notes__)
+
+	def test_Unroutable(self) -> None:
+		router, (a, b, _) = createRouter([(0, 0, 60, 40), (300, 0, 360, 40), (280, 60, 380, 100)])
+		net =               Net("n", pin(a, PortSide.East, 20), [pin(b, PortSide.South, 30)])
+		with WarningCollector() as warnings:
+			routes = router.Route([net])
+
+		self.assertEqual({}, routes)
+		self.assertEqual(1, len(warnings.Warnings))
+		self.assertIsInstance(warnings.Warnings[0], UnroutableConnectionWarning)
+		self.assertIs(net, warnings.Warnings[0].Connection)
 
 
 class Containers(Testcase):
