@@ -10,6 +10,18 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.10.0 - unreleased <pyTooling/pyTooling/releases/v10.10.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.Layout.Router`
+
+     * A connector router: :class:`~pyTooling.Graph.Layout.Router.Orthogonal.OrthogonalRouter` routes connectors around
+       boxes placed anywhere, with horizontal and vertical lines, few bends and few crossings. Boxes are solid or
+       containers (:class:`~pyTooling.Graph.Layout.Router.ObstacleKind`), and each end of a connector has one or more
+       candidate terminals (:func:`~pyTooling.Graph.Layout.Router.candidateTerminals`). A connector without a route is
+       reported as an :exc:`~pyTooling.Graph.Layout.Router.Connections.UnroutableConnectionWarning`.
+
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features
