@@ -782,7 +782,7 @@ def buildClassifierIndex() -> dict[str, tuple[License, ...]]:
 	The licenses indexed are :data:`LICENSES`, and :data:`LICENSES_BY_CLASSIFIER` holds what this returns, built
 	once when the module is imported. Reading that constant is the usual way to ask; calling this rebuilds it.
 
-	:returns: Every classifier, mapped to the licenses it can mean.
+	:returns: A dictionary mapping every classifier to a tuple containing the licenses it can mean.
 	"""
 	index: dict[str, list[License]] = {}
 	for spdxLicense in LICENSES:

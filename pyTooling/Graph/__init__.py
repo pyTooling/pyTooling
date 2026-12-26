@@ -380,7 +380,7 @@ class CycleError(GraphError, CommonCycleError):
 		"""
 		Read-only property to access the path of vertices ending in the vertex reached a second time (:attr:`_path`).
 
-		:returns: Tuple of vertices, or ``None`` if it wasn't recorded.
+		:returns: A tuple containing the vertices of the path, or ``None``, if it wasn't recorded.
 		"""
 		return self._path
 
@@ -791,7 +791,7 @@ class Vertex(
 		"""
 		Read-only property to return the inbound edges (:attr:`_inboundEdges`) as a tuple.
 
-		:returns: Tuple of inbound edges.
+		:returns: A tuple containing the inbound edges.
 		"""
 		return tuple(self._inboundEdges)
 
@@ -800,7 +800,7 @@ class Vertex(
 		"""
 		Read-only property to return the outbound edges (:attr:`_outboundEdges`) as a tuple.
 
-		:returns: Tuple of outbound edges.
+		:returns: A tuple containing the outbound edges.
 		"""
 		return tuple(self._outboundEdges)
 
@@ -809,7 +809,7 @@ class Vertex(
 		"""
 		Read-only property to return the inbound links (:attr:`_inboundLinks`) as a tuple.
 
-		:returns: Tuple of inbound links.
+		:returns: A tuple containing the inbound links.
 		"""
 		return tuple(self._inboundLinks)
 
@@ -818,7 +818,7 @@ class Vertex(
 		"""
 		Read-only property to return the outbound links (:attr:`_outboundLinks`) as a tuple.
 
-		:returns: Tuple of outbound links.
+		:returns: A tuple containing the outbound links.
 		"""
 		return tuple(self._outboundLinks)
 
@@ -961,7 +961,7 @@ class Vertex(
 		"""
 		Read-only property to return the predecessor vertices, the sources of :attr:`_inboundEdges`.
 
-		:returns: Tuple of predecessor vertices.
+		:returns: A tuple containing the predecessor vertices.
 		"""
 		return tuple([edge.Source for edge in self._inboundEdges])
 
@@ -970,7 +970,7 @@ class Vertex(
 		"""
 		Read-only property to return the successor vertices, the destinations of :attr:`_outboundEdges`.
 
-		:returns: Tuple of successor vertices.
+		:returns: A tuple containing the successor vertices.
 		"""
 		return tuple([edge.Destination for edge in self._outboundEdges])
 
@@ -1758,7 +1758,8 @@ class Vertex(
 		The traversal is depth-first and keeps the vertices of the current path in a set, so a cycle is detected
 		instead of iterated endlessly. A vertex without outbound edges yields the path containing only itself.
 
-		:returns:           A generator yielding one tuple of vertices per path.
+		:returns:           A generator to iterate all paths, each as a tuple containing the vertices from this vertex to a
+		                    vertex without outbound edges.
 		:raises CycleError: If a cycle is detected while walking a path.
 		"""
 		if len(self._outboundEdges) == 0:
@@ -1914,7 +1915,8 @@ class Vertex(
 
 		:param destination:              The destination vertex to reach.
 		:returns:                        A generator to iterate all vertices on the path found between this vertex and the
-		                                 destination vertex.
+		                                 destination vertex, each as a 2-tuple of the vertex and the accumulated weight of
+		                                 the edges from this vertex to it.
 		:raises DestinationNotReachable: If the destination vertex cannot be reached from this vertex.
 		"""
 		# Improvements: both-sided Dijkstra (search from start and destination to reduce discovered area.
@@ -3121,7 +3123,8 @@ class BaseGraph(
 		its destination along direct edges, e.g. ``(A, B, C)`` for the edge ``A → C``. An edge is yielded as soon as it is
 		found, and may be removed while iterating.
 
-		:returns:           A generator to iterate the implied edges, each with its path.
+		:returns:           A generator to iterate the implied edges, each as a 2-tuple of the edge and its path, a tuple
+		                    containing the vertices from the edge's source to its destination.
 		:raises CycleError: If the graph contains a cycle, which has no unique transitive reduction.
 
 		.. seealso::

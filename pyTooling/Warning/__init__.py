@@ -86,7 +86,7 @@ class CriticalWarning(BaseException):
 		"""
 		Read-only property to return warning's attached notes.
 
-		:returns: Attached notes.
+		:returns: A tuple containing the attached notes; empty, if there are none.
 		"""
 		return tuple(self.__notes__) if hasattr(self, "__notes__") else tuple()
 
@@ -116,7 +116,7 @@ class Warning(BaseException):
 		"""
 		Read-only property to return warning's attached notes.
 
-		:returns: Attached notes.
+		:returns: A tuple containing the attached notes; empty, if there are none.
 		"""
 		return tuple(self.__notes__) if hasattr(self, "__notes__") else tuple()
 

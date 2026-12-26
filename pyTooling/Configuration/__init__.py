@@ -350,7 +350,8 @@ class Dictionary(Node):
 		"""
 		Iterate the key-value pairs of this dictionary node.
 
-		:returns: A generator of this node's ``(key, value)`` pairs, in the order the document states them.
+		:returns: A generator to iterate this node's key-value pairs, each as a 2-tuple of the key and its value, in the
+		          order the document states them.
 		"""
 		for key in self._keys:
 			yield key, self[key]
@@ -363,7 +364,7 @@ class Dictionary(Node):
 		looks for a ``keys`` method to decide whether an object is a mapping, so ``dict(node)`` and ``{**node}``
 		work because this exists.
 
-		:returns: This node's keys, in the order the document states them.
+		:returns: A tuple containing this node's keys, in the order the document states them.
 		"""
 		return tuple(self._keys)
 
@@ -373,7 +374,7 @@ class Dictionary(Node):
 
 		This is :meth:`IterateValues` materialized.
 
-		:returns: This node's values, in the order the document states them.
+		:returns: A tuple containing this node's values, in the order the document states them.
 		"""
 		return tuple([self[key] for key in self._keys])
 
@@ -383,7 +384,8 @@ class Dictionary(Node):
 
 		This is :meth:`IterateItems` materialized.
 
-		:returns: This node's ``(key, value)`` pairs, in the order the document states them.
+		:returns: A tuple containing this node's key-value pairs, each as a 2-tuple of the key and its value, in the order
+		          the document states them.
 		"""
 		return tuple([(key, self[key]) for key in self._keys])
 

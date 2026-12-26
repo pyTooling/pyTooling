@@ -306,7 +306,7 @@ class Row(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the bars of this row (:attr:`_bars`).
 
-		:returns: The bars, in the order they were added.
+		:returns: A tuple containing the bars, in the order they were added.
 		"""
 		return tuple(self._bars)
 
@@ -474,7 +474,7 @@ class Diagram(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the rows of this diagram (:attr:`_rows`).
 
-		:returns: The rows, in the order they were added.
+		:returns: A tuple containing the rows, in the order they were added.
 		"""
 		return tuple(self._rows)
 

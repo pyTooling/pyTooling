@@ -319,7 +319,10 @@ class RESTClient(metaclass=ExtendedType, slots=True):
 
 		:param resourcePath: Path of the resource below :attr:`APIURL`, e.g. ``'repos/owner/name'``.
 		:param headers:      Optional, headers for this request, added to and overriding :attr:`Headers`.
-		:returns:            The JSON object, and the path of the next page, or ``None`` if the answer names none.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The JSON object.
+		                     * The path of the next page, or ``None``, if the answer names none.
 		:raises ValueError:  If parameter 'resourcePath' is ``None``.
 		:raises TypeError:   If parameter 'resourcePath' is not of type :class:`str`.
 		:raises TypeError:   If parameter 'headers' is not of type :class:`dict`.
@@ -444,8 +447,10 @@ class RESTClient(metaclass=ExtendedType, slots=True):
 		:param headers:      Optional, headers for this request, added to and overriding :attr:`Headers`.
 		:param idempotent:   Optional, ``True``, if repeating the request has the same effect as sending it once, which
 		                     is what makes trying it again safe. Default: ``True``.
-		:returns:            The answer's JSON object or ``None`` if it had no body, and the path of the next page or
-		                     ``None`` if the answer names none.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The answer's JSON object, or ``None``, if the answer had no body.
+		                     * The path of the next page, or ``None``, if the answer names none.
 		:raises ValueError:  If parameter 'resourcePath' is ``None``.
 		:raises TypeError:   If parameter 'resourcePath' is not of type :class:`str`.
 		:raises TypeError:   If parameter 'document' is not of type :class:`dict`.

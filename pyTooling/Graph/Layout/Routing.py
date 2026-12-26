@@ -295,7 +295,17 @@ class RoutingMixin(
 		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
 		:param named:    For each vertex, its named ports by name, or ``None``.
-		:returns:        The connections of the ends to the boxes, see ``_Connections``.
+		:returns:        A 9-tuple consisting of:
+
+		                 * For each end, its abstract side.
+		                 * For each end, the key of its line leaving the box.
+		                 * For each end, the key of its connection point.
+		                 * For each connection point by key, its ends; empty for a named port, which no end uses.
+		                 * For each line by key, its ends.
+		                 * For each side of a node, by the node and the abstract side, the keys of its lines.
+		                 * For each line on the west or east side by key, the side of its lane.
+		                 * For each line by key, the node at its other end.
+		                 * For each vertex, the keys of its named ports by name.
 		"""
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
 		endCount =   2 * len(chains)

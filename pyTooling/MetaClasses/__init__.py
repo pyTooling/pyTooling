@@ -270,7 +270,7 @@ class UnannotatedFieldWarning(Warning):
 		"""
 		Read-only property to access the names of the fields without a type annotation (:attr:`_fieldNames`).
 
-		:returns: Tuple of field names.
+		:returns: A tuple containing the names of the fields without a type annotation.
 		"""
 		return self._fieldNames
 
@@ -337,7 +337,7 @@ class UnfulfilledExpectationError(ExtendedTypeError):
 		"""
 		Read-only property to access the names of the expected members the class doesn't provide (:attr:`_missingMembers`).
 
-		:returns: Tuple of member names.
+		:returns: A tuple containing the names of the expected members the class doesn't provide.
 		"""
 		return self._missingMembers
 
@@ -440,7 +440,7 @@ class AbstractClassError(ExtendedTypeError):
 		"""
 		Read-only property to access the names of the methods that need to be overridden (:attr:`_abstractMethods`).
 
-		:returns: Tuple of method names; empty for a class declared abstract without abstract methods.
+		:returns: A tuple containing the names of the methods; empty for a class declared abstract without abstract methods.
 		"""
 		return self._abstractMethods
 
@@ -1158,7 +1158,7 @@ class ExtendedType(type):
 
 			:param predicate:   Optional, an attribute class, an iterable of attribute classes, or ``None`` to accept every
 			                    attribute.
-			:returns:           Dictionary of methods and the matching attributes attached to them.
+			:returns:           A dictionary mapping each method to a tuple containing the matching attributes attached to it.
 			:raises ValueError: If an element of parameter 'predicate' is not a sub-class of :class:`~pyTooling.Attributes.Attribute`.
 			:raises ValueError: If parameter 'predicate' is neither an attribute class nor an iterable of those.
 			"""
@@ -1212,7 +1212,10 @@ class ExtendedType(type):
 		:param newClass:    Newly created class instance.
 		:param baseClasses: The tuple of :term:`base-classes <base-class>` the class is derived from.
 		:param members:     Members of the new class.
-		:returns:           A 2-tuple of all methods and those methods carrying at least one attribute.
+		:returns:           A 2-tuple consisting of:
+
+		                    * A list of all methods defined in the new class.
+		                    * A list of the methods carrying at least one attribute, including those of the base-classes.
 		:raises TypeError:  If a member is neither a method nor a class, so it can't be searched for methods.
 		"""
 		# Embedded bind function due to circular dependencies.
@@ -1257,7 +1260,7 @@ class ExtendedType(type):
 
 					:param inst:      The method to read the attributes from.
 					:param predicate: Optional, an attribute class, or ``None`` to accept every attribute.
-					:returns:         Tuple of the matching attributes.
+					:returns:         A tuple containing the matching attributes.
 					"""
 					results = []
 					try:
@@ -1463,7 +1466,12 @@ class ExtendedType(type):
 		:param slots:                       ``True``, if the class should setup ``__slots__``.
 		:param mixin:                       ``True``, if the class should behave as a mixin-class.
 		:param weakref:                     ``True``, if instances should be referenced weakly.
-		:returns:                           A 2-tuple with a dictionary of class members and object members.
+		:returns:                           A 2-tuple consisting of:
+
+		                                    * A dictionary of the class variables with an initial value: field names and
+		                                      their initial values.
+		                                    * A dictionary of the slotted object fields with an initial value: field names
+		                                      and their initial values.
 		:raises ExtendedTypeError:          If a class annotates ``__weakref__`` instead of passing ``weakref=True``.
 		                                    A class derived from a weak-referenceable class inherits ``__weakref__``.
 		:raises ExtendedTypeError:          If a class annotates ``__dict__``.
@@ -1820,8 +1828,8 @@ class ExtendedType(type):
 		:class:`object` (right-most item).
 
 		:param baseClasses: The tuple of :term:`base-classes <base-class>` the class is derived from.
-		:returns:           Generator to iterate all inheritance paths. |br|
-		                    An inheritance path is a tuple of types (base-classes).
+		:returns:           A generator to iterate all inheritance paths, each as a tuple containing the types
+		                    (base-classes) from the given base-class to :class:`object`.
 		"""
 		if len(baseClasses) == 0:
 			return
@@ -1862,14 +1870,18 @@ class ExtendedType(type):
 		members: dict[str, Any]
 	) -> tuple[dict[str, Callable[..., Any]], dict[str, Any]]:
 		"""
-		Check if the current class contains abstract methods and return a tuple of them.
+		Check if the current class contains abstract methods and return them, together with the class' members.
 
 		These abstract methods might be inherited from any base-class. If there are inherited abstract methods, check if
 		they are now implemented (overridden) by the current class that's right now constructed.
 
 		:param baseClasses: The tuple of :term:`base-classes <base-class>` the class is derived from.
 		:param members:     The dictionary of members for the constructed class.
-		:returns:           A tuple of abstract method's names.
+		:returns:           A 2-tuple consisting of:
+
+		                    * A dictionary of the methods, which are still abstract: method names and methods.
+		                    * The dictionary of members, including the wrappers added for methods implemented by another
+		                      base-class.
 		"""
 		abstractMethods = {}
 		# Aggregate all abstract methods from all base-classes.
@@ -2190,7 +2202,7 @@ class ExtendedType(type):
 
 		:param newClass: The newly constructed class.
 		:param mixin:    ``True``, if the class is a mixin-class.
-		:returns:        Tuple of expected member names the class doesn't provide.
+		:returns:        A tuple containing the names of the expected members the class doesn't provide.
 		"""
 		if mixin:
 			return tuple()
@@ -2259,7 +2271,7 @@ class ExtendedType(type):
 		members.
 
 		:param newClass: The newly constructed class for further modifications.
-		:returns:        Tuple of method names that were replaced.
+		:returns:        A tuple containing the names of the methods that were replaced.
 		"""
 		# Collect every marked method reachable on this class, looking underneath a replacement from a base-class
 		marked: dict[str, Callable[..., Any]] = {}

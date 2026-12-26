@@ -543,7 +543,10 @@ class Duration(timedelta):
 		Divide the duration by a duration or a :class:`~datetime.timedelta`, returning quotient and remainder.
 
 		:param other: The divisor.
-		:returns:     The quotient as an :class:`int` and the remainder as a duration.
+		:returns:     A 2-tuple consisting of:
+
+		              * The quotient as an :class:`int`.
+		              * The remainder as a duration.
 		"""
 		if isinstance(other, timedelta):
 			quotient, remainder = divmod(self.total_nanoseconds(), self._TotalNanoseconds(other))
@@ -556,7 +559,10 @@ class Duration(timedelta):
 		Divide a :class:`~datetime.timedelta` by the duration, returning quotient and remainder.
 
 		:param other: The dividend.
-		:returns:     The quotient as an :class:`int` and the remainder as a duration.
+		:returns:     A 2-tuple consisting of:
+
+		              * The quotient as an :class:`int`.
+		              * The remainder as a duration.
 		"""
 		if isinstance(other, timedelta):
 			quotient, remainder = divmod(self._TotalNanoseconds(other), self.total_nanoseconds())
@@ -568,7 +574,11 @@ class Duration(timedelta):
 		"""
 		Return how to rebuild the duration, so :mod:`pickle` and :mod:`copy` keep its nanoseconds.
 
-		:returns: The class and its constructor arguments.
+		:returns: A 2-tuple consisting of:
+
+		          * The duration's class.
+		          * The arguments to create the duration from, as a tuple: its days, its seconds, a ``0`` for each unit in
+		            between, and its nanoseconds.
 		"""
 		return self.__class__, (self.days, self.seconds, 0, 0, 0, 0, 0, self._nanoseconds)
 
@@ -1299,9 +1309,10 @@ class Stopwatch(SlottedObject):
 		Implementation of ``split = object[i]`` to return the i-th split time.
 
 		:param index:       Index to access the i-th split time.
-		:returns:           i-th split time as a tuple of: |br|
-		                    (1) delta time to the previous stopwatch operation and |br|
-		                    (2) a boolean indicating if the split was an activity (true) or inactivity (false).
+		:returns:           A 2-tuple consisting of:
+
+		                    * The time delta to the previous stopwatch operation in seconds.
+		                    * ``True``, if the split was an activity, ``False``, if it was an inactivity.
 		:raises IndexError: If index *i* doesn't exist.
 		"""
 		return self._splits[index]
@@ -1312,9 +1323,9 @@ class Stopwatch(SlottedObject):
 
 		If the stopwatch is not stopped yet, the last split won't be included.
 
-		:returns: Iterator of split time tuples of: |br|
-		          (1) delta time to the previous stopwatch operation and |br|
-		          (2) a boolean indicating if the split was an activity (true) or inactivity (false).
+		:returns: An iterator to iterate all split times, each as a 2-tuple of the time delta to the previous stopwatch
+		          operation in seconds and a boolean: ``True``, if the split was an activity, ``False``, if it was an
+		          inactivity.
 		"""
 		return self._splits.__iter__()
 

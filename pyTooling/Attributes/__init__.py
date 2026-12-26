@@ -356,7 +356,7 @@ class Attribute:  # (metaclass=ExtendedType, slots=True):
 
 		:param method:            Method to search attributes for.
 		:param includeSubClasses: Optional, if ``True``, attributes of derived attribute classes are included too.
-		:returns:                 Tuple of attached attributes of this kind.
+		:returns:                 A tuple containing the attached attributes of this kind.
 		:raises TypeError:        If the method's attribute field is not a list.
 		"""
 		if hasattr(method, ATTRIBUTES_MEMBER_NAME):
@@ -400,7 +400,7 @@ class SimpleAttribute(Attribute):
 		"""
 		Read-only property to access the positional parameters this attribute was created with (:attr:`_args`).
 
-		:returns: Tuple of positional parameters.
+		:returns: A tuple containing the positional parameters.
 		"""
 		return self._args
 
