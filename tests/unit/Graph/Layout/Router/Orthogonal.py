@@ -90,7 +90,7 @@ class Obstacles(Testcase):
 
 class Parameters(Testcase):
 	def test_Router_Distances(self) -> None:
-		for name in ("buffer", "stubLength"):
+		for name in ("buffer", "stubLength", "nudgeSpacing"):
 			for value, exceptionType, message in (
 				(None, ValueError, f"Parameter '{name}' is None."),
 				("1",  TypeError,  f"Parameter '{name}' is not of type 'float' or 'int'."),
@@ -128,6 +128,16 @@ class Parameters(Testcase):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
 					router.Route(connections)
+				self.assertEqual(message, str(context.exception))
+
+	def test_Route_Nudge(self) -> None:
+		for nudge, exceptionType, message in (
+			(None, ValueError, "Parameter 'nudge' is None."),
+			(1,    TypeError,  "Parameter 'nudge' is not of type 'bool'.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					OrthogonalRouter().Route([], nudge=nudge)
 				self.assertEqual(message, str(context.exception))
 
 	def test_Route_Duplicate(self) -> None:
@@ -356,7 +366,7 @@ class ManyRoutes(Testcase):
 				routes =         router.Route([
 					Connector(number, [pin(solids[0], PortSide.East, offset)], [pin(solids[1], PortSide.West, offset)])
 					for number, offset in enumerate((10, 20))
-				])
+				], nudge=False)
 				verticals =      [
 					{first.X for first, second in zip(route.Points, route.Points[1:]) if first.X == second.X}
 					for route in routes.values()
