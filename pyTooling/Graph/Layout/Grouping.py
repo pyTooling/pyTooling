@@ -67,7 +67,7 @@ the top level's last rank (leaving) or first rank (entering), and continues stra
 """
 from __future__              import annotations
 
-from typing                  import TYPE_CHECKING, Callable, Container, Hashable, Optional as Nullable
+from typing                  import TYPE_CHECKING, Callable, Container, Hashable, Optional as Nullable, Union
 
 from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
@@ -77,7 +77,8 @@ from pyTooling.Cartesian2D   import Point2D, BoundingBox2D
 from pyTooling.Graph.Layout  import LayoutError, PortSide, Port, EdgeEnd
 
 if TYPE_CHECKING:
-	from pyTooling.Graph.Layout.Layered import _Route
+	from pyTooling.Graph.Layout.Layered  import _Route, _PortRequest
+	from pyTooling.Graph.Layout.Compound import EndPoint, LinkPart
 
 
 @export
@@ -87,7 +88,7 @@ class GroupingMixin(
 	expects=(
 		"_direction", "_font", "_padding", "_group", "_groupVertex", "_groupPadding", "_vertexSpacing", "_edgeSpacing",
 		"_edgeLabelSpacing", "_LINE_HEIGHT",
-		"_ABSTRACT_SIDES", "_RequestPort", "_Arrange", "_TextSize"
+		"_ABSTRACT_SIDES", "_Arrange", "_TextSize"
 	)
 ):
 	"""
@@ -95,21 +96,23 @@ class GroupingMixin(
 
 	The host provides the settings ``_direction``, ``_font``, ``_padding``, ``_group``, ``_groupVertex``,
 	``_groupPadding``, ``_vertexSpacing``, ``_edgeSpacing`` and ``_edgeLabelSpacing``, the label's line height
-	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end
-	at a vertex, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``, which measures a label.
+	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``,
+	which measures a label.
 	"""
 
 	def _ArrangeGroups(
 		self,
-		vertexList:   list[Vertex],
-		edges:        list[Edge],
+		vertexList:   list[Union[Vertex, EndPoint]],
+		edges:        list[Union[Edge, LinkPart]],
 		alongSizes:   list[float],
 		acrossSizes:  list[float],
 		headers:      list[float],
 		namedPorts:   list[Nullable[dict[Hashable, Port]]],
-		edgeLabels:   dict[Edge, tuple[str, float, float]],
+		edgeLabels:   dict[Union[Edge, LinkPart], tuple[str, float, float]],
 		entryPoints:  list[int],
 		exitPoints:   list[int],
+		pinned:       dict[int, bool],
+		requestPort:  _PortRequest,
 		borderLabels: dict[Edge, tuple[str, float, float]],
 		labels:       dict[Vertex, str],
 		portRooms:    list[dict[PortSide, float]],
@@ -117,7 +120,7 @@ class GroupingMixin(
 		hasFrame:     bool
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
-		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
+		dict[Union[Edge, LinkPart], _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
 		dict[Edge, tuple[PortSide, Point2D[float], BoundingBox2D[float]]], BoundingBox2D[float]
 	]:
 		"""
@@ -147,8 +150,10 @@ class GroupingMixin(
 		port; the frame is as far from the layout's border as the labels need. Such an edge's label is placed on the top
 		level.
 
-		:param vertexList:   The vertices, in the graph's order.
-		:param edges:        The edges between them, in the graph's order.
+		An end point of a compound vertex' region is outside of all groups, in the first or last rank of the top level.
+
+		:param vertexList:   The vertices, in the graph's order, followed by the end points.
+		:param edges:        The edges between them, in the graph's order, followed by the parts of links.
 		:param alongSizes:   Size of each box along a rank.
 		:param acrossSizes:  Size of each box across the ranks.
 		:param headers:      Height of each box' header row on the screen, above the ports of its west and east side, or
@@ -157,6 +162,8 @@ class GroupingMixin(
 		:param edgeLabels:   Text, size along a rank and size across the ranks of each edge's label, by edge.
 		:param entryPoints:  Indices of the entry points, in their order.
 		:param exitPoints:   Indices of the exit points, which go to the last rank.
+		:param pinned:       End points (by index), which go into the first (``True``) or last rank (``False``).
+		:param requestPort:  Function returning the port requested for an edge's end at a vertex, and its name.
 		:param borderLabels: Text, size along a rank and size across the ranks of the border port's label of each edge to a
 		                     vertex left out, by edge; empty without border ports.
 		:param labels:       The label of each vertex, by vertex.
@@ -187,8 +194,8 @@ class GroupingMixin(
 		                     Return the port without a label, or place it on another side.
 		"""
 		paths: list[tuple[str, ...]] = []
-		for vertex in vertexList:
-			path = None if self._group is None else self._group(vertex)
+		for number, vertex in enumerate(vertexList):
+			path = None if self._group is None or number in pinned else self._group(vertex)
 			if path is None:
 				paths.append(())
 			elif not isinstance(path, str):
@@ -202,6 +209,9 @@ class GroupingMixin(
 		groupVertices: dict[tuple[str, ...], int] = {}
 		if self._groupVertex is not None:
 			for number, vertex in enumerate(vertexList):
+				if number in pinned:
+					continue
+
 				isGroupVertex = self._groupVertex(vertex)
 				if not isinstance(isGroupVertex, bool):
 					ex = TypeError("Group vertex function returned no 'bool'.")
@@ -389,12 +399,15 @@ class GroupingMixin(
 			# Edges on this level: between two items, or to an end point in the first or last rank, if they cross the border.
 			# An edge between the group's vertex and a member ends at the group's border; a self-loop of a subgroup's vertex
 			# is a self-loop of the subgroup.
-			tempEdges:  list[Edge]                           = []
-			original:   dict[Edge, tuple[Edge, int]]         = {}
-			pinned:     dict[int, bool]                      = {}
-			tempLabels: dict[Edge, tuple[str, float, float]] = {}
-			borderEnds: dict[Vertex, float]                  = {}
-			framed:     set[Edge]                            = set()
+			tempEdges:  list[Edge]                                    = []
+			original:   dict[Edge, tuple[Union[Edge, LinkPart], int]] = {}
+			tempPinned: dict[int, bool]                               = {}
+			tempLabels: dict[Edge, tuple[str, float, float]]          = {}
+			borderEnds: dict[Vertex, float]                           = {}
+			framed:     set[Edge]                                     = set()
+			if depth == 0:
+				tempPinned.update((itemIndex[number], isFirst) for number, isFirst in pinned.items())
+
 			for edge in edges + list(borderLabels):
 				sourceInside =      inside(edge._source)
 				destinationInside = inside(edge._destination)
@@ -409,10 +422,10 @@ class GroupingMixin(
 					temp = items[source].EdgeToVertex(items[destination])
 					kind = 0
 				elif sourceInside or destinationInside:
-					end =                   Vertex(graph=graph)
-					along =                 borderLabels[edge][1] if depth == 0 else 0.0
-					pinned[len(tempList)] = destinationInside
-					borderEnds[end] =       along / 2
+					end =                       Vertex(graph=graph)
+					along =                     borderLabels[edge][1] if depth == 0 else 0.0
+					tempPinned[len(tempList)] = destinationInside
+					borderEnds[end] =           along / 2
 					tempList.append(end)
 					tempAlong.append(along)
 					tempAcross.append(0.0)
@@ -464,12 +477,12 @@ class GroupingMixin(
 
 					return Port(inSide if vertex is temp._destination else outSide, offset=borderEnds[vertex]), None
 				elif not isinstance(item, tuple):
-					return self._RequestPort(vertexList[item], edge, ports)
+					return requestPort(vertexList[item], edge, ports)
 
 				leaving = vertex is temp._source
 				end =     edge._source if leaving else edge._destination
 				if item in groupVertices and vertexList[groupVertices[item]] is end:
-					return self._RequestPort(end, edge, namedPorts[groupVertices[item]])
+					return requestPort(end, edge, namedPorts[groupVertices[item]])
 
 				point =   children[item][9][(edge, leaving)]
 				side =    outSide if leaving else inSide
@@ -485,8 +498,8 @@ class GroupingMixin(
 			))
 
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
-				tempList, tempEdges, tempAlong, tempAcross, tempHeaders, tempNamed, tempLabels, tempEntries, tempExits, pinned,
-				request, None
+				tempList, tempEdges, tempAlong, tempAcross, tempHeaders, tempNamed, tempLabels, tempEntries, tempExits,
+				tempPinned, request, None
 			)
 
 			dx = margins[0]
@@ -733,18 +746,20 @@ class GroupingMixin(
 
 	def _ArrangeIntegrated(
 		self,
-		vertexList:  list[Vertex],
-		edges:       list[Edge],
+		vertexList:  list[Union[Vertex, EndPoint]],
+		edges:       list[Union[Edge, LinkPart]],
 		alongSizes:  list[float],
 		acrossSizes: list[float],
 		headers:     list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
-		edgeLabels:  dict[Edge, tuple[str, float, float]],
+		edgeLabels:  dict[Union[Edge, LinkPart], tuple[str, float, float]],
 		entryPoints: list[int],
-		exitPoints:  list[int]
+		exitPoints:  list[int],
+		pinned:      dict[int, bool],
+		requestPort: _PortRequest
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
-		dict[Edge, _Route], dict[str, BoundingBox2D[float]]
+		dict[Union[Edge, LinkPart], _Route], dict[str, BoundingBox2D[float]]
 	]:
 		"""
 		Lay out vertices in their groups, and the edges between them, all at once, starting at ``(0, 0)``.
@@ -753,10 +768,10 @@ class GroupingMixin(
 		than its subgroups' numbers. The vertices are ranked, ordered and placed together, like without groups, but the
 		members of each group stay together in each rank; a group's frame encloses its members in the ranks from its first
 		to its last vertex, plus the padding on each side and a line for its label on top. Each edge is routed once, from
-		its source to its destination.
+		its source to its destination. An end point of a compound vertex' region is outside of all groups.
 
-		:param vertexList:  The vertices, in the graph's order.
-		:param edges:       The edges between them, in the graph's order.
+		:param vertexList:  The vertices, in the graph's order, followed by the end points.
+		:param edges:       The edges between them, in the graph's order, followed by the parts of links.
 		:param alongSizes:  Size of each box along a rank.
 		:param acrossSizes: Size of each box across the ranks.
 		:param headers:     Height of each box' header row on the screen, above the ports of its west and east side, or
@@ -765,6 +780,8 @@ class GroupingMixin(
 		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
 		:param entryPoints: Indices of the entry points, in their order.
 		:param exitPoints:  Indices of the exit points, which go to the last rank.
+		:param pinned:      End points (by index), which go into the first (``True``) or last rank (``False``).
+		:param requestPort: Function returning the port requested for an edge's end at a vertex, and its name.
 		:returns:           A 6-tuple consisting of:
 
 		                    * The box of each vertex.
@@ -777,8 +794,8 @@ class GroupingMixin(
 		"""
 		groups:     dict[tuple[str, ...], int] = {}
 		groupPaths: list[tuple[int, ...]]      = []
-		for vertex in vertexList:
-			path = self._group(vertex)
+		for number, vertex in enumerate(vertexList):
+			path = None if number in pinned else self._group(vertex)
 			if path is None:
 				groupPaths.append(())
 				continue
@@ -791,8 +808,8 @@ class GroupingMixin(
 			groupPaths.append(tuple(groups.setdefault(names[:depth], len(groups)) for depth in range(1, len(names) + 1)))
 
 		boxes, ranks, orders, ports, routes, frames = self._Arrange(
-			vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, {},
-			self._RequestPort, groupPaths
+			vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, pinned,
+			requestPort, groupPaths
 		)
 		return boxes, ranks, orders, ports, routes, {"/".join(path): frames[number] for path, number in groups.items()}
 

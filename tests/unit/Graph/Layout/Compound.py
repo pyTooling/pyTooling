@@ -218,6 +218,16 @@ def randomHierarchy(seed: int) -> Graph:
 	return graph
 
 
+def hierarchyGroups(vertex: Vertex) -> Nullable[str]:
+	"""
+	Return the group of a vertex of :func:`randomHierarchy`: a third of the vertices of each level is outside of groups.
+
+	:param vertex: The vertex.
+	:returns:      The group's path, or ``None``.
+	"""
+	return (None, None, "a", "b", "a/x", "b/x")[int(vertex.ID.split(".")[1]) % 6]
+
+
 def blockSettings(direction: LayoutDirection) -> dict[str, Any]:
 	"""
 	Return the settings of the UART receiver's layout: named ports with labels, inputs facing the first rank.
@@ -961,6 +971,30 @@ class HierarchicalPorts(CompoundTestcase):
 				self.assertIs(subunit.Ports["clk"], layout.GetRoute(first).DestinationPort)
 				self.assertIs(subunit.Ports["clk"], nested.GetRoute(second).SourcePort)
 
+	def test_Groups(self) -> None:
+		"""The links from the pins of the block cross the frame of the group holding two of the inner blocks."""
+		for groupLayout in GroupLayout:
+			for direction in LayoutDirection:
+				with self.subTest(groupLayout=groupLayout.name, direction=direction.name):
+					graph, blocks = receiver()
+					groupOf =       {blocks["receiver"]: "core", blocks["fsm"]: "rx", blocks["shift"]: "rx"}
+					layout =        LayeredLayout(
+						groupLayout=groupLayout, group=lambda vertex: groupOf.get(vertex, None), **blockSettings(direction)
+					).Compute(graph)
+					self._Check(layout)
+					self.assertEqual((), layout.OmittedEdges)
+
+					block = layout.GetPlacement(blocks["receiver"])
+					inner = block.Regions[0].Layout
+					self.assertEqual(["core"], [group.Path for group in layout.Groups])
+					self.assertEqual(["rx"], [group.Path for group in inner.Groups])
+					for edges in (blocks["receiver"].OutboundLinks, blocks["receiver"].InboundLinks):
+						for link in edges:
+							route =    layout.GetRoute(link)
+							pin =      link["pins"][0 if link.Source is blocks["receiver"] else 1]
+							position = route.Start if link.Source is blocks["receiver"] else route.End
+							self.assertIs(block.Ports[pin].Position, position)
+
 	def test_LateralSide(self) -> None:
 		"""No rank faces the north side in a left-to-right layout, so no route continues from there."""
 		graph, blocks = receiver()
@@ -1040,6 +1074,40 @@ class OwnerLinks(CompoundTestcase):
 			for direction in LayoutDirection:
 				with self.subTest(seed=seed, direction=direction.name):
 					self._Check(LayeredLayout(direction=direction, children=regions).Compute(graph))
+
+	def test_Random_Groups(self) -> None:
+		"""Random hierarchies with groups on every level keep the invariants; an end point is outside of all groups."""
+		for seed in range(20):
+			graph = randomHierarchy(seed)
+			for groupLayout in GroupLayout:
+				for direction in LayoutDirection:
+					with self.subTest(seed=seed, groupLayout=groupLayout.name, direction=direction.name):
+						layout = LayeredLayout(
+							direction=direction, groupLayout=groupLayout, group=hierarchyGroups, children=regions
+						).Compute(graph)
+						self._Check(layout)
+						for inner in iterateLayouts(layout):
+							self.assertEqual([], frameErrors(inner, hierarchyGroups))
+
+	def test_GroupVertex(self) -> None:
+		"""A link between a compound vertex and a group's vertex in its region ends at the group's frame."""
+		graph, states = statechart()
+		address =       states["Address"]
+		enter =         states["Transfer"].LinkToVertex(address)
+		leave =         states["Transfer"].LinkFromVertex(address)
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction, group=stateGroups, groupVertex=lambda vertex: vertex is address, children=regions
+				).Compute(graph)
+				control =             layout.GetPlacement(states["Operational"]).Regions[0].Layout
+				frame =               control.GetPlacement(states["Transfer"]).Regions[0].Layout.GetPlacement(address)
+				firstSide, lastSide = FIRST_SIDES[direction]
+				self.assertEqual((), layout.OmittedEdges)
+				self.assertIs(firstSide, control.GetRoute(enter).DestinationSide)
+				self.assertIs(lastSide, control.GetRoute(leave).SourceSide)
+				self._CheckEnd(control.GetRoute(enter).End, frame)
+				self._CheckEnd(control.GetRoute(leave).Start, frame)
 
 
 class Exceptions(Testcase):

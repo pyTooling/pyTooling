@@ -1453,33 +1453,44 @@ class LayeredLayout(
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
-		if len(level._linkParts) > 0:
-			boxes, ranks, orders, ports, routes = self._ArrangeLinks(
-				level, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
-			)
-		elif self._group is None and not hasBorderPorts:
+		# The end points of links follow the vertices, the parts of links follow the edges.
+		count =     len(vertexList)
+		endPoints = list(level._endPoints.values())
+		items =     vertexList + endPoints
+		parts =     edges + list(level._linkParts.values())
+		headers =   headers + [0.0] * len(endPoints)
+		itemPorts = namedPorts + self._EndPointPorts(endPoints)
+		pinned =    {number: endPoint._isFirst for number, endPoint in enumerate(endPoints, start=count)}
+		request =   self._RequestPort if len(level._linkParts) == 0 else self._RequestLevelPort
+		alongSizes.extend(endPoint._along for endPoint in endPoints)
+		acrossSizes.extend(endPoint._across for endPoint in endPoints)
+		if self._group is None and not hasBorderPorts:
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, {},
-				self._RequestPort, None
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request,
+				None
 			)
 		elif self._groupLayout is GroupLayout.Recursive or self._group is None:
 			(
 				boxes, ranks, orders, ports, routes, level._groups, level._groupVertices, level._borderPorts, frame
 			) = self._ArrangeGroups(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request,
 				borderLabels, labels, portRooms, level._regions, hasBorderPorts
 			)
 			if hasBorderPorts:
 				level._frame = frame
 		else:
 			boxes, ranks, orders, ports, routes, level._groups = self._ArrangeIntegrated(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request
 			)
 
-		level._boxes =  boxes
-		level._ranks =  ranks
-		level._orders = orders
-		level._ports =  ports
+		for endPoint, box, endPointPorts in zip(endPoints, boxes[count:], ports[count:]):
+			endPoint._box =      box
+			endPoint._position = endPointPorts[endPoint][1]
+
+		level._boxes =  boxes[:count]
+		level._ranks =  ranks[:count]
+		level._orders = orders[:count]
+		level._ports =  ports[:count]
 		level._routes = routes
 
 	def _CreateLayout(self, level: Level, region: Nullable[RegionPlacement] = None) -> GraphLayout:

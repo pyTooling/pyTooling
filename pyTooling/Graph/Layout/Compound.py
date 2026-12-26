@@ -51,7 +51,7 @@ A link between a compound vertex and a vertex in its region ends at an *end poin
 region's first or last rank, from which the route continues straight to the border of the compound vertex, like an edge
 leaving a group in :mod:`pyTooling.Graph.Layout.Grouping`. A named port of the compound vertex is one end point, shared
 by all links ending at it: its position in the region decides the port's position on the border, so the edges outside
-continue at it.
+continue at it. An end point is outside of all groups of the region.
 
 .. seealso::
 
@@ -655,69 +655,24 @@ class CompoundMixin(
 
 		return self._RequestPort(vertex, edge, ports)
 
-	def _ArrangeLinks(
-		self,
-		level:       Level,
-		edges:       list[Edge],
-		alongSizes:  list[float],
-		acrossSizes: list[float],
-		headers:     list[float],
-		namedPorts:  list[Nullable[dict[Hashable, Port]]],
-		edgeLabels:  dict[Union[Edge, LinkPart], tuple[str, float, float]],
-		entryPoints: list[int],
-		exitPoints:  list[int]
-	) -> tuple[
-		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, _PlacedPort]],
-		dict[Union[Edge, LinkPart], _Route]
-	]:
+	def _EndPointPorts(self, endPoints: list[EndPoint]) -> list[dict[Hashable, Port]]:
 		"""
-		Lay out the vertices of a level with its end points, and the edges and parts of links between them.
+		Return the ports of end points, at which their routes end: on the side facing the other ranks, beside the label.
 
-		:param level:       The level, whose end points receive their positions.
-		:param edges:       The edges between the vertices, in the graph's order.
-		:param alongSizes:  Size of each box along a rank.
-		:param acrossSizes: Size of each box across the ranks.
-		:param headers:     Height of each box' header row.
-		:param namedPorts:  Named ports of each vertex by name, or ``None``.
-		:param edgeLabels:  Text, size along a rank and size across the ranks of each label, by edge or part of a link.
-		:param entryPoints: Indices of the entry points, in their order.
-		:param exitPoints:  Indices of the exit points, which go to the last rank.
-		:returns:           A 5-tuple consisting of:
-
-		                    * The box of each vertex.
-		                    * The rank of each vertex; an end point in the first rank counts as a rank.
-		                    * The order of each vertex.
-		                    * The side and position of each vertex' named ports by name.
-		                    * The route of each edge and part of a link.
+		:param endPoints: The end points.
+		:returns:         Per end point its port, named by the end point.
 		"""
-		count =     len(level._vertices)
-		endPoints = list(level._endPoints.values())
-		toSide =    {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
-		pinned =    {number: endPoint._isFirst for number, endPoint in enumerate(endPoints, start=count)}
-		endPorts =  []
-		for endPoint in endPoints:
-			side = toSide[PortSide.South if endPoint._isFirst else PortSide.North]
-			endPorts.append({endPoint: Port(side, offset=endPoint._along if self._direction.IsHorizontal else 0.0)})
-
-		boxes, ranks, orders, ports, routes, _ = self._Arrange(
-			level._vertices + endPoints,
-			edges + list(level._linkParts.values()),
-			alongSizes + [endPoint._along for endPoint in endPoints],
-			acrossSizes + [endPoint._across for endPoint in endPoints],
-			headers + [0.0] * len(endPoints),
-			namedPorts + endPorts,
-			edgeLabels,
-			entryPoints,
-			exitPoints,
-			pinned,
-			self._RequestLevelPort,
-			None
-		)
-		for endPoint, box, endPointPorts in zip(endPoints, boxes[count:], ports[count:]):
-			endPoint._box =      box
-			endPoint._position = endPointPorts[endPoint][1]
-
-		return boxes[:count], ranks[:count], orders[:count], ports[:count], routes
+		horizontal = self._direction.IsHorizontal
+		toSide =     {abstract: side for side, abstract in self._ABSTRACT_SIDES[self._direction].items()}
+		return [
+			{
+				endPoint: Port(
+					toSide[PortSide.South if endPoint._isFirst else PortSide.North],
+					offset=endPoint._along if horizontal else 0.0
+				)
+			}
+			for endPoint in endPoints
+		]
 
 	def _PlaceRegion(self, region: Level, isLast: bool, box: BoundingBox2D[float]) -> BoundingBox2D[float]:
 		"""
