@@ -3010,6 +3010,240 @@ class Reversing(Testcase):
 		self.assertEqual(0, len(second.InboundLinks))
 
 
+class Consistency(Testcase):
+	"""Vertices, graph and subgraphs agree on their edges and links after refused and removed ones."""
+
+	def _AssertConsistent(self, graph: Graph) -> None:
+		"""
+		Assert that each edge and link is registered where it belongs to, and is listed by its two vertices only.
+
+		:param graph: The graph to check.
+		"""
+		containers = (graph, *graph.Subgraphs)
+		vertices =   [vertex for container in containers for vertex in container.IterateVertices()]
+		for container in containers:
+			for edge in container.IterateEdges():
+				self.assertIs(container, graph if edge.Source._subgraph is None else edge.Source._subgraph)
+
+			for link in container.IterateLinks():
+				if link.Source._subgraph is None or link.Destination._subgraph is None:
+					self.assertIs(container, graph)
+				else:
+					self.assertIn(container, (link.Source._subgraph, link.Destination._subgraph))
+
+		edges = {edge for container in containers for edge in container.IterateEdges()}
+		self.assertSetEqual(edges, {edge for vertex in vertices for edge in vertex.OutboundEdges})
+		self.assertSetEqual(edges, {edge for vertex in vertices for edge in vertex.InboundEdges})
+		self.assertEqual(len(edges), sum(vertex.OutboundEdgeCount for vertex in vertices))
+		self.assertEqual(len(edges), sum(vertex.InboundEdgeCount for vertex in vertices))
+
+		links = {link for container in containers for link in container.IterateLinks()}
+		self.assertSetEqual(links, {link for vertex in vertices for link in vertex.OutboundLinks})
+		self.assertSetEqual(links, {link for vertex in vertices for link in vertex.InboundLinks})
+		self.assertEqual(len(links), sum(vertex.OutboundLinkCount for vertex in vertices))
+		self.assertEqual(len(links), sum(vertex.InboundLinkCount for vertex in vertices))
+
+		for vertex in vertices:
+			for edge in vertex.OutboundEdges:
+				self.assertIs(vertex, edge.Source)
+
+			for edge in vertex.InboundEdges:
+				self.assertIs(vertex, edge.Destination)
+
+			for link in vertex.OutboundLinks:
+				self.assertIs(vertex, link.Source)
+
+			for link in vertex.InboundLinks:
+				self.assertIs(vertex, link.Destination)
+
+	def test_RemoveEdges_Adjacent(self) -> None:
+		"""All selected edges are removed, also if they follow each other."""
+		for hasID in (False, True):
+			with self.subTest(hasID=hasID):
+				graph =    Graph()
+				vertices = [Vertex(vertexID=i, graph=graph) for i in range(6)]
+				for i in range(5):
+					vertices[i].EdgeToVertex(vertices[i + 1], edgeID=i if hasID else None, edgeWeight=i)
+
+				graph.RemoveEdges(lambda edge: edge.Weight != 2)
+
+				self.assertListEqual([2], [edge.Weight for edge in graph.IterateEdges()])
+				self._AssertConsistent(graph)
+
+	def test_RemoveLinks_Subgraphs(self) -> None:
+		"""A link between two subgraphs is removed from both, with and without a predicate."""
+		for predicate in (None, lambda link: True):
+			for hasID in (False, True):
+				with self.subTest(predicate=predicate is not None, hasID=hasID):
+					graph =     Graph()
+					subgraphs = [Subgraph(graph, name=name) for name in ("sub1", "sub2", "sub3")]
+					vertices =  [[Vertex(vertexID=i, subgraph=subgraph) for i in range(4)] for subgraph in subgraphs]
+					inGraph =   Vertex(vertexID="v", graph=graph)
+					for i in range(4):
+						vertices[0][i].LinkToVertex(vertices[1][i], linkID=f"a{i}" if hasID else None)
+
+					kept =    vertices[1][0].LinkToVertex(vertices[2][0], linkID="b" if hasID else None)
+					ofGraph = vertices[0][0].LinkToVertex(inGraph, linkID="c" if hasID else None)
+
+					subgraphs[0].RemoveLinks(predicate)
+
+					self.assertEqual(0, subgraphs[0].LinkCount)
+					self.assertListEqual([kept], list(subgraphs[1].IterateLinks()))
+					self.assertListEqual([ofGraph], list(graph.IterateLinks()))
+					self._AssertConsistent(graph)
+
+					graph.RemoveLinks(predicate)
+
+					self.assertEqual(0, graph.LinkCount)
+					self.assertEqual(0, inGraph.LinkCount)
+					self._AssertConsistent(graph)
+
+	def test_ReverseLinks_Subgraphs(self) -> None:
+		"""Reversing the links of a subgraph or graph also updates the vertices outside of it."""
+		graph =     Graph()
+		subgraphs = [Subgraph(graph, name=name) for name in ("sub1", "sub2")]
+		first =     Vertex(vertexID="v1", subgraph=subgraphs[0])
+		second =    Vertex(vertexID="v2", subgraph=subgraphs[1])
+		third =     Vertex(vertexID="v3", graph=graph)
+		links =     [first.LinkToVertex(second), second.LinkToVertex(first, linkID="l2")]
+		ofGraph =   first.LinkToVertex(third)
+
+		subgraphs[0].ReverseLinks()
+
+		self.assertListEqual([(second, first), (first, second)], [(link.Source, link.Destination) for link in links])
+		self.assertIs(first, ofGraph.Source)
+		self._AssertConsistent(graph)
+
+		graph.ReverseLinks()
+
+		self.assertIs(third, ofGraph.Source)
+		self._AssertConsistent(graph)
+
+	def test_DuplicateEdgeID(self) -> None:
+		"""An edge refused for its ID isn't attached to the vertices, and connects no components."""
+		for isInSubgraph in (False, True):
+			for methodName in ("EdgeToVertex", "EdgeFromVertex"):
+				with self.subTest(isInSubgraph=isInSubgraph, method=methodName):
+					graph =                Graph()
+					subgraph =             Subgraph(graph, name="sub") if isInSubgraph else None
+					first, second, third = (Vertex(vertexID=i, graph=graph, subgraph=subgraph) for i in range(3))
+					edge =                 first.EdgeToVertex(second, edgeID="e1")
+
+					with self.assertRaises(DuplicateEdgeError) as context:
+						getattr(first, methodName)(third, edgeID="e1")
+
+					container = "subgraph" if isInSubgraph else "graph"
+					self.assertEqual(f"Edge ID 'e1' already exists in this {container}.", str(context.exception))
+					self.assertListEqual([edge], list((subgraph if isInSubgraph else graph).IterateEdges()))
+					self.assertEqual(0, third.EdgeCount)
+					self.assertIsNot(first.Component, third.Component)
+					self._AssertConsistent(graph)
+
+	def test_DuplicateEdgeID_NewVertex(self) -> None:
+		"""If the edge is refused for its ID, no vertex is created."""
+		for isInSubgraph in (False, True):
+			for methodName in ("EdgeToNewVertex", "EdgeFromNewVertex"):
+				with self.subTest(isInSubgraph=isInSubgraph, method=methodName):
+					graph =          Graph()
+					subgraph =       Subgraph(graph, name="sub") if isInSubgraph else None
+					first, second = (Vertex(vertexID=i, graph=graph, subgraph=subgraph) for i in range(2))
+					first.EdgeToVertex(second, edgeID="e1")
+
+					with self.assertRaises(DuplicateEdgeError) as context:
+						getattr(first, methodName)(vertexID="new", edgeID="e1")
+
+					self.assertEqual("e1", context.exception.EdgeID)
+					self.assertEqual(2, (subgraph if isInSubgraph else graph).VertexCount)
+					self.assertEqual(1, len(graph.Components))
+					self._AssertConsistent(graph)
+
+	def test_SameEdgeID_GraphAndSubgraph(self) -> None:
+		"""An edge ID is unique in its graph or subgraph, not across them."""
+		for methodName in ("EdgeToVertex", "EdgeFromVertex"):
+			with self.subTest(method=methodName):
+				graph =    Graph()
+				subgraph = Subgraph(graph, name="sub")
+				vertices = [Vertex(vertexID=i, graph=graph) for i in range(2)]
+				getattr(vertices[0], methodName)(vertices[1], edgeID="e1")
+				vertices = [Vertex(vertexID=i, subgraph=subgraph) for i in range(2)]
+				getattr(vertices[0], methodName)(vertices[1], edgeID="e1")
+
+				self.assertEqual(1, graph.EdgeCount)
+				self.assertEqual(1, subgraph.EdgeCount)
+				self._AssertConsistent(graph)
+
+	def test_NewVertex_Subgraph(self) -> None:
+		"""A new vertex connected to a vertex of a subgraph is created in that subgraph."""
+		graph =    Graph()
+		subgraph = Subgraph(graph, name="sub")
+		vertex =   Vertex(vertexID="v1", subgraph=subgraph)
+
+		outbound = vertex.EdgeToNewVertex(vertexID="v2", edgeID="e1")
+		inbound =  vertex.EdgeFromNewVertex(vertexID="v3")
+
+		self.assertIs(subgraph, outbound.Destination._subgraph)
+		self.assertIs(subgraph, inbound.Source._subgraph)
+		self.assertEqual(0, graph.VertexCount)
+		self.assertEqual(3, subgraph.VertexCount)
+		self.assertEqual(2, subgraph.EdgeCount)
+		self._AssertConsistent(graph)
+
+	def test_DuplicateLinkID_Components(self) -> None:
+		"""A link refused for its ID connects no components."""
+		graph =                Graph()
+		first, second, third = (Vertex(vertexID="v", subgraph=Subgraph(graph, name=f"sub{i}")) for i in range(3))
+		first.LinkToVertex(second, linkID="l1")
+
+		with self.assertRaises(DuplicateLinkError):
+			third.LinkToVertex(second, linkID="l1")
+
+		self.assertIsNot(second.Component, third.Component)
+		self._AssertConsistent(graph)
+
+	def test_DuplicateVertexID_Components(self) -> None:
+		"""A vertex refused for its ID leaves no component behind."""
+		graph = Graph()
+		Vertex(vertexID="v1", graph=graph)
+
+		with self.assertRaises(DuplicateVertexError):
+			Vertex(vertexID="v1", graph=graph)
+
+		self.assertEqual(1, len(graph.Components))
+
+	def test_RandomGraphs(self) -> None:
+		"""Random edges and links are removed and reversed in random containers."""
+		random = Random(4711)
+		for _ in range(50):
+			graph =      Graph()
+			containers = [graph, *(Subgraph(graph, name=f"sub{i}") for i in range(3))]
+			vertices =   []
+			for i in range(16):
+				container = random.choice(containers)
+				vertices.append(Vertex(vertexID=i, graph=graph, subgraph=None if container is graph else container))
+
+			for i in range(60):
+				first, second = random.sample(vertices, 2)
+				identifier =    i if random.random() < 0.5 else None
+				if first._subgraph is second._subgraph:
+					first.EdgeToVertex(second, edgeID=identifier, edgeWeight=i)
+				else:
+					first.LinkToVertex(second, linkID=identifier, linkWeight=i)
+
+			self._AssertConsistent(graph)
+			for _ in range(8):
+				container = random.choice(containers)
+				remainder = random.randrange(4)
+				predicate = random.choice((None, lambda element: element.Weight % 4 == remainder))
+				method =    random.choice(("RemoveEdges", "RemoveLinks", "ReverseEdges", "ReverseLinks"))
+				with self.subTest(method=method, predicate=predicate is not None):
+					getattr(container, method)(predicate)
+
+					self._AssertConsistent(graph)
+
+			graph.Delete()
+			self.assertEqual(0, sum(vertex.EdgeCount + vertex.LinkCount for vertex in vertices))
+
+
 class TypeHints(Testcase):
 	def test_FieldAnnotations(self) -> None:
 		"""The field annotations name every type parameter of the classes they use."""
