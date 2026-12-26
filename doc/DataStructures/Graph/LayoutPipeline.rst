@@ -226,7 +226,7 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - ranks, edges
      - a chain of nodes per edge, one point per rank it passes; the middle one, or the one next to the edge's source,
        carries the edge's label
-     - ``mergeEdges``, ``edgeLabelPosition``
+     - ``mergeEdges``, ``edgeLabelPosition``, ``feedbackEdges``
      - \-
    * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
      - ranks of nodes
@@ -371,6 +371,14 @@ edge's source -, so the coordinate assignment keeps the room free, and its rank 
 rank assignment lets an edge with a label span at least two ranks (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's
 side is selected after the crossing reduction, from the order of its rank: labels next to each other turn away from each
 other's lines.
+
+With ``feedbackEdges=True``, the reversed edges closing a cycle
+(:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._FindFeedbackEdges`) get a column each beside the ranks: the
+crossing reduction keeps their chains' nodes behind all other nodes of a rank, the coordinate assignment leaves them
+out, and :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._PlaceColumns` places them afterwards, the shortest edge
+nearest to the ranks. An end at the last box of its rank leads straight to its column
+(:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._StraightEnds`), any other end through the channel. See
+:ref:`STRUCT/Graph/Layout/FeedbackEdges`.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:

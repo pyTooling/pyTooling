@@ -42,7 +42,8 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    the vertices without inbound edges, then at the first vertex not reached yet. The greedy heuristic of Eades, Lin and
    Smyth [#Eades1993]_ reverses fewer edges, but knows no start. By default, a component with an entry point is broken
    by the depth-first search, any other component by the greedy heuristic, see :class:`CycleBreaking`. No edge of a
-   directed acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
+   directed acyclic graph is reversed. A reversed edge is still drawn from its source to its destination, optionally
+   beside all ranks, if it closes a cycle (*feedback edge*).
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
    :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
@@ -452,6 +453,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_portSpacing:       float                              #: Smallest distance of two ports on a side of a box.
 	_sweeps:            int                                #: Number of sweeps of the crossing reduction.
 	_modelOrder:        bool                               #: If ``True``, the graph's order decides between equal orders.
+	_feedbackEdges:     bool                               #: If ``True``, edges closing a cycle run beside the ranks.
 	_mergeEdges:        bool                               #: If ``True``, edges sharing their ports are merged.
 	_groupPadding:      float                              #: Gap between a group's border and its content.
 	_groupLayout:       _GroupLayout                       #: Method laying out the groups.
@@ -489,6 +491,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		portSpacing:       float = 10,
 		sweeps:            int = 12,
 		modelOrder:        bool = False,
+		feedbackEdges:     bool = False,
 		mergeEdges:        bool = False,
 		groupPadding:      float = 10,
 		groupLayout:       _GroupLayout = GroupLayout.Recursive,
@@ -547,6 +550,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param modelOrder:        Optional, if ``True``, the order of the graph's vertices and of the edges at a vertex
 		                          decides, where the crossing reduction finds two orders with equally many crossings; for
 		                          this, it runs up to twice the sweeps. Default: ``False``.
+		:param feedbackEdges:     Optional, if ``True``, the reversed edges closing a cycle run beside all ranks, on the
+		                          east side of a vertical layout and on the south side of a horizontal one, instead of
+		                          between the boxes. Default: ``False``.
 		:param mergeEdges:        Optional, if ``True``, edges sharing a port are merged into a bus, and parallel edges
 		                          into one route. Default: ``False``.
 		:param groupPadding:      Optional, gap between a group's border and its content, and between the frame and the
@@ -629,6 +635,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises ValueError:       If parameter 'sweeps' is negative.
 		:raises ValueError:       If parameter 'modelOrder' is None.
 		:raises TypeError:        If parameter 'modelOrder' is not of type :class:`bool`.
+		:raises ValueError:       If parameter 'feedbackEdges' is None.
+		:raises TypeError:        If parameter 'feedbackEdges' is not of type :class:`bool`.
 		:raises ValueError:       If parameter 'mergeEdges' is None.
 		:raises TypeError:        If parameter 'mergeEdges' is not of type :class:`bool`.
 		:raises ValueError:       If parameter 'groupPadding' is None.
@@ -767,9 +775,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			raise ex
 
 		for name, flag in (
-			("modelOrder",  modelOrder),
-			("mergeEdges",  mergeEdges),
-			("borderPorts", borderPorts)
+			("modelOrder",    modelOrder),
+			("feedbackEdges", feedbackEdges),
+			("mergeEdges",    mergeEdges),
+			("borderPorts",   borderPorts)
 		):
 			if flag is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -836,6 +845,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._portSpacing =       portSpacing
 		self._sweeps =            sweeps
 		self._modelOrder =        modelOrder
+		self._feedbackEdges =     feedbackEdges
 		self._mergeEdges =        mergeEdges
 		self._groupPadding =      groupPadding
 		self._groupLayout =       groupLayout
@@ -1035,6 +1045,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:returns: ``True``, if the crossing reduction prefers the order of the graph's vertices and edges.
 		"""
 		return self._modelOrder
+
+	@readonly
+	def FeedbackEdges(self) -> bool:
+		"""
+		Read-only property to access, if the edges closing a cycle run beside all ranks (:attr:`_feedbackEdges`).
+
+		:returns: ``True``, if feedback edges have their own side of the layout.
+		"""
+		return self._feedbackEdges
 
 	@readonly
 	def MergeEdges(self) -> bool:
@@ -1771,6 +1790,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		rank = rank[:count]
 
+		# Feedback edges: the reversed edges closing a cycle, which run in a column of their own beside the ranks.
+		if self._feedbackEdges:
+			feedback = self._FindFeedbackEdges(count, pairs, reversedPairs)
+		else:
+			feedback = set()
+
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain; an edge
 		# with a label has a chain of its own, whose dummy node in the middle or next to the source carries the label.
 		chains:        list[list[int]]      = []
@@ -1779,6 +1804,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		requests:      list[Nullable[Port]] = []
 		names:         list[Hashable]       = []
 		sources:       list[bool]           = []
+		columns:       list[int]            = []
 		merged:        dict[tuple, int]     = {}
 		labelNodes:    dict[int, int]       = {}
 		atSource = self._edgeLabelPosition is EdgeLabelPosition.Source
@@ -1804,13 +1830,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				merged[key] = len(chains)
 
 			chain = [top]
-			for dummyRank in range(rank[top] + 1, rank[bottom]):
-				dummy = len(rank)
-				rank.append(dummyRank)
-				chain.append(dummy)
+			if number in feedback:
+				columns.append(len(chains))
+			else:
+				for dummyRank in range(rank[top] + 1, rank[bottom]):
+					dummy = len(rank)
+					rank.append(dummyRank)
+					chain.append(dummy)
 
 			chain.append(bottom)
-			if edge in edgeLabels:
+			if edge in edgeLabels and number not in feedback:
 				if not atSource:
 					labelNodes[len(chains)] = chain[(len(chain) - 1) // 2]
 				else:
@@ -1831,6 +1860,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			nodePaths = None
 		else:
 			nodePaths, spans = self._FrameNodes([groupPaths[node] for node in nodes], rank, chains)
+
+		# The columns of the feedback edges, the shortest one innermost: their dummy nodes follow all other nodes.
+		innerCount = len(rank)
+		columns.sort(key=lambda number: rank[chains[number][-1]] - rank[chains[number][0]])
+		for number in columns:
+			chain =       chains[number]
+			chain[1:-1] = range(len(rank), len(rank) + rank[chain[-1]] - rank[chain[0]] - 1)
+			rank.extend(range(rank[chain[0]] + 1, rank[chain[-1]]))
+			if chainEdges[number][0] in edgeLabels:
+				labelNodes[number] = chain[-2] if atSource else chain[(len(chain) - 1) // 2]
+
+		if nodePaths is not None:
+			nodePaths.extend([()] * (len(rank) - innerCount))
 
 		rankCount = 1 + max(rank)
 		ranks: list[list[int]] = [[] for _ in range(rankCount)]
@@ -1857,9 +1899,20 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			loopRoom.append(room)
 
+		# A feedback edge leaves and enters a box without self-loops on the side of the columns.
+		toAbstract = self._ABSTRACT_SIDES[self._direction]
+		columnPort = Port(next(side for side in PortSide if toAbstract[side] is PortSide.East))
+		columnEnds = []
+		for number in columns:
+			for end, node in ((2 * number, chains[number][0]), (2 * number + 1, chains[number][-1])):
+				if requests[end] is None and len(selfLoops[node]) == 0:
+					requests[end] = columnPort
+					columnEnds.append(end)
+
 		# Ports: each end of a chain gets a connection point; its rank among the ends of its node guides the crossing
 		# reduction. The chains' edges between two ranks are numbered: edge n has the ends 2 * n (upper) and 2 * n + 1.
-		connections = self._ConnectPorts(chains, requests, names, sources, [namedPorts[node] for node in nodes])
+		vertexPorts = [namedPorts[node] for node in nodes]
+		connections = self._ConnectPorts(chains, requests, names, sources, vertexPorts)
 		reserves =    [headers[node] for node in nodes]
 		westRanks, eastRanks = self._RankPorts(chains, connections, sizes, depths, reserves)
 
@@ -1888,14 +1941,33 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					portRanks.append(westRanks[end])
 
 		ranks =    self._OrderRanks(
-			ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps, nodePaths, count if self._modelOrder else 0
+			ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps, nodePaths, count if self._modelOrder else 0,
+			innerCount
 		)
 		position = [0] * len(rank)
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
 				position[node] = order
 
-		labelsBefore = self._SelectLabelSides(ranks, labelNodes.values())
+		# A feedback edge leads straight from its box to its column, if no other box or label is between them; otherwise it
+		# leaves its box towards the next rank.
+		innerRanks =   [[node for node in nodeRank if node < innerCount] for nodeRank in ranks]
+		straightEnds = self._StraightEnds(
+			chains, columns, columnEnds, connections[1], connections[4], labelNodes, innerRanks, rank
+		)
+		if len(straightEnds) < len(columnEnds):
+			for end in columnEnds:
+				if end not in straightEnds:
+					requests[end] = None
+
+			connections = self._ConnectPorts(chains, requests, names, sources, vertexPorts)
+			westRanks, eastRanks = self._RankPorts(chains, connections, sizes, depths, reserves)
+
+		for end in straightEnds:
+			node = chains[end // 2][0 if end % 2 == 0 else -1]
+			connections[5][(node, PortSide.East)].remove(connections[1][end])
+
+		labelsBefore = self._SelectLabelSides(innerRanks, [node for node in labelNodes.values() if node < innerCount])
 
 		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
@@ -1919,6 +1991,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		segments = []
 		for number, chain in enumerate(chains):
+			if chain[1] >= innerCount or 2 * number in straightEnds:
+				continue
+
 			last = len(chain) - 1
 			for step in range(last):
 				segments.append((
@@ -1928,30 +2003,47 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					endEntry[2 * number + 1] if step + 1 == last else 0.0
 				))
 
+		# The coordinates of all nodes but the points of the feedback edges' columns.
+		innerLeft =  leftExtent[:innerCount]
+		innerRight = rightExtent[:innerCount]
+
 		# Groups laid out integrated: the nodes of a rank keep the frames' padding, and nodes outside of a frame keep
 		# off it in every rank it spans.
 		separations = None if nodePaths is None else self._FrameSeparations(
-			ranks, nodePaths, count, leftExtent, rightExtent
+			innerRanks, nodePaths, count, innerLeft, innerRight
 		)
 		if self._nodePlacement is NodePlacement.BrandesKoepf:
-			along = self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent)
+			along = self._AssignCoordinatesBrandesKoepf(innerRanks, segments, count, innerLeft, innerRight)
 		elif self._nodePlacement is NodePlacement.BrandesKoepfCompacted:
 			along = self._CompactCoordinates(
-				self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent),
-				ranks, segments, count, leftExtent, rightExtent
+				self._AssignCoordinatesBrandesKoepf(innerRanks, segments, count, innerLeft, innerRight),
+				innerRanks, segments, count, innerLeft, innerRight
 			)
 		else:
-			along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent, separations)
+			along = self._AssignCoordinatesNetworkSimplex(innerRanks, segments, count, innerLeft, innerRight, separations)
 
 		if separations is not None and self._nodePlacement is not NodePlacement.NetworkSimplex:
-			along = self._SeparateCoordinates(along, separations)[:len(rank)]
+			along = self._SeparateCoordinates(along, separations)[:innerCount]
 
-		alongMin = min(along[node] - leftExtent[node] for node in range(len(rank)))
-		alongMax = max(along[node] + rightExtent[node] for node in range(len(rank)))
+		alongMin = min(along[node] - leftExtent[node] for node in range(innerCount))
+		alongMax = max(along[node] + rightExtent[node] for node in range(innerCount))
 		if nodePaths is not None:
 			frameAlongs = self._FrameExtents(along, leftExtent, rightExtent, nodePaths)
 			alongMin =    min([alongMin] + [low for low, _ in frameAlongs.values()])
 			alongMax =    max([alongMax] + [high for _, high in frameAlongs.values()])
+
+		# The columns of the feedback edges, beside the boxes, labels and frames of the ranks they pass.
+		if len(columns) > 0:
+			borders = [max(along[node] + rightExtent[node] for node in nodeRank) for nodeRank in innerRanks]
+			if nodePaths is not None:
+				for group, (_, high) in frameAlongs.items():
+					first, last, _ = spans[group]
+					for groupRank in range(first, last + 1):
+						borders[groupRank] = max(borders[groupRank], high)
+
+			along.extend([0.0] * (len(rank) - innerCount))
+			self._PlaceColumns(chains, columns, straightEnds, rank, borders, along, rightExtent, endEntry)
+			alongMax = max([alongMax] + borders)
 
 		shift = offset - alongMin
 		along = [coordinate + shift for coordinate in along]
@@ -2287,6 +2379,138 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		return cls._BreakCycles(count, oriented, [1] * len(oriented))
 
+	@staticmethod
+	def _FindFeedbackEdges(count: int, pairs: list[tuple[int, int]], reversedPairs: list[bool]) -> set[int]:
+		"""
+		Return the reversed edges, which close a cycle: the edges not reversed lead from their destination to their source.
+
+		The greedy heuristic can reverse an edge outside of a cycle, which closes none.
+
+		:param count:         Number of nodes.
+		:param pairs:         Edges as pairs of source and destination; no self-loops.
+		:param reversedPairs: For each edge, if it is reversed.
+		:returns:             The numbers of the feedback edges.
+		"""
+		successors: list[list[int]] = [[] for _ in range(count)]
+		for (source, destination), isReversed in zip(pairs, reversedPairs):
+			if not isReversed:
+				successors[source].append(destination)
+
+		reachable: dict[int, set[int]] = {}
+		feedback:  set[int]            = set()
+		for number, (source, destination) in enumerate(pairs):
+			if not reversedPairs[number]:
+				continue
+
+			if destination not in reachable:
+				reached =                {destination}
+				stack =                  [destination]
+				reachable[destination] = reached
+				while len(stack) > 0:
+					for successor in successors[stack.pop()]:
+						if successor not in reached:
+							reached.add(successor)
+							stack.append(successor)
+
+			if source in reachable[destination]:
+				feedback.add(number)
+
+		return feedback
+
+	@staticmethod
+	def _StraightEnds(
+		chains:     list[list[int]],
+		columns:    list[int],
+		columnEnds: list[int],
+		endKey:     list[Hashable],
+		slots:      dict[Hashable, list[int]],
+		labelNodes: dict[int, int],
+		innerRanks: list[list[int]],
+		rank:       list[int]
+	) -> set[int]:
+		"""
+		Return the ends of the feedback edges, from which a straight line leads along the rank to the edge's column.
+
+		The box is the last one of its rank, no label of a column nearer to the ranks is in this rank, and no other edge
+		shares the port. A feedback edge between neighbouring ranks has no other point in its column than its ends, so both
+		or none of them are straight.
+
+		:param chains:     The nodes of each chain, from its first to its last rank.
+		:param columns:    The chains of the feedback edges, the innermost column first.
+		:param columnEnds: The ends, whose port is on the side of the columns.
+		:param endKey:     For each end, the key of its line leaving the box.
+		:param slots:      The ends of each line.
+		:param labelNodes: The node carrying the label of each chain with a label.
+		:param innerRanks: The nodes of each rank, in order, without the points of the columns.
+		:param rank:       The rank of each node.
+		:returns:          The straight ends.
+		"""
+		candidates = set(columnEnds)
+		labelRanks: set[int] = set()
+		straight:   set[int] = set()
+		for number in columns:
+			chain = chains[number]
+			ends =  [
+				end for end, node in ((2 * number, chain[0]), (2 * number + 1, chain[-1]))
+				if end in candidates and len(slots[endKey[end]]) == 1 and innerRanks[rank[node]][-1] == node and
+				rank[node] not in labelRanks
+			]
+			if len(chain) > 2 or len(ends) == 2:
+				straight.update(ends)
+
+			if number in labelNodes:
+				labelRanks.add(rank[labelNodes[number]])
+
+		return straight
+
+	def _PlaceColumns(
+		self,
+		chains:       list[list[int]],
+		columns:      list[int],
+		straightEnds: set[int],
+		rank:         list[int],
+		borders:      list[float],
+		along:        list[float],
+		rightExtent:  list[float],
+		endEntry:     list[float]
+	) -> None:
+		"""
+		Place the columns of the feedback edges side by side beside the ranks they pass, the innermost first.
+
+		A column is a vertical line beside the ranks between its edge's ends, and beside the rank of a straight end. It is
+		as near to these ranks as the boxes, the labels and the columns placed before allow.
+
+		:param chains:       The nodes of each chain, from its first to its last rank.
+		:param columns:      The chains of the feedback edges, the innermost column first.
+		:param straightEnds: The ends, from which a straight line leads along the rank to the column.
+		:param rank:         The rank of each node.
+		:param borders:      The largest coordinate of each rank's boxes, labels and columns; changed in place.
+		:param along:        The coordinate of each node's center along its rank; receives those of the columns' points.
+		:param rightExtent:  Size of each node from its center to its right.
+		:param endEntry:     For each end, the offset along the rank, at which its route meets the channel; receives those
+		                     of the straight ends.
+		"""
+		innermost = max(self._edgeSpacing, self._arrowLength)
+		for number in columns:
+			chain =  chains[number]
+			points = [(rank[node], self._edgeSpacing, rightExtent[node]) for node in chain[1:-1]]
+			ends =   [
+				(end, node) for end, node in ((2 * number, chain[0]), (2 * number + 1, chain[-1])) if end in straightEnds
+			]
+			points.extend((rank[node], innermost, 0.0) for _, node in ends)
+			if len(points) == 0:
+				continue
+
+			column = max(borders[nodeRank] + spacing for nodeRank, spacing, _ in points)
+			for nodeRank, _, extent in points:
+				borders[nodeRank] = column + extent
+
+			for node in chain[1:-1]:
+				along[node] = column
+
+			for end, node in ends:
+				endEntry[end] = column - along[node]
+
 	@classmethod
 	def _OrderRanks(
 		cls,
@@ -2297,7 +2521,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		around:      list[tuple[int, int, int, float, float]],
 		sweeps:      int,
 		nodePaths:   Nullable[list[tuple[int, ...]]],
-		vertexCount: int
+		vertexCount: int,
+		innerCount:  int
 	) -> list[list[int]]:
 		"""
 		Order the nodes of each rank, so that few edges cross.
@@ -2323,6 +2548,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		one with the fewest inversions, as :meth:`_CountInversions` counts them, is returned. The points of long edges have
 		no place in the graph's order.
 
+		The points of the feedback edges' columns stay behind the other nodes of their rank, in their initial order.
+
 		:param ranks:       The nodes of each rank, in their initial order.
 		:param upperEnds:   For each node, the number of each edge's end at its neighbour in the rank above.
 		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below.
@@ -2335,6 +2562,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                    ``None``.
 		:param vertexCount: Number of vertices, the first nodes, whose order breaks ties; ``0``, if the graph's order is no
 		                    tie-breaker.
+		:param innerCount:  Number of nodes, the first nodes, which are no points of the feedback edges' columns.
 		:returns:           The nodes of each rank, in the best order found.
 		"""
 		position = [0] * len(upperEnds)
@@ -2454,6 +2682,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				else:
 					keys[node] = position[node]
 
+			if innerCount < len(position):
+				for node in rank:
+					if node >= innerCount:
+						keys[node] = float("inf")
+
 			if nodePaths is None:
 				rank.sort(key=keys.__getitem__)
 			else:
@@ -2522,7 +2755,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				break
 
 			sweepRanks(sweep, False)
-			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, 0, [])
+			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, 0, [], innerCount)
 			follow()
 			crossings = cls._CountCrossings(ranks, lowerEnds, endAt)
 			if crossings < bestCrossings:
@@ -2551,7 +2784,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			if sweep > 0:
 				sweepRanks(sweep, True)
 
-			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, vertexCount, upperNodes)
+			cls._Transpose(
+				ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, vertexCount, upperNodes, innerCount
+			)
 			follow()
 			rating = (
 				cls._CountCrossings(ranks, lowerEnds, endAt), cls._CountInversions(ranks, lowerEnds, endAt, vertexCount)
@@ -2693,7 +2928,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		portRanks:   list[float],
 		nodePaths:   Nullable[list[tuple[int, ...]]],
 		vertexCount: int,
-		upperNodes:  list[int]
+		upperNodes:  list[int],
+		innerCount:  int
 	) -> None:
 		"""
 		Swap neighbouring nodes of a rank, while that reduces the crossings of their edges; with groups laid out
@@ -2714,6 +2950,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param vertexCount: Number of vertices, the first nodes, whose order breaks ties; ``0``, if the graph's order is no
 		                    tie-breaker.
 		:param upperNodes:  For each edge, its node in the rank above; empty, if the graph's order is no tie-breaker.
+		:param innerCount:  Number of nodes, the first nodes, which are swapped; the other nodes stay behind them.
 		"""
 		def crossings(left: int, right: int) -> tuple[int, int]:
 			"""
@@ -2768,7 +3005,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				for order in range(len(rank) - 1):
 					left =  rank[order]
 					right = rank[order + 1]
-					if nodePaths is not None and nodePaths[left] != nodePaths[right]:
+					if right >= innerCount:
+						break
+					elif nodePaths is not None and nodePaths[left] != nodePaths[right]:
 						continue
 
 					current, swapped = crossings(left, right)
