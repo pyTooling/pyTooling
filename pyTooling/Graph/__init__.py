@@ -2771,9 +2771,24 @@ class BaseGraph(
 
 			return (*tuple(path)[path[vertex]:], vertex)
 
+		def formatCycle(path: tuple[Vertex, ...]) -> str:
+			"""
+			Nested function formatting a cycle for a note.
+
+			A cycle of more than 10 vertices is shortened to its first 10 vertices and its number of vertices.
+
+			:param path: The vertices of the cycle, starting and ending at the same vertex.
+			:returns:    The cycle as text.
+			"""
+			vertexCount = len(path) - 1
+			if vertexCount <= 10:
+				return " -> ".join(repr(vertex) for vertex in path)
+
+			return f"{' -> '.join(repr(vertex) for vertex in path[:10])} -> ... ({vertexCount} vertices)"
+
 		if not leafVertices:
 			ex = CycleError("Graph has no leafs. Thus, no topological sorting exists.", path=findCycle())
-			ex.add_note(f"Cycle: {' -> '.join(repr(vertex) for vertex in ex._path)}")
+			ex.add_note(f"Cycle: {formatCycle(ex._path)}")
 			raise ex
 
 		overallCount = len(outboundEdgeCounts) + len(leafVertices)
@@ -2809,7 +2824,7 @@ class BaseGraph(
 			return
 		elif overallCount > 0:
 			ex = CycleError("Graph has remaining vertices. Thus, the graph has at least one cycle.", path=findCycle())
-			ex.add_note(f"Cycle: {' -> '.join(repr(vertex) for vertex in ex._path)}")
+			ex.add_note(f"Cycle: {formatCycle(ex._path)}")
 			raise ex
 
 		raise InternalError("Graph data structure is corrupted.")  # pragma: no cover

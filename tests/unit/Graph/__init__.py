@@ -1306,6 +1306,27 @@ class IterateOnGraph(Iterate):
 		)
 		self.assertTupleEqual((a, b, c, a), context.exception.Path)
 
+	def test_Topologically_LongCycle(self) -> None:
+		"""The note names at most 10 vertices of a cycle, the path all of them."""
+		for vertexCount, end in (
+			(10, "<vertex: vertexID='9'> -> <vertex: vertexID='0'>"),
+			(11, "<vertex: vertexID='9'> -> ... (11 vertices)")
+		):
+			with self.subTest(vertexCount=vertexCount):
+				g =        Graph()
+				vertices = [Vertex(vertexID=i, graph=g) for i in range(vertexCount)]
+				for source, destination in zip(vertices, (*vertices[1:], vertices[0])):
+					source.EdgeToVertex(destination)
+
+				with self.assertRaises(CycleError) as context:
+					list(g.IterateTopologically())
+
+				self.assertTupleEqual((*vertices, vertices[0]), context.exception.Path)
+				self.assertEqual(
+					"Cycle: " + "".join(f"<vertex: vertexID='{i}'> -> " for i in range(9)) + end,
+					context.exception.__notes__[0]
+				)
+
 	def test_Topologically_SelfLoop(self) -> None:
 		g = Graph()
 		a, b = (Vertex(vertexID=name, graph=g) for name in "AB")
