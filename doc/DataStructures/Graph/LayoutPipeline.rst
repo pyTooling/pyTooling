@@ -230,7 +230,7 @@ the order of the graph's vertices and edges, so equal input gives equal output.
    * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
      - ranks of nodes
      - an order of the nodes in each rank
-     - ``sweeps``
+     - ``sweeps``, ``modelOrder``
      - crossings between neighbouring ranks
    * - :ref:`Ports <STRUCT/Graph/Layout/Pipeline/Ports>`
      - chains, orders, box sizes
@@ -383,6 +383,12 @@ the mean position of the nodes' predecessors (barycenter, Sugiyama et al. [#Sugi
 crossings (Gansner et al. [#Gansner1993]_). :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._CountCrossings` counts
 the crossings between two ranks as inversions of the edges' lower ends, with a binary indexed tree; the order with the
 fewest crossings wins, and a crossing-free order ends the sweeps early.
+
+With ``modelOrder=True``, as many sweeps again start from the best order and decide ties by the order of the graph's
+vertices and edges (Domrös and von Hanxleden [#Domroes2022]_): vertices at the same mean position are sorted in the
+graph's order, and neighbours are swapped, too, if that adds no crossing and puts more pairs of vertices and edges in
+order. Of the orders with the fewest crossings, the one with the fewest pairs out of order wins
+(:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._CountInversions`). See :ref:`STRUCT/Graph/Layout/ModelOrder`.
 
 The positions are those of the edges' ends, not of the nodes (Schulze et al. [#Schulze2014]_): before the sweeps,
 :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._ConnectPorts` gives each end its side and line, and
@@ -581,9 +587,11 @@ names the choices of the :term:`Eclipse Layout Kernel` (ELK) and of the :term:`O
        ELK: ``NETWORK_SIMPLEX`` (default), ``LONGEST_PATH``, ``COFFMAN_GRAHAM``, ``MIN_WIDTH``; OGDF:
        ``LongestPathRanking`` (default).
    * - Crossing reduction
-     - barycenter sweeps [#Sugiyama1981]_, transpose [#Gansner1993]_, both with port positions [#Schulze2014]_
+     - barycenter sweeps [#Sugiyama1981]_, transpose [#Gansner1993]_, both with port positions [#Schulze2014]_;
+       optionally, the graph's order as a tie-breaker [#Domroes2022]_
      - median heuristic [#Eades1994]_; sifting [#Matuszewski1999]_; exact two-layer crossing minimization by integer
-       programming [#Juenger1997]_; random restarts (OGDF ``runs``).
+       programming [#Juenger1997]_; random restarts (OGDF ``runs``). ELK: the graph's order weighed against
+       crossings, or enforced (``considerModelOrder``, ``forceNodeModelOrder``).
    * - Ports
      - free, fixed side, fixed order, fixed position; named ports
      - ELK's port constraints, which also take part in the crossing reduction [#Schulze2014]_; ports on a shape's
@@ -700,6 +708,9 @@ References
    Algorithms*. Journal of Graph Algorithms and Applications 1 (1), 1997, pp. 1-25, :doi:`10.7155/jgaa.00001`.
 .. [#Schulze2014] C. D. Schulze, M. Spönemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
    Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
+.. [#Domroes2022] S. Domrös, R. von Hanxleden: *Preserving Order during Crossing Minimization in Sugiyama Layouts*.
+   International Conference on Information Visualization Theory and Applications (IVAPP), 2022, pp. 156-163,
+   :doi:`10.5220/0010833800003124`.
 .. [#Rueegg2015] U. Rüegg, C. D. Schulze, J. J. Carstens, R. von Hanxleden: *Size- and Port-Aware Horizontal Node
    Coordinate Assignment*. Graph Drawing and Network Visualization (GD 2015), Lecture Notes in Computer Science 9411,
    Springer, 2015, pp. 139-150, :doi:`10.1007/978-3-319-27261-0_12`.

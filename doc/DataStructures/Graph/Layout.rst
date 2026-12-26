@@ -71,7 +71,8 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    position is its vertex' position plus the port's rank among the vertex' ports, in the order, in which their lines
    meet the channel (Schulze, Spoenemann and von Hanxleden); ports, whose order the layout chooses, share a rank. So
    the edges of a block diagram's pins are sorted by the pins' order, and edges at different pins of one vertex can
-   cross.
+   cross. With ``modelOrder=True``, the graph's order of the vertices and edges decides between orders with equally many
+   crossings, see :ref:`STRUCT/Graph/Layout/ModelOrder`.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, see :ref:`STRUCT/Graph/Layout/Ports`.
 6. **Coordinate assignment:** by default, the coordinates, for which the edges' horizontal extents, weighted by kind,
    are the smallest in total (network simplex of Gansner et al.); an edge between two points of a long edge weighs
@@ -97,7 +98,7 @@ The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph
 :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` and :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the
 font and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the distance of an
 edge's label from its route, the channel margin (distance of the outer tracks from the ranks) and components, the room
-of an arrowhead, and the number of crossing reduction sweeps.
+of an arrowhead, the number of crossing reduction sweeps, and whether the graph's order breaks their ties.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -578,6 +579,80 @@ size and its ports only: a vertex' value - here a ``Symbol`` - offers both, and 
      labelFill=Fill(CurrentColor()),
      edgeStroke=Stroke(1, CurrentColor())
    ).Build(layout)
+
+
+.. _STRUCT/Graph/Layout/ModelOrder:
+
+Model Order
+***********
+
+The states of a state machine, the transitions leaving a state, and the blocks of a netlist are declared in an order,
+which often means something: the main path first, the error state last, the transitions by priority. This *model order*
+is the order of the graph's vertices, and of the edges at a vertex. The crossing reduction starts from it, but it only
+counts crossings: among orders with equally many crossings, it keeps the one it finds first. With ``modelOrder=True``,
+the model order decides between them [#Domroes2022]_:
+
+.. code-block:: python
+
+   layout = LayeredLayout(modelOrder=True).Compute(graph)
+
+.. pytooling:canvas::
+   :caption: Default: ``Decode``'s second edge, the one to ``Execute``, is drawn last.
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Decode", "Operand", "Execute", "Branch", "Halt")}
+   for source, destination in (("Decode", "Operand"), ("Decode", "Execute"), ("Decode", "Branch"), ("Decode", "Halt"),
+                               ("Operand", "Execute")):
+     states[source].EdgeToVertex(states[destination])
+
+   layout = LayeredLayout().Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor())
+   ).Build(layout)
+
+.. pytooling:canvas::
+   :caption: ``modelOrder=True``: the edges leave ``Decode`` in their order, with as many crossings.
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Decode", "Operand", "Execute", "Branch", "Halt")}
+   for source, destination in (("Decode", "Operand"), ("Decode", "Execute"), ("Decode", "Branch"), ("Decode", "Halt"),
+                               ("Operand", "Execute")):
+     states[source].EdgeToVertex(states[destination])
+
+   layout = LayeredLayout(modelOrder=True).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor())
+   ).Build(layout)
+
+* The model order is only a tie-breaker: the crossing reduction never accepts a crossing for it, so vertices or edges
+  stay out of order, where their order costs a crossing between neighbouring ranks.
+* Two vertices in one rank are in order, if the first one is before the other one in the graph; two edges leaving a
+  vertex towards the next rank, if they reach it in the order of the graph's edges. Among the orders with the fewest
+  crossings, the one with the fewest pairs out of order wins. The ranks don't change: a vertex goes to the rank the rank
+  assignment gives it.
+* The points of long edges have no place in the model order, except for the order of the edges at their vertex.
+* The crossing reduction first runs as without the model order, then as many ``sweeps`` again from the best order found,
+  so it takes up to twice the time. With ``sweeps=0``, there is no tie to decide.
+* With groups laid out integrated (see :ref:`STRUCT/Graph/Layout/Groups`), the model order applies to the vertices
+  of a group.
+
+.. rubric:: References
+
+.. [#Domroes2022] S. Domrös, R. von Hanxleden: *Preserving Order during Crossing Minimization in Sugiyama Layouts*.
+   International Conference on Information Visualization Theory and Applications (IVAPP), 2022, pp. 156-163,
+   :doi:`10.5220/0010833800003124`.
 
 
 .. _STRUCT/Graph/Layout/EdgeLabels:

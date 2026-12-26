@@ -31,6 +31,7 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Layered`: the layered layout of a directed graph.
 """
+from random                         import Random
 from sys                            import gettrace
 from time                           import perf_counter
 from typing                         import Hashable
@@ -48,8 +49,8 @@ from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRank
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import chain, ring, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
-                                           ladder, exampleGraph, stateMachine, controlFlow, randomGraph, crossings, \
-                                           boxOverlaps, endsOffBorders, labelOverlaps
+                                           ladder, exampleGraph, stateMachine, controlFlow, randomGraph, randomGroups, \
+                                           crossings, boxOverlaps, endsOffBorders, labelOverlaps, frameErrors
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -131,6 +132,7 @@ class Settings(Testcase):
 		self.assertEqual(8, layout.ArrowLength)
 		self.assertEqual(10, layout.PortSpacing)
 		self.assertEqual(12, layout.Sweeps)
+		self.assertFalse(layout.ModelOrder)
 		self.assertFalse(layout.MergeEdges)
 		self.assertIs(GroupLayout.Recursive, layout.GroupLayout)
 		self.assertFalse(layout.BorderPorts)
@@ -175,6 +177,8 @@ class Settings(Testcase):
 			({"sweeps": None},           ValueError, "Parameter 'sweeps' is None."),
 			({"sweeps": 1.0},            TypeError,  "Parameter 'sweeps' is not of type 'int'."),
 			({"sweeps": -1},             ValueError, "Parameter 'sweeps' is negative."),
+			({"modelOrder": None},       ValueError, "Parameter 'modelOrder' is None."),
+			({"modelOrder": 1},          TypeError,  "Parameter 'modelOrder' is not of type 'bool'."),
 			({"mergeEdges": None},       ValueError, "Parameter 'mergeEdges' is None."),
 			({"mergeEdges": 1},          TypeError,  "Parameter 'mergeEdges' is not of type 'bool'."),
 			({"groupPadding": None},     ValueError, "Parameter 'groupPadding' is None."),
@@ -1835,6 +1839,150 @@ class Crossings(Testcase):
 						).Compute(graph)
 
 						self.assertEqual(0, crossings(layout))
+
+
+class ModelOrder(Testcase):
+	def _Decoder(self) -> tuple[Graph, Vertex]:
+		"""
+		Return a vertex with four outbound edges, the second one spanning two ranks.
+
+		:returns: A 2-tuple consisting of:
+
+		          * The graph.
+		          * The vertex.
+		"""
+		graph =    Graph()
+		vertices = {
+			name: Vertex(vertexID=name, graph=graph) for name in ("Decode", "Operand", "Execute", "Branch", "Halt")
+		}
+		for source, destination in (
+			("Decode", "Operand"), ("Decode", "Execute"), ("Decode", "Branch"), ("Decode", "Halt"), ("Operand", "Execute")
+		):
+			vertices[source].EdgeToVertex(vertices[destination])
+
+		return graph, vertices["Decode"]
+
+	def _Order(self, random: Random, modelOrder: bool, points: int) -> tuple[int, int]:
+		"""
+		Order four ranks of nodes with random edges between them.
+
+		:param random:     The random numbers.
+		:param modelOrder: If ``True``, the graph's order breaks ties.
+		:param points:     Number of nodes, which are points of long edges.
+		:returns:          A 2-tuple consisting of:
+
+		                   * The number of crossings.
+		                   * The number of inversions.
+		"""
+		rankOf = [random.randrange(4) for _ in range(20)]
+		ranks =  [[node for node in range(20) if rankOf[node] == rank] for rank in range(4)]
+		edges =  [
+			(upper, lower)
+			for upper in range(20) for lower in range(20) if rankOf[lower] == rankOf[upper] + 1 and random.random() < 0.3
+		]
+
+		upperEnds: list[list[int]] = [[] for _ in rankOf]
+		lowerEnds: list[list[int]] = [[] for _ in rankOf]
+		for number, (upper, lower) in enumerate(edges):
+			upperEnds[lower].append(2 * number)
+			lowerEnds[upper].append(2 * number + 1)
+
+		count = 20 - points
+		order = LayeredLayout._OrderRanks(
+			ranks, upperEnds, lowerEnds, [0.0] * (2 * len(edges)), [], 12, None, count if modelOrder else 0
+		)
+		position = {node: place for rank in order for place, node in enumerate(rank)}
+		endAt =    [position[node] for edge in edges for node in edge]
+
+		self.assertEqual([sorted(rank) for rank in ranks], [sorted(rank) for rank in order])
+
+		return (
+			LayeredLayout._CountCrossings(order, lowerEnds, endAt),
+			LayeredLayout._CountInversions(order, lowerEnds, endAt, count)
+		)
+
+	def test_Edges(self) -> None:
+		"""The edges leave a vertex in the graph's order, with as many crossings."""
+		graph, decode = self._Decoder()
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(direction=direction, modelOrder=True).Compute(graph)
+				starts = [layout.GetRoute(edge).Start for edge in decode.OutboundEdges]
+				alongs = [start.Y if direction.IsHorizontal else start.X for start in starts]
+
+				self.assertEqual(sorted(alongs), alongs)
+				self.assertEqual(0, crossings(layout))
+
+	def test_Vertices(self) -> None:
+		"""The vertices of each rank are in the graph's order, with as many crossings."""
+		graph =    Graph()
+		vertices = {name: Vertex(vertexID=name, graph=graph) for name in "abcde"}
+		for source, destination in ("ab", "ad", "be", "ce"):
+			vertices[source].EdgeToVertex(vertices[destination])
+
+		for modelOrder in (False, True):
+			with self.subTest(modelOrder=modelOrder):
+				layout = LayeredLayout(modelOrder=modelOrder).Compute(graph)
+				ranks =  {}
+				for placement in sorted(layout.Placements, key=lambda placement: placement.Order):
+					ranks.setdefault(placement.Rank, []).append(placement.Vertex.ID)
+
+				self.assertEqual(modelOrder, all(names == sorted(names) for names in ranks.values()))
+				self.assertEqual(0, crossings(layout))
+
+	def test_CountInversions(self) -> None:
+		"""Vertices ``0`` to ``3``, and the points ``4`` and ``5``, which have no place in the graph's order."""
+		lowerEnds = [[1, 3, 5], [], [], [], [], []]
+		for ranks, endAt, inversions in (
+			([[0], [1, 2, 4, 3, 5]], [0, 0, 0, 2, 0, 4], 0),
+			([[0], [1, 5, 2, 4, 3]], [0, 0, 0, 3, 0, 1], 1),
+			([[0], [3, 2, 1, 5, 4]], [0, 2, 0, 4, 0, 3], 4),
+			([[0], [1, 2, 3, 4, 5]], [0, 0, 0, 0, 0, 0], 0)
+		):
+			with self.subTest(ranks=ranks):
+				self.assertEqual(inversions, LayeredLayout._CountInversions(ranks, lowerEnds, endAt, 4))
+
+	def test_NoMoreCrossings(self) -> None:
+		"""The model order never costs a crossing between neighbouring ranks, and leaves fewer inversions in total."""
+		for points in (0, 8):
+			defaultInversions = 0
+			modelInversions =   0
+			for seed in range(50):
+				with self.subTest(points=points, seed=seed):
+					default = self._Order(Random(seed), False, points)
+					model =   self._Order(Random(seed), True, points)
+					defaultInversions += default[1]
+					modelInversions += model[1]
+
+					self.assertLessEqual(model, default)
+
+			self.assertLess(modelInversions, defaultInversions)
+
+	def test_NoSweeps(self) -> None:
+		graph, _ = self._Decoder()
+
+		self.assertEqual(
+			layoutGeometry(LayeredLayout(sweeps=0).Compute(graph)),
+			layoutGeometry(LayeredLayout(sweeps=0, modelOrder=True).Compute(graph))
+		)
+
+	def test_Groups(self) -> None:
+		"""The vertices of a group stay together."""
+		graph = randomGraph(40, 20, 4)
+		group = randomGroups(graph)
+		for groupLayout in GroupLayout:
+			with self.subTest(groupLayout=groupLayout.name):
+				layout = LayeredLayout(modelOrder=True, groupLayout=groupLayout, group=group).Compute(graph)
+
+				self.assertEqual([], frameErrors(layout, group))
+				self.assertEqual([], boxOverlaps(layout))
+
+	def test_Deterministic(self) -> None:
+		settings = LayeredLayout(modelOrder=True)
+
+		self.assertEqual(
+			layoutGeometry(settings.Compute(randomGraph(60, 40, 6))), layoutGeometry(settings.Compute(randomGraph(60, 40, 6)))
+		)
 
 
 class Special(Testcase):

@@ -56,7 +56,8 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
    crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which
    their lines meet the channel (Schulze, Spoenemann and von Hanxleden [#Schulze2014]_). The order with the fewest
-   crossings wins.
+   crossings wins. Optionally, the graph's order of the vertices and edges (model order) decides between equally good
+   orders (Domroes and von Hanxleden [#Domroes2022]_).
 5. **Ports:** each end of an edge gets a connection point on a side of its box, chosen by the layout or requested by
    the caller. Ports, whose order isn't given, are sorted by the position of the edge's other end.
 6. **Coordinate assignment:** the coordinates, for which the edges' weighted horizontal extents are the smallest in
@@ -105,6 +106,9 @@ gives equal output: every decision is made in the order of the graph's vertices 
    Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44, :doi:`10.1007/3-540-45848-4_3`.
 .. [#Schulze2014] C. D. Schulze, M. Spoenemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
    Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
+.. [#Domroes2022] S. Domroes, R. von Hanxleden: *Preserving Order during Crossing Minimization in Sugiyama Layouts*.
+   International Conference on Information Visualization Theory and Applications (IVAPP), 2022, pp. 156-163,
+   :doi:`10.5220/0010833800003124`.
 .. [#ELK] Eclipse Layout Kernel: *ELK Layered*, options *Edge Center Label Placement Strategy*
    (``org.eclipse.elk.layered.edgeLabels.centerLabelPlacementStrategy``, default ``MEDIAN_LAYER``) and *Edge Label Side
    Selection* (``org.eclipse.elk.layered.edgeLabels.sideSelection``, default ``SMART_DOWN``),
@@ -112,6 +116,7 @@ gives equal output: every decision is made in the order of the graph's vertices 
 """
 from __future__                       import annotations
 
+from bisect                           import bisect_right
 from collections                      import deque
 from enum                             import Enum
 from typing                           import Any, Callable, ClassVar, Hashable, Iterable, Mapping, \
@@ -424,6 +429,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_arrowLength:      float                              #: Room of an arrowhead at the box, which its edge enters.
 	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
 	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
+	_modelOrder:       bool                               #: If ``True``, the graph's order decides between equal orders.
 	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
 	_groupPadding:     float                              #: Gap between a group's border and its content.
 	_groupLayout:      _GroupLayout                       #: Method laying out the groups.
@@ -459,6 +465,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		arrowLength:      float = 8,
 		portSpacing:      float = 10,
 		sweeps:           int = 12,
+		modelOrder:       bool = False,
 		mergeEdges:       bool = False,
 		groupPadding:     float = 10,
 		groupLayout:      _GroupLayout = GroupLayout.Recursive,
@@ -512,6 +519,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param sweeps:           Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the
 		                         initial order, which sorts each rank once by the vertices' predecessors. Default:
 		                         ``12``.
+		:param modelOrder:       Optional, if ``True``, the order of the graph's vertices and of the edges at a vertex
+		                         decides, where the crossing reduction finds two orders with equally many crossings; for
+		                         this, it runs up to twice the sweeps. Default: ``False``.
 		:param mergeEdges:       Optional, if ``True``, edges sharing a port are merged into a bus, and parallel edges
 		                         into one route. Default: ``False``.
 		:param groupPadding:     Optional, gap between a group's border and its content, and between the frame and the
@@ -590,6 +600,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises ValueError:      If parameter 'sweeps' is None.
 		:raises TypeError:       If parameter 'sweeps' is not of type :class:`int`.
 		:raises ValueError:      If parameter 'sweeps' is negative.
+		:raises ValueError:      If parameter 'modelOrder' is None.
+		:raises TypeError:       If parameter 'modelOrder' is not of type :class:`bool`.
 		:raises ValueError:      If parameter 'mergeEdges' is None.
 		:raises TypeError:       If parameter 'mergeEdges' is not of type :class:`bool`.
 		:raises ValueError:      If parameter 'groupPadding' is None.
@@ -721,6 +733,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			raise ex
 
 		for name, flag in (
+			("modelOrder",  modelOrder),
 			("mergeEdges",  mergeEdges),
 			("borderPorts", borderPorts)
 		):
@@ -787,6 +800,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._arrowLength =      arrowLength
 		self._portSpacing =      portSpacing
 		self._sweeps =           sweeps
+		self._modelOrder =       modelOrder
 		self._mergeEdges =       mergeEdges
 		self._groupPadding =     groupPadding
 		self._groupLayout =      groupLayout
@@ -967,6 +981,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:returns: The number of sweeps.
 		"""
 		return self._sweeps
+
+	@readonly
+	def ModelOrder(self) -> bool:
+		"""
+		Read-only property to access, if the graph's order decides between orders with equally many crossings
+		(:attr:`_modelOrder`).
+
+		:returns: ``True``, if the crossing reduction prefers the order of the graph's vertices and edges.
+		"""
+		return self._modelOrder
 
 	@readonly
 	def MergeEdges(self) -> bool:
@@ -1814,7 +1838,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 					portRanks.append(westRanks[end])
 
-		ranks =    self._OrderRanks(ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps, nodePaths)
+		ranks =    self._OrderRanks(
+			ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps, nodePaths, count if self._modelOrder else 0
+		)
 		position = [0] * len(rank)
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
@@ -2210,13 +2236,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	@classmethod
 	def _OrderRanks(
 		cls,
-		ranks:     list[list[int]],
-		upperEnds: list[list[int]],
-		lowerEnds: list[list[int]],
-		portRanks: list[float],
-		around:    list[tuple[int, int, int, float, float]],
-		sweeps:    int,
-		nodePaths: Nullable[list[tuple[int, ...]]]
+		ranks:       list[list[int]],
+		upperEnds:   list[list[int]],
+		lowerEnds:   list[list[int]],
+		portRanks:   list[float],
+		around:      list[tuple[int, int, int, float, float]],
+		sweeps:      int,
+		nodePaths:   Nullable[list[tuple[int, ...]]],
+		vertexCount: int
 	) -> list[list[int]]:
 		"""
 		Order the nodes of each rank, so that few edges cross.
@@ -2236,17 +2263,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		group's block takes the mean of its nodes' positions; the order of sibling groups follows the mean of their
 		blocks' positions in the previous sweep. Only neighbours of the same group are swapped.
 
-		:param ranks:     The nodes of each rank, in their initial order.
-		:param upperEnds: For each node, the number of each edge's end at its neighbour in the rank above.
-		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below.
-		:param portRanks: The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``; changed in place
-		                  for the ends of lines leading around a box.
-		:param around:    Per end of a line leading around a box: its number, its node, the node at the edge's other end,
-		                  and its rank, if the line leads around the box on the west, and on the east.
-		:param sweeps:    Number of sweeps.
-		:param nodePaths: The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
-		                  ``None``.
-		:returns:         The nodes of each rank, in the best order found.
+		With the graph's order as a tie-breaker (Domroes and von Hanxleden, 2022), as many sweeps again start from the best
+		order: vertices at the same mean position are sorted in the graph's order, neighbours are swapped, too, if that adds
+		no crossing and more vertices and edges are in the graph's order, and of the orders with the fewest crossings, the
+		one with the fewest inversions, as :meth:`_CountInversions` counts them, is returned. The points of long edges have
+		no place in the graph's order.
+
+		:param ranks:       The nodes of each rank, in their initial order.
+		:param upperEnds:   For each node, the number of each edge's end at its neighbour in the rank above.
+		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below.
+		:param portRanks:   The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``; changed in place
+		                    for the ends of lines leading around a box.
+		:param around:      Per end of a line leading around a box: its number, its node, the node at the edge's other end,
+		                    and its rank, if the line leads around the box on the west, and on the east.
+		:param sweeps:      Number of sweeps.
+		:param nodePaths:   The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
+		                    ``None``.
+		:param vertexCount: Number of vertices, the first nodes, whose order breaks ties; ``0``, if the graph's order is no
+		                    tie-breaker.
+		:returns:           The nodes of each rank, in the best order found.
 		"""
 		position = [0] * len(upperEnds)
 		size =     [0] * len(upperEnds)
@@ -2323,13 +2358,39 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			return result
 
-		def sort(rank: list[int], ends: list[list[int]]) -> None:
+		def settle(rank: list[int], keys: dict[int, float]) -> None:
+			"""
+			Nested function putting the vertices of a sorted rank, which have the same key and the same group, into the
+			graph's order, each run on the places its vertices occupy.
+
+			:param rank: The nodes of the rank, sorted by their keys; changed in place.
+			:param keys: The key of each node.
+			"""
+			start = 0
+			while start < len(rank):
+				first = rank[start]
+				end =   start + 1
+				while end < len(rank) and keys[rank[end]] == keys[first]:
+					if nodePaths is not None and nodePaths[rank[end]] != nodePaths[first]:
+						break
+
+					end += 1
+
+				if end - start > 1:
+					places = [place for place in range(start, end) if rank[place] < vertexCount]
+					for place, node in zip(places, sorted(rank[place] for place in places)):
+						rank[place] = node
+
+				start = end
+
+		def sort(rank: list[int], ends: list[list[int]], breakTies: bool) -> None:
 			"""
 			Nested function sorting a rank by the mean position of the ends of its nodes' edges in the reference rank; a
 			node without edges to it keeps its position.
 
-			:param rank: The nodes of the rank, sorted in place.
-			:param ends: For each node, the number of each edge's end in the reference rank.
+			:param rank:      The nodes of the rank, sorted in place.
+			:param ends:      For each node, the number of each edge's end in the reference rank.
+			:param breakTies: If ``True``, vertices at the same mean position are sorted in the graph's order.
 			"""
 			keys = {}
 			for node in rank:
@@ -2343,6 +2404,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				rank.sort(key=keys.__getitem__)
 			else:
 				rank[:] = arrange(rank, 0, keys, True)
+
+			if breakTies:
+				settle(rank, keys)
 
 			number(rank)
 
@@ -2368,6 +2432,23 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				rank[:] = arrange(rank, 0, {node: order for order, node in enumerate(rank)}, False)
 				number(rank)
 
+		def sweepRanks(sweep: int, breakTies: bool) -> None:
+			"""
+			Nested function sorting the ranks one after another, downwards in an even sweep, upwards in an odd one.
+
+			:param sweep:     The sweep's number.
+			:param breakTies: If ``True``, vertices at the same mean position are sorted in the graph's order.
+			"""
+			if nodePaths is not None:
+				regroup()
+
+			if sweep % 2 == 0:
+				for rank in ranks[1:]:
+					sort(rank, upperEnds, breakTies)
+			else:
+				for rank in reversed(ranks[:-1]):
+					sort(rank, lowerEnds, breakTies)
+
 		for rank in ranks:
 			number(rank)
 
@@ -2377,7 +2458,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		# Initial order: one downward sweep from the graph's order.
 		follow()
 		for rank in ranks[1:]:
-			sort(rank, upperEnds)
+			sort(rank, upperEnds, False)
 
 		follow()
 		best =          [list(rank) for rank in ranks]
@@ -2386,22 +2467,44 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			if bestCrossings == 0:
 				break
 
-			if nodePaths is not None:
-				regroup()
-
-			if sweep % 2 == 0:
-				for rank in ranks[1:]:
-					sort(rank, upperEnds)
-			else:
-				for rank in reversed(ranks[:-1]):
-					sort(rank, lowerEnds)
-
-			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths)
+			sweepRanks(sweep, False)
+			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, 0, [])
 			follow()
 			crossings = cls._CountCrossings(ranks, lowerEnds, endAt)
 			if crossings < bestCrossings:
 				best =          [list(rank) for rank in ranks]
 				bestCrossings = crossings
+
+		if vertexCount == 0 or sweeps == 0:
+			return best
+
+		# The graph's order as a tie-breaker: from the best order, first only swaps, then further sweeps.
+		upperNodes = [0] * (len(portRanks) // 2)
+		for node, ends in enumerate(lowerEnds):
+			for end in ends:
+				upperNodes[end // 2] = node
+
+		for rank, nodes in zip(ranks, best):
+			rank[:] = nodes
+			number(rank)
+
+		follow()
+		bestRating = (bestCrossings, cls._CountInversions(ranks, lowerEnds, endAt, vertexCount))
+		for sweep in range(sweeps + 1):
+			if bestRating == (0, 0):
+				break
+
+			if sweep > 0:
+				sweepRanks(sweep, True)
+
+			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, vertexCount, upperNodes)
+			follow()
+			rating = (
+				cls._CountCrossings(ranks, lowerEnds, endAt), cls._CountInversions(ranks, lowerEnds, endAt, vertexCount)
+			)
+			if rating < bestRating:
+				best =       [list(rank) for rank in ranks]
+				bestRating = rating
 
 		return best
 
@@ -2494,30 +2597,69 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		return crossings
 
+	@staticmethod
+	def _CountInversions(
+		ranks:       list[list[int]],
+		lowerEnds:   list[list[int]],
+		endAt:       list[float],
+		vertexCount: int
+	) -> int:
+		"""
+		Count the pairs, which aren't in the graph's order: the vertices of a rank, and the edges, which leave a vertex
+		towards the next rank.
+
+		:param ranks:       The nodes of each rank, in order.
+		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below, in the graph's
+		                    order.
+		:param endAt:       The position of each end: its node's position in its rank, plus the end's rank among the node's
+		                    ends.
+		:param vertexCount: Number of vertices, the first nodes; the other nodes are points of long edges.
+		:returns:           The number of inversions.
+		"""
+		sequences: list[list[float]] = [[node for node in rank if node < vertexCount] for rank in ranks]
+		sequences.extend([endAt[end] for end in lowerEnds[node]] for node in range(vertexCount))
+		inversions = 0
+		for sequence in sequences:
+			seen: list[float] = []
+			for value in sequence:
+				place = bisect_right(seen, value)
+				inversions += len(seen) - place
+				seen.insert(place, value)
+
+		return inversions
+
 	@classmethod
 	def _Transpose(
 		cls,
-		ranks:     list[list[int]],
-		upperEnds: list[list[int]],
-		lowerEnds: list[list[int]],
-		position:  list[int],
-		endAt:     list[float],
-		portRanks: list[float],
-		nodePaths: Nullable[list[tuple[int, ...]]]
+		ranks:       list[list[int]],
+		upperEnds:   list[list[int]],
+		lowerEnds:   list[list[int]],
+		position:    list[int],
+		endAt:       list[float],
+		portRanks:   list[float],
+		nodePaths:   Nullable[list[tuple[int, ...]]],
+		vertexCount: int,
+		upperNodes:  list[int]
 	) -> None:
 		"""
 		Swap neighbouring nodes of a rank, while that reduces the crossings of their edges; with groups laid out
 		integrated, only neighbours of the same group.
 
-		:param ranks:     The nodes of each rank, changed in place.
-		:param upperEnds: For each node, the number of each edge's end at its neighbour in the rank above.
-		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below.
-		:param position:  Position of each node in its rank, changed in place.
-		:param endAt:     The position of each end: its node's position in its rank, plus the end's rank among the node's
-		                  ends; changed in place.
-		:param portRanks: The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``.
-		:param nodePaths: The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
-		                  ``None``.
+		With the graph's order as a tie-breaker, neighbours are swapped, too, if that adds no crossing and removes more
+		inversions, as :meth:`_CountInversions` counts them, than it adds.
+
+		:param ranks:       The nodes of each rank, changed in place.
+		:param upperEnds:   For each node, the number of each edge's end at its neighbour in the rank above.
+		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below.
+		:param position:    Position of each node in its rank, changed in place.
+		:param endAt:       The position of each end: its node's position in its rank, plus the end's rank among the node's
+		                    ends; changed in place.
+		:param portRanks:   The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``.
+		:param nodePaths:   The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
+		                    ``None``.
+		:param vertexCount: Number of vertices, the first nodes, whose order breaks ties; ``0``, if the graph's order is no
+		                    tie-breaker.
+		:param upperNodes:  For each edge, its node in the rank above; empty, if the graph's order is no tie-breaker.
 		"""
 		def crossings(left: int, right: int) -> tuple[int, int]:
 			"""
@@ -2544,6 +2686,28 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			return current, swapped
 
+		def isInverted(left: int, right: int) -> bool:
+			"""
+			Nested function checking, if a swap of two neighbouring nodes removes more inversions than it adds: of the two
+			vertices, and of the edges entering both nodes from the same vertex.
+
+			:param left:  The left node.
+			:param right: The right node.
+			:returns:     ``True``, if fewer inversions are left after a swap.
+			"""
+			surplus = 0
+			if left < vertexCount and right < vertexCount:
+				surplus += 1 if left > right else -1
+
+			for leftEnd in upperEnds[left]:
+				upperNode = upperNodes[leftEnd // 2]
+				if upperNode < vertexCount:
+					for rightEnd in upperEnds[right]:
+						if upperNodes[rightEnd // 2] == upperNode:
+							surplus += 1 if leftEnd > rightEnd else -1
+
+			return surplus > 0
+
 		for _ in range(cls._TRANSPOSE_PASSES):
 			improved = False
 			for rank in ranks:
@@ -2554,7 +2718,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 						continue
 
 					current, swapped = crossings(left, right)
-					if swapped < current:
+					if swapped < current or (vertexCount > 0 and swapped == current and isInverted(left, right)):
 						rank[order] =     right
 						rank[order + 1] = left
 						improved =        True
