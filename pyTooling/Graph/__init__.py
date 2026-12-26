@@ -2726,9 +2726,20 @@ class BaseGraph(
 
 		:param predicate:      Optional, filter function accepting any vertex and returning a boolean.
 		:returns:              A generator to iterate all vertices in topological order.
-		:raises CycleError:    If the graph contains a cycle, so no topological order exists.
+		:raises CycleError:    If the graph contains a cycle, so no topological order exists. |br|
+		                       Its :attr:`~pyTooling.Graph.CycleError.Path` is one of the cycles: it starts and ends at the
+		                       same vertex.
 		:raises InternalError: If the algorithm's internal state became inconsistent.
+
+		.. seealso::
+
+		   :meth:`IterateStronglyConnectedComponents`
+		      |rarr| Iterate the strongly connected components in the same direction, also of a graph with cycles.
 		"""
+		# Handle trivial case if graph is empty
+		if self.VertexCount == 0:
+			return
+
 		outboundEdgeCounts = {}
 		leafVertices = []
 
@@ -2744,8 +2755,26 @@ class BaseGraph(
 			else:
 				outboundEdgeCounts[vertex] = count
 
+		def findCycle() -> tuple[Vertex, ...]:
+			"""
+			Nested function following the edges between the remaining vertices, until a vertex is reached again.
+
+			:returns: The vertices of a cycle, starting and ending at the same vertex.
+			"""
+			path: dict[Vertex, int] = {}
+			vertex = next(vertex for vertex, count in outboundEdgeCounts.items() if count > 0)
+			while vertex not in path:
+				path[vertex] = len(path)
+				vertex =       next(
+					edge._destination for edge in vertex._outboundEdges if outboundEdgeCounts.get(edge._destination, 0) > 0
+				)
+
+			return (*tuple(path)[path[vertex]:], vertex)
+
 		if not leafVertices:
-			raise CycleError("Graph has no leafs. Thus, no topological sorting exists.")
+			ex = CycleError("Graph has no leafs. Thus, no topological sorting exists.", path=findCycle())
+			ex.add_note(f"Cycle: {' -> '.join(repr(vertex) for vertex in ex._path)}")
+			raise ex
 
 		overallCount = len(outboundEdgeCounts) + len(leafVertices)
 
@@ -2779,7 +2808,9 @@ class BaseGraph(
 		if overallCount == 0:
 			return
 		elif overallCount > 0:
-			raise CycleError("Graph has remaining vertices. Thus, the graph has at least one cycle.")
+			ex = CycleError("Graph has remaining vertices. Thus, the graph has at least one cycle.", path=findCycle())
+			ex.add_note(f"Cycle: {' -> '.join(repr(vertex) for vertex in ex._path)}")
+			raise ex
 
 		raise InternalError("Graph data structure is corrupted.")  # pragma: no cover
 

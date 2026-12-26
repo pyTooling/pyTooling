@@ -1267,6 +1267,56 @@ class IterateOnGraph(Iterate):
 		self.assertListEqual([12, 14, 8, 6, 10, 0, 4, 2],                        [v.Value for v in g.IterateTopologically(predicate=lambda v: v.Value % 2 == 0)])
 		self.assertListEqual([11, 13, 9, 7, 3, 5, 1],                            [v.Value for v in g.IterateTopologically(predicate=lambda v: v.Value % 2 == 1)])
 
+	def test_Topologically_EmptyGraph(self) -> None:
+		self.assertListEqual([], list(Graph().IterateTopologically()))
+
+	def test_Topologically_NoLeafs(self) -> None:
+		"""The error names a cycle, without the vertices leading to it."""
+		g = Graph()
+		a, b, c = (Vertex(vertexID=name, graph=g) for name in "ABC")
+		a.EdgeToVertex(b)
+		b.EdgeToVertex(c)
+		c.EdgeToVertex(b)
+
+		with self.assertRaises(CycleError) as context:
+			list(g.IterateTopologically())
+
+		self.assertEqual("Graph has no leafs. Thus, no topological sorting exists.", str(context.exception))
+		self.assertTupleEqual((b, c, b), context.exception.Path)
+		self.assertListEqual(
+			["Cycle: <vertex: vertexID='B'> -> <vertex: vertexID='C'> -> <vertex: vertexID='B'>"],
+			context.exception.__notes__
+		)
+
+	def test_Topologically_RemainingVertices(self) -> None:
+		g = Graph()
+		a, b, c, d = (Vertex(vertexID=name, graph=g) for name in "ABCD")
+		a.EdgeToVertex(d)
+		a.EdgeToVertex(b)
+		b.EdgeToVertex(c)
+		c.EdgeToVertex(d)
+		c.EdgeToVertex(a)
+
+		with self.assertRaises(CycleError) as context:
+			list(g.IterateTopologically())
+
+		self.assertEqual(
+			"Graph has remaining vertices. Thus, the graph has at least one cycle.",
+			str(context.exception)
+		)
+		self.assertTupleEqual((a, b, c, a), context.exception.Path)
+
+	def test_Topologically_SelfLoop(self) -> None:
+		g = Graph()
+		a, b = (Vertex(vertexID=name, graph=g) for name in "AB")
+		a.EdgeToVertex(b)
+		a.EdgeToVertex(a)
+
+		with self.assertRaises(CycleError) as context:
+			list(g.IterateTopologically())
+
+		self.assertTupleEqual((a, a), context.exception.Path)
+
 	def test_Edges(self) -> None:
 		g = Graph()
 		vList = [Vertex(value=i, graph=g) for i in range(0, self._GRAPH0.VertexCount)]
