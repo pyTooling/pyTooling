@@ -39,7 +39,7 @@ from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeRoute, GroupPlacement, \
                                            GraphLayout
 from pyTooling.Graph.Layout.Layered import ExitPointRanking, NodePlacement, EdgeRouting, GroupLayout, \
-                                           VertexLabelPosition, LayeredLayout
+                                           BoxStyle, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import stateMachine, controlFlow, blockDiagram, namedPorts, edgePort, boxOverlaps, \
@@ -490,7 +490,7 @@ class Integrated(Testcase):
 					direction=direction,
 					group=library,
 					groupLayout=GroupLayout.Integrated,
-					labelPosition=VertexLabelPosition.Header
+					defaultBoxStyle=BoxStyle(header=True)
 				).Compute(graph)
 
 				for placement in layout.Placements:
@@ -1061,7 +1061,7 @@ class GroupVertices(Testcase):
 			group=region,
 			groupVertex=lambda vertex: vertex is busy,
 			ports=lambda vertex: ports.get(vertex, None),
-			labelPosition=VertexLabelPosition.Header
+			defaultBoxStyle=BoxStyle(header=True)
 		).Compute(graph)
 
 		self.assertIsNone(layout.GetPlacement(busy).Header)

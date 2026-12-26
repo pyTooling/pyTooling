@@ -44,7 +44,7 @@ from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge as Grap
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, EdgeLabelPlacement, \
                                            GraphLayout
 from pyTooling.Graph.Layout.Layered import CycleBreaking, Ranking, ExitPointRanking, NodePlacement, EdgeRouting, \
-                                           GroupLayout, VertexLabelPosition, LayeredLayout
+                                           GroupLayout, BoxStyle, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import chain, ring, longSkipEdge, completeBipartite, crossedMatching, binaryTree, \
@@ -121,7 +121,7 @@ class Settings(Testcase):
 		self.assertIs(EdgeRouting.Orthogonal, layout.EdgeRouting)
 		self.assertEqual(Font("monospace", 10), layout.Font)
 		self.assertEqual(4, layout.Padding)
-		self.assertIs(VertexLabelPosition.Center, layout.LabelPosition)
+		self.assertEqual(BoxStyle(), layout.DefaultBoxStyle)
 		self.assertEqual(20, layout.VertexSpacing)
 		self.assertEqual(30, layout.ComponentSpacing)
 		self.assertEqual(30, layout.RankSpacing)
@@ -154,8 +154,8 @@ class Settings(Testcase):
 			({"padding": None},          ValueError, "Parameter 'padding' is None."),
 			({"padding": "4"},           TypeError,  "Parameter 'padding' is not of type 'float' or 'int'."),
 			({"padding": -1},            ValueError, "Parameter 'padding' is negative."),
-			({"labelPosition": None},    ValueError, "Parameter 'labelPosition' is None."),
-			({"labelPosition": "top"},   TypeError,  "Parameter 'labelPosition' is not of type 'VertexLabelPosition'."),
+			({"defaultBoxStyle": None},  ValueError, "Parameter 'defaultBoxStyle' is None."),
+			({"defaultBoxStyle": True},  TypeError,  "Parameter 'defaultBoxStyle' is not of type 'BoxStyle'."),
 			({"vertexSpacing": -1},      ValueError, "Parameter 'vertexSpacing' is negative."),
 			({"componentSpacing": -1},   ValueError, "Parameter 'componentSpacing' is negative."),
 			({"rankSpacing": None},     ValueError, "Parameter 'rankSpacing' is None."),
@@ -185,6 +185,7 @@ class Settings(Testcase):
 			({"borderPorts": 1},         TypeError,  "Parameter 'borderPorts' is not of type 'bool'."),
 			({"label": "ID"},            TypeError,  "Parameter 'label' is not callable."),
 			({"size": (10, 10)},         TypeError,  "Parameter 'size' is not callable."),
+			({"boxStyle": BoxStyle()},   TypeError,  "Parameter 'boxStyle' is not callable."),
 			({"edgeLabel": "event"},     TypeError,  "Parameter 'edgeLabel' is not callable."),
 			({"port": "West"},           TypeError,  "Parameter 'port' is not callable."),
 			({"ports": "West"},          TypeError,  "Parameter 'ports' is not callable."),
@@ -589,8 +590,47 @@ class PortLabels(Testcase):
 		)
 
 
+class BoxStyles(Testcase):
+	"""The style of a vertex' box: its label centered or in a header row."""
+
+	def test_BoxStyle(self) -> None:
+		self.assertFalse(BoxStyle().Header)
+		self.assertTrue(BoxStyle(header=True).Header)
+		self.assertFalse(BoxStyle(False).Header)
+		self.assertEqual("BoxStyle(header=True)", repr(BoxStyle(header=True)))
+
+	def test_BoxStyle_Parameters(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			BoxStyle(header=None)
+		self.assertEqual("Parameter 'header' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			BoxStyle(header=1)
+		self.assertEqual("Parameter 'header' is not of type 'bool'.", str(context.exception))
+		self.assertEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_BoxStyle_Equality(self) -> None:
+		self.assertTrue(BoxStyle() == BoxStyle(header=False))
+		self.assertTrue(BoxStyle(header=True) == BoxStyle(header=True))
+		self.assertFalse(BoxStyle() == BoxStyle(header=True))
+		self.assertTrue(BoxStyle() != BoxStyle(header=True))
+		self.assertFalse(BoxStyle(header=True) != BoxStyle(header=True))
+		self.assertEqual(hash(BoxStyle(header=True)), hash(BoxStyle(header=True)))
+		self.assertEqual(2, len({BoxStyle(), BoxStyle(header=False), BoxStyle(header=True)}))
+
+		for operator, compare in (("==", lambda style: style == True), ("!=", lambda style: style != True)):
+			with self.subTest(operator=operator):
+				with self.assertRaises(TypeError) as context:
+					compare(BoxStyle())
+				self.assertEqual(f"Second operand is not supported by {operator} operator.", str(context.exception))
+				self.assertEqual(
+					["Got type 'bool'.", "Supported types for second operand: BoxStyle"],
+					context.exception.__notes__
+				)
+
+
 class HeaderRows(Testcase):
-	"""The vertex' label in a header row above the ports of the box' west and east side (VertexLabelPosition.Header)."""
+	"""The vertex' label in a header row above the ports of the box' west and east side (BoxStyle(header=True))."""
 
 	@staticmethod
 	def _Block(ports: dict[str, Port], label: str = "add", **keywords) -> GraphLayout:
@@ -606,7 +646,7 @@ class HeaderRows(Testcase):
 		Vertex(vertexID="block", graph=graph)
 
 		return LayeredLayout(
-			label=lambda vertex: label, ports=lambda vertex: ports, labelPosition=VertexLabelPosition.Header, **keywords
+			label=lambda vertex: label, ports=lambda vertex: ports, defaultBoxStyle=BoxStyle(header=True), **keywords
 		).Compute(graph)
 
 	def test_Header(self) -> None:
@@ -679,7 +719,7 @@ class HeaderRows(Testcase):
 				layout = LayeredLayout(
 					direction=direction,
 					ports=lambda vertex: pins if vertex is block else None,
-					labelPosition=VertexLabelPosition.Header
+					defaultBoxStyle=BoxStyle(header=True)
 				).Compute(graph)
 				placement = layout.GetPlacement(block)
 				separator = placement.BoundingBox.MinY + placement.Header
@@ -712,9 +752,87 @@ class HeaderRows(Testcase):
 		graph = Graph()
 		Vertex(vertexID="block", graph=graph)
 
-		layout = LayeredLayout(labelPosition=VertexLabelPosition.Center).Compute(graph)
+		layout = LayeredLayout(defaultBoxStyle=BoxStyle()).Compute(graph)
 
 		self.assertIsNone(layout.Placements[0].Header)
+
+	def test_Header_Function(self) -> None:
+		"""The box style function gives each vertex its style; ``None`` falls back to the default box style."""
+		graph = Graph()
+		x =     Vertex(vertexID="x", graph=graph)
+		block = Vertex(vertexID="add", graph=graph)
+		y =     Vertex(vertexID="y", graph=graph)
+		x.EdgeToVertex(block)
+		block.EdgeToVertex(y)
+		pins =   {"a": Port(PortSide.West, label="a"), "s": Port(PortSide.East, label="s")}
+		styles = {block: BoxStyle(header=True), y: BoxStyle()}
+
+		layout = LayeredLayout(
+			ports=lambda vertex: pins if vertex is block else None,
+			boxStyle=lambda vertex: styles.get(vertex, None)
+		).Compute(graph)
+
+		self.assertAlmostEqual(18, layout.GetPlacement(block).Header)
+		self.assertIsNone(layout.GetPlacement(x).Header)
+		self.assertIsNone(layout.GetPlacement(y).Header)
+
+		layout = LayeredLayout(
+			ports=lambda vertex: pins if vertex is block else None,
+			defaultBoxStyle=BoxStyle(header=True),
+			boxStyle=lambda vertex: styles.get(vertex, None)
+		).Compute(graph)
+
+		self.assertAlmostEqual(18, layout.GetPlacement(block).Header)
+		self.assertAlmostEqual(18, layout.GetPlacement(x).Header)
+		self.assertIsNone(layout.GetPlacement(y).Header)
+		self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_Mixed(self) -> None:
+		"""Blocks with header rows beside terminals with centered labels: each box sized by its own style."""
+		graph = Graph()
+		x =     Vertex(vertexID="x", graph=graph)
+		add =   Vertex(vertexID="add", graph=graph)
+		reg =   Vertex(vertexID="reg", graph=graph)
+		y =     Vertex(vertexID="y", graph=graph)
+		x.EdgeToVertex(add)
+		add.EdgeToVertex(reg)
+		reg.EdgeToVertex(y)
+		pins =   {"in": Port(PortSide.West, label="d"), "out": Port(PortSide.East, label="q")}
+		blocks = (add, reg)
+
+		layout = LayeredLayout(
+			direction=LayoutDirection.LeftToRight,
+			ports=lambda vertex: pins if vertex in blocks else None,
+			edgePort=lambda vertex, edge: ("in" if edge.Destination is vertex else "out") if vertex in blocks else None,
+			boxStyle=lambda vertex: BoxStyle(header=True) if vertex in blocks else None
+		).Compute(graph)
+
+		for vertex in (x, y):
+			placement = layout.GetPlacement(vertex)
+			self.assertIsNone(placement.Header)
+			self.assertAlmostEqual(10 + 2 * 4, placement.BoundingBox.Height)
+
+		for vertex in blocks:
+			placement = layout.GetPlacement(vertex)
+			separator = placement.BoundingBox.MinY + placement.Header
+
+			self.assertAlmostEqual(18, placement.Header)
+			for port in placement.Ports.values():
+				self.assertTrue(port.Position.Y > separator)
+
+		self.assertEqual([], endsOffBorders(layout))
+		self.assertEqual([], boxOverlaps(layout))
+
+	def test_Header_FunctionResult(self) -> None:
+		"""A box style function returning neither None nor a BoxStyle raises TypeError."""
+		graph = Graph()
+		Vertex(vertexID="block", graph=graph)
+
+		with self.assertRaises(TypeError) as context:
+			LayeredLayout(boxStyle=lambda vertex: True).Compute(graph)
+
+		self.assertEqual("Box style function returned neither None nor a 'BoxStyle'.", str(context.exception))
+		self.assertEqual(["Got type 'bool' for vertex <vertex: vertexID='block'>."], context.exception.__notes__)
 
 
 class EdgeLabels(Testcase):

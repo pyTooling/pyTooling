@@ -44,7 +44,7 @@ from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
                                            GraphLayout, GroupPlacement
-from pyTooling.Graph.Layout.Layered import VertexLabelPosition, LayeredLayout
+from pyTooling.Graph.Layout.Layered import BoxStyle, LayeredLayout
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Testing              import Testcase
 
@@ -1022,7 +1022,7 @@ class HeaderRows(Testcase):
 			direction=LayoutDirection.LeftToRight,
 			ports=lambda vertex: pins if vertex is add else None,
 			edgePort=lambda vertex, edge: "a" if vertex is add else None,
-			labelPosition=VertexLabelPosition.Header
+			defaultBoxStyle=BoxStyle(header=True)
 		).Compute(graph)
 		placement = layout.GetPlacement(add)
 		box =       placement.BoundingBox
@@ -1070,6 +1070,25 @@ class HeaderRows(Testcase):
 
 		self.assertIsInstance(shape, Rectangle)
 		self.assertIs(AreaLabelPlacement.Center, shape.Labels["label"].Placement)
+
+	def test_Header_Mixed(self) -> None:
+		"""A box style function: the block with a header row is a group, the terminal beside it a plain box."""
+		graph = Graph()
+		x =     Vertex(vertexID="x", graph=graph)
+		add =   Vertex(vertexID="add", graph=graph)
+		x.EdgeToVertex(add)
+
+		layout = LayeredLayout(boxStyle=lambda vertex: BoxStyle(header=True) if vertex is add else None).Compute(graph)
+		shapes = {}
+		for child in CanvasBuilder().Build(layout).Children[layout.RouteCount:]:
+			shape =               child.Children[0] if isinstance(child, Group2D) else child
+			shapes[shape.Value] = child
+
+		self.assertIsInstance(shapes[x], Rectangle)
+		self.assertIs(AreaLabelPlacement.Center, shapes[x].Labels["label"].Placement)
+		self.assertIsInstance(shapes[add], Group2D)
+		self.assertIsInstance(shapes[add].Children[1], LineSegment2D)
+		self.assertIs(AreaLabelPlacement.Free, shapes[add].Children[0].Labels["label"].Placement)
 
 
 class Styling(Testcase):
@@ -1148,7 +1167,7 @@ class Styling(Testcase):
 		graph = Graph()
 		Vertex(vertexID="reg", graph=graph)
 
-		layout =  LayeredLayout(labelPosition=VertexLabelPosition.Header).Compute(graph)
+		layout =  LayeredLayout(defaultBoxStyle=BoxStyle(header=True)).Compute(graph)
 		builder = BlockBuilder()
 		shape, separator = builder.Build(layout).Children[0].Children
 

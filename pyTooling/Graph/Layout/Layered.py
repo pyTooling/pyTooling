@@ -114,7 +114,7 @@ from __future__                       import annotations
 
 from collections                      import deque
 from enum                             import Enum
-from typing                           import Callable, ClassVar, Hashable, Iterable, Mapping, \
+from typing                           import Any, Callable, ClassVar, Hashable, Iterable, Mapping, \
                                              Optional as Nullable
 
 from pyTooling.Common                 import getFullyQualifiedName
@@ -284,19 +284,95 @@ binds.
 
 
 @export
-class VertexLabelPosition(Enum):
+class BoxStyle(metaclass=ExtendedType, slots=True):
 	"""
-	Position of a vertex' label in its box in a layered layout.
+	Style of a vertex' box in a layered layout: whether its label is centered or in a header row.
 
 	A centered label sits between the labels of the ports on opposite sides, so the box grows by twice the longer port
 	label of the west and east side. A label in a header row, like a block's name above its pins, is above the ports of
 	the box' west and east side: a separator closes the header, and the ports' labels share the room below it, so the box
 	is as wide as the label or as the longest pair of port labels on the west and east side. A group's vertex keeps its
-	label in the group's header.
+	label in the group's header. The style leaves room for further parts of a box, like compartments below the header
+	row.
 	"""
 
-	Center = 0  #: The label in the box' center, between the labels of the ports on opposite sides.
-	Header = 1  #: The label in a header row at the box' top; the ports of the west and east side below its separator.
+	_header: bool  #: If ``True``, the label is in a header row at the box' top.
+
+	def __init__(self, header: bool = False) -> None:
+		"""
+		Initializes a box style.
+
+		:param header:      Optional, if ``True``, the label is in a header row at the box' top, and the ports of the box'
+		                    west and east side are below its separator. Default: ``False``, the label is centered.
+		:raises ValueError: If parameter 'header' is None.
+		:raises TypeError:  If parameter 'header' is not of type :class:`bool`.
+		"""
+		if header is None:
+			raise ValueError("Parameter 'header' is None.")
+		elif not isinstance(header, bool):
+			ex = TypeError("Parameter 'header' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(header)}'.")
+			raise ex
+
+		self._header = header
+
+	@readonly
+	def Header(self) -> bool:
+		"""
+		Read-only property to access, if the label is in a header row at the box' top (:attr:`_header`).
+
+		:returns: ``True``, if the box has a header row.
+		"""
+		return self._header
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two box styles for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both styles are the same.
+		:raises TypeError: If the second operand is not of type :class:`BoxStyle`.
+		"""
+		if not isinstance(other, BoxStyle):
+			ex = TypeError("Second operand is not supported by == operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoxStyle")
+			raise ex
+
+		return self._header is other._header
+
+	def __ne__(self, other: Any) -> bool:
+		"""
+		Compare two box styles for inequality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if the styles differ.
+		:raises TypeError: If the second operand is not of type :class:`BoxStyle`.
+		"""
+		if not isinstance(other, BoxStyle):
+			ex = TypeError("Second operand is not supported by != operator.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			ex.add_note("Supported types for second operand: BoxStyle")
+			raise ex
+
+		return self._header is not other._header
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the box style, so equal styles have the same hash.
+
+		:returns: The hash value.
+		"""
+		return hash(self._header)
+
+	def __repr__(self) -> str:
+		"""
+		Returns the box style's string representation.
+
+		:returns: The string representation of the box style.
+		"""
+		return f"BoxStyle(header={self._header})"
+
 
 _Route = tuple[
 	list[Point2D[float]], bool, PortSide, PortSide, Hashable, Hashable, list[Point2D[float]],
@@ -338,7 +414,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
 	_font:             _Font                              #: Font of the labels.
 	_padding:          float                              #: Distance between a label and its box.
-	_labelPosition:    VertexLabelPosition                #: Position of a vertex' label in its box.
+	_defaultBoxStyle:  BoxStyle                           #: Style of a box without a style from the function.
 	_vertexSpacing:    float                              #: Smallest gap between two boxes in a rank.
 	_componentSpacing: float                              #: Gap between two components.
 	_rankSpacing:      float                              #: Gap between two ranks.
@@ -354,6 +430,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_borderPorts:      bool                               #: If ``True``, edges to vertices left out end on the frame.
 	_label:            Nullable[Callable[[Vertex], str]]                                #: Function computing a vertex' label.
 	_size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]]            #: Function giving a minimum size.
+	_boxStyle:         Nullable[Callable[[Vertex], Nullable[BoxStyle]]]                 #: Function giving a box' style.
 	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]                        #: Function computing an edge's label.
 	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]               #: Function requesting an edge's port.
 	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
@@ -372,7 +449,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
 		font:             _Font = Font("monospace", 10),
 		padding:          float = 4,
-		labelPosition:    VertexLabelPosition = VertexLabelPosition.Center,
+		defaultBoxStyle:  BoxStyle = BoxStyle(),
 		vertexSpacing:    float = 20,
 		componentSpacing: float = 30,
 		rankSpacing:      float = 30,
@@ -388,6 +465,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		borderPorts:      bool = False,
 		label:            Nullable[Callable[[Vertex], str]] = None,
 		size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]] = None,
+		boxStyle:         Nullable[Callable[[Vertex], Nullable[BoxStyle]]] = None,
 		edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]] = None,
 		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
 		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
@@ -411,8 +489,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param edgeRouting:      Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
 		:param font:             Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
 		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
-		:param labelPosition:    Optional, position of a vertex' label in its box: centered, or in a header row above
-		                         the ports of the west and east side. Default: ``VertexLabelPosition.Center``.
+		:param defaultBoxStyle:  Optional, style of a vertex' box, for which the box style function returns ``None``:
+		                         its label centered, or in a header row above the ports of the west and east side.
+		                         Default: ``BoxStyle()``, the label is centered.
 		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
 		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
 		:param rankSpacing:      Optional, gap between two ranks of polyline routes; an orthogonal channel is as high as
@@ -447,6 +526,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                         sized by its label; a longer label and the ports grow the box. A group's vertex has
 		                         the group's box, to which no size applies. Default: ``None``, every box is sized by its
 		                         label.
+		:param boxStyle:         Optional, function returning the style of a vertex' box, or ``None`` for the style of
+		                         parameter ``defaultBoxStyle``. Default: ``None``, every box has the style of parameter
+		                         ``defaultBoxStyle``.
 		:param edgeLabel:        Optional, function returning the label of an edge, or ``None`` or an empty text for an
 		                         edge without label. Default: ``None``, no edge has a label.
 		:param port:             Optional, function returning the port of an edge's end at a vertex, called with the
@@ -479,8 +561,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises ValueError:      If parameter 'padding' is None.
 		:raises TypeError:       If parameter 'padding' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'padding' is negative.
-		:raises ValueError:      If parameter 'labelPosition' is None.
-		:raises TypeError:       If parameter 'labelPosition' is not of type :class:`VertexLabelPosition`.
+		:raises ValueError:      If parameter 'defaultBoxStyle' is None.
+		:raises TypeError:       If parameter 'defaultBoxStyle' is not of type :class:`BoxStyle`.
 		:raises ValueError:      If parameter 'vertexSpacing' is None.
 		:raises TypeError:       If parameter 'vertexSpacing' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'vertexSpacing' is negative.
@@ -522,6 +604,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                         Use ``groupLayout=GroupLayout.Recursive`` for border ports with groups.
 		:raises TypeError:       If parameter 'label' is not callable.
 		:raises TypeError:       If parameter 'size' is not callable.
+		:raises TypeError:       If parameter 'boxStyle' is not callable.
 		:raises TypeError:       If parameter 'edgeLabel' is not callable.
 		:raises TypeError:       If parameter 'port' is not callable.
 		:raises TypeError:       If parameter 'ports' is not callable.
@@ -583,11 +666,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			ex.add_note(f"Got type '{getFullyQualifiedName(font)}'.")
 			raise ex
 
-		if labelPosition is None:
-			raise ValueError("Parameter 'labelPosition' is None.")
-		elif not isinstance(labelPosition, VertexLabelPosition):
-			ex = TypeError("Parameter 'labelPosition' is not of type 'VertexLabelPosition'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(labelPosition)}'.")
+		if defaultBoxStyle is None:
+			raise ValueError("Parameter 'defaultBoxStyle' is None.")
+		elif not isinstance(defaultBoxStyle, BoxStyle):
+			ex = TypeError("Parameter 'defaultBoxStyle' is not of type 'BoxStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(defaultBoxStyle)}'.")
 			raise ex
 
 		for name, distance in (
@@ -658,6 +741,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		for name, function in (
 			("label",       label),
 			("size",        size),
+			("boxStyle",    boxStyle),
 			("edgeLabel",   edgeLabel),
 			("port",        port),
 			("ports",       ports),
@@ -693,7 +777,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._edgeRouting =      edgeRouting
 		self._font =             font
 		self._padding =          padding
-		self._labelPosition =    labelPosition
+		self._defaultBoxStyle =  defaultBoxStyle
 		self._vertexSpacing =    vertexSpacing
 		self._componentSpacing = componentSpacing
 		self._rankSpacing =      rankSpacing
@@ -709,6 +793,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		self._borderPorts =      borderPorts
 		self._label =            label
 		self._size =             size
+		self._boxStyle =         boxStyle
 		self._edgeLabel =        edgeLabel
 		self._port =             port
 		self._ports =            ports
@@ -789,13 +874,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		return self._padding
 
 	@readonly
-	def LabelPosition(self) -> VertexLabelPosition:
+	def DefaultBoxStyle(self) -> BoxStyle:
 		"""
-		Read-only property to access the position of a vertex' label in its box (:attr:`_labelPosition`).
+		Read-only property to access the style of a vertex' box, for which no box style function returns one
+		(:attr:`_defaultBoxStyle`).
 
-		:returns: The label's position.
+		:returns: The box' style.
 		"""
-		return self._labelPosition
+		return self._defaultBoxStyle
 
 	@readonly
 	def VertexSpacing(self) -> float:
@@ -938,11 +1024,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		A vertex' box is as large as its label plus :attr:`Padding` on each side, and at least as large as the size
 		function returns for it; an empty label keeps one line's height. A named port's label is written inside the box
 		next to the port, :attr:`Padding` away from the border: the vertex' label is centered between the labels of
-		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. With
-		:attr:`VertexLabelPosition.Header`, the vertex' label is in a header row at the box' top instead, as high as the
-		label plus :attr:`Padding` above and below it; the ports of the box' west and east side are spread below it, and
-		the box is as wide as the label or as the longest labels of the west and east side side by side, plus
-		:attr:`Padding` beside and between them.
+		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. In a
+		box with a header row (:attr:`BoxStyle.Header`, from the box style function or :attr:`DefaultBoxStyle`), the
+		vertex' label is in a header row at the box' top instead, as high as the label plus :attr:`Padding` above and below
+		it; the ports of the box' west and east side are spread below it, and the box is as wide as the label or as the
+		longest labels of the west and east side side by side, plus :attr:`Padding` beside and between them.
 
 		A group's vertex has the group's box, as large as its content, to which the size function doesn't apply; its ports'
 		labels are inside the frame, and its content keeps :attr:`GroupPadding` from them. Its header holds its label, so a
@@ -961,6 +1047,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:raises TypeError:      If the label function returns no :class:`str`.
 		:raises TypeError:      If the size function returns neither ``None`` nor a :class:`~pyTooling.Cartesian2D.Size2D`.
 		:raises ValueError:     If the size function returns a size with a negative width or height.
+		:raises TypeError:      If the box style function returns neither ``None`` nor a :class:`BoxStyle`.
 		:raises TypeError:      If the edge label function returns neither ``None`` nor a :class:`str`.
 		:raises TypeError:      If the ports function returns no :class:`~typing.Mapping`.
 		:raises ValueError:     If the ports function returns a port named ``None``.
@@ -1056,9 +1143,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		# A box holds its label and its ports' labels: the vertex' label is centered between the labels of opposite sides,
 		# or in a header row above the ports of the west and east side, which share the room below it.
-		padding =  self._padding
-		inHeader = self._labelPosition is VertexLabelPosition.Header
-		noRooms =  {PortSide.North: 0.0, PortSide.East: 0.0, PortSide.South: 0.0, PortSide.West: 0.0}
+		padding = self._padding
+		noRooms = {PortSide.North: 0.0, PortSide.East: 0.0, PortSide.South: 0.0, PortSide.West: 0.0}
 		portRooms: list[dict[PortSide, float]] = []
 		headers:   list[float]                 = []
 		for vertex in vertexList:
@@ -1072,6 +1158,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					ex = ValueError("Size function returned a size with a negative width or height.")
 					ex.add_note(f"Got {minimumSize!r} for vertex {vertex!r}.")
 					raise ex
+
+			style = None if self._boxStyle is None else self._boxStyle(vertex)
+			if style is None:
+				style = self._defaultBoxStyle
+			elif not isinstance(style, BoxStyle):
+				ex = TypeError("Box style function returned neither None nor a 'BoxStyle'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(style)}' for vertex {vertex!r}.")
+				raise ex
 
 			width, height = self._TextSize(labels[vertex])
 			width += 2 * padding
@@ -1095,7 +1189,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 						rooms[port._side] = max(rooms[port._side], labelHeight + padding)
 						width =             max(width, labelWidth + 2 * padding)
 
-			if inHeader:
+			if style._header:
 				headers.append(height)
 				width =  max(width, rooms[PortSide.West] + rooms[PortSide.East] + padding)
 				height += max(self._font._size + 2 * padding, rowHeight) + rooms[PortSide.North] + rooms[PortSide.South]
