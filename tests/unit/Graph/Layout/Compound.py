@@ -38,11 +38,11 @@ from pyTooling.Cartesian2D          import Size2D, BoundingBox2D
 from pyTooling.Graph                import Graph, Subgraph, Vertex, Edge, NotInSameGraph
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, DuplicateRegionError, PortSide, Port, \
                                            VertexPlacement, RegionPlacement, GraphLayout
-from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
+from pyTooling.Graph.Layout.Layered import EdgeRouting, GroupLayout, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import boxOverlaps, routesThroughBoxes, routeOverlaps, endsOffBorders, \
-                                           portsOffSides, labelOverlaps
+                                           portsOffSides, labelOverlaps, frameErrors
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -115,6 +115,28 @@ def regions(vertex: Vertex) -> Nullable[Sequence[Subgraph]]:
 	:returns:      The subgraphs, or ``None``, if the vertex isn't a compound vertex.
 	"""
 	return vertex["regions"] if "regions" in vertex else None
+
+
+def stateGroups(vertex: Vertex) -> Nullable[str]:
+	"""
+	Return the group of a state of :func:`statechart`: groups on every level, nested ones in region ``burst``.
+
+	``active`` holds the composite state ``Operational``, ``busy`` the composite state ``Transfer``; both regions of
+	``Operational`` have a group ``wait``.
+
+	:param vertex: The vertex.
+	:returns:      The group's path, or ``None`` for a state outside of groups.
+	"""
+	return {
+		"Operational": "active",
+		"Error":       "active",
+		"Idle":        "wait",
+		"Fetch":       "busy",
+		"Transfer":    "busy",
+		"Down":        "wait",
+		"Address":     "beat",
+		"Data":        "beat/data"
+	}.get(vertex.ID, None)
 
 
 def iterateLayouts(layout: GraphLayout) -> Generator[GraphLayout, None, None]:
@@ -241,12 +263,6 @@ class Settings(Testcase):
 			LayeredLayout(children=1)
 
 		self.assertEqual("Parameter 'children' is not callable.", str(context.exception))
-
-	def test_Children_WithGroups(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			LayeredLayout(children=regions, group=lambda vertex: None)
-
-		self.assertEqual("Parameter 'children' isn't supported with parameter 'group'.", str(context.exception))
 
 
 class Regions(CompoundTestcase):
@@ -458,6 +474,143 @@ class Regions(CompoundTestcase):
 		self.assertEqual({outbound, between}, set(layout.OmittedEdges))
 		self.assertEqual((), layout.GetPlacement(states["Operational"]).Regions[0].Layout.OmittedEdges)
 		self.assertEqual((), LayeredLayout().Compute(graph, graph.IterateVertices()).OmittedEdges)
+
+
+class Groups(CompoundTestcase):
+	"""Groups and compound vertices in one layout."""
+
+	def _CheckGroups(self, layout: GraphLayout) -> None:
+		"""
+		Check the groups of :func:`stateGroups` in each layout: every vertex is inside of its groups' frames only, and the
+		frames, vertices and routes of a region are inside of it.
+
+		:param layout: The outermost layout.
+		"""
+		for inner in iterateLayouts(layout):
+			self.assertEqual([], frameErrors(inner, stateGroups))
+			paths = {
+				"/".join(path.split("/")[:depth]) for placement in inner.Placements
+				if (path := stateGroups(placement.Vertex)) is not None for depth in range(1, path.count("/") + 2)
+			}
+			self.assertEqual(paths, {group.Path for group in inner.Groups})
+			for group in inner.Groups:
+				self.assertIs(inner, group.Parent)
+
+			if inner.Parent is not None:
+				self.assertTrue(inside(inner.BoundingBox, inner.Parent.BoundingBox, 16))
+
+	def test_Groups(self) -> None:
+		"""Groups in regions, and compound vertices in groups, on every level and in every direction."""
+		graph, _ = statechart()
+		for groupLayout in GroupLayout:
+			for direction in LayoutDirection:
+				with self.subTest(groupLayout=groupLayout.name, direction=direction.name):
+					layout = LayeredLayout(
+						direction=direction,
+						groupLayout=groupLayout,
+						edgeLabel=lambda edge: edge.Value,
+						group=stateGroups,
+						children=regions
+					).Compute(graph)
+					self._Check(layout)
+					self._CheckGroups(layout)
+					self.assertEqual(4, len(list(iterateLayouts(layout))))
+
+	def test_EdgeRouting(self) -> None:
+		graph, _ = statechart()
+		for groupLayout in GroupLayout:
+			for routing in EdgeRouting:
+				with self.subTest(groupLayout=groupLayout.name, routing=routing.name):
+					layout = LayeredLayout(
+						edgeRouting=routing, groupLayout=groupLayout, group=stateGroups, children=regions
+					).Compute(graph)
+					self._Check(layout)
+					self._CheckGroups(layout)
+
+	def test_SamePath(self) -> None:
+		"""Two regions with a group of the same path: each region has its own group."""
+		graph, states = statechart()
+		layout =        LayeredLayout(group=stateGroups, children=regions).Compute(graph)
+		first, second = layout.GetPlacement(states["Operational"]).Regions
+
+		waitInFirst =  next(group for group in first.Layout.Groups if group.Path == "wait")
+		waitInSecond = next(group for group in second.Layout.Groups if group.Path == "wait")
+		self.assertIsNot(waitInFirst, waitInSecond)
+		self.assertTrue(inside(waitInFirst.BoundingBox, first.BoundingBox, 16))
+		self.assertTrue(inside(waitInSecond.BoundingBox, second.BoundingBox, 16))
+
+	def test_SameLayout(self) -> None:
+		"""A region's groups have the same frames as its subgraph has alone, moved into the region."""
+		graph, states = statechart()
+		for groupLayout in GroupLayout:
+			with self.subTest(groupLayout=groupLayout.name):
+				settings = {"groupLayout": groupLayout, "group": stateGroups, "children": regions}
+				region =   LayeredLayout(**settings).Compute(graph).GetPlacement(states["Operational"]).Regions[0]
+				alone =    LayeredLayout(**settings).Compute(region.Graph)
+				dx =       region.BoundingBox.MinX + 16
+				dy =       region.BoundingBox.MinY + 16
+				moved =    {group.Path: group.BoundingBox for group in region.Layout.Groups}
+				self.assertEqual(["wait", "busy"], [group.Path for group in alone.Groups])
+				for group in alone.Groups:
+					self.assertAlmostEqual(group.BoundingBox.MinX + dx, moved[group.Path].MinX)
+					self.assertAlmostEqual(group.BoundingBox.MinY + dy, moved[group.Path].MinY)
+					self.assertAlmostEqual(group.BoundingBox.MaxX + dx, moved[group.Path].MaxX)
+					self.assertAlmostEqual(group.BoundingBox.MaxY + dy, moved[group.Path].MaxY)
+
+	def test_GroupVertex(self) -> None:
+		"""A group in a region has a vertex, which is drawn as the group's frame."""
+		graph, states = statechart()
+		address =       states["Address"]
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction, group=stateGroups, groupVertex=lambda vertex: vertex is address, children=regions
+				).Compute(graph)
+				burst = [inner for inner in iterateLayouts(layout) if inner.Graph.Name == "burst"][0]
+				beat =  next(group for group in burst.Groups if group.Path == "beat")
+				self.assertIs(address, beat.Vertex)
+				self.assertEqual(beat.BoundingBox, burst.GetPlacement(address).BoundingBox)
+				self.assertTrue(inside(burst.GetPlacement(states["Data"]).BoundingBox, beat.BoundingBox, 16))
+				self.assertTrue(inside(beat.BoundingBox, burst.Parent.BoundingBox, 16))
+				self.assertEqual([], endsOffBorders(burst))
+
+	def test_GroupVertex_Compound(self) -> None:
+		"""A compound vertex isn't a group's vertex: the group's frame has no box for regions."""
+		graph, states = statechart()
+		operational =   states["Operational"]
+		with self.assertRaises(LayoutError) as context:
+			LayeredLayout(
+				group=stateGroups, groupVertex=lambda vertex: vertex is operational, children=regions
+			).Compute(graph)
+
+		self.assertEqual("Group vertex function returned True for a compound vertex.", str(context.exception))
+		self.assertEqual(
+			[
+				f"Got vertex {operational!r}.",
+				"Return False from the group vertex function, or None from the children function."
+			],
+			context.exception.__notes__
+		)
+
+	def test_BorderPorts(self) -> None:
+		"""The outermost layout has a frame with border ports; a region with groups has none."""
+		graph, states = statechart()
+		selection =     (states["PowerOff"], states["Operational"])
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				settings = {"direction": direction, "group": stateGroups, "children": regions}
+				layout =   LayeredLayout(borderPorts=True, **settings).Compute(graph, selection)
+				unframed = LayeredLayout(**settings).Compute(graph, selection)
+				self._Check(layout)
+				self._CheckGroups(layout)
+				self.assertEqual(2, layout.BorderPortCount)
+				self.assertIsNotNone(layout.Frame)
+				placement = layout.GetPlacement(states["Operational"])
+				expected =  unframed.GetPlacement(states["Operational"]).BoundingBox
+				self.assertAlmostEqual(expected.Width, placement.BoundingBox.Width)
+				self.assertAlmostEqual(expected.Height, placement.BoundingBox.Height)
+				for region in placement.Regions:
+					self.assertIsNone(region.Layout.Frame)
 
 
 class Exceptions(Testcase):

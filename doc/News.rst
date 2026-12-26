@@ -22,7 +22,8 @@ Version 10.x (2026)
      * Compound vertices: the box of a vertex holds the layouts of subgraphs, e.g. the regions of a composite state or
        the content of a hierarchical block. The function given by ``LayeredLayout(children=...)`` returns the subgraphs
        of a vertex. The box' regions and their layouts are in
-       :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>`.
+       :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>`. Every region can have groups,
+       and a compound vertex can be a member of a group.
 
    * :mod:`pyTooling.Graph.Layout.Router`
 

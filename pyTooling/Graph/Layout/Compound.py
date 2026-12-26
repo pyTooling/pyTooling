@@ -44,6 +44,9 @@ bottom-up, like the :term:`Eclipse Layout Kernel` with its option ``org.eclipse.
 The regions of a compound vertex follow each other along its ranks, so the first and the last rank of each region face
 the border of the box.
 
+Each level has its own groups: the group function is called for the vertices of every level, and a compound vertex is a
+member of a group like any other vertex.
+
 .. seealso::
 
    :mod:`pyTooling.Graph.Layout.Layered`
@@ -156,14 +159,15 @@ class Level(metaclass=ExtendedType, slots=True):
 
 	def Extent(self) -> tuple[float, float]:
 		"""
-		Return the size of the level's layout: up to its rightmost and lowest box, route or edge label.
+		Return the size of the level's layout: up to its rightmost and lowest box, group, route or edge label.
 
 		:returns: A 2-tuple consisting of:
 
 		          * The width.
 		          * The height.
 		"""
-		boxes =  self._boxes + [route[7][1] for route in self._routes.values() if route[7] is not None]
+		boxes =  [*self._boxes, *self._groups.values()]
+		boxes += [route[7][1] for route in self._routes.values() if route[7] is not None]
 		points = [point for route in self._routes.values() for point in route[0]]
 		return (
 			max([box._maxX for box in boxes] + [point._x for point in points], default=0.0),
@@ -197,8 +201,9 @@ class Level(metaclass=ExtendedType, slots=True):
 				boundingBox._minX + dx, boundingBox._minY + dy, boundingBox._maxX + dx, boundingBox._maxY + dy
 			)
 
-		self._boxes = [box(boundingBox) for boundingBox in self._boxes]
-		self._ports = [
+		self._boxes =  [box(boundingBox) for boundingBox in self._boxes]
+		self._groups = {path: box(boundingBox) for path, boundingBox in self._groups.items()}
+		self._ports =  [
 			{name: (side, point(position)) for name, (side, position) in ports.items()} for ports in self._ports
 		]
 		for edge, route in self._routes.items():

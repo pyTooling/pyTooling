@@ -680,8 +680,6 @@ class LayeredLayout(
 		                         'groupLayout' is ``GroupLayout.Integrated``). |br|
 		                         Use ``groupLayout=GroupLayout.Recursive`` for groups with vertices.
 		:raises TypeError:       If parameter 'children' is not callable.
-		:raises ValueError:      If parameter 'children' is given with parameter 'group'. |br|
-		                         Use either groups or compound vertices in a layout.
 		"""
 		if direction is None:
 			raise ValueError("Parameter 'direction' is None.")
@@ -837,11 +835,6 @@ class LayeredLayout(
 				ex = ValueError("Parameter 'groupVertex' isn't supported with groups laid out integrated.")
 				ex.add_note("Use 'groupLayout=GroupLayout.Recursive' for groups with vertices.")
 				raise ex
-
-		if children is not None and group is not None:
-			ex = ValueError("Parameter 'children' isn't supported with parameter 'group'.")
-			ex.add_note("Use either groups or compound vertices in a layout.")
-			raise ex
 
 		self._direction =        direction
 		self._cycleBreaking =    cycleBreaking
@@ -1139,6 +1132,10 @@ class LayeredLayout(
 		the laid out vertices aren't routed, but listed in
 		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
 
+		With groups, the group functions are called for the vertices of every region, too. A path names a group of its own
+		region, so two regions may use the same path. A compound vertex is a member of a group like any other vertex, but
+		not a group's vertex.
+
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
 		:returns:               The layout.
@@ -1170,6 +1167,8 @@ class LayeredLayout(
 		                        Return a group path for the vertex from the group function, or ``False`` from the group
 		                        vertex function.
 		:raises LayoutError:    If the group vertex function returns ``True`` for two vertices of one group.
+		:raises LayoutError:    If the group vertex function returns ``True`` for a compound vertex. |br|
+		                        Return ``False`` from the group vertex function, or ``None`` from the children function.
 		:raises LayoutError:    If the ports function returns a north port with a label for a group's vertex. |br|
 		                        Return the port without a label, or place it on another side.
 		:raises TypeError:      If the children function returns neither ``None`` nor a :class:`~typing.Sequence`.
@@ -1393,7 +1392,7 @@ class LayeredLayout(
 				boxes, ranks, orders, ports, routes, level._groups, level._groupVertices, level._borderPorts, frame
 			) = self._ArrangeGroups(
 				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
-				borderLabels, labels, portRooms
+				borderLabels, labels, portRooms, level._regions, hasBorderPorts
 			)
 			if hasBorderPorts:
 				level._frame = frame
