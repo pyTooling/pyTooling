@@ -31,6 +31,17 @@ Version 10.x (2026)
        <pyTooling.Graph.Layout.VertexPlacement.Header>`); ``CanvasBuilder`` draws the separator (style hook
        ``_VertexSeparatorStroke()``).
 
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.TerminalUI`
+
+     * The exception printers, e.g. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`, raised a
+       :exc:`KeyError` or :exc:`ValueError`, if the exception's message or a note contained braces, so the exception
+       itself wasn't printed.
+     * ``TerminalBaseApplication`` has no attribute ``Foreground`` anymore: it was ``colorama``'s class, left over from
+       the import in the class body. The colors are in
+       :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.FOREGROUND`.
+
 .. topic:: :gh:`v10.8.1 - 26.12.2026 <pyTooling/pyTooling/releases/v10.8.1>`
 
    .. rubric:: CI Pipeline

@@ -105,6 +105,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			"ERROR":        Foreground.LIGHTRED_EX,
 			"WARNING":      Foreground.LIGHTYELLOW_EX
 		}                 #: Terminal colors
+		del Foreground
 	except ImportError:  # pragma: no cover
 		FOREGROUND: ClassVar[dict[str, str]] = {
 			"RED":         "",
@@ -540,6 +541,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		from traceback import format_tb, walk_tb
 
+		escape = self._EscapeBraces
+
 		def location(exception: BaseException) -> str:
 			"""
 			Nested function naming the function, file and line, where an exception was raised.
@@ -548,7 +551,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			:returns:         Function, file and line.
 			"""
 			frame, sourceLine = lastItem(walk_tb(exception.__traceback__))
-			return f"{frame.f_code.co_name}(...) in file '{frame.f_code.co_filename}' at line {sourceLine}"
+			return f"{frame.f_code.co_name}(...) in file '{escape(frame.f_code.co_filename)}' at line {sourceLine}"
 
 		def traceback(exception: BaseException) -> str:
 			"""
@@ -557,19 +560,19 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			:param exception: The exception.
 			:returns:         The traceback's lines.
 			"""
-			return "".join(line.replace("{", "{{").replace("}", "}}") for line in format_tb(exception.__traceback__))
+			return escape("".join(format_tb(exception.__traceback__)))
 
 		exceptionType = getFullyQualifiedName(ex)
 
 		message  = headline
 		message += f"{{indent}}{{YELLOW}}Exception type:{{NOCOLOR}}       {{DARK_RED}}{exceptionType}{{NOCOLOR}}\n"
-		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}\n"
+		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{escape(str(ex))}{{NOCOLOR}}\n"
 
 		if hasattr(ex, "__notes__") and len(ex.__notes__) > 0:
 			note = next(iterator := iter(ex.__notes__))
-			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 			for note in iterator:
-				message += f"{{indent}}                      {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+				message += f"{{indent}}                      {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 
 		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {location(ex)}\n"
 
@@ -577,13 +580,13 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			causeType = getFullyQualifiedName(cause)
 
 			message += f"{{indent2}}{{DARK_YELLOW}}Caused by ex. type:{{NOCOLOR}} {{DARK_RED}}{causeType}{{NOCOLOR}}\n"
-			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{cause!s}{{NOCOLOR}}\n"
+			message += f"{{indent2}}{{DARK_YELLOW}}Caused by message:{{NOCOLOR}}  {{RED}}{escape(str(cause))}{{NOCOLOR}}\n"
 
 			if hasattr(cause, "__notes__") and len(cause.__notes__) > 0:
 				note = next(iterator := iter(cause.__notes__))
-				message += f"{{indent2}}{{DARK_YELLOW}}Notes:{{NOCOLOR}}              {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+				message += f"{{indent2}}{{DARK_YELLOW}}Notes:{{NOCOLOR}}              {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 				for note in iterator:
-					message += f"{{indent2}}                    {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+					message += f"{{indent2}}                    {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 
 			if cause.__traceback__ is not None:
 				message += f"{{indent2}}{{DARK_YELLOW}}Caused in:{{NOCOLOR}}          {location(cause)}\n"
@@ -601,6 +604,16 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"{{indent}}{{RED}}{'-' * 120}{{NOCOLOR}}"
 
 		return message
+
+	@staticmethod
+	def _EscapeBraces(text: str) -> str:
+		"""
+		Escape the braces in a text, which becomes part of a format string.
+
+		:param text: The text.
+		:returns:    The text, which :meth:`str.format` returns unchanged.
+		"""
+		return text.replace("{", "{{").replace("}", "}}")
 
 	def PrintMissingDependencyError(self, ex: MissingDependencyError) -> NoReturn:
 		"""
@@ -648,7 +661,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 			message += f"{{indent}}                      {{DARK_CYAN}}{command}{{NOCOLOR}}\n"
 
 		if (cause := ex.__cause__) is not None:
-			message += f"{{indent}}{{YELLOW}}Caused by:{{NOCOLOR}}            {{RED}}{cause!s}{{NOCOLOR}}\n"
+			causeMessage = self._EscapeBraces(str(cause))
+			message += f"{{indent}}{{YELLOW}}Caused by:{{NOCOLOR}}            {{RED}}{causeMessage}{{NOCOLOR}}\n"
 
 		self.WriteLineToStdErr(message.format(indent=self.INDENT, indent2=self.INDENT * 2, **self._stderrColors))
 		self.Exit(self.MISSING_DEPENDENCY_EXIT_CODE)
@@ -670,18 +684,19 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		from traceback import walk_tb
 
 		frame, sourceLine = lastItem(walk_tb(ex.__traceback__))
-		filename = frame.f_code.co_filename
+		escape =   self._EscapeBraces
+		filename = escape(frame.f_code.co_filename)
 		funcName = frame.f_code.co_name
 
 		message  = "{RED}[NOT IMPLEMENTED] An unimplemented function or abstract method was called!{NOCOLOR}\n"
 		message += f"{{indent}}{{YELLOW}}Function or method:{{NOCOLOR}}   {{DARK_RED}}{funcName}(...){{NOCOLOR}}\n"
-		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{ex!s}{{NOCOLOR}}\n"
+		message += f"{{indent}}{{YELLOW}}Exception message:{{NOCOLOR}}    {{RED}}{escape(str(ex))}{{NOCOLOR}}\n"
 
 		if hasattr(ex, "__notes__") and len(ex.__notes__) > 0:
 			note = next(iterator := iter(ex.__notes__))
-			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+			message += f"{{indent}}{{YELLOW}}Notes:{{NOCOLOR}}                {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 			for note in iterator:
-				message += f"{{indent}}                      {{DARK_CYAN}}{note}{{NOCOLOR}}\n"
+				message += f"{{indent}}                      {{DARK_CYAN}}{escape(note)}{{NOCOLOR}}\n"
 
 		message += f"{{indent}}{{YELLOW}}Caused in:{{NOCOLOR}}            {funcName}(...) in file '{filename}' at line {sourceLine}\n"
 
