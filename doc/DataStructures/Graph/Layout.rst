@@ -786,6 +786,230 @@ the vertex' label.
   of groups or for two vertices of one group.
 
 
+.. _STRUCT/Graph/Layout/Compound:
+
+Compound Vertices
+*****************
+
+A compound vertex holds subgraphs, which are laid out inside its box: a composite state its regions, a hierarchical
+block its inner blocks. Parameter ``children`` gives a function, which returns the :class:`~pyTooling.Graph.Subgraph`
+objects of a compound vertex in their order, or ``None`` for any other vertex. A vertex in a subgraph may be a compound
+vertex, too. Edges connect the vertices of one subgraph, :class:`links <pyTooling.Graph.Link>` the vertices of different
+ones.
+
+.. code-block:: python
+
+   graph =       Graph()
+   control =     Subgraph(graph, name="control")
+   link =        Subgraph(graph, name="link")
+   powerOff =    Vertex(vertexID="PowerOff", graph=graph)
+   operational = Vertex(vertexID="Operational", graph=graph)
+   error =       Vertex(vertexID="Error", graph=graph)
+   idle =        Vertex(vertexID="Idle", subgraph=control)
+   transfer =    Vertex(vertexID="Transfer", subgraph=control)
+   linkDown =    Vertex(vertexID="LinkDown", subgraph=link)
+   linkUp =      Vertex(vertexID="LinkUp", subgraph=link)
+   powerOff.EdgeToVertex(operational, edgeValue="power on")
+   operational.EdgeToVertex(powerOff, edgeValue="reset")
+   idle.EdgeToVertex(transfer, edgeValue="start")
+   transfer.EdgeToVertex(idle, edgeValue="done")
+   linkDown.EdgeToVertex(linkUp, edgeValue="trained")
+   fatal = error.LinkFromVertex(transfer, linkValue="fatal")
+
+   layout = LayeredLayout(
+     edgeLabel=lambda edge: edge.Value,
+     children=lambda vertex: (control, link) if vertex is operational else None
+   ).Compute(graph)
+
+   placement = layout.GetPlacement(operational)
+   print(placement.IsCompound)                              # True
+   for region in placement.Regions:
+     print(region.Graph.Name, region.BoundingBox)
+     for inner in region.Layout.Placements:
+       print("  ", inner.Label, inner.BoundingBox)
+
+   print(layout.GetRoute(fatal).Points)
+
+.. pytooling:canvas::
+   :caption: A DMA controller: the composite state ``Operational`` with two regions. ``fatal`` leaves it from inside.
+
+   from pyTooling.Graph                import Graph, Subgraph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =   Graph()
+   control = Subgraph(graph, name="control")
+   link =    Subgraph(graph, name="link")
+   states =  {name: Vertex(vertexID=name, graph=graph) for name in ("PowerOff", "Operational", "Error")}
+   states.update({name: Vertex(vertexID=name, subgraph=control) for name in ("Idle", "Fetch", "Transfer")})
+   states.update({name: Vertex(vertexID=name, subgraph=link) for name in ("LinkDown", "LinkUp")})
+   for source, destination, event in (
+     ("PowerOff", "Operational", "power on"), ("Operational", "PowerOff", "reset"), ("Error", "PowerOff", "clear"),
+     ("Idle", "Fetch", "start"), ("Fetch", "Transfer", "valid"), ("Transfer", "Idle", "done"),
+     ("Transfer", "Transfer", "burst"), ("LinkDown", "LinkUp", "trained"), ("LinkUp", "LinkDown", "loss")
+   ):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   states["Error"].LinkFromVertex(states["Transfer"], linkValue="fatal")
+   graph.EntryPoints =   (states["PowerOff"], )
+   control.EntryPoints = (states["Idle"], )
+   link.EntryPoints =    (states["LinkDown"], )
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     edgeLabel=lambda edge: edge.Value,
+     children=lambda vertex: (control, link) if vertex is states["Operational"] else None
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6),
+     edgeCorner=ArcCorner(5)
+   ).Build(layout)
+
+* The layout runs bottom-up: each region is laid out on its own, then the compound vertex is one box in the layout of
+  its graph, like any other vertex. Edges end at it, it has named ports, a self-loop, and a size (see
+  :ref:`STRUCT/Graph/Layout/Sizes`), if the size function returns a larger one.
+* The box has a header row with the vertex' label at the left, whatever its box style is; without label, there is no
+  header row. The regions fill the box below it. Each region's content keeps ``regionPadding`` (default: ``16``) from
+  the region's border, and the padding from the labels of the vertex' ports.
+* The regions follow each other along the ranks: below each other for
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.LeftToRight` and
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.RightToLeft`, side by side for
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.TopToBottom` and
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.BottomToTop`. So the first and the last rank of each region face the
+  border of the box.
+* :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>` holds a
+  :class:`~pyTooling.Graph.Layout.RegionPlacement` per subgraph with its box and its
+  :attr:`~pyTooling.Graph.Layout.RegionPlacement.Layout`: a :class:`~pyTooling.Graph.Layout.GraphLayout` with the
+  placements and routes of the subgraph, in the coordinates of the outermost layout. The outermost layout lists the
+  vertices of its own graph only.
+* The entry and exit points of a subgraph are those of its region.
+
+Links
+=====
+
+The route of a link is in the innermost layout, which places both of its ends, directly or in regions, e.g. in the
+outermost layout for ``fatal``. The functions for edge labels and ports are called with links, too.
+
+* A link leaves a region from its last rank and enters a region at its first rank. It crosses the border of the compound
+  vertex straight, like an edge crossing the border of a group (see :ref:`STRUCT/Graph/Layout/Groups`), and continues in
+  the enclosing layout from there. A region doesn't know, where its links go outside, so a link against the direction of
+  the ranks leads around the compound vertex.
+* A link between a compound vertex and a vertex inside ends at the box from the inside: a link from the compound vertex
+  starts at the side facing the first rank, a link to it ends at the side facing the last rank. On the box' top side, it
+  ends at the separator below the header row, if it ends at no named port.
+* A link's label is placed in the layout, which holds its route; the label of a link between a compound vertex and a
+  vertex inside is in the region.
+* A link between two regions of one compound vertex, and a link to a vertex left out (see
+  :ref:`STRUCT/Graph/Layout/Portion`), isn't routed, but listed in the outermost layout's
+  :attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`.
+
+Hierarchical Ports
+==================
+
+A named port of a compound vertex is a hierarchical port (:attr:`PortPlacement.IsHierarchical
+<pyTooling.Graph.Layout.PortPlacement.IsHierarchical>`): a link between the compound vertex and a vertex in a region,
+for which the edge port function returns the port, continues from it into the box. So the pin of a hierarchical block is
+connected to the edges outside and to the inner blocks.
+
+.. code-block:: python
+
+   counter =      Vertex(vertexID="counter", graph=graph)
+   architecture = Subgraph(graph, name="rtl")
+   register =     Vertex(vertexID="register", subgraph=architecture)
+   clockGenerator.EdgeToVertex(counter, keyValuePairs={"pins": ("clk", "clk")})
+   link = counter.LinkToVertex(register, keyValuePairs={"pins": ("clk", "clk")})
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     children=lambda vertex: (architecture, ) if vertex is counter else None,
+     ports=lambda vertex: {"clk": Port(PortSide.East if vertex is clockGenerator else PortSide.West, label="clk")},
+     edgePort=lambda vertex, edge: edge["pins"][0 if vertex is edge.Source else 1]
+   ).Compute(graph)
+
+   port = layout.GetPlacement(counter).Ports["clk"]
+   print(port.IsHierarchical, port.Side, port.InnerSide)    # True PortSide.West PortSide.East
+   print(layout.GetRoute(link).SourcePort is port)          # True
+
+.. pytooling:canvas::
+   :caption: A UART receiver: ``receiver`` is a hierarchical block, whose pins are connected to its inner blocks.
+
+   from pyTooling.Graph                import Graph, Subgraph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection, Port, PortSide
+   from pyTooling.Graph.Layout.Layered import BoxStyle, LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   rtl =    Subgraph(graph, name="rtl")
+   blocks = {name: Vertex(vertexID=name, graph=graph) for name in ("rx", "clk", "rst", "sync", "receiver", "fifo")}
+   blocks.update({name: Vertex(vertexID=name, subgraph=rtl) for name in ("baud_gen", "rx_fsm", "shift_reg")})
+   pins =   {}
+   for name, inputs, outputs in (
+     ("sync", ("d", "clk"), ("q", )), ("receiver", ("rx", "clk", "rst"), ("data", "valid")),
+     ("fifo", ("din", "wr", "clk"), ()), ("baud_gen", ("clk", "rst"), ("tick", )),
+     ("rx_fsm", ("rx", "tick", "clk"), ("shift", "done")), ("shift_reg", ("d", "en", "clk"), ("q", ))
+   ):
+     ports =        {pin: Port(PortSide.West, order=order, label=pin) for order, pin in enumerate(inputs)}
+     ports.update({pin: Port(PortSide.East, order=order, label=pin) for order, pin in enumerate(outputs)})
+     pins[blocks[name]] = ports
+
+   for source, sourcePin, destination, destinationPin in (
+     ("rx", None, "sync", "d"), ("clk", None, "sync", "clk"), ("clk", None, "receiver", "clk"),
+     ("clk", None, "fifo", "clk"), ("rst", None, "receiver", "rst"), ("sync", "q", "receiver", "rx"),
+     ("receiver", "data", "fifo", "din"), ("receiver", "valid", "fifo", "wr"),
+     ("baud_gen", "tick", "rx_fsm", "tick"), ("rx_fsm", "shift", "shift_reg", "en")
+   ):
+     blocks[source].EdgeToVertex(blocks[destination], keyValuePairs={"pins": (sourcePin, destinationPin)})
+
+   receiver = blocks["receiver"]
+   for pin, inner, innerPin in (
+     ("rx", "rx_fsm", "rx"), ("rx", "shift_reg", "d"), ("clk", "baud_gen", "clk"), ("clk", "rx_fsm", "clk"),
+     ("clk", "shift_reg", "clk"), ("rst", "baud_gen", "rst")
+   ):
+     receiver.LinkToVertex(blocks[inner], keyValuePairs={"pins": (pin, innerPin)})
+
+   for inner, innerPin, pin in (("shift_reg", "q", "data"), ("rx_fsm", "done", "valid")):
+     receiver.LinkFromVertex(blocks[inner], keyValuePairs={"pins": (innerPin, pin)})
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     mergeEdges=True,
+     boxStyle=lambda vertex: BoxStyle(header=vertex in pins),
+     children=lambda vertex: (rtl, ) if vertex is receiver else None,
+     ports=lambda vertex: pins.get(vertex),
+     edgePort=lambda vertex, edge: edge["pins"][0 if vertex is edge.Source else 1]
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(4)
+   ).Build(layout)
+
+* In the region, the port is a small node in the first or last rank, whichever its side faces, so the vertices inside
+  decide the order and the positions of the ports. An order or offset given by the ports function doesn't apply. All
+  links at the port share the node, and with ``mergeEdges=True`` their route up to a junction.
+* A route inside leaves the port at :attr:`~pyTooling.Graph.Layout.PortPlacement.InnerSide`, the side opposite to
+  :attr:`~pyTooling.Graph.Layout.PortPlacement.Side`.
+* The label of a port is inside the box, beside the route: above it on the west and east side, right of it on the north
+  and south side.
+* A port, at which no link into a region ends, is placed like the port of any other vertex.
+* :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises :exc:`~pyTooling.Graph.Layout.LayoutError`, if a
+  link into a region ends at a port on a side, which neither the first nor the last rank faces, e.g. on the north side
+  in a left-to-right layout, or if links into two regions end at the same port.
+
+Groups or Compound Vertices?
+============================
+
+A group is a frame around vertices of one graph, optionally with a vertex (see
+:ref:`STRUCT/Graph/Layout/GroupVertices`). A compound vertex suits a vertex with a graph of its own: with several
+regions, or with pins connected to its inside. A layout has either groups or compound vertices: ``children`` with
+``group`` raises :exc:`ValueError`.
+
+
 .. _STRUCT/Graph/Layout/BorderPorts:
 
 Border Ports
@@ -858,17 +1082,19 @@ label, bounding box, rank, order in the rank, header row and named ports, each a
 :class:`~pyTooling.Graph.Layout.EdgeRoute` per edge - the points of a line from the border of the source's box to the
 border of the destination's box, the sides of its ports, its named ports, its junctions, and its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels` - an :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the
-text and its box beside the route - and a :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. A layout with
-border ports has a :attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a
+text and its box beside the route - and a :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. The placement of a
+compound vertex holds a :class:`~pyTooling.Graph.Layout.RegionPlacement` per subgraph, whose layout is a
+:class:`~pyTooling.Graph.Layout.GraphLayout` again (see :ref:`STRUCT/Graph/Layout/Compound`). A layout with border
+ports has a :attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a
 :class:`~pyTooling.Graph.Layout.BorderPortPlacement` per omitted edge - the edge, its end at the vertex left out, the
 label, the side of the frame, the position and the label's box -, at which the edge's route starts or ends. The
 coordinates are screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the
 layout; nothing in it is a color or a line width.
 
 Each placement has a parent, the element holding it, e.g. the layout for a vertex' placement and the route for an edge's
-label. :class:`~pyTooling.Graph.Layout.Base` holds this relation (:attr:`~pyTooling.Graph.Layout.Base.Parent`), and
-:class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` adds the box of a placement
-(:attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.BoundingBox`,
+label; the parent of a region's layout is the region. :class:`~pyTooling.Graph.Layout.Base` holds this relation
+(:attr:`~pyTooling.Graph.Layout.Base.Parent`), and :class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` adds the box of
+a placement (:attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.BoundingBox`,
 :attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.Center`). A route has no box of its own: its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.BoundingBox` encloses its points.
 
@@ -917,9 +1143,10 @@ the vertices up to a number of edges away:
    # only packages
    layout = LayeredLayout().Compute(graph, graph.IterateVertices(lambda vertex: vertex["kind"] == "package"))
 
-A graph with subgraphs is laid out by subgraph, or by passing the graph's own vertices: the vertices of its subgraphs
-aren't part of the graph's vertices, so :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises a
-:exc:`~pyTooling.Graph.Layout.LayoutError` instead of leaving them out unnoticed.
+A graph with subgraphs is laid out with compound vertices holding them (see :ref:`STRUCT/Graph/Layout/Compound`), by
+subgraph, or by passing the graph's own vertices: the vertices of its subgraphs aren't part of the graph's vertices, so
+:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises a :exc:`~pyTooling.Graph.Layout.LayoutError` for a
+subgraph, which no compound vertex holds, instead of leaving it out unnoticed.
 
 
 .. _STRUCT/Graph/Layout/Drawing:
@@ -1019,7 +1246,8 @@ rectangle:
 
    shapes = {}
    for child in canvas.Children:
-     shape = child.Children[0] if isinstance(child, Group2D) else child   # a box with a header row, a group's vertex
+     # a box with a header row, a compound vertex, a group's vertex
+     shape = child.Children[0] if isinstance(child, Group2D) else child
      if isinstance(shape.Value, Vertex):
        shapes[shape.Value] = shape
 
@@ -1044,6 +1272,12 @@ header, the group holds the separator, too, returned by ``_DrawGroupVertexSepara
 (``_GroupVertexSeparatorStroke()``). For a UML composite state's solid outline, a derived class returns
 ``_VertexStroke()`` from ``_GroupVertexStroke()``.
 
+A compound vertex (see :ref:`STRUCT/Graph/Layout/Compound`) becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D`,
+drawn before the edges, so the content of its regions is on top of it. The group holds the vertex' shape, returned by
+``_DrawVertex()``, the separator below the header row, and a dashed separator between two regions
+(``_RegionSeparatorStroke()``). The label starts at the left of the header row. The edges, links and vertices of the
+regions are children of the canvas like those of the outermost layout.
+
 A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the laid out graph, drawn
 first. It has a port and an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, both named by the tuple
 ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)`` of the edge's end at the vertex left out: the port points
@@ -1052,11 +1286,12 @@ out of its side of the frame, and the label writes the port's label in the layou
 left corner). An edge to a vertex left out starts or ends at the frame's port.
 
 The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``, ``_LabelFill()``,
-``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``,
-``_GroupVertexFill()``, ``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a
-pin, by overriding ``_PortMarker()``, or at a border port, like an off-page connector, by overriding
-``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the default) for no marker:
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``,
+``_RegionSeparatorStroke()``, ``_LabelFill()``, ``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeLabelFill()``,
+``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``, ``_GroupVertexSeparatorStroke()`` or
+``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding ``_PortMarker()``, or at a border port, like
+an off-page connector, by overriding ``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the
+default) for no marker:
 
 .. code-block:: python
 

@@ -40,7 +40,7 @@ from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLab
 from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, \
                                            CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
-from pyTooling.Graph                import Graph, Vertex
+from pyTooling.Graph                import Graph, Subgraph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
                                            GraphLayout, GroupPlacement
@@ -1262,3 +1262,90 @@ class Styling(Testcase):
 		self.assertEqual(start.Y, line[0].Y)
 		self.assertEqual(end.X, tip.X)
 		self.assertEqual(end.Y, tip.Y)
+
+
+class CompoundVertices(Testcase):
+	def _Layout(self, direction: LayoutDirection) -> tuple[Graph, dict[str, Vertex], GraphLayout]:
+		"""
+		Lay out a compound vertex ``block`` with two regions beside a vertex ``source``.
+
+		:param direction: The direction of the ranks.
+		:returns:         A 3-tuple consisting of:
+
+		                  * The graph.
+		                  * The vertices by name.
+		                  * The layout.
+		"""
+		graph =    Graph()
+		first =    Subgraph(graph, name="first")
+		second =   Subgraph(graph, name="second")
+		vertices = {name: Vertex(vertexID=name, graph=graph) for name in ("source", "block")}
+		vertices.update({name: Vertex(vertexID=name, subgraph=first) for name in ("a", "b")})
+		vertices["c"] = Vertex(vertexID="c", subgraph=second)
+		vertices["source"].EdgeToVertex(vertices["block"])
+		vertices["a"].EdgeToVertex(vertices["b"])
+		vertices["source"].LinkToVertex(vertices["c"])
+		vertices["block"].LinkToVertex(vertices["a"])
+		layout = LayeredLayout(
+			direction=direction, children=lambda vertex: (first, second) if vertex is vertices["block"] else None
+		).Compute(graph)
+		return graph, vertices, layout
+
+	def test_Order(self) -> None:
+		"""The compound vertex is drawn first, then the edges and links of every layout, then the other vertices."""
+		_, vertices, layout = self._Layout(LayoutDirection.TopToBottom)
+		canvas = CanvasBuilder().Build(layout)
+		block =  vertices["block"]
+		inner =  layout.GetPlacement(block).Regions[0].Layout
+		edges =  [route.Edge for route in layout.Routes] + [route.Edge for route in inner.Routes]
+
+		self.assertIs(block, canvas.Children[0].Children[0].Value)
+		self.assertEqual(edges, [child.Value for child in canvas.Children[1:5]])
+		self.assertEqual(
+			[vertices[name] for name in ("source", "a", "b", "c")], [child.Value for child in canvas.Children[5:]]
+		)
+
+	def test_Separators(self) -> None:
+		"""A solid separator closes the header, a dashed one is between the regions."""
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				_, vertices, layout = self._Layout(direction)
+				placement = layout.GetPlacement(vertices["block"])
+				box =       placement.BoundingBox
+				region =    placement.Regions[0].BoundingBox
+				shape, header, line = CanvasBuilder(vertexStroke=Stroke(2, RED)).Build(layout).Children[0].Children
+
+				self.assertIsInstance(shape, Rectangle)
+				self.assertEqual(Stroke(2, RED), header.Stroke)
+				self.assertAlmostEqual(box.MinY + placement.Header + 10, header.Start.Y)
+				self.assertEqual(Stroke(2, RED, LineStyle.Dashed), line.Stroke)
+				self.assertAlmostEqual(region.MaxX + 10, line.End.X)
+				self.assertAlmostEqual(region.MaxY + 10, line.End.Y)
+				if direction.IsHorizontal:
+					self.assertAlmostEqual(box.MinX + 10, line.Start.X)
+					self.assertAlmostEqual(line.End.Y, line.Start.Y)
+				else:
+					self.assertAlmostEqual(line.End.X, line.Start.X)
+					self.assertAlmostEqual(region.MinY + 10, line.Start.Y)
+
+	def test_Label(self) -> None:
+		"""The label starts at the left of the header row, like the label of a group's vertex."""
+		_, vertices, layout = self._Layout(LayoutDirection.TopToBottom)
+		label = CanvasBuilder().Build(layout).Children[0].Children[0].Labels["label"]
+
+		self.assertEqual("block", label.Text.Content)
+		self.assertEqual(5, label.Text.Position.X)
+		self.assertEqual(9, label.Text.Position.Y)
+		self.assertIs(TextAlignment.Left, label.Text.Alignment)
+
+	def test_WithoutLabel(self) -> None:
+		"""Without label, there is no header row, and no separator below it."""
+		graph =    Graph()
+		subgraph = Subgraph(graph)
+		block =    Vertex(graph=graph)
+		Vertex(vertexID="a", subgraph=subgraph)
+		layout = LayeredLayout(children=lambda vertex: (subgraph, ) if vertex is block else None).Compute(graph)
+		canvas = CanvasBuilder().Build(layout)
+
+		self.assertEqual(1, len(canvas.Children[0].Children))
+		self.assertEqual(2, len(canvas.Children))
