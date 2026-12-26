@@ -212,9 +212,10 @@ neighbours. An offset beyond the side grows the box, up to the port's room behin
 port's label plus the padding, whichever is larger. An offset on the side grows the box only, if half the port's label
 plus the padding doesn't fit between the port and the last corner, and only as far as the label needs. A port on a side
 facing along the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
-Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside the box; ports of a given
-order keep it, even if their lines cross there. The innermost lane, like the innermost self-loop, is at least an
-arrowhead's length (``arrowLength``) away from the box.
+Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside the box; their lines lead
+around the box on the side of their other ends. Ports of a given order or offset keep it, even if their lines cross; the
+lines leading around the box from their side take the way with the fewest crossings, then the shortest one. The
+innermost lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
 
 .. code-block:: python
 
