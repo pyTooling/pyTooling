@@ -236,7 +236,14 @@ def violations(router: OrthogonalRouter, routes: Mapping[object, Route]) -> list
 			found.extend([f"{key}: {text}" for text in treeViolations(route)])
 
 		for terminal, point, neighbour in ends:
-			if point.X != terminal.Point.X or point.Y != terminal.Point.Y:
+			if terminal.Slide is None:
+				isAtTerminal = point.X == terminal.Point.X and point.Y == terminal.Point.Y
+			elif terminal.Side is PortSide.East or terminal.Side is PortSide.West:
+				isAtTerminal = point.X == terminal.Point.X and terminal.Slide[0] - 1e-3 <= point.Y <= terminal.Slide[1] + 1e-3
+			else:
+				isAtTerminal = point.Y == terminal.Point.Y and terminal.Slide[0] - 1e-3 <= point.X <= terminal.Slide[1] + 1e-3
+
+			if not isAtTerminal:
 				found.append(f"{key}: ends beside {terminal!r}")
 
 			dx, dy = DIRECTIONS[terminal.Side]
@@ -305,6 +312,28 @@ def crossingCount(routes: Mapping[object, Route]) -> int:
 		1 for key, y, lowX, highX in horizontal for other, x, lowY, highY in vertical
 		if key != other and lowX < x < highX and lowY < y < highY
 	)
+
+
+def overlapCount(routes: Mapping[object, Route]) -> int:
+	"""
+	Count the pairs of lines of different routes, which are on top of each other.
+
+	:param routes: The routes.
+	:returns:      Number of pairs.
+	"""
+	lines = [
+		(key, min(start.X, end.X), min(start.Y, end.Y), max(start.X, end.X), max(start.Y, end.Y))
+		for key, route in routes.items() for branch in route.Branches for start, end in zip(branch, branch[1:])
+	]
+	count = 0
+	for number, (key, lowX, lowY, highX, highY) in enumerate(lines):
+		for other, otherLowX, otherLowY, otherHighX, otherHighY in lines[number + 1:]:
+			width =  min(highX, otherHighX) - max(lowX, otherLowX)
+			height = min(highY, otherHighY) - max(lowY, otherLowY)
+			if key != other and ((width > 1e-3 and abs(height) < 1e-3) or (height > 1e-3 and abs(width) < 1e-3)):
+				count += 1
+
+	return count
 
 
 def cheapestRoute(boxes: list[Box], connector: Connector, buffer: int, stubLength: int, bendPenalty: int) -> float:

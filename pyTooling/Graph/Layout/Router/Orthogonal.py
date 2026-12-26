@@ -61,6 +61,7 @@ How it works:
 3. A net grows as a tree: the driver is joined with the sink, which is the cheapest to reach, then the tree with the
    next one, until all sinks are joined.
 4. The lines a route uses or crosses get more expensive for the next connections.
+5. Lines on top of each other are spread into parallel tracks (:mod:`pyTooling.Graph.Layout.Router.Nudging`).
 """
 from __future__                                import annotations
 
@@ -77,6 +78,7 @@ from pyTooling.Graph.Layout.Router.Connections import Connection, Connector, Net
                                                       NetRoute, UnroutableConnectionWarning, UnreachedSinksWarning
 from pyTooling.Graph.Layout.Router.Visibility  import _Rectangle, _VisibilityGraph
 from pyTooling.Graph.Layout.Router.Search      import _HEADINGS, _OneBendSearch
+from pyTooling.Graph.Layout.Router.Nudging     import _Nudger, _Polyline
 
 
 _Route = Route
@@ -101,6 +103,7 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 	_crossingPenalty:  float                     #: Cost of crossing a route found before.
 	_sharePenalty:     float                     #: Cost per length on top of a route found before.
 	_containerPenalty: float                     #: Cost of crossing a container's border.
+	_nudgeSpacing:     float                     #: Distance of parallel lines, which were on top of each other.
 	_obstacles:        dict[Hashable, Obstacle]  #: The obstacles, by key, in the order they were added.
 
 	def __init__(
@@ -111,7 +114,8 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		bendPenalty:      float = 40.0,
 		crossingPenalty:  float = 60.0,
 		sharePenalty:     float = 0.6,
-		containerPenalty: float = 500.0
+		containerPenalty: float = 500.0,
+		nudgeSpacing:     float = 6.0
 	) -> None:
 		"""
 		Initializes a router without obstacles.
@@ -124,6 +128,8 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		:param crossingPenalty:  Optional, cost of crossing a route found before, in units of length. Default: ``60``.
 		:param sharePenalty:     Optional, additional cost per length on top of a route found before. Default: ``0.6``.
 		:param containerPenalty: Optional, cost of crossing a container's border, in units of length. Default: ``500``.
+		:param nudgeSpacing:     Optional, distance of parallel lines, which were on top of each other; where the space is
+		                         narrow, down to 0.45 times this distance. Default: ``6``.
 		:raises ValueError:      If parameter 'buffer' is None.
 		:raises TypeError:       If parameter 'buffer' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'buffer' isn't positive.
@@ -143,12 +149,16 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		:raises ValueError:      If parameter 'containerPenalty' is None.
 		:raises TypeError:       If parameter 'containerPenalty' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:      If parameter 'containerPenalty' is negative.
+		:raises ValueError:      If parameter 'nudgeSpacing' is None.
+		:raises TypeError:       If parameter 'nudgeSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'nudgeSpacing' isn't positive.
 		"""
 		super().__init__()
 
 		for name, distance in (
-			("buffer",     buffer),
-			("stubLength", stubLength)
+			("buffer",       buffer),
+			("stubLength",   stubLength),
+			("nudgeSpacing", nudgeSpacing)
 		):
 			if distance is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -189,6 +199,7 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		self._crossingPenalty =  crossingPenalty
 		self._sharePenalty =     sharePenalty
 		self._containerPenalty = containerPenalty
+		self._nudgeSpacing =     nudgeSpacing
 		self._obstacles =        {}
 
 	@readonly
@@ -240,7 +251,7 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		self._obstacles[key] = obstacle
 		return obstacle
 
-	def Route(self, connections: Iterable[Connection]) -> dict[Hashable, _Route]:
+	def Route(self, connections: Iterable[Connection], nudge: bool = True) -> dict[Hashable, _Route]:
 		"""
 		Route connectors and nets around the obstacles.
 
@@ -250,6 +261,8 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		:exc:`~pyTooling.Graph.Layout.Router.Connections.UnreachedSinksWarning`.
 
 		:param connections:                    The connectors and nets.
+		:param nudge:                          Optional, if ``True``, lines on top of each other are spread into parallel
+		                                       tracks. Default: ``True``.
 		:returns:                              The routes by the connections' keys, in the order of the connections: a
 		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.ConnectorRoute` for a
 		                                       connector, a :class:`~pyTooling.Graph.Layout.Router.Connections.NetRoute` for
@@ -259,6 +272,8 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		:raises TypeError:                     If an element of parameter 'connections' is not of type
 		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Connector` or
 		                                       :class:`~pyTooling.Graph.Layout.Router.Connections.Net`.
+		:raises ValueError:                    If parameter 'nudge' is None.
+		:raises TypeError:                     If parameter 'nudge' is not of type :class:`bool`.
 		:raises DuplicateConnectionError:      If two connections have the same key.
 		:raises UnhandledCriticalWarningError: If a connection has no route or an incomplete one, and no warning collector
 		                                       was found along the call-hierarchy.
@@ -268,6 +283,13 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		elif not isinstance(connections, Iterable):
 			ex = TypeError("Parameter 'connections' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(connections)}'.")
+			raise ex
+
+		if nudge is None:
+			raise ValueError("Parameter 'nudge' is None.")
+		elif not isinstance(nudge, bool):
+			ex = TypeError("Parameter 'nudge' is not of type 'bool'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(nudge)}'.")
 			raise ex
 
 		given: dict[Hashable, Connection] = {}
@@ -304,6 +326,9 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 			for branch in result[0]:
 				polylines.append(branch)
 				graph.Occupy(branch)
+
+		if nudge:
+			found = self._Nudge(found)
 
 		return {key: self._CreateRoute(connection, *found[key]) for key, connection in given.items() if key in found}
 
@@ -378,6 +403,23 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 
 		return x, (y + length if heading == 1 else y - length)
 
+	def _ConvertObstacles(self) -> tuple[list[_Rectangle], list[_Rectangle]]:
+		"""
+		Convert the boxes of all obstacles to the integer coordinates of the visibility graph.
+
+		:returns: A 2-tuple consisting of:
+
+		          * The solid boxes, in a list.
+		          * The containers, in a list.
+		"""
+		solids =     []
+		containers = []
+		for obstacle in self._obstacles.values():
+			boxes = solids if obstacle._kind is ObstacleKind.Solid else containers
+			boxes.append(self._ConvertBox(obstacle._boundingBox))
+
+		return solids, containers
+
 	def _CreateGraph(self, terminals: list[Terminal]) -> tuple[_VisibilityGraph, _OneBendSearch]:
 		"""
 		Create the visibility graph of the obstacles and terminals, and the search on it.
@@ -388,12 +430,7 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 		                  * The visibility graph.
 		                  * The search.
 		"""
-		solids =     []
-		containers = []
-		for obstacle in self._obstacles.values():
-			boxes = solids if obstacle._kind is ObstacleKind.Solid else containers
-			boxes.append(self._ConvertBox(obstacle._boundingBox))
-
+		solids, containers = self._ConvertObstacles()
 		stubs =      [(*self._ConvertPoint(terminal), *self._StubEnd(terminal)) for terminal in terminals]
 		resolution = _VisibilityGraph.RESOLUTION
 		graph =      _VisibilityGraph(
@@ -508,6 +545,54 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 			WarningCollector.Raise(warning)
 
 		return branches, tuple(terminals)
+
+	def _Nudge(
+		self,
+		found: dict[Hashable, tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]]
+	) -> dict[Hashable, tuple[list[list[tuple[int, int]]], tuple[Terminal, ...]]]:
+		"""
+		Spread the lines of different routes, which are on top of each other, into parallel tracks.
+
+		:param found: The points of the branches, and the terminals of each route, by the connection's key.
+		:returns:     The same with the points after nudging.
+		"""
+		def slideRange(terminal: Terminal) -> tuple[int, int]:
+			"""
+			Nested function returning the range, in which a terminal may slide.
+
+			:param terminal: The terminal.
+			:returns:        A 2-tuple consisting of:
+
+			                 * The smallest coordinate along the side.
+			                 * The largest coordinate along the side.
+			"""
+			if terminal._slide is None:
+				coordinate = self._ConvertPoint(terminal)[1 - (_HEADINGS[terminal._side] & 1)]
+				return coordinate, coordinate
+
+			return round(terminal._slide[0] * resolution), round(terminal._slide[1] * resolution)
+
+		resolution = _VisibilityGraph.RESOLUTION
+		polylines =  {}
+		for number, (key, (branches, terminals)) in enumerate(found.items()):
+			polylines[key] = [
+				_Polyline(
+					number, key, branch, slideRange(terminals[0]) if index == 0 else None, slideRange(terminals[index + 1])
+				) for index, branch in enumerate(branches)
+			]
+
+		_Nudger(
+			*self._ConvertObstacles(), [polyline for branches in polylines.values() for polyline in branches],
+			spacing=round(self._nudgeSpacing * resolution),
+			distance=round(self._buffer / 3 * resolution),
+			minimum=round(self._buffer / 5 * resolution),
+			stubLength=round(self._stubLength * 0.6 * resolution)
+		).Nudge()
+
+		return {
+			key: ([self._Simplify([(x, y) for x, y in polyline.points]) for polyline in polylines[key]], terminals)
+			for key, (_, terminals) in found.items()
+		}
 
 	def _TreeLines(self, polyline: list[tuple[int, int]], hasStub: tuple[bool, bool]) -> list[_Rectangle]:
 		"""
@@ -824,10 +909,15 @@ class OrthogonalRouter(metaclass=ExtendedType, slots=True):
 			x, y = point
 			return Point2D(xs.get(x, x / resolution), ys.get(y, y / resolution))
 
-		points =       [[convert(point) for point in branch] for branch in branches]
-		points[0][0] = Point2D(terminals[0]._point._x, terminals[0]._point._y)
-		for pointList, terminal in zip(points, terminals[1:]):
-			pointList[-1] = Point2D(terminal._point._x, terminal._point._y)
+		points = [[convert(point) for point in branch] for branch in branches]
+
+		# An end, which wasn't moved, is exactly at its terminal.
+		for pointList, branch, index, terminal in (
+			(points[0], branches[0], 0, terminals[0]),
+			*((pointList, branch, -1, terminal) for pointList, branch, terminal in zip(points, branches, terminals[1:]))
+		):
+			if branch[index] == cls._ConvertPoint(terminal):
+				pointList[index] = Point2D(terminal._point._x, terminal._point._y)
 
 		if isinstance(connection, Connector):
 			return ConnectorRoute(connection, points[0], *terminals)
