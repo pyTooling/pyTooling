@@ -830,8 +830,9 @@ class RoutingMixin(
 					endPosition[end] = value
 
 		# Ports leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room of an
-		# arrowhead, if an edge enters the box there. If a given order or offset makes such a line pass another port of its
-		# side, the lines of both lanes have different distances, behind the arrowheads of all ports of the side.
+		# arrowhead, if an edge enters the box at one of their ports. If a given order or offset makes such a line pass
+		# another port of its side, the lines of both lanes have different distances, behind the arrowheads of all ports of
+		# the side.
 		for (node, side), nodeLines in lines.items():
 			if side is PortSide.West or side is PortSide.East or not any(line in lane for line in nodeLines):
 				continue
@@ -840,14 +841,18 @@ class RoutingMixin(
 			east = [line for line in nodeLines if lane.get(line, None) is PortSide.East]
 			west.sort(key=lambda line: endPosition[slots[line][0]])
 			east.sort(key=lambda line: endPosition[slots[line][0]], reverse=True)
-			lanes = sorted((endPosition[slots[line][0]], self._LANES[lane.get(line, None)]) for line in nodeLines)
+			lanes =   sorted((endPosition[slots[line][0]], self._LANES[lane.get(line, None)]) for line in nodeLines)
+			entries = {endPosition[slots[line][0]] for line in nodeLines if any(not sources[end] for end in slots[line])}
 			if any(first[1] > second[1] for first, second in zip(lanes, lanes[1:])):
-				bundles = ((west + east, nodeLines), )
+				bundles = ((west + east, entries), )
 			else:
-				bundles = ((west, west), (east, east))
+				bundles = (
+					(west, entries.intersection(endPosition[slots[line][0]] for line in west)),
+					(east, entries.intersection(endPosition[slots[line][0]] for line in east))
+				)
 
 			for bundle, passed in bundles:
-				arrow = self._arrowLength if any(not sources[end] for line in passed for end in slots[line]) else 0.0
+				arrow = self._arrowLength if len(passed) > 0 else 0.0
 				for number, line in enumerate(bundle, start=1):
 					for end in slots[line]:
 						endAround[end] = arrow + self._channelMargin * number / (len(bundle) + 1)
