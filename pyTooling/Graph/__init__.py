@@ -1916,8 +1916,7 @@ class Vertex(
 		:param destination:              The destination vertex to reach.
 		:returns:                        A generator to iterate all vertices on the path found between this vertex and the
 		                                 destination vertex, each as a 2-tuple of the vertex and the accumulated weight of
-		                                 the edges from this vertex to it. If this vertex is the destination vertex, it
-		                                 yields only the vertex itself, not a 2-tuple.
+		                                 the edges from this vertex to it.
 		:raises DestinationNotReachable: If the destination vertex cannot be reached from this vertex.
 		"""
 		# Improvements: both-sided Dijkstra (search from start and destination to reduce discovered area.

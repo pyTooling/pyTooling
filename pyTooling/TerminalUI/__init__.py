@@ -1252,10 +1252,8 @@ class TerminalApplication(TerminalBaseApplication):  #, ILineTerminal):
 			:param severity: The severity.
 			:param method:   The method writing a line to the stream.
 			:param colors:   The colors of the stream.
-			:returns:        A 1-tuple consisting of:
-
-			                 * The writing method, the colors of its stream and the parts of the severity's message format,
-			                   which was split at the message, as a 3-tuple.
+			:returns:        A 1-tuple consisting of the writing method, the colors of its stream and the parts of the
+			                 severity's message format, which was split at the message, as a 3-tuple.
 			"""
 			messageFormat = self._LOG_MESSAGE_FORMAT__.get(severity, "{message}")
 			parts =         tuple(messageFormat.format(message="\x00", **colors).split("\x00"))

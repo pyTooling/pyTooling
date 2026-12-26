@@ -511,9 +511,7 @@ class KeyValuePair(QueryParameter):
 		"""
 		Read-only property to return the parameter's value as a sequence of values.
 
-		:returns: A 1-tuple consisting of:
-
-		          * The parameter's value, or ``None`` for a parameter without ``=``.
+		:returns: A 1-tuple consisting of the parameter's value, or ``None`` for a parameter without ``=``.
 		"""
 		return (self._value, )
 

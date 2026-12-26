@@ -759,9 +759,7 @@ class BaseWithCells(Base, AlignmentMixin):
 		"""
 		Return the elements to look an alignment up in, if the row or column has none of its own: its table.
 
-		:returns: A 1-tuple consisting of:
-
-		          * The table, or ``None``, if the row or column belongs to no table.
+		:returns: A 1-tuple consisting of the table, or ``None``, if the row or column belongs to no table.
 		"""
 		return (self._root, )
 

@@ -496,9 +496,7 @@ class PathPositionOfPath(PathPosition):
 		"""
 		Return the values identifying the position within its class: the fraction.
 
-		:returns: A 1-tuple consisting of:
-
-		          * The fraction.
+		:returns: A 1-tuple consisting of the fraction.
 		"""
 		return (self._fraction, )
 
@@ -639,9 +637,7 @@ class PathPositionAtBend(PathPosition):
 		"""
 		Return the values identifying the position within its class: the bend.
 
-		:returns: A 1-tuple consisting of:
-
-		          * The bend's index.
+		:returns: A 1-tuple consisting of the bend's index.
 		"""
 		return (self._bend, )
 
