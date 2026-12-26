@@ -1101,7 +1101,7 @@ class EdgeRoute(Base["GraphLayout"]):
 		"""
 		Read-only property to access the points of the route (:attr:`_points`).
 
-		:returns: The points, from the source's box to the destination's box.
+		:returns: A tuple containing the points, from the source's box to the destination's box.
 		"""
 		return self._points
 
@@ -1181,7 +1181,7 @@ class EdgeRoute(Base["GraphLayout"]):
 		Read-only property to access the points, where the route branches off another route of its bus
 		(:attr:`_junctions`).
 
-		:returns: The junctions; empty, if the route isn't part of a bus or branches off nowhere.
+		:returns: A tuple containing the junctions; empty, if the route isn't part of a bus or branches off nowhere.
 		"""
 		return self._junctions
 
@@ -1829,7 +1829,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the placements of the vertices (:attr:`_placements`).
 
-		:returns: The placements, in the order they were added.
+		:returns: A tuple containing the placements, in the order they were added.
 		"""
 		return tuple(self._placements.values())
 
@@ -1847,7 +1847,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the routes of the edges (:attr:`_routes`).
 
-		:returns: The routes, in the order they were added.
+		:returns: A tuple containing the routes, in the order they were added.
 		"""
 		return tuple(self._routes.values())
 
@@ -1867,7 +1867,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 
 		An omitted edge is routed to a border port, if the layout has a :attr:`Frame`.
 
-		:returns: The omitted edges.
+		:returns: A tuple containing the omitted edges.
 		"""
 		return self._omittedEdges
 
@@ -2019,7 +2019,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the placements of the groups (:attr:`_groups`).
 
-		:returns: The groups, in the order they were added; a group before the groups it encloses.
+		:returns: A tuple containing the groups, in the order they were added; a group before the groups it encloses.
 		"""
 		return tuple(self._groups.values())
 
@@ -2066,7 +2066,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to return the ports on the frame (:attr:`_borderPorts`).
 
-		:returns: The border ports, in the order they were added.
+		:returns: A tuple containing the border ports, in the order they were added.
 		"""
 		return tuple(self._borderPorts.values())
 

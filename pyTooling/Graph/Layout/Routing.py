@@ -195,8 +195,10 @@ class RoutingMixin(
 		:param vertex:       The vertex at the edge's end.
 		:param edge:         The edge.
 		:param ports:        The vertex' named ports by name, or ``None``, if it has none.
-		:returns:            The requested port, or ``None`` to let the layout choose it; and the name of the named port,
-		                     or ``None``, if it isn't one.
+		:returns:            A 2-tuple consisting of:
+
+		                     * The requested port, or ``None`` to let the layout choose it.
+		                     * The name of the named port, or ``None``, if the port isn't a named port.
 		:raises TypeError:   If the edge port function returns a name, which isn't hashable.
 		:raises LayoutError: If the edge port function returns a name, which isn't a named port of the vertex.
 		:raises TypeError:   If the port function returns no :class:`~pyTooling.Graph.Layout.Port`.
@@ -259,7 +261,10 @@ class RoutingMixin(
 		:param across:   The coordinate of the box' center across the ranks.
 		:param size:     The size of the box along its rank.
 		:param depth:    The size of the box across the ranks.
-		:returns:        The coordinates along the rank and across the ranks.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The coordinate along the rank.
+		                 * The coordinate across the ranks.
 		"""
 		if side is PortSide.North or side is PortSide.South:
 			return along + position, across + (depth / 2 if side is PortSide.South else -depth / 2)
@@ -382,7 +387,10 @@ class RoutingMixin(
 
 		:param length:  Length of the side.
 		:param reserve: Height of the box' header row, if the side is the box' west or east side on the screen, or ``0.0``.
-		:returns:       The smallest and the largest position, relative to the side's center.
+		:returns:       A 2-tuple consisting of:
+
+		                * The smallest position, relative to the side's center.
+		                * The largest position, relative to the side's center.
 		"""
 		if reserve == 0:
 			return -length / 2, length / 2
@@ -451,8 +459,11 @@ class RoutingMixin(
 		:param depths:      The size of each vertex' box across the ranks.
 		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
 		                    or ``0.0``; their offsets count from the separator.
-		:returns:           For each end, its rank, if its line leads around the box on the west, and if it leads around the
-		                    box on the east; both are the same for other lines.
+		:returns:           A 2-tuple consisting of:
+
+		                    * For each end, its rank, if its line leads around the box on the west.
+		                    * For each end, its rank, if its line leads around the box on the east. It equals the first one,
+		                      if the line doesn't lead around the box.
 		"""
 		endSide, _, endPoint, points, _, _, _, _, _ = connections
 		flipped =  self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -573,12 +584,19 @@ class RoutingMixin(
 		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
 		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
 		                    or ``0.0``; no port is spread there, and their offsets count from the separator.
-		:returns:           For each end: its abstract side, its position relative to the box' center (along the rank on
-		                    the north and south side, across the ranks on the west and east side), the offset along the
-		                    rank, at which the route meets the channel, relative to the box' center, the distance of the
-		                    line leading around the box from the box' border (``0`` for others), and the key of its line
-		                    leaving the box; for each vertex: the room its lanes need on its west and on its east side, and
-		                    the abstract side and position of each named port.
+		:returns:           An 8-tuple consisting of:
+
+		                    * For each end, its abstract side.
+		                    * For each end, its position relative to the box' center: along the rank on the north and south
+		                      side, across the ranks on the west and east side.
+		                    * For each end, the offset along the rank, at which the route meets the channel, relative to the
+		                      box' center.
+		                    * For each end, the distance of the line leading around the box from the box' border; ``0`` for
+		                      other lines.
+		                    * For each end, the key of its line leaving the box.
+		                    * For each vertex, the room its lanes need on its west side.
+		                    * For each vertex, the room its lanes need on its east side.
+		                    * For each vertex, the abstract side and position of each named port by name.
 		"""
 		endSide, endKey, _, points, slots, lines, lane, other, namedKeys = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -623,8 +641,13 @@ class RoutingMixin(
 			Nested function returning the sort key of a connection point on its side.
 
 			:param key: The connection point.
-			:returns:   Group, given order, position of the other end and number of the first end, decided by the line of
-			            the first end; a named port, which no end uses, sorts as an end after all others.
+			:returns:   A 5-tuple consisting of:
+
+			            * The group, decided by the line of the first end.
+			            * ``0``, if an order is given, otherwise ``1``.
+			            * The given order, otherwise ``0``.
+			            * The position of the other end.
+			            * The number of the first end. A named port, which no end uses, sorts as an end after all others.
 			"""
 			node, side, order, _, _ = key[:5]
 			end =  points[key][0] if len(points[key]) > 0 else endCount
@@ -764,9 +787,12 @@ class RoutingMixin(
 		:param nets: Per net: its smallest and largest coordinate along the rank, the coordinates of its vertical lines
 		             from the upper rank and those of its lines to the lower rank.
 		:param near: Distance, below which two vertical lines count as overlapping.
-		:returns:    The track of each net, counted from the upper rank, ``-1`` for a net without a horizontal line, the
-		             number of tracks, and for each net with a dogleg, the coordinate of the dogleg along the rank and the
-		             track of the second part, else ``None``.
+		:returns:    A 3-tuple consisting of:
+
+		             * For each net, its track, counted from the upper rank; ``-1`` for a net without a horizontal line.
+		             * The number of tracks.
+		             * For each net, the coordinate of its dogleg along the rank and the track of the second part; ``None``
+		               for a net without a dogleg.
 		"""
 		bent =       [number for number, net in enumerate(nets) if net[1] - net[0] > 1e-6]
 		lines =      sorted({line for net in nets for line in (*net[2], *net[3])})
@@ -936,10 +962,14 @@ class RoutingMixin(
 		:param rankOf:   The rank of each node.
 		:param along:    The coordinate of each node's center along its rank.
 		:param channels: The number of channels.
-		:returns:        Per chain and channel it passes: the track of its net (``-1`` for a net of vertical lines only),
-		                 and the coordinates of its junctions on the track (before its dogleg); the number of tracks of
-		                 each channel; per chain and channel it passes: the coordinate of its dogleg along the rank, the
-		                 track after it and the coordinates of the junctions on that track, or ``None``.
+		:returns:        A 4-tuple consisting of:
+
+		                 * Per chain and channel it passes, the track of its net; ``-1`` for a net of vertical lines only.
+		                 * Per chain and channel it passes, the coordinates of its junctions on the track (before its
+		                   dogleg).
+		                 * The number of tracks of each channel.
+		                 * Per chain and channel it passes, the coordinate of its dogleg along the rank, the track after it
+		                   and the coordinates of the junctions on that track; ``None`` without a dogleg.
 		"""
 		segments: list[list[tuple[int, int, float, float, Hashable, Hashable]]] = [[] for _ in range(channels)]
 		for number, chain in enumerate(chains):
@@ -1070,7 +1100,10 @@ class RoutingMixin(
 		                    chain passes, on the track before a dogleg; ``None`` for a polyline.
 		:param obstacles:   For a polyline, the boxes and labels of each rank: node, smallest and largest coordinate along
 		                    the rank and across the ranks; ``None`` for an orthogonal route.
-		:returns:           The points and the junctions, in abstract coordinates.
+		:returns:           A 2-tuple consisting of:
+
+		                    * The points, in abstract coordinates.
+		                    * The junctions, in abstract coordinates.
 		"""
 		ends = []
 		for end in (2 * number, 2 * number + 1):

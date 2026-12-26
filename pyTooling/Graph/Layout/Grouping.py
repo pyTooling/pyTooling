@@ -160,10 +160,17 @@ class GroupingMixin(
 		:param labels:       The label of each vertex, by vertex.
 		:param portRooms:    The room of each vertex' port labels on each side of its box: the longest label across the
 		                     side plus the padding, or ``0.0``.
-		:returns:            The box, rank and order of each vertex, the side and position of each vertex' named ports,
-		                     the route of each edge, the box of each group by path, enclosing groups first, the vertex and
-		                     the header's height of each group having a vertex by path, the side, position and label box of
-		                     each border port by edge, and the frame.
+		:returns:            A 9-tuple consisting of:
+
+		                     * The box of each vertex.
+		                     * The rank of each vertex.
+		                     * The order of each vertex.
+		                     * The side and position of each vertex' named ports by name.
+		                     * The route of each edge.
+		                     * The box of each group by path, enclosing groups first.
+		                     * The vertex and the header's height of each group having a vertex, by path.
+		                     * The side, position and label box of each border port by edge.
+		                     * The frame.
 		:raises TypeError:   If the group function returns neither a :class:`str` nor ``None``.
 		:raises TypeError:   If the group vertex function returns no :class:`bool`.
 		:raises LayoutError: If the group vertex function returns ``True`` for a vertex outside of groups. |br|
@@ -276,10 +283,19 @@ class GroupingMixin(
 			Nested function for recursion: lay out a group's content, relative to the group box' upper left corner.
 
 			:param level: The group's path; empty for the top level.
-			:returns:     Width and height of the group's box, the boxes, ranks, orders and named ports of the vertices
-			              inside, the routes of the edges inside, the boxes of the groups inside, the parts of the routes
-			              leaving or entering the group, the points, where they cross the group's last or first rank, and
-			              the side and point of each route between the group's vertex and a member at the group's border.
+			:returns:     An 11-tuple consisting of:
+
+			              * The width of the group's box.
+			              * The height of the group's box.
+			              * The boxes of the vertices inside.
+			              * The ranks of the vertices inside.
+			              * The orders of the vertices inside.
+			              * The named ports of the vertices inside.
+			              * The routes of the edges inside.
+			              * The boxes of the groups inside.
+			              * The parts of the routes leaving or entering the group.
+			              * The points, where these routes cross the group's last or first rank.
+			              * The side and point of each route between the group's vertex and a member at the group's border.
 			"""
 			depth =       len(level)
 			groupVertex = groupVertices.get(level, None)
@@ -424,7 +440,10 @@ class GroupingMixin(
 				:param vertex: The item's vertex.
 				:param temp:   The edge on this level.
 				:param ports:  The vertex' named ports by name, or ``None``, if it has none.
-				:returns:      The port, or ``None``; and the name of the named port, or ``None``.
+				:returns:      A 2-tuple consisting of:
+
+				               * The port, or ``None`` to let the layout choose it.
+				               * The name of the named port, or ``None``, if the port isn't a named port.
 				"""
 				item = vertex._value
 				edge = original[temp][0]
@@ -735,8 +754,14 @@ class GroupingMixin(
 		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
 		:param entryPoints: Indices of the entry points, in their order.
 		:param exitPoints:  Indices of the exit points, which go to the last rank.
-		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports, the
-		                    route of each edge, and the box of each group by path, enclosing groups first.
+		:returns:           A 6-tuple consisting of:
+
+		                    * The box of each vertex.
+		                    * The rank of each vertex.
+		                    * The order of each vertex.
+		                    * The side and position of each vertex' named ports by name.
+		                    * The route of each edge.
+		                    * The box of each group by path, enclosing groups first.
 		:raises TypeError:  If the group function returns neither a :class:`str` nor ``None``.
 		"""
 		groups:     dict[tuple[str, ...], int] = {}
@@ -777,8 +802,11 @@ class GroupingMixin(
 		:param vertexPaths: The numbers of each vertex' groups, enclosing groups first.
 		:param rank:        The rank of each node: vertices, then points of long edges; placeholder nodes are appended.
 		:param chains:      The nodes of each chain, from its first to its last rank.
-		:returns:           The numbers of each node's groups, enclosing groups first; and the first rank, the last rank
-		                    and the enclosing group's number (``-1`` for none) of each group.
+		:returns:           A 2-tuple consisting of:
+
+		                    * The numbers of each node's groups, enclosing groups first.
+		                    * For each group, the first rank, the last rank and the enclosing group's number; ``-1`` for
+		                      none.
 		"""
 		nodePaths = list(vertexPaths) + [()] * (len(rank) - len(vertexPaths))
 		low:   dict[int, int]             = {}
@@ -947,8 +975,12 @@ class GroupingMixin(
 
 		:param spans:     The first rank, the last rank and the enclosing group's number (``-1`` for none) of each group.
 		:param rankCount: Number of ranks.
-		:returns:         The room above and below each rank, and per group the number of frames from it inwards, which
-		                  start (end) in its first (last) rank.
+		:returns:         A 4-tuple consisting of:
+
+		                  * The room above each rank.
+		                  * The room below each rank.
+		                  * Per group, the number of frames from it inwards, which start in its first rank.
+		                  * Per group, the number of frames from it inwards, which end in its last rank.
 		"""
 		header = self._font._size * self._LINE_HEIGHT
 		starts = {group: 1 for group in spans}

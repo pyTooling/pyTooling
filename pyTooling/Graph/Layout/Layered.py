@@ -1364,10 +1364,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param request:     Function returning the port requested for an edge's end at a vertex, and its name.
 		:param groupPaths:  The numbers of each vertex' groups, enclosing groups first, for groups laid out integrated;
 		                    else ``None``.
-		:returns:           The box, rank and order of each vertex, the side and position of each vertex' named ports,
-		                    the route of each edge: its points, if it was reversed, the sides of its ports, the names of
-		                    its named ports, its junctions, and its label's text and box; and the frame of each group by
-		                    number.
+		:returns:           A 6-tuple consisting of:
+
+		                    * The box of each vertex.
+		                    * The rank of each vertex.
+		                    * The order of each vertex.
+		                    * The side and position of each vertex' named ports by name.
+		                    * The route of each edge: its points, if it was reversed, the sides of its ports, the names of
+		                      its named ports, its junctions, and its label's text and box.
+		                    * The frame of each group by number.
 		"""
 		index =      {vertex: number for number, vertex in enumerate(vertexList)}
 		horizontal = self._direction.IsHorizontal
@@ -1438,7 +1443,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			:param along:  Coordinate along a rank.
 			:param across: Coordinate across the ranks.
-			:returns:      The x- and y-coordinate.
+			:returns:      A 2-tuple consisting of:
+
+			               * The x-coordinate.
+			               * The y-coordinate.
 			"""
 			if flipped:
 				across = totalAcross - across
@@ -1493,7 +1501,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		Return the size of a text in the layout's font.
 
 		:param text: The text, lines separated by newlines.
-		:returns:    The width of the longest line, and the height of all lines.
+		:returns:    A 2-tuple consisting of:
+
+		             * The width of the longest line.
+		             * The height of all lines.
 		"""
 		font =  self._font
 		lines = text.split("\n")
@@ -1555,7 +1566,11 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:param portPoints:  Receives the abstract side and the point of each vertex' named ports.
 		:param frames:      Receives the smallest and largest coordinate along and across the ranks of each group's frame,
 		                    for groups laid out integrated.
-		:returns:           The smallest and largest coordinate along the ranks, and the largest one across them.
+		:returns:           A 3-tuple consisting of:
+
+		                    * The smallest coordinate along the ranks.
+		                    * The largest coordinate along the ranks.
+		                    * The largest coordinate across the ranks.
 		"""
 		count = len(nodes)
 		local = {node: number for number, node in enumerate(nodes)}
@@ -2510,7 +2525,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			:param left:  The left node.
 			:param right: The right node.
-			:returns:     The number of crossings in the current order, and after a swap.
+			:returns:     A 2-tuple consisting of:
+
+			              * The number of crossings in the current order.
+			              * The number of crossings after a swap.
 			"""
 			current = 0
 			swapped = 0
