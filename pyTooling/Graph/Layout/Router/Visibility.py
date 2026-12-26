@@ -54,7 +54,14 @@ from pyTooling.MetaClasses import ExtendedType
 
 
 _Rectangle = tuple[int, int, int, int]
-"""Type alias of a box in integer coordinates: smallest x, smallest y, largest x and largest y."""
+"""
+A box in integer coordinates: a 4-tuple consisting of:
+
+* The smallest x-coordinate.
+* The smallest y-coordinate.
+* The largest x-coordinate.
+* The largest y-coordinate.
+"""
 
 
 class _VisibilityGraph(metaclass=ExtendedType, slots=True):
