@@ -2759,7 +2759,7 @@ class BaseGraph(
 			"""
 			Nested function following the edges between the remaining vertices, until a vertex is reached again.
 
-			:returns: The vertices of a cycle, starting and ending at the same vertex.
+			:returns: A tuple containing the vertices of a cycle, starting and ending at the same vertex.
 			"""
 			path: dict[Vertex, int] = {}
 			vertex = next(vertex for vertex, count in outboundEdgeCounts.items() if count > 0)
