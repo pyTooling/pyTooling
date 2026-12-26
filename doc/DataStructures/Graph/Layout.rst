@@ -32,6 +32,8 @@ picture.
    :ref:`STRUCT/Graph/Layout/Pipeline`
       |rarr| The steps from a graph to a picture, the algorithms of each step and their alternatives, and how a
       layout is measured.
+   :ref:`STRUCT/Graph/Router`
+      |rarr| Routing connectors around boxes, which aren't placed by a layered layout.
 
 
 .. _STRUCT/Graph/Layout/Layered:
