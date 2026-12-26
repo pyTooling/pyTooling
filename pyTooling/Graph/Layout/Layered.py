@@ -219,8 +219,13 @@ binds.
 
 _AbstractLabel = tuple[str, float, float, float, float]
 """
-An edge label in abstract coordinates ('along' a rank, 'across' the ranks): its text, and the smallest and largest
-coordinates of its box along and across.
+An edge label in abstract coordinates ('along' a rank, 'across' the ranks): a 5-tuple consisting of:
+
+* The text.
+* The smallest coordinate of its box along the rank.
+* The smallest coordinate of its box across the ranks.
+* The largest coordinate of its box along the rank.
+* The largest coordinate of its box across the ranks.
 """
 
 _AbstractRoute = tuple[
@@ -228,13 +233,28 @@ _AbstractRoute = tuple[
 	Nullable[_AbstractLabel]
 ]
 """
-The route of an edge in abstract coordinates ('along' a rank, 'across' the ranks): its points, whether it was reversed,
-the sides of its source's and its destination's port, the names of its source's and its destination's named port
-(``None`` for an end at no named port), its junctions, and its label (``None`` for an edge without label).
+The route of an edge in abstract coordinates ('along' a rank, 'across' the ranks): an 8-tuple consisting of:
+
+* The points, from the source's to the destination's box, in a list.
+* ``True``, if the edge was reversed to break a cycle.
+* The side of the port at the source.
+* The side of the port at the destination.
+* The name of the named port at the source, or ``None``.
+* The name of the named port at the destination, or ``None``.
+* The junctions, in a list.
+* The label, as described at ``_AbstractLabel``, or ``None`` for an edge without label.
 """
 
 _AbstractPort = tuple[PortSide, tuple[float, float]]
-"""A named port in abstract coordinates ('along' a rank, 'across' the ranks): its side and its point."""
+"""
+A named port in abstract coordinates ('along' a rank, 'across' the ranks): a 2-tuple consisting of:
+
+* The side of the box.
+* The point, a 2-tuple consisting of:
+
+  * The coordinate along the rank.
+  * The coordinate across the ranks.
+"""
 
 
 @export
@@ -379,15 +399,28 @@ _Route = tuple[
 	Nullable[tuple[str, BoundingBox2D[float]]]
 ]
 """
-The route of an edge, as the layout computes it: its points, whether it was reversed, the sides of its source's and its
-destination's port, the names of its source's and its destination's named port (``None`` for an end at no named port),
-its junctions, and its label's text and box (``None`` for an edge without label).
+The route of an edge, as the layout computes it: an 8-tuple consisting of:
+
+* The points, from the source's to the destination's box, in a list.
+* ``True``, if the edge was reversed to break a cycle.
+* The side of the port at the source.
+* The side of the port at the destination.
+* The name of the named port at the source, or ``None``.
+* The name of the named port at the destination, or ``None``.
+* The junctions, in a list.
+* The label, or ``None`` for an edge without label: a 2-tuple consisting of:
+
+  * The text.
+  * The box.
 """
 
 _PortRequest = Callable[[Vertex, Edge, Nullable[dict[Hashable, Port]]], tuple[Nullable[Port], Hashable]]
 """
-A function returning the port requested for an edge's end at a vertex, called with the vertex, the edge and the vertex'
-named ports: the port, or ``None`` to let the layout choose it, and the name of the named port, or ``None``.
+A function returning the port requested for an edge's end at a vertex. It's called with the vertex, the edge and the
+vertex' named ports, and returns a 2-tuple consisting of:
+
+* The requested port, or ``None`` to let the layout choose it.
+* The name of the named port, or ``None``, if the port isn't a named port.
 """
 
 

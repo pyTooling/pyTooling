@@ -86,11 +86,75 @@ _Connections = tuple[
 	list[dict[Hashable, Hashable]], dict[Hashable, float]
 ]
 """
-The connections of the chains' ends to the boxes: for each end, its abstract side, the key of its line leaving the box
-and the key of its connection point; the ends of each connection point and of each line; the lines of each side of a
-node; the side of the lane of each line on the west or east side; the node at the other end of each line; for each
-vertex, the keys of its named ports by name; and the room each named port with an offset and a label needs up to the end
-of its side.
+The connections of the chains' ends to the boxes: a 10-tuple consisting of:
+
+* For each end, its abstract side.
+* For each end, the key of its line leaving the box.
+* For each end, the key of its connection point.
+* A dictionary of the connection points:
+
+  * Key: the key of the connection point.
+  * Value: the ends connected there; empty for a named port, which no end uses.
+
+* A dictionary of the lines leaving the boxes:
+
+  * Key: the key of the line.
+  * Value: the ends sharing the line.
+
+* A dictionary of the sides, at which lines leave a box:
+
+  * Key: a 2-tuple consisting of:
+
+    * The number of the node.
+    * The abstract side of its box.
+
+  * Value: the keys of the lines leaving the box there.
+
+* A dictionary of the lines on the west and east side, which lead through a lane beside the box:
+
+  * Key: the key of the line.
+  * Value: the abstract side of the box, on which the lane is.
+
+* A dictionary of the nodes, to which the lines lead:
+
+  * Key: the key of the line.
+  * Value: the number of the node at the other end of the line's first segment.
+
+* For each vertex, a dictionary of its named ports; empty, if it has none:
+
+  * Key: the name of the port.
+  * Value: the key of its connection point.
+
+* A dictionary of the room, which the named ports with an offset and a label need up to the end of their side:
+
+  * Key: the key of the connection point.
+  * Value: half the size of the label along the side plus the padding.
+
+The key of a connection point is a tuple. It starts with these four elements:
+
+* The number of the node.
+* The abstract side of the box.
+* The order given by the port, or ``None``.
+* The offset given by the port, or ``None``.
+
+The elements behind them distinguish connection points of the same side, order and offset:
+
+* At a named port: ``None`` and the name of the port.
+* At no named port, with merging: ``True`` for the ends at the source of their edges, otherwise ``False``.
+* At no named port, without merging: the same, and the number of the end, so each end has a connection point of its own.
+
+The key of a line is the key of its connection point, if that isn't a named port. At a named port, it's a tuple:
+
+* With merging, a 3-tuple consisting of:
+
+  * The key of the connection point.
+  * ``True``, if the line leaves the box towards the later ranks, ``False`` for the earlier ranks.
+  * ``True`` for the ends at the source of their edges, otherwise ``False``.
+
+* Without merging, a 2-tuple consisting of:
+
+  * The key of the connection point.
+  * The number of the end.
 """
 
 
@@ -302,17 +366,7 @@ class RoutingMixin(
 		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
 		:param named:    For each vertex, its named ports by name, or ``None``.
-		:returns:        A 9-tuple consisting of:
-
-		                 * For each end, its abstract side.
-		                 * For each end, the key of its line leaving the box.
-		                 * For each end, the key of its connection point.
-		                 * For each connection point by key, its ends; empty for a named port, which no end uses.
-		                 * For each line by key, its ends.
-		                 * For each side of a node, by the node and the abstract side, the keys of its lines.
-		                 * For each line on the west or east side by key, the side of its lane.
-		                 * For each line by key, the node at its other end.
-		                 * For each vertex, the keys of its named ports by name.
+		:returns:        A 10-tuple of the connections of the ends to the boxes, as described at ``_Connections``.
 		"""
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
 		endCount =   2 * len(chains)
