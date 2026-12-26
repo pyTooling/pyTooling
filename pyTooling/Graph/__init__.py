@@ -234,6 +234,32 @@ class DuplicateEdgeError(GraphError, DuplicateElementError):
 
 
 @export
+class DuplicateLinkError(GraphError, DuplicateElementError):
+	"""The exception is raised when the link already exists in the graph or subgraph."""
+
+	_linkID: LinkIDType  #: ID of the link that already exists in the graph or subgraph.
+
+	def __init__(self, message: str, /, *, linkID: LinkIDType) -> None:
+		"""
+		Initializes the exception with the identifier that is already taken.
+
+		:param message: The exception's message.
+		:param linkID:  The link identifier that already exists.
+		"""
+		super().__init__(message)
+		self._linkID = linkID
+
+	@readonly
+	def LinkID(self) -> LinkIDType:
+		"""
+		Read-only property to access the identifier that already exists (:attr:`_linkID`).
+
+		:returns: The duplicate link identifier.
+		"""
+		return self._linkID
+
+
+@export
 class DestinationNotReachable(GraphError):
 	"""The exception is raised when a destination vertex is not reachable."""
 
@@ -1284,7 +1310,7 @@ class Vertex(
 		:param linkKind:                 Optional, the kind of the new link object. Default: :attr:`LinkKind.Default`.
 		:param keyValuePairs:            Optional, mapping (dictionary) of key-value-pairs for the new link object.
 		:returns:                        The link object linking this vertex and the referenced vertex.
-		:raises DuplicateEdgeError:      If the given link ID already exists in one of the subgraphs, or in the graph for a
+		:raises DuplicateLinkError:      If the given link ID already exists in one of the subgraphs, or in the graph for a
 		                                 link from or to a vertex of the graph itself.
 		:raises NotInDifferentSubgraphs: If both vertices are in the same subgraph - a link connects vertices *across*
 		                                 subgraph boundaries. |br|
@@ -1320,7 +1346,7 @@ class Vertex(
 				elif linkID not in self._graph._linksWithID:
 					self._graph._linksWithID[linkID] = link
 				else:
-					raise DuplicateEdgeError(f"Link ID '{linkID}' already exists in this graph.", edgeID=linkID)
+					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in this graph.", linkID=linkID)
 			else:
 				# TODO: keep _graph pointer in link and then register link on graph?
 				if linkID is None:
@@ -1330,7 +1356,7 @@ class Vertex(
 					self._subgraph._linksWithID[linkID] = link
 					vertex._subgraph._linksWithID[linkID] = link
 				else:
-					raise DuplicateEdgeError(f"Link ID '{linkID}' already exists in one of the subgraphs.", edgeID=linkID)
+					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in one of the subgraphs.", linkID=linkID)
 
 			self._outboundLinks.append(link)
 			vertex._inboundLinks.append(link)
@@ -1359,7 +1385,7 @@ class Vertex(
 		:param linkKind:                 Optional, the kind of the new link object. Default: :attr:`LinkKind.Default`.
 		:param keyValuePairs:            Optional, mapping (dictionary) of key-value-pairs for the new link object.
 		:returns:                        The link object linking the referenced vertex and this vertex.
-		:raises DuplicateEdgeError:      If the given link ID already exists in one of the subgraphs, or in the graph for a
+		:raises DuplicateLinkError:      If the given link ID already exists in one of the subgraphs, or in the graph for a
 		                                 link from or to a vertex of the graph itself.
 		:raises NotInDifferentSubgraphs: If both vertices are in the same subgraph - a link connects vertices *across*
 		                                 subgraph boundaries. |br|
@@ -1395,7 +1421,7 @@ class Vertex(
 				elif linkID not in self._graph._linksWithID:
 					self._graph._linksWithID[linkID] = link
 				else:
-					raise DuplicateEdgeError(f"Link ID '{linkID}' already exists in this graph.", edgeID=linkID)
+					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in this graph.", linkID=linkID)
 			else:
 				# TODO: keep _graph pointer in link and then register link on graph?
 				if linkID is None:
@@ -1405,7 +1431,7 @@ class Vertex(
 					self._subgraph._linksWithID[linkID] = link
 					vertex._subgraph._linksWithID[linkID] = link
 				else:
-					raise DuplicateEdgeError(f"Link ID '{linkID}' already exists in one of the subgraphs.", edgeID=linkID)
+					raise DuplicateLinkError(f"Link ID '{linkID}' already exists in one of the subgraphs.", linkID=linkID)
 
 			vertex._outboundLinks.append(link)
 			self._inboundLinks.append(link)

@@ -42,7 +42,7 @@ from pytest   import mark
 from pyTooling.Decorators import readonly
 from pyTooling.Graph      import Graph, BaseGraph, Subgraph, View, Vertex, BaseEdge, Edge, Link, BaseWithVertices, \
                                  Component, EdgeKind, EdgeKindType, LinkKind, LinkKindType, CycleError, \
-                                 DuplicateVertexError, DuplicateEdgeError, GraphError, NotInSameGraph, \
+                                 DuplicateVertexError, DuplicateEdgeError, DuplicateLinkError, GraphError, NotInSameGraph, \
                                  DestinationNotReachable, NotInDifferentSubgraphs, EdgeNotFoundError, \
                                  LinkNotFoundError, SameGraphError
 from pyTooling.Platform   import CurrentPlatform
@@ -381,15 +381,16 @@ class Construction(Testcase):
 				vertex = Vertex(vertexID="v", graph=graph)
 				link =   first.LinkToVertex(second, linkID="l1")
 
-				with self.assertRaises(DuplicateEdgeError) as context:
+				with self.assertRaises(DuplicateLinkError) as context:
 					getattr(third, methodName)(second, linkID="l1")
 
 				self.assertEqual("Link ID 'l1' already exists in one of the subgraphs.", str(context.exception))
+				self.assertEqual("l1", context.exception.LinkID)
 				self.assertEqual(0, third.LinkCount)
 				self.assertListEqual([link], list(subgraphs[1].IterateLinks()))
 
 				vertex.LinkToVertex(first, linkID="l1")
-				with self.assertRaises(DuplicateEdgeError) as context:
+				with self.assertRaises(DuplicateLinkError) as context:
 					getattr(third, methodName)(vertex, linkID="l1")
 
 				self.assertEqual("Link ID 'l1' already exists in this graph.", str(context.exception))
