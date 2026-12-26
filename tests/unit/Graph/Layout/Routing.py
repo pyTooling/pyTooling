@@ -31,13 +31,15 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Routing`: ports and edge routes of the layered layout.
 """
+from typing                         import Hashable
+
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
-from pyTooling.Graph.Layout.Layered import EdgeRouting, LayeredLayout
+from pyTooling.Graph.Layout.Layered import BoxStyle, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import longSkipEdge, fan, randomGraph, completeBipartite, routesThroughBoxes, \
-                                           routeOverlaps, junctionsOffRoutes
+                                           routeOverlaps, junctionsOffRoutes, endsOffBorders
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -259,6 +261,39 @@ class Ports(Testcase):
 		self.assertEqual([], routesThroughBoxes(layout))
 		self.assertEqual([], crossedArrowheads(layout))
 
+	def test_AroundBox_CrossedOffsets(self) -> None:
+		"""Lines leading around both sides of a box pass each other and a third port at distances of their own."""
+		graph = Graph()
+		left, middle, right, block, below = (
+			Vertex(vertexID=name, graph=graph) for name in ("left", "middle", "right", "block", "below")
+		)
+		inbound = [vertex.EdgeToVertex(block) for vertex in (left, middle, right)]
+		toLeft =  block.EdgeToVertex(left)
+		toRight = block.EdgeToVertex(right)
+		block.EdgeToVertex(below)
+		back =    below.EdgeToVertex(block)
+		for direction, side in (
+			(LayoutDirection.TopToBottom, PortSide.South),
+			(LayoutDirection.BottomToTop, PortSide.North),
+			(LayoutDirection.LeftToRight, PortSide.East),
+			(LayoutDirection.RightToLeft, PortSide.West)
+		):
+			ports = {
+				"leaving":  {toLeft: Port(side, offset=60), toRight: Port(side, offset=20)},
+				"entering": {inbound[0]: Port(side, offset=60), inbound[2]: Port(side, offset=20)},
+				"passing":  {toLeft: Port(side, offset=60), back: Port(side, offset=20)}
+			}
+			for name, edgePorts in ports.items():
+				with self.subTest(direction=direction.name, ports=name):
+					layout = LayeredLayout(
+						direction=direction,
+						port=lambda vertex, edge: edgePorts.get(edge, None) if vertex is block else None
+					).Compute(graph)
+
+					self.assertEqual([], routesThroughBoxes(layout))
+					self.assertEqual([], routeOverlaps(layout))
+					self.assertEqual([], crossedArrowheads(layout))
+
 	def test_LeftToRight(self) -> None:
 		"""A block diagram: inputs on the west side, outputs on the east side."""
 		graph, center, others = fan(3)
@@ -310,6 +345,37 @@ class Ports(Testcase):
 		self.assertIn(20, starts)
 		for left, right in zip(starts, starts[1:]):
 			self.assertGreaterEqual(right - left, 10 - 1e-6)
+
+	def test_FixedPosition_OppositeSide(self) -> None:
+		"""A port keeps its offset, if the ports of the opposite side grow the box, whichever port is named first."""
+		graph = Graph()
+		block = Vertex(vertexID="block", graph=graph)
+		for side, opposite in (
+			(PortSide.North, PortSide.South), (PortSide.South, PortSide.North),
+			(PortSide.West,  PortSide.East),  (PortSide.East,  PortSide.West)
+		):
+			isAlongX = side is PortSide.North or side is PortSide.South
+			for opposites in (
+				{number: Port(opposite) for number in range(8)}, {"far": Port(opposite, offset=70), 0: Port(opposite)}
+			):
+				pins = {"near": Port(side, offset=6), "free": Port(side), **opposites}
+				for direction in LayoutDirection:
+					for style in (BoxStyle(), BoxStyle(header=True)):
+						with self.subTest(
+							side=side.name, opposites=len(opposites), direction=direction.name, header=style.Header
+						):
+							layout = LayeredLayout(
+								direction=direction, ports=lambda vertex: pins, defaultBoxStyle=style
+							).Compute(graph)
+							placement = layout.GetPlacement(block)
+							box =       placement.BoundingBox
+							start =     box.MinY + (placement.Header or 0.0)
+							for name, port in placement.Ports.items():
+								offset = port.Position.X - box.MinX if isAlongX else port.Position.Y - start
+								if pins[name].Offset is not None:
+									self.assertAlmostEqual(pins[name].Offset, offset)
+								elif name == "free":
+									self.assertAlmostEqual((6 + (box.Width if isAlongX else box.MaxY - start)) / 2, offset)
 
 	def test_BoxGrows(self) -> None:
 		graph, center, others = fan(6, outbound=False)
@@ -617,6 +683,175 @@ class NamedPorts(Testcase):
 		with self.assertRaises(TypeError) as context:
 			LayeredLayout(ports=lambda vertex: {"a": Port(PortSide.West)}, edgePort=lambda vertex, edge: ["a"]).Compute(graph)
 		self.assertEqual("Edge port function returned a name, which isn't hashable.", str(context.exception))
+
+
+class PortOrders(Testcase):
+	"""Ports of a given order keep it on every side of the box in every direction, wherever their edges lead."""
+
+	@staticmethod
+	def _Positions(layout: GraphLayout, block: Vertex, side: PortSide) -> list[Hashable]:
+		"""
+		Return the names of a block's ports on a side, from the side's first corner: the left or the upper one.
+
+		:param layout: The layout.
+		:param block:  The block.
+		:param side:   The side.
+		:returns:      The names, sorted by the ports' positions.
+		"""
+		alongX = side is PortSide.North or side is PortSide.South
+		ports =  [port for port in layout.GetPlacement(block).Ports.values() if port.Side is side]
+		ports.sort(key=lambda port: port.Position.X if alongX else port.Position.Y)
+
+		return [port.Name for port in ports]
+
+	def _CheckLines(self, layout: GraphLayout, merged: bool) -> None:
+		"""
+		Check that no route runs through a box or over another route, and that no line crosses an arrowhead.
+
+		:param layout: The layout.
+		:param merged: If ``True``, routes sharing an end point may share lines.
+		"""
+		self.assertEqual([], routesThroughBoxes(layout))
+		self.assertEqual([], endsOffBorders(layout))
+		self.assertEqual([], routeOverlaps(layout, merged))
+		self.assertEqual([], crossedArrowheads(layout))
+
+	def test_Unconnected(self) -> None:
+		"""Ports without edges are in their order."""
+		graph = Graph()
+		block = Vertex(vertexID="block", graph=graph)
+		pins =  {(side, order): Port(side, order=order) for side in PortSide for order in (2, 0, 3, 1)}
+		for direction in LayoutDirection:
+			for style in (BoxStyle(), BoxStyle(header=True)):
+				layout = LayeredLayout(direction=direction, ports=lambda vertex: pins, defaultBoxStyle=style).Compute(graph)
+				for side in PortSide:
+					with self.subTest(direction=direction.name, header=style.Header, side=side.name):
+						self.assertEqual([(side, order) for order in range(4)], self._Positions(layout, block, side))
+
+	def test_Connected(self) -> None:
+		"""Inputs, outputs and unconnected ports on one side are in their order."""
+		for kinds in ("ioni", "oino", "nioo", "iion", "ooii"):
+			for side in PortSide:
+				graph =  Graph()
+				block =  Vertex(vertexID="block", graph=graph)
+				pins =   {order: Port(side, order=order) for order in range(len(kinds))}
+				inputs = [Vertex(vertexID=f"in{number}", graph=graph) for number in range(3)]
+				for order, kind in enumerate(kinds):
+					if kind == "i":
+						edge =        inputs[2 - order % 3].EdgeToVertex(block)
+						edge["pin"] = order
+					elif kind == "o":
+						edge =        block.EdgeToVertex(Vertex(vertexID=f"out{3 - order}", graph=graph))
+						edge["pin"] = order
+
+				for direction in LayoutDirection:
+					for merged in (False, True):
+						for style in (BoxStyle(), BoxStyle(header=True)):
+							with self.subTest(
+								kinds=kinds, side=side.name, direction=direction.name, merged=merged, header=style.Header
+							):
+								layout = LayeredLayout(
+									direction=direction,
+									mergeEdges=merged,
+									defaultBoxStyle=style,
+									ports=lambda vertex: pins if vertex is block else None,
+									edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
+								).Compute(graph)
+
+								self.assertEqual(list(range(len(kinds))), self._Positions(layout, block, side))
+								self._CheckLines(layout, merged)
+
+	def test_BorderPorts(self) -> None:
+		"""A feedback loop, whose edges from and to the outside end at border ports."""
+		for swapped in (False, True):
+			graph = Graph()
+			add =   Vertex(vertexID="add", graph=graph)
+			mul =   Vertex(vertexID="mul", graph=graph)
+			pins =  {
+				vertex: {
+					"a": Port(PortSide.West, order=1 if swapped else 0),
+					"b": Port(PortSide.West, order=0 if swapped else 1),
+					"q": Port(PortSide.East, order=0)
+				} for vertex in (add, mul)
+			}
+			for source, destination, pin in (
+				(Vertex(vertexID="x", graph=graph),    add,                                 "a"),
+				(add,                                  mul,                                 "a"),
+				(Vertex(vertexID="coef", graph=graph), mul,                                 "b"),
+				(mul,                                  add,                                 "b"),
+				(mul,                                  Vertex(vertexID="y", graph=graph),   None)
+			):
+				source.EdgeToVertex(destination)["pin"] = pin
+
+			for direction in LayoutDirection:
+				for merged in (False, True):
+					with self.subTest(swapped=swapped, direction=direction.name, merged=merged):
+						layout = LayeredLayout(
+							direction=direction,
+							mergeEdges=merged,
+							borderPorts=True,
+							ports=pins.get,
+							edgePort=lambda vertex, edge: "q" if vertex is edge.Source else edge["pin"]
+						).Compute(graph, (add, mul))
+
+						for block in (add, mul):
+							self.assertEqual(
+								["b", "a"] if swapped else ["a", "b"], self._Positions(layout, block, PortSide.West)
+							)
+
+						self.assertEqual([], routesThroughBoxes(layout))
+						self.assertEqual([], endsOffBorders(layout))
+
+	def test_PortFunction(self) -> None:
+		"""Ports of the port function: an input and an output on one side, the second one in front of the first one."""
+		graph =    Graph()
+		block =    Vertex(vertexID="block", graph=graph)
+		inbound =  Vertex(vertexID="in", graph=graph).EdgeToVertex(block)
+		outbound = block.EdgeToVertex(Vertex(vertexID="out", graph=graph))
+		for first, second in ((inbound, outbound), (outbound, inbound)):
+			for side in PortSide:
+				for direction in LayoutDirection:
+					with self.subTest(first=first.Source.ID, side=side.name, direction=direction.name):
+						layout = LayeredLayout(
+							direction=direction,
+							port=lambda vertex, edge: Port(side, order=0 if edge is first else 1) if vertex is block else None
+						).Compute(graph)
+						points = [
+							layout.GetRoute(edge).End if edge is inbound else layout.GetRoute(edge).Start
+							for edge in (first, second)
+						]
+
+						if side is PortSide.North or side is PortSide.South:
+							self.assertLess(points[0].X, points[1].X)
+						else:
+							self.assertLess(points[0].Y, points[1].Y)
+
+						self._CheckLines(layout, False)
+
+	def test_SomeOrders(self) -> None:
+		"""Ports, whose order the layout chooses, stay beside the ports of a given order."""
+		graph = Graph()
+		block = Vertex(vertexID="block", graph=graph)
+		pins =  {
+			"out":  Port(PortSide.West, order=0),
+			"in":   Port(PortSide.West, order=1),
+			"free": Port(PortSide.West)
+		}
+		Vertex(vertexID="A", graph=graph).EdgeToVertex(block)["pin"] = "in"
+		Vertex(vertexID="B", graph=graph).EdgeToVertex(block)["pin"] = "free"
+		block.EdgeToVertex(Vertex(vertexID="C", graph=graph))["pin"] = "out"
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					ports=lambda vertex: pins if vertex is block else None,
+					edgePort=lambda vertex, edge: edge["pin"] if vertex is block else None
+				).Compute(graph)
+				names =  self._Positions(layout, block, PortSide.West)
+
+				self.assertEqual(["in", "out", "free"], sorted(names, key=("in", "out", "free").index))
+				self.assertLess(names.index("out"), names.index("in"))
+				self._CheckLines(layout, False)
 
 
 class Merging(Testcase):

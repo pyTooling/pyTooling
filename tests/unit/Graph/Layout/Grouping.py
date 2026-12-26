@@ -336,6 +336,19 @@ class Groups(Testcase):
 			LayeredLayout(group=lambda vertex: 1).Compute(libraries())
 		self.assertEqual("Group function returned no 'str'.", str(context.exception))
 
+	def test_Corpus_NoOverlap(self) -> None:
+		"""The lines leading around a group's frame from its border points don't run over each other."""
+		names =  ("CliquesInChain", "K20", "StopWatch.Units", "Random30x1.5", "Random30x1.5.Merged")
+		graphs = [graph for graph in corpus() if graph.Name in names]
+		self.assertEqual(len(names), len(graphs))
+		for corpusGraph in graphs:
+			with self.subTest(graph=corpusGraph.Name):
+				graph =  corpusGraph.Build()
+				layout = LayeredLayout(group=randomGroups(graph), **corpusGraph.Settings).Compute(graph)
+
+				self.assertEqual([], routeOverlaps(layout, True))
+
+
 
 class Combinations(Testcase):
 	"""Groups together with the other features of the layered layout."""
@@ -1074,6 +1087,51 @@ class GroupVertices(Testcase):
 
 		self.assertEqual(0, throughBoxes(layout))
 		self.assertEqual([], endsOffBorders(layout))
+
+	def test_LargeOffset(self) -> None:
+		"""The frame of a group's vertex grows by a port's offset beyond its side plus the port's room."""
+		graph = compositeState()
+		busy =  graph.GetVertexByID("Busy")
+		pins =  {
+			"in":  Port(PortSide.West, offset=300, label="start"),
+			"err": Port(PortSide.South, offset=400, label="error")
+		}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				layout = LayeredLayout(
+					direction=direction,
+					group=region,
+					groupVertex=lambda vertex: vertex is busy,
+					ports=lambda vertex: pins if vertex is busy else None
+				).Compute(graph)
+				frame = layout.GetGroup("Busy").BoundingBox
+				ports = layout.GetPlacement(busy).Ports
+
+				self.assertAlmostEqual(300 + 10, frame.Height)
+				self.assertAlmostEqual(400 + 15 + 4, frame.Width)
+				self.assertAlmostEqual(frame.MinY + 300, ports["in"].LabelBoundingBox.Center.Y)
+				self.assertAlmostEqual(frame.MinX + 400, ports["err"].LabelBoundingBox.Center.X)
+
+	def test_OffsetNearCorner(self) -> None:
+		"""The frame of a group's vertex grows as far as a port's label needs, if the port is near the last corner."""
+		graph =    compositeState()
+		busy =     graph.GetVertexByID("Busy")
+		settings = {"group": region, "groupVertex": lambda vertex: vertex is busy}
+		for direction in LayoutDirection:
+			height = LayeredLayout(direction=direction, **settings).Compute(graph).GetGroup("Busy").BoundingBox.Height
+			for label, room in ((None, 2), ("start", 5 + 4)):
+				with self.subTest(direction=direction.name, label=label):
+					pins =   {"in": Port(PortSide.West, offset=height - 2, label=label)}
+					layout = LayeredLayout(
+						direction=direction, ports=lambda vertex: pins if vertex is busy else None, **settings
+					).Compute(graph)
+					frame = layout.GetGroup("Busy").BoundingBox
+					port =  layout.GetPlacement(busy).Ports["in"]
+
+					self.assertAlmostEqual(height - 2 + room, frame.Height)
+					self.assertAlmostEqual(frame.MinY + height - 2, port.Position.Y)
+					if label is not None:
+						self.assertAlmostEqual(port.Position.Y, port.LabelBoundingBox.Center.Y)
 
 	def test_PortLabels_North(self) -> None:
 		"""A label of a group vertex' north port raises a LayoutError: the header holds the vertex' label."""

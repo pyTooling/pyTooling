@@ -76,6 +76,24 @@ Version 10.x (2026)
      * ``method.GetAttributes()`` without an attribute class returns all attributes of a method, as documented. It
        raised a :exc:`TypeError`.
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * Lines leading around a box in opposite directions ran over each other, or across the arrowhead of another edge,
+       if the offsets of their ports made them pass each other or another port. This also happened at the frames of
+       groups laid out recursively. Now such lines have distances of their own from the box.
+     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` ignored the ``order`` of a
+       :class:`~pyTooling.Graph.Layout.Port` between ports, whose edges lead to different sides of the box: on the west
+       and east side, inputs, outputs and unconnected ports were in separate groups, on the north and south side, ports
+       with a lane beside the box were outside of the others. Now the ports of a given order keep it on every side in
+       every direction.
+     * A :class:`~pyTooling.Graph.Layout.Port` with an ``offset`` was off its place, if the ports of the opposite side
+       grew the box: the offset counted from the corner of the smaller box, unless the opposite side's ports were laid
+       out first.
+     * An ``offset`` of a :class:`~pyTooling.Graph.Layout.Port` beyond its side grew the box only up to the port, so it
+       was on the box' corner, and its label was pushed over the label next to it. Now the box also has the port's room
+       behind it: ``portSpacing``, or half the label plus the padding, whichever is larger. For an ``offset`` on its
+       side, close to the last corner, the box grows only as far as the port's label needs.
+
    * :mod:`pyTooling.TerminalUI`
 
      * The exception printers, e.g. :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`, raised a

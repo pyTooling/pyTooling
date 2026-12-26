@@ -83,13 +83,78 @@ from pyTooling.Graph.Layout  import LayoutDirection, LayoutError, PortSide, Port
 _Connections = tuple[
 	list[PortSide], list[Hashable], list[Hashable], dict[Hashable, list[int]], dict[Hashable, list[int]],
 	dict[tuple[int, PortSide], list[Hashable]], dict[Hashable, PortSide], dict[Hashable, int],
-	list[dict[Hashable, Hashable]]
+	list[dict[Hashable, Hashable]], dict[Hashable, float]
 ]
 """
-The connections of the chains' ends to the boxes: for each end, its abstract side, the key of its line leaving the box
-and the key of its connection point; the ends of each connection point and of each line; the lines of each side of a
-node; the side of the lane of each line on the west or east side; the node at the other end of each line; and for each
-vertex, the keys of its named ports by name.
+The connections of the chains' ends to the boxes: a 10-tuple consisting of:
+
+* For each end, its abstract side.
+* For each end, the key of its line leaving the box.
+* For each end, the key of its connection point.
+* A dictionary of the connection points:
+
+  * Key: the key of the connection point.
+  * Value: the ends connected there; empty for a named port, which no end uses.
+
+* A dictionary of the lines leaving the boxes:
+
+  * Key: the key of the line.
+  * Value: the ends sharing the line.
+
+* A dictionary of the sides, at which lines leave a box:
+
+  * Key: a 2-tuple consisting of:
+
+    * The number of the node.
+    * The abstract side of its box.
+
+  * Value: the keys of the lines leaving the box there.
+
+* A dictionary of the lines on the west and east side, which lead through a lane beside the box:
+
+  * Key: the key of the line.
+  * Value: the abstract side of the box, on which the lane is.
+
+* A dictionary of the nodes, to which the lines lead:
+
+  * Key: the key of the line.
+  * Value: the number of the node at the other end of the line's first segment.
+
+* For each vertex, a dictionary of its named ports; empty, if it has none:
+
+  * Key: the name of the port.
+  * Value: the key of its connection point.
+
+* A dictionary of the room, which the named ports with an offset and a label need up to the end of their side:
+
+  * Key: the key of the connection point.
+  * Value: half the size of the label along the side plus the padding.
+
+The key of a connection point is a tuple. It starts with these four elements:
+
+* The number of the node.
+* The abstract side of the box.
+* The order given by the port, or ``None``.
+* The offset given by the port, or ``None``.
+
+The elements behind them distinguish connection points of the same side, order and offset:
+
+* At a named port: ``None`` and the name of the port.
+* At no named port, with merging: ``True`` for the ends at the source of their edges, otherwise ``False``.
+* At no named port, without merging: the same, and the number of the end, so each end has a connection point of its own.
+
+The key of a line is the key of its connection point, if that isn't a named port. At a named port, it's a tuple:
+
+* With merging, a 3-tuple consisting of:
+
+  * The key of the connection point.
+  * ``True``, if the line leaves the box towards the later ranks, ``False`` for the earlier ranks.
+  * ``True`` for the ends at the source of their edges, otherwise ``False``.
+
+* Without merging, a 2-tuple consisting of:
+
+  * The key of the connection point.
+  * The number of the end.
 """
 
 
@@ -99,15 +164,16 @@ class RoutingMixin(
 	mixin=True,
 	expects=(
 		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portSpacing", "_mergeEdges", "_port", "_ports",
-		"_edgePort", "_BreakCycles"
+		"_edgePort", "_padding", "_BreakCycles", "_TextSize"
 	)
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
 	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_arrowLength``,
-	``_portSpacing`` and ``_mergeEdges``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting ports, and the
-	cycle breaking ``_BreakCycles``, which orders the tracks of a channel.
+	``_portSpacing``, ``_mergeEdges`` and ``_padding``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting
+	ports, the cycle breaking ``_BreakCycles``, which orders the tracks of a channel, and ``_TextSize``, which measures
+	the ports' labels.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -146,6 +212,11 @@ class RoutingMixin(
 		(False, PortSide.North): 1,
 		(False, PortSide.East):  1
 	}  #: Walk direction around a box, by line direction (``True``: downwards) and side; ``1`` from the first corner.
+	_LANES:         ClassVar[dict[Nullable[PortSide], int]] = {
+		PortSide.West: 0,
+		None:          1,
+		PortSide.East: 2
+	}  #: Place of a line on the north or south side by its lane; ``None``: it leads straight into the channel.
 	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
 
 	def _NamedPorts(self, vertex: Vertex) -> Nullable[dict[Hashable, Port]]:
@@ -295,17 +366,7 @@ class RoutingMixin(
 		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
 		:param named:    For each vertex, its named ports by name, or ``None``.
-		:returns:        A 9-tuple consisting of:
-
-		                 * For each end, its abstract side.
-		                 * For each end, the key of its line leaving the box.
-		                 * For each end, the key of its connection point.
-		                 * For each connection point by key, its ends; empty for a named port, which no end uses.
-		                 * For each line by key, its ends.
-		                 * For each side of a node, by the node and the abstract side, the keys of its lines.
-		                 * For each line on the west or east side by key, the side of its lane.
-		                 * For each line by key, the node at its other end.
-		                 * For each vertex, the keys of its named ports by name.
+		:returns:        A 10-tuple of the connections of the ends to the boxes, as described at :data:`_Connections`.
 		"""
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
 		endCount =   2 * len(chains)
@@ -319,12 +380,17 @@ class RoutingMixin(
 		lane:      dict[Hashable, PortSide]                   = {}
 		other:     dict[Hashable, int]                        = {}
 		namedKeys: list[dict[Hashable, Hashable]]             = []
+		rooms:     dict[Hashable, float]                      = {}
 		for node, ports in enumerate(named):
 			keys = {}
 			if ports is not None:
 				for name, port in ports.items():
 					keys[name] =  key = (node, toAbstract[port._side], port._order, port._offset, None, name)
 					points[key] = []
+					if port._offset is not None and port._label is not None:
+						labelWidth, labelHeight = self._TextSize(port._label)
+						isAlongX =                port._side is PortSide.North or port._side is PortSide.South
+						rooms[key] =              (labelWidth if isAlongX else labelHeight) / 2 + self._padding
 
 			namedKeys.append(keys)
 
@@ -369,22 +435,73 @@ class RoutingMixin(
 				points.setdefault(key, []).append(end)
 				slots[line].append(end)
 
-		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys
+		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys, rooms
 
-	def _SideLength(self, spreadCount: int, offsets: list[float], length: float, reserve: float) -> float:
+	def _GrowBoxes(
+		self,
+		sides:    dict[tuple[int, PortSide], list[Hashable]],
+		rooms:    dict[Hashable, float],
+		sizes:    list[float],
+		depths:   list[float],
+		reserves: list[float]
+	) -> dict[tuple[int, PortSide], float]:
 		"""
-		Return the length of a side of a box, which its connection points need.
+		Grow the boxes, until each side has the length its connection points need.
 
-		:param spreadCount: Number of connection points spread evenly on the side.
-		:param offsets:     Offsets of the connection points at a given position, counted from the end of parameter
-		                    ``reserve``.
-		:param length:      Length of the side before.
-		:param reserve:     Length at one end of the side, where no connection point is spread: a header row's height, or
-		                    ``0.0``.
-		:returns:           The length of the side, grown, if its connection points need more room.
+		Connection points spread evenly need the port spacing between two of them and up to the ends of the side. An offset
+		beyond the side needs the offset plus the room of the connection point up to the end of the side: the port spacing,
+		or half its label plus the padding, whichever is larger, so its label is beside it. An offset on the side needs only
+		half the label plus the padding up to the end of the side; without a label, it doesn't grow the box.
+
+		:param sides:    The connection points of each side of a node.
+		:param rooms:    The room of the connection points with a label up to the end of their side.
+		:param sizes:    The size of each vertex' box along its rank, grown in place.
+		:param depths:   The size of each vertex' box across the ranks, grown in place.
+		:param reserves: The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                 or ``0.0``; no connection point is spread there, and their offsets count from the separator.
+		:returns:        The length of each side, on which its connection points are placed: the length of the grown box'
+		                 side, if one of them has an offset or an offset grew the box, else a part of it in its middle.
 		"""
-		needed = max([(spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
-		return max(length, reserve + needed)
+		lengths: dict[tuple[int, PortSide], float] = {}
+		for (node, side), keys in sides.items():
+			alongRank =  side is PortSide.North or side is PortSide.South
+			boxLengths = sizes if alongRank else depths
+			if len(keys) > 1 and any(key[3] is None for key in keys):
+				reserve =          reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+				boxLengths[node] = max(boxLengths[node], reserve + (len(keys) + 1) * self._portSpacing)
+
+			lengths[(node, side)] = boxLengths[node]
+
+		needs: dict[tuple[int, bool], float] = {}
+		for (node, side), keys in sides.items():
+			alongRank = side is PortSide.North or side is PortSide.South
+			reserve =   reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			length =    sizes[node] if alongRank else depths[node]
+			for key in keys:
+				if key[3] is None:
+					continue
+
+				position = reserve + key[3]
+				room =     rooms.get(key, 0.0)
+				if position > length + 1e-6:
+					room = max(self._portSpacing, room)
+				elif position + room <= length + 1e-6:
+					continue
+
+				needs[(node, alongRank)] = max(needs.get((node, alongRank), 0.0), position + room)
+
+		for (node, alongRank), need in needs.items():
+			if alongRank:
+				sizes[node] = need
+			else:
+				depths[node] = need
+
+		for (node, side), keys in sides.items():
+			alongRank = side is PortSide.North or side is PortSide.South
+			if (node, alongRank) in needs or any(key[3] is not None for key in keys):
+				lengths[(node, side)] = sizes[node] if alongRank else depths[node]
+
+		return lengths
 
 	def _SpreadRange(self, length: float, reserve: float) -> tuple[float, float]:
 		"""
@@ -408,6 +525,23 @@ class RoutingMixin(
 			return -length / 2, length / 2 - reserve
 
 		return -length / 2 + reserve, length / 2
+
+	@staticmethod
+	def _ApplyOrders(keys: list[Hashable], flipped: bool) -> list[Hashable]:
+		"""
+		Return the connection points of a side of a box, those with a given order in this order.
+
+		The connection points with a given order swap their places among each other; the others keep theirs. Connection
+		points of equal order keep their sequence.
+
+		:param keys:    The connection points in the sequence, in which their lines meet the channel.
+		:param flipped: If ``True``, the side's first corner on the screen is its end with the larger coordinate.
+		:returns:       The connection points, by their position on the side.
+		"""
+		ordered = iter(sorted(
+			(key for key in keys if key[2] is not None), key=lambda key: -key[2] if flipped else key[2]
+		))
+		return [key if key[2] is None else next(ordered) for key in keys]
 
 	@staticmethod
 	def _SpreadPositions(count: int, fixed: list[float], low: float, high: float) -> list[float]:
@@ -475,7 +609,7 @@ class RoutingMixin(
 		                    * For each end, its rank, if its line leads around the box on the east. It equals the first one,
 		                      if the line doesn't lead around the box.
 		"""
-		endSide, _, endPoint, points, _, _, _, _, _ = connections
+		endSide, _, endPoint, points, _, _, _, _, _, rooms = connections
 		flipped =  self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		endCount = len(endSide)
 
@@ -484,28 +618,20 @@ class RoutingMixin(
 		for key in points:
 			sides.setdefault((key[0], key[1]), []).append(key)
 
+		lengths = self._GrowBoxes(sides, rooms, list(sizes), list(depths), reserves)
 		estimate: dict[Hashable, float] = {}
 		for (node, side), keys in sides.items():
 			alongRank = side is PortSide.North or side is PortSide.South
-			ordered =   []
-			for key in keys:
-				order = key[2]
-				if order is not None and flipped and not alongRank:
-					order = -order
-
-				group = 1 if alongRank or len(points[key]) == 0 or points[key][0] % 2 == 0 else 0
-				ordered.append(((group, 0 if order is not None else 1, order if order is not None else 0), key))
-
-			ordered.sort(key=lambda item: item[0])
-			spread =  [item for item in ordered if item[1][3] is None]
-			fixed =   [key for _, key in ordered if key[3] is not None]
-			reserve = reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
-			length =  self._SideLength(
-				len(spread) + len(fixed) if len(spread) > 0 else 0,
-				[key[3] for key in fixed],
-				sizes[node] if alongRank else depths[node],
-				reserve
+			groups =    {
+				key: 1 if alongRank or len(points[key]) == 0 or points[key][0] % 2 == 0 else 0 for key in keys
+			}
+			ordered =   self._ApplyOrders(
+				sorted(keys, key=lambda key: (groups[key], 0 if key[2] is not None else 1)), flipped and not alongRank
 			)
+			spread =  [key for key in ordered if key[3] is None]
+			fixed =   [key for key in ordered if key[3] is not None]
+			reserve = reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			length =  lengths[(node, side)]
 			for key in fixed:
 				offset =        reserve + key[3]
 				estimate[key] = length / 2 - offset if flipped and not alongRank else -length / 2 + offset
@@ -516,12 +642,12 @@ class RoutingMixin(
 			start =     0
 			while start < len(spread):
 				stop = start + 1
-				if spread[start][1][2] is None:
-					while stop < len(spread) and spread[stop][1][2] is None and spread[stop][0][0] == spread[start][0][0]:
+				if spread[start][2] is None:
+					while stop < len(spread) and spread[stop][2] is None and groups[spread[stop]] == groups[spread[start]]:
 						stop += 1
 
 				value = sum(positions[start:stop]) / (stop - start)
-				for _, key in spread[start:stop]:
+				for key in spread[start:stop]:
 					estimate[key] = value
 
 				start = stop
@@ -608,7 +734,7 @@ class RoutingMixin(
 		                    * For each vertex, the room its lanes need on its east side.
 		                    * For each vertex, the abstract side and position of each named port by name.
 		"""
-		endSide, endKey, _, points, slots, lines, lane, other, namedKeys = connections
+		endSide, endKey, _, points, slots, lines, lane, other, namedKeys, rooms = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		vertexCount = len(sizes)
 		endCount =    len(endSide)
@@ -651,11 +777,10 @@ class RoutingMixin(
 			Nested function returning the sort key of a connection point on its side.
 
 			:param key: The connection point.
-			:returns:   A 5-tuple consisting of:
+			:returns:   A 4-tuple consisting of:
 
 			            * The group, decided by the line of the first end.
 			            * ``0``, if an order is given, otherwise ``1``.
-			            * The given order, otherwise ``0``.
 			            * The position of the other end.
 			            * The number of the first end. A named port, which no end uses, sorts as an end after all others.
 			"""
@@ -664,8 +789,6 @@ class RoutingMixin(
 			line = endKey[end] if end < endCount else None
 			if side is PortSide.West or side is PortSide.East:
 				group = 0 if end % 2 == 1 else 1
-				if flipped and order is not None:
-					order = -order
 			elif line in lane:
 				group = 0 if lane[line] is PortSide.West else 2
 			else:
@@ -681,20 +804,16 @@ class RoutingMixin(
 			else:
 				nearby = 0.5
 
-			return group, 0 if order is not None else 1, order if order is not None else 0, nearby, end
+			return group, 0 if order is not None else 1, nearby, end
 
+		lengths = self._GrowBoxes(sides, rooms, sizes, depths, reserves)
 		for (node, side), keys in sides.items():
-			keys.sort(key=sortKey)
-			spread =      [key for key in keys if key[3] is None]
-			fixed =       [key for key in keys if key[3] is not None]
-			spreadCount = len(spread) + len(fixed) if len(spread) > 0 else 0
-			alongRank =   side is PortSide.North or side is PortSide.South
-			reserve =     reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
-			if alongRank:
-				sizes[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], sizes[node], reserve)
-			else:
-				depths[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], depths[node], reserve)
-
+			alongRank = side is PortSide.North or side is PortSide.South
+			ordered =   self._ApplyOrders(sorted(keys, key=sortKey), flipped and not alongRank)
+			spread =    [key for key in ordered if key[3] is None]
+			fixed =     [key for key in ordered if key[3] is not None]
+			reserve =   reserves[node] if alongRank is self._direction.IsHorizontal else 0.0
+			length =    lengths[(node, side)]
 			for key in fixed:
 				value = -length / 2 + reserve + key[3]
 				if flipped and (side is PortSide.West or side is PortSide.East):
@@ -709,6 +828,29 @@ class RoutingMixin(
 				keyValue[key] = value
 				for end in points[key]:
 					endPosition[end] = value
+
+		# Ports leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room of an
+		# arrowhead, if an edge enters the box there. If a given order or offset makes such a line pass another port of its
+		# side, the lines of both lanes have different distances, behind the arrowheads of all ports of the side.
+		for (node, side), nodeLines in lines.items():
+			if side is PortSide.West or side is PortSide.East or not any(line in lane for line in nodeLines):
+				continue
+
+			west = [line for line in nodeLines if lane.get(line, None) is PortSide.West]
+			east = [line for line in nodeLines if lane.get(line, None) is PortSide.East]
+			west.sort(key=lambda line: endPosition[slots[line][0]])
+			east.sort(key=lambda line: endPosition[slots[line][0]], reverse=True)
+			lanes = sorted((endPosition[slots[line][0]], self._LANES[lane.get(line, None)]) for line in nodeLines)
+			if any(first[1] > second[1] for first, second in zip(lanes, lanes[1:])):
+				bundles = ((west + east, nodeLines), )
+			else:
+				bundles = ((west, west), (east, east))
+
+			for bundle, passed in bundles:
+				arrow = self._arrowLength if any(not sources[end] for line in passed for end in slots[line]) else 0.0
+				for number, line in enumerate(bundle, start=1):
+					for end in slots[line]:
+						endAround[end] = arrow + self._channelMargin * number / (len(bundle) + 1)
 
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
 		# the ports leading around the box. The innermost lane is max(edgeSpacing, arrowLength) from the box, the others
@@ -731,19 +873,10 @@ class RoutingMixin(
 					for end in slots[key]:
 						endEntry[end] = distance if laneSide is PortSide.East else -distance
 
-				# A port leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room
-				# of an arrowhead, if an edge enters the box there.
-				around = []
-				for side in (PortSide.North, PortSide.South):
-					keys = [key for key in lines.get((node, side), ()) if lane.get(key, None) is laneSide]
-					keys.sort(key=lambda key: endPosition[slots[key][0]], reverse=laneSide is PortSide.East)
-					arrow = self._arrowLength if any(not sources[end] for key in keys for end in slots[key]) else 0.0
-					for number, key in enumerate(keys, start=1):
-						for end in slots[key]:
-							endAround[end] = arrow + self._channelMargin * number / (len(keys) + 1)
-
-					around.extend(keys)
-
+				around = [
+					key for side in (PortSide.North, PortSide.South) for key in lines.get((node, side), ())
+					if lane.get(key, None) is laneSide
+				]
 				around.sort(key=lambda key: endAround[slots[key][0]])
 				for number, key in enumerate(around, start=len(down) + len(up)):
 					distance = nearest + number * self._edgeSpacing
