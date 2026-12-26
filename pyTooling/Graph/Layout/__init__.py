@@ -265,7 +265,9 @@ class Port(metaclass=ExtendedType, slots=True):
 	A port names the side of the box, at which the edge leaves or enters it (:attr:`PortConstraint.FixedSide`).
 	Additionally, it gives the rank of the port among the ports of its side (:attr:`PortConstraint.FixedOrder`), or its
 	distance from the side's first corner (:attr:`PortConstraint.FixedPosition`): the left corner of the north and south
-	side, the upper corner of the east and west side. Ports of equal side, order and offset are one connection point.
+	side, the upper corner of the east and west side. In a box with a header row (:attr:`VertexPlacement.Header`), the
+	offset of a port on the east and west side counts from the separator, so it doesn't depend on the font's size. Ports
+	of equal side, order and offset are one connection point.
 
 	A named port may have a :attr:`Label`, like a pin's name, which is written inside the box next to the port.
 	"""
@@ -289,8 +291,8 @@ class Port(metaclass=ExtendedType, slots=True):
 		:param side:        The side of the box.
 		:param order:       Optional, rank among the ports of the side, counted from the side's first corner. Default:
 		                    ``None``, the layout orders the ports.
-		:param offset:      Optional, distance of the port from the side's first corner. Default: ``None``, the layout
-		                    positions the port.
+		:param offset:      Optional, distance of the port from the side's first corner; on the east and west side of a
+		                    box with a header row, from the separator. Default: ``None``, the layout positions the port.
 		:param label:       Optional, text written inside the box next to the port, lines separated by newlines; only a
 		                    named port has a label. Default: ``None``, no label.
 		:raises ValueError: If parameter 'side' is None.

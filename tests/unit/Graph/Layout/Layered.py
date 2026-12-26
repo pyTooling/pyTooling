@@ -693,6 +693,7 @@ class HeaderRows(Testcase):
 		separator = box.MinY + placement.Header
 		ports =     placement.Ports
 
+		self.assertAlmostEqual(separator, ports["w"].Position.Y)
 		self.assertAlmostEqual(separator + 4, ports["w"].LabelBoundingBox.MinY)
 		self.assertAlmostEqual(separator + 4, ports["n"].LabelBoundingBox.MinY)
 		self.assertAlmostEqual(box.MaxY - 4, ports["s"].LabelBoundingBox.MaxY)
@@ -700,6 +701,62 @@ class HeaderRows(Testcase):
 		self.assertAlmostEqual(18 + (10 + 4) + 18 + (10 + 4), box.Height)
 		for name in ("w", "e", "n", "s"):
 			self.assertTrue(ports[name].LabelBoundingBox.MinY >= separator + 4 - 1e-6)
+
+	def test_Header_Offsets(self) -> None:
+		"""The offset of a port on the west and east side counts from the separator; on the north side from the corner."""
+		layout = self._Block({
+			"a": Port(PortSide.West, offset=6, label="a"),
+			"b": Port(PortSide.West, offset=16, label="b"),
+			"s": Port(PortSide.East, offset=11, label="s"),
+			"n": Port(PortSide.North, offset=5)
+		})
+		placement = layout.Placements[0]
+		box =       placement.BoundingBox
+		separator = box.MinY + placement.Header
+
+		self.assertAlmostEqual(18, placement.Header)
+		for name, offset in (("a", 6), ("b", 16), ("s", 11)):
+			self.assertAlmostEqual(separator + offset, placement.Ports[name].Position.Y)
+			self.assertAlmostEqual(offset, placement.Ports[name].Position.Y - separator)
+
+		self.assertAlmostEqual(box.MinX + 5, placement.Ports["n"].Position.X)
+
+		layout =    self._Block({"a": Port(PortSide.West, offset=40, label="a")})
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(18 + 40, placement.BoundingBox.Height)
+		self.assertAlmostEqual(placement.BoundingBox.MaxY, placement.Ports["a"].Position.Y)
+
+	def test_Header_Offsets_Directions(self) -> None:
+		"""The offsets count from the separator in every direction; a font's size doesn't move the ports."""
+		graph = Graph()
+		block = Vertex(vertexID="add", graph=graph)
+		pins =  {
+			"a": Port(PortSide.West, offset=5, label="a"),
+			"b": Port(PortSide.West, offset=15, label="b"),
+			"s": Port(PortSide.East, offset=10, label="s")
+		}
+		Vertex(vertexID="in", graph=graph).EdgeToVertex(block)
+		block.EdgeToVertex(Vertex(vertexID="out", graph=graph))
+
+		for direction in LayoutDirection:
+			for size in (10, 16):
+				with self.subTest(direction=direction.name, size=size):
+					layout = LayeredLayout(
+						direction=direction,
+						font=Font("monospace", size),
+						ports=lambda vertex: pins if vertex is block else None,
+						boxStyle=lambda vertex: BoxStyle(header=True) if vertex is block else None
+					).Compute(graph)
+					placement = layout.GetPlacement(block)
+					separator = placement.BoundingBox.MinY + placement.Header
+
+					self.assertAlmostEqual(size + 2 * 4, placement.Header)
+					for name, offset in (("a", 5), ("b", 15), ("s", 10)):
+						self.assertAlmostEqual(separator + offset, placement.Ports[name].Position.Y)
+
+					self.assertEqual([], endsOffBorders(layout))
+					self.assertEqual([], boxOverlaps(layout))
 
 	def test_Header_Directions(self) -> None:
 		"""The header row is at the box' top on the screen, the ports of the west and east side below it."""

@@ -290,10 +290,10 @@ class BoxStyle(metaclass=ExtendedType, slots=True):
 
 	A centered label sits between the labels of the ports on opposite sides, so the box grows by twice the longer port
 	label of the west and east side. A label in a header row, like a block's name above its pins, is above the ports of
-	the box' west and east side: a separator closes the header, and the ports' labels share the room below it, so the box
-	is as wide as the label or as the longest pair of port labels on the west and east side. A group's vertex keeps its
-	label in the group's header. The style leaves room for further parts of a box, like compartments below the header
-	row.
+	the box' west and east side: a separator closes the header, the offsets of these ports count from it, and the ports'
+	labels share the room below it, so the box is as wide as the label or as the longest pair of port labels on the west
+	and east side. A group's vertex keeps its label in the group's header. The style leaves room for further parts of a
+	box, like compartments below the header row.
 	"""
 
 	_header: bool  #: If ``True``, the label is in a header row at the box' top.
@@ -1027,8 +1027,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		opposite sides, so the box grows by twice the longer of the two labels plus :attr:`Padding` across their sides. In a
 		box with a header row (:attr:`BoxStyle.Header`, from the box style function or :attr:`DefaultBoxStyle`), the
 		vertex' label is in a header row at the box' top instead, as high as the label plus :attr:`Padding` above and below
-		it; the ports of the box' west and east side are spread below it, and the box is as wide as the label or as the
-		longest labels of the west and east side side by side, plus :attr:`Padding` beside and between them.
+		it; the ports of the box' west and east side are spread below it, their offsets count from the separator, and the
+		box is as wide as the label or as the longest labels of the west and east side side by side, plus :attr:`Padding`
+		beside and between them.
 
 		A group's vertex has the group's box, as large as its content, to which the size function doesn't apply; its ports'
 		labels are inside the frame, and its content keeps :attr:`GroupPadding` from them. Its header holds its label, so a

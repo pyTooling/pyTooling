@@ -361,13 +361,15 @@ class RoutingMixin(
 		Return the length of a side of a box, which its connection points need.
 
 		:param spreadCount: Number of connection points spread evenly on the side.
-		:param offsets:     Offsets of the connection points at a given position.
+		:param offsets:     Offsets of the connection points at a given position, counted from the end of parameter
+		                    ``reserve``.
 		:param length:      Length of the side before.
 		:param reserve:     Length at one end of the side, where no connection point is spread: a header row's height, or
 		                    ``0.0``.
 		:returns:           The length of the side, grown, if its connection points need more room.
 		"""
-		return max([length, reserve + (spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
+		needed = max([(spreadCount + 1) * self._portSpacing if spreadCount > 1 else 0.0] + offsets)
+		return max(length, reserve + needed)
 
 	def _SpreadRange(self, length: float, reserve: float) -> tuple[float, float]:
 		"""
@@ -448,7 +450,7 @@ class RoutingMixin(
 		:param sizes:       The size of each vertex' box along its rank.
 		:param depths:      The size of each vertex' box across the ranks.
 		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
-		                    or ``0.0``.
+		                    or ``0.0``; their offsets count from the separator.
 		:returns:           For each end, its rank, if its line leads around the box on the west, and if it leads around the
 		                    box on the east; both are the same for other lines.
 		"""
@@ -484,7 +486,8 @@ class RoutingMixin(
 				reserve
 			)
 			for key in fixed:
-				estimate[key] = length / 2 - key[3] if flipped and not alongRank else -length / 2 + key[3]
+				offset =        reserve + key[3]
+				estimate[key] = length / 2 - offset if flipped and not alongRank else -length / 2 + offset
 
 			positions = self._SpreadPositions(
 				len(spread), [estimate[key] for key in fixed], *self._SpreadRange(length, reserve)
@@ -569,7 +572,7 @@ class RoutingMixin(
 		:param depths:      The size of each vertex' box across the ranks, grown in place.
 		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
 		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
-		                    or ``0.0``; no port is spread there.
+		                    or ``0.0``; no port is spread there, and their offsets count from the separator.
 		:returns:           For each end: its abstract side, its position relative to the box' center (along the rank on
 		                    the north and south side, across the ranks on the west and east side), the offset along the
 		                    rank, at which the route meets the channel, relative to the box' center, the distance of the
@@ -660,7 +663,7 @@ class RoutingMixin(
 				depths[node] = length = self._SideLength(spreadCount, [key[3] for key in fixed], depths[node], reserve)
 
 			for key in fixed:
-				value = -length / 2 + key[3]
+				value = -length / 2 + reserve + key[3]
 				if flipped and (side is PortSide.West or side is PortSide.East):
 					value = -value
 
