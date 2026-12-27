@@ -35,6 +35,7 @@ package, and the description assembled for setuptools.
 from contextlib import redirect_stdout
 from io         import StringIO
 from pathlib    import Path
+from typing     import Any, ClassVar
 
 from pyTooling.Testing import Testcase
 from pyTooling.Warning import WarningCollector
@@ -576,6 +577,107 @@ class EntryPoints(CollectingTestcase):
 
 		self.assertNotIn("Framework :: Pytest", packageInformation["classifiers"])
 		self.assertNotIn("entry_points", packageInformation)
+
+
+class Classifiers(CollectingTestcase):
+	"""The default, the implicit and the caller's own classifiers can be combined in every way."""
+
+	_OWN:      ClassVar[tuple[str, ...]] = ("Topic :: Software Development :: Libraries", )
+	_IMPLICIT: ClassVar[tuple[str, ...]] = (
+		"Programming Language :: Python :: 3 :: Only",
+		"Programming Language :: Python :: 3.13",
+		"Programming Language :: Python :: 3.14",
+		"Development Status :: 4 - Beta"
+	)
+
+	def _Describe(self, **kwargs: Any) -> list[str]:
+		from pyTooling.Packaging import DescribePythonPackage
+
+		return DescribePythonPackage(
+			packageName="pyPackage.Tool",
+			description="Swiss army knife.",
+			projectURL="https://",
+			sourceCodeURL="https://",
+			documentationURL="https://",
+			issueTrackerCodeURL="https://",
+			sourceFileWithVersion=Path("tests/pyPackage.Tool/__init__.py"),
+			developmentStatus="beta",
+			pythonVersions=("3.13", "3.14"),
+			**kwargs
+		)["classifiers"]
+
+	def test_Implicit(self) -> None:
+		from pyTooling.Packaging import DEFAULT_CLASSIFIERS
+
+		self.assertEqual([*DEFAULT_CLASSIFIERS, *self._IMPLICIT], self._Describe())
+		self.assertEqual(
+			[*DEFAULT_CLASSIFIERS, *self._OWN, *self._IMPLICIT],
+			self._Describe(classifiers=(*DEFAULT_CLASSIFIERS, *self._OWN))
+		)
+		self.assertEqual([*self._OWN, *self._IMPLICIT], self._Describe(classifiers=self._OWN))
+		self.assertEqual([*self._IMPLICIT], self._Describe(classifiers=()))
+
+	def test_NotImplicit(self) -> None:
+		from pyTooling.Packaging import DEFAULT_CLASSIFIERS
+
+		self.assertEqual([*DEFAULT_CLASSIFIERS], self._Describe(implicitClassifiers=False))
+		self.assertEqual(
+			[*DEFAULT_CLASSIFIERS, *self._OWN],
+			self._Describe(classifiers=(*DEFAULT_CLASSIFIERS, *self._OWN), implicitClassifiers=False)
+		)
+		self.assertEqual([*self._OWN], self._Describe(classifiers=self._OWN, implicitClassifiers=False))
+		self.assertEqual([], self._Describe(classifiers=(), implicitClassifiers=False))
+
+	def test_NotImplicit_PytestPlugins(self) -> None:
+		plugins = {"myPlugin": "myPackage.PyTest"}
+
+		self.assertEqual(["Framework :: Pytest", *self._IMPLICIT], self._Describe(classifiers=(), pytestPlugins=plugins))
+		self.assertEqual([], self._Describe(classifiers=(), pytestPlugins=plugins, implicitClassifiers=False))
+
+	def test_NotImplicit_DevelopmentStatus(self) -> None:
+		"""The development status is checked, also if it isn't translated to a classifier."""
+		from pyTooling.Packaging import DescribePythonPackage
+
+		with self.assertRaises(ValueError) as context:
+			DescribePythonPackage(
+				packageName="pyPackage.Tool",
+				description="Swiss army knife.",
+				projectURL="https://",
+				sourceCodeURL="https://",
+				documentationURL="https://",
+				issueTrackerCodeURL="https://",
+				sourceFileWithVersion=Path("tests/pyPackage.Tool/__init__.py"),
+				developmentStatus="finished",
+				implicitClassifiers=False
+			)
+
+		self.assertEqual("Unsupported development status 'finished'.", str(context.exception))
+
+	def test_NotImplicit_GitHub(self) -> None:
+		from pyTooling.Packaging import DescribePythonPackageHostedOnGitHub
+
+		packageInformation = DescribePythonPackageHostedOnGitHub(
+			packageName="pyPackage.Tool",
+			description="Swiss army knife.",
+			gitHubNamespace="pyTooling",
+			sourceFileWithVersion=Path("tests/pyPackage.Tool/__init__.py"),
+			classifiers=self._OWN,
+			implicitClassifiers=False
+		)
+
+		self.assertEqual([*self._OWN], packageInformation["classifiers"])
+
+	def test_ImplicitClassifiers_Exceptions(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			self._Describe(implicitClassifiers=None)
+
+		self.assertEqual("Parameter 'implicitClassifiers' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			self._Describe(implicitClassifiers="no")
+
+		self.assertEqual("Parameter 'implicitClassifiers' is not of type 'bool'.", str(context.exception))
+		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
 
 
 class LicenseExpression(CollectingTestcase):

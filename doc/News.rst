@@ -52,6 +52,11 @@ Version 10.x (2026)
        ``reroutingPasses``).
      * New documentation page :ref:`STRUCT/Graph/Router`.
 
+   * :mod:`pyTooling.Packaging`
+
+     * ``DescribePythonPackage(implicitClassifiers=False)`` adds no classifiers for the Python versions, the development
+       status and pytest plugins, so a package can have the default classifiers or its own classifiers only.
+
    .. rubric:: Changes
 
    * :mod:`pyTooling.Graph.Layout`
@@ -65,6 +70,13 @@ Version 10.x (2026)
    * :mod:`pyTooling.Graph.Layout`
 
      * A line leading around a box from a named port ran across the arrowhead of another edge entering at the same port.
+
+   .. rubric:: Documentation
+
+   * :mod:`pyTooling.Packaging`
+
+     * The page :ref:`PACKAGING/Descriptions/Python` explains, how parameter ``classifiers`` replaces or extends the
+       default classifiers.
 
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
