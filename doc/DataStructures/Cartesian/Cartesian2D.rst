@@ -281,6 +281,8 @@ An origin can't be copied or moved: ``Copy()``, :func:`copy.copy`, :func:`copy.d
 the operators ``+=`` and ``-=`` raise :exc:`~pyTooling.Exceptions.InvalidOperationError` (a :exc:`RuntimeError`). The
 operators ``+`` and ``-`` return a new point.
 
+A segment, shape or text owns and moves its points, so it doesn't take an origin: use ``Point2D(0, 0)`` instead.
+
 .. seealso::
 
    :ref:`STRUCT/Cartesian2D/Point2D`

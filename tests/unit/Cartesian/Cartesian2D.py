@@ -1177,10 +1177,35 @@ class Copy(Testcase):
 		self.assertTupleEqual(((0, 0), (4, 0)), newLine.ToTuple())
 
 	def test_LineSegment_Origin(self) -> None:
-		line = LineSegment2D(Origin2D(), Point2D(2, 3), copyPoints=False)
+		"""A segment moves its points, so it doesn't take an origin."""
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = LineSegment2D(Origin2D(), Point2D(2, 3))
+
+		self.assertEqual("An origin can't be copied.", str(context.exception))
+		self.assertListEqual(["Use 'Point2D(0, 0)' as a point of a segment or shape."], context.exception.__notes__)
+
+	def test_LineSegment_Origin_NotCopied(self) -> None:
+		origin = Origin2D()
+
+		for start, end in (
+			(origin, Point2D(2, 3)),
+			(Point2D(2, 3), origin)
+		):
+			with self.subTest(start=start):
+				with self.assertRaises(InvalidOperationError) as context:
+					_ = LineSegment2D(start, end, copyPoints=False)
+
+				self.assertEqual("An origin can't be a point of a segment or shape.", str(context.exception))
+				self.assertListEqual(["Use 'Point2D(0, 0)' instead."], context.exception.__notes__)
+				self.assertIsNone(origin.Parent)
+
+	def test_LineSegment_Start_Origin(self) -> None:
+		line = LineSegment2D(Point2D(1, 1), Point2D(2, 3))
 
 		with self.assertRaises(InvalidOperationError):
-			_ = line.Copy()
+			line.Start = Origin2D()
+
+		self.assertTupleEqual((1, 1), line.Start.ToTuple())
 
 
 class Comparison(Testcase):

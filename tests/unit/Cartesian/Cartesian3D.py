@@ -1044,10 +1044,27 @@ class Copy(Testcase):
 		self.assertTupleEqual((line, ), group.Children)
 
 	def test_LineSegment_Origin(self) -> None:
-		line = LineSegment3D(Origin3D(), Point3D(2, 3, 4), copyPoints=False)
+		"""A segment moves its points, so it doesn't take an origin."""
+		with self.assertRaises(InvalidOperationError) as context:
+			_ = LineSegment3D(Origin3D(), Point3D(2, 3, 4))
 
-		with self.assertRaises(InvalidOperationError):
-			_ = line.Copy()
+		self.assertEqual("An origin can't be copied.", str(context.exception))
+		self.assertListEqual(["Use 'Point3D(0, 0, 0)' as a point of a segment."], context.exception.__notes__)
+
+	def test_LineSegment_Origin_NotCopied(self) -> None:
+		origin = Origin3D()
+
+		for start, end in (
+			(origin, Point3D(2, 3, 4)),
+			(Point3D(2, 3, 4), origin)
+		):
+			with self.subTest(start=start):
+				with self.assertRaises(InvalidOperationError) as context:
+					_ = LineSegment3D(start, end, copyPoints=False)
+
+				self.assertEqual("An origin can't be a point of a segment.", str(context.exception))
+				self.assertListEqual(["Use 'Point3D(0, 0, 0)' instead."], context.exception.__notes__)
+				self.assertIsNone(origin.Parent)
 
 
 class Comparison(Testcase):

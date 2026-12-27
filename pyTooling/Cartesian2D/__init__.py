@@ -808,6 +808,9 @@ class Origin2D(Point2D[Coordinate], Generic[Coordinate]):
 
 	An origin is fixed at ``(0, 0)``: assigning a coordinate, ``+=`` and ``-=`` raise
 	:exc:`~pyTooling.Exceptions.InvalidOperationError`. The operators ``+`` and ``-`` return a new point.
+
+	An origin can't be a point of a segment, shape or text, because these own and move their points. Use ``Point2D(0, 0)``
+	instead.
 	"""
 
 	def __init__(self) -> None:
@@ -878,7 +881,20 @@ class Origin2D(Point2D[Coordinate], Generic[Coordinate]):
 
 		:raises InvalidOperationError: Always, because an origin is a singular point.
 		"""
-		raise InvalidOperationError("An origin can't be copied.")
+		ex = InvalidOperationError("An origin can't be copied.")
+		ex.add_note("Use 'Point2D(0, 0)' as a point of a segment or shape.")
+		raise ex
+
+	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
+		"""
+		An origin can't be owned, because a segment, shape or text moves its points.
+
+		:param owner:                  The element taking the origin as one of its points.
+		:raises InvalidOperationError: Always, because an origin can't be moved.
+		"""
+		ex = InvalidOperationError("An origin can't be a point of a segment or shape.")
+		ex.add_note("Use 'Point2D(0, 0)' instead.")
+		raise ex
 
 	def __iadd__(self, other: Any) -> Self:
 		"""

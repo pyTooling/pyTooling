@@ -36,11 +36,11 @@ from copy                         import copy, deepcopy
 from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt, tan
 from typing                       import ClassVar
 
-from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         Segment2D, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                         QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, SweepDirection, \
-                                         Line2D, VerticalLine2D, HorizontalLine2D, AlreadyOwnedError, \
-                                         DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
+from pyTooling.Cartesian2D        import Angle, Point2D, Origin2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, \
+                                         BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
+                                         EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                         Alignment2D, SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
+                                         AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError, ArcCorner, \
                                          BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
@@ -156,6 +156,18 @@ class Instantiation(Testcase):
 			_ = Polygon(None)
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
+
+	def test_Polygon_Origin(self) -> None:
+		for copyPoints in (True, False):
+			with self.subTest(copyPoints=copyPoints):
+				with self.assertRaises(InvalidOperationError):
+					_ = Polygon((Origin2D(), Point2D(4, 0), Point2D(0, 4)), copyPoints=copyPoints)
+
+	def test_Circle_Origin(self) -> None:
+		for copyPoints in (True, False):
+			with self.subTest(copyPoints=copyPoints):
+				with self.assertRaises(InvalidOperationError):
+					_ = Circle(Origin2D(), 5, copyPoints=copyPoints)
 
 	def test_Polygon_Element(self) -> None:
 		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""

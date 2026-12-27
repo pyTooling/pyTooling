@@ -87,7 +87,8 @@ Version 10.x (2026)
    * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
 
      * ``origin += offset`` moved the origin. Now, an origin is immutable: ``+=``, ``-=`` and assigning a coordinate
-       raise :exc:`~pyTooling.Exceptions.InvalidOperationError`.
+       raise :exc:`~pyTooling.Exceptions.InvalidOperationError`. A segment or shape doesn't take an origin as one of its
+       points, also not with ``copyPoints=False``.
      * A single element given instead of a list of elements, e.g. ``Group2D(children=circle)``, was ignored silently, as
        an element iterates its key-value-pairs. It raises :exc:`TypeError` now.
 

@@ -548,6 +548,8 @@ class Origin3D(Point3D[Coordinate], Generic[Coordinate]):
 
 	An origin is fixed at ``(0, 0, 0)``: assigning a coordinate, ``+=`` and ``-=`` raise
 	:exc:`~pyTooling.Exceptions.InvalidOperationError`. The operators ``+`` and ``-`` return a new point.
+
+	An origin can't be a point of a segment, because these own and move their points. Use ``Point3D(0, 0, 0)`` instead.
 	"""
 
 	def __init__(self) -> None:
@@ -646,7 +648,9 @@ class Origin3D(Point3D[Coordinate], Generic[Coordinate]):
 
 		:raises InvalidOperationError: Always, because an origin is a singular point.
 		"""
-		raise InvalidOperationError("An origin can't be copied.")
+		ex = InvalidOperationError("An origin can't be copied.")
+		ex.add_note("Use 'Point3D(0, 0, 0)' as a point of a segment.")
+		raise ex
 
 	def __iadd__(self, other: Any) -> Self:
 		"""
@@ -4100,7 +4104,11 @@ class Segment3D(Element3D[Coordinate], Generic[Coordinate]):
 				("start", start),
 				("end",   end)
 			):
-				if point._parent is not None:
+				if isinstance(point, Origin3D):
+					ex = InvalidOperationError("An origin can't be a point of a segment.")
+					ex.add_note("Use 'Point3D(0, 0, 0)' instead.")
+					raise ex from ValueError(f"Parameter '{name}' is an origin.")
+				elif point._parent is not None:
 					ex = AlreadyOwnedError("Point is owned by another element already.")
 					ex.add_note(f"Got point {point} owned by {point._parent!r}.")
 					ex.add_note("Use 'copyPoints=True' to copy the point.")
