@@ -264,15 +264,25 @@ The gathered information be used to add further mappings in the result dictionar
 Handling of package classifiers
 ===============================
 
-To reduce redundantly provided parameters to this function (e.g. supported ``pythonVersions``), only additional
-classifiers should be provided via parameter ``classifiers``. The supported Python versions will be implicitly
-converted to package classifiers, so no need to specify them in parameter ``classifiers``.
+When ``classifiers`` is omitted, the function starts with :data:`~pyTooling.Packaging.DEFAULT_CLASSIFIERS`.
+An explicit iterable replaces those defaults. Pass ``classifiers=()`` to start with an empty list, or unpack
+``DEFAULT_CLASSIFIERS`` into a new list to keep the defaults and add your own classifiers.
 
-The following classifiers are implicitly handled:
+In this example, ``options`` contains the other arguments to :func:`~pyTooling.Packaging.DescribePythonPackage`.
 
-license
-  The license specified by parameter ``license`` is translated into a classifier. |br|
-  See also :meth:`pyTooling.Licensing.License.PythonClassifier`
+.. code-block:: Python
+
+   from pyTooling.Packaging import DEFAULT_CLASSIFIERS, DescribePythonPackage
+
+   custom_classifiers = ("Topic :: Software Development :: Libraries",)
+   with_defaults = DescribePythonPackage(**options)
+   with_custom = DescribePythonPackage(**options, classifiers=custom_classifiers)
+   without_defaults = DescribePythonPackage(**options, classifiers=())
+   with_extended_defaults = DescribePythonPackage(
+       **options, classifiers=[*DEFAULT_CLASSIFIERS, *custom_classifiers]
+   )
+
+The same rules for automatically generated classifiers apply in all four cases.
 
 Python versions
   Always add ``Programming Language :: Python :: 3 :: Only``. |br|
@@ -280,6 +290,13 @@ Python versions
 
 Development status
   The development status specified by parameter ``developmentStatus`` is translated to a classifier and added.
+
+Pytest plugins
+  When ``pytestPlugins`` is not ``None``, ``Framework :: Pytest`` is added if the classifier list does not
+  already contain it.
+
+The ``license`` parameter supplies the SPDX expression in the ``license`` field. A ``License ::`` classifier
+passed explicitly is kept and reported as deprecated. See :ref:`PACKAGING/Descriptions/License`.
 
 .. seealso::
 
