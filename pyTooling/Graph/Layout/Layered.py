@@ -1282,6 +1282,10 @@ class LayeredLayout(
 				raise ex
 
 			vertexList = list(graph.IterateVertices())
+		elif isinstance(vertices, Vertex):
+			ex = TypeError("Parameter 'vertices' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(vertices)}'.")
+			raise ex
 		elif not isinstance(vertices, Iterable):
 			ex = TypeError("Parameter 'vertices' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(vertices)}'.")

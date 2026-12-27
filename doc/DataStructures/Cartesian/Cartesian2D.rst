@@ -277,8 +277,9 @@ An :class:`~pyTooling.Cartesian2D.Origin2D` is a :class:`~pyTooling.Cartesian2D.
 constructor takes no coordinates. It exists so a function needing *the* origin can say so in its signature instead
 of checking two numbers.
 
-An origin can't be copied: ``Copy()``, :func:`copy.copy` and :func:`copy.deepcopy` raise
-:exc:`~pyTooling.Exceptions.InvalidOperationError` (a :exc:`RuntimeError`).
+An origin can't be copied or moved: ``Copy()``, :func:`copy.copy`, :func:`copy.deepcopy`, assigning ``X`` or ``Y``, and
+the operators ``+=`` and ``-=`` raise :exc:`~pyTooling.Exceptions.InvalidOperationError` (a :exc:`RuntimeError`). The
+operators ``+`` and ``-`` return a new point.
 
 .. seealso::
 

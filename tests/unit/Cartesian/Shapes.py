@@ -157,6 +157,14 @@ class Instantiation(Testcase):
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
 
+	def test_Polygon_Element(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'points' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
+
 	def test_Polygon_int(self) -> None:
 		with self.assertRaises(TypeError) as context:
 			_ = Polygon(3)
@@ -2590,6 +2598,14 @@ class CircleConstructors(Testcase):
 			_ = Circle.FromPoints(None)
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
+
+	def test_FromPoints_Element(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Circle.FromPoints(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'points' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
 
 	def test_FromPoints_Int(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -7402,6 +7418,14 @@ class PathInstantiation(Testcase):
 			_ = Path(None)
 
 		self.assertEqual("Parameter 'segments' is None.", str(context.exception))
+
+	def test_SegmentsElement(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Path(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'segments' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
 
 	def test_SegmentsInt(self) -> None:
 		with self.assertRaises(TypeError) as context:

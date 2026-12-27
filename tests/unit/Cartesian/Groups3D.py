@@ -103,6 +103,14 @@ class Instantiation(Testcase):
 		self.assertEqual("Parameter 'offset' is not of type 'Offset3D'.", str(context.exception))
 		self.assertListEqual(["Got type 'tuple'."], context.exception.__notes__)
 
+	def test_Group_ChildrenElement(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Group3D(children=LineSegment3D(Point3D(0, 0, 0), Point3D(1, 1, 1)))
+
+		self.assertEqual("Parameter 'children' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian3D.LineSegment3D'."], context.exception.__notes__)
+
 	def test_Group_ChildrenInt(self) -> None:
 		with self.assertRaises(TypeError) as context:
 			_ = Group3D(children=3)

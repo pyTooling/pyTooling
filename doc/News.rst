@@ -84,10 +84,22 @@ Version 10.x (2026)
        :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, raised :exc:`TypeError`, and so did comparing strokes and
        fills with these colors. They are different colors now.
 
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
+
+     * ``origin += offset`` moved the origin. Now, an origin is immutable: ``+=``, ``-=`` and assigning a coordinate
+       raise :exc:`~pyTooling.Exceptions.InvalidOperationError`.
+     * A single element given instead of a list of elements, e.g. ``Group2D(children=circle)``, was ignored silently, as
+       an element iterates its key-value-pairs. It raises :exc:`TypeError` now.
+
    * :mod:`pyTooling.Graph`
 
      * :meth:`Vertex.Delete() <pyTooling.Graph.Vertex.Delete>` removes the vertex from its component and its views,
        where it was still listed. A component without vertices is removed from the graph.
+
+   * :mod:`pyTooling.Graph`, :mod:`pyTooling.Tree`
+
+     * A single vertex or node given instead of a list, e.g. ``graph.EntryPoints = vertex`` or ``Node(children=node)``,
+       raises :exc:`TypeError`, too.
 
    * :mod:`pyTooling.Graph.GraphML`
 

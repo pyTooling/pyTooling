@@ -1001,6 +1001,46 @@ class Copy(Testcase):
 		self.assertTupleEqual((1.0, 2.0), newSize.ToTuple())
 		self.assertEqual("Size2D(1.0, 2.0)", repr(newSize))
 
+	def test_Origin_Coordinates(self) -> None:
+		"""An origin can't be moved by assigning a coordinate, also not by the deprecated lower-case properties."""
+		origin = Origin2D()
+
+		for name in ("X", "Y"):
+			with self.subTest(name=name):
+				with self.assertRaises(InvalidOperationError) as context:
+					setattr(origin, name, 1)
+
+				self.assertEqual("An origin can't be moved.", str(context.exception))
+				self.assertEqual(0, getattr(origin, name))
+
+		for name in ("x", "y"):
+			with self.subTest(name=name):
+				with self.assertWarns(DeprecationWarning):
+					with self.assertRaises(InvalidOperationError):
+						setattr(origin, name, 1)
+
+		self.assertTupleEqual((0, 0), origin.ToTuple())
+
+	def test_Origin_InplaceAdd(self) -> None:
+		origin = Origin2D()
+
+		with self.assertRaises(InvalidOperationError) as context:
+			origin += Offset2D(1, 1)
+
+		self.assertEqual("An origin can't be moved.", str(context.exception))
+		self.assertListEqual(["Use operator '+' to create a new point."], context.exception.__notes__)
+		self.assertTupleEqual((0, 0), origin.ToTuple())
+
+	def test_Origin_InplaceSubtract(self) -> None:
+		origin = Origin2D()
+
+		with self.assertRaises(InvalidOperationError) as context:
+			origin -= Offset2D(1, 1)
+
+		self.assertEqual("An origin can't be moved.", str(context.exception))
+		self.assertListEqual(["Use operator '-' to create a new point."], context.exception.__notes__)
+		self.assertTupleEqual((0, 0), origin.ToTuple())
+
 	def test_Origin_copy(self) -> None:
 		origin = Origin2D()
 
@@ -2078,6 +2118,14 @@ class Bounds(Testcase):
 			_ = BoundingBox2D.FromPoints(None)
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
+
+	def test_FromPoints_Element(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = BoundingBox2D.FromPoints(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'points' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
 
 	def test_FromPoints_int(self) -> None:
 		with self.assertRaises(TypeError) as context:

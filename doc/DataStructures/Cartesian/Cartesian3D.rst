@@ -69,7 +69,8 @@ wherever an offset is.
 Origin3D
 ========
 
-:class:`~pyTooling.Cartesian3D.Origin3D` is a :class:`~pyTooling.Cartesian3D.Point3D` fixed at ``(0, 0, 0)``.
+:class:`~pyTooling.Cartesian3D.Origin3D` is a :class:`~pyTooling.Cartesian3D.Point3D` fixed at ``(0, 0, 0)``. It can't
+be copied or moved: assigning a coordinate, ``+=`` and ``-=`` raise :exc:`~pyTooling.Exceptions.InvalidOperationError`.
 
 .. seealso::
 

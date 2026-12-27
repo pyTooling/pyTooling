@@ -276,15 +276,17 @@ class Selection(Testcase):
 		self.assertEqual(1, LayeredLayout().Compute(graph, graph.IterateVertices()).PlacementCount)
 
 	def test_Parameters(self) -> None:
-		graph =       Graph()
-		otherGraph =  Graph()
-		subgraph =    Subgraph(graph)
-		foreign =     "Element of parameter 'vertices' isn't a vertex of parameter 'graph'."
-		typeMessage = "Element of parameter 'vertices' is not of type 'Vertex'."
+		graph =        Graph()
+		otherGraph =   Graph()
+		subgraph =     Subgraph(graph)
+		foreign =      "Element of parameter 'vertices' isn't a vertex of parameter 'graph'."
+		typeMessage =  "Element of parameter 'vertices' is not of type 'Vertex'."
+		singleVertex = "Parameter 'vertices' is a single element, not an iterable of elements."
 		for arguments, exceptionType, message in (
 			((None, ),                             ValueError,     "Parameter 'graph' is None."),
 			((1, ),                                TypeError,      "Parameter 'graph' is not of type 'BaseGraph'."),
 			((graph, 1),                           TypeError,      "Parameter 'vertices' is not iterable."),
+			((graph, Vertex(graph=graph)),         TypeError,      singleVertex),
 			((graph, [1]),                         TypeError,      typeMessage),
 			((graph, [Vertex(graph=otherGraph)]),  NotInSameGraph, foreign),
 			((graph, [Vertex(subgraph=subgraph)]), NotInSameGraph, foreign),

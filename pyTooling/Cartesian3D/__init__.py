@@ -543,13 +543,102 @@ class Point3D(Base3D[Coordinate], Generic[Coordinate]):
 
 @export
 class Origin3D(Point3D[Coordinate], Generic[Coordinate]):
-	"""An implementation of a 3D cartesian origin."""
+	"""
+	An implementation of a 3D cartesian origin.
+
+	An origin is fixed at ``(0, 0, 0)``: assigning a coordinate, ``+=`` and ``-=`` raise
+	:exc:`~pyTooling.Exceptions.InvalidOperationError`. The operators ``+`` and ``-`` return a new point.
+	"""
 
 	def __init__(self) -> None:
 		"""
 		Initializes a 3-dimensional origin.
 		"""
 		super().__init__(0, 0, 0)
+
+	@property
+	def X(self) -> Coordinate:
+		"""
+		Property to access the x-direction coordinate (:attr:`_x`), which is always ``0``.
+
+		``x`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``x`` emits a
+		:exc:`DeprecationWarning`.
+
+		:returns:                      The x-direction coordinate.
+		:raises InvalidOperationError: If a coordinate is assigned, because an origin can't be moved.
+		"""
+		return self._x
+
+	@X.setter
+	def X(self, x: Coordinate) -> None:
+		raise InvalidOperationError("An origin can't be moved.")
+
+	x = property(
+		deprecated(
+			"Property 'Origin3D.x' is deprecated since pyTooling v10.2.0, use 'Origin3D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fget),
+		deprecated(
+			"Property 'Origin3D.x' is deprecated since pyTooling v10.2.0, use 'Origin3D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fset)
+	)
+
+	@property
+	def Y(self) -> Coordinate:
+		"""
+		Property to access the y-direction coordinate (:attr:`_y`), which is always ``0``.
+
+		``y`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``y`` emits a
+		:exc:`DeprecationWarning`.
+
+		:returns:                      The y-direction coordinate.
+		:raises InvalidOperationError: If a coordinate is assigned, because an origin can't be moved.
+		"""
+		return self._y
+
+	@Y.setter
+	def Y(self, y: Coordinate) -> None:
+		raise InvalidOperationError("An origin can't be moved.")
+
+	y = property(
+		deprecated(
+			"Property 'Origin3D.y' is deprecated since pyTooling v10.2.0, use 'Origin3D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fget),
+		deprecated(
+			"Property 'Origin3D.y' is deprecated since pyTooling v10.2.0, use 'Origin3D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fset)
+	)
+
+	@property
+	def Z(self) -> Coordinate:
+		"""
+		Property to access the z-direction coordinate (:attr:`_z`), which is always ``0``.
+
+		``z`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``z`` emits a
+		:exc:`DeprecationWarning`.
+
+		:returns:                      The z-direction coordinate.
+		:raises InvalidOperationError: If a coordinate is assigned, because an origin can't be moved.
+		"""
+		return self._z
+
+	@Z.setter
+	def Z(self, z: Coordinate) -> None:
+		raise InvalidOperationError("An origin can't be moved.")
+
+	z = property(
+		deprecated(
+			"Property 'Origin3D.z' is deprecated since pyTooling v10.2.0, use 'Origin3D.Z'. "
+			"It's removed in pyTooling v11."
+		)(Z.fget),
+		deprecated(
+			"Property 'Origin3D.z' is deprecated since pyTooling v10.2.0, use 'Origin3D.Z'. "
+			"It's removed in pyTooling v11."
+		)(Z.fset)
+	)
 
 	def Copy(self) -> Self:
 		"""
@@ -558,6 +647,30 @@ class Origin3D(Point3D[Coordinate], Generic[Coordinate]):
 		:raises InvalidOperationError: Always, because an origin is a singular point.
 		"""
 		raise InvalidOperationError("An origin can't be copied.")
+
+	def __iadd__(self, other: Any) -> Self:
+		"""
+		An origin can't be moved, so adding a 3D-vector inplace isn't possible.
+
+		:param other:                  A 3D-vector.
+		:raises InvalidOperationError: Always, because an origin can't be moved. |br|
+		                               Use operator ``+`` to create a new 3D-point.
+		"""
+		ex = InvalidOperationError("An origin can't be moved.")
+		ex.add_note("Use operator '+' to create a new point.")
+		raise ex
+
+	def __isub__(self, other: Any) -> Self:
+		"""
+		An origin can't be moved, so subtracting a 3D-vector inplace isn't possible.
+
+		:param other:                  A 3D-vector.
+		:raises InvalidOperationError: Always, because an origin can't be moved. |br|
+		                               Use operator ``-`` to create a new 3D-point.
+		"""
+		ex = InvalidOperationError("An origin can't be moved.")
+		ex.add_note("Use operator '-' to create a new point.")
+		raise ex
 
 	def __repr__(self) -> str:
 		"""
@@ -1954,6 +2067,10 @@ class BoundingBox3D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
+		elif isinstance(points, Element3D):
+			ex = TypeError("Parameter 'points' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
 		elif not isinstance(points, Iterable):
 			ex = TypeError("Parameter 'points' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")

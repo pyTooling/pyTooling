@@ -326,6 +326,14 @@ class ShapeLabels(Testcase):
 	def test_EmptyLabels(self) -> None:
 		self.assertIsNone(_Rectangle(labels=()).Labels)
 
+	def test_LabelsElement(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = _Rectangle(labels=_Rectangle())
+
+		self.assertEqual("Parameter 'labels' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Shapes.Rectangle'."], context.exception.__notes__)
+
 	def test_LabelsInt(self) -> None:
 		with self.assertRaises(TypeError) as context:
 			_ = _Rectangle(labels=1)
