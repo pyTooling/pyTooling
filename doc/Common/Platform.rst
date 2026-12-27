@@ -36,7 +36,7 @@ Python program or script is running in.
 Current Platform
 ****************
 
-The module variable :data:`pyTooling.Common.CurrentPlatform` contains a singleton instance of
+The module variable :data:`pyTooling.Platform.CurrentPlatform` contains a singleton instance of
 :class:`~pyTooling.Platform.Platform`, which abstracts and unifies multiple platform APIs of Python into a
 single class instance.
 

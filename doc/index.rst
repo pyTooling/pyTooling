@@ -581,8 +581,8 @@ Data Structures
         |rarr| Rows and columns sharing their :class:`~pyTooling.Table.Cell` objects, grouped into headers, bodies and
         footers.
       * :ref:`Doubly Linked List <STRUCT/LinkedList>` |br|
-        |rarr| An object-oriented implementation using a :class:`~pyTooling.List.Node` and a
-        :class:`~pyTooling.List.LinkedList` class.
+        |rarr| An object-oriented implementation using a :class:`~pyTooling.LinkedList.Node` and a
+        :class:`~pyTooling.LinkedList.LinkedList` class.
       * :ref:`Path data structure <STRUCT/Path>` |br|
         |rarr| To be documented.
       * :ref:`Finite State Machine data structure <STRUCT/StateMachine>` |br|
@@ -671,7 +671,7 @@ Data Structures
 
             .. code-block:: Python
 
-               from pyTooling.List import Node
+               from pyTooling.LinkedList import LinkedList, Node
 
                # Create a new doubly linked list from an iterable
                node = Node(2)

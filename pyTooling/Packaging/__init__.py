@@ -550,7 +550,7 @@ STATUS: dict[str, str] = {
 """
 A dictionary of supported development status values.
 
-The mapping's value will be appended to ``Development Status :: `` to form a package classifier.
+The mapping's value will be appended to ``Development Status ::`` to form a package classifier.
 
 1. Planning
 2. Pre-Alpha

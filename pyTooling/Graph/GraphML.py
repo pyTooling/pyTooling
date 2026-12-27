@@ -71,11 +71,11 @@ class AttributeContext(Enum):
 
 	An attribute context describes to what kind of GraphML node an attribute can be applied.
 	"""
-	GraphML = auto()
-	Graph = auto()
-	Node = auto()
-	Edge = auto()
-	Port = auto()
+	GraphML = auto()  #: The attribute applies to the document.
+	Graph =   auto()  #: The attribute applies to graphs.
+	Node =    auto()  #: The attribute applies to nodes.
+	Edge =    auto()  #: The attribute applies to edges.
+	Port =    auto()  #: The attribute applies to ports of nodes.
 
 	def __str__(self) -> str:
 		"""
@@ -93,12 +93,12 @@ class AttributeTypes(Enum):
 
 	An attribute type describes what datatype can be applied to an attribute.
 	"""
-	Boolean = auto()
-	Int = auto()
-	Long = auto()
-	Float = auto()
-	Double = auto()
-	String = auto()
+	Boolean = auto()  #: ``true`` or ``false``.
+	Int =     auto()  #: An integer of 32 bits.
+	Long =    auto()  #: An integer of 64 bits.
+	Float =   auto()  #: A floating-point number of 32 bits.
+	Double =  auto()  #: A floating-point number of 64 bits.
+	String =  auto()  #: Any text.
 
 	def __str__(self) -> str:
 		"""

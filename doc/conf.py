@@ -180,7 +180,6 @@ latex_documents = [
 extensions = [
 # Standard Sphinx extensions
 	"sphinx.ext.autodoc",
-	"sphinx.ext.napoleon",
 	"sphinx.ext.extlinks",
 	"sphinx.ext.intersphinx",
 	"sphinx.ext.inheritance_diagram",
@@ -209,6 +208,8 @@ intersphinx_mapping = {
 	"python":       ("https://docs.python.org/3", None),
 	"setup":        ("https://setuptools.pypa.io/en/latest", None),
 	"requests":     ("https://requests.readthedocs.io/en/latest", None),
+	"packaging":    ("https://packaging.pypa.io/en/stable", None),
+	"matplotlib":   ("https://matplotlib.org/stable", None),
 	"pyToolSphinx": ("https://pyTooling.github.io/pyTooling.Sphinx/", None),
 	"pyToolGitHub": ("https://pyTooling.github.io/pyTooling.GitHub/", None),
 }
