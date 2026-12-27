@@ -30,6 +30,9 @@ Version 10.x (2026)
      * Nets: a :class:`~pyTooling.Graph.Layout.Router.Connections.Net` joins a driver with several sinks by a tree with
        junctions (:class:`~pyTooling.Graph.Layout.Router.Connections.NetRoute`). Sinks, which can't be reached, are
        reported as an :exc:`~pyTooling.Graph.Layout.Router.Connections.UnreachedSinksWarning`.
+     * Lines of different routes on top of each other are spread into parallel tracks, without new crossings (parameters
+       ``nudgeSpacing`` and ``nudge``). Free terminals slide along their side
+       (:attr:`Terminal.Slide <pyTooling.Graph.Layout.Router.Terminal.Slide>`).
 
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
