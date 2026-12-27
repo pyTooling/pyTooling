@@ -62,6 +62,9 @@ coordinates.
 """
 
 
+_ANY = 4
+"""The heading of a goal, which a route may leave in any direction."""
+
 _UNREACHED = 1 << 62
 """The cost of a state not reached yet: more than any route costs."""
 
@@ -72,21 +75,24 @@ def _bendTable() -> tuple[tuple[int, ...], ...]:
 
 	A route comes from one place with a given heading, and has to leave the other place with a given heading.
 
-	:returns: A 4-tuple containing a 36-tuple of bend counts per heading at the goal. The index in the inner tuple is
-	          ``12 * a + 4 * b + heading``: ``a`` is 0, 1 or 2, if the goal is left of, at or right of the start, ``b`` is
-	          0, 1 or 2, if it's above, at or below the start, and ``heading`` is the heading at the start.
+	:returns: A 5-tuple containing a 36-tuple of bend counts per heading at the goal, the last one for any heading there.
+	          The index in the inner tuple is ``12 * a + 4 * b + heading``: ``a`` is 0, 1 or 2, if the goal is left of, at
+	          or right of the start, ``b`` is 0, 1 or 2, if it's above, at or below the start, and ``heading`` is the
+	          heading at the start.
 	"""
 	stepX =  (1, 0, -1, 0)
 	stepY =  (0, 1, 0, -1)
 	tables = []
-	for goalHeading in range(4):
+	for goalHeading in (0, 1, 2, 3, None):
 		table = []
 		for deltaX in (-1, 0, 1):
 			for deltaY in (-1, 0, 1):
 				for heading in range(4):
 					ahead =     deltaX * stepX[heading] + deltaY * stepY[heading]
 					sidewards = deltaX * stepY[heading] + deltaY * stepX[heading]
-					if heading == goalHeading:
+					if goalHeading is None:
+						bends = (0 if sidewards == 0 else 1) if ahead >= 0 else 2
+					elif heading == goalHeading:
 						bends = 4 if ahead < 0 else 2 if sidewards != 0 else 0
 					elif heading == goalHeading ^ 2:
 						bends = 4 if sidewards == 0 else 2
@@ -247,24 +253,27 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 	def Find(
 		self,
 		starts: list[tuple[int, int, int]],
-		goals:  list[tuple[int, int, int]]
+		goals:  list[tuple[int, int, int]],
+		tree:   Nullable[list[_Rectangle]] = None
 	) -> Nullable[tuple[int, list[tuple[int, int]], int, int]]:
 		"""
-		Find the cheapest way from one of several starts to one of several goals.
+		Find the cheapest way from one of several starts to one of several goals, or to the nearest point of a tree.
 
 		:param starts: The starts: node, heading, with which the route arrives there, and the cost up to the node.
 		:param goals:  The goals: node, heading, with which the route has to leave there, and the cost from the node on.
+		:param tree:   Optional, the lines of a tree, each as the box around it; the route may end anywhere on them.
+		               Default: ``None``, no tree.
 		:returns:      A 4-tuple consisting of:
 
 		               * The cost.
 		               * The points of the route: the start's node, the bends and the goal's node, in a list; it may contain
 		                 further points on straight lines.
 		               * The index of the start.
-		               * The index of the goal.
+		               * The index of the goal, or ``-1`` for a point of the tree.
 
 		               Or ``None``, if no way exists.
 		"""
-		if len(starts) == 0 or len(goals) == 0:
+		if len(starts) == 0 or (len(goals) == 0 and tree is None):
 			return None
 
 		graph =    self._graph
@@ -279,10 +288,22 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 		edges =    self._edges
 		bendCost = self._bendCost
 
-		goalList = [
-			(nodeX[node], nodeY[node], node, heading, cost, index, [bends * bendCost for bends in _BENDS[heading]])
-			for index, (node, heading, cost) in enumerate(goals)
-		]
+		# The places of the goals for the search, and for the lower bound of the cost to them.
+		goalList = []
+		areas =    []
+		for index, (node, heading, cost) in enumerate(goals):
+			x = nodeX[node]
+			y = nodeY[node]
+			goalList.append((x, y, node, heading, cost, index))
+			areas.append((x, y, x, y, cost, [bends * bendCost for bends in _BENDS[heading]]))
+
+		lines = [] if tree is None else tree
+		for lowX, lowY, highX, highY in lines:
+			areas.append((lowX, lowY, highX, highY, 0, [bends * bendCost for bends in _BENDS[_ANY]]))
+			for x, y in {(lowX, lowY), (highX, highY)}:
+				node = graph.FindNode(x, y)
+				if node is not None:
+					goalList.append((x, y, node, _ANY, 0, -1))
 
 		def estimate(node: int, heading: int) -> int:
 			"""
@@ -295,21 +316,21 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 			x =    nodeX[node]
 			y =    nodeY[node]
 			best = None
-			for goalX, goalY, _, _, cost, _, bendCosts in goalList:
-				if goalX > x:
-					bound = cost + goalX - x
+			for lowX, lowY, highX, highY, cost, bendCosts in areas:
+				if lowX > x:
+					bound = cost + lowX - x
 					index = heading + 24
-				elif goalX < x:
-					bound = cost + x - goalX
+				elif highX < x:
+					bound = cost + x - highX
 					index = heading
 				else:
 					bound = cost
 					index = heading + 12
 
-				if goalY > y:
-					bound += goalY - y + bendCosts[index + 8]
-				elif goalY < y:
-					bound += y - goalY + bendCosts[index]
+				if lowY > y:
+					bound += lowY - y + bendCosts[index + 8]
+				elif highY < y:
+					bound += y - highY + bendCosts[index]
 				else:
 					bound += bendCosts[index + 4]
 
@@ -334,15 +355,21 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 				costs[number] = cost
 				heappush(heap, (cost + bound, -cost, number))
 
-			for _, _, goalNode, goalHeading, goalCost, goalIndex, _ in goalList:
+			for _, _, goalNode, goalHeading, goalCost, goalIndex in goalList:
 				if goalNode == node and goalHeading != heading ^ 2:
 					total = cost + goalCost
-					if goalHeading != heading:
+					if goalHeading != heading and goalHeading != _ANY:
 						total += bendCost
 
 					if total < limit:
 						limit = total
-						final = (number, node, goalIndex)
+						final = (number, node, node, goalIndex)
+
+			x = nodeX[node]
+			y = nodeY[node]
+			if cost < limit and any(lowX <= x <= highX and lowY <= y <= highY for lowX, lowY, highX, highY in lines):
+				limit = cost
+				final = (number, node, node, -1)
 
 		while len(heap) > 0:
 			total, cost, state = heappop(heap)
@@ -368,7 +395,7 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 			y =       nodeY[node]
 			run =     runs[place]
 			forward = leaving < 2
-			for goalX, goalY, goalNode, goalHeading, goalCost, goalIndex, _ in goalList:
+			for goalX, goalY, goalNode, goalHeading, goalCost, goalIndex in goalList:
 				if ((goalX - x) if horizontal else (goalY - y)) * (1 if forward else -1) <= 0:
 					continue
 
@@ -398,12 +425,35 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 
 				if goalHeading == heading ^ 2:
 					continue
-				elif goalHeading != heading:
+				elif goalHeading != heading and goalHeading != _ANY:
 					total += bendCost
 
 				if total < limit:
 					limit = total
-					final = (state, bend, goalIndex)
+					final = (state, bend, goalNode, goalIndex)
+
+			# The lines of the tree crossing the ray.
+			for lowX, lowY, highX, highY in lines:
+				if horizontal:
+					if lowX != highX or not (lowY <= y <= highY) or (lowX <= x if forward else lowX >= x):
+						continue
+
+					bend = nodes.get((lowX, y))
+				else:
+					if lowY != highY or not (lowX <= x <= highX) or (lowY <= y if forward else lowY >= y):
+						continue
+
+					bend = nodes.get((x, lowY))
+
+				if bend is None:
+					continue
+
+				bendPlace = bend if horizontal else vertical[bend]
+				if runs[bendPlace] == run:
+					total = cost + (costTo[bendPlace] - costFrom[place] if forward else costTo[place] - costFrom[bendPlace])
+					if total < limit:
+						limit = total
+						final = (state, bend, bend, -1)
 
 			key = 4 * node + leaving
 			if key not in edges:
@@ -431,9 +481,8 @@ class _OneBendSearch(metaclass=ExtendedType, slots=True):
 			return None
 
 		# Trace the way back: each step is a leg, or two legs with a bend at the crossing of their lines.
-		state, bend, goalIndex = final
-		goalNode = goals[goalIndex][0]
-		points =   [(nodeX[goalNode], nodeY[goalNode]), (nodeX[bend], nodeY[bend])]
+		state, bend, goalNode, goalIndex = final
+		points = [(nodeX[goalNode], nodeY[goalNode]), (nodeX[bend], nodeY[bend])]
 		while True:
 			node, _, leaving = states[state] if state >= 0 else startStates[~state][:3]
 			points.append((nodeX[node], nodeY[node]))

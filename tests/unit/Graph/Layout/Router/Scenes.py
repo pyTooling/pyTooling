@@ -41,7 +41,7 @@ from typing                                    import Iterable, Mapping
 from pyTooling.Cartesian2D                     import Point2D, BoundingBox2D
 from pyTooling.Graph.Layout                    import PortSide
 from pyTooling.Graph.Layout.Router             import ObstacleKind, Obstacle, Terminal, candidateTerminals
-from pyTooling.Graph.Layout.Router.Connections import Connector, Route
+from pyTooling.Graph.Layout.Router.Connections import Connector, ConnectorRoute, Net, NetRoute, Route
 from pyTooling.Graph.Layout.Router.Orthogonal  import OrthogonalRouter
 
 
@@ -157,6 +157,23 @@ def createConnectors(solids: list[Obstacle], pairs: Iterable[tuple[int, int]]) -
 	]
 
 
+def randomNets(solids: list[Obstacle], count: int, seed: int) -> list[Net]:
+	"""
+	Return nets with 1 to 4 sinks between pins on the east and west sides of boxes; no two terminals are at one place.
+
+	:param solids: The boxes.
+	:param count:  Number of nets.
+	:param seed:   Seed of the random numbers.
+	:returns:      The nets, whose keys are ``net0``, ``net1``, ..., in a list.
+	"""
+	random = Random(seed)
+	pins =   [
+		pin(solid, side, offset) for solid in solids for side in (PortSide.East, PortSide.West) for offset in (6, 13, 20)
+	]
+	random.shuffle(pins)
+	return [Net(f"net{number}", pins.pop(), [pins.pop() for _ in range(random.randint(1, 4))]) for number in range(count)]
+
+
 def pin(obstacle: Obstacle, side: PortSide, offset: float) -> Terminal:
 	"""
 	Return a terminal at a fixed place of a box.
@@ -180,7 +197,8 @@ def violations(router: OrthogonalRouter, routes: Mapping[object, Route]) -> list
 	Check the invariants of all routes.
 
 	Each line is horizontal or vertical, no line passes a solid box, no point is superfluous, and a route starts and ends
-	at its terminals, perpendicular to their sides.
+	at its terminals, perpendicular to their sides. The branches of a net start on a branch before them, and meet it only
+	there.
 
 	:param router: The router.
 	:param routes: The routes.
@@ -207,16 +225,65 @@ def violations(router: OrthogonalRouter, routes: Mapping[object, Route]) -> list
 				if first.X == second.X == third.X or first.Y == second.Y == third.Y:
 					found.append(f"{key}: doesn't bend at {second!r}")
 
-		for terminal, point, neighbour in (
-			(route.SourceTerminal,      route.Points[0],  route.Points[1]),
-			(route.DestinationTerminal, route.Points[-1], route.Points[-2])
-		):
+		if isinstance(route, ConnectorRoute):
+			ends = [
+				(route.SourceTerminal,      route.Points[0],  route.Points[1]),
+				(route.DestinationTerminal, route.Points[-1], route.Points[-2])
+			]
+		else:
+			ends = [(route.Net.Driver, route.Branches[0][0], route.Branches[0][1])]
+			ends.extend([(sink, branch[-1], branch[-2]) for sink, branch in zip(route.Sinks, route.Branches)])
+			found.extend([f"{key}: {text}" for text in treeViolations(route)])
+
+		for terminal, point, neighbour in ends:
 			if point.X != terminal.Point.X or point.Y != terminal.Point.Y:
 				found.append(f"{key}: ends beside {terminal!r}")
 
 			dx, dy = DIRECTIONS[terminal.Side]
 			if (neighbour.X - point.X) * dx + (neighbour.Y - point.Y) * dy <= 0:
 				found.append(f"{key}: isn't perpendicular at {terminal!r}")
+
+	return found
+
+
+def treeViolations(route: NetRoute) -> list[str]:
+	"""
+	Check that the branches of a net's route are one tree.
+
+	:param route: The route.
+	:returns:     Descriptions of the violations, in a list.
+	"""
+	found =     []
+	junctions = [(junction.X, junction.Y) for junction in route.Junctions]
+	starts =    []
+	tree =      []
+	for number, branch in enumerate(route.Branches):
+		start = branch[0]
+		lines = [
+			(min(first.X, second.X), min(first.Y, second.Y), max(first.X, second.X), max(first.Y, second.Y))
+			for first, second in zip(branch, branch[1:])
+		]
+		if number > 0:
+			starts.append((start.X, start.Y))
+			meetings = set()
+			for lowX, lowY, highX, highY in lines:
+				for treeLowX, treeLowY, treeHighX, treeHighY in tree:
+					fromX = max(lowX, treeLowX)
+					fromY = max(lowY, treeLowY)
+					toX =   min(highX, treeHighX)
+					toY =   min(highY, treeHighY)
+					if fromX <= toX and fromY <= toY:
+						meetings.update({(fromX, fromY), (toX, toY)})
+
+			if any(abs(x - start.X) > 1e-3 or abs(y - start.Y) > 1e-3 for x, y in meetings):
+				found.append(f"branch {number} meets the tree behind its start")
+			elif len(meetings) == 0:
+				found.append(f"branch {number} starts beside the tree")
+
+		tree.extend(lines)
+
+	if sorted(set(starts)) != sorted(junctions):
+		found.append("the junctions aren't the starts of the branches")
 
 	return found
 
