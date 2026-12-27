@@ -281,16 +281,7 @@ others, unpack them into the list:
      classifiers=(*DEFAULT_CLASSIFIERS, "Topic :: Software Development :: Libraries")
    ))
 
-==================================== ========================================================
-Parameter ``classifiers``            Classifiers
-==================================== ========================================================
-omitted                              the default classifiers
-``(*DEFAULT_CLASSIFIERS, "...")``    the default classifiers and your own ones
-``("...", )``                        only your own classifiers
-``()``                               none
-==================================== ========================================================
-
-In all cases, the following classifiers are added, so there is no need to specify them in parameter ``classifiers``:
+The following classifiers are added implicitly, so there is no need to specify them in parameter ``classifiers``:
 
 Python versions
   Always add ``Programming Language :: Python :: 3 :: Only``. |br|
@@ -301,6 +292,22 @@ Development status
 
 Pytest plugins
   If parameter ``pytestPlugins`` is given, ``Framework :: Pytest`` is added.
+
+With ``implicitClassifiers=False``, none of them is added. So a package can have every combination of classifiers:
+
++-----------------------------------+----------------------------------+---------------------------------------------+
+| Parameter ``classifiers``         | ``implicitClassifiers=True``     | ``implicitClassifiers=False``               |
++===================================+==================================+=============================================+
+| omitted                           | Default and implicit classifiers | Default classifiers only                    |
++-----------------------------------+----------------------------------+---------------------------------------------+
+| ``(*DEFAULT_CLASSIFIERS, "...")`` | Default, implicit and your own   | Default classifiers and your own            |
+|                                   | classifiers                      | classifiers                                 |
++-----------------------------------+----------------------------------+---------------------------------------------+
+| ``("...", )``                     | Implicit and your own            | Your own classifiers only                   |
+|                                   | classifiers                      |                                             |
++-----------------------------------+----------------------------------+---------------------------------------------+
+| ``()``                            | Implicit classifiers only        | No classifier                               |
++-----------------------------------+----------------------------------+---------------------------------------------+
 
 The license specified by parameter ``license`` isn't a classifier, but an SPDX expression, see
 :ref:`PACKAGING/Descriptions/License`. A ``License ::`` classifier in parameter ``classifiers`` is kept, but reported as

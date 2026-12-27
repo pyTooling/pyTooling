@@ -52,6 +52,11 @@ Version 10.x (2026)
        ``reroutingPasses``).
      * New documentation page :ref:`STRUCT/Graph/Router`.
 
+   * :mod:`pyTooling.Packaging`
+
+     * ``DescribePythonPackage(implicitClassifiers=False)`` adds no classifiers for the Python versions, the development
+       status and pytest plugins, so a package can have the default classifiers or its own classifiers only.
+
    .. rubric:: Changes
 
    * :mod:`pyTooling.Graph.Layout`
