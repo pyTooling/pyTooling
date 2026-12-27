@@ -32,6 +32,8 @@ Version 10.x (2026)
      * The ports of a compound vertex are hierarchical ports: links connect the edges outside with the content of its
        regions (:attr:`PortPlacement.IsHierarchical <pyTooling.Graph.Layout.PortPlacement.IsHierarchical>`).
      * Links between vertices of different subgraphs are routed across the borders of the compound vertices.
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws compound vertices with their regions, e.g. composite
+       states and hierarchical blocks (:ref:`STRUCT/Graph/Layout/Compound`).
 
    * :mod:`pyTooling.Graph.Layout.Router`
 
