@@ -14,6 +14,14 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
+   * :mod:`pyTooling.Graph.GraphML`
+
+     * :meth:`GraphMLDocument.FromGraph() <pyTooling.Graph.GraphML.GraphMLDocument.FromGraph>` writes the weights of
+       vertices, edges and links, the kinds of edges and links, and the key-value-pairs of the graph and its subgraphs.
+     * :meth:`AttributeTypes.FromValue() <pyTooling.Graph.GraphML.AttributeTypes.FromValue>` returns the attribute type
+       of a value, :meth:`AttributeTypes.Union() <pyTooling.Graph.GraphML.AttributeTypes.Union>` the type fitting two
+       types.
+
    * :mod:`pyTooling.Graph.Layout`
 
      * ``LayeredLayout(modelOrder=True)`` keeps the order, in which the graph's vertices and edges were created, where
@@ -80,6 +88,12 @@ Version 10.x (2026)
 
      * :meth:`Vertex.Delete() <pyTooling.Graph.Vertex.Delete>` removes the vertex from its component and its views,
        where it was still listed. A component without vertices is removed from the graph.
+
+   * :mod:`pyTooling.Graph.GraphML`
+
+     * Numbers and booleans are declared as ``int``, ``long``, ``double`` or ``boolean``. All values were declared as
+       ``string``, so a viewer couldn't sort or scale by them.
+     * A key-value-pair named ``Value`` got lost in the attribute ``value``.
 
    * :mod:`pyTooling.Graph.Layout`
 
