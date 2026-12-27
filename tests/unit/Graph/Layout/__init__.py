@@ -35,7 +35,7 @@ from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 from pyTooling.Graph               import Graph, Vertex
 from pyTooling.Graph.Layout        import LayoutDirection, LayoutError, DuplicatePlacementError, DuplicateRouteError, \
-                                          DuplicatePortPlacementError, DuplicatePortError, DuplicateGroupError, \
+                                          DuplicateNamedPortError, DuplicatePortError, DuplicateGroupError, \
                                           DuplicateBorderPortError, NotInSameLayoutError, PortSide, PortConstraint, \
                                           EdgeEnd, Port, Base, BaseWithBoundingBox, VertexPlacement, PortPlacement, \
                                           EdgeRoute, EdgeLabelPlacement, GroupPlacement, BorderPortPlacement, \
@@ -229,13 +229,13 @@ class NamedPort(Testcase):
 		placement = VertexPlacement(Vertex(), "", BoundingBox2D(0, 0, 20, 10), 0, 0)
 		PortPlacement("out", PortSide.East, Point2D(20, 4), parent=placement)
 
-		with self.assertRaises(DuplicatePortPlacementError) as context:
+		with self.assertRaises(DuplicateNamedPortError) as context:
 			PortPlacement("out", PortSide.West, Point2D(0, 4), parent=placement)
 		self.assertEqual("Port is placed at this vertex already.", str(context.exception))
 
 	def test_DuplicatePortError(self) -> None:
 		"""The former name of the exception is an alias until v11.0.0."""
-		self.assertIs(DuplicatePortPlacementError, DuplicatePortError)
+		self.assertIs(DuplicateNamedPortError, DuplicatePortError)
 
 	def test_NamedPort_Parameters(self) -> None:
 		point = Point2D(0, 0)
