@@ -119,6 +119,10 @@ Version 10.x (2026)
 
    .. rubric:: Documentation
 
+   * The example of the doubly linked list on the start page imports from :mod:`pyTooling.LinkedList`. Wrong and missing
+     links are corrected, also to matplotlib and packaging. Descriptions of properties and constants with a colon are
+     displayed completely.
+
    * :mod:`pyTooling.Packaging`
 
      * The page :ref:`PACKAGING/Descriptions/Python` explains, how parameter ``classifiers`` replaces or extends the

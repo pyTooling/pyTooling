@@ -501,11 +501,11 @@ A trace renders as a **Gantt chart**: one row per timespan, in the tree's order 
 and a :class:`~pyTooling.Tracing.Render.Renderer` draws what it arranged - so a second backend draws the same chart
 without repeating the arrangement. The layout:
 
-* A bar keeps the times it was built from: :attr:`~pyTooling.Tracing.Render.GanttBar.BeginTime` and
-  :attr:`~pyTooling.Tracing.Render.GanttBar.EndTime` are what the trace recorded, while
-  :attr:`~pyTooling.Tracing.Render.GanttBar.Begin` and :attr:`~pyTooling.Tracing.Render.GanttBar.End` are the same
-  times as seconds after the trace began, which is the scale a chart is drawn on. A running timespan ends at the
-  layout's current time.
+* A bar keeps the times it was built from: :attr:`~pyTooling.Diagram.Gantt.Bar.Begin` and
+  :attr:`~pyTooling.Diagram.Gantt.Bar.End` are what the trace recorded, while
+  :attr:`~pyTooling.Diagram.Gantt.Bar.BeginSinceOriginInSeconds` and
+  :attr:`~pyTooling.Diagram.Gantt.Bar.EndSinceOriginInSeconds` are the same times as seconds after the trace began,
+  which is the scale a chart is drawn on. A running timespan ends at the layout's current time.
 * The pipeline and a called workflow are a line from their begin to their end, a job is a bar. A job's waiting
   timespan (``queued``) is a light gray bar in front of the job's bar. A job that didn't start yet has only its waiting
   bar, on a row of its own.

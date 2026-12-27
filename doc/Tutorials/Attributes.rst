@@ -389,9 +389,10 @@ Step 2: ask one object what it offers
 
       .. attention::
 
-         :meth:`~pyTooling.MetaClasses.ExtendedType.GetMethodsWithAttributes` returns a **dictionary** of method to
-         attributes, so iterating it yields methods. ``.items()`` is what gives the pairs; iterating the result directly
-         and unpacking raises ``TypeError: cannot unpack non-iterable function object``.
+         :meth:`GetMethodsWithAttributes() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.GetMethodsWithAttributes>`
+         returns a **dictionary** of method to attributes, so iterating it yields methods. ``.items()`` is what gives
+         the pairs; iterating the result directly and unpacking raises
+         ``TypeError: cannot unpack non-iterable function object``.
 
       ``OnError`` is a perfectly ordinary public method; it is absent from the result because it carries no ``@Hook``,
       not because of how it is named. That is the whole difference from a naming convention.
@@ -473,7 +474,8 @@ Step 3: build a hierarchy and filter by it
 
          So an application wanting *every* plug-in has to ask each attribute class it defines. Where sub-class matching
          *is* wanted for free, it comes from
-         :meth:`~pyTooling.MetaClasses.ExtendedType.GetMethodsWithAttributes` with :pycode:`predicate=Plugin`, and from
+         :meth:`GetMethodsWithAttributes() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.GetMethodsWithAttributes>`
+         with :pycode:`predicate=Plugin`, and from
          :meth:`~pyTooling.Attributes.Attribute.GetAttributes` with :pycode:`includeSubClasses=True` - both of which
          test ``isinstance`` rather than reading one registry.
 

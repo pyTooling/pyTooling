@@ -38,7 +38,7 @@ A data model to write out GraphML XML files.
 """
 from __future__            import annotations
 
-from enum                  import Enum, auto
+from enum                  import Enum
 from math                  import isinf, isnan
 from pathlib               import Path
 from typing                import Any, ClassVar, Union, Optional as Nullable
@@ -71,11 +71,11 @@ class AttributeContext(Enum):
 
 	An attribute context describes to what kind of GraphML node an attribute can be applied.
 	"""
-	GraphML = auto()
-	Graph = auto()
-	Node = auto()
-	Edge = auto()
-	Port = auto()
+	GraphML = 0  #: The attribute applies to the document.
+	Graph =   1  #: The attribute applies to graphs.
+	Node =    2  #: The attribute applies to nodes.
+	Edge =    3  #: The attribute applies to edges.
+	Port =    4  #: The attribute applies to ports of nodes.
 
 	def __str__(self) -> str:
 		"""
@@ -93,12 +93,12 @@ class AttributeTypes(Enum):
 
 	An attribute type describes what datatype can be applied to an attribute.
 	"""
-	Boolean = auto()
-	Int = auto()
-	Long = auto()
-	Float = auto()
-	Double = auto()
-	String = auto()
+	Boolean = 0  #: ``true`` or ``false``.
+	Int =     1  #: An integer of 32 bits.
+	Long =    2  #: An integer of 64 bits.
+	Float =   3  #: A floating-point number of 32 bits.
+	Double =  4  #: A floating-point number of 64 bits.
+	String =  5  #: Any text.
 
 	def __str__(self) -> str:
 		"""
@@ -158,8 +158,8 @@ class AttributeTypes(Enum):
 @export
 class EdgeDefault(Enum):
 	"""An enumeration describing the default edge direction."""
-	Undirected = auto()
-	Directed = auto()
+	Undirected = 0
+	Directed =   1
 
 	def __str__(self) -> str:
 		"""
@@ -173,9 +173,9 @@ class EdgeDefault(Enum):
 @export
 class ParsingOrder(Enum):
 	"""An enumeration describing the parsing order of the graph's representation."""
-	NodesFirst = auto()     #: First, all nodes are given, then followed by all edges.
-	AdjacencyList = auto()
-	Free = auto()
+	NodesFirst =    0  #: First, all nodes are given, then followed by all edges.
+	AdjacencyList = 1
+	Free =          2
 
 	def __str__(self) -> str:
 		"""
@@ -189,8 +189,8 @@ class ParsingOrder(Enum):
 @export
 class IDStyle(Enum):
 	"""An enumeration describing the style of identifiers (IDs)."""
-	Canonical = auto()
-	Free = auto()
+	Canonical = 0
+	Free =      1
 
 	def __str__(self) -> str:
 		"""
