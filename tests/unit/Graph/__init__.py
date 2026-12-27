@@ -2442,6 +2442,22 @@ class EntryAndExitPoints(Testcase):
 		self.assertFalse(outer.IsEntryPoint)
 		self.assertFalse(outer.IsExitPoint)
 
+	def test_SingleVertex(self) -> None:
+		"""A vertex iterates its key-value-pairs, so it isn't an iterable of vertices."""
+		graph =  Graph()
+		vertex = Vertex(graph=graph)
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(TypeError) as context:
+					setattr(graph, propertyName, vertex)
+
+				self.assertEqual(
+					f"Parameter '{parameterName}' is a single element, not an iterable of elements.", str(context.exception)
+				)
+				self.assertListEqual(["Got type 'pyTooling.Graph.Vertex'."], context.exception.__notes__)
+				self.assertIsNone(getattr(graph, propertyName))
+
 	def test_NotIterable(self) -> None:
 		graph = Graph()
 

@@ -307,7 +307,11 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 
 		self._children = []
 		if children is not None:
-			if not isinstance(children, Iterable):
+			if isinstance(children, Node):
+				ex = TypeError("Parameter 'children' is a single element, not an iterable of elements.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
+				raise ex
+			elif not isinstance(children, Iterable):
 				ex = TypeError("Parameter 'children' is not iterable.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
 				raise ex
@@ -643,6 +647,8 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 		Add multiple children nodes to the current node of the tree.
 
 		:param children:            The list of children nodes to be added to the tree.
+		:raises ValueError:         If parameter 'children' is None.
+		:raises TypeError:          If parameter 'children' is not iterable.
 		:raises TypeError:          If parameter ``children`` contains an item, which is not a :class:`Node`.
 		:raises AlreadyInTreeError: If parameter ``children`` contains an item, which is already a node in the tree.
 
@@ -653,6 +659,17 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 		   :meth:`AddChild`
 		      |rarr| Add a child node to the tree.
 		"""
+		if children is None:
+			raise ValueError("Parameter 'children' is None.")
+		elif isinstance(children, Node):
+			ex = TypeError("Parameter 'children' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
+			raise ex
+		elif not isinstance(children, Iterable):
+			ex = TypeError("Parameter 'children' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
+			raise ex
+
 		for child in children:
 			if not isinstance(child, Node):
 				ex = TypeError(f"Item '{child}' in parameter 'children' is not of type 'Node'.")
@@ -732,6 +749,10 @@ class Node(KeyValuePairsMixin, Generic[IDType, ValueType], metaclass=ExtendedTyp
 		"""
 		if children is None:
 			raise ValueError("Parameter 'children' is None.")
+		elif isinstance(children, Node):
+			ex = TypeError("Parameter 'children' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
+			raise ex
 		elif not isinstance(children, Iterable):
 			ex = TypeError("Parameter 'children' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")

@@ -538,6 +538,52 @@ class SplitTree(Testcase):
 
 		self.assertEqual("Parameter 'children' is None.", str(context.exception))
 
+	def test_Children_Node(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Node(children=Node())
+
+		self.assertEqual("Parameter 'children' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Tree.Node'."], context.exception.__notes__)
+
+	def test_AddChildren_Node(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		root = Node()
+
+		with self.assertRaises(TypeError) as context:
+			root.AddChildren(Node())
+
+		self.assertEqual("Parameter 'children' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Tree.Node'."], context.exception.__notes__)
+
+	def test_AddChildren_None(self) -> None:
+		root = Node()
+
+		with self.assertRaises(ValueError) as context:
+			root.AddChildren(None)
+
+		self.assertEqual("Parameter 'children' is None.", str(context.exception))
+
+	def test_AddChildren_NotIterable(self) -> None:
+		root = Node()
+
+		with self.assertRaises(TypeError) as context:
+			root.AddChildren(2)
+
+		self.assertEqual("Parameter 'children' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_RemoveChildren_Node(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		root =  Node()
+		child = Node(parent=root)
+
+		with self.assertRaises(TypeError) as context:
+			root.RemoveChildren(child)
+
+		self.assertEqual("Parameter 'children' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Tree.Node'."], context.exception.__notes__)
+
 	def test_RemoveChildren_NotIterable(self) -> None:
 		root = Node()
 

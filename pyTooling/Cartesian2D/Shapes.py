@@ -84,6 +84,10 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 		self._ports = None
 		if ports is None:
 			return
+		elif isinstance(ports, Element2D):
+			ex = TypeError("Parameter 'ports' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(ports)}'.")
+			raise ex
 		elif not isinstance(ports, Iterable):
 			ex = TypeError("Parameter 'ports' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(ports)}'.")
@@ -689,6 +693,10 @@ class LabelsMixin(metaclass=ExtendedType, mixin=True):
 		self._labels = None
 		if labels is None:
 			return
+		elif isinstance(labels, Element2D):
+			ex = TypeError("Parameter 'labels' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(labels)}'.")
+			raise ex
 		elif not isinstance(labels, Iterable):
 			ex = TypeError("Parameter 'labels' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(labels)}'.")
@@ -2385,6 +2393,10 @@ class Polygon(Geometry2D[Coordinate], DerivedElementsMixin, Generic[Coordinate])
 
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
+		elif isinstance(points, Element2D):
+			ex = TypeError("Parameter 'points' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
 		elif not isinstance(points, Iterable):
 			ex = TypeError("Parameter 'points' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
@@ -5505,6 +5517,10 @@ class Circle(EllipticalGeometry2D[Coordinate], Generic[Coordinate]):
 		"""
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
+		elif isinstance(points, Element2D):
+			ex = TypeError("Parameter 'points' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
 		elif not isinstance(points, Iterable):
 			ex = TypeError("Parameter 'points' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
@@ -9341,6 +9357,10 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		if segments is None:
 			raise ValueError("Parameter 'segments' is None.")
+		elif isinstance(segments, Element2D):
+			ex = TypeError("Parameter 'segments' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(segments)}'.")
+			raise ex
 		elif not isinstance(segments, Iterable):
 			ex = TypeError("Parameter 'segments' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(segments)}'.")
@@ -10116,6 +10136,10 @@ class Polyline(Path[Coordinate], Generic[Coordinate]):
 
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
+		elif isinstance(points, Element2D):
+			ex = TypeError("Parameter 'points' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
 		elif not isinstance(points, Iterable):
 			ex = TypeError("Parameter 'points' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")

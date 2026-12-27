@@ -2377,6 +2377,10 @@ class BaseGraph(
 	def EntryPoints(self, entryPoints: Nullable[Iterable[Vertex]]) -> None:
 		if entryPoints is None:
 			self._entryPoints = None
+		elif isinstance(entryPoints, Vertex):
+			ex = TypeError("Parameter 'entryPoints' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(entryPoints)}'.")
+			raise ex
 		elif not isinstance(entryPoints, Iterable):
 			ex = TypeError("Parameter 'entryPoints' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(entryPoints)}'.")
@@ -2431,6 +2435,10 @@ class BaseGraph(
 	def ExitPoints(self, exitPoints: Nullable[Iterable[Vertex]]) -> None:
 		if exitPoints is None:
 			self._exitPoints = None
+		elif isinstance(exitPoints, Vertex):
+			ex = TypeError("Parameter 'exitPoints' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(exitPoints)}'.")
+			raise ex
 		elif not isinstance(exitPoints, Iterable):
 			ex = TypeError("Parameter 'exitPoints' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(exitPoints)}'.")
