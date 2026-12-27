@@ -10,7 +10,7 @@ release.
 Version 10.x (2026)
 *******************
 
-.. topic:: :gh:`v10.10.0 - unreleased <pyTooling/pyTooling/releases/v10.10.0>`
+.. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
 
    .. rubric:: New Features
 
