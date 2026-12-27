@@ -150,7 +150,8 @@ Two mechanics are worth knowing before writing one for real:
 ``RegisteringMeta.Registry`` is callable as :pycode:`Point.Registry()`, not as :pycode:`point.Registry()` - the
 same relation as an instance method to an object. This is how a "class property" is built, and why
 :class:`~pyTooling.MetaClasses.ExtendedType` can add
-``GetMethodsWithAttributes()`` to every class it creates.
+:meth:`GetMethodsWithAttributes() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.GetMethodsWithAttributes>`
+to every class it creates.
 
 .. attention::
 
