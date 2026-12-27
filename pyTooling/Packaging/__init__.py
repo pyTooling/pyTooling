@@ -765,15 +765,12 @@ def DescribePythonPackage(
 
 	.. topic:: Handling of package classifiers
 
-	   To reduce redundantly provided parameters to this function (e.g. supported ``pythonVersions``), only additional
-	   classifiers should be provided via parameter ``classifiers``. The supported Python versions will be implicitly
-	   converted to package classifiers, so no need to specify them in parameter ``classifiers``.
+	   If parameter ``classifiers`` is omitted, the package gets the classifiers in :data:`DEFAULT_CLASSIFIERS`. A given
+	   list replaces them; to keep the default classifiers and add others, unpack them into the list:
+	   ``(*DEFAULT_CLASSIFIERS, "Topic :: Software Development :: Libraries")``.
 
-	   The following classifiers are implicitly handled:
-
-	   license
-	     The license specified by parameter ``license`` is translated into a classifier. |br|
-	     See also :meth:`pyTooling.Licensing.License.PythonClassifier`
+	   In both cases, the following classifiers are added, so there is no need to specify them in parameter
+	   ``classifiers``:
 
 	   Python versions
 	     Always add ``Programming Language :: Python :: 3 :: Only``. |br|
@@ -781,6 +778,12 @@ def DescribePythonPackage(
 
 	   Development status
 	     The development status specified by parameter ``developmentStatus`` is translated to a classifier and added.
+
+	   Pytest plugins
+	     If parameter ``pytestPlugins`` is given, ``Framework :: Pytest`` is added.
+
+	   The license specified by parameter ``license`` isn't a classifier, but an SPDX expression in the package's
+	   metadata.
 
 	.. topic:: Handling of extra requirements
 

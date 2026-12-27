@@ -66,6 +66,13 @@ Version 10.x (2026)
 
      * A line leading around a box from a named port ran across the arrowhead of another edge entering at the same port.
 
+   .. rubric:: Documentation
+
+   * :mod:`pyTooling.Packaging`
+
+     * The page :ref:`PACKAGING/Descriptions/Python` explains, how parameter ``classifiers`` replaces or extends the
+       default classifiers.
+
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features

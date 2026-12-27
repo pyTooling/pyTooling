@@ -264,25 +264,33 @@ The gathered information be used to add further mappings in the result dictionar
 Handling of package classifiers
 ===============================
 
-When ``classifiers`` is omitted, the function starts with :data:`~pyTooling.Packaging.DEFAULT_CLASSIFIERS`.
-An explicit iterable replaces those defaults. Pass ``classifiers=()`` to start with an empty list, or unpack
-``DEFAULT_CLASSIFIERS`` into a new list to keep the defaults and add your own classifiers.
-
-In this example, ``options`` contains the other arguments to :func:`~pyTooling.Packaging.DescribePythonPackage`.
+If parameter ``classifiers`` is omitted, the package gets the classifiers in
+:data:`~pyTooling.Packaging.DEFAULT_CLASSIFIERS`. A given list replaces them. To keep the default classifiers and add
+others, unpack them into the list:
 
 .. code-block:: Python
 
-   from pyTooling.Packaging import DEFAULT_CLASSIFIERS, DescribePythonPackage
+   from setuptools import setup
 
-   custom_classifiers = ("Topic :: Software Development :: Libraries",)
-   with_defaults = DescribePythonPackage(**options)
-   with_custom = DescribePythonPackage(**options, classifiers=custom_classifiers)
-   without_defaults = DescribePythonPackage(**options, classifiers=())
-   with_extended_defaults = DescribePythonPackage(
-       **options, classifiers=[*DEFAULT_CLASSIFIERS, *custom_classifiers]
-   )
+   from pyTooling.Packaging import DescribePythonPackageHostedOnGitHub, DEFAULT_CLASSIFIERS
 
-The same rules for automatically generated classifiers apply in all four cases.
+   setup(**DescribePythonPackageHostedOnGitHub(
+     packageName="myPackage",
+     description="Shared helper functions.",
+     gitHubNamespace="myOrganization",
+     classifiers=(*DEFAULT_CLASSIFIERS, "Topic :: Software Development :: Libraries")
+   ))
+
+==================================== ========================================================
+Parameter ``classifiers``            Classifiers
+==================================== ========================================================
+omitted                              the default classifiers
+``(*DEFAULT_CLASSIFIERS, "...")``    the default classifiers and your own ones
+``("...", )``                        only your own classifiers
+``()``                               none
+==================================== ========================================================
+
+In all cases, the following classifiers are added, so there is no need to specify them in parameter ``classifiers``:
 
 Python versions
   Always add ``Programming Language :: Python :: 3 :: Only``. |br|
@@ -292,11 +300,11 @@ Development status
   The development status specified by parameter ``developmentStatus`` is translated to a classifier and added.
 
 Pytest plugins
-  When ``pytestPlugins`` is not ``None``, ``Framework :: Pytest`` is added if the classifier list does not
-  already contain it.
+  If parameter ``pytestPlugins`` is given, ``Framework :: Pytest`` is added.
 
-The ``license`` parameter supplies the SPDX expression in the ``license`` field. A ``License ::`` classifier
-passed explicitly is kept and reported as deprecated. See :ref:`PACKAGING/Descriptions/License`.
+The license specified by parameter ``license`` isn't a classifier, but an SPDX expression, see
+:ref:`PACKAGING/Descriptions/License`. A ``License ::`` classifier in parameter ``classifiers`` is kept, but reported as
+deprecated.
 
 .. seealso::
 
