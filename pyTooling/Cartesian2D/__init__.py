@@ -1016,8 +1016,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	# dropped:
 	# ValueType = TypeVar("ValueType", default=Any)
 	# class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate, ValueType]): ... _value: ValueType
-	_value:       Any                             #: Value of the element.
-	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
+	_value:        Any                             #: Value of the element.
+	_derivedFrom:  Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
+	_strokeMargin: float                           #: Half the width of the element's stroke, ``0`` without a stroke.
 
 	def __init__(
 		self,
@@ -1044,9 +1045,10 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		KeyValuePairsMixin.__init__(self, keyValuePairs)
 
 		# The derived class registers the element by assigning 'Parent' as its last statement.
-		self._parent =      None
-		self._value =       value
-		self._derivedFrom = None
+		self._parent =       None
+		self._value =        value
+		self._derivedFrom =  None
+		self._strokeMargin = 0
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: Nullable[Union[Group2D, Canvas2D]]) -> None:
@@ -1160,13 +1162,17 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
 
-		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports and its
-		labels. It's the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*.
-		An element without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
+		Decorations are drawn with an element, but aren't part of its geometry: the stroke of a drawable element, the
+		markers of a shape's ports and its labels. It's the *decorated bounding box* of :term:`SVG` 2, while
+		:attr:`BoundingBox` is its *object bounding box*. An element without decorations returns its :attr:`BoundingBox`.
+		The bounding box is in the element's frame.
+
+		A stroke is drawn centered on the line, so it adds half its width on each side. The tip of a corner with an acute
+		angle can lie outside of the bounding box.
 
 		:returns: A new bounding box.
 		"""
-		return self.BoundingBox
+		return self._AddStrokeMargin(self.BoundingBox)
 
 	@readonly
 	def AbsoluteDecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -1188,13 +1194,26 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Compute the axis-aligned bounding box of the element and its decorations rotated about its frame's origin.
 
-		An element without decorations returns :meth:`_RotatedBoundingBox`; a derived class with decorations adds them.
+		An element without decorations returns :meth:`_RotatedBoundingBox`; a derived class with more decorations than a
+		stroke adds them.
 
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the element's frame.
 		"""
-		return self._RotatedBoundingBox(sine, cosine)
+		return self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine))
+
+	def _AddStrokeMargin(self, box: BoundingBox2D) -> BoundingBox2D:
+		"""
+		Enlarge a bounding box of the element's geometry by half the width of the element's stroke on each side.
+
+		:param box: Bounding box of the element's geometry.
+		:returns:   A new bounding box, or the given one, if the element has no stroke.
+		"""
+		if (margin := self._strokeMargin) == 0:
+			return box
+
+		return BoundingBox2D(box._minX - margin, box._minY - margin, box._maxX + margin, box._maxY + margin)
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""

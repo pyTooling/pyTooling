@@ -1065,26 +1065,29 @@ class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate])
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing the shape, its port markers and its
-		labels.
+		Read-only property to return the smallest axis-aligned bounding box enclosing the shape, its stroke, its port
+		markers and its labels.
+
+		A stroke is drawn centered on the outline, so it adds half its width on each side. The tip of a corner with an acute
+		angle can lie outside of the bounding box.
 
 		The bounding box is in the shape's frame. A label's box is the estimate of
 		:attr:`Text.BoundingBox <pyTooling.Cartesian2D.Drawing.Text.BoundingBox>`.
 
 		:returns: A new bounding box.
 		"""
-		return self._UniteMarkerBoxes(self._UniteLabelBoxes(self.BoundingBox))
+		return self._UniteMarkerBoxes(self._UniteLabelBoxes(self._AddStrokeMargin(self.BoundingBox)))
 
 	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
-		Compute the axis-aligned bounding box of the shape, its port markers and its labels rotated about the shape's
-		frame's origin.
+		Compute the axis-aligned bounding box of the shape, its stroke, its port markers and its labels rotated about the
+		shape's frame's origin.
 
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the shape's frame.
 		"""
-		box = self._UniteRotatedMarkerBoxes(self._RotatedBoundingBox(sine, cosine), sine, cosine)
+		box = self._UniteRotatedMarkerBoxes(self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine)), sine, cosine)
 		return self._UniteRotatedLabelBoxes(box, sine, cosine)
 
 	def _AcceptsLabel(self, label: Label) -> bool:

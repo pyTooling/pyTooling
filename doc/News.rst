@@ -67,6 +67,15 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.Cartesian2D`
+
+     * :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` includes the stroke of a drawable element.
+       Renderers cut off half the width of strokes at the edge of a drawing. A drawing without a canvas size gets larger
+       by the strokes at its edges.
+     * Comparing an :class:`~pyTooling.Cartesian2D.Drawing.RGBAColor` with a color of another class, like
+       :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, raised :exc:`TypeError`, and so did comparing strokes and
+       fills with these colors. They are different colors now.
+
    * :mod:`pyTooling.Graph`
 
      * :meth:`Vertex.Delete() <pyTooling.Graph.Vertex.Delete>` removes the vertex from its component and its views,
