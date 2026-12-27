@@ -33,6 +33,9 @@ Version 10.x (2026)
      * Lines of different routes on top of each other are spread into parallel tracks, without new crossings (parameters
        ``nudgeSpacing`` and ``nudge``). Free terminals slide along their side
        (:attr:`Terminal.Slide <pyTooling.Graph.Layout.Router.Terminal.Slide>`).
+     * Each connection is routed a second time, knowing all others, which removes crossings (parameter
+       ``reroutingPasses``).
+     * New documentation page :ref:`STRUCT/Graph/Router`.
 
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
