@@ -31,6 +31,7 @@ Version 10.x (2026)
        ranks (:attr:`~pyTooling.Graph.Layout.Layered.LayeredLayout.FeedbackEdges`).
      * The ports of a compound vertex are hierarchical ports: links connect the edges outside with the content of its
        regions (:attr:`PortPlacement.IsHierarchical <pyTooling.Graph.Layout.PortPlacement.IsHierarchical>`).
+     * Links between vertices of different subgraphs are routed across the borders of the compound vertices.
 
    * :mod:`pyTooling.Graph.Layout.Router`
 

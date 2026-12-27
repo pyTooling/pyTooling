@@ -1210,11 +1210,14 @@ class LayeredLayout(
 		has a header row with its label, whatever its box style is, and is as large as its regions, or as the size function
 		returns. An edge between two vertices of a subgraph is routed in the layout of its region.
 
-		A link between a compound vertex and a vertex in one of its regions is routed inside the box, in the layout placing
-		the compound vertex; the functions for the labels and ports of edges are called with it, too. A named port of the
-		compound vertex, at which such a link ends, is a hierarchical port: the layout of the region decides its position,
-		an order or offset given by the ports function doesn't apply. Any other link of the laid out vertices isn't routed,
-		but listed in :attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
+		With compound vertices, links are routed, too; the functions for the labels and ports of edges are called with them.
+		The route of a link is in the innermost layout placing both ends, directly or in regions. It leaves a region from
+		its last rank and enters a region at its first rank, straight across the border of the compound vertex. A link
+		between a compound vertex and a vertex inside ends at the box from the inside. A named port of the compound vertex,
+		at which such a link ends, is a hierarchical port: the layout of the region decides its position, an order or
+		offset given by the ports function doesn't apply. A link between two regions of one compound vertex, or to a vertex
+		left out, isn't routed, but listed in
+		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
 
 		With groups, the group functions are called for the vertices of every region, too. A path names a group of its own
 		region, so two regions may use the same path. A compound vertex is a member of a group like any other vertex, but
@@ -1437,7 +1440,7 @@ class LayeredLayout(
 
 		edgeLabels: dict[Union[Edge, LinkPart], tuple[str, float, float]] = {}
 		if self._edgeLabel is not None:
-			for edge in edges + borderEdges + list(level._linkParts.values()):
+			for edge in edges + borderEdges + [part for part in level._linkParts.values() if part._isLabelled]:
 				text = self._edgeLabel(edge._link if isinstance(edge, LinkPart) else edge)
 				if text is None:
 					continue
