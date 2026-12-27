@@ -1778,21 +1778,6 @@ class ReadingLicenseOverrides(Testcase):
 			LicenseOverrides.FromDictionary({"igraph": {"license": "MIT"}}, datetime(2026, 9, 2)).AnalysedAt
 		)
 
-	def test_TheRepositorysOwnOverrideFileLoads(self) -> None:
-		"""The repository's own override file is read by the directive, so a format change must reach it."""
-		overrides = LicenseOverrides.FromFile(Path("doc/Dependency.PackageOverrides.yaml"))
-
-		self.assertIsNotNone(overrides.AnalysedAt)
-		self.assertEqual("GPL-2.0-or-later", overrides.LicenseOf("igraph", SemanticVersion.Parse("0.11.9")))
-		self.assertEqual("https://GitHub.com/igraph/python-igraph/blob/main/LICENSE", overrides.LicenseURLOf("igraph"))
-
-	def test_TheRepositorysOwnOverrideFileCoversTheCheckedMajorVersion(self) -> None:
-		"""A license was checked against one version, so a next major version - where projects relicense - isn't covered."""
-		overrides = LicenseOverrides.FromFile(Path("doc/Dependency.PackageOverrides.yaml"))
-
-		self.assertEqual("GPL-2.0-or-later", overrides.LicenseOf("igraph", SemanticVersion.Parse("1.0.0")))
-		self.assertIsNone(overrides.LicenseOf("igraph", SemanticVersion.Parse("2.0.0")))
-
 	def test_AMissingFileRaises(self) -> None:
 		with self.assertRaises(FileNotFoundError):
 			LicenseOverrides.FromFile(self._DIRECTORY / "licenses-does-not-exist.yml")
@@ -3226,19 +3211,17 @@ class PackageOverridesSchema(Testcase):
 
 		self.assertNotEqual([], self._Violations(document))
 
-	def test_TheProjectsOwnOverrideFileValidates(self) -> None:
-		"""The file this repository ships is the one the schema exists for."""
-		from ruamel.yaml import YAML
+	def test_Structure01(self) -> None:
+		"""Structure 0.1, which pyTooling still reads, has a schema of its own."""
+		document = {
+			"version":    "0.1",
+			"analysedAt": "2026-09-06T21:30:00+00:00",
+			"packages":   {
+				"igraph >=0.11.9, <2": {"license": "GPL-2.0-or-later"},
+				"igraph":              {"licenseURL": "https://GitHub.com/igraph/python-igraph/blob/main/LICENSE"}
+			}
+		}
 
-		path = Path(__file__).parent.parent.parent.parent / "doc" / "Dependency.PackageOverrides.yaml"
-		self.assertTrue(path.exists(), f"'{path}' not found.")
-
-		document = YAML(typ="safe").load(path)
-		if "analysedAt" in document:
-			# YAML parses a date-time into a 'datetime'; JSON Schema's 'date-time' is a string
-			document["analysedAt"] = document["analysedAt"].isoformat()
-
-		# It is written for structure 0.1, which pyTooling still reads.
 		self.assertEqual([], self._Violations(document, SemanticVersion(0, 1)))
 
 	def test_SharedOverrideFile(self) -> None:

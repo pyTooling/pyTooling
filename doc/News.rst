@@ -18,10 +18,17 @@ Version 10.x (2026)
 
      * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
        the line, if the line was bent at the junction or close to it. The bend stays sharp there.
-     * With ``mergeEdges=True`` and ports requested without a name, an edge closing a cycle and an edge from the previous
-       rank were put onto one line, if they share a port: a route ran diagonally or through a box.
+     * With ``mergeEdges=True`` and ports requested without a name, an edge closing a cycle and an edge from the
+       previous rank were put onto one line, if they share a port: a route ran diagonally or through a box.
      * A junction was missing in a layout with ``mergeEdges=True``, if the coordinates of its lines differed by a
        rounding error.
+
+   .. rubric:: Documentation
+
+   * The dependency tables read only the license overrides shared by every repository (:gh:`pyTooling/PackageOverrides
+     <pyTooling/PackageOverrides>`): they state ``igraph`` and ``networkx`` too, so
+     :file:`doc/Dependency.PackageOverrides.yaml` is removed. It replaced the shared license of ``igraph``, which names
+     the licenses of the bundled C code, by an older statement.
 
 .. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
 
