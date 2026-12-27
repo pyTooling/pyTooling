@@ -32,10 +32,11 @@
 Unit tests for :mod:`pyTooling.Graph.GraphML`: constructing a GraphML document, and converting a
 :mod:`pyTooling.Graph` graph or a :mod:`pyTooling.Tree` tree into one.
 """
+from enum                    import IntEnum
 from typing                  import get_args, get_type_hints
 from xml.dom.minidom         import parseString
 
-from pyTooling.Graph         import Graph as pyTooling_Graph, Subgraph as pyTooling_Subgraph, Vertex
+from pyTooling.Graph         import Graph as pyTooling_Graph, Subgraph as pyTooling_Subgraph, Vertex, EdgeKind
 from pyTooling.Graph.GraphML import AttributeContext, AttributeTypes, Key, Data, Node, Edge, Graph, Subgraph, \
                                     GraphMLDocument, Base, BaseWithID, BaseWithData
 from pyTooling.Tree          import Node as pyToolingNode
@@ -628,3 +629,205 @@ class TypeHints(Testcase):
 		self.assertIs(Data, get_args(get_type_hints(BaseWithData, vars(pyTooling.Graph.GraphML))["_data"])[0])
 		self.assertIs(Key, get_type_hints(Data, vars(pyTooling.Graph.GraphML))["_key"])
 		self.assertIs(Graph, get_type_hints(GraphMLDocument, vars(pyTooling.Graph.GraphML))["_graph"])
+
+
+class DataTypes(Testcase):
+	def _Convert(self, graph: pyTooling_Graph) -> tuple[dict[str, str], str]:
+		"""Convert a graph and return the attribute types by key ID and the document's text."""
+		document = GraphMLDocument()
+		document.FromGraph(graph)
+		text = "".join(document.ToStringLines())
+		dom =  parseString(text)
+
+		return {key.getAttribute("id"): key.getAttribute("attr.type") for key in dom.getElementsByTagName("key")}, text
+
+	def test_FromValue(self) -> None:
+		self.assertIs(AttributeTypes.Boolean, AttributeTypes.FromValue(True))
+		self.assertIs(AttributeTypes.Int,     AttributeTypes.FromValue(2**31 - 1))
+		self.assertIs(AttributeTypes.Int,     AttributeTypes.FromValue(-2**31))
+		self.assertIs(AttributeTypes.Long,    AttributeTypes.FromValue(2**31))
+		self.assertIs(AttributeTypes.Long,    AttributeTypes.FromValue(2**63 - 1))
+		self.assertIs(AttributeTypes.String,  AttributeTypes.FromValue(2**63))
+		self.assertIs(AttributeTypes.Double,  AttributeTypes.FromValue(1.5))
+		self.assertIs(AttributeTypes.String,  AttributeTypes.FromValue("1"))
+		self.assertIs(AttributeTypes.String,  AttributeTypes.FromValue(EdgeKind.Direct))
+
+	def test_FromValue_IntEnum(self) -> None:
+		"""An enumeration member isn't a number, also if it's derived from :class:`int`."""
+		class Level(IntEnum):
+			Low = 1
+
+		self.assertIs(AttributeTypes.String, AttributeTypes.FromValue(Level.Low))
+
+	def test_Union(self) -> None:
+		self.assertIs(AttributeTypes.Int,     AttributeTypes.Int.Union(AttributeTypes.Int))
+		self.assertIs(AttributeTypes.Long,    AttributeTypes.Int.Union(AttributeTypes.Long))
+		self.assertIs(AttributeTypes.Double,  AttributeTypes.Double.Union(AttributeTypes.Int))
+		self.assertIs(AttributeTypes.String,  AttributeTypes.Int.Union(AttributeTypes.String))
+		self.assertIs(AttributeTypes.String,  AttributeTypes.Boolean.Union(AttributeTypes.Int))
+		self.assertIs(AttributeTypes.String,  AttributeTypes.Int.Union(AttributeTypes.Boolean))
+		self.assertIs(AttributeTypes.Boolean, AttributeTypes.Boolean.Union(AttributeTypes.Boolean))
+
+	def test_Union_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = AttributeTypes.Int.Union(None)
+
+		self.assertEqual("Parameter 'other' is None.", str(context.exception))
+
+	def test_Union_Str(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = AttributeTypes.Int.Union("int")
+
+		self.assertEqual("Parameter 'other' is not of type 'AttributeTypes'.", str(context.exception))
+		self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+
+	def test_KeyValuePairs(self) -> None:
+		graph = pyTooling_Graph(name="g1")
+		Vertex(vertexID="n1", graph=graph, keyValuePairs={"count": 3, "ratio": 1, "ok": True, "name": "a", "big": 2**40})
+		Vertex(vertexID="n2", graph=graph, keyValuePairs={"count": 4, "ratio": 0.5, "ok": False, "name": "b"})
+
+		types, text = self._Convert(graph)
+
+		self.assertDictEqual(
+			{
+				"nodeValue": "string",
+				"edgeValue": "string",
+				"nodecount": "int",
+				"noderatio": "double",
+				"nodeok":    "boolean",
+				"nodename":  "string",
+				"nodebig":   "long"
+			},
+			types
+		)
+		self.assertIn('<data key="nodeok">true</data>', text)
+		self.assertIn('<data key="nodeok">false</data>', text)
+
+	def test_KeyValuePairs_Mixed(self) -> None:
+		"""Values of different types are written as strings, a boolean like by :func:`str`."""
+		graph = pyTooling_Graph(name="g1")
+		Vertex(vertexID="n1", graph=graph, keyValuePairs={"mixed": 1})
+		Vertex(vertexID="n2", graph=graph, keyValuePairs={"mixed": True})
+
+		types, text = self._Convert(graph)
+
+		self.assertEqual("string", types["nodemixed"])
+		self.assertIn('<data key="nodemixed">True</data>', text)
+
+	def test_KeyValuePairs_SpecialFloats(self) -> None:
+		graph = pyTooling_Graph(name="g1")
+		Vertex(vertexID="n1", graph=graph, keyValuePairs={"a": float("nan"), "b": float("inf"), "c": float("-inf")})
+
+		types, text = self._Convert(graph)
+
+		self.assertEqual("double", types["nodea"])
+		self.assertIn('<data key="nodea">NaN</data>', text)
+		self.assertIn('<data key="nodeb">INF</data>', text)
+		self.assertIn('<data key="nodec">-INF</data>', text)
+
+	def test_KeyValuePairs_LikeValue(self) -> None:
+		"""The key-value-pair ``Value`` isn't mixed up with the vertex' value: it has a key of its own."""
+		graph = pyTooling_Graph(name="g1")
+		Vertex(vertexID="n1", value=1, graph=graph, keyValuePairs={"Value": "x"})
+
+		types, text = self._Convert(graph)
+
+		self.assertEqual("int", types["nodeValue"])
+		self.assertEqual("string", types["nodeValue_"])
+		self.assertIn('<data key="nodeValue">1</data>', text)
+		self.assertIn('<data key="nodeValue_">x</data>', text)
+
+	def test_Values(self) -> None:
+		graph =   pyTooling_Graph(name="g1")
+		vertex1 = Vertex(vertexID="n1", value=1, graph=graph)
+		vertex2 = Vertex(vertexID="n2", value=2, graph=graph)
+		vertex1.EdgeToVertex(vertex2, edgeValue=0.5)
+
+		types, _ = self._Convert(graph)
+
+		self.assertEqual("int", types["nodeValue"])
+		self.assertEqual("double", types["edgeValue"])
+
+	def test_Weights(self) -> None:
+		graph =    pyTooling_Graph(name="g1")
+		subgraph = pyTooling_Subgraph(name="sg1", graph=graph)
+		vertex1 =  Vertex(vertexID="n1", weight=1.5, graph=graph)
+		vertex2 =  Vertex(vertexID="n2", graph=graph)
+		vertex3 =  Vertex(vertexID="n3", subgraph=subgraph)
+		vertex1.EdgeToVertex(vertex2, edgeWeight=3)
+		vertex1.LinkToVertex(vertex3, linkWeight=4)
+
+		types, text = self._Convert(graph)
+
+		self.assertEqual("double", types["nodeWeight"])
+		self.assertEqual("int", types["edgeWeight"])
+		self.assertEqual(1, text.count('<data key="nodeWeight">1.5</data>'))
+		self.assertEqual(1, text.count('<data key="edgeWeight">3</data>'))
+		self.assertEqual(1, text.count('<data key="edgeWeight">4</data>'))
+
+	def test_Kinds(self) -> None:
+		"""A kind is written by its name; an unclassified edge has no kind."""
+		graph =   pyTooling_Graph(name="g1")
+		vertex1 = Vertex(vertexID="n1", graph=graph)
+		vertex2 = Vertex(vertexID="n2", graph=graph)
+		vertex1.EdgeToVertex(vertex2, edgeKind=EdgeKind.Transitive)
+		vertex2.EdgeToVertex(vertex1)
+
+		types, text = self._Convert(graph)
+
+		self.assertEqual("string", types["edgeKind"])
+		self.assertEqual(1, text.count('<data key="edgeKind">'))
+		self.assertIn('<data key="edgeKind">Transitive</data>', text)
+
+	def test_Kinds_KeyValuePair(self) -> None:
+		"""A kind, which is a key-value-pair too, is written once."""
+		graph =   pyTooling_Graph(name="g1")
+		vertex1 = Vertex(vertexID="n1", graph=graph)
+		vertex2 = Vertex(vertexID="n2", graph=graph)
+		vertex1.EdgeToVertex(vertex2, edgeKind=EdgeKind.Direct, keyValuePairs={"kind": EdgeKind.Direct})
+
+		types, _ = self._Convert(graph)
+
+		self.assertIn("edgekind", types)
+		self.assertNotIn("edgeKind", types)
+
+	def test_GraphKeyValuePairs(self) -> None:
+		"""The key-value-pairs of a graph and a subgraph are data items of their ``<graph>`` elements."""
+		graph =    pyTooling_Graph(name="g1", keyValuePairs={"license": "MIT", "files": 4})
+		subgraph = pyTooling_Subgraph(name="sg1", graph=graph, keyValuePairs={"license": "BSD-3-Clause"})
+		Vertex(vertexID="n1", graph=graph)
+		Vertex(vertexID="n2", subgraph=subgraph)
+
+		document = GraphMLDocument()
+		document.FromGraph(graph)
+		dom = parseString("".join(document.ToStringLines()))
+
+		self.assertSetEqual(
+			{("graphlicense", "graph", "string"), ("graphfiles", "graph", "int")},
+			{
+				(key.getAttribute("id"), key.getAttribute("for"), key.getAttribute("attr.type"))
+				for key in dom.getElementsByTagName("key") if key.getAttribute("for") == "graph"
+			}
+		)
+		self.assertDictEqual(
+			{
+				"g1":    {"graphlicense": "MIT", "graphfiles": "4"},
+				"sgsg1": {"graphlicense": "BSD-3-Clause"}
+			},
+			{
+				element.getAttribute("id"): {
+					data.getAttribute("key"): data.firstChild.data
+					for data in element.childNodes if data.nodeName == "data"
+				}
+				for element in dom.getElementsByTagName("graph")
+			}
+		)
+
+	def test_Tree(self) -> None:
+		root = pyToolingNode("root", value=1)
+		pyToolingNode("child", value=2.5, parent=root)
+
+		document = GraphMLDocument()
+		document.FromTree(root)
+
+		self.assertIs(AttributeTypes.Double, document.GetKey("nodeValue").AttributeType)

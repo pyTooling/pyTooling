@@ -97,7 +97,8 @@ For a graph in which ``myApp 1.0.0`` depends on ``colorama 0.4.6``, :term:`Graph
    }
 
 :mod:`pyTooling.Graph.GraphML` writes each key-value pair as text in a ``<data>`` element of the node, declared by a
-key named ``node<key>``, e.g. ``<data key="nodelicense">BSD-3-Clause</data>``.
+key named ``node<key>``, e.g. ``<data key="nodelicense">BSD-3-Clause</data>``. The key names the values' data type:
+``boolean``, ``int``, ``long``, ``double`` or ``string``.
 
 .. _DEPENDENCIES/Python:
 
