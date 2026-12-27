@@ -46,7 +46,7 @@ import os
 import platform
 import sys
 import sysconfig
-from enum                  import Flag, auto, Enum
+from enum                  import Flag, Enum
 
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import ToolingException
@@ -167,34 +167,34 @@ class Platforms(Flag):
 	"""A flag describing on which platform Python is running on and/or in which environment it's running in."""
 	Unknown = 0
 
-	OS_FreeBSD = auto()        #: Operating System: BSD (Unix).
-	OS_Linux =   auto()        #: Operating System: Linux.
-	OS_MacOS =   auto()        #: Operating System: macOS.
-	OS_Windows = auto()        #: Operating System: Windows.
+	OS_FreeBSD = 1 << 0         #: Operating System: BSD (Unix).
+	OS_Linux =   1 << 1         #: Operating System: Linux.
+	OS_MacOS =   1 << 2         #: Operating System: macOS.
+	OS_Windows = 1 << 3         #: Operating System: Windows.
 
 	OperatingSystem = OS_FreeBSD | OS_Linux | OS_MacOS | OS_Windows  #: Mask: Any operating system.
 
-	SEP_WindowsPath =  auto()  #: Seperator: Path element seperator (e.g. for directories).
-	SEP_WindowsValue = auto()  #: Seperator: Value seperator in variables (e.g. for paths in PATH).
+	SEP_WindowsPath =  1 << 4   #: Seperator: Path element seperator (e.g. for directories).
+	SEP_WindowsValue = 1 << 5   #: Seperator: Value seperator in variables (e.g. for paths in PATH).
 
-	ENV_Native = auto()        #: Environment: :term:`native`.
-	ENV_WSL =    auto()        #: Environment: :term:`Windows Subsystem for Linux <WSL>`.
-	ENV_MSYS2 =  auto()        #: Environment: :term:`MSYS2`.
-	ENV_Cygwin = auto()        #: Environment: :term:`Cygwin`.
+	ENV_Native = 1 << 6         #: Environment: :term:`native`.
+	ENV_WSL =    1 << 7         #: Environment: :term:`Windows Subsystem for Linux <WSL>`.
+	ENV_MSYS2 =  1 << 8         #: Environment: :term:`MSYS2`.
+	ENV_Cygwin = 1 << 9         #: Environment: :term:`Cygwin`.
 
 	Environment = ENV_Native | ENV_WSL | ENV_MSYS2 | ENV_Cygwin  #: Mask: Any environment.
 
-	CI_None =          auto()  #: CI: No CI environment detected. Running on host.
-	CI_AppVeyor =      auto()  #: CI: AppVayor
-	CI_GitHubActions = auto()  #: CI: GitHub Actions
-	CI_GitLabCI =      auto()  #: CI: GitLab CI
-	CI_TravisCI =      auto()  #: CI: Travis CI
+	CI_None =          1 << 10  #: CI: No CI environment detected. Running on host.
+	CI_AppVeyor =      1 << 11  #: CI: AppVayor
+	CI_GitHubActions = 1 << 12  #: CI: GitHub Actions
+	CI_GitLabCI =      1 << 13  #: CI: GitLab CI
+	CI_TravisCI =      1 << 14  #: CI: Travis CI
 
 	ContinuousIntegration = CI_None | CI_AppVeyor | CI_GitHubActions | CI_GitLabCI | CI_TravisCI  #: Mask: Any CI environment.
 
-	ARCH_x86_32 =  auto()      #: Architecture: x86-32 (IA32).
-	ARCH_x86_64 =  auto()      #: Architecture: x86-64 (AMD64).
-	ARCH_AArch64 = auto()      #: Architecture: AArch64 (arm64).
+	ARCH_x86_32 =  1 << 15      #: Architecture: x86-32 (IA32).
+	ARCH_x86_64 =  1 << 16      #: Architecture: x86-64 (AMD64).
+	ARCH_AArch64 = 1 << 17      #: Architecture: AArch64 (arm64).
 
 	Arch_x86 =     ARCH_x86_32 | ARCH_x86_64  #: Mask: Any x86 architecture.
 	Arch_Arm =     ARCH_AArch64               #: Mask: Any Arm architecture.
@@ -212,12 +212,12 @@ class Platforms(Flag):
 	Windows_x86_64 =  Windows | ARCH_x86_64    #: Group: native Windows on x86-64.
 	Windows_AArch64 = Windows | ARCH_AArch64   #: Group: native Windows on aarch64.
 
-	MSYS =    auto()     #: MSYS2 Runtime: MSYS.
-	MinGW32 = auto()     #: MSYS2 Runtime: :term:`MinGW32 <MinGW>`.
-	MinGW64 = auto()     #: MSYS2 Runtime: :term:`MinGW64 <MinGW>`.
-	UCRT64 =  auto()     #: MSYS2 Runtime: :term:`UCRT64 <UCRT>`.
-	Clang32 = auto()     #: MSYS2 Runtime: Clang32.
-	Clang64 = auto()     #: MSYS2 Runtime: Clang64.
+	MSYS =    1 << 18     #: MSYS2 Runtime: MSYS.
+	MinGW32 = 1 << 19     #: MSYS2 Runtime: :term:`MinGW32 <MinGW>`.
+	MinGW64 = 1 << 20     #: MSYS2 Runtime: :term:`MinGW64 <MinGW>`.
+	UCRT64 =  1 << 21     #: MSYS2 Runtime: :term:`UCRT64 <UCRT>`.
+	Clang32 = 1 << 22     #: MSYS2 Runtime: Clang32.
+	Clang64 = 1 << 23     #: MSYS2 Runtime: Clang64.
 
 	MSYS2_Runtime = MSYS | MinGW32 | MinGW64 | UCRT64 | Clang32 | Clang64    #: Mask: Any MSYS2 runtime environment.
 
