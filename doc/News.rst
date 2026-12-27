@@ -67,9 +67,16 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.Graph`
+
+     * :meth:`Vertex.Delete() <pyTooling.Graph.Vertex.Delete>` removes the vertex from its component and its views,
+       where it was still listed. A component without vertices is removed from the graph.
+
    * :mod:`pyTooling.Graph.Layout`
 
      * A line leading around a box from a named port ran across the arrowhead of another edge entering at the same port.
+     * The edges between a group's vertex and the group's members ended inside the box, if the vertex' ports made the
+       box larger than its content.
 
    .. rubric:: Documentation
 

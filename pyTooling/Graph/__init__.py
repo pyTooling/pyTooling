@@ -745,9 +745,10 @@ class Vertex(
 		"""
 		Delete this vertex and every edge and link connected to it.
 
-		The vertex is removed from its graph or subgraph, from its entry and exit points, and from its views; every
-		connected edge and link is removed from its other vertex and unregistered from the graph or subgraph it was
-		registered on.
+		The vertex is removed from its graph or subgraph, from its entry and exit points, from its component, and from its
+		views; every connected edge and link is removed from its other vertex and unregistered from the graph or subgraph it
+		was registered on. A component without vertices is removed from the graph. The component isn't split, if the
+		remaining vertices aren't connected with each other anymore.
 		"""
 		for edge in self._outboundEdges:
 			edge._destination._inboundEdges.remove(edge)
@@ -782,9 +783,14 @@ class Vertex(
 		if container._exitPoints is not None and self in container._exitPoints:
 			del container._exitPoints[self]
 
-		# component
+		# A component without vertices is removed from the graph.
+		self._component._vertices.remove(self)
+		if len(self._component._vertices) == 0:
+			self._graph._components.remove(self._component)
 
-		# views
+		for view in self._graph._views:
+			view._vertices.discard(self)
+
 		self._views.clear()
 		self._inboundEdges.clear()
 		self._outboundEdges.clear()

@@ -560,6 +560,18 @@ class GroupingMixin(
 						None if label is None else (label[0], move(label[1], box._minX, box._minY))
 					)
 
+				# The ports of the subgroup's vertex can grow the box to the right and downwards: the edges between the vertex
+				# and a member end at the grown box.
+				for (edge, end), (side, point) in children[item][10].items():
+					if side is PortSide.East:
+						border = Point2D(box._maxX, point._y + box._minY)
+					elif side is PortSide.South:
+						border = Point2D(point._x + box._minX, box._maxY)
+					else:
+						continue
+
+					resultRoutes[edge][0][0 if end is EdgeEnd.Source else -1] = border
+
 				for key, (points, side, name, junctions) in childParts.items():
 					parts[key] = (
 						[shift(point, box._minX, box._minY) for point in points],
