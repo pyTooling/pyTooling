@@ -715,14 +715,14 @@ def DescribePythonPackage(
 	additionalRequirements: Nullable[dict[str, list[str]]] = None,
 	sourceFileWithVersion: Nullable[Path] = DEFAULT_VERSION_FILE,
 	classifiers: Iterable[str] = DEFAULT_CLASSIFIERS,
+	implicitClassifiers: bool = True,
 	developmentStatus: str = "stable",
 	pythonVersions: Sequence[str] = DEFAULT_PY_VERSIONS,
 	consoleScripts: Nullable[dict[str, str]] = None,
 	guiScripts: Nullable[dict[str, str]] = None,
 	pytestPlugins: Nullable[dict[str, str]] = None,
 	dataFiles: Nullable[dict[str, list[str]]] = None,
-	debug: bool = False,
-	implicitClassifiers: bool = True
+	debug: bool = False
 ) -> dict[str, Any]:
 	"""
 	Helper function to describe a Python package.
@@ -852,6 +852,9 @@ def DescribePythonPackage(
 	                                       :const:`DEFAULT_VERSION_FILE`)
 	:param classifiers:                    Optional, a list of package classifiers. (Default: 3 classifiers, see
 	                                       :const:`DEFAULT_CLASSIFIERS`)
+	:param implicitClassifiers:            Optional, if ``True``, the classifiers for the Python versions, the development
+	                                       status and pytest plugins are added to parameter ``classifiers``. (Default:
+	                                       ``True``)
 	:param developmentStatus:              Optional, development status of the package. (Default: stable, see
 	                                       :const:`STATUS` for supported status values)
 	:param pythonVersions:                 Optional, a list of supported Python 3 version. (Default: all currently
@@ -865,9 +868,6 @@ def DescribePythonPackage(
 	                                       (Default: None)
 	:param dataFiles:                      Optional, a dictionary mapping package names to lists of additional data files.
 	:param debug:                          Optional, if ``True``, enable extended outputs for debugging.
-	:param implicitClassifiers:            Optional, if ``True``, the classifiers for the Python versions, the development
-	                                       status and pytest plugins are added to parameter ``classifiers``. (Default:
-	                                       ``True``)
 	:returns:                              A dictionary suitable for :func:`setuptools.setup`.
 	:raises TypeError:                     If parameter 'license' is not of type :class:`~pyTooling.Licensing.License`.
 	:raises TypeError:                     If parameter 'readmeFile' is not of type :class:`~pathlib.Path`.
@@ -1149,14 +1149,14 @@ def DescribePythonPackageHostedOnGitHub(
 	additionalRequirements: Nullable[dict[str, list[str]]] = None,
 	sourceFileWithVersion: Path = DEFAULT_VERSION_FILE,
 	classifiers: Iterable[str] = DEFAULT_CLASSIFIERS,
+	implicitClassifiers: bool = True,
 	developmentStatus: str = "stable",
 	pythonVersions: Sequence[str] = DEFAULT_PY_VERSIONS,
 	consoleScripts: Nullable[dict[str, str]] = None,
 	guiScripts: Nullable[dict[str, str]] = None,
 	pytestPlugins: Nullable[dict[str, str]] = None,
 	dataFiles: Nullable[dict[str, list[str]]] = None,
-	debug: bool = False,
-	implicitClassifiers: bool = True
+	debug: bool = False
 ) -> dict[str, Any]:
 	"""
 	Helper function to describe a Python package when the source code is hosted on GitHub.
@@ -1191,6 +1191,9 @@ def DescribePythonPackageHostedOnGitHub(
 	                                       :const:`DEFAULT_VERSION_FILE`)
 	:param classifiers:                    Optional, a list of package classifiers. (Default: 3 classifiers, see
 	                                       :const:`DEFAULT_CLASSIFIERS`)
+	:param implicitClassifiers:            Optional, if ``True``, the classifiers for the Python versions, the development
+	                                       status and pytest plugins are added to parameter ``classifiers``. (Default:
+	                                       ``True``)
 	:param developmentStatus:              Optional, development status of the package. (Default: stable, see
 	                                       :const:`STATUS` for supported status values)
 	:param pythonVersions:                 Optional, a list of supported Python 3 version. (Default: all currently
@@ -1204,9 +1207,6 @@ def DescribePythonPackageHostedOnGitHub(
 	                                       (Default: None)
 	:param dataFiles:                      Optional, a dictionary mapping package names to lists of additional data files.
 	:param debug:                          Optional, if ``True``, enable extended outputs for debugging.
-	:param implicitClassifiers:            Optional, if ``True``, the classifiers for the Python versions, the development
-	                                       status and pytest plugins are added to parameter ``classifiers``. (Default:
-	                                       ``True``)
 	:returns:                              A dictionary suitable for :func:`setuptools.setup`.
 	:raises TypeError:                     If parameter 'license' is not of type :class:`~pyTooling.Licensing.License`.
 	:raises TypeError:                     If parameter 'readmeFile' is not of type :class:`~pathlib.Path`.
@@ -1263,6 +1263,7 @@ def DescribePythonPackageHostedOnGitHub(
 		additionalRequirements=additionalRequirements,
 		sourceFileWithVersion=sourceFileWithVersion,
 		classifiers=classifiers,
+		implicitClassifiers=implicitClassifiers,
 		developmentStatus=developmentStatus,
 		pythonVersions=pythonVersions,
 		consoleScripts=consoleScripts,
@@ -1270,5 +1271,4 @@ def DescribePythonPackageHostedOnGitHub(
 		pytestPlugins=pytestPlugins,
 		dataFiles=dataFiles,
 		debug=debug,
-		implicitClassifiers=implicitClassifiers
 	)
