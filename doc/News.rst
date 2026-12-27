@@ -27,6 +27,8 @@ Version 10.x (2026)
      * ``LayeredLayout(edgeLabelPosition=EdgeLabelPosition.Source)`` places the edges' labels at the start of their
        lines, e.g. the condition of a state machine's transition next to the state it leaves. No box grows for them
        (:class:`~pyTooling.Graph.Layout.Layered.EdgeLabelPosition`).
+     * ``LayeredLayout(feedbackEdges=True)`` draws the edges closing a cycle on their own side of the layout, beside all
+       ranks (:attr:`~pyTooling.Graph.Layout.Layered.LayeredLayout.FeedbackEdges`).
      * The ports of a compound vertex are hierarchical ports: links connect the edges outside with the content of its
        regions (:attr:`PortPlacement.IsHierarchical <pyTooling.Graph.Layout.PortPlacement.IsHierarchical>`).
 
