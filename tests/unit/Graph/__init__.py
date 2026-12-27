@@ -2815,10 +2815,10 @@ class Deletion(Testcase):
 
 	def test_Vertex_Component(self) -> None:
 		"""A deleted vertex leaves its component; the last one takes the component along."""
-		graph =     Graph()
-		first =     Vertex(vertexID="v1", graph=graph)
-		second =    Vertex(vertexID="v2", graph=graph)
-		single =    Vertex(vertexID="v3", graph=graph)
+		graph =  Graph()
+		first =  Vertex(vertexID="v1", graph=graph)
+		second = Vertex(vertexID="v2", graph=graph)
+		single = Vertex(vertexID="v3", graph=graph)
 		first.EdgeToVertex(second)
 		component = first.Component
 

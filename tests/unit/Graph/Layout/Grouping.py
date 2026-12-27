@@ -1111,6 +1111,30 @@ class GroupVertices(Testcase):
 				self.assertAlmostEqual(400 + 15 + 4, frame.Width)
 				self.assertAlmostEqual(frame.MinY + 300, ports["in"].LabelBoundingBox.Center.Y)
 				self.assertAlmostEqual(frame.MinX + 400, ports["err"].LabelBoundingBox.Center.X)
+				self.assertEqual(0, throughBoxes(layout))
+				self.assertEqual([], endsOffBorders(layout))
+
+	def test_ManyPorts(self) -> None:
+		"""The edges between a group's vertex and the members end at the frame grown by the ports."""
+		graph =    compositeState()
+		busy =     graph.GetVertexByID("Busy")
+		settings = {"group": region, "groupVertex": lambda vertex: vertex is busy}
+		pins =     {
+			**{f"west{number}": Port(PortSide.West) for number in range(20)},
+			**{f"south{number}": Port(PortSide.South) for number in range(40)}
+		}
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				plain =  LayeredLayout(direction=direction, **settings).Compute(graph)
+				layout = LayeredLayout(
+					direction=direction, ports=lambda vertex: pins if vertex is busy else None, **settings
+				).Compute(graph)
+				frame =  layout.GetGroup("Busy").BoundingBox
+
+				self.assertGreater(frame.Width, plain.GetGroup("Busy").BoundingBox.Width)
+				self.assertGreater(frame.Height, plain.GetGroup("Busy").BoundingBox.Height)
+				self.assertEqual(0, throughBoxes(layout))
+				self.assertEqual([], endsOffBorders(layout))
 
 	def test_OffsetNearCorner(self) -> None:
 		"""The frame of a group's vertex grows as far as a port's label needs, if the port is near the last corner."""
