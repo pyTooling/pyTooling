@@ -688,7 +688,7 @@ class Rotation(Testcase):
 
 		root =  fromstring(SVGRenderer(circle).Render())
 		frame = list(root)[0]
-		self.assertEqual("9 24 2 2", root.get("viewBox"))
+		self.assertEqual("8.5 23.5 3 3", root.get("viewBox"))
 		self.assertEqual("translate(10,20) rotate(90)", frame.get("transform"))
 		self.assertEqual("5", list(frame)[0].get("cx"))
 
@@ -697,6 +697,6 @@ class Rotation(Testcase):
 
 		root =  fromstring(SVGRenderer(canvas).Render())
 		frame = list(root)[0]
-		self.assertEqual("-1 4 2 2", root.get("viewBox"))
+		self.assertEqual("-1.5 3.5 3 3", root.get("viewBox"))
 		self.assertEqual("rotate(90)", frame.get("transform"))
 		self.assertEqual("5", list(frame)[0].get("cx"))

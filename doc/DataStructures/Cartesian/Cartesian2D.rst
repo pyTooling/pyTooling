@@ -3438,6 +3438,10 @@ of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or 
 :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
 group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
 
+The stroke of a drawable element belongs to the decorated bounding box, too: it's drawn centered on the line or outline,
+so it adds half its width on each side. A renderer draws this area by default, so thick outlines aren't cut off. The tip
+of a corner with an acute angle can lie outside of it; the renderer's parameter ``margin`` adds space for it.
+
 A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its ports, and so does
 a shape converted into another one, like a polygon into a polyline. :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy`
 copies a single port, without a parent and with a copy of its marker.

@@ -482,7 +482,7 @@ class Comparison(Testcase):
 
 		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
 		self.assertListEqual(
-			["Got type 'str'.", "Supported types for second operand: RGBAColor"],
+			["Got type 'str'.", "Supported types for second operand: Color"],
 			context.exception.__notes__
 		)
 
@@ -492,20 +492,24 @@ class Comparison(Testcase):
 
 		self.assertEqual("Second operand is not supported by != operator.", str(context.exception))
 		self.assertListEqual(
-			["Got type 'str'.", "Supported types for second operand: RGBAColor"],
+			["Got type 'str'.", "Supported types for second operand: Color"],
 			context.exception.__notes__
 		)
 
-	def test_RGBAColor_EqualGrayColor(self) -> None:
-		"""Colors of different color systems aren't compared."""
-		with self.assertRaises(TypeError) as context:
-			_ = RGBAColor(64, 64, 64) == GrayColor(64)
+	def test_RGBAColor_GrayColor(self) -> None:
+		"""Colors of different color systems are different colors."""
+		self.assertFalse(RGBAColor(64, 64, 64) == GrayColor(64))
+		self.assertTrue(RGBAColor(64, 64, 64) != GrayColor(64))
 
-		self.assertEqual("Second operand is not supported by == operator.", str(context.exception))
-		self.assertListEqual(
-			[f"Got type '{GrayColor.__module__}.GrayColor'.", "Supported types for second operand: RGBAColor"],
-			context.exception.__notes__
-		)
+	def test_RGBAColor_CurrentColor(self) -> None:
+		black =   RGBAColor(0, 0, 0)
+		current = CurrentColor()
+
+		self.assertFalse(black == current)
+		self.assertTrue(black != current)
+		self.assertFalse(current == black)
+		self.assertTrue(current != black)
+		self.assertTrue(current == CurrentColor())
 
 	def test_Stroke(self) -> None:
 		self.assertTrue(Stroke(1, RGBAColor(0, 0, 0)) == Stroke(1.0, RGBAColor(0, 0, 0), LineStyle.Solid))
@@ -513,6 +517,11 @@ class Comparison(Testcase):
 		self.assertTrue(Stroke(1, RGBAColor(0, 0, 0)) != Stroke(2, RGBAColor(0, 0, 0)))
 		self.assertTrue(Stroke(1, RGBAColor(0, 0, 0)) != Stroke(1, RGBAColor(0, 0, 1)))
 		self.assertFalse(Stroke(1, RGBAColor(0, 0, 0)) != Stroke(1, RGBAColor(0, 0, 0)))
+
+	def test_Stroke_CurrentColor(self) -> None:
+		self.assertFalse(Stroke(1, RGBAColor(0, 0, 0)) == Stroke(1, CurrentColor()))
+		self.assertTrue(Stroke(1, RGBAColor(0, 0, 0)) != Stroke(1, CurrentColor()))
+		self.assertTrue(Stroke(1, CurrentColor()) == Stroke(1, CurrentColor()))
 
 	def test_Stroke_Hash(self) -> None:
 		self.assertEqual(1, len({Stroke(1, RGBAColor(0, 0, 0)), Stroke(1, RGBAColor(0, 0, 0))}))
@@ -536,6 +545,10 @@ class Comparison(Testcase):
 			["Got type 'NoneType'.", "Supported types for second operand: Stroke"],
 			context.exception.__notes__
 		)
+
+	def test_Fill_CurrentColor(self) -> None:
+		self.assertFalse(Fill(RGBAColor(0, 0, 0)) == Fill(CurrentColor()))
+		self.assertTrue(Fill(RGBAColor(0, 0, 0)) != Fill(CurrentColor()))
 
 	def test_Fill(self) -> None:
 		self.assertTrue(Fill(RGBAColor(0, 0, 255)) == Fill(RGBAColor(0, 0, 255)))
@@ -600,6 +613,77 @@ class Comparison(Testcase):
 			["Got type 'str'.", "Supported types for second operand: Font"],
 			context.exception.__notes__
 		)
+
+
+class DecoratedBoundingBoxes(Testcase):
+	"""A stroke is drawn centered on the line, so half its width is outside of the geometry."""
+
+	def _Rectangle(self, **kwargs) -> Rectangle:
+		return Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), **kwargs)
+
+	def test_WithoutStroke(self) -> None:
+		rectangle = self._Rectangle(fill=Fill(RGBAColor(0, 0, 0)))
+
+		self.assertTupleEqual((0, 0, 40, 20), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_Shape(self) -> None:
+		rectangle = self._Rectangle(stroke=Stroke(3, RGBAColor(0, 0, 0)))
+
+		self.assertTupleEqual((0, 0, 40, 20), rectangle.BoundingBox.ToTuple())
+		self.assertTupleEqual((-1.5, -1.5, 41.5, 21.5), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_Segment(self) -> None:
+		segment = LineSegment2D(Point2D(0, 0), Point2D(10, 0), stroke=Stroke(2, RGBAColor(0, 0, 0)))
+
+		self.assertTupleEqual((0, 0, 10, 0), segment.BoundingBox.ToTuple())
+		self.assertTupleEqual((-1, -1, 11, 1), segment.DecoratedBoundingBox.ToTuple())
+
+	def test_StrokeAssigned(self) -> None:
+		rectangle = self._Rectangle()
+
+		rectangle.Stroke = Stroke(4, RGBAColor(0, 0, 0))
+		self.assertTupleEqual((-2, -2, 42, 22), rectangle.DecoratedBoundingBox.ToTuple())
+
+		rectangle.Stroke = None
+		self.assertTupleEqual((0, 0, 40, 20), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_Copy(self) -> None:
+		rectangle = self._Rectangle(stroke=Stroke(4, RGBAColor(0, 0, 0)))
+
+		for duplicate in (rectangle.Copy(), copy(rectangle), deepcopy(rectangle)):
+			self.assertTupleEqual((-2, -2, 42, 22), duplicate.DecoratedBoundingBox.ToTuple())
+
+	def test_FromPoints(self) -> None:
+		circle = Circle.FromPoints((Point2D(-5, 0), Point2D(0, 5), Point2D(5, 0)), stroke=Stroke(2, RGBAColor(0, 0, 0)))
+
+		for expected, value in zip((-6, -6, 6, 6), circle.DecoratedBoundingBox.ToTuple()):
+			self.assertAlmostEqual(expected, value)
+
+	def test_LabelInside(self) -> None:
+		"""A label inside of the stroke's outer border doesn't enlarge the box."""
+		rectangle = self._Rectangle(stroke=Stroke(4, RGBAColor(0, 0, 0)))
+		_ =         Shapes.AreaLabel("name", Text(Point2D(0, 0), "ab"), parent=rectangle)
+
+		self.assertTupleEqual((-2, -2, 42, 22), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_PortMarker(self) -> None:
+		"""A marker is an element of its own: its stroke is included."""
+		marker =    Circle(Point2D(0, 0), 2, stroke=Stroke(2, RGBAColor(0, 0, 0)))
+		rectangle = self._Rectangle(ports=(Shapes.Port("east", Offset2D(40, 10), marker=marker), ))
+
+		self.assertTupleEqual((0, 0, 43, 20), rectangle.DecoratedBoundingBox.ToTuple())
+
+	def test_Group(self) -> None:
+		group = Group2D(Offset2D(100, 50), (self._Rectangle(stroke=Stroke(2, RGBAColor(0, 0, 0))), ))
+
+		self.assertTupleEqual((99, 49, 141, 71), group.DecoratedBoundingBox.ToTuple())
+		self.assertTupleEqual((99, 49, 141, 71), group.Children[0].AbsoluteDecoratedBoundingBox.ToTuple())
+
+	def test_Group_Rotated(self) -> None:
+		group = Group2D(children=(self._Rectangle(stroke=Stroke(2, RGBAColor(0, 0, 0))), ), rotation=90)
+
+		for expected, value in zip((-21, -1, 1, 41), group.DecoratedBoundingBox.ToTuple()):
+			self.assertAlmostEqual(expected, value)
 
 
 class Immutability(Testcase):

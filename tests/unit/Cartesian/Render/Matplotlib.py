@@ -206,7 +206,7 @@ class Images(Testcase):
 		circle = Circle(Point2D(10, 20), 5, stroke=BLACK, parent=group)
 		png =    MatplotlibRenderer(circle, dpi=72).Render()
 
-		self.assertEqual((10, 10), _PNGSize(png))
+		self.assertEqual((11, 11), _PNGSize(png))
 
 	def test_Unsupported(self) -> None:
 		with self.assertRaises(TypeError) as context:

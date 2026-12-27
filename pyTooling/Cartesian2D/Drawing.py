@@ -275,41 +275,52 @@ class RGBAColor(Color):
 
 	def __eq__(self, other: Any) -> bool:
 		"""
-		Compare two RGBA colors for equality.
+		Compare an RGBA color with another color for equality.
+
+		A color of another class, like :class:`CurrentColor`, is another color, even if it's converted to the same red,
+		green and blue components.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if both colors have the same components and opacity.
-		:raises TypeError: If the second operand is not of type :class:`RGBAColor`.
+		:returns:          ``True``, if both are RGBA colors with the same components and opacity.
+		:raises TypeError: If the second operand is not of type :class:`Color`.
 		"""
-		if not isinstance(other, RGBAColor):
+		if isinstance(other, RGBAColor):
+			return (
+				self._red == other._red and self._green == other._green and
+				self._blue == other._blue and self._alpha == other._alpha
+			)
+		elif isinstance(other, Color):
+			return False
+		else:
 			ex = TypeError("Second operand is not supported by == operator.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: RGBAColor")
+			ex.add_note("Supported types for second operand: Color")
 			raise ex
-
-		return (
-			self._red == other._red and self._green == other._green and
-			self._blue == other._blue and self._alpha == other._alpha
-		)
 
 	def __ne__(self, other: Any) -> bool:
 		"""
-		Compare two RGBA colors for inequality.
+		Compare an RGBA color with another color for inequality.
+
+		A color of another class, like :class:`CurrentColor`, is another color, even if it's converted to the same red,
+		green and blue components.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if the colors differ in a component or the opacity.
-		:raises TypeError: If the second operand is not of type :class:`RGBAColor`.
+		:returns:          ``True``, if the colors differ in a component or the opacity, or if the other isn't an RGBA
+		                   color.
+		:raises TypeError: If the second operand is not of type :class:`Color`.
 		"""
-		if not isinstance(other, RGBAColor):
+		if isinstance(other, RGBAColor):
+			return (
+				self._red != other._red or self._green != other._green or
+				self._blue != other._blue or self._alpha != other._alpha
+			)
+		elif isinstance(other, Color):
+			return True
+		else:
 			ex = TypeError("Second operand is not supported by != operator.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: RGBAColor")
+			ex.add_note("Supported types for second operand: Color")
 			raise ex
-
-		return (
-			self._red != other._red or self._green != other._green or
-			self._blue != other._blue or self._alpha != other._alpha
-		)
 
 	def __hash__(self) -> int:
 		"""
@@ -807,11 +818,13 @@ class Font(metaclass=ExtendedType, slots=True):
 
 
 @export
-class StrokeMixin(metaclass=ExtendedType, mixin=True):
+class StrokeMixin(metaclass=ExtendedType, mixin=True, expects=("_strokeMargin", )):
 	"""
 	Mixin-class for drawable elements with a line or an outline, drawn with a :class:`Stroke`.
 
 	Without a stroke, the element has no line or outline.
+
+	The stroke is part of the element's :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox`.
 	"""
 
 	_stroke: Nullable[Stroke]  #: Style of the line or outline, or ``None`` for no outline.
@@ -828,7 +841,8 @@ class StrokeMixin(metaclass=ExtendedType, mixin=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
 			raise ex
 
-		self._stroke = stroke
+		self._stroke =       stroke
+		self._strokeMargin = 0 if stroke is None else stroke._width / 2
 
 	@property
 	def Stroke(self) -> Nullable[Stroke]:
@@ -849,7 +863,8 @@ class StrokeMixin(metaclass=ExtendedType, mixin=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
 			raise ex
 
-		self._stroke = stroke
+		self._stroke =       stroke
+		self._strokeMargin = 0 if stroke is None else stroke._width / 2
 
 
 @export
