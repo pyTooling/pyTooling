@@ -1,11 +1,13 @@
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
-from sys      import modules, path as sys_path
-from os       import environ
-from os.path  import abspath
-from pathlib  import Path
-from textwrap import dedent
+from sys                 import modules, path as sys_path
+from os                  import environ
+from os.path             import abspath
+from pathlib             import Path
+from textwrap            import dedent
+
+from sphinx.ext.napoleon import GoogleDocstring
 
 # ==============================================================================
 # Project configuration
@@ -402,8 +404,30 @@ def skipDeprecatedAliases(app, what: str, name: str, obj, skip: bool, options) -
 	return None
 
 
+# ==============================================================================
+# Sphinx.Ext.AutoDoc - doc-strings in Google style
+# ==============================================================================
+def convertGoogleDocStrings(app, what: str, name: str, obj, options, lines: list[str]) -> None:
+	"""
+	Convert a doc-string inherited from :mod:`unittest`, which is written in Google style, to ReStructuredText.
+
+	The extension ``sphinx.ext.napoleon`` converts every doc-string: the beginning of an own one with a colon would be
+	taken as a type.
+
+	:param app:     Sphinx application.
+	:param what:    Type of the documented object.
+	:param name:    Full name of the documented object.
+	:param obj:     The documented object.
+	:param options: Options of the autodoc directive.
+	:param lines:   Lines of the doc-string, which are replaced.
+	"""
+	if (getattr(obj, "__module__", None) or "").split(".")[0] == "unittest":
+		lines[:] = GoogleDocstring(lines, what=what, name=name, obj=obj).lines()
+
+
 def setup(app) -> None:
 	app.connect("autodoc-skip-member", skipDeprecatedAliases)
+	app.connect("autodoc-process-docstring", convertGoogleDocStrings)
 
 	# Installed beside this checkout, pyTooling.Sphinx is a portion of the namespace package pyTooling, and AutoAPI would
 	# document it as a subpackage. Its extension is loaded by now, so the namespace is narrowed to this checkout.
