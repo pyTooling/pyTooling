@@ -101,10 +101,15 @@ class Container2DMixin(metaclass=ExtendedType, mixin=True):
 		:raises AlreadyOwnedError: If an element of parameter 'children' belongs to another element.
 		:raises ValueError:        If an element of parameter 'children' is given twice.
 		"""
-		if children is not None and not isinstance(children, Iterable):
-			ex = TypeError("Parameter 'children' is not iterable.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
-			raise ex
+		if children is not None:
+			if isinstance(children, Element2D):
+				ex = TypeError("Parameter 'children' is a single element, not an iterable of elements.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
+				raise ex
+			elif not isinstance(children, Iterable):
+				ex = TypeError("Parameter 'children' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(children)}'.")
+				raise ex
 
 		self._children = childList = []
 

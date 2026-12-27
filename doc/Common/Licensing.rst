@@ -329,7 +329,7 @@ Mappings
 ********
 
 :data:`~pyTooling.Licensing.PYTHON_LICENSE_NAMES` offers a Python specific mapping from SPDX identifier to license
-names used by Python (setuptools). Each dictionary item contains a :class:`~pyTooling.Licensing.PythonLicenseNames`
+names used by Python (setuptools). Each dictionary item contains a :class:`~pyTooling.Licensing.PythonLicenseName`
 instance which contains the license name and package classifier used by setuptools.
 
 Every predefined license PyPI has a classifier for is listed in that mapping - all of

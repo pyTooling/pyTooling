@@ -556,8 +556,8 @@ class CallByRefIntParam(CallByRefParam[int]):
 
 		:param other:      Parameter to compare against.
 		:returns:          ``True``, if both values are equal.
-		:raises TypeError:If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
-		                  :class:`CallByRefParam`.
+		:raises TypeError: If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
+		                   :class:`CallByRefParam`.
 		"""
 		if isinstance(other, (int, float, complex, Decimal)) and not isinstance(other, bool):
 			return self.Value == other
@@ -575,8 +575,8 @@ class CallByRefIntParam(CallByRefParam[int]):
 
 		:param other:      Parameter to compare against.
 		:returns:          ``True``, if both values are unequal.
-		:raises TypeError:If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
-		                  :class:`CallByRefParam`.
+		:raises TypeError: If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
+		                   :class:`CallByRefParam`.
 		"""
 		if isinstance(other, (int, float, complex, Decimal)) and not isinstance(other, bool):
 			return self.Value != other
@@ -594,8 +594,8 @@ class CallByRefIntParam(CallByRefParam[int]):
 
 		:param other:      Parameter to compare against.
 		:returns:          ``True``, if the wrapped value is less than the other value.
-		:raises TypeError:If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
-		                  :class:`CallByRefParam`.
+		:raises TypeError: If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
+		                   :class:`CallByRefParam`.
 		"""
 		if isinstance(other, (int, float, complex, Decimal)) and not isinstance(other, bool):
 			return self.Value < other
@@ -613,8 +613,8 @@ class CallByRefIntParam(CallByRefParam[int]):
 
 		:param other:      Parameter to compare against.
 		:returns:          ``True``, if the wrapped value is less than or equal the other value.
-		:raises TypeError:If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
-		                  :class:`CallByRefParam`.
+		:raises TypeError: If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
+		                   :class:`CallByRefParam`.
 		"""
 		if isinstance(other, (int, float, complex, Decimal)) and not isinstance(other, bool):
 			return self.Value <= other
@@ -632,8 +632,8 @@ class CallByRefIntParam(CallByRefParam[int]):
 
 		:param other:      Parameter to compare against.
 		:returns:          ``True``, if the wrapped value is greater than the other value.
-		:raises TypeError:If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
-		                  :class:`CallByRefParam`.
+		:raises TypeError: If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
+		                   :class:`CallByRefParam`.
 		"""
 		if isinstance(other, (int, float, complex, Decimal)) and not isinstance(other, bool):
 			return self.Value > other
@@ -651,8 +651,8 @@ class CallByRefIntParam(CallByRefParam[int]):
 
 		:param other:      Parameter to compare against.
 		:returns:          ``True``, if the wrapped value is greater than or equal the other value.
-		:raises TypeError:If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
-		                  :class:`CallByRefParam`.
+		:raises TypeError: If parameter ``other`` is not of type integer, float, complex number, :class:`Decimal` or
+		                   :class:`CallByRefParam`.
 		"""
 		if isinstance(other, (int, float, complex, Decimal)) and not isinstance(other, bool):
 			return self.Value >= other

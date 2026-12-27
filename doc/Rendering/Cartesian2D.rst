@@ -64,8 +64,8 @@ Every renderer draws a drawing alike:
   width of a stroke.
 * **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
   :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the decorated bounding box of what is drawn,
-  which includes the markers of ports. The ``margin`` is added on each side. A canvas without a size and without
-  children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+  which includes strokes and the markers of ports. The ``margin`` is added on each side. A canvas without a size and
+  without children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
 * **Up is up** - what is on top of the canvas is on top of the drawing, for both
   :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
 * **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without

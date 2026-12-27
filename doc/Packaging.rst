@@ -264,15 +264,24 @@ The gathered information be used to add further mappings in the result dictionar
 Handling of package classifiers
 ===============================
 
-To reduce redundantly provided parameters to this function (e.g. supported ``pythonVersions``), only additional
-classifiers should be provided via parameter ``classifiers``. The supported Python versions will be implicitly
-converted to package classifiers, so no need to specify them in parameter ``classifiers``.
+If parameter ``classifiers`` is omitted, the package gets the classifiers in
+:data:`~pyTooling.Packaging.DEFAULT_CLASSIFIERS`. A given list replaces them. To keep the default classifiers and add
+others, unpack them into the list:
 
-The following classifiers are implicitly handled:
+.. code-block:: Python
 
-license
-  The license specified by parameter ``license`` is translated into a classifier. |br|
-  See also :meth:`pyTooling.Licensing.License.PythonClassifier`
+   from setuptools import setup
+
+   from pyTooling.Packaging import DescribePythonPackageHostedOnGitHub, DEFAULT_CLASSIFIERS
+
+   setup(**DescribePythonPackageHostedOnGitHub(
+     packageName="myPackage",
+     description="Shared helper functions.",
+     gitHubNamespace="myOrganization",
+     classifiers=(*DEFAULT_CLASSIFIERS, "Topic :: Software Development :: Libraries")
+   ))
+
+The following classifiers are added implicitly, so there is no need to specify them in parameter ``classifiers``:
 
 Python versions
   Always add ``Programming Language :: Python :: 3 :: Only``. |br|
@@ -280,6 +289,29 @@ Python versions
 
 Development status
   The development status specified by parameter ``developmentStatus`` is translated to a classifier and added.
+
+Pytest plugins
+  If parameter ``pytestPlugins`` is given, ``Framework :: Pytest`` is added.
+
+With ``implicitClassifiers=False``, none of them is added. So a package can have every combination of classifiers:
+
++-----------------------------------+----------------------------------+---------------------------------------------+
+| Parameter ``classifiers``         | ``implicitClassifiers=True``     | ``implicitClassifiers=False``               |
++===================================+==================================+=============================================+
+| omitted                           | Default and implicit classifiers | Default classifiers only                    |
++-----------------------------------+----------------------------------+---------------------------------------------+
+| ``(*DEFAULT_CLASSIFIERS, "...")`` | Default, implicit and your own   | Default classifiers and your own            |
+|                                   | classifiers                      | classifiers                                 |
++-----------------------------------+----------------------------------+---------------------------------------------+
+| ``("...", )``                     | Implicit and your own            | Your own classifiers only                   |
+|                                   | classifiers                      |                                             |
++-----------------------------------+----------------------------------+---------------------------------------------+
+| ``()``                            | Implicit classifiers only        | No classifier                               |
++-----------------------------------+----------------------------------+---------------------------------------------+
+
+The license specified by parameter ``license`` isn't a classifier, but an SPDX expression, see
+:ref:`PACKAGING/Descriptions/License`. A ``License ::`` classifier in parameter ``classifiers`` is kept, but reported as
+deprecated.
 
 .. seealso::
 

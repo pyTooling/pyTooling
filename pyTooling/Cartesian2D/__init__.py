@@ -803,7 +803,15 @@ class Point2D(Base2D[Coordinate], Generic[Coordinate]):
 
 @export
 class Origin2D(Point2D[Coordinate], Generic[Coordinate]):
-	"""An implementation of a 2D cartesian origin."""
+	"""
+	An implementation of a 2D cartesian origin.
+
+	An origin is fixed at ``(0, 0)``: assigning a coordinate, ``+=`` and ``-=`` raise
+	:exc:`~pyTooling.Exceptions.InvalidOperationError`. The operators ``+`` and ``-`` return a new point.
+
+	An origin can't be a point of a segment, shape or text, because these own and move their points. Use ``Point2D(0, 0)``
+	instead.
+	"""
 
 	def __init__(self) -> None:
 		"""
@@ -811,13 +819,106 @@ class Origin2D(Point2D[Coordinate], Generic[Coordinate]):
 		"""
 		super().__init__(0, 0)
 
+	@property
+	def X(self) -> Coordinate:
+		"""
+		Property to access the x-direction coordinate (:attr:`_x`), which is always ``0``.
+
+		``x`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``x`` emits a
+		:exc:`DeprecationWarning`.
+
+		:returns:                      The x-direction coordinate.
+		:raises InvalidOperationError: If a coordinate is assigned, because an origin can't be moved.
+		"""
+		return self._x
+
+	@X.setter
+	def X(self, x: Coordinate) -> None:
+		raise InvalidOperationError("An origin can't be moved.")
+
+	x = property(
+		deprecated(
+			"Property 'Origin2D.x' is deprecated since pyTooling v10.2.0, use 'Origin2D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fget),
+		deprecated(
+			"Property 'Origin2D.x' is deprecated since pyTooling v10.2.0, use 'Origin2D.X'. "
+			"It's removed in pyTooling v11."
+		)(X.fset)
+	)
+
+	@property
+	def Y(self) -> Coordinate:
+		"""
+		Property to access the y-direction coordinate (:attr:`_y`), which is always ``0``.
+
+		``y`` is a deprecated alias of this property; it is removed in v11.0.0. Reading or assigning ``y`` emits a
+		:exc:`DeprecationWarning`.
+
+		:returns:                      The y-direction coordinate.
+		:raises InvalidOperationError: If a coordinate is assigned, because an origin can't be moved.
+		"""
+		return self._y
+
+	@Y.setter
+	def Y(self, y: Coordinate) -> None:
+		raise InvalidOperationError("An origin can't be moved.")
+
+	y = property(
+		deprecated(
+			"Property 'Origin2D.y' is deprecated since pyTooling v10.2.0, use 'Origin2D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fget),
+		deprecated(
+			"Property 'Origin2D.y' is deprecated since pyTooling v10.2.0, use 'Origin2D.Y'. "
+			"It's removed in pyTooling v11."
+		)(Y.fset)
+	)
+
 	def Copy(self) -> Self:
 		"""
 		An origin is a singular point, so it can't be copied.
 
 		:raises InvalidOperationError: Always, because an origin is a singular point.
 		"""
-		raise InvalidOperationError("An origin can't be copied.")
+		ex = InvalidOperationError("An origin can't be copied.")
+		ex.add_note("Use 'Point2D(0, 0)' as a point of a segment or shape.")
+		raise ex
+
+	def _SetOwner(self, owner: Element2D[Coordinate]) -> None:
+		"""
+		An origin can't be owned, because a segment, shape or text moves its points.
+
+		:param owner:                  The element taking the origin as one of its points.
+		:raises InvalidOperationError: Always, because an origin can't be moved.
+		"""
+		ex = InvalidOperationError("An origin can't be a point of a segment or shape.")
+		ex.add_note("Use 'Point2D(0, 0)' instead.")
+		raise ex
+
+	def __iadd__(self, other: Any) -> Self:
+		"""
+		An origin can't be moved, so adding a 2D-vector inplace isn't possible.
+
+		:param other:                  A 2D-vector.
+		:raises InvalidOperationError: Always, because an origin can't be moved. |br|
+		                               Use operator ``+`` to create a new 2D-point.
+		"""
+		ex = InvalidOperationError("An origin can't be moved.")
+		ex.add_note("Use operator '+' to create a new point.")
+		raise ex
+
+	def __isub__(self, other: Any) -> Self:
+		"""
+		An origin can't be moved, so subtracting a 2D-vector inplace isn't possible.
+
+		:param other:                  A 2D-vector.
+		:raises InvalidOperationError: Always, because an origin can't be moved. |br|
+		                               Use operator ``-`` to create a new 2D-point.
+		"""
+		ex = InvalidOperationError("An origin can't be moved.")
+		ex.add_note("Use operator '-' to create a new point.")
+		raise ex
 
 	def __repr__(self) -> str:
 		"""
@@ -1016,8 +1117,9 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 	# dropped:
 	# ValueType = TypeVar("ValueType", default=Any)
 	# class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate, ValueType]): ... _value: ValueType
-	_value:       Any                             #: Value of the element.
-	_derivedFrom: Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
+	_value:        Any                             #: Value of the element.
+	_derivedFrom:  Nullable[DerivedElementsMixin]  #: Shape this element is derived from, or ``None``.
+	_strokeMargin: float                           #: Half the width of the element's stroke, ``0`` without a stroke.
 
 	def __init__(
 		self,
@@ -1044,9 +1146,10 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		KeyValuePairsMixin.__init__(self, keyValuePairs)
 
 		# The derived class registers the element by assigning 'Parent' as its last statement.
-		self._parent =      None
-		self._value =       value
-		self._derivedFrom = None
+		self._parent =       None
+		self._value =        value
+		self._derivedFrom =  None
+		self._strokeMargin = 0
 
 	@Base2D.Parent.setter
 	def Parent(self, parent: Nullable[Union[Group2D, Canvas2D]]) -> None:
@@ -1160,13 +1263,17 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
 
-		Decorations are drawn with an element, but aren't part of its geometry, like the markers of a shape's ports and its
-		labels. It's the *decorated bounding box* of :term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*.
-		An element without decorations returns its :attr:`BoundingBox`. The bounding box is in the element's frame.
+		Decorations are drawn with an element, but aren't part of its geometry: the stroke of a drawable element, the
+		markers of a shape's ports and its labels. It's the *decorated bounding box* of :term:`SVG` 2, while
+		:attr:`BoundingBox` is its *object bounding box*. An element without decorations returns its :attr:`BoundingBox`.
+		The bounding box is in the element's frame.
+
+		A stroke is drawn centered on the line, so it adds half its width on each side. The tip of a corner with an acute
+		angle can lie outside of the bounding box.
 
 		:returns: A new bounding box.
 		"""
-		return self.BoundingBox
+		return self._AddStrokeMargin(self.BoundingBox)
 
 	@readonly
 	def AbsoluteDecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -1188,13 +1295,26 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		"""
 		Compute the axis-aligned bounding box of the element and its decorations rotated about its frame's origin.
 
-		An element without decorations returns :meth:`_RotatedBoundingBox`; a derived class with decorations adds them.
+		An element without decorations returns :meth:`_RotatedBoundingBox`; a derived class with more decorations than a
+		stroke adds them.
 
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the element's frame.
 		"""
-		return self._RotatedBoundingBox(sine, cosine)
+		return self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine))
+
+	def _AddStrokeMargin(self, box: BoundingBox2D) -> BoundingBox2D:
+		"""
+		Enlarge a bounding box of the element's geometry by half the width of the element's stroke on each side.
+
+		:param box: Bounding box of the element's geometry.
+		:returns:   A new bounding box, or the given one, if the element has no stroke.
+		"""
+		if (margin := self._strokeMargin) == 0:
+			return box
+
+		return BoundingBox2D(box._minX - margin, box._minY - margin, box._maxX + margin, box._maxY + margin)
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
@@ -2846,6 +2966,10 @@ class BoundingBox2D(Generic[Coordinate], metaclass=ExtendedType, slots=True):
 		"""
 		if points is None:
 			raise ValueError("Parameter 'points' is None.")
+		elif isinstance(points, Element2D):
+			ex = TypeError("Parameter 'points' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")
+			raise ex
 		elif not isinstance(points, Iterable):
 			ex = TypeError("Parameter 'points' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(points)}'.")

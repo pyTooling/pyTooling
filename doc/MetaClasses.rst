@@ -559,7 +559,7 @@ Abstract Method
 
 The :deco:`~pyTooling.MetaClasses.abstractmethod` decorator marks a method as *abstract*. The original method gets
 replaced by a method raising a :exc:`NotImplementedError`. When a class containing *abstract* methods is
-instantiated, an :exc:`~pyTooling.Exceptions.AbstractClassError` is raised.
+instantiated, an :exc:`~pyTooling.MetaClasses.AbstractClassError` is raised.
 
 .. rubric:: Example:
 .. code-block:: Python
@@ -611,7 +611,7 @@ MustOverwrite Method
 ********************
 
 The :deco:`~pyTooling.MetaClasses.mustoverride` decorator marks a method as *must override*. When a class containing
-*must override* methods is instantiated, an :exc:`~pyTooling.Exceptions.MustOverrideClassError` is raised.
+*must override* methods is instantiated, an :exc:`~pyTooling.MetaClasses.MustOverrideClassError` is raised.
 
 In contrast to :ref:`@abstractmethod <META/AbstractMethod>`, the method can still be called from a derived class
 implementing an overridden method.

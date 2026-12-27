@@ -219,18 +219,19 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - few reversed edges
    * - :ref:`Rank assignment <STRUCT/Graph/Layout/Pipeline/Ranks>`
      - the acyclic edges
-     - a rank per vertex; an edge with a label spans at least two ranks
+     - a rank per vertex; an edge, whose label needs a rank, spans at least two ranks
      - ``ranking``, ``exitPointRanking``, ``edgeLabel``
      - total span of the edges (network simplex)
    * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
      - ranks, edges
-     - a chain of nodes per edge, one point per rank it passes; the middle one carries the edge's label
-     - ``mergeEdges``
+     - a chain of nodes per edge, one point per rank it passes; the middle one carries the edge's label, unless the
+       label is at the start of the line
+     - ``mergeEdges``, ``edgeLabelPosition``, ``feedbackEdges``
      - \-
    * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
      - ranks of nodes
      - an order of the nodes in each rank
-     - ``sweeps``
+     - ``sweeps``, ``modelOrder``
      - crossings between neighbouring ranks
    * - :ref:`Ports <STRUCT/Graph/Layout/Pipeline/Ports>`
      - chains, orders, box sizes
@@ -369,6 +370,22 @@ free, and its rank is as thick as the label. For this, the rank assignment lets 
 ranks (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's side is selected after the crossing reduction, from the
 order of its rank: labels next to each other turn away from each other's lines.
 
+With ``edgeLabelPosition`` set to
+:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, a label is part of the
+extent of its source's box, and the channel starts behind it. Whether a label has a place there, is known after the
+ports are assigned, but a rank for it is needed before. So the component is first laid out without ranks for labels up
+to the ports. Then :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._PlaceStartLabels` finds the labels, which have
+no place at the start of their lines: all labels of such a side of a box get a rank, and the component is laid out
+again. In the test corpus, the ports were assigned twice for most graphs, and four times at most.
+
+With ``feedbackEdges=True``, the reversed edges closing a cycle
+(:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._FindFeedbackEdges`) get a column each beside the ranks: the
+crossing reduction keeps their chains' nodes behind all other nodes of a rank, the coordinate assignment leaves them
+out, and :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._PlaceColumns` places them afterwards, the shortest edge
+nearest to the ranks. An end at the last box of its rank leads straight to its column
+(:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._StraightEnds`), any other end through the channel. See
+:ref:`STRUCT/Graph/Layout/FeedbackEdges`.
+
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:
 
@@ -383,6 +400,12 @@ the mean position of the nodes' predecessors (barycenter, Sugiyama et al. [#Sugi
 crossings (Gansner et al. [#Gansner1993]_). :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._CountCrossings` counts
 the crossings between two ranks as inversions of the edges' lower ends, with a binary indexed tree; the order with the
 fewest crossings wins, and a crossing-free order ends the sweeps early.
+
+With ``modelOrder=True``, as many sweeps again start from the best order and decide ties by the order of the graph's
+vertices and edges (Domrös and von Hanxleden [#Domroes2022]_): vertices at the same mean position are sorted in the
+graph's order, and neighbours are swapped, too, if that adds no crossing and puts more pairs of vertices and edges in
+order. Of the orders with the fewest crossings, the one with the fewest pairs out of order wins
+(:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._CountInversions`). See :ref:`STRUCT/Graph/Layout/ModelOrder`.
 
 The positions are those of the edges' ends, not of the nodes (Schulze et al. [#Schulze2014]_): before the sweeps,
 :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._ConnectPorts` gives each end its side and line, and
@@ -413,8 +436,16 @@ After the crossing reduction, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixi
 a side evenly and sorts them by the position of their other end, its port included, unless their order or offset is
 given. A box grows, if its ports need more than ``portSpacing`` each. A port on a side facing along the rank, or on the
 side facing away from the other end, is connected through a lane beside the box, for which the box reserves room; the
-innermost lane is ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart. The
-result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
+innermost lane is ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart.
+
+A line from the side facing away from the other end leads around the box on the side of its other end. If a port on that
+side has a given order or offset, which includes the points, at which edges cross the frame of a group laid out
+recursively, :meth:`~pyTooling.Graph.Layout.Routing.RoutingMixin._ChooseLanes` chooses the ways of the side's lines: in
+the order of their ports, the first lines lead around the box on one side, the others on the other side. The split with
+the fewest crossings with the other lines of the box is taken, then the shortest one; its crossings are counted from one
+split to the next in ``O(n log n)``.
+
+The result per named port is a :class:`~pyTooling.Graph.Layout.PortPlacement` in
 :attr:`~pyTooling.Graph.Layout.VertexPlacement.Ports`; each route reports its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourceSide`, :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationSide`, and
 its :attr:`~pyTooling.Graph.Layout.EdgeRoute.SourcePort` and :attr:`~pyTooling.Graph.Layout.EdgeRoute.DestinationPort`.
@@ -581,9 +612,11 @@ names the choices of the :term:`Eclipse Layout Kernel` (ELK) and of the :term:`O
        ELK: ``NETWORK_SIMPLEX`` (default), ``LONGEST_PATH``, ``COFFMAN_GRAHAM``, ``MIN_WIDTH``; OGDF:
        ``LongestPathRanking`` (default).
    * - Crossing reduction
-     - barycenter sweeps [#Sugiyama1981]_, transpose [#Gansner1993]_, both with port positions [#Schulze2014]_
+     - barycenter sweeps [#Sugiyama1981]_, transpose [#Gansner1993]_, both with port positions [#Schulze2014]_;
+       optionally, the graph's order as a tie-breaker [#Domroes2022]_
      - median heuristic [#Eades1994]_; sifting [#Matuszewski1999]_; exact two-layer crossing minimization by integer
-       programming [#Juenger1997]_; random restarts (OGDF ``runs``).
+       programming [#Juenger1997]_; random restarts (OGDF ``runs``). ELK: the graph's order weighed against
+       crossings, or enforced (``considerModelOrder``, ``forceNodeModelOrder``).
    * - Ports
      - free, fixed side, fixed order, fixed position; named ports
      - ELK's port constraints, which also take part in the crossing reduction [#Schulze2014]_; ports on a shape's
@@ -700,6 +733,9 @@ References
    Algorithms*. Journal of Graph Algorithms and Applications 1 (1), 1997, pp. 1-25, :doi:`10.7155/jgaa.00001`.
 .. [#Schulze2014] C. D. Schulze, M. Spönemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
    Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
+.. [#Domroes2022] S. Domrös, R. von Hanxleden: *Preserving Order during Crossing Minimization in Sugiyama Layouts*.
+   International Conference on Information Visualization Theory and Applications (IVAPP), 2022, pp. 156-163,
+   :doi:`10.5220/0010833800003124`.
 .. [#Rueegg2015] U. Rüegg, C. D. Schulze, J. J. Carstens, R. von Hanxleden: *Size- and Port-Aware Horizontal Node
    Coordinate Assignment*. Graph Drawing and Network Visualization (GD 2015), Lecture Notes in Computer Science 9411,
    Springer, 2015, pp. 139-150, :doi:`10.1007/978-3-319-27261-0_12`.

@@ -54,7 +54,8 @@ Abstract Methods
       The original method gets replaced by a method raising a :exc:`NotImplementedError`. This can happen, if an
       abstract method is overridden but called via :pycode:`super()...`.
 
-      When a class containing *abstract* methods is instantiated, an :exc:`~pyTooling.Exceptions.AbstractClassError` is raised.
+      When a class containing *abstract* methods is instantiated, an
+      :exc:`~pyTooling.MetaClasses.AbstractClassError` is raised.
 
       .. hint::
 
@@ -94,8 +95,8 @@ Abstract Methods
 
       The :deco:`~pyTooling.MetaClasses.mustoverride` decorator marks a method as *must override*.
 
-      When a class containing *must override* methods is instantiated, an :exc:`~pyTooling.Exceptions.MustOverrideClassError`
-      is raised.
+      When a class containing *must override* methods is instantiated, an
+      :exc:`~pyTooling.MetaClasses.MustOverrideClassError` is raised.
 
       In contrast to :ref:`@abstractmethod <DECO/AbstractMethod>`, the method can still be called from a derived class
       implementing an overridden method.

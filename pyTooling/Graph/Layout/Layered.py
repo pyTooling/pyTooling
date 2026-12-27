@@ -42,21 +42,25 @@ a design hierarchy, a control flow. The layout runs in seven phases:
    the vertices without inbound edges, then at the first vertex not reached yet. The greedy heuristic of Eades, Lin and
    Smyth [#Eades1993]_ reverses fewer edges, but knows no start. By default, a component with an entry point is broken
    by the depth-first search, any other component by the greedy heuristic, see :class:`CycleBreaking`. No edge of a
-   directed acyclic graph is reversed. A reversed edge is still drawn from its source to its destination.
+   directed acyclic graph is reversed. A reversed edge is still drawn from its source to its destination, optionally
+   beside all ranks, if it closes a cycle (*feedback edge*).
 2. **Rank assignment:** the ranks, for which the edges span as few ranks as possible in total (network simplex of
    Gansner et al. [#Gansner1993]_), or each vertex in the rank after its deepest predecessor (longest path), see
    :class:`Ranking`. Optionally, the graph's exit points without outbound edges go to the last rank, see
    :class:`ExitPointRanking`.
 3. **Long edges:** an edge spanning several ranks gets an invisible point in each rank between its ends. An edge's
-   label is a box beside the point in the middle rank, as in the :term:`Eclipse Layout Kernel` [#ELK]_, so the following
-   phases reserve its room; for this, an edge with a label spans at least two ranks, as in Gansner et al. After the
-   crossing reduction, a label goes to the side of its line, which faces away from the labelled lines next to it in its
-   rank, like ELK's side selection ``SMART_DOWN``.
+   label is a box beside the point in the middle rank, as in the :term:`Eclipse Layout Kernel` [#ELK]_, so the
+   following phases reserve its room; for this, an edge with a label spans at least two ranks, as in Gansner et al.
+   After the crossing reduction, a label goes to the side of its line, which faces away from the labelled lines next to
+   it in its rank, like ELK's side selection ``SMART_DOWN``. Optionally, a label is at the start of its line instead,
+   see :class:`EdgeLabelPosition`: then the edge needs no rank for it. Only if the ports show, that a label has no place
+   there, the labels of this side of the box get a rank, and the phases up to the ports are repeated.
 4. **Crossing reduction:** the vertices of each rank are sorted by the mean position of the ports, at which their edges
    end in the neighbouring rank, sweeping down and up, and neighbours in a rank are swapped, while it reduces the
    crossings. A port's position is its vertex' position plus its rank among the vertex' ports, in the order, in which
    their lines meet the channel (Schulze, Spoenemann and von Hanxleden [#Schulze2014]_). The order with the fewest
-   crossings wins.
+   crossings wins. Optionally, the graph's order of the vertices and edges (model order) decides between equally good
+   orders (Domroes and von Hanxleden [#Domroes2022]_).
 5. **Ports:** each end of an edge gets a connection point on a side of its box, chosen by the layout or requested by
    the caller. Ports, whose order isn't given, are sorted by the position of the edge's other end.
 6. **Coordinate assignment:** the coordinates, for which the edges' weighted horizontal extents are the smallest in
@@ -66,6 +70,7 @@ a design hierarchy, a control flow. The layout runs in seven phases:
 7. **Edge routes:** orthogonal routes on tracks in the channels between the ranks, or polylines, see
    :class:`EdgeRouting`.
 
+A compound vertex holds subgraphs, which are laid out inside its box, see :mod:`pyTooling.Graph.Layout.Compound`.
 Vertices without a connection between them (components) are laid out on their own and placed side by side. Equal input
 gives equal output: every decision is made in the order of the graph's vertices and edges.
 
@@ -89,6 +94,8 @@ gives equal output: every decision is made in the order of the graph's vertices 
       |rarr| The ports and edge routes.
    :mod:`pyTooling.Graph.Layout.Grouping`
       |rarr| Groups of vertices in nested frames.
+   :mod:`pyTooling.Graph.Layout.Compound`
+      |rarr| Compound vertices holding subgraphs.
    :mod:`pyTooling.Graph.Layout.Drawing`
       |rarr| Drawing a layout on a canvas.
 
@@ -105,6 +112,9 @@ gives equal output: every decision is made in the order of the graph's vertices 
    Lecture Notes in Computer Science 2265, Springer, 2002, pp. 31-44, :doi:`10.1007/3-540-45848-4_3`.
 .. [#Schulze2014] C. D. Schulze, M. Spoenemann, R. von Hanxleden: *Drawing layered graphs with port constraints*.
    Journal of Visual Languages and Computing 25 (2), 2014, pp. 89-106, :doi:`10.1016/j.jvlc.2013.11.005`.
+.. [#Domroes2022] S. Domroes, R. von Hanxleden: *Preserving Order during Crossing Minimization in Sugiyama Layouts*.
+   International Conference on Information Visualization Theory and Applications (IVAPP), 2022, pp. 156-163,
+   :doi:`10.5220/0010833800003124`.
 .. [#ELK] Eclipse Layout Kernel: *ELK Layered*, options *Edge Center Label Placement Strategy*
    (``org.eclipse.elk.layered.edgeLabels.centerLabelPlacementStrategy``, default ``MEDIAN_LAYER``) and *Edge Label Side
    Selection* (``org.eclipse.elk.layered.edgeLabels.sideSelection``, default ``SMART_DOWN``),
@@ -112,24 +122,26 @@ gives equal output: every decision is made in the order of the graph's vertices 
 """
 from __future__                       import annotations
 
+from bisect                           import bisect_right
 from collections                      import deque
 from enum                             import Enum
 from typing                           import Any, Callable, ClassVar, Hashable, Iterable, Mapping, \
-                                             Optional as Nullable
+                                             Optional as Nullable, Sequence, Union
 
 from pyTooling.Common                 import getFullyQualifiedName
 from pyTooling.Decorators             import export, readonly
 from pyTooling.MetaClasses            import ExtendedType
-from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
+from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, Link, NotInSameGraph
 from pyTooling.Cartesian2D            import Point2D, Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
 from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, EdgeEnd, VertexPlacement, \
                                              PortPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, \
-                                             BorderPortPlacement, GraphLayout
+                                             BorderPortPlacement, RegionPlacement, GraphLayout
 from pyTooling.Graph.Layout.Ranking   import RankingMixin
 from pyTooling.Graph.Layout.Routing   import RoutingMixin
 from pyTooling.Graph.Layout.Placement import PlacementMixin
 from pyTooling.Graph.Layout.Grouping  import GroupingMixin
+from pyTooling.Graph.Layout.Compound  import LinkPart, Level, CompoundMixin
 
 
 _Font = Font
@@ -214,6 +226,32 @@ _EdgeRouting = EdgeRouting
 """
 Alias of :class:`EdgeRouting` for annotations in a class with a property named ``EdgeRouting``, which the class body
 binds.
+"""
+
+
+@export
+class EdgeLabelPosition(Enum):
+	"""
+	Position of the edges' labels along their routes in a layered layout.
+
+	With :attr:`Center`, a label is beside its edge's route in the middle rank between the edge's ends. With
+	:attr:`Source`, it's beside the first piece of the route, next to the source's box, like the guard of a state
+	machine's transition. The first and the last line at this side of the box have their label outside of the lines; the
+	label of a line between two others is there, too, if the distance of the lines has room for it. The room is reserved
+	around the box, so the box and its ports stay as without labels. A label without a place there is at the start of the
+	rank next to the source.
+
+	A self-loop's label is beside the loop with every member.
+	"""
+
+	Center = 0  #: In the middle of the middle rank between the edge's ends.
+	Source = 1  #: At the start of the route, next to the source's box.
+
+
+_EdgeLabelPosition = EdgeLabelPosition
+"""
+Alias of :class:`EdgeLabelPosition` for annotations in a class with a property named ``EdgeLabelPosition``, which the
+class body binds.
 """
 
 
@@ -425,7 +463,15 @@ vertex' named ports, and returns a 2-tuple consisting of:
 
 
 @export
-class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, metaclass=ExtendedType, slots=True):
+class LayeredLayout(
+	RankingMixin,
+	RoutingMixin,
+	PlacementMixin,
+	GroupingMixin,
+	CompoundMixin,
+	metaclass=ExtendedType,
+	slots=True
+):
 	"""
 	Computes a layered layout of a directed graph.
 
@@ -439,216 +485,252 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 	_LINE_HEIGHT:      ClassVar[float] = 1.2  #: Distance of two baselines of a label, as a factor of the font size.
 	_TRANSPOSE_PASSES: ClassVar[int] =   4    #: Maximum number of passes swapping neighbours in a rank.
 
-	_direction:        LayoutDirection                    #: Direction, in which the edges point.
-	_cycleBreaking:    _CycleBreaking                     #: Algorithm reversing edges, until no cycle is left.
-	_ranking:          _Ranking                           #: Algorithm assigning the vertices to ranks.
-	_exitPointRanking: _ExitPointRanking                  #: Rank of the graph's exit points.
-	_nodePlacement:    _NodePlacement                     #: Algorithm assigning the vertices' coordinates.
-	_edgeRouting:      _EdgeRouting                       #: Kind of the edges' routes.
-	_font:             _Font                              #: Font of the labels.
-	_padding:          float                              #: Distance between a label and its box.
-	_defaultBoxStyle:  BoxStyle                           #: Style of a box without a style from the function.
-	_vertexSpacing:    float                              #: Smallest gap between two boxes in a rank.
-	_componentSpacing: float                              #: Gap between two components.
-	_rankSpacing:      float                              #: Gap between two ranks.
-	_edgeSpacing:      float                              #: Smallest gap between a long edge and its neighbours.
-	_edgeLabelSpacing: float                              #: Distance between an edge's label and its route.
-	_channelMargin:    float                              #: Distance between a rank and the nearest track.
-	_arrowLength:      float                              #: Room of an arrowhead at the box, which its edge enters.
-	_portSpacing:      float                              #: Smallest distance of two ports on a side of a box.
-	_sweeps:           int                                #: Number of sweeps of the crossing reduction.
-	_mergeEdges:       bool                               #: If ``True``, edges sharing their ports are merged.
-	_groupPadding:     float                              #: Gap between a group's border and its content.
-	_groupLayout:      _GroupLayout                       #: Method laying out the groups.
-	_borderPorts:      bool                               #: If ``True``, edges to vertices left out end on the frame.
-	_label:            Nullable[Callable[[Vertex], str]]                                #: Function computing a vertex' label.
-	_size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]]            #: Function giving a minimum size.
-	_boxStyle:         Nullable[Callable[[Vertex], Nullable[BoxStyle]]]                 #: Function giving a box' style.
-	_edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]]                        #: Function computing an edge's label.
-	_port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]]               #: Function requesting an edge's port.
-	_ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]]  #: Function giving named ports.
-	_edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]           #: Function naming an edge's port.
-	_group:            Nullable[Callable[[Vertex], Nullable[str]]]                      #: Function returning a vertex' group path.
-	_groupVertex:      Nullable[Callable[[Vertex], bool]] #: Function marking the vertex drawn as its group's frame.
+	_direction:         LayoutDirection                    #: Direction, in which the edges point.
+	_cycleBreaking:     _CycleBreaking                     #: Algorithm reversing edges, until no cycle is left.
+	_ranking:           _Ranking                           #: Algorithm assigning the vertices to ranks.
+	_exitPointRanking:  _ExitPointRanking                  #: Rank of the graph's exit points.
+	_nodePlacement:     _NodePlacement                     #: Algorithm assigning the vertices' coordinates.
+	_edgeRouting:       _EdgeRouting                       #: Kind of the edges' routes.
+	_edgeLabelPosition: _EdgeLabelPosition                 #: Position of the edges' labels along their routes.
+	_font:              _Font                              #: Font of the labels.
+	_padding:           float                              #: Distance between a label and its box.
+	_defaultBoxStyle:   BoxStyle                           #: Style of a box without a style from the function.
+	_vertexSpacing:     float                              #: Smallest gap between two boxes in a rank.
+	_componentSpacing:  float                              #: Gap between two components.
+	_rankSpacing:       float                              #: Gap between two ranks.
+	_edgeSpacing:       float                              #: Smallest gap between a long edge and its neighbours.
+	_edgeLabelSpacing:  float                              #: Distance between an edge's label and its route.
+	_channelMargin:     float                              #: Distance between a rank and the nearest track.
+	_arrowLength:       float                              #: Room of an arrowhead at the box, which its edge enters.
+	_portSpacing:       float                              #: Smallest distance of two ports on a side of a box.
+	_sweeps:            int                                #: Number of sweeps of the crossing reduction.
+	_modelOrder:        bool                               #: If ``True``, the graph's order decides between equal orders.
+	_feedbackEdges:     bool                               #: If ``True``, edges closing a cycle run beside the ranks.
+	_mergeEdges:        bool                               #: If ``True``, edges sharing their ports are merged.
+	_groupPadding:      float                              #: Gap between a group's border and its content.
+	_groupLayout:       _GroupLayout                       #: Method laying out the groups.
+	_regionPadding:     float                              #: Gap between a region's border and its content.
+	_borderPorts:       bool                               #: If ``True``, edges to vertices left out end on the frame.
+	_label:             Nullable[Callable[[Vertex], str]]                               #: Function computing a vertex' label.
+	_size:              Nullable[Callable[[Vertex], Nullable[Size2D[float]]]]           #: Function giving a minimum size.
+	_boxStyle:          Nullable[Callable[[Vertex], Nullable[BoxStyle]]]                #: Function giving a box' style.
+	_edgeLabel:         Nullable[Callable[[Edge], Nullable[str]]]                       #: Function computing an edge's label.
+	_port:              Nullable[Callable[[Vertex, Edge], Nullable[Port]]]              #: Function requesting an edge's port.
+	_ports:             Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] #: Function giving named ports.
+	_edgePort:          Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]]          #: Function naming an edge's port.
+	_group:             Nullable[Callable[[Vertex], Nullable[str]]]                     #: Function returning a vertex' group path.
+	_groupVertex:       Nullable[Callable[[Vertex], bool]] #: Function marking the vertex drawn as its group's frame.
+	_children:          Nullable[Callable[[Vertex], Nullable[Sequence[Subgraph]]]]      #: Function returning the regions.
 
 	def __init__(
 		self,
 		*,
-		direction:        LayoutDirection = LayoutDirection.TopToBottom,
-		cycleBreaking:    _CycleBreaking = CycleBreaking.Automatic,
-		ranking:          _Ranking = Ranking.NetworkSimplex,
-		exitPointRanking: _ExitPointRanking = ExitPointRanking.Free,
-		nodePlacement:    _NodePlacement = NodePlacement.NetworkSimplex,
-		edgeRouting:      _EdgeRouting = EdgeRouting.Orthogonal,
-		font:             _Font = Font("monospace", 10),
-		padding:          float = 4,
-		defaultBoxStyle:  BoxStyle = BoxStyle(),
-		vertexSpacing:    float = 20,
-		componentSpacing: float = 30,
-		rankSpacing:      float = 30,
-		edgeSpacing:      float = 10,
-		edgeLabelSpacing: float = 4,
-		channelMargin:    float = 7,
-		arrowLength:      float = 8,
-		portSpacing:      float = 10,
-		sweeps:           int = 12,
-		mergeEdges:       bool = False,
-		groupPadding:     float = 10,
-		groupLayout:      _GroupLayout = GroupLayout.Recursive,
-		borderPorts:      bool = False,
-		label:            Nullable[Callable[[Vertex], str]] = None,
-		size:             Nullable[Callable[[Vertex], Nullable[Size2D[float]]]] = None,
-		boxStyle:         Nullable[Callable[[Vertex], Nullable[BoxStyle]]] = None,
-		edgeLabel:        Nullable[Callable[[Edge], Nullable[str]]] = None,
-		port:             Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
-		ports:            Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
-		edgePort:         Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None,
-		group:            Nullable[Callable[[Vertex], Nullable[str]]] = None,
-		groupVertex:      Nullable[Callable[[Vertex], bool]] = None
+		direction:         LayoutDirection = LayoutDirection.TopToBottom,
+		cycleBreaking:     _CycleBreaking = CycleBreaking.Automatic,
+		ranking:           _Ranking = Ranking.NetworkSimplex,
+		exitPointRanking:  _ExitPointRanking = ExitPointRanking.Free,
+		nodePlacement:     _NodePlacement = NodePlacement.NetworkSimplex,
+		edgeRouting:       _EdgeRouting = EdgeRouting.Orthogonal,
+		edgeLabelPosition: _EdgeLabelPosition = EdgeLabelPosition.Center,
+		font:              _Font = Font("monospace", 10),
+		padding:           float = 4,
+		defaultBoxStyle:   BoxStyle = BoxStyle(),
+		vertexSpacing:     float = 20,
+		componentSpacing:  float = 30,
+		rankSpacing:       float = 30,
+		edgeSpacing:       float = 10,
+		edgeLabelSpacing:  float = 4,
+		channelMargin:     float = 7,
+		arrowLength:       float = 8,
+		portSpacing:       float = 10,
+		sweeps:            int = 12,
+		modelOrder:        bool = False,
+		feedbackEdges:     bool = False,
+		mergeEdges:        bool = False,
+		groupPadding:      float = 10,
+		groupLayout:       _GroupLayout = GroupLayout.Recursive,
+		regionPadding:     float = 16,
+		borderPorts:       bool = False,
+		label:             Nullable[Callable[[Vertex], str]] = None,
+		size:              Nullable[Callable[[Vertex], Nullable[Size2D[float]]]] = None,
+		boxStyle:          Nullable[Callable[[Vertex], Nullable[BoxStyle]]] = None,
+		edgeLabel:         Nullable[Callable[[Edge], Nullable[str]]] = None,
+		port:              Nullable[Callable[[Vertex, Edge], Nullable[Port]]] = None,
+		ports:             Nullable[Callable[[Vertex], Nullable[Mapping[Hashable, Port]]]] = None,
+		edgePort:          Nullable[Callable[[Vertex, Edge], Nullable[Hashable]]] = None,
+		group:             Nullable[Callable[[Vertex], Nullable[str]]] = None,
+		groupVertex:       Nullable[Callable[[Vertex], bool]] = None,
+		children:          Nullable[Callable[[Vertex], Nullable[Sequence[Subgraph]]]] = None
 	) -> None:
 		"""
 		Initializes a layered layout with its settings.
 
-		:param direction:        Optional, direction, in which the edges point from rank to rank. Default:
-		                         ``LayoutDirection.TopToBottom``.
-		:param cycleBreaking:    Optional, algorithm reversing edges, until no cycle is left. Default:
-		                         ``CycleBreaking.Automatic``.
-		:param ranking:          Optional, algorithm assigning the vertices to ranks. Default:
-		                         ``Ranking.NetworkSimplex``.
-		:param exitPointRanking: Optional, rank of the graph's exit points; an exit point with outbound edges after the
-		                         cycle breaking keeps its rank. Default: ``ExitPointRanking.Free``.
-		:param nodePlacement:    Optional, algorithm assigning the vertices their coordinates along their rank. Default:
-		                         ``NodePlacement.NetworkSimplex``.
-		:param edgeRouting:      Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
-		:param font:             Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
-		:param padding:          Optional, distance between a label and the border of its box. Default: ``4``.
-		:param defaultBoxStyle:  Optional, style of a vertex' box, for which the box style function returns ``None``:
-		                         its label centered, or in a header row above the ports of the west and east side.
-		                         Default: ``BoxStyle()``, the label is centered.
-		:param vertexSpacing:    Optional, smallest gap between two boxes of a rank. Default: ``20``.
-		:param componentSpacing: Optional, gap between two components placed side by side. Default: ``30``.
-		:param rankSpacing:      Optional, gap between two ranks of polyline routes; an orthogonal channel is as high as
-		                         its tracks need. Default: ``30``.
-		:param edgeSpacing:      Optional, smallest gap between a long edge passing a rank and its neighbours, between
-		                         nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
-		                         Default: ``10``.
-		:param edgeLabelSpacing: Optional, distance between an edge's label and its route, and between a self-loop's
-		                         label and the loops around it. Default: ``4``.
-		:param channelMargin:    Optional, distance between a rank and the nearest track of a channel; between an
-		                         arrowhead's base and the nearest track, where an edge enters a box. Default: ``7``.
-		:param arrowLength:      Optional, room of an arrowhead along its edge, which a channel reserves at a box, where
-		                         an edge enters it; the innermost self-loop and lane are at least this far from their
-		                         box, and polyline ranks at least this far apart. The drawing's arrowheads are at most
-		                         this long. Default: ``8``.
-		:param portSpacing:      Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
-		                         need more room. Default: ``10``.
-		:param sweeps:           Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the
-		                         initial order, which sorts each rank once by the vertices' predecessors. Default:
-		                         ``12``.
-		:param mergeEdges:       Optional, if ``True``, edges sharing a port are merged into a bus, and parallel edges
-		                         into one route. Default: ``False``.
-		:param groupPadding:     Optional, gap between a group's border and its content, and between the frame and the
-		                         content with border ports. Default: ``10``.
-		:param groupLayout:      Optional, method laying out the groups. Default: ``GroupLayout.Recursive``.
-		:param borderPorts:      Optional, if ``True``, the layout has a frame, and an edge to a vertex left out is routed
-		                         to a port on the frame, labelled like the vertex left out. Default: ``False``, such an
-		                         edge isn't routed.
-		:param label:            Optional, function returning the label of a vertex. Default: ``None``, which labels a
-		                         vertex with its value, its ID, or an empty text.
-		:param size:             Optional, function returning the minimum size of a vertex' box, or ``None`` for a box
-		                         sized by its label; a longer label and the ports grow the box. A group's vertex has
-		                         the group's box, to which no size applies. Default: ``None``, every box is sized by its
-		                         label.
-		:param boxStyle:         Optional, function returning the style of a vertex' box, or ``None`` for the style of
-		                         parameter ``defaultBoxStyle``. Default: ``None``, every box has the style of parameter
-		                         ``defaultBoxStyle``.
-		:param edgeLabel:        Optional, function returning the label of an edge, or ``None`` or an empty text for an
-		                         edge without label. Default: ``None``, no edge has a label.
-		:param port:             Optional, function returning the port of an edge's end at a vertex, called with the
-		                         vertex and the edge, or ``None`` to let the layout choose it. Default: ``None``, the layout
-		                         chooses every port.
-		:param ports:            Optional, function returning the named ports of a vertex, a mapping of names to ports,
-		                         or ``None``, if the vertex has no named ports. Default: ``None``, no named ports.
-		:param edgePort:         Optional, function returning the name of the named port of an edge's end at a vertex,
-		                         called with the vertex and the edge, or ``None`` to fall back to parameter ``port``.
-		                         Default: ``None``, no edge uses a named port.
-		:param group:            Optional, function returning the path of a vertex' group, its names separated by slashes,
-		                         or ``None`` for a vertex outside of groups. Default: ``None``, no groups.
-		:param groupVertex:      Optional, function returning ``True`` for the vertex of its group, which is drawn as the
-		                         group's frame, and ``False`` for any other vertex. Default: ``None``, no group has a
-		                         vertex.
-		:raises ValueError:      If parameter 'direction' is None.
-		:raises TypeError:       If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
-		:raises ValueError:      If parameter 'cycleBreaking' is None.
-		:raises TypeError:       If parameter 'cycleBreaking' is not of type :class:`CycleBreaking`.
-		:raises ValueError:      If parameter 'ranking' is None.
-		:raises TypeError:       If parameter 'ranking' is not of type :class:`Ranking`.
-		:raises ValueError:      If parameter 'exitPointRanking' is None.
-		:raises TypeError:       If parameter 'exitPointRanking' is not of type :class:`ExitPointRanking`.
-		:raises ValueError:      If parameter 'nodePlacement' is None.
-		:raises TypeError:       If parameter 'nodePlacement' is not of type :class:`NodePlacement`.
-		:raises ValueError:      If parameter 'edgeRouting' is None.
-		:raises TypeError:       If parameter 'edgeRouting' is not of type :class:`EdgeRouting`.
-		:raises ValueError:      If parameter 'font' is None.
-		:raises TypeError:       If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
-		:raises ValueError:      If parameter 'padding' is None.
-		:raises TypeError:       If parameter 'padding' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'padding' is negative.
-		:raises ValueError:      If parameter 'defaultBoxStyle' is None.
-		:raises TypeError:       If parameter 'defaultBoxStyle' is not of type :class:`BoxStyle`.
-		:raises ValueError:      If parameter 'vertexSpacing' is None.
-		:raises TypeError:       If parameter 'vertexSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'vertexSpacing' is negative.
-		:raises ValueError:      If parameter 'componentSpacing' is None.
-		:raises TypeError:       If parameter 'componentSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'componentSpacing' is negative.
-		:raises ValueError:      If parameter 'rankSpacing' is None.
-		:raises TypeError:       If parameter 'rankSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'rankSpacing' isn't positive.
-		:raises ValueError:      If parameter 'edgeSpacing' is None.
-		:raises TypeError:       If parameter 'edgeSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'edgeSpacing' isn't positive.
-		:raises ValueError:      If parameter 'edgeLabelSpacing' is None.
-		:raises TypeError:       If parameter 'edgeLabelSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'edgeLabelSpacing' is negative.
-		:raises ValueError:      If parameter 'channelMargin' is None.
-		:raises TypeError:       If parameter 'channelMargin' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'channelMargin' is negative.
-		:raises ValueError:      If parameter 'arrowLength' is None.
-		:raises TypeError:       If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'arrowLength' isn't positive.
-		:raises ValueError:      If parameter 'portSpacing' is None.
-		:raises TypeError:       If parameter 'portSpacing' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'portSpacing' is negative.
-		:raises ValueError:      If parameter 'sweeps' is None.
-		:raises TypeError:       If parameter 'sweeps' is not of type :class:`int`.
-		:raises ValueError:      If parameter 'sweeps' is negative.
-		:raises ValueError:      If parameter 'mergeEdges' is None.
-		:raises TypeError:       If parameter 'mergeEdges' is not of type :class:`bool`.
-		:raises ValueError:      If parameter 'groupPadding' is None.
-		:raises TypeError:       If parameter 'groupPadding' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:      If parameter 'groupPadding' is negative.
-		:raises ValueError:      If parameter 'groupLayout' is None.
-		:raises TypeError:       If parameter 'groupLayout' is not of type :class:`GroupLayout`.
-		:raises ValueError:      If parameter 'borderPorts' is None.
-		:raises TypeError:       If parameter 'borderPorts' is not of type :class:`bool`.
-		:raises ValueError:      If parameter 'borderPorts' is ``True`` with groups laid out integrated (parameter
-		                         'group' given and 'groupLayout' is ``GroupLayout.Integrated``). |br|
-		                         Use ``groupLayout=GroupLayout.Recursive`` for border ports with groups.
-		:raises TypeError:       If parameter 'label' is not callable.
-		:raises TypeError:       If parameter 'size' is not callable.
-		:raises TypeError:       If parameter 'boxStyle' is not callable.
-		:raises TypeError:       If parameter 'edgeLabel' is not callable.
-		:raises TypeError:       If parameter 'port' is not callable.
-		:raises TypeError:       If parameter 'ports' is not callable.
-		:raises TypeError:       If parameter 'edgePort' is not callable.
-		:raises TypeError:       If parameter 'group' is not callable.
-		:raises TypeError:       If parameter 'groupVertex' is not callable.
-		:raises ValueError:      If parameter 'groupVertex' is given without parameter 'group'. |br|
-		                         Return the group paths from a group function.
-		:raises ValueError:      If parameter 'groupVertex' is given with groups laid out integrated (parameter
-		                         'groupLayout' is ``GroupLayout.Integrated``). |br|
-		                         Use ``groupLayout=GroupLayout.Recursive`` for groups with vertices.
+		:param direction:         Optional, direction, in which the edges point from rank to rank. Default:
+		                          ``LayoutDirection.TopToBottom``.
+		:param cycleBreaking:     Optional, algorithm reversing edges, until no cycle is left. Default:
+		                          ``CycleBreaking.Automatic``.
+		:param ranking:           Optional, algorithm assigning the vertices to ranks. Default:
+		                          ``Ranking.NetworkSimplex``.
+		:param exitPointRanking:  Optional, rank of the graph's exit points; an exit point with outbound edges after the
+		                          cycle breaking keeps its rank. Default: ``ExitPointRanking.Free``.
+		:param nodePlacement:     Optional, algorithm assigning the vertices their coordinates along their rank. Default:
+		                          ``NodePlacement.NetworkSimplex``.
+		:param edgeRouting:       Optional, kind of the edges' routes. Default: ``EdgeRouting.Orthogonal``.
+		:param edgeLabelPosition: Optional, position of the edges' labels along their routes. Default:
+		                          ``EdgeLabelPosition.Center``.
+		:param font:              Optional, font of the labels, which sizes the boxes. Default: ``Font("monospace", 10)``.
+		:param padding:           Optional, distance between a label and the border of its box. Default: ``4``.
+		:param defaultBoxStyle:   Optional, style of a vertex' box, for which the box style function returns ``None``:
+		                          its label centered, or in a header row above the ports of the west and east side.
+		                          Default: ``BoxStyle()``, the label is centered.
+		:param vertexSpacing:     Optional, smallest gap between two boxes of a rank. Default: ``20``.
+		:param componentSpacing:  Optional, gap between two components placed side by side. Default: ``30``.
+		:param rankSpacing:       Optional, gap between two ranks of polyline routes; an orthogonal channel is as high as
+		                          its tracks need. Default: ``30``.
+		:param edgeSpacing:       Optional, smallest gap between a long edge passing a rank and its neighbours, between
+		                          nested self-loops and lanes beside a box, and the distance of two tracks of a channel.
+		                          Default: ``10``.
+		:param edgeLabelSpacing:  Optional, distance between an edge's label and its route, and between a self-loop's
+		                          label and the loops around it. Default: ``4``.
+		:param channelMargin:     Optional, distance between a rank and the nearest track of a channel; between an
+		                          arrowhead's base and the nearest track, where an edge enters a box. Default: ``7``.
+		:param arrowLength:       Optional, room of an arrowhead along its edge, which a channel reserves at a box, where
+		                          an edge enters it; the innermost self-loop and lane are at least this far from their
+		                          box, and polyline ranks at least this far apart. The drawing's arrowheads are at most
+		                          this long. Default: ``8``.
+		:param portSpacing:       Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
+		                          need more room. With ``EdgeLabelPosition.Source``, all labels are at the start of their
+		                          lines, if it has room for a label between two lines: a line's height (from top to
+		                          bottom: the longest label) plus ``edgeLabelSpacing``, beside an arrowhead plus half the
+		                          ``arrowLength``. Default: ``10``.
+		:param sweeps:            Optional, number of down and up sweeps of the crossing reduction; ``0`` keeps the
+		                          initial order, which sorts each rank once by the vertices' predecessors. Default:
+		                          ``12``.
+		:param modelOrder:        Optional, if ``True``, the order of the graph's vertices and of the edges at a vertex
+		                          decides, where the crossing reduction finds two orders with equally many crossings; for
+		                          this, it runs up to twice the sweeps. Default: ``False``.
+		:param feedbackEdges:     Optional, if ``True``, the reversed edges closing a cycle run beside all ranks, on the
+		                          east side of a vertical layout and on the south side of a horizontal one, instead of
+		                          between the boxes. Default: ``False``.
+		:param mergeEdges:        Optional, if ``True``, edges sharing a port are merged into a bus, and parallel edges
+		                          into one route. Default: ``False``.
+		:param groupPadding:      Optional, gap between a group's border and its content, and between the frame and the
+		                          content with border ports. Default: ``10``.
+		:param groupLayout:       Optional, method laying out the groups. Default: ``GroupLayout.Recursive``.
+		:param regionPadding:     Optional, gap between the border of a compound vertex' region and the region's content.
+		                          Default: ``16``.
+		:param borderPorts:       Optional, if ``True``, the layout has a frame, and an edge to a vertex left out is routed
+		                          to a port on the frame, labelled like the vertex left out. Default: ``False``, such an
+		                          edge isn't routed.
+		:param label:             Optional, function returning the label of a vertex. Default: ``None``, which labels a
+		                          vertex with its value, its ID, or an empty text.
+		:param size:              Optional, function returning the minimum size of a vertex' box, or ``None`` for a box
+		                          sized by its label; a longer label and the ports grow the box. A group's vertex has
+		                          the group's box, to which no size applies. Default: ``None``, every box is sized by its
+		                          label.
+		:param boxStyle:          Optional, function returning the style of a vertex' box, or ``None`` for the style of
+		                          parameter ``defaultBoxStyle``. Default: ``None``, every box has the style of parameter
+		                          ``defaultBoxStyle``.
+		:param edgeLabel:         Optional, function returning the label of an edge, or ``None`` or an empty text for an
+		                          edge without label. Default: ``None``, no edge has a label.
+		:param port:              Optional, function returning the port of an edge's end at a vertex, called with the
+		                          vertex and the edge, or ``None`` to let the layout choose it. Default: ``None``, the
+		                          layout chooses every port.
+		:param ports:             Optional, function returning the named ports of a vertex, a mapping of names to ports,
+		                          or ``None``, if the vertex has no named ports. Default: ``None``, no named ports.
+		:param edgePort:          Optional, function returning the name of the named port of an edge's end at a vertex,
+		                          called with the vertex and the edge, or ``None`` to fall back to parameter ``port``.
+		                          Default: ``None``, no edge uses a named port.
+		:param group:             Optional, function returning the path of a vertex' group, its names separated by slashes,
+		                          or ``None`` for a vertex outside of groups. Default: ``None``, no groups.
+		:param groupVertex:       Optional, function returning ``True`` for the vertex of its group, which is drawn as the
+		                          group's frame, and ``False`` for any other vertex. Default: ``None``, no group has a
+		                          vertex.
+		:param children:          Optional, function returning the subgraphs of a compound vertex, which are laid out as
+		                          regions inside its box, in their order, or ``None`` for any other vertex. Default:
+		                          ``None``, no compound vertices.
+		:raises ValueError:       If parameter 'direction' is None.
+		:raises TypeError:        If parameter 'direction' is not of type :class:`~pyTooling.Graph.Layout.LayoutDirection`.
+		:raises ValueError:       If parameter 'cycleBreaking' is None.
+		:raises TypeError:        If parameter 'cycleBreaking' is not of type :class:`CycleBreaking`.
+		:raises ValueError:       If parameter 'ranking' is None.
+		:raises TypeError:        If parameter 'ranking' is not of type :class:`Ranking`.
+		:raises ValueError:       If parameter 'exitPointRanking' is None.
+		:raises TypeError:        If parameter 'exitPointRanking' is not of type :class:`ExitPointRanking`.
+		:raises ValueError:       If parameter 'nodePlacement' is None.
+		:raises TypeError:        If parameter 'nodePlacement' is not of type :class:`NodePlacement`.
+		:raises ValueError:       If parameter 'edgeRouting' is None.
+		:raises TypeError:        If parameter 'edgeRouting' is not of type :class:`EdgeRouting`.
+		:raises ValueError:       If parameter 'edgeLabelPosition' is None.
+		:raises TypeError:        If parameter 'edgeLabelPosition' is not of type :class:`EdgeLabelPosition`.
+		:raises ValueError:       If parameter 'font' is None.
+		:raises TypeError:        If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises ValueError:       If parameter 'padding' is None.
+		:raises TypeError:        If parameter 'padding' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'padding' is negative.
+		:raises ValueError:       If parameter 'defaultBoxStyle' is None.
+		:raises TypeError:        If parameter 'defaultBoxStyle' is not of type :class:`BoxStyle`.
+		:raises ValueError:       If parameter 'vertexSpacing' is None.
+		:raises TypeError:        If parameter 'vertexSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'vertexSpacing' is negative.
+		:raises ValueError:       If parameter 'componentSpacing' is None.
+		:raises TypeError:        If parameter 'componentSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'componentSpacing' is negative.
+		:raises ValueError:       If parameter 'rankSpacing' is None.
+		:raises TypeError:        If parameter 'rankSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'rankSpacing' isn't positive.
+		:raises ValueError:       If parameter 'edgeSpacing' is None.
+		:raises TypeError:        If parameter 'edgeSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'edgeSpacing' isn't positive.
+		:raises ValueError:       If parameter 'edgeLabelSpacing' is None.
+		:raises TypeError:        If parameter 'edgeLabelSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'edgeLabelSpacing' is negative.
+		:raises ValueError:       If parameter 'channelMargin' is None.
+		:raises TypeError:        If parameter 'channelMargin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'channelMargin' is negative.
+		:raises ValueError:       If parameter 'arrowLength' is None.
+		:raises TypeError:        If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'arrowLength' isn't positive.
+		:raises ValueError:       If parameter 'portSpacing' is None.
+		:raises TypeError:        If parameter 'portSpacing' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'portSpacing' is negative.
+		:raises ValueError:       If parameter 'sweeps' is None.
+		:raises TypeError:        If parameter 'sweeps' is not of type :class:`int`.
+		:raises ValueError:       If parameter 'sweeps' is negative.
+		:raises ValueError:       If parameter 'modelOrder' is None.
+		:raises TypeError:        If parameter 'modelOrder' is not of type :class:`bool`.
+		:raises ValueError:       If parameter 'feedbackEdges' is None.
+		:raises TypeError:        If parameter 'feedbackEdges' is not of type :class:`bool`.
+		:raises ValueError:       If parameter 'mergeEdges' is None.
+		:raises TypeError:        If parameter 'mergeEdges' is not of type :class:`bool`.
+		:raises ValueError:       If parameter 'groupPadding' is None.
+		:raises TypeError:        If parameter 'groupPadding' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'groupPadding' is negative.
+		:raises ValueError:       If parameter 'groupLayout' is None.
+		:raises TypeError:        If parameter 'groupLayout' is not of type :class:`GroupLayout`.
+		:raises ValueError:       If parameter 'regionPadding' is None.
+		:raises TypeError:        If parameter 'regionPadding' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'regionPadding' is negative.
+		:raises ValueError:       If parameter 'borderPorts' is None.
+		:raises TypeError:        If parameter 'borderPorts' is not of type :class:`bool`.
+		:raises ValueError:       If parameter 'borderPorts' is ``True`` with groups laid out integrated (parameter
+		                          'group' given and 'groupLayout' is ``GroupLayout.Integrated``). |br|
+		                          Use ``groupLayout=GroupLayout.Recursive`` for border ports with groups.
+		:raises TypeError:        If parameter 'label' is not callable.
+		:raises TypeError:        If parameter 'size' is not callable.
+		:raises TypeError:        If parameter 'boxStyle' is not callable.
+		:raises TypeError:        If parameter 'edgeLabel' is not callable.
+		:raises TypeError:        If parameter 'port' is not callable.
+		:raises TypeError:        If parameter 'ports' is not callable.
+		:raises TypeError:        If parameter 'edgePort' is not callable.
+		:raises TypeError:        If parameter 'group' is not callable.
+		:raises TypeError:        If parameter 'groupVertex' is not callable.
+		:raises ValueError:       If parameter 'groupVertex' is given without parameter 'group'. |br|
+		                          Return the group paths from a group function.
+		:raises ValueError:       If parameter 'groupVertex' is given with groups laid out integrated (parameter
+		                          'groupLayout' is ``GroupLayout.Integrated``). |br|
+		                          Use ``groupLayout=GroupLayout.Recursive`` for groups with vertices.
+		:raises TypeError:        If parameter 'children' is not callable.
 		"""
 		if direction is None:
 			raise ValueError("Parameter 'direction' is None.")
@@ -692,6 +774,13 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			ex.add_note(f"Got type '{getFullyQualifiedName(edgeRouting)}'.")
 			raise ex
 
+		if edgeLabelPosition is None:
+			raise ValueError("Parameter 'edgeLabelPosition' is None.")
+		elif not isinstance(edgeLabelPosition, EdgeLabelPosition):
+			ex = TypeError("Parameter 'edgeLabelPosition' is not of type 'EdgeLabelPosition'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(edgeLabelPosition)}'.")
+			raise ex
+
 		if font is None:
 			raise ValueError("Parameter 'font' is None.")
 		elif not isinstance(font, Font):
@@ -713,7 +802,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			("edgeLabelSpacing", edgeLabelSpacing),
 			("channelMargin",    channelMargin),
 			("portSpacing",      portSpacing),
-			("groupPadding",     groupPadding)
+			("groupPadding",     groupPadding),
+			("regionPadding",    regionPadding)
 		):
 			if distance is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -754,8 +844,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			raise ex
 
 		for name, flag in (
-			("mergeEdges",  mergeEdges),
-			("borderPorts", borderPorts)
+			("modelOrder",    modelOrder),
+			("feedbackEdges", feedbackEdges),
+			("mergeEdges",    mergeEdges),
+			("borderPorts",   borderPorts)
 		):
 			if flag is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -780,7 +872,8 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			("ports",       ports),
 			("edgePort",    edgePort),
 			("group",       group),
-			("groupVertex", groupVertex)
+			("groupVertex", groupVertex),
+			("children",    children)
 		):
 			if function is not None and not callable(function):
 				ex = TypeError(f"Parameter '{name}' is not callable.")
@@ -802,37 +895,42 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				ex.add_note("Use 'groupLayout=GroupLayout.Recursive' for groups with vertices.")
 				raise ex
 
-		self._direction =        direction
-		self._cycleBreaking =    cycleBreaking
-		self._ranking =          ranking
-		self._exitPointRanking = exitPointRanking
-		self._nodePlacement =    nodePlacement
-		self._edgeRouting =      edgeRouting
-		self._font =             font
-		self._padding =          padding
-		self._defaultBoxStyle =  defaultBoxStyle
-		self._vertexSpacing =    vertexSpacing
-		self._componentSpacing = componentSpacing
-		self._rankSpacing =      rankSpacing
-		self._edgeSpacing =      edgeSpacing
-		self._edgeLabelSpacing = edgeLabelSpacing
-		self._channelMargin =    channelMargin
-		self._arrowLength =      arrowLength
-		self._portSpacing =      portSpacing
-		self._sweeps =           sweeps
-		self._mergeEdges =       mergeEdges
-		self._groupPadding =     groupPadding
-		self._groupLayout =      groupLayout
-		self._borderPorts =      borderPorts
-		self._label =            label
-		self._size =             size
-		self._boxStyle =         boxStyle
-		self._edgeLabel =        edgeLabel
-		self._port =             port
-		self._ports =            ports
-		self._edgePort =         edgePort
-		self._group =            group
-		self._groupVertex =      groupVertex
+		self._direction =         direction
+		self._cycleBreaking =     cycleBreaking
+		self._ranking =           ranking
+		self._exitPointRanking =  exitPointRanking
+		self._nodePlacement =     nodePlacement
+		self._edgeRouting =       edgeRouting
+		self._edgeLabelPosition = edgeLabelPosition
+		self._font =              font
+		self._padding =           padding
+		self._defaultBoxStyle =   defaultBoxStyle
+		self._vertexSpacing =     vertexSpacing
+		self._componentSpacing =  componentSpacing
+		self._rankSpacing =       rankSpacing
+		self._edgeSpacing =       edgeSpacing
+		self._edgeLabelSpacing =  edgeLabelSpacing
+		self._channelMargin =     channelMargin
+		self._arrowLength =       arrowLength
+		self._portSpacing =       portSpacing
+		self._sweeps =            sweeps
+		self._modelOrder =        modelOrder
+		self._feedbackEdges =     feedbackEdges
+		self._mergeEdges =        mergeEdges
+		self._groupPadding =      groupPadding
+		self._groupLayout =       groupLayout
+		self._regionPadding =     regionPadding
+		self._borderPorts =       borderPorts
+		self._label =             label
+		self._size =              size
+		self._boxStyle =          boxStyle
+		self._edgeLabel =         edgeLabel
+		self._port =              port
+		self._ports =             ports
+		self._edgePort =          edgePort
+		self._group =             group
+		self._groupVertex =       groupVertex
+		self._children =          children
 
 	@readonly
 	def Direction(self) -> LayoutDirection:
@@ -887,6 +985,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		:returns: The edge routing.
 		"""
 		return self._edgeRouting
+
+	@readonly
+	def EdgeLabelPosition(self) -> _EdgeLabelPosition:
+		"""
+		Read-only property to access the position of the edges' labels along their routes (:attr:`_edgeLabelPosition`).
+
+		:returns: The edge label position.
+		"""
+		return self._edgeLabelPosition
 
 	@readonly
 	def Font(self) -> _Font:
@@ -1002,6 +1109,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		return self._sweeps
 
 	@readonly
+	def ModelOrder(self) -> bool:
+		"""
+		Read-only property to access, if the graph's order decides between orders with equally many crossings
+		(:attr:`_modelOrder`).
+
+		:returns: ``True``, if the crossing reduction prefers the order of the graph's vertices and edges.
+		"""
+		return self._modelOrder
+
+	@readonly
+	def FeedbackEdges(self) -> bool:
+		"""
+		Read-only property to access, if the edges closing a cycle run beside all ranks (:attr:`_feedbackEdges`).
+
+		:returns: ``True``, if feedback edges have their own side of the layout.
+		"""
+		return self._feedbackEdges
+
+	@readonly
 	def MergeEdges(self) -> bool:
 		"""
 		Read-only property to access, if edges sharing a port are merged (:attr:`_mergeEdges`).
@@ -1029,6 +1155,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		return self._groupLayout
 
 	@readonly
+	def RegionPadding(self) -> float:
+		"""
+		Read-only property to access the gap between the border of a compound vertex' region and the region's content
+		(:attr:`_regionPadding`).
+
+		:returns: The region padding.
+		"""
+		return self._regionPadding
+
+	@readonly
 	def BorderPorts(self) -> bool:
 		"""
 		Read-only property to access, if edges to vertices left out end at ports on the layout's frame
@@ -1051,8 +1187,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		the graph or subgraph, which are laid out; the depth-first search starts at them in their order.
 
 		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
-		side. An edge's label is placed beside the edge's route in the middle rank between its ends, so an edge with a
-		label spans at least two ranks; a self-loop's label is placed beside the loop.
+		side. An edge's label is placed beside the edge's route in the middle rank between its ends, so an edge with a label
+		spans at least two ranks, or at the start of the route (:attr:`EdgeLabelPosition`); a self-loop's label is placed
+		beside the loop.
 
 		A vertex' box is as large as its label plus :attr:`Padding` on each side, and at least as large as the size
 		function returns for it; an empty label keeps one line's height. A named port's label is written inside the box
@@ -1068,13 +1205,33 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		labels are inside the frame, and its content keeps :attr:`GroupPadding` from them. Its header holds its label, so a
 		north port of a group's vertex has no label.
 
+		A vertex, for which the children function returns subgraphs, is a compound vertex: every vertex of these subgraphs
+		is laid out, too, in the :attr:`~pyTooling.Graph.Layout.VertexPlacement.Regions` of the vertex' placement. Its box
+		has a header row with its label, whatever its box style is, and is as large as its regions, or as the size function
+		returns. An edge between two vertices of a subgraph is routed in the layout of its region.
+
+		With compound vertices, links are routed, too; the functions for the labels and ports of edges are called with them.
+		The route of a link is in the innermost layout placing both ends, directly or in regions. It leaves a region from
+		its last rank and enters a region at its first rank, straight across the border of the compound vertex. A link
+		between a compound vertex and a vertex inside ends at the box from the inside. A named port of the compound vertex,
+		at which such a link ends, is a hierarchical port: the layout of the region decides its position, an order or
+		offset given by the ports function doesn't apply. A link between two regions of one compound vertex, or to a vertex
+		left out, isn't routed, but listed in
+		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
+
+		With groups, the group functions are called for the vertices of every region, too. A path names a group of its own
+		region, so two regions may use the same path. A compound vertex is a member of a group like any other vertex, but
+		not a group's vertex.
+
 		:param graph:           The graph or subgraph to lay out.
 		:param vertices:        Optional, the vertices to lay out. Default: ``None``, every vertex.
 		:returns:               The layout.
 		:raises ValueError:     If parameter 'graph' is None.
 		:raises TypeError:      If parameter 'graph' is not of type :class:`~pyTooling.Graph.BaseGraph`.
-		:raises LayoutError:    If parameter 'graph' is a graph with subgraphs, while parameter 'vertices' is None. |br|
-		                        Pass the graph's own vertices in parameter 'vertices', or lay out each subgraph.
+		:raises LayoutError:    If parameter 'graph' is a graph with subgraphs, which no compound vertex holds, while
+		                        parameter 'vertices' is None. |br|
+		                        Return them from the children function, pass the graph's own vertices in parameter
+		                        'vertices', or lay out each subgraph.
 		:raises TypeError:      If parameter 'vertices' is not iterable.
 		:raises TypeError:      If an element of parameter 'vertices' is not of type :class:`~pyTooling.Graph.Vertex`.
 		:raises NotInSameGraph: If an element of parameter 'vertices' isn't a vertex of parameter 'graph'.
@@ -1097,8 +1254,18 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                        Return a group path for the vertex from the group function, or ``False`` from the group
 		                        vertex function.
 		:raises LayoutError:    If the group vertex function returns ``True`` for two vertices of one group.
+		:raises LayoutError:    If the group vertex function returns ``True`` for a compound vertex. |br|
+		                        Return ``False`` from the group vertex function, or ``None`` from the children function.
 		:raises LayoutError:    If the ports function returns a north port with a label for a group's vertex. |br|
 		                        Return the port without a label, or place it on another side.
+		:raises TypeError:      If the children function returns neither ``None`` nor a :class:`~typing.Sequence`.
+		:raises TypeError:      If the children function returns an element, which is no :class:`~pyTooling.Graph.Subgraph`.
+		:raises NotInSameGraph: If the children function returns a subgraph of another graph.
+		:raises LayoutError:    If the children function returns a subgraph twice, or one enclosing the vertex.
+		:raises LayoutError:    If a link into a region ends at a port on a side of the compound vertex, which no rank
+		                        faces. |br|
+		                        Place the port on a side facing the first or last rank.
+		:raises LayoutError:    If the links into two regions of a compound vertex end at the same named port.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -1108,13 +1275,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			raise ex
 
 		if vertices is None:
-			if isinstance(graph, Graph) and len(graph._subgraphs) > 0:
+			if self._children is None and isinstance(graph, Graph) and len(graph._subgraphs) > 0:
 				ex = LayoutError("Graph has subgraphs, whose vertices aren't laid out with it.")
 				ex.add_note(f"Got {len(graph._subgraphs)} subgraphs.")
 				ex.add_note("Pass the graph's own vertices in parameter 'vertices', or lay out each subgraph.")
 				raise ex
 
 			vertexList = list(graph.IterateVertices())
+		elif isinstance(vertices, Vertex):
+			ex = TypeError("Parameter 'vertices' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(vertices)}'.")
+			raise ex
 		elif not isinstance(vertices, Iterable):
 			ex = TypeError("Parameter 'vertices' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(vertices)}'.")
@@ -1136,7 +1307,25 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			vertexList = [vertex for vertex in graph.IterateVertices() if vertex in selection]
 
-		index = {vertex: number for number, vertex in enumerate(vertexList)}
+		level = self._CollectLevels(graph, vertexList, vertices is not None)
+		self._ArrangeLevel(level)
+		return self._CreateLayout(level)
+
+	def _ArrangeLevel(self, level: Level) -> None:
+		"""
+		Lay out the vertices of a level and the edges between them, starting at ``(0, 0)``, and record the result in it.
+
+		The regions of its compound vertices are laid out first.
+
+		:param level:       The level.
+		:raises TypeError:  If the label function returns no :class:`str`.
+		:raises TypeError:  If the size function returns neither ``None`` nor a :class:`~pyTooling.Cartesian2D.Size2D`.
+		:raises ValueError: If the size function returns a size with a negative width or height.
+		:raises TypeError:  If the box style function returns neither ``None`` nor a :class:`BoxStyle`.
+		:raises TypeError:  If the edge label function returns neither ``None`` nor a :class:`str`.
+		"""
+		vertexList = level._vertices
+		index =      level._index
 		edges:        list[Edge] = []
 		omittedEdges: list[Edge] = []
 		for vertex in vertexList:
@@ -1150,14 +1339,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				if edge._source not in index:
 					omittedEdges.append(edge)
 
-		borderEdges = omittedEdges if self._borderPorts else []
-		leftOut =     [edge._destination if edge._source in index else edge._source for edge in borderEdges]
-		labels =      {}
-		alongSizes =  []
-		acrossSizes = []
-		namedPorts =  []
-		font =        self._font
-		horizontal =  self._direction.IsHorizontal
+		hasBorderPorts = self._borderPorts and level._owner is None
+		borderEdges =    omittedEdges if hasBorderPorts else []
+		leftOut =        [edge._destination if edge._source in index else edge._source for edge in borderEdges]
+		labels =         {}
+		alongSizes =     []
+		acrossSizes =    []
+		namedPorts =     []
+		horizontal =     self._direction.IsHorizontal
 		for vertex in dict.fromkeys(vertexList + leftOut):
 			if self._label is not None:
 				label = self._label(vertex)
@@ -1223,7 +1412,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 						rooms[port._side] = max(rooms[port._side], labelHeight + padding)
 						width =             max(width, labelWidth + 2 * padding)
 
-			if style._header:
+			if vertex in level._regions:
+				regionWidth, regionHeight, header, vertexPorts = self._ArrangeRegions(
+					level._regions[vertex], labels[vertex], vertexPorts
+				)
+				width =  max(width, regionWidth, rooms[PortSide.West] + rooms[PortSide.East] + padding)
+				height = max(regionHeight, header + rowHeight + rooms[PortSide.North] + rooms[PortSide.South])
+				headers.append(header)
+			elif style._header:
 				headers.append(height)
 				width =  max(width, rooms[PortSide.West] + rooms[PortSide.East] + padding)
 				height += max(self._font._size + 2 * padding, rowHeight) + rooms[PortSide.North] + rooms[PortSide.South]
@@ -1246,10 +1442,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			width, height =     self._TextSize(labels[vertex])
 			borderLabels[edge] = (labels[vertex], height if horizontal else width, width if horizontal else height)
 
-		edgeLabels: dict[Edge, tuple[str, float, float]] = {}
+		edgeLabels: dict[Union[Edge, LinkPart], tuple[str, float, float]] = {}
 		if self._edgeLabel is not None:
-			for edge in edges + borderEdges:
-				text = self._edgeLabel(edge)
+			for edge in edges + borderEdges + [part for part in level._linkParts.values() if part._isLabelled]:
+				text = self._edgeLabel(edge._link if isinstance(edge, LinkPart) else edge)
 				if text is None:
 					continue
 				elif not isinstance(text, str):
@@ -1264,9 +1460,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				width, height = self._TextSize(text)
 				edgeLabels[edge] = (text, height if horizontal else width, width if horizontal else height)
 
+		level._edges =        edges
+		level._omittedEdges = omittedEdges
+		level._borderEdges =  borderEdges
+		level._leftOut =      leftOut
+		level._labels =       labels
+		level._headers =      headers
+		level._namedPorts =   namedPorts
 		if len(vertexList) == 0:
-			return GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
+			return
 
+		graph =                    level._graph
 		entryPoints: list[int] = []
 		if graph._entryPoints is not None:
 			entryPoints = [index[vertex] for vertex in graph._entryPoints if vertex in index]
@@ -1275,31 +1479,76 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
-		if self._group is None and not self._borderPorts:
+		# The end points of links follow the vertices, the parts of links follow the edges.
+		count =     len(vertexList)
+		endPoints = list(level._endPoints.values())
+		items =     vertexList + endPoints
+		parts =     edges + list(level._linkParts.values())
+		headers =   headers + [0.0] * len(endPoints)
+		itemPorts = namedPorts + self._EndPointPorts(endPoints)
+		pinned =    {number: endPoint._isFirst for number, endPoint in enumerate(endPoints, start=count)}
+		request =   self._RequestPort if len(level._linkParts) == 0 else self._RequestLevelPort
+		alongSizes.extend(endPoint._along for endPoint in endPoints)
+		acrossSizes.extend(endPoint._across for endPoint in endPoints)
+		if self._group is None and not hasBorderPorts:
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, {},
-				self._RequestPort, None
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request,
+				None
 			)
-			groups =        {}
-			groupVertices = {}
-			layout =        GraphLayout(graph, self._direction, font, self._arrowLength, omittedEdges)
+		elif self._groupLayout is GroupLayout.Recursive or self._group is None:
+			(
+				boxes, ranks, orders, ports, routes, level._groups, level._groupVertices, level._borderPorts, frame
+			) = self._ArrangeGroups(
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request,
+				borderLabels, labels, portRooms, level._regions, hasBorderPorts
+			)
+			if hasBorderPorts:
+				level._frame = frame
 		else:
-			if self._groupLayout is GroupLayout.Recursive or self._group is None:
-				boxes, ranks, orders, ports, routes, groups, groupVertices, borderPorts, frame = self._ArrangeGroups(
-					vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
-					borderLabels, labels, portRooms
-				)
-			else:
-				boxes, ranks, orders, ports, routes, groups = self._ArrangeIntegrated(
-					vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
-				)
-				groupVertices = {}
-				borderPorts =   {}
-				frame =         None
-
-			layout = GraphLayout(
-				graph, self._direction, font, self._arrowLength, omittedEdges, frame if self._borderPorts else None
+			boxes, ranks, orders, ports, routes, level._groups = self._ArrangeIntegrated(
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request
 			)
+
+		for endPoint, box, endPointPorts in zip(endPoints, boxes[count:], ports[count:]):
+			endPoint._box =      box
+			endPoint._position = endPointPorts[endPoint][1]
+
+		level._boxes =  boxes[:count]
+		level._ranks =  ranks[:count]
+		level._orders = orders[:count]
+		level._ports =  ports[:count]
+		level._routes = routes
+
+	def _CreateLayout(self, level: Level, region: Nullable[RegionPlacement] = None) -> GraphLayout:
+		"""
+		Create the layout of a level, with the layouts of its compound vertices' regions.
+
+		:param level:  The level, whose layout is computed.
+		:param region: Optional, the region holding the layout. Default: ``None``, the outermost layout.
+		:returns:      The layout.
+		"""
+		vertexList =    level._vertices
+		labels =        level._labels
+		headers =       level._headers
+		namedPorts =    level._namedPorts
+		boxes =         level._boxes
+		ranks =         level._ranks
+		orders =        level._orders
+		ports =         level._ports
+		routes =        level._routes
+		groupVertices = level._groupVertices
+		borderEdges =   level._borderEdges
+		borderPorts =   level._borderPorts
+		padding =       self._padding
+		layout =        GraphLayout(
+			level._graph,
+			self._direction,
+			self._font,
+			self._arrowLength,
+			level._omittedEdges + level._omittedLinks,
+			level._frame,
+			parent=region
+		)
 
 		# A port's label is inside the box next to the port, the padding away from the border, and stays on its side; below
 		# a header's separator. A group's vertex keeps its label in the group's header.
@@ -1312,13 +1561,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				vertex, labels[vertex], box, ranks[node], orders[node], header=top if top > 0 else None, parent=layout
 			)
 			for name, (side, position) in ports[node].items():
+				if isinstance(name, Link):
+					continue
+
 				label = namedPorts[node][name]._label
 				if label is None:
 					PortPlacement(name, side, position, parent=placement)
 					continue
 
 				labelWidth, labelHeight = self._TextSize(label)
-				if side is PortSide.West or side is PortSide.East:
+				if vertex in level._regions:
+					# Beside the route, which continues from the port into the box.
+					x, y = self._HierarchicalLabelPosition(side, position, labelWidth, labelHeight, box, top)
+				elif side is PortSide.West or side is PortSide.East:
 					x = box._minX + padding if side is PortSide.West else box._maxX - padding - labelWidth
 					y = min(max(position._y - labelHeight / 2, box._minY + top + padding), box._maxY - padding - labelHeight)
 				else:
@@ -1328,36 +1583,65 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				labelBox = BoundingBox2D(x, y, x + labelWidth, y + labelHeight)
 				PortPlacement(name, side, position, label=label, labelBoundingBox=labelBox, parent=placement)
 
-		for path, box in groups.items():
+			for inner in level._regions.get(vertex, ()):
+				innerBox = self._PlaceRegion(inner, level._regions[vertex][-1] is inner, box)
+				self._CreateLayout(inner, RegionPlacement(inner._graph, innerBox, parent=placement))
+
+		for path, box in level._groups.items():
 			vertex, header = groupVertices.get(path, (None, None))
 			GroupPlacement(path, box, vertex=vertex, header=header, parent=layout)
 
-		for edge, vertex in zip(borderEdges, leftOut):
+		for edge, vertex in zip(borderEdges, level._leftOut):
 			side, position, labelBox = borderPorts[edge]
 			end =                      EdgeEnd.Destination if vertex is edge._destination else EdgeEnd.Source
 			BorderPortPlacement(edge, end, labels[vertex], side, position, labelBox, parent=layout)
 
 		placements = layout._placements
-		for edge in edges + borderEdges:
-			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
-			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
-			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
-			route = EdgeRoute(
-				edge,
-				points,
-				isReversed,
-				sourceSide=sourceSide,
-				destinationSide=destinationSide,
-				sourcePort=sourcePort,
-				destinationPort=destinationPort,
-				junctions=junctions,
-				parent=layout
+		for edge in level._edges + borderEdges:
+			self._CreateRoute(
+				edge, routes[edge], placements.get(edge._source, None), placements.get(edge._destination, None), layout
 			)
 
-			if label is not None:
-				EdgeLabelPlacement(label[0], label[1], parent=route)
+		for link, crossed in level._links.items():
+			route =       self._JoinLink(level, link, crossed)
+			source =      layout._FindPlacement(link._source)
+			destination = layout._FindPlacement(link._destination)
+			self._CreateRoute(link, route, source, destination, layout)
 
 		return layout
+
+	@staticmethod
+	def _CreateRoute(
+		edge:        Union[Edge, Link],
+		route:       _Route,
+		source:      Nullable[VertexPlacement],
+		destination: Nullable[VertexPlacement],
+		layout:      GraphLayout
+	) -> None:
+		"""
+		Create the route of an edge or link, with its label.
+
+		:param edge:        The edge or link.
+		:param route:       The route, as the layout computes it.
+		:param source:      The placement of the edge's source, or ``None``, if it is left out.
+		:param destination: The placement of the edge's destination, or ``None``, if it is left out.
+		:param layout:      The layout holding the route.
+		"""
+		points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = route
+		edgeRoute = EdgeRoute(
+			edge,
+			points,
+			isReversed,
+			sourceSide=sourceSide,
+			destinationSide=destinationSide,
+			sourcePort=None if sourceName is None else source._ports[sourceName],
+			destinationPort=None if destinationName is None else destination._ports[destinationName],
+			junctions=junctions,
+			parent=layout
+		)
+
+		if label is not None:
+			EdgeLabelPlacement(label[0], label[1], parent=edgeRoute)
 
 	def _Arrange(
 		self,
@@ -1456,13 +1740,14 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		routes:     dict[Edge, _AbstractRoute]                   = {}
 		portPoints: dict[int, dict[Hashable, _AbstractPort]]     = {}
 		frames:     dict[int, tuple[float, float, float, float]] = {}
+		labelRanks =  set() if self._edgeLabelPosition is EdgeLabelPosition.Source else set(edgeLabels)
 		offset =      0.0
 		totalAcross = 0.0
 		for representative, nodes in components.items():
 			alongMin, alongMax, acrossMax = self._LayoutComponent(
 				nodes, componentEdges[representative], index, alongSizes, acrossSizes, headers, namedPorts, edgeLabels,
-				entryPoints, exitPoints, pinned, request, groupPaths, offset, alongs, acrosses, rankOf, orderOf, routes,
-				portPoints, frames
+				labelRanks, entryPoints, exitPoints, pinned, request, groupPaths, offset, alongs, acrosses, rankOf, orderOf,
+				routes, portPoints, frames
 			)
 			offset += alongMax - alongMin + self._componentSpacing
 			totalAcross = max(totalAcross, acrossMax)
@@ -1556,6 +1841,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		headers:     list[float],
 		namedPorts:  list[Nullable[dict[Hashable, Port]]],
 		edgeLabels:  dict[Edge, tuple[str, float, float]],
+		labelRanks:  set[Edge],
 		entryPoints: list[int],
 		exitPoints:  list[int],
 		pinned:      dict[int, bool],
@@ -1573,6 +1859,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		"""
 		Lay out one component in abstract coordinates and record the result in the given lists.
 
+		With :attr:`EdgeLabelPosition.Source`, the component is first laid out without ranks for the labels. If a label has
+		no place at the start of its line, the labels of this side of the box get a rank, and the component is laid out
+		again.
+
 		:param nodes:       Indices of the component's vertices, in the graph's order.
 		:param edges:       Edges of the component, in the graph's order.
 		:param index:       Index of every laid out vertex.
@@ -1582,6 +1872,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		                    ``0.0``.
 		:param namedPorts:  Named ports of each vertex by name, or ``None``.
 		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param labelRanks:  The edges with a label, which pass a rank for it.
 		:param entryPoints: Indices of the entry points, in their order.
 		:param exitPoints:  Indices of the exit points, which go to the last rank.
 		:param pinned:      Vertices (by index) put into the first (``True``) or last rank (``False``).
@@ -1644,10 +1935,10 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				oriented.append((destination, source))
 				reversedPairs.append(True)
 
-		# Ranks: an edge with a label passes a node of its own, so it spans at least two ranks, and its label has a rank
-		# between the edge's ends.
+		# Ranks: an edge, whose label needs a rank, passes a node of its own, so it spans at least two ranks, and its label
+		# has a rank between the edge's ends.
 		nodeCount = count
-		if len(edgeLabels) == 0:
+		if len(labelRanks) == 0:
 			rankSequence = sequence
 			rankPairs =    oriented
 		else:
@@ -1656,7 +1947,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			passes: dict[int, list[int]] = {}
 			for number, (top, bottom) in enumerate(oriented):
-				if pairEdges[number] in edgeLabels:
+				if pairEdges[number] in labelRanks:
 					rankPairs.append((top, nodeCount))
 					rankPairs.append((nodeCount, bottom))
 					passes.setdefault(top, []).append(nodeCount)
@@ -1735,16 +2026,24 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		rank = rank[:count]
 
+		# Feedback edges: the reversed edges closing a cycle, which run in a column of their own beside the ranks.
+		if self._feedbackEdges:
+			feedback = self._FindFeedbackEdges(count, pairs, reversedPairs)
+		else:
+			feedback = set()
+
 		# Long edges: a chain of dummy nodes, one per rank between the ends. Merged parallel edges share a chain; an edge
-		# with a label has a chain of its own, whose middle dummy node carries the label.
+		# with a label has a chain of its own, whose dummy node in the middle or next to the source carries the label.
 		chains:        list[list[int]]      = []
 		chainEdges:    list[list[Edge]]     = []
 		chainReversed: list[bool]           = []
 		requests:      list[Nullable[Port]] = []
 		names:         list[Hashable]       = []
 		sources:       list[bool]           = []
+		columns:       list[int]            = []
 		merged:        dict[tuple, int]     = {}
 		labelNodes:    dict[int, int]       = {}
+		atSource = self._edgeLabelPosition is EdgeLabelPosition.Source
 		for number, (top, bottom) in enumerate(oriented):
 			edge =         pairEdges[number]
 			isReversed =   reversedPairs[number]
@@ -1767,14 +2066,20 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				merged[key] = len(chains)
 
 			chain = [top]
-			for dummyRank in range(rank[top] + 1, rank[bottom]):
-				dummy = len(rank)
-				rank.append(dummyRank)
-				chain.append(dummy)
+			if number in feedback:
+				columns.append(len(chains))
+			else:
+				for dummyRank in range(rank[top] + 1, rank[bottom]):
+					dummy = len(rank)
+					rank.append(dummyRank)
+					chain.append(dummy)
 
 			chain.append(bottom)
-			if edge in edgeLabels:
-				labelNodes[len(chains)] = chain[(len(chain) - 1) // 2]
+			if edge in labelRanks and number not in feedback:
+				if not atSource:
+					labelNodes[len(chains)] = chain[(len(chain) - 1) // 2]
+				else:
+					labelNodes[len(chains)] = chain[-2] if isReversed else chain[1]
 
 			chains.append(chain)
 			chainEdges.append([edge])
@@ -1791,6 +2096,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			nodePaths = None
 		else:
 			nodePaths, spans = self._FrameNodes([groupPaths[node] for node in nodes], rank, chains)
+
+		# The columns of the feedback edges, the shortest one innermost: their dummy nodes follow all other nodes.
+		innerCount = len(rank)
+		columns.sort(key=lambda number: rank[chains[number][-1]] - rank[chains[number][0]])
+		for number in columns:
+			chain =       chains[number]
+			chain[1:-1] = range(len(rank), len(rank) + rank[chain[-1]] - rank[chain[0]] - 1)
+			rank.extend(range(rank[chain[0]] + 1, rank[chain[-1]]))
+			if chainEdges[number][0] in labelRanks:
+				labelNodes[number] = chain[-2] if atSource else chain[(len(chain) - 1) // 2]
+
+		if nodePaths is not None:
+			nodePaths.extend([()] * (len(rank) - innerCount))
 
 		rankCount = 1 + max(rank)
 		ranks: list[list[int]] = [[] for _ in range(rankCount)]
@@ -1817,9 +2135,20 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			loopRoom.append(room)
 
+		# A feedback edge leaves and enters a box without self-loops on the side of the columns.
+		toAbstract = self._ABSTRACT_SIDES[self._direction]
+		columnPort = Port(next(side for side in PortSide if toAbstract[side] is PortSide.East))
+		columnEnds = []
+		for number in columns:
+			for end, node in ((2 * number, chains[number][0]), (2 * number + 1, chains[number][-1])):
+				if requests[end] is None and len(selfLoops[node]) == 0:
+					requests[end] = columnPort
+					columnEnds.append(end)
+
 		# Ports: each end of a chain gets a connection point; its rank among the ends of its node guides the crossing
 		# reduction. The chains' edges between two ranks are numbered: edge n has the ends 2 * n (upper) and 2 * n + 1.
-		connections = self._ConnectPorts(chains, requests, names, sources, [namedPorts[node] for node in nodes])
+		vertexPorts = [namedPorts[node] for node in nodes]
+		connections = self._ConnectPorts(chains, requests, names, sources, vertexPorts)
 		reserves =    [headers[node] for node in nodes]
 		westRanks, eastRanks = self._RankPorts(chains, connections, sizes, depths, reserves)
 
@@ -1847,18 +2176,55 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 					portRanks.append(westRanks[end])
 
-		ranks =    self._OrderRanks(ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps, nodePaths)
+		ranks =    self._OrderRanks(
+			ranks, upperEnds, lowerEnds, portRanks, around, self._sweeps, nodePaths, count if self._modelOrder else 0,
+			innerCount
+		)
 		position = [0] * len(rank)
 		for nodeRank in ranks:
 			for order, node in enumerate(nodeRank):
 				position[node] = order
 
-		labelsBefore = self._SelectLabelSides(ranks, labelNodes.values())
+		# A feedback edge leads straight from its box to its column, if no other box or label is between them; otherwise it
+		# leaves its box towards the next rank.
+		innerRanks =   [[node for node in nodeRank if node < innerCount] for nodeRank in ranks]
+		straightEnds = self._StraightEnds(
+			chains, columns, columnEnds, connections[1], connections[4], labelNodes, innerRanks, rank
+		)
+		if len(straightEnds) < len(columnEnds):
+			for end in columnEnds:
+				if end not in straightEnds:
+					requests[end] = None
+
+			connections = self._ConnectPorts(chains, requests, names, sources, vertexPorts)
+			westRanks, eastRanks = self._RankPorts(chains, connections, sizes, depths, reserves)
+
+		for end in straightEnds:
+			node = chains[end // 2][0 if end % 2 == 0 else -1]
+			connections[5][(node, PortSide.East)].remove(connections[1][end])
 
 		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
 			connections, sources, westRanks, eastRanks, ranks, rank, position, sizes, depths, loopRoom, reserves
 		)
+
+		# Labels at the start of their lines. The labels without a place there need a rank, like the other labels of the
+		# same side of the box, so the boxes at the lines' other ends stay in one rank: lay out the component again.
+		startLabels: dict[int, tuple[int, int, float]] = {}
+		if atSource and len(edgeLabels) > 0:
+			startLabels, rankLabels = self._PlaceStartLabels(
+				chains, chainEdges, sources, edgeLabels, endSide, endPosition, sizes, loopRoom, lowRoom, highRoom
+			)
+			if not rankLabels <= labelRanks:
+				return self._LayoutComponent(
+					nodes, edges, index, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, labelRanks | rankLabels,
+					entryPoints, exitPoints, pinned, request, groupPaths, offset, alongs, acrosses, rankOf, orderOf, routes,
+					portPoints, frames
+				)
+
+			labelNodes = {number: node for number, node in labelNodes.items() if number not in startLabels}
+
+		labelsBefore = self._SelectLabelSides(innerRanks, [node for node in labelNodes.values() if node < innerCount])
 		for number, node in enumerate(nodes):
 			alongSizes[node] =  sizes[number]
 			acrossSizes[node] = depths[number]
@@ -1875,8 +2241,15 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			else:
 				rightExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
 
+		for number, (_, node, low) in startLabels.items():
+			leftExtent[node] =  max(leftExtent[node], -low)
+			rightExtent[node] = max(rightExtent[node], low + edgeLabels[chainEdges[number][0]][1])
+
 		segments = []
 		for number, chain in enumerate(chains):
+			if chain[1] >= innerCount or 2 * number in straightEnds:
+				continue
+
 			last = len(chain) - 1
 			for step in range(last):
 				segments.append((
@@ -1886,30 +2259,47 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 					endEntry[2 * number + 1] if step + 1 == last else 0.0
 				))
 
+		# The coordinates of all nodes but the points of the feedback edges' columns.
+		innerLeft =  leftExtent[:innerCount]
+		innerRight = rightExtent[:innerCount]
+
 		# Groups laid out integrated: the nodes of a rank keep the frames' padding, and nodes outside of a frame keep
 		# off it in every rank it spans.
 		separations = None if nodePaths is None else self._FrameSeparations(
-			ranks, nodePaths, count, leftExtent, rightExtent
+			innerRanks, nodePaths, count, innerLeft, innerRight
 		)
 		if self._nodePlacement is NodePlacement.BrandesKoepf:
-			along = self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent)
+			along = self._AssignCoordinatesBrandesKoepf(innerRanks, segments, count, innerLeft, innerRight)
 		elif self._nodePlacement is NodePlacement.BrandesKoepfCompacted:
 			along = self._CompactCoordinates(
-				self._AssignCoordinatesBrandesKoepf(ranks, segments, count, leftExtent, rightExtent),
-				ranks, segments, count, leftExtent, rightExtent
+				self._AssignCoordinatesBrandesKoepf(innerRanks, segments, count, innerLeft, innerRight),
+				innerRanks, segments, count, innerLeft, innerRight
 			)
 		else:
-			along = self._AssignCoordinatesNetworkSimplex(ranks, segments, count, leftExtent, rightExtent, separations)
+			along = self._AssignCoordinatesNetworkSimplex(innerRanks, segments, count, innerLeft, innerRight, separations)
 
 		if separations is not None and self._nodePlacement is not NodePlacement.NetworkSimplex:
-			along = self._SeparateCoordinates(along, separations)[:len(rank)]
+			along = self._SeparateCoordinates(along, separations)[:innerCount]
 
-		alongMin = min(along[node] - leftExtent[node] for node in range(len(rank)))
-		alongMax = max(along[node] + rightExtent[node] for node in range(len(rank)))
+		alongMin = min(along[node] - leftExtent[node] for node in range(innerCount))
+		alongMax = max(along[node] + rightExtent[node] for node in range(innerCount))
 		if nodePaths is not None:
 			frameAlongs = self._FrameExtents(along, leftExtent, rightExtent, nodePaths)
 			alongMin =    min([alongMin] + [low for low, _ in frameAlongs.values()])
 			alongMax =    max([alongMax] + [high for _, high in frameAlongs.values()])
+
+		# The columns of the feedback edges, beside the boxes, labels and frames of the ranks they pass.
+		if len(columns) > 0:
+			borders = [max(along[node] + rightExtent[node] for node in nodeRank) for nodeRank in innerRanks]
+			if nodePaths is not None:
+				for group, (_, high) in frameAlongs.items():
+					first, last, _ = spans[group]
+					for groupRank in range(first, last + 1):
+						borders[groupRank] = max(borders[groupRank], high)
+
+			along.extend([0.0] * (len(rank) - innerCount))
+			self._PlaceColumns(chains, columns, straightEnds, rank, borders, along, rightExtent, endEntry)
+			alongMax = max([alongMax] + borders)
 
 		shift = offset - alongMin
 		along = [coordinate + shift for coordinate in along]
@@ -1922,6 +2312,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		for number, node in labelNodes.items():
 			thickness[rank[node]] = max(thickness[rank[node]], edgeLabels[chainEdges[number][0]][2])
 
+		# Room above and below the ranks for the labels at the start of the lines.
+		labelsAbove = [0.0] * rankCount
+		labelsBelow = [0.0] * rankCount
+		for number, (_, node, _) in startLabels.items():
+			nodeRank = rank[node]
+			room =     (
+				depths[node] / 2 + self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][2] - thickness[nodeRank] / 2
+			)
+			if chainReversed[number]:
+				labelsAbove[nodeRank] = max(labelsAbove[nodeRank], room)
+			else:
+				labelsBelow[nodeRank] = max(labelsBelow[nodeRank], room)
+
 		orthogonal = self._edgeRouting is EdgeRouting.Orthogonal
 		gaps =       [max(self._rankSpacing, self._arrowLength)] * (rankCount - 1)
 		if orthogonal:
@@ -1932,9 +2335,9 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				if not sources[end]:
 					endRank = rank[chains[end // 2][0 if end % 2 == 0 else -1]]
 					if side is PortSide.North and endRank > 0:
-						lowerArrows[endRank - 1] = self._arrowLength
+						lowerArrows[endRank - 1] = max(self._arrowLength - labelsAbove[endRank], 0.0)
 					elif side is PortSide.South and endRank < rankCount - 1:
-						upperArrows[endRank] = self._arrowLength
+						upperArrows[endRank] = max(self._arrowLength - labelsBelow[endRank], 0.0)
 
 			tracks, junctions, trackCounts, doglegs = self._AssignChannels(
 				chains, endEntry, endKey, rank, along, rankCount - 1
@@ -1949,11 +2352,16 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		# above their first rank.
 		if nodePaths is not None:
 			opening, closing, frameStarts, frameEnds = self._FrameRooms(spans, rankCount)
-			for channel in range(rankCount - 1):
-				gaps[channel] += closing[channel] + opening[channel + 1]
 		else:
 			opening = [0.0] * rankCount
 			closing = [0.0] * rankCount
+
+		for number in range(rankCount):
+			opening[number] += labelsAbove[number]
+			closing[number] += labelsBelow[number]
+
+		for channel in range(rankCount - 1):
+			gaps[channel] += closing[channel] + opening[channel + 1]
 
 		# A route leading around a box of the first or last rank needs room before or after the ranks.
 		leading =  0.0
@@ -1996,15 +2404,20 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				frames[group] = (
 					low + shift,
 					high + shift,
-					bandStart[first] - frameStarts[group] * (self._groupPadding + header),
-					bandStart[last] + thickness[last] + frameEnds[group] * self._groupPadding
+					bandStart[first] - labelsAbove[first] - frameStarts[group] * (self._groupPadding + header),
+					bandStart[last] + thickness[last] + labelsBelow[last] + frameEnds[group] * self._groupPadding
 				)
 
-		# Labels: beside the middle dummy node of their chain, on its selected side, centered in its rank.
+		# Labels: beside their dummy node, on its selected side; centered in its rank, or at the rank's border, where the
+		# route from the edge's source enters it.
 		chainLabels: dict[int, _AbstractLabel] = {}
 		for number, node in labelNodes.items():
-			middle = bandStart[rank[node]] + thickness[rank[node]] / 2
 			text, labelAlong, labelAcross = edgeLabels[chainEdges[number][0]]
+			middle =                        bandStart[rank[node]] + thickness[rank[node]] / 2
+			if atSource:
+				margin = (thickness[rank[node]] - labelAcross) / 2
+				middle += margin if chainReversed[number] else -margin
+
 			if node in labelsBefore:
 				start = along[node] - self._edgeLabelSpacing - labelAlong
 			else:
@@ -2012,7 +2425,19 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			chainLabels[number] = (text, start, middle - labelAcross / 2, start + labelAlong, middle + labelAcross / 2)
 
-		# Polylines: the boxes and labels of each rank, which a line from a port to the next rank must not cross.
+		# Labels at the start of their lines: beside the line's first piece.
+		for number, (_, node, low) in startLabels.items():
+			text, labelAlong, labelAcross = edgeLabels[chainEdges[number][0]]
+			start =                         along[node] + low
+			if chainReversed[number]:
+				top = middles[node] - depths[node] / 2 - self._edgeLabelSpacing - labelAcross
+			else:
+				top = middles[node] + depths[node] / 2 + self._edgeLabelSpacing
+
+			chainLabels[number] = (text, start, top, start + labelAlong, top + labelAcross)
+
+		# Polylines: the boxes and labels of each rank, which a line from a port to the next rank must not cross. A line
+		# with a label at its start is vertical up to the end of the label's room.
 		obstacles: list[list[tuple[int, float, float, float, float]]] = [[] for _ in range(rankCount)]
 		if not orthogonal:
 			for number in range(count):
@@ -2025,8 +2450,17 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				))
 
 			for number, label in chainLabels.items():
-				node = labelNodes[number]
-				obstacles[rank[node]].append((node, label[1], label[3], label[2], label[4]))
+				if number in startLabels:
+					node =  startLabels[number][1]
+					owner = -1
+				else:
+					node = owner = labelNodes[number]
+
+				obstacles[rank[node]].append((owner, label[1], label[3], label[2], label[4]))
+
+			lineStart =  [start - room for start, room in zip(bandStart, labelsAbove)]
+			lineLength = [size + above + below for size, above, below in zip(thickness, labelsAbove, labelsBelow)]
+			stubs =      {end for end, _, _ in startLabels.values()}
 
 		# Routes: from the first to the last node of each chain; a reversed edge's route is turned around.
 		for number, chain in enumerate(chains):
@@ -2047,12 +2481,12 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 				points, dots = self._RouteChain(
 					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, trackLines, doglegLines, junctions[number], None
+					thickness, trackLines, doglegLines, junctions[number], None, None
 				)
 			else:
 				points, dots = self._RouteChain(
-					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, bandStart,
-					thickness, None, None, None, obstacles
+					chain, number, endSide, endPosition, endEntry, endAround, along, middles, sizes, depths, rank, lineStart,
+					lineLength, None, None, None, obstacles, stubs
 				)
 
 			if chainReversed[number]:
@@ -2240,16 +2674,150 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		return cls._BreakCycles(count, oriented, [1] * len(oriented))
 
+	@staticmethod
+	def _FindFeedbackEdges(count: int, pairs: list[tuple[int, int]], reversedPairs: list[bool]) -> set[int]:
+		"""
+		Return the reversed edges, which close a cycle: the edges not reversed lead from their destination to their source.
+
+		The greedy heuristic can reverse an edge outside of a cycle, which closes none.
+
+		:param count:         Number of nodes.
+		:param pairs:         Edges as pairs of source and destination; no self-loops.
+		:param reversedPairs: For each edge, if it is reversed.
+		:returns:             The numbers of the feedback edges.
+		"""
+		successors: list[list[int]] = [[] for _ in range(count)]
+		for (source, destination), isReversed in zip(pairs, reversedPairs):
+			if not isReversed:
+				successors[source].append(destination)
+
+		reachable: dict[int, set[int]] = {}
+		feedback:  set[int]            = set()
+		for number, (source, destination) in enumerate(pairs):
+			if not reversedPairs[number]:
+				continue
+
+			if destination not in reachable:
+				reached =                {destination}
+				stack =                  [destination]
+				reachable[destination] = reached
+				while len(stack) > 0:
+					for successor in successors[stack.pop()]:
+						if successor not in reached:
+							reached.add(successor)
+							stack.append(successor)
+
+			if source in reachable[destination]:
+				feedback.add(number)
+
+		return feedback
+
+	@staticmethod
+	def _StraightEnds(
+		chains:     list[list[int]],
+		columns:    list[int],
+		columnEnds: list[int],
+		endKey:     list[Hashable],
+		slots:      dict[Hashable, list[int]],
+		labelNodes: dict[int, int],
+		innerRanks: list[list[int]],
+		rank:       list[int]
+	) -> set[int]:
+		"""
+		Return the ends of the feedback edges, from which a straight line leads along the rank to the edge's column.
+
+		The box is the last one of its rank, no label of a column nearer to the ranks is in this rank, and no other edge
+		shares the port. A feedback edge between neighbouring ranks has no other point in its column than its ends, so both
+		or none of them are straight.
+
+		:param chains:     The nodes of each chain, from its first to its last rank.
+		:param columns:    The chains of the feedback edges, the innermost column first.
+		:param columnEnds: The ends, whose port is on the side of the columns.
+		:param endKey:     For each end, the key of its line leaving the box.
+		:param slots:      The ends of each line.
+		:param labelNodes: The node carrying the label of each chain with a label.
+		:param innerRanks: The nodes of each rank, in order, without the points of the columns.
+		:param rank:       The rank of each node.
+		:returns:          The straight ends.
+		"""
+		candidates = set(columnEnds)
+		labelRanks: set[int] = set()
+		straight:   set[int] = set()
+		for number in columns:
+			chain = chains[number]
+			ends =  [
+				end for end, node in ((2 * number, chain[0]), (2 * number + 1, chain[-1]))
+				if end in candidates and len(slots[endKey[end]]) == 1 and innerRanks[rank[node]][-1] == node and
+				rank[node] not in labelRanks
+			]
+			if len(chain) > 2 or len(ends) == 2:
+				straight.update(ends)
+
+			if number in labelNodes:
+				labelRanks.add(rank[labelNodes[number]])
+
+		return straight
+
+	def _PlaceColumns(
+		self,
+		chains:       list[list[int]],
+		columns:      list[int],
+		straightEnds: set[int],
+		rank:         list[int],
+		borders:      list[float],
+		along:        list[float],
+		rightExtent:  list[float],
+		endEntry:     list[float]
+	) -> None:
+		"""
+		Place the columns of the feedback edges side by side beside the ranks they pass, the innermost first.
+
+		A column is a vertical line beside the ranks between its edge's ends, and beside the rank of a straight end. It is
+		as near to these ranks as the boxes, the labels and the columns placed before allow.
+
+		:param chains:       The nodes of each chain, from its first to its last rank.
+		:param columns:      The chains of the feedback edges, the innermost column first.
+		:param straightEnds: The ends, from which a straight line leads along the rank to the column.
+		:param rank:         The rank of each node.
+		:param borders:      The largest coordinate of each rank's boxes, labels and columns; changed in place.
+		:param along:        The coordinate of each node's center along its rank; receives those of the columns' points.
+		:param rightExtent:  Size of each node from its center to its right.
+		:param endEntry:     For each end, the offset along the rank, at which its route meets the channel; receives those
+		                     of the straight ends.
+		"""
+		innermost = max(self._edgeSpacing, self._arrowLength)
+		for number in columns:
+			chain =  chains[number]
+			points = [(rank[node], self._edgeSpacing, rightExtent[node]) for node in chain[1:-1]]
+			ends =   [
+				(end, node) for end, node in ((2 * number, chain[0]), (2 * number + 1, chain[-1])) if end in straightEnds
+			]
+			points.extend((rank[node], innermost, 0.0) for _, node in ends)
+			if len(points) == 0:
+				continue
+
+			column = max(borders[nodeRank] + spacing for nodeRank, spacing, _ in points)
+			for nodeRank, _, extent in points:
+				borders[nodeRank] = column + extent
+
+			for node in chain[1:-1]:
+				along[node] = column
+
+			for end, node in ends:
+				endEntry[end] = column - along[node]
+
 	@classmethod
 	def _OrderRanks(
 		cls,
-		ranks:     list[list[int]],
-		upperEnds: list[list[int]],
-		lowerEnds: list[list[int]],
-		portRanks: list[float],
-		around:    list[tuple[int, int, int, float, float]],
-		sweeps:    int,
-		nodePaths: Nullable[list[tuple[int, ...]]]
+		ranks:       list[list[int]],
+		upperEnds:   list[list[int]],
+		lowerEnds:   list[list[int]],
+		portRanks:   list[float],
+		around:      list[tuple[int, int, int, float, float]],
+		sweeps:      int,
+		nodePaths:   Nullable[list[tuple[int, ...]]],
+		vertexCount: int,
+		innerCount:  int
 	) -> list[list[int]]:
 		"""
 		Order the nodes of each rank, so that few edges cross.
@@ -2269,17 +2837,28 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		group's block takes the mean of its nodes' positions; the order of sibling groups follows the mean of their
 		blocks' positions in the previous sweep. Only neighbours of the same group are swapped.
 
-		:param ranks:     The nodes of each rank, in their initial order.
-		:param upperEnds: For each node, the number of each edge's end at its neighbour in the rank above.
-		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below.
-		:param portRanks: The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``; changed in place
-		                  for the ends of lines leading around a box.
-		:param around:    Per end of a line leading around a box: its number, its node, the node at the edge's other end,
-		                  and its rank, if the line leads around the box on the west, and on the east.
-		:param sweeps:    Number of sweeps.
-		:param nodePaths: The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
-		                  ``None``.
-		:returns:         The nodes of each rank, in the best order found.
+		With the graph's order as a tie-breaker (Domroes and von Hanxleden, 2022), as many sweeps again start from the best
+		order: vertices at the same mean position are sorted in the graph's order, neighbours are swapped, too, if that adds
+		no crossing and more vertices and edges are in the graph's order, and of the orders with the fewest crossings, the
+		one with the fewest inversions, as :meth:`_CountInversions` counts them, is returned. The points of long edges have
+		no place in the graph's order.
+
+		The points of the feedback edges' columns stay behind the other nodes of their rank, in their initial order.
+
+		:param ranks:       The nodes of each rank, in their initial order.
+		:param upperEnds:   For each node, the number of each edge's end at its neighbour in the rank above.
+		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below.
+		:param portRanks:   The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``; changed in place
+		                    for the ends of lines leading around a box.
+		:param around:      Per end of a line leading around a box: its number, its node, the node at the edge's other end,
+		                    and its rank, if the line leads around the box on the west, and on the east.
+		:param sweeps:      Number of sweeps.
+		:param nodePaths:   The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
+		                    ``None``.
+		:param vertexCount: Number of vertices, the first nodes, whose order breaks ties; ``0``, if the graph's order is no
+		                    tie-breaker.
+		:param innerCount:  Number of nodes, the first nodes, which are no points of the feedback edges' columns.
+		:returns:           The nodes of each rank, in the best order found.
 		"""
 		position = [0] * len(upperEnds)
 		size =     [0] * len(upperEnds)
@@ -2356,13 +2935,39 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			return result
 
-		def sort(rank: list[int], ends: list[list[int]]) -> None:
+		def settle(rank: list[int], keys: dict[int, float]) -> None:
+			"""
+			Nested function putting the vertices of a sorted rank, which have the same key and the same group, into the
+			graph's order, each run on the places its vertices occupy.
+
+			:param rank: The nodes of the rank, sorted by their keys; changed in place.
+			:param keys: The key of each node.
+			"""
+			start = 0
+			while start < len(rank):
+				first = rank[start]
+				end =   start + 1
+				while end < len(rank) and keys[rank[end]] == keys[first]:
+					if nodePaths is not None and nodePaths[rank[end]] != nodePaths[first]:
+						break
+
+					end += 1
+
+				if end - start > 1:
+					places = [place for place in range(start, end) if rank[place] < vertexCount]
+					for place, node in zip(places, sorted(rank[place] for place in places)):
+						rank[place] = node
+
+				start = end
+
+		def sort(rank: list[int], ends: list[list[int]], breakTies: bool) -> None:
 			"""
 			Nested function sorting a rank by the mean position of the ends of its nodes' edges in the reference rank; a
 			node without edges to it keeps its position.
 
-			:param rank: The nodes of the rank, sorted in place.
-			:param ends: For each node, the number of each edge's end in the reference rank.
+			:param rank:      The nodes of the rank, sorted in place.
+			:param ends:      For each node, the number of each edge's end in the reference rank.
+			:param breakTies: If ``True``, vertices at the same mean position are sorted in the graph's order.
 			"""
 			keys = {}
 			for node in rank:
@@ -2372,10 +2977,18 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				else:
 					keys[node] = position[node]
 
+			if innerCount < len(position):
+				for node in rank:
+					if node >= innerCount:
+						keys[node] = float("inf")
+
 			if nodePaths is None:
 				rank.sort(key=keys.__getitem__)
 			else:
 				rank[:] = arrange(rank, 0, keys, True)
+
+			if breakTies:
+				settle(rank, keys)
 
 			number(rank)
 
@@ -2401,6 +3014,23 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 				rank[:] = arrange(rank, 0, {node: order for order, node in enumerate(rank)}, False)
 				number(rank)
 
+		def sweepRanks(sweep: int, breakTies: bool) -> None:
+			"""
+			Nested function sorting the ranks one after another, downwards in an even sweep, upwards in an odd one.
+
+			:param sweep:     The sweep's number.
+			:param breakTies: If ``True``, vertices at the same mean position are sorted in the graph's order.
+			"""
+			if nodePaths is not None:
+				regroup()
+
+			if sweep % 2 == 0:
+				for rank in ranks[1:]:
+					sort(rank, upperEnds, breakTies)
+			else:
+				for rank in reversed(ranks[:-1]):
+					sort(rank, lowerEnds, breakTies)
+
 		for rank in ranks:
 			number(rank)
 
@@ -2410,7 +3040,7 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 		# Initial order: one downward sweep from the graph's order.
 		follow()
 		for rank in ranks[1:]:
-			sort(rank, upperEnds)
+			sort(rank, upperEnds, False)
 
 		follow()
 		best =          [list(rank) for rank in ranks]
@@ -2419,24 +3049,170 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 			if bestCrossings == 0:
 				break
 
-			if nodePaths is not None:
-				regroup()
-
-			if sweep % 2 == 0:
-				for rank in ranks[1:]:
-					sort(rank, upperEnds)
-			else:
-				for rank in reversed(ranks[:-1]):
-					sort(rank, lowerEnds)
-
-			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths)
+			sweepRanks(sweep, False)
+			cls._Transpose(ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, 0, [], innerCount)
 			follow()
 			crossings = cls._CountCrossings(ranks, lowerEnds, endAt)
 			if crossings < bestCrossings:
 				best =          [list(rank) for rank in ranks]
 				bestCrossings = crossings
 
+		if vertexCount == 0 or sweeps == 0:
+			return best
+
+		# The graph's order as a tie-breaker: from the best order, first only swaps, then further sweeps.
+		upperNodes = [0] * (len(portRanks) // 2)
+		for node, ends in enumerate(lowerEnds):
+			for end in ends:
+				upperNodes[end // 2] = node
+
+		for rank, nodes in zip(ranks, best):
+			rank[:] = nodes
+			number(rank)
+
+		follow()
+		bestRating = (bestCrossings, cls._CountInversions(ranks, lowerEnds, endAt, vertexCount))
+		for sweep in range(sweeps + 1):
+			if bestRating == (0, 0):
+				break
+
+			if sweep > 0:
+				sweepRanks(sweep, True)
+
+			cls._Transpose(
+				ranks, upperEnds, lowerEnds, position, endAt, portRanks, nodePaths, vertexCount, upperNodes, innerCount
+			)
+			follow()
+			rating = (
+				cls._CountCrossings(ranks, lowerEnds, endAt), cls._CountInversions(ranks, lowerEnds, endAt, vertexCount)
+			)
+			if rating < bestRating:
+				best =       [list(rank) for rank in ranks]
+				bestRating = rating
+
 		return best
+
+	def _PlaceStartLabels(
+		self,
+		chains:        list[list[int]],
+		chainEdges:    list[list[Edge]],
+		sources:       list[bool],
+		edgeLabels:    dict[Edge, tuple[str, float, float]],
+		endSide:       list[PortSide],
+		endPosition:   list[float],
+		sizes:         list[float],
+		loopRoom:      list[float],
+		lowRoom:       list[float],
+		highRoom:      list[float]
+	) -> tuple[dict[int, tuple[int, int, float]], set[Edge]]:
+		"""
+		Select the edges, whose label is placed at the start of their line, and the place of the label.
+
+		The label is beside the line's first piece. The first and the last line of a box' side have their label outside, on
+		the side facing away from the other lines. A line between two others has its label between it and one of them, if
+		their distance has room for the label and :attr:`EdgeLabelSpacing`, plus half an arrow's length, if the other line
+		enters the box. The label of an inner or a single line goes before the line, if the ranks follow each other
+		horizontally (above the line), otherwise after it (right of the line), or to the other side, if there is no room.
+
+		There is no place for a label:
+
+		* at a line between two others, which are too near,
+		* at a connection point shared by several lines,
+		* on a side of the box, from which a line leads around the box, or
+		* outside of the lines, if the label is wider than the box and would cover a line leading beside the box.
+
+		:param chains:      The nodes of each chain, from its first to its last rank.
+		:param chainEdges:  The edges of each chain.
+		:param sources:     For each end, if it is at the source of its edge (else at its destination).
+		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param endSide:     For each end, its abstract side.
+		:param endPosition: For each end, its position relative to the box' center.
+		:param sizes:       The size of each vertex' box along its rank.
+		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
+		:param lowRoom:     For each vertex, the room its lanes need on its west side.
+		:param highRoom:    For each vertex, the room its lanes need on its east side.
+		:returns:           A 2-tuple consisting of:
+
+		                    * A dictionary of the labels at the start of their line:
+
+		                      * Key: the number of the chain.
+		                      * Value: a 3-tuple consisting of:
+
+		                        * The number of the end at the source of the edge.
+		                        * The number of the source's node.
+		                        * The smallest coordinate of the label along the rank, relative to the box' center.
+
+		                    * The edges, whose labels need a rank: all labelled edges leaving a side, on which a label has
+		                      no place.
+		"""
+		sides: dict[tuple[int, PortSide], list[int]] = {}
+		for end, side in enumerate(endSide):
+			sides.setdefault((chains[end // 2][-(end % 2)], side), []).append(end)
+
+		horizontal = self._direction.IsHorizontal
+		spacing =    self._edgeLabelSpacing
+		startLabels: dict[int, tuple[int, int, float]] = {}
+		rankLabels:  set[Edge]                         = set()
+		for (node, side), ends in sides.items():
+			labelled = {end for end in ends if sources[end] and chainEdges[end // 2][0] in edgeLabels}
+			if len(labelled) == 0:
+				continue
+
+			if any(side is not (PortSide.South if end % 2 == 0 else PortSide.North) for end in ends):
+				rankLabels.update(chainEdges[end // 2][0] for end in labelled)
+				continue
+
+			# The lines of the side in their order; ends sharing a connection point are one line.
+			ends.sort(key=lambda end: endPosition[end])
+			lines: list[list[int]] = []
+			for end in ends:
+				if len(lines) > 0 and endPosition[end] - endPosition[lines[-1][0]] < 1e-6:
+					lines[-1].append(end)
+				else:
+					lines.append([end])
+
+			# Gap n is before line n. The labels are placed in the order, in which an inner label's preferred gap isn't the
+			# last possible one of the next label.
+			last =  len(lines) - 1
+			taken = set()
+			for number in range(last + 1) if horizontal else range(last, -1, -1):
+				if labelled.isdisjoint(lines[number]):
+					continue
+				elif len(lines[number]) > 1:
+					rankLabels.update(chainEdges[end // 2][0] for end in labelled)
+					continue
+
+				end =      lines[number][0]
+				edge =     chainEdges[end // 2][0]
+				position = endPosition[end]
+				size =     edgeLabels[edge][1]
+				isBefore = number == 0 if last > 0 and number in (0, last) else horizontal
+				for gap in (number, number + 1) if isBefore else (number + 1, number):
+					if gap in taken:
+						continue
+					elif gap == 0:
+						hasRoom =  lowRoom[node] == 0 or spacing + size - position <= sizes[node] / 2
+						distance = spacing
+					elif gap > last:
+						hasRoom =  highRoom[node] == 0 or spacing + size + position <= sizes[node] / 2 + loopRoom[node]
+						distance = spacing
+					else:
+						other = lines[gap - 1 if gap == number else gap]
+						room =  abs(position - endPosition[other[0]]) - size
+						if not all(sources[otherEnd] for otherEnd in other):
+							room -= self._arrowLength / 2
+
+						hasRoom =  room >= spacing - 1e-6
+						distance = min(spacing, room / 2)
+
+					if hasRoom:
+						taken.add(gap)
+						startLabels[end // 2] = (end, node, position - distance - size if gap == number else position + distance)
+						break
+				else:
+					rankLabels.update(chainEdges[other // 2][0] for other in labelled)
+
+		return startLabels, rankLabels
 
 	@staticmethod
 	def _SelectLabelSides(ranks: list[list[int]], labelNodes: Iterable[int]) -> set[int]:
@@ -2527,30 +3303,71 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 		return crossings
 
+	@staticmethod
+	def _CountInversions(
+		ranks:       list[list[int]],
+		lowerEnds:   list[list[int]],
+		endAt:       list[float],
+		vertexCount: int
+	) -> int:
+		"""
+		Count the pairs, which aren't in the graph's order: the vertices of a rank, and the edges, which leave a vertex
+		towards the next rank.
+
+		:param ranks:       The nodes of each rank, in order.
+		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below, in the graph's
+		                    order.
+		:param endAt:       The position of each end: its node's position in its rank, plus the end's rank among the node's
+		                    ends.
+		:param vertexCount: Number of vertices, the first nodes; the other nodes are points of long edges.
+		:returns:           The number of inversions.
+		"""
+		sequences: list[list[float]] = [[node for node in rank if node < vertexCount] for rank in ranks]
+		sequences.extend([endAt[end] for end in lowerEnds[node]] for node in range(vertexCount))
+		inversions = 0
+		for sequence in sequences:
+			seen: list[float] = []
+			for value in sequence:
+				place = bisect_right(seen, value)
+				inversions += len(seen) - place
+				seen.insert(place, value)
+
+		return inversions
+
 	@classmethod
 	def _Transpose(
 		cls,
-		ranks:     list[list[int]],
-		upperEnds: list[list[int]],
-		lowerEnds: list[list[int]],
-		position:  list[int],
-		endAt:     list[float],
-		portRanks: list[float],
-		nodePaths: Nullable[list[tuple[int, ...]]]
+		ranks:       list[list[int]],
+		upperEnds:   list[list[int]],
+		lowerEnds:   list[list[int]],
+		position:    list[int],
+		endAt:       list[float],
+		portRanks:   list[float],
+		nodePaths:   Nullable[list[tuple[int, ...]]],
+		vertexCount: int,
+		upperNodes:  list[int],
+		innerCount:  int
 	) -> None:
 		"""
 		Swap neighbouring nodes of a rank, while that reduces the crossings of their edges; with groups laid out
 		integrated, only neighbours of the same group.
 
-		:param ranks:     The nodes of each rank, changed in place.
-		:param upperEnds: For each node, the number of each edge's end at its neighbour in the rank above.
-		:param lowerEnds: For each node, the number of each edge's end at its neighbour in the rank below.
-		:param position:  Position of each node in its rank, changed in place.
-		:param endAt:     The position of each end: its node's position in its rank, plus the end's rank among the node's
-		                  ends; changed in place.
-		:param portRanks: The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``.
-		:param nodePaths: The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
-		                  ``None``.
+		With the graph's order as a tie-breaker, neighbours are swapped, too, if that adds no crossing and removes more
+		inversions, as :meth:`_CountInversions` counts them, than it adds.
+
+		:param ranks:       The nodes of each rank, changed in place.
+		:param upperEnds:   For each node, the number of each edge's end at its neighbour in the rank above.
+		:param lowerEnds:   For each node, the number of each edge's end at its neighbour in the rank below.
+		:param position:    Position of each node in its rank, changed in place.
+		:param endAt:       The position of each end: its node's position in its rank, plus the end's rank among the node's
+		                    ends; changed in place.
+		:param portRanks:   The rank of each end among the ends of its node, between ``-0.5`` and ``0.5``.
+		:param nodePaths:   The numbers of each node's groups, enclosing groups first, for groups laid out integrated; else
+		                    ``None``.
+		:param vertexCount: Number of vertices, the first nodes, whose order breaks ties; ``0``, if the graph's order is no
+		                    tie-breaker.
+		:param upperNodes:  For each edge, its node in the rank above; empty, if the graph's order is no tie-breaker.
+		:param innerCount:  Number of nodes, the first nodes, which are swapped; the other nodes stay behind them.
 		"""
 		def crossings(left: int, right: int) -> tuple[int, int]:
 			"""
@@ -2577,17 +3394,41 @@ class LayeredLayout(RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, m
 
 			return current, swapped
 
+		def isInverted(left: int, right: int) -> bool:
+			"""
+			Nested function checking, if a swap of two neighbouring nodes removes more inversions than it adds: of the two
+			vertices, and of the edges entering both nodes from the same vertex.
+
+			:param left:  The left node.
+			:param right: The right node.
+			:returns:     ``True``, if fewer inversions are left after a swap.
+			"""
+			surplus = 0
+			if left < vertexCount and right < vertexCount:
+				surplus += 1 if left > right else -1
+
+			for leftEnd in upperEnds[left]:
+				upperNode = upperNodes[leftEnd // 2]
+				if upperNode < vertexCount:
+					for rightEnd in upperEnds[right]:
+						if upperNodes[rightEnd // 2] == upperNode:
+							surplus += 1 if leftEnd > rightEnd else -1
+
+			return surplus > 0
+
 		for _ in range(cls._TRANSPOSE_PASSES):
 			improved = False
 			for rank in ranks:
 				for order in range(len(rank) - 1):
 					left =  rank[order]
 					right = rank[order + 1]
-					if nodePaths is not None and nodePaths[left] != nodePaths[right]:
+					if right >= innerCount:
+						break
+					elif nodePaths is not None and nodePaths[left] != nodePaths[right]:
 						continue
 
 					current, swapped = crossings(left, right)
-					if swapped < current:
+					if swapped < current or (vertexCount > 0 and swapped == current and isInverted(left, right)):
 						rank[order] =     right
 						rank[order + 1] = left
 						improved =        True

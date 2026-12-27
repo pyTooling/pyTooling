@@ -277,8 +277,11 @@ An :class:`~pyTooling.Cartesian2D.Origin2D` is a :class:`~pyTooling.Cartesian2D.
 constructor takes no coordinates. It exists so a function needing *the* origin can say so in its signature instead
 of checking two numbers.
 
-An origin can't be copied: ``Copy()``, :func:`copy.copy` and :func:`copy.deepcopy` raise
-:exc:`~pyTooling.Exceptions.InvalidOperationError` (a :exc:`RuntimeError`).
+An origin can't be copied or moved: ``Copy()``, :func:`copy.copy`, :func:`copy.deepcopy`, assigning ``X`` or ``Y``, and
+the operators ``+=`` and ``-=`` raise :exc:`~pyTooling.Exceptions.InvalidOperationError` (a :exc:`RuntimeError`). The
+operators ``+`` and ``-`` return a new point.
+
+A segment, shape or text owns and moves its points, so it doesn't take an origin: use ``Point2D(0, 0)`` instead.
 
 .. seealso::
 
@@ -3437,6 +3440,10 @@ A marker isn't part of the geometry: :attr:`~pyTooling.Cartesian2D.Element2D.Bou
 of :term:`SVG` 2 - doesn't include it, so a marker doesn't move an alignment or a mirror axis.
 :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` - SVG's *decorated bounding box* - does: a shape's or
 group's box is united with its markers' boxes, a group's and canvas' with its children's decorated boxes.
+
+The stroke of a drawable element belongs to the decorated bounding box, too: it's drawn centered on the line or outline,
+so it adds half its width on each side. A renderer draws this area by default, so thick outlines aren't cut off. The tip
+of a corner with an acute angle can lie outside of it; the renderer's parameter ``margin`` adds space for it.
 
 A copy of a shape or group, also by :func:`copy.copy` and :func:`copy.deepcopy`, holds copies of its ports, and so does
 a shape converted into another one, like a polygon into a polyline. :meth:`~pyTooling.Cartesian2D.Shapes.Port.Copy`

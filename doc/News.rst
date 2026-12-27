@@ -10,6 +10,124 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Graph.GraphML`
+
+     * :meth:`GraphMLDocument.FromGraph() <pyTooling.Graph.GraphML.GraphMLDocument.FromGraph>` writes the weights of
+       vertices, edges and links, the kinds of edges and links, and the key-value-pairs of the graph and its subgraphs.
+     * :meth:`AttributeTypes.FromValue() <pyTooling.Graph.GraphML.AttributeTypes.FromValue>` returns the attribute type
+       of a value, :meth:`AttributeTypes.Union() <pyTooling.Graph.GraphML.AttributeTypes.Union>` the type fitting two
+       types.
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * ``LayeredLayout(modelOrder=True)`` keeps the order, in which the graph's vertices and edges were created, where
+       the crossing reduction finds equally good orders. It adds no crossings between neighbouring ranks
+       (:attr:`~pyTooling.Graph.Layout.Layered.LayeredLayout.ModelOrder`).
+     * Compound vertices: the box of a vertex holds the layouts of subgraphs, e.g. the regions of a composite state or
+       the content of a hierarchical block. The function given by ``LayeredLayout(children=...)`` returns the subgraphs
+       of a vertex. The box' regions and their layouts are in
+       :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>`. Every region can have groups,
+       and a compound vertex can be a member of a group.
+     * ``LayeredLayout(edgeLabelPosition=EdgeLabelPosition.Source)`` places the edges' labels at the start of their
+       lines, e.g. the condition of a state machine's transition next to the state it leaves. No box grows for them
+       (:class:`~pyTooling.Graph.Layout.Layered.EdgeLabelPosition`).
+     * ``LayeredLayout(feedbackEdges=True)`` draws the edges closing a cycle on their own side of the layout, beside all
+       ranks (:attr:`~pyTooling.Graph.Layout.Layered.LayeredLayout.FeedbackEdges`).
+     * The ports of a compound vertex are hierarchical ports: links connect the edges outside with the content of its
+       regions (:attr:`PortPlacement.IsHierarchical <pyTooling.Graph.Layout.PortPlacement.IsHierarchical>`).
+     * Links between vertices of different subgraphs are routed across the borders of the compound vertices.
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` draws compound vertices with their regions, e.g. composite
+       states and hierarchical blocks (:ref:`STRUCT/Graph/Layout/Compound`).
+
+   * :mod:`pyTooling.Graph.Layout.Router`
+
+     * A connector router: :class:`~pyTooling.Graph.Layout.Router.Orthogonal.OrthogonalRouter` routes connectors around
+       boxes placed anywhere, with horizontal and vertical lines, few bends and few crossings. Boxes are solid or
+       containers (:class:`~pyTooling.Graph.Layout.Router.ObstacleKind`), and each end of a connector has one or more
+       candidate terminals (:func:`~pyTooling.Graph.Layout.Router.candidateTerminals`). A connector without a route is
+       reported as an :exc:`~pyTooling.Graph.Layout.Router.Connections.UnroutableConnectionWarning`.
+     * Nets: a :class:`~pyTooling.Graph.Layout.Router.Connections.Net` joins a driver with several sinks by a tree with
+       junctions (:class:`~pyTooling.Graph.Layout.Router.Connections.NetRoute`). Sinks, which can't be reached, are
+       reported as an :exc:`~pyTooling.Graph.Layout.Router.Connections.UnreachedSinksWarning`.
+     * Lines of different routes on top of each other are spread into parallel tracks, without new crossings (parameters
+       ``nudgeSpacing`` and ``nudge``). Free terminals slide along their side
+       (:attr:`Terminal.Slide <pyTooling.Graph.Layout.Router.Terminal.Slide>`).
+     * Each connection is routed a second time, knowing all others, which removes crossings (parameter
+       ``reroutingPasses``).
+     * New documentation page :ref:`STRUCT/Graph/Router`.
+
+   * :mod:`pyTooling.Packaging`
+
+     * ``DescribePythonPackage(implicitClassifiers=False)`` adds no classifiers for the Python versions, the development
+       status and pytest plugins, so a package can have the default classifiers or its own classifiers only.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The lines leading around a box from a side with ports of a given order or offset take the way with the fewest
+       crossings, then the shortest one, instead of always the one on the side of their other ends. This also applies to
+       the frames of groups laid out recursively, so these layouts change.
+     * The exception raised, if a named port is placed twice at a vertex, is named
+       :exc:`~pyTooling.Graph.Layout.DuplicateNamedPortError`. :mod:`pyTooling.Cartesian2D` has an exception
+       ``DuplicatePortError``, too. The former name is a deprecated alias, which is removed in v11.0.0.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Cartesian2D`
+
+     * :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` includes the stroke of a drawable element.
+       Renderers cut off half the width of strokes at the edge of a drawing. A drawing without a canvas size gets larger
+       by the strokes at its edges.
+     * Comparing an :class:`~pyTooling.Cartesian2D.Drawing.RGBAColor` with a color of another class, like
+       :class:`~pyTooling.Cartesian2D.Drawing.CurrentColor`, raised :exc:`TypeError`, and so did comparing strokes and
+       fills with these colors. They are different colors now.
+
+   * :mod:`pyTooling.Cartesian2D`, :mod:`pyTooling.Cartesian3D`
+
+     * ``origin += offset`` moved the origin. Now, an origin is immutable: ``+=``, ``-=`` and assigning a coordinate
+       raise :exc:`~pyTooling.Exceptions.InvalidOperationError`. A segment or shape doesn't take an origin as one of its
+       points, also not with ``copyPoints=False``.
+     * A single element given instead of a list of elements, e.g. ``Group2D(children=circle)``, was ignored silently, as
+       an element iterates its key-value-pairs. It raises :exc:`TypeError` now.
+
+   * :mod:`pyTooling.Graph`
+
+     * :meth:`Vertex.Delete() <pyTooling.Graph.Vertex.Delete>` removes the vertex from its component and its views,
+       where it was still listed. A component without vertices is removed from the graph.
+
+   * :mod:`pyTooling.Graph`, :mod:`pyTooling.Tree`
+
+     * A single vertex or node given instead of a list, e.g. ``graph.EntryPoints = vertex`` or ``Node(children=node)``,
+       raises :exc:`TypeError`, too.
+
+   * :mod:`pyTooling.Graph.GraphML`
+
+     * Numbers and booleans are declared as ``int``, ``long``, ``double`` or ``boolean``. All values were declared as
+       ``string``, so a viewer couldn't sort or scale by them.
+     * A key-value-pair named ``Value`` got lost in the attribute ``value``.
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * A line leading around a box from a named port ran across the arrowhead of another edge entering at the same port.
+     * The edges between a group's vertex and the group's members ended inside the box, if the vertex' ports made the
+       box larger than its content.
+
+   .. rubric:: Documentation
+
+   * The example of the doubly linked list on the start page imports from :mod:`pyTooling.LinkedList`. Wrong and missing
+     links are corrected, also to matplotlib and packaging. Descriptions of properties and constants with a colon are
+     displayed completely.
+
+   * :mod:`pyTooling.Packaging`
+
+     * The page :ref:`PACKAGING/Descriptions/Python` explains, how parameter ``classifiers`` replaces or extends the
+       default classifiers.
+
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features

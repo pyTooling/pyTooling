@@ -36,11 +36,11 @@ from copy                         import copy, deepcopy
 from math                         import asin, asinh, cos, degrees, isclose, pi, radians, sin, sqrt, tan
 from typing                       import ClassVar
 
-from pyTooling.Cartesian2D        import Angle, Point2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, BoundingBox2D, \
-                                         Segment2D, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                         QuadraticBezierSegment2D, CubicBezierSegment2D, Alignment2D, SweepDirection, \
-                                         Line2D, VerticalLine2D, HorizontalLine2D, AlreadyOwnedError, \
-                                         DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
+from pyTooling.Cartesian2D        import Angle, Point2D, Origin2D, DerivedPoint2D, Vector2D, Offset2D, Size2D, \
+                                         BoundingBox2D, Segment2D, LineSegment2D, ArcSegment2D, \
+                                         EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+                                         Alignment2D, SweepDirection, Line2D, VerticalLine2D, HorizontalLine2D, \
+                                         AlreadyOwnedError, DuplicatePointError, NotEnoughCornersError, NotOwnedError, \
                                          NotInSameFrameError, CrossingEdgesError, Cartesian2DError, ArcCorner, \
                                          BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes import Shape, Geometry2D, EllipticalGeometry2D, Polygon, Polyline, Triangle, \
@@ -156,6 +156,26 @@ class Instantiation(Testcase):
 			_ = Polygon(None)
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
+
+	def test_Polygon_Origin(self) -> None:
+		for copyPoints in (True, False):
+			with self.subTest(copyPoints=copyPoints):
+				with self.assertRaises(InvalidOperationError):
+					_ = Polygon((Origin2D(), Point2D(4, 0), Point2D(0, 4)), copyPoints=copyPoints)
+
+	def test_Circle_Origin(self) -> None:
+		for copyPoints in (True, False):
+			with self.subTest(copyPoints=copyPoints):
+				with self.assertRaises(InvalidOperationError):
+					_ = Circle(Origin2D(), 5, copyPoints=copyPoints)
+
+	def test_Polygon_Element(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Polygon(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'points' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
 
 	def test_Polygon_int(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -2590,6 +2610,14 @@ class CircleConstructors(Testcase):
 			_ = Circle.FromPoints(None)
 
 		self.assertEqual("Parameter 'points' is None.", str(context.exception))
+
+	def test_FromPoints_Element(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Circle.FromPoints(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'points' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
 
 	def test_FromPoints_Int(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -7402,6 +7430,14 @@ class PathInstantiation(Testcase):
 			_ = Path(None)
 
 		self.assertEqual("Parameter 'segments' is None.", str(context.exception))
+
+	def test_SegmentsElement(self) -> None:
+		"""An element iterates its key-value-pairs, so it isn't an iterable of elements."""
+		with self.assertRaises(TypeError) as context:
+			_ = Path(LineSegment2D(Point2D(0, 0), Point2D(1, 1)))
+
+		self.assertEqual("Parameter 'segments' is a single element, not an iterable of elements.", str(context.exception))
+		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.LineSegment2D'."], context.exception.__notes__)
 
 	def test_SegmentsInt(self) -> None:
 		with self.assertRaises(TypeError) as context:

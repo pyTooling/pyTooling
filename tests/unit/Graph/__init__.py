@@ -2442,6 +2442,22 @@ class EntryAndExitPoints(Testcase):
 		self.assertFalse(outer.IsEntryPoint)
 		self.assertFalse(outer.IsExitPoint)
 
+	def test_SingleVertex(self) -> None:
+		"""A vertex iterates its key-value-pairs, so it isn't an iterable of vertices."""
+		graph =  Graph()
+		vertex = Vertex(graph=graph)
+
+		for propertyName, parameterName in self._PROPERTIES:
+			with self.subTest(property=propertyName):
+				with self.assertRaises(TypeError) as context:
+					setattr(graph, propertyName, vertex)
+
+				self.assertEqual(
+					f"Parameter '{parameterName}' is a single element, not an iterable of elements.", str(context.exception)
+				)
+				self.assertListEqual(["Got type 'pyTooling.Graph.Vertex'."], context.exception.__notes__)
+				self.assertIsNone(getattr(graph, propertyName))
+
 	def test_NotIterable(self) -> None:
 		graph = Graph()
 
@@ -2812,6 +2828,64 @@ class Deletion(Testcase):
 		self.assertEqual(0, len(second.InboundLinks))
 		self.assertEqual(0, outer.LinkCount)
 		self.assertEqual(0, inner.LinkCount)
+
+	def test_Vertex_Component(self) -> None:
+		"""A deleted vertex leaves its component; the last one takes the component along."""
+		graph =  Graph()
+		first =  Vertex(vertexID="v1", graph=graph)
+		second = Vertex(vertexID="v2", graph=graph)
+		single = Vertex(vertexID="v3", graph=graph)
+		first.EdgeToVertex(second)
+		component = first.Component
+
+		first.Delete()
+
+		self.assertSetEqual({second}, component.Vertices)
+		self.assertSetEqual({component, single.Component}, graph.Components)
+
+		second.Delete()
+
+		self.assertSetEqual(set(), component.Vertices)
+		self.assertSetEqual({single.Component}, graph.Components)
+
+	def test_Vertex_Component_InSubgraph(self) -> None:
+		graph =    Graph()
+		subgraph = Subgraph(graph=graph, name="sub")
+		inner =    Vertex(vertexID="v1", subgraph=subgraph)
+		outer =    Vertex(vertexID="v2", graph=graph)
+		inner.LinkToVertex(outer)
+		self.assertEqual(1, graph.ComponentCount)
+
+		inner.Delete()
+
+		self.assertSetEqual({outer}, outer.Component.Vertices)
+		self.assertEqual(1, graph.ComponentCount)
+
+	def test_Vertex_Component_NewEdge(self) -> None:
+		"""The component of a deleted vertex is merged with another one like before."""
+		graph =  Graph()
+		first =  Vertex(vertexID="v1", graph=graph)
+		second = Vertex(vertexID="v2", graph=graph)
+		third =  Vertex(vertexID="v3", graph=graph)
+		first.EdgeToVertex(second)
+
+		first.Delete()
+		second.EdgeToVertex(third)
+
+		self.assertEqual(1, graph.ComponentCount)
+		self.assertSetEqual({second, third}, third.Component.Vertices)
+
+	def test_Vertex_Views(self) -> None:
+		graph =  Graph()
+		first =  Vertex(vertexID="v1", graph=graph)
+		second = Vertex(vertexID="v2", graph=graph)
+		both =   View(graph, name="both", vertices=(first, second))
+		other =  View(graph, name="other", vertices=(second, ))
+
+		first.Delete()
+
+		self.assertSetEqual({second}, both.Vertices)
+		self.assertSetEqual({second}, other.Vertices)
 
 	def test_AttributesAreClearedNotDropped(self) -> None:
 		graph = Graph()

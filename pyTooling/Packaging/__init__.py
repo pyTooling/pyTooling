@@ -550,7 +550,7 @@ STATUS: dict[str, str] = {
 """
 A dictionary of supported development status values.
 
-The mapping's value will be appended to ``Development Status :: `` to form a package classifier.
+The mapping's value will be appended to ``Development Status ::`` to form a package classifier.
 
 1. Planning
 2. Pre-Alpha
@@ -715,6 +715,7 @@ def DescribePythonPackage(
 	additionalRequirements: Nullable[dict[str, list[str]]] = None,
 	sourceFileWithVersion: Nullable[Path] = DEFAULT_VERSION_FILE,
 	classifiers: Iterable[str] = DEFAULT_CLASSIFIERS,
+	implicitClassifiers: bool = True,
 	developmentStatus: str = "stable",
 	pythonVersions: Sequence[str] = DEFAULT_PY_VERSIONS,
 	consoleScripts: Nullable[dict[str, str]] = None,
@@ -765,15 +766,12 @@ def DescribePythonPackage(
 
 	.. topic:: Handling of package classifiers
 
-	   To reduce redundantly provided parameters to this function (e.g. supported ``pythonVersions``), only additional
-	   classifiers should be provided via parameter ``classifiers``. The supported Python versions will be implicitly
-	   converted to package classifiers, so no need to specify them in parameter ``classifiers``.
+	   If parameter ``classifiers`` is omitted, the package gets the classifiers in :data:`DEFAULT_CLASSIFIERS`. A given
+	   list replaces them; to keep the default classifiers and add others, unpack them into the list:
+	   ``(*DEFAULT_CLASSIFIERS, "Topic :: Software Development :: Libraries")``.
 
-	   The following classifiers are implicitly handled:
-
-	   license
-	     The license specified by parameter ``license`` is translated into a classifier. |br|
-	     See also :meth:`pyTooling.Licensing.License.PythonClassifier`
+	   The following classifiers are added implicitly, so there is no need to specify them in parameter ``classifiers``.
+	   With ``implicitClassifiers=False``, none of them is added.
 
 	   Python versions
 	     Always add ``Programming Language :: Python :: 3 :: Only``. |br|
@@ -781,6 +779,12 @@ def DescribePythonPackage(
 
 	   Development status
 	     The development status specified by parameter ``developmentStatus`` is translated to a classifier and added.
+
+	   Pytest plugins
+	     If parameter ``pytestPlugins`` is given, ``Framework :: Pytest`` is added.
+
+	   The license specified by parameter ``license`` isn't a classifier, but an SPDX expression in the package's
+	   metadata.
 
 	.. topic:: Handling of extra requirements
 
@@ -848,6 +852,9 @@ def DescribePythonPackage(
 	                                       :const:`DEFAULT_VERSION_FILE`)
 	:param classifiers:                    Optional, a list of package classifiers. (Default: 3 classifiers, see
 	                                       :const:`DEFAULT_CLASSIFIERS`)
+	:param implicitClassifiers:            Optional, if ``True``, the classifiers for the Python versions, the development
+	                                       status and pytest plugins are added to parameter ``classifiers``. (Default:
+	                                       ``True``)
 	:param developmentStatus:              Optional, development status of the package. (Default: stable, see
 	                                       :const:`STATUS` for supported status values)
 	:param pythonVersions:                 Optional, a list of supported Python 3 version. (Default: all currently
@@ -870,6 +877,8 @@ def DescribePythonPackage(
 	:raises TypeError:                     If parameter 'unittestRequirementsFile' is not of type :class:`~pathlib.Path`.
 	:raises TypeError:                     If parameter 'packagingRequirementsFile' is not of type :class:`~pathlib.Path`.
 	:raises TypeError:                     If parameter 'sourceFileWithVersion' is not of type :class:`~pathlib.Path`.
+	:raises ValueError:                    If parameter 'implicitClassifiers' is None.
+	:raises TypeError:                     If parameter 'implicitClassifiers' is not of type :class:`bool`.
 	:raises MissingDependencyError:        If package 'setuptools' is not available.
 	:raises FileNotFoundError:             If README file doesn't exist.
 	:raises FileNotFoundError:             If requirements file doesn't exist.
@@ -1019,6 +1028,13 @@ def DescribePythonPackage(
 			raise ex
 
 	# Assemble classifiers
+	if implicitClassifiers is None:
+		raise ValueError("Parameter 'implicitClassifiers' is None.")
+	elif not isinstance(implicitClassifiers, bool):
+		ex = TypeError("Parameter 'implicitClassifiers' is not of type 'bool'.")
+		ex.add_note(f"Got type '{getFullyQualifiedName(implicitClassifiers)}'.")
+		raise ex
+
 	classifiers = list(classifiers)
 
 	# Check the license; it reaches setuptools as an SPDX expression, not as a classifier
@@ -1027,7 +1043,7 @@ def DescribePythonPackage(
 		ex.add_note(f"Got type '{getFullyQualifiedName(license)}'.")
 		raise ex
 
-	if pytestPlugins is not None and "Framework :: Pytest" not in classifiers:
+	if implicitClassifiers and pytestPlugins is not None and "Framework :: Pytest" not in classifiers:
 		classifiers.append("Framework :: Pytest")
 
 	if (deprecated := [classifier for classifier in classifiers if classifier.startswith("License ::")]) != []:
@@ -1068,16 +1084,18 @@ def DescribePythonPackage(
 
 	pythonVersions = _naturalSorting(pythonVersions)
 
-	# Translate Python versions to classifiers
-	classifiers.append("Programming Language :: Python :: 3 :: Only")
-	for v in pythonVersions:
-		classifiers.append(f"Programming Language :: Python :: {v}")
-
-	# Translate status to classifier
+	# Translate Python versions and status to classifiers
 	try:
-		classifiers.append(f"Development Status :: {STATUS[developmentStatus.lower()]}")
-	except KeyError:                                                                   # pragma: no cover
+		status = STATUS[developmentStatus.lower()]
+	except KeyError:
 		raise ValueError(f"Unsupported development status '{developmentStatus}'.")
+
+	if implicitClassifiers:
+		classifiers.append("Programming Language :: Python :: 3 :: Only")
+		for v in pythonVersions:
+			classifiers.append(f"Programming Language :: Python :: {v}")
+
+		classifiers.append(f"Development Status :: {status}")
 
 	# Assemble all package information
 	parameters = {
@@ -1131,6 +1149,7 @@ def DescribePythonPackageHostedOnGitHub(
 	additionalRequirements: Nullable[dict[str, list[str]]] = None,
 	sourceFileWithVersion: Path = DEFAULT_VERSION_FILE,
 	classifiers: Iterable[str] = DEFAULT_CLASSIFIERS,
+	implicitClassifiers: bool = True,
 	developmentStatus: str = "stable",
 	pythonVersions: Sequence[str] = DEFAULT_PY_VERSIONS,
 	consoleScripts: Nullable[dict[str, str]] = None,
@@ -1172,6 +1191,9 @@ def DescribePythonPackageHostedOnGitHub(
 	                                       :const:`DEFAULT_VERSION_FILE`)
 	:param classifiers:                    Optional, a list of package classifiers. (Default: 3 classifiers, see
 	                                       :const:`DEFAULT_CLASSIFIERS`)
+	:param implicitClassifiers:            Optional, if ``True``, the classifiers for the Python versions, the development
+	                                       status and pytest plugins are added to parameter ``classifiers``. (Default:
+	                                       ``True``)
 	:param developmentStatus:              Optional, development status of the package. (Default: stable, see
 	                                       :const:`STATUS` for supported status values)
 	:param pythonVersions:                 Optional, a list of supported Python 3 version. (Default: all currently
@@ -1194,6 +1216,8 @@ def DescribePythonPackageHostedOnGitHub(
 	:raises TypeError:                     If parameter 'unittestRequirementsFile' is not of type :class:`~pathlib.Path`.
 	:raises TypeError:                     If parameter 'packagingRequirementsFile' is not of type :class:`~pathlib.Path`.
 	:raises TypeError:                     If parameter 'sourceFileWithVersion' is not of type :class:`~pathlib.Path`.
+	:raises ValueError:                    If parameter 'implicitClassifiers' is None.
+	:raises TypeError:                     If parameter 'implicitClassifiers' is not of type :class:`bool`.
 	:raises MissingDependencyError:        If package 'setuptools' is not available.
 	:raises FileNotFoundError:             If README file doesn't exist.
 	:raises FileNotFoundError:             If requirements file doesn't exist.
@@ -1239,6 +1263,7 @@ def DescribePythonPackageHostedOnGitHub(
 		additionalRequirements=additionalRequirements,
 		sourceFileWithVersion=sourceFileWithVersion,
 		classifiers=classifiers,
+		implicitClassifiers=implicitClassifiers,
 		developmentStatus=developmentStatus,
 		pythonVersions=pythonVersions,
 		consoleScripts=consoleScripts,

@@ -1114,8 +1114,8 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 	"""
 	The package's version of a :class:`Package`.
 
-	A :class:`Package` has multiple available versions. A version can have multiple dependencies to other
-	:class:`PackageVersion`s.
+	A :class:`Package` has multiple available versions. A version can have multiple dependencies to
+	versions of other packages.
 	"""
 
 	_package:                 _Package                                               #: Reference to the corresponding package
@@ -1490,7 +1490,7 @@ class PackageVersion(metaclass=ExtendedType, slots=True):
 
 			 Describe algorithm.
 
-		:returns:                 A list of :class:`PackageVersion`s fulfilling the constraints of the dependency problem.
+		:returns:                 A list of package versions fulfilling the constraints of the dependency problem.
 		:raises ToolingException: When there is no valid solution to the problem.
 		"""
 		solution: dict[Package, PackageVersion] = {self._package: self}

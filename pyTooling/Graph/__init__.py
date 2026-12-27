@@ -745,9 +745,10 @@ class Vertex(
 		"""
 		Delete this vertex and every edge and link connected to it.
 
-		The vertex is removed from its graph or subgraph, from its entry and exit points, and from its views; every
-		connected edge and link is removed from its other vertex and unregistered from the graph or subgraph it was
-		registered on.
+		The vertex is removed from its graph or subgraph, from its entry and exit points, from its component, and from its
+		views; every connected edge and link is removed from its other vertex and unregistered from the graph or subgraph it
+		was registered on. A component without vertices is removed from the graph. The component isn't split, if the
+		remaining vertices aren't connected with each other anymore.
 		"""
 		for edge in self._outboundEdges:
 			edge._destination._inboundEdges.remove(edge)
@@ -782,9 +783,14 @@ class Vertex(
 		if container._exitPoints is not None and self in container._exitPoints:
 			del container._exitPoints[self]
 
-		# component
+		# A component without vertices is removed from the graph.
+		self._component._vertices.remove(self)
+		if len(self._component._vertices) == 0:
+			self._graph._components.remove(self._component)
 
-		# views
+		for view in self._graph._views:
+			view._vertices.discard(self)
+
 		self._views.clear()
 		self._inboundEdges.clear()
 		self._outboundEdges.clear()
@@ -2371,6 +2377,10 @@ class BaseGraph(
 	def EntryPoints(self, entryPoints: Nullable[Iterable[Vertex]]) -> None:
 		if entryPoints is None:
 			self._entryPoints = None
+		elif isinstance(entryPoints, Vertex):
+			ex = TypeError("Parameter 'entryPoints' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(entryPoints)}'.")
+			raise ex
 		elif not isinstance(entryPoints, Iterable):
 			ex = TypeError("Parameter 'entryPoints' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(entryPoints)}'.")
@@ -2425,6 +2435,10 @@ class BaseGraph(
 	def ExitPoints(self, exitPoints: Nullable[Iterable[Vertex]]) -> None:
 		if exitPoints is None:
 			self._exitPoints = None
+		elif isinstance(exitPoints, Vertex):
+			ex = TypeError("Parameter 'exitPoints' is a single element, not an iterable of elements.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(exitPoints)}'.")
+			raise ex
 		elif not isinstance(exitPoints, Iterable):
 			ex = TypeError("Parameter 'exitPoints' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(exitPoints)}'.")

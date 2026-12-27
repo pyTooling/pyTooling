@@ -201,8 +201,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Read-only property to return the drawn area relative to the origin.
 
 		The area is the canvas' :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size` from the origin, if a canvas with a
-		size is drawn, else the absolute decorated bounding box of the canvas' children or the element, which includes the
-		markers of ports and encloses rotated groups. :attr:`Margin` is added on each side.
+		size is drawn, else the absolute decorated bounding box of the canvas' children or the element, which includes
+		strokes and the markers of ports, and encloses rotated groups. :attr:`Margin` is added on each side.
 
 		:returns:                A new bounding box.
 		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.

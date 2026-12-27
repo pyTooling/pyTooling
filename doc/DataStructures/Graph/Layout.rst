@@ -32,6 +32,8 @@ picture.
    :ref:`STRUCT/Graph/Layout/Pipeline`
       |rarr| The steps from a graph to a picture, the algorithms of each step and their alternatives, and how a
       layout is measured.
+   :ref:`STRUCT/Graph/Router`
+      |rarr| Routing connectors around boxes, which aren't placed by a layered layout.
 
 
 .. _STRUCT/Graph/Layout/Layered:
@@ -55,7 +57,8 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.DepthFirst` or
    :attr:`~pyTooling.Graph.Layout.Layered.CycleBreaking.Greedy`, which ignores the entry points. A directed acyclic
    graph keeps all its edges. A reversed edge is still drawn from its source to its destination, against the direction
-   of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`).
+   of the ranks (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`); with ``feedbackEdges=True``, it runs beside all
+   ranks, see :ref:`STRUCT/Graph/Layout/FeedbackEdges`.
 2. **Rank assignment:** by default, the ranks, for which the edges span as few ranks as possible in total (network
    simplex of Gansner, Koutsofios, North and Vo); a vertex with as many inbound as outbound edges then goes to a rank
    with fewer vertices. Parameter ``ranking`` chooses :attr:`~pyTooling.Graph.Layout.Layered.Ranking.LongestPath`
@@ -65,13 +68,15 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    :ref:`exit points <STRUCT/Graph/EntryPoints>` without outbound edges after the cycle breaking go to the last rank,
    like Graphviz' ``rank=sink``; an exit point with outbound edges keeps its rank.
 3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own. An edge with
-   a label passes the middle rank at a point as wide as the label, see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
+   a label passes the middle rank, or the rank next to its source, at a point as wide as the label, see
+   :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours' ports, sweeping down and up,
    and neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins. A port's
    position is its vertex' position plus the port's rank among the vertex' ports, in the order, in which their lines
    meet the channel (Schulze, Spoenemann and von Hanxleden); ports, whose order the layout chooses, share a rank. So
    the edges of a block diagram's pins are sorted by the pins' order, and edges at different pins of one vertex can
-   cross.
+   cross. With ``modelOrder=True``, the graph's order of the vertices and edges decides between orders with equally many
+   crossings, see :ref:`STRUCT/Graph/Layout/ModelOrder`.
 5. **Ports:** each end of an edge gets a connection point on a side of its box, see :ref:`STRUCT/Graph/Layout/Ports`.
 6. **Coordinate assignment:** by default, the coordinates, for which the edges' horizontal extents, weighted by kind,
    are the smallest in total (network simplex of Gansner et al.); an edge between two points of a long edge weighs
@@ -97,7 +102,8 @@ The settings are given once, as keyword parameters: the :class:`~pyTooling.Graph
 :class:`~pyTooling.Graph.Layout.Layered.NodePlacement` and :class:`~pyTooling.Graph.Layout.Layered.EdgeRouting`, the
 font and padding sizing the boxes, the spacings between boxes, ranks, long edges, tracks and ports, the distance of an
 edge's label from its route, the channel margin (distance of the outer tracks from the ranks) and components, the room
-of an arrowhead, and the number of crossing reduction sweeps.
+of an arrowhead, the number of crossing reduction sweeps, whether the graph's order breaks their ties, and whether
+feedback edges run beside the ranks.
 
 * A vertex is labelled with its value, its ID or an empty text, unless parameter ``label`` gives a function returning
   the text, e.g. ``label=lambda vertex: vertex.ID``. A label may have several lines.
@@ -108,7 +114,8 @@ of an arrowhead, and the number of crossing reduction sweeps.
   the label in a header row instead of the box' center, for every box by parameter ``defaultBoxStyle`` or per vertex
   by parameter ``boxStyle``, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * An edge has a label, if parameter ``edgeLabel`` gives a function returning the text, e.g.
-  ``edgeLabel=lambda edge: edge.Value``; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
+  ``edgeLabel=lambda edge: edge.Value``; parameter ``edgeLabelPosition`` places it in the middle of its edge or at its
+  start, next to the source; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
 * A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
@@ -212,9 +219,10 @@ neighbours. An offset beyond the side grows the box, up to the port's room behin
 port's label plus the padding, whichever is larger. An offset on the side grows the box only, if half the port's label
 plus the padding doesn't fit between the port and the last corner, and only as far as the label needs. A port on a side
 facing along the rank, or on the side facing away from the edge's other end, is connected through a lane beside the box.
-Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside the box; ports of a given
-order keep it, even if their lines cross there. The innermost lane, like the innermost self-loop, is at least an
-arrowhead's length (``arrowLength``) away from the box.
+Ports, whose order the layout chooses, are sorted, so that their lines don't cross beside the box; their lines lead
+around the box on the side of their other ends. Ports of a given order or offset keep it, even if their lines cross; the
+lines leading around the box from their side take the way with the fewest crossings, then the shortest one. The
+innermost lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
 
 .. code-block:: python
 
@@ -586,6 +594,170 @@ size and its ports only: a vertex' value - here a ``Symbol`` - offers both, and 
    ).Build(layout)
 
 
+.. _STRUCT/Graph/Layout/ModelOrder:
+
+Model Order
+***********
+
+The states of a state machine, the transitions leaving a state, and the blocks of a netlist are declared in an order,
+which often means something: the main path first, the error state last, the transitions by priority. This *model order*
+is the order of the graph's vertices, and of the edges at a vertex. The crossing reduction starts from it, but it only
+counts crossings: among orders with equally many crossings, it keeps the one it finds first. With ``modelOrder=True``,
+the model order decides between them [#Domroes2022]_:
+
+.. code-block:: python
+
+   layout = LayeredLayout(modelOrder=True).Compute(graph)
+
+.. pytooling:canvas::
+   :caption: Default: ``Decode``'s second edge, the one to ``Execute``, is drawn last.
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Decode", "Operand", "Execute", "Branch", "Halt")}
+   for source, destination in (("Decode", "Operand"), ("Decode", "Execute"), ("Decode", "Branch"), ("Decode", "Halt"),
+                               ("Operand", "Execute")):
+     states[source].EdgeToVertex(states[destination])
+
+   layout = LayeredLayout().Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor())
+   ).Build(layout)
+
+.. pytooling:canvas::
+   :caption: ``modelOrder=True``: the edges leave ``Decode`` in their order, with as many crossings.
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Decode", "Operand", "Execute", "Branch", "Halt")}
+   for source, destination in (("Decode", "Operand"), ("Decode", "Execute"), ("Decode", "Branch"), ("Decode", "Halt"),
+                               ("Operand", "Execute")):
+     states[source].EdgeToVertex(states[destination])
+
+   layout = LayeredLayout(modelOrder=True).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor())
+   ).Build(layout)
+
+* The model order is only a tie-breaker: the crossing reduction never accepts a crossing for it, so vertices or edges
+  stay out of order, where their order costs a crossing between neighbouring ranks.
+* Two vertices in one rank are in order, if the first one is before the other one in the graph; two edges leaving a
+  vertex towards the next rank, if they reach it in the order of the graph's edges. Among the orders with the fewest
+  crossings, the one with the fewest pairs out of order wins. The ranks don't change: a vertex goes to the rank the rank
+  assignment gives it.
+* The points of long edges have no place in the model order, except for the order of the edges at their vertex.
+* The crossing reduction first runs as without the model order, then as many ``sweeps`` again from the best order found,
+  so it takes up to twice the time. With ``sweeps=0``, there is no tie to decide.
+* With groups laid out integrated (see :ref:`STRUCT/Graph/Layout/Groups`), the model order applies to the vertices
+  of a group.
+
+.. rubric:: References
+
+.. [#Domroes2022] S. Domrös, R. von Hanxleden: *Preserving Order during Crossing Minimization in Sugiyama Layouts*.
+   International Conference on Information Visualization Theory and Applications (IVAPP), 2022, pp. 156-163,
+   :doi:`10.5220/0010833800003124`.
+
+
+.. _STRUCT/Graph/Layout/FeedbackEdges:
+
+Feedback Edges
+**************
+
+A state machine returns: from its last state to the first one, from a check back to a retry. Such an edge closes a
+cycle, so it points against the direction of the ranks, and by default, it finds its way between the boxes and among the
+other edges, whose ports it shares a side with. With ``feedbackEdges=True``, the edges closing a cycle have a side of
+their own: each one leaves its box there, runs beside all ranks and enters its destination from there - on the east side
+of a vertical layout, on the south side of a horizontal one, where self-loops are drawn, too.
+
+.. code-block:: python
+
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, feedbackEdges=True).Compute(graph)
+
+.. pytooling:canvas::
+   :caption: An SPI master, default: the edges back enter their states beside the edges leaving these states.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Select", "Shift", "Sample", "Hold", "Done")}
+   for source, destination, event in (("Idle", "Select", "start"), ("Select", "Shift", "setup"),
+                                      ("Shift", "Sample", "sck"), ("Sample", "Shift", "bit > 0"),
+                                      ("Sample", "Hold", "bit = 0"), ("Hold", "Select", "more"),
+                                      ("Hold", "Done", "last"), ("Done", "Idle", "ack")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, edgeLabel=lambda edge: edge.Value).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
+
+.. pytooling:canvas::
+   :caption: ``feedbackEdges=True``: the edges forwards run straight, the edges back run below the states.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Select", "Shift", "Sample", "Hold", "Done")}
+   for source, destination, event in (("Idle", "Select", "start"), ("Select", "Shift", "setup"),
+                                      ("Shift", "Sample", "sck"), ("Sample", "Shift", "bit > 0"),
+                                      ("Sample", "Hold", "bit = 0"), ("Hold", "Select", "more"),
+                                      ("Hold", "Done", "last"), ("Done", "Idle", "ack")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     feedbackEdges=True,
+     edgeLabel=lambda edge: edge.Value
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
+
+* A feedback edge is a reversed edge (:attr:`~pyTooling.Graph.Layout.EdgeRoute.IsReversed`), whose destination leads
+  back to its source over edges, which aren't reversed. A directed acyclic graph has none, so its layout doesn't change.
+* The shortest feedback edge, counted in ranks, runs nearest to the ranks, the longer ones around it.
+* A box in the middle of its rank has other boxes or long edges between it and the feedback edges' side: the edge leaves
+  or enters it on the side facing the next rank like by default, and runs to the feedback edges' side in the channel
+  between the ranks. So do an edge at a box with self-loops and, with ``mergeEdges=True``, the edges of a bus.
+* A port, which the port function or a named port requests, wins (see :ref:`STRUCT/Graph/Layout/Ports`).
+* The feedback edges' labels are beside their lines, away from the ranks, in the rank in the middle or, with
+  :attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, in the rank next to the
+  source (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A feedback edge leaving its box on the side facing the next rank
+  has its label there like any other edge.
+* With groups laid out recursively (see :ref:`STRUCT/Graph/Layout/Groups`), each group has its feedback edges inside its
+  frame; laid out integrated, all feedback edges run beside the frames of the ranks they pass.
+
+Feedback edges suit a graph with a main direction and a few edges back, like the state machine of a protocol: these
+edges stand out, and the edges forwards run straighter. An edge from a box in the middle of its rank crosses what is
+between it and the feedback edges' side, so a graph with many edges back gets more crossings than by default.
+
+
 .. _STRUCT/Graph/Layout/EdgeLabels:
 
 Edge Labels
@@ -627,11 +799,107 @@ span a single rank, so the parts of a graph without labels keep their size, and 
   and another node follows.
 * A self-loop's label is beside its loop, inside the next loop of the vertex; the box grows across the ranks, so the
   labels fit between the loops.
-* A reversed edge's label is beside its route like any other.
+* A reversed edge's label is beside its route like any other; a feedback edge's label (see
+  :ref:`STRUCT/Graph/Layout/FeedbackEdges`) is on the side facing away from the ranks.
 * With ``mergeEdges=True``, an edge with a label isn't merged with its parallel edges: it keeps its route and its label.
   It still shares a bus at a shared port.
 * A polyline leaves or enters a box vertically up to the rank's border, where its straight line would cross a thicker
   box or a label beside it.
+
+.. rubric:: Labels next to the source
+
+A transition's guard and actions belong to the state it leaves. In the middle of a transition over many ranks, like the
+one back to the start state, the label is far away from that state. With ``edgeLabelPosition`` set to
+:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, the label is at the start of
+its line, beside the first piece, instead of the middle rank
+(:attr:`EdgeLabelPosition.Center <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Center>`, the default).
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout.Layered import EdgeLabelPosition, LayeredLayout
+
+   layout = LayeredLayout(
+     edgeLabelPosition=EdgeLabelPosition.Source,
+     edgeLabel=lambda edge: edge.Value
+   ).Compute(graph)
+
+* The label is ``edgeLabelSpacing`` away from the box and from the line. The first line at a side of the box has its
+  label before it (above it in a left-to-right layout, left of it in a top-to-bottom one), the last line after it, so
+  both are outside of the lines. A single line has its label above it or right of it.
+* A line between two others has its label between the lines, above it or right of it, if their distance has room for the
+  label plus ``edgeLabelSpacing``, and beside an arrowhead plus half the ``arrowLength``. With the default
+  ``portSpacing`` of ``10``, labels don't fit there. A larger one brings all labels to the start of their lines: from
+  left to right, ``portSpacing=14`` for labels of one line in the default font, or ``18``, if edges also end at this
+  side. From top to bottom, ports would have to be as far apart as the labels are long. The label itself moves no port.
+* The boxes and their ports are the same as without labels. The room is reserved around the box: the next box or line of
+  the rank keeps off the label, and the lines bend behind it. An edge needs no additional rank.
+* Some labels have no place at the start of their line: at a line too near to its two neighbours, at a port shared by
+  several lines (also with ``mergeEdges=True``), at a side of the box, from which a line leads around it, or if they
+  would cover a line beside the box. Such a label is at the start of the rank next to the source, only the channel is
+  between it and the box, and all labelled edges at this side of the box pass such a rank.
+* A reversed edge's label is at the start of its line like any other. A self-loop's label is the same as for labels in
+  the middle.
+* With groups laid out recursively (see :ref:`STRUCT/Graph/Layout/Groups`), the label of an edge leaving a group is
+  outside of the frame, next to the group's box; laid out integrated, it is inside the frame, next to the source.
+
+.. pytooling:canvas::
+   :caption: A UART receiver, ``EdgeLabelPosition.Center``: the labels of the two long edges are far from ``Stop`` and
+             ``Error``.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Start", "Data", "Parity", "Stop", "Error")}
+   for source, destination, event in (("Idle", "Start", "rx=0"), ("Start", "Data", "mid"),
+                                      ("Start", "Idle", "rx=1 @mid"),
+                                      ("Data", "Data", "bit<7"), ("Data", "Parity", "bit=7"), ("Parity", "Stop", "ok"),
+                                      ("Parity", "Error", "fail"), ("Stop", "Idle", "rx=1"), ("Stop", "Error", "rx=0"),
+                                      ("Error", "Idle", "rx=1")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, edgeLabel=lambda edge: edge.Value).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
+
+.. pytooling:canvas::
+   :caption: The same with ``EdgeLabelPosition.Source``: each label is at the start of its transition's line.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import EdgeLabelPosition, LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Start", "Data", "Parity", "Stop", "Error")}
+   for source, destination, event in (("Idle", "Start", "rx=0"), ("Start", "Data", "mid"),
+                                      ("Start", "Idle", "rx=1 @mid"),
+                                      ("Data", "Data", "bit<7"), ("Data", "Parity", "bit=7"), ("Parity", "Stop", "ok"),
+                                      ("Parity", "Error", "fail"), ("Stop", "Idle", "rx=1"), ("Stop", "Error", "rx=0"),
+                                      ("Error", "Idle", "rx=1")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     edgeLabelPosition=EdgeLabelPosition.Source,
+     edgeLabel=lambda edge: edge.Value
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
 
 
 .. _STRUCT/Graph/Layout/Groups:
@@ -792,6 +1060,277 @@ the vertex' label.
   of groups or for two vertices of one group.
 
 
+.. _STRUCT/Graph/Layout/Compound:
+
+Compound Vertices
+*****************
+
+A compound vertex holds subgraphs, which are laid out inside its box: a composite state its regions, a hierarchical
+block its inner blocks. Parameter ``children`` gives a function, which returns the :class:`~pyTooling.Graph.Subgraph`
+objects of a compound vertex in their order, or ``None`` for any other vertex. A vertex in a subgraph may be a compound
+vertex, too. Edges connect the vertices of one subgraph, :class:`links <pyTooling.Graph.Link>` the vertices of different
+ones.
+
+.. code-block:: python
+
+   graph =       Graph()
+   control =     Subgraph(graph, name="control")
+   link =        Subgraph(graph, name="link")
+   powerOff =    Vertex(vertexID="PowerOff", graph=graph)
+   operational = Vertex(vertexID="Operational", graph=graph)
+   error =       Vertex(vertexID="Error", graph=graph)
+   idle =        Vertex(vertexID="Idle", subgraph=control)
+   transfer =    Vertex(vertexID="Transfer", subgraph=control)
+   linkDown =    Vertex(vertexID="LinkDown", subgraph=link)
+   linkUp =      Vertex(vertexID="LinkUp", subgraph=link)
+   powerOff.EdgeToVertex(operational, edgeValue="power on")
+   operational.EdgeToVertex(powerOff, edgeValue="reset")
+   idle.EdgeToVertex(transfer, edgeValue="start")
+   transfer.EdgeToVertex(idle, edgeValue="done")
+   linkDown.EdgeToVertex(linkUp, edgeValue="trained")
+   fatal = error.LinkFromVertex(transfer, linkValue="fatal")
+
+   layout = LayeredLayout(
+     edgeLabel=lambda edge: edge.Value,
+     children=lambda vertex: (control, link) if vertex is operational else None
+   ).Compute(graph)
+
+   placement = layout.GetPlacement(operational)
+   print(placement.IsCompound)                              # True
+   for region in placement.Regions:
+     print(region.Graph.Name, region.BoundingBox)
+     for inner in region.Layout.Placements:
+       print("  ", inner.Label, inner.BoundingBox)
+
+   print(layout.GetRoute(fatal).Points)
+
+.. pytooling:canvas::
+   :caption: A DMA controller: the composite state ``Operational`` with two regions. ``fatal`` leaves it from inside.
+
+   from pyTooling.Graph                import Graph, Subgraph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =   Graph()
+   control = Subgraph(graph, name="control")
+   link =    Subgraph(graph, name="link")
+   states =  {name: Vertex(vertexID=name, graph=graph) for name in ("PowerOff", "Operational", "Error")}
+   states.update({name: Vertex(vertexID=name, subgraph=control) for name in ("Idle", "Fetch", "Transfer")})
+   states.update({name: Vertex(vertexID=name, subgraph=link) for name in ("LinkDown", "LinkUp")})
+   for source, destination, event in (
+     ("PowerOff", "Operational", "power on"), ("Operational", "PowerOff", "reset"), ("Error", "PowerOff", "clear"),
+     ("Idle", "Fetch", "start"), ("Fetch", "Transfer", "valid"), ("Transfer", "Idle", "done"),
+     ("Transfer", "Transfer", "burst"), ("LinkDown", "LinkUp", "trained"), ("LinkUp", "LinkDown", "loss")
+   ):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   states["Error"].LinkFromVertex(states["Transfer"], linkValue="fatal")
+   graph.EntryPoints =   (states["PowerOff"], )
+   control.EntryPoints = (states["Idle"], )
+   link.EntryPoints =    (states["LinkDown"], )
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     edgeLabel=lambda edge: edge.Value,
+     children=lambda vertex: (control, link) if vertex is states["Operational"] else None
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6),
+     edgeCorner=ArcCorner(5)
+   ).Build(layout)
+
+* The layout runs bottom-up: each region is laid out on its own, then the compound vertex is one box in the layout of
+  its graph, like any other vertex. Edges end at it, it has named ports, a self-loop, and a size (see
+  :ref:`STRUCT/Graph/Layout/Sizes`), if the size function returns a larger one.
+* The box has a header row with the vertex' label at the left, whatever its box style is; without label, there is no
+  header row. The regions fill the box below it. Each region's content keeps ``regionPadding`` (default: ``16``) from
+  the region's border, and the padding from the labels of the vertex' ports.
+* The regions follow each other along the ranks: below each other for
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.LeftToRight` and
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.RightToLeft`, side by side for
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.TopToBottom` and
+  :attr:`~pyTooling.Graph.Layout.LayoutDirection.BottomToTop`. So the first and the last rank of each region face the
+  border of the box.
+* :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>` holds a
+  :class:`~pyTooling.Graph.Layout.RegionPlacement` per subgraph with its box and its
+  :attr:`~pyTooling.Graph.Layout.RegionPlacement.Layout`: a :class:`~pyTooling.Graph.Layout.GraphLayout` with the
+  placements and routes of the subgraph, in the coordinates of the outermost layout. The outermost layout lists the
+  vertices of its own graph only.
+* The entry and exit points of a subgraph are those of its region.
+
+Links
+=====
+
+The route of a link is in the innermost layout, which places both of its ends, directly or in regions, e.g. in the
+outermost layout for ``fatal``. The functions for edge labels and ports are called with links, too.
+
+* A link leaves a region from its last rank and enters a region at its first rank. It crosses the border of the compound
+  vertex straight, like an edge crossing the border of a group (see :ref:`STRUCT/Graph/Layout/Groups`), and continues in
+  the enclosing layout from there. A region doesn't know, where its links go outside, so a link against the direction of
+  the ranks leads around the compound vertex.
+* A link between a compound vertex and a vertex inside ends at the box from the inside: a link from the compound vertex
+  starts at the side facing the first rank, a link to it ends at the side facing the last rank. On the box' top side, it
+  ends at the separator below the header row, if it ends at no named port.
+* A link's label is placed in the layout, which holds its route; the label of a link between a compound vertex and a
+  vertex inside is in the region.
+* A link between two regions of one compound vertex, and a link to a vertex left out (see
+  :ref:`STRUCT/Graph/Layout/Portion`), isn't routed, but listed in the outermost layout's
+  :attr:`~pyTooling.Graph.Layout.GraphLayout.OmittedEdges`.
+
+Hierarchical Ports
+==================
+
+A named port of a compound vertex is a hierarchical port (:attr:`PortPlacement.IsHierarchical
+<pyTooling.Graph.Layout.PortPlacement.IsHierarchical>`): a link between the compound vertex and a vertex in a region,
+for which the edge port function returns the port, continues from it into the box. So the pin of a hierarchical block is
+connected to the edges outside and to the inner blocks.
+
+.. code-block:: python
+
+   counter =      Vertex(vertexID="counter", graph=graph)
+   architecture = Subgraph(graph, name="rtl")
+   register =     Vertex(vertexID="register", subgraph=architecture)
+   clockGenerator.EdgeToVertex(counter, keyValuePairs={"pins": ("clk", "clk")})
+   link = counter.LinkToVertex(register, keyValuePairs={"pins": ("clk", "clk")})
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     children=lambda vertex: (architecture, ) if vertex is counter else None,
+     ports=lambda vertex: {"clk": Port(PortSide.East if vertex is clockGenerator else PortSide.West, label="clk")},
+     edgePort=lambda vertex, edge: edge["pins"][0 if vertex is edge.Source else 1]
+   ).Compute(graph)
+
+   port = layout.GetPlacement(counter).Ports["clk"]
+   print(port.IsHierarchical, port.Side, port.InnerSide)    # True PortSide.West PortSide.East
+   print(layout.GetRoute(link).SourcePort is port)          # True
+
+.. pytooling:canvas::
+   :caption: A UART receiver: ``receiver`` is a hierarchical block, whose pins are connected to its inner blocks.
+
+   from pyTooling.Graph                import Graph, Subgraph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection, Port, PortSide
+   from pyTooling.Graph.Layout.Layered import BoxStyle, LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   rtl =    Subgraph(graph, name="rtl")
+   blocks = {name: Vertex(vertexID=name, graph=graph) for name in ("rx", "clk", "rst", "sync", "receiver", "fifo")}
+   blocks.update({name: Vertex(vertexID=name, subgraph=rtl) for name in ("baud_gen", "rx_fsm", "shift_reg")})
+   pins =   {}
+   for name, inputs, outputs in (
+     ("sync", ("d", "clk"), ("q", )), ("receiver", ("rx", "clk", "rst"), ("data", "valid")),
+     ("fifo", ("din", "wr", "clk"), ()), ("baud_gen", ("clk", "rst"), ("tick", )),
+     ("rx_fsm", ("rx", "tick", "clk"), ("shift", "done")), ("shift_reg", ("d", "en", "clk"), ("q", ))
+   ):
+     ports =        {pin: Port(PortSide.West, order=order, label=pin) for order, pin in enumerate(inputs)}
+     ports.update({pin: Port(PortSide.East, order=order, label=pin) for order, pin in enumerate(outputs)})
+     pins[blocks[name]] = ports
+
+   for source, sourcePin, destination, destinationPin in (
+     ("rx", None, "sync", "d"), ("clk", None, "sync", "clk"), ("clk", None, "receiver", "clk"),
+     ("clk", None, "fifo", "clk"), ("rst", None, "receiver", "rst"), ("sync", "q", "receiver", "rx"),
+     ("receiver", "data", "fifo", "din"), ("receiver", "valid", "fifo", "wr"),
+     ("baud_gen", "tick", "rx_fsm", "tick"), ("rx_fsm", "shift", "shift_reg", "en")
+   ):
+     blocks[source].EdgeToVertex(blocks[destination], keyValuePairs={"pins": (sourcePin, destinationPin)})
+
+   receiver = blocks["receiver"]
+   for pin, inner, innerPin in (
+     ("rx", "rx_fsm", "rx"), ("rx", "shift_reg", "d"), ("clk", "baud_gen", "clk"), ("clk", "rx_fsm", "clk"),
+     ("clk", "shift_reg", "clk"), ("rst", "baud_gen", "rst")
+   ):
+     receiver.LinkToVertex(blocks[inner], keyValuePairs={"pins": (pin, innerPin)})
+
+   for inner, innerPin, pin in (("shift_reg", "q", "data"), ("rx_fsm", "done", "valid")):
+     receiver.LinkFromVertex(blocks[inner], keyValuePairs={"pins": (innerPin, pin)})
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     mergeEdges=True,
+     boxStyle=lambda vertex: BoxStyle(header=vertex in pins),
+     children=lambda vertex: (rtl, ) if vertex is receiver else None,
+     ports=lambda vertex: pins.get(vertex),
+     edgePort=lambda vertex, edge: edge["pins"][0 if vertex is edge.Source else 1]
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(4)
+   ).Build(layout)
+
+* In the region, the port is a small node in the first or last rank, whichever its side faces, so the vertices inside
+  decide the order and the positions of the ports. An order or offset given by the ports function doesn't apply. All
+  links at the port share the node, and with ``mergeEdges=True`` their route up to a junction.
+* A route inside leaves the port at :attr:`~pyTooling.Graph.Layout.PortPlacement.InnerSide`, the side opposite to
+  :attr:`~pyTooling.Graph.Layout.PortPlacement.Side`.
+* The label of a port is inside the box, beside the route: above it on the west and east side, right of it on the north
+  and south side.
+* A port, at which no link into a region ends, is placed like the port of any other vertex.
+* :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises :exc:`~pyTooling.Graph.Layout.LayoutError`, if a
+  link into a region ends at a port on a side, which neither the first nor the last rank faces, e.g. on the north side
+  in a left-to-right layout, or if links into two regions end at the same port.
+
+Groups and Compound Vertices
+============================
+
+A group is a frame around vertices of one graph, optionally with a vertex (see
+:ref:`STRUCT/Graph/Layout/GroupVertices`). A compound vertex suits a vertex with a graph of its own: with several
+regions, or with pins connected to its inside. A layout can have both, with either
+:class:`~pyTooling.Graph.Layout.Layered.GroupLayout`: a compound vertex is a member of a group like any other vertex,
+and every region has its own groups.
+
+.. pytooling:canvas::
+   :caption: The composite state ``Operational`` is in group ``powered``, its region has a group ``transfer``.
+
+   from pyTooling.Graph                import Graph, Subgraph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =   Graph()
+   control = Subgraph(graph, name="control")
+   states =  {name: Vertex(vertexID=name, graph=graph) for name in ("PowerOff", "Operational", "Error")}
+   states.update({name: Vertex(vertexID=name, subgraph=control) for name in ("Idle", "Fetch", "Burst")})
+   for source, destination, event in (
+     ("PowerOff", "Operational", "power on"), ("Error", "PowerOff", "reset"), ("Idle", "Fetch", "start"),
+     ("Fetch", "Burst", "valid"), ("Burst", "Idle", "done")
+   ):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   states["Error"].LinkFromVertex(states["Burst"], linkValue="fatal")
+   graph.EntryPoints =   (states["PowerOff"], )
+   control.EntryPoints = (states["Idle"], )
+   groups =              {"Operational": "powered", "Error": "powered", "Fetch": "transfer", "Burst": "transfer"}
+
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     edgeLabel=lambda edge: edge.Value,
+     group=lambda vertex: groups.get(vertex.ID),
+     children=lambda vertex: (control, ) if vertex is states["Operational"] else None
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6),
+     edgeCorner=ArcCorner(5)
+   ).Build(layout)
+
+* The group function is called for the vertices of every region, too. A path names a group of its own region, so the
+  groups of two regions may have the same path. :attr:`GraphLayout.Groups <pyTooling.Graph.Layout.GraphLayout.Groups>`
+  of a region's layout holds the groups of the region.
+* A link enters and leaves a region outside of the region's groups, and crosses the frame of the group holding its end
+  like an edge.
+* A compound vertex can't be the vertex of its group, because a group's vertex has no box of its own:
+  :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises :exc:`~pyTooling.Graph.Layout.LayoutError`, if
+  the group vertex function returns ``True`` for it.
+
+
 .. _STRUCT/Graph/Layout/BorderPorts:
 
 Border Ports
@@ -864,17 +1403,19 @@ label, bounding box, rank, order in the rank, header row and named ports, each a
 :class:`~pyTooling.Graph.Layout.EdgeRoute` per edge - the points of a line from the border of the source's box to the
 border of the destination's box, the sides of its ports, its named ports, its junctions, and its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels` - an :class:`~pyTooling.Graph.Layout.EdgeLabelPlacement` per label, the
-text and its box beside the route - and a :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. A layout with
-border ports has a :attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a
+text and its box beside the route - and a :class:`~pyTooling.Graph.Layout.GroupPlacement` per group. The placement of a
+compound vertex holds a :class:`~pyTooling.Graph.Layout.RegionPlacement` per subgraph, whose layout is a
+:class:`~pyTooling.Graph.Layout.GraphLayout` again (see :ref:`STRUCT/Graph/Layout/Compound`). A layout with border
+ports has a :attr:`~pyTooling.Graph.Layout.GraphLayout.Frame` and a
 :class:`~pyTooling.Graph.Layout.BorderPortPlacement` per omitted edge - the edge, its end at the vertex left out, the
 label, the side of the frame, the position and the label's box -, at which the edge's route starts or ends. The
 coordinates are screen coordinates: x grows to the right, y downwards, starting at ``(0, 0)``. Any drawer can read the
 layout; nothing in it is a color or a line width.
 
 Each placement has a parent, the element holding it, e.g. the layout for a vertex' placement and the route for an edge's
-label. :class:`~pyTooling.Graph.Layout.Base` holds this relation (:attr:`~pyTooling.Graph.Layout.Base.Parent`), and
-:class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` adds the box of a placement
-(:attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.BoundingBox`,
+label; the parent of a region's layout is the region. :class:`~pyTooling.Graph.Layout.Base` holds this relation
+(:attr:`~pyTooling.Graph.Layout.Base.Parent`), and :class:`~pyTooling.Graph.Layout.BaseWithBoundingBox` adds the box of
+a placement (:attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.BoundingBox`,
 :attr:`~pyTooling.Graph.Layout.BaseWithBoundingBox.Center`). A route has no box of its own: its
 :attr:`~pyTooling.Graph.Layout.EdgeRoute.BoundingBox` encloses its points.
 
@@ -923,9 +1464,10 @@ the vertices up to a number of edges away:
    # only packages
    layout = LayeredLayout().Compute(graph, graph.IterateVertices(lambda vertex: vertex["kind"] == "package"))
 
-A graph with subgraphs is laid out by subgraph, or by passing the graph's own vertices: the vertices of its subgraphs
-aren't part of the graph's vertices, so :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises a
-:exc:`~pyTooling.Graph.Layout.LayoutError` instead of leaving them out unnoticed.
+A graph with subgraphs is laid out with compound vertices holding them (see :ref:`STRUCT/Graph/Layout/Compound`), by
+subgraph, or by passing the graph's own vertices: the vertices of its subgraphs aren't part of the graph's vertices, so
+:meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout.Compute` raises a :exc:`~pyTooling.Graph.Layout.LayoutError` for a
+subgraph, which no compound vertex holds, instead of leaving it out unnoticed.
 
 
 .. _STRUCT/Graph/Layout/Drawing:
@@ -1025,7 +1567,8 @@ rectangle:
 
    shapes = {}
    for child in canvas.Children:
-     shape = child.Children[0] if isinstance(child, Group2D) else child   # a box with a header row, a group's vertex
+     # a box with a header row, a compound vertex, a group's vertex
+     shape = child.Children[0] if isinstance(child, Group2D) else child
      if isinstance(shape.Value, Vertex):
        shapes[shape.Value] = shape
 
@@ -1050,6 +1593,12 @@ header, the group holds the separator, too, returned by ``_DrawGroupVertexSepara
 (``_GroupVertexSeparatorStroke()``). For a UML composite state's solid outline, a derived class returns
 ``_VertexStroke()`` from ``_GroupVertexStroke()``.
 
+A compound vertex (see :ref:`STRUCT/Graph/Layout/Compound`) becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D`,
+drawn before the edges, so the content of its regions is on top of it. The group holds the vertex' shape, returned by
+``_DrawVertex()``, the separator below the header row, and a dashed separator between two regions
+(``_RegionSeparatorStroke()``). The label starts at the left of the header row. The edges, links and vertices of the
+regions are children of the canvas like those of the outermost layout.
+
 A layout's frame becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle`, whose value is the laid out graph, drawn
 first. It has a port and an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per border port, both named by the tuple
 ``(edge, EdgeEnd.Source)`` or ``(edge, EdgeEnd.Destination)`` of the edge's end at the vertex left out: the port points
@@ -1058,11 +1607,12 @@ out of its side of the frame, and the label writes the port's label in the layou
 left corner). An edge to a vertex left out starts or ends at the frame's port.
 
 The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``, ``_LabelFill()``,
-``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``,
-``_GroupVertexFill()``, ``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a
-pin, by overriding ``_PortMarker()``, or at a border port, like an off-page connector, by overriding
-``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the default) for no marker:
+each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``,
+``_RegionSeparatorStroke()``, ``_LabelFill()``, ``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeLabelFill()``,
+``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``, ``_GroupVertexSeparatorStroke()`` or
+``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding ``_PortMarker()``, or at a border port, like
+an off-page connector, by overriding ``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the
+default) for no marker:
 
 .. code-block:: python
 

@@ -38,14 +38,16 @@ A data model to write out GraphML XML files.
 """
 from __future__            import annotations
 
-from enum                  import Enum, auto
+from enum                  import Enum
+from math                  import isinf, isnan
 from pathlib               import Path
 from typing                import Any, ClassVar, Union, Optional as Nullable
 
 from pyTooling.Decorators  import export, notimplemented, readonly
 from pyTooling.MetaClasses import ExtendedType, abstractmethod
+from pyTooling.Common      import getFullyQualifiedName
 from pyTooling.Graph       import Graph as pyToolingGraph, Subgraph as pyToolingSubgraph, Edge as pyToolingEdge, \
-                                  Link as pyToolingLink, GraphViz
+                                  Link as pyToolingLink, EdgeKind, LinkKind, GraphViz
 from pyTooling.Tree        import Node as pyToolingNode
 
 
@@ -69,11 +71,11 @@ class AttributeContext(Enum):
 
 	An attribute context describes to what kind of GraphML node an attribute can be applied.
 	"""
-	GraphML = auto()
-	Graph = auto()
-	Node = auto()
-	Edge = auto()
-	Port = auto()
+	GraphML = 0  #: The attribute applies to the document.
+	Graph =   1  #: The attribute applies to graphs.
+	Node =    2  #: The attribute applies to nodes.
+	Edge =    3  #: The attribute applies to edges.
+	Port =    4  #: The attribute applies to ports of nodes.
 
 	def __str__(self) -> str:
 		"""
@@ -91,12 +93,12 @@ class AttributeTypes(Enum):
 
 	An attribute type describes what datatype can be applied to an attribute.
 	"""
-	Boolean = auto()
-	Int = auto()
-	Long = auto()
-	Float = auto()
-	Double = auto()
-	String = auto()
+	Boolean = 0  #: ``true`` or ``false``.
+	Int =     1  #: An integer of 32 bits.
+	Long =    2  #: An integer of 64 bits.
+	Float =   3  #: A floating-point number of 32 bits.
+	Double =  4  #: A floating-point number of 64 bits.
+	String =  5  #: Any text.
 
 	def __str__(self) -> str:
 		"""
@@ -106,12 +108,58 @@ class AttributeTypes(Enum):
 		"""
 		return f"{self.name.lower()}"
 
+	@classmethod
+	def FromValue(cls, value: Any) -> AttributeTypes:
+		"""
+		Return the attribute type a value is written with.
+
+		:param value: The value.
+		:returns:     :attr:`Boolean` for a :class:`bool`, :attr:`Int` or :attr:`Long` for an :class:`int` of 32 or 64 bits,
+		              :attr:`Double` for a :class:`float`, else :attr:`String`.
+		"""
+		valueType = type(value)
+		if valueType is bool:
+			return cls.Boolean
+		elif valueType is int:
+			if -2**31 <= value < 2**31:
+				return cls.Int
+			elif -2**63 <= value < 2**63:
+				return cls.Long
+		elif valueType is float:
+			return cls.Double
+
+		return cls.String
+
+	def Union(self, other: AttributeTypes) -> AttributeTypes:
+		"""
+		Return the smallest attribute type, which can hold the values of both types.
+
+		:param other:       The other attribute type.
+		:returns:           The type itself, if both are the same, the larger one of two numeric types, else :attr:`String`.
+		:raises ValueError: If parameter 'other' is None.
+		:raises TypeError:  If parameter 'other' is not of type :class:`AttributeTypes`.
+		"""
+		if other is None:
+			raise ValueError("Parameter 'other' is None.")
+		elif not isinstance(other, AttributeTypes):
+			ex = TypeError("Parameter 'other' is not of type 'AttributeTypes'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
+			raise ex
+
+		if self is other:
+			return self
+		elif self is AttributeTypes.Boolean or other is AttributeTypes.Boolean:
+			return AttributeTypes.String
+
+		# The numeric types are declared from the smallest to the largest one, followed by 'String'.
+		return self if self.value > other.value else other
+
 
 @export
 class EdgeDefault(Enum):
 	"""An enumeration describing the default edge direction."""
-	Undirected = auto()
-	Directed = auto()
+	Undirected = 0
+	Directed =   1
 
 	def __str__(self) -> str:
 		"""
@@ -125,9 +173,9 @@ class EdgeDefault(Enum):
 @export
 class ParsingOrder(Enum):
 	"""An enumeration describing the parsing order of the graph's representation."""
-	NodesFirst = auto()     #: First, all nodes are given, then followed by all edges.
-	AdjacencyList = auto()
-	Free = auto()
+	NodesFirst =    0  #: First, all nodes are given, then followed by all edges.
+	AdjacencyList = 1
+	Free =          2
 
 	def __str__(self) -> str:
 		"""
@@ -141,8 +189,8 @@ class ParsingOrder(Enum):
 @export
 class IDStyle(Enum):
 	"""An enumeration describing the style of identifiers (IDs)."""
-	Canonical = auto()
-	Free = auto()
+	Canonical = 0
+	Free =      1
 
 	def __str__(self) -> str:
 		"""
@@ -428,12 +476,31 @@ class Data(Base):
 		:param indent: Optional, indentation level of the XML element.
 		:returns:      The XML tag, indented and terminated by a newline.
 		"""
-		data = str(self._data)
+		data = self._ToText()
 		data = data.replace("&", "&amp;")
 		data = data.replace("<", "&lt;")
 		data = data.replace(">", "&gt;")
 		data = data.replace("\n", "\\n")
 		return f"""{'  '*indent}<data key="{_escapeAttribute(self._key._id)}">{data}</data>\n"""
+
+	def _ToText(self) -> str:
+		"""
+		Return the value as text of the key's attribute type.
+
+		Booleans and the special floating-point numbers have a spelling of their own in XML: ``true``, ``INF``, ``NaN``.
+
+		:returns: The value's text, not escaped yet.
+		"""
+		attributeType = self._key._attributeType
+		if attributeType is AttributeTypes.Boolean and isinstance(self._data, bool):
+			return "true" if self._data else "false"
+		elif attributeType is AttributeTypes.Double and isinstance(self._data, float):
+			if isnan(self._data):
+				return "NaN"
+			elif isinf(self._data):
+				return "INF" if self._data > 0 else "-INF"
+
+		return str(self._data)
 
 	@notimplemented("A data item is always written in one line by Tag().")
 	def OpeningTag(self, indent: int = 2) -> str:
@@ -823,13 +890,15 @@ class BaseGraph(BaseWithData, mixin=True):
 		:returns:      List of XML lines describing this graph and everything it contains.
 		"""
 		lines = [self.OpeningTag(indent)]
+		for data in self._data:
+			lines.extend(data.ToStringLines(indent + 1))
+
 		for node in self._nodes.values():
 			lines.extend(node.ToStringLines(indent + 1))
 
 		for edge in (*self._edgesWithoutID, *self._edges.values()):
 			lines.extend(edge.ToStringLines(indent + 1))
-		# for data in self._data:
-		# 	lines.extend(data.ToStringLines(indent + 1))
+
 		lines.append(self.ClosingTag(indent))
 
 		return lines
@@ -913,7 +982,8 @@ class Subgraph(Node, BaseGraph):
 	A nested graph, which is a node of its parent graph and a graph of its own.
 
 	It therefore carries two identifiers: the node's ID it is referenced by, and :attr:`_subgraphID` for the graph it
-	contains.
+	contains. A data item belongs to the graph, if its key is declared for graphs (:attr:`AttributeContext.Graph`), else
+	to the node.
 	"""
 	_subgraphID: str              #: ID of the subgraph, which is distinct from the node's own ID.
 	_root:       Nullable[Graph]  #: The graph this subgraph is nested in.
@@ -1025,16 +1095,20 @@ class Subgraph(Node, BaseGraph):
 		"""
 		lines = [super().OpeningTag(indent)]
 		for data in self._data:
-			lines.extend(data.ToStringLines(indent + 1))
-		# lines.extend(Graph.ToStringLines(self, indent + 1))
+			if data._key._context is not AttributeContext.Graph:
+				lines.extend(data.ToStringLines(indent + 1))
+
 		lines.append(self.OpeningTag(indent + 1))
+		for data in self._data:
+			if data._key._context is AttributeContext.Graph:
+				lines.extend(data.ToStringLines(indent + 2))
+
 		for node in self._nodes.values():
 			lines.extend(node.ToStringLines(indent + 2))
 
 		for edge in (*self._edgesWithoutID, *self._edges.values()):
 			lines.extend(edge.ToStringLines(indent + 2))
-		# for data in self._data:
-		# 	lines.extend(data.ToStringLines(indent + 1))
+
 		lines.append(self.ClosingTag(indent + 1))
 		lines.append(super().ClosingTag(indent))
 
@@ -1120,10 +1194,19 @@ class GraphMLDocument(Base):
 		"""
 		Fill this document from a :class:`pyTooling.Graph.Graph`.
 
-		Vertices become nodes, edges become edges, and the vertex and edge values are attached as data items,
-		declared by two keys this method adds. An entry or exit point of the graph or a subgraph gets a boolean data item
-		``entryPoint`` or ``exitPoint``. A subgraph becomes a GraphML subgraph. A link connects vertices of two graphs; it
-		becomes an edge of the root graph.
+		Vertices become nodes, edges become edges. A subgraph becomes a GraphML subgraph. A link connects vertices of two
+		graphs; it becomes an edge of the root graph.
+
+		These become data items, each declared by a key this method adds:
+
+		* the values and weights of vertices, edges and links (``value``, ``weight``),
+		* the kinds of edges and links (``kind``), except :attr:`EdgeKind.Default <pyTooling.Graph.EdgeKind.Default>`,
+		  :attr:`LinkKind.Default <pyTooling.Graph.LinkKind.Default>` and a kind, which is a key-value-pair ``kind``, too,
+		* the entry and exit points of the graph and its subgraphs (``entryPoint``, ``exitPoint``), and
+		* the key-value-pairs of the graph, its subgraphs, vertices, edges and links.
+
+		A key's attribute type fits the values of all its data items: ``boolean``, ``int``, ``long`` or ``double``, else
+		``string``. An enumeration member is a ``string``; a kind is written by its name.
 
 		A node's ID is its vertex' ID. A vertex without an ID gets a generated ID ``vertex<number>``, which no vertex' ID
 		is, because GraphML requires one. Subgraphs are translated ordered by name, so the generated IDs don't change from
@@ -1135,8 +1218,9 @@ class GraphMLDocument(Base):
 		if graph._name is not None:
 			self._graph._id = graph._name
 
-		nodeValue = self.AddKey(Key("nodeValue", AttributeContext.Node, "value", AttributeTypes.String))
-		edgeValue = self.AddKey(Key("edgeValue", AttributeContext.Edge, "value", AttributeTypes.String))
+		nodeValue =   self.AddKey(Key("nodeValue", AttributeContext.Node, "value", AttributeTypes.String))
+		edgeValue =   self.AddKey(Key("edgeValue", AttributeContext.Edge, "value", AttributeTypes.String))
+		untypedKeys = {nodeValue._id, edgeValue._id}
 
 		subgraphs = sorted(graph.Subgraphs, key=lambda subgraph: "" if subgraph._name is None else subgraph._name)
 		vertices = [vertex for subgraph in subgraphs for vertex in subgraph.IterateVertices()]
@@ -1144,20 +1228,36 @@ class GraphMLDocument(Base):
 		identifiers = GraphViz.Graph._Identifiers(vertices)
 		nodes: dict[int, Node] = {}
 
-		def getKey(keyID: str, context: AttributeContext, name: str, attributeType: AttributeTypes) -> Key:
+		def addData(
+			element: BaseWithData, keyID: str, context: AttributeContext, name: str, value: Any
+		) -> None:
 			"""
-			Nested function returning the key with the given ID, which is declared on first use.
+			Nested function attaching a value to a GraphML element, whose key is declared on first use.
 
-			:param keyID:         ID of the key.
-			:param context:       Kind of element the key's data items belong to.
-			:param name:          Attribute name of the key.
-			:param attributeType: Type of the key's data items.
-			:returns:             The key.
+			The key's attribute type is extended to the type of the value.
+
+			:param element: The GraphML element.
+			:param keyID:   ID of the key.
+			:param context: Kind of element the key's data items belong to.
+			:param name:    Attribute name of the key.
+			:param value:   The value.
 			"""
-			if document.ContainsKey(keyID):
-				return document.GetKey(keyID)
+			# A key-value-pair named like another attribute (e.g. 'Value') needs a key of its own.
+			while document.ContainsKey(keyID) and document.GetKey(keyID)._attributeName != name:
+				keyID += "_"
 
-			return document.AddKey(Key(keyID, context, name, attributeType))
+			attributeType = AttributeTypes.FromValue(value)
+			if not document.ContainsKey(keyID):
+				key = document.AddKey(Key(keyID, context, name, attributeType))
+			else:
+				key = document.GetKey(keyID)
+				if keyID in untypedKeys:
+					untypedKeys.remove(keyID)
+					key._attributeType = attributeType
+				else:
+					key._attributeType = key._attributeType.Union(attributeType)
+
+			element.AddData(Data(key, value))
 
 		def translateEdge(edge: Union[pyToolingEdge, pyToolingLink], prefix: str) -> Edge:
 			"""
@@ -1169,11 +1269,21 @@ class GraphMLDocument(Base):
 			"""
 			newEdge = Edge(edge._id, nodes[id(edge._source)], nodes[id(edge._destination)])
 			if edge._value is not None:
-				newEdge.AddData(Data(edgeValue, edge._value))
+				addData(newEdge, edgeValue._id, AttributeContext.Edge, "value", edge._value)
+
+			if edge._weight is not None:
+				addData(newEdge, "edgeWeight", AttributeContext.Edge, "weight", edge._weight)
+
+			# The graph of a call graph or a control flow graph has the kind as a key-value-pair, too.
+			kind = edge._kind
+			if (
+				kind is not None and kind is not EdgeKind.Default and kind is not LinkKind.Default
+				and edge._dict.get("kind") is not kind
+			):
+				addData(newEdge, "edgeKind", AttributeContext.Edge, "kind", kind.name if isinstance(kind, Enum) else kind)
 
 			for key, value in edge._dict.items():
-				dataKey = getKey(f"{prefix}{key!s}", AttributeContext.Edge, str(key), AttributeTypes.String)
-				newEdge.AddData(Data(dataKey, value))
+				addData(newEdge, f"{prefix}{key!s}", AttributeContext.Edge, str(key), value)
 
 			return newEdge
 
@@ -1184,23 +1294,26 @@ class GraphMLDocument(Base):
 			:param graphMLGraph: The GraphML graph or subgraph the elements are added to.
 			:param pyTGraph:     The pyTooling graph or subgraph to translate.
 			"""
+			for key, value in pyTGraph._dict.items():
+				addData(graphMLGraph, f"graph{key!s}", AttributeContext.Graph, str(key), value)
+
 			for vertex in pyTGraph.IterateVertices():
 				newNode = graphMLGraph.AddNode(Node(identifiers[id(vertex)]))
 				nodes[id(vertex)] = newNode
 				if vertex._value is not None:
-					newNode.AddData(Data(nodeValue, vertex._value))
+					addData(newNode, nodeValue._id, AttributeContext.Node, "value", vertex._value)
+
+				if vertex._weight is not None:
+					addData(newNode, "nodeWeight", AttributeContext.Node, "weight", vertex._weight)
 
 				if pyTGraph._entryPoints is not None and vertex in pyTGraph._entryPoints:
-					entryPointKey = getKey("entryPoint", AttributeContext.Node, "entryPoint", AttributeTypes.Boolean)
-					newNode.AddData(Data(entryPointKey, "true"))
+					addData(newNode, "entryPoint", AttributeContext.Node, "entryPoint", True)
 
 				if pyTGraph._exitPoints is not None and vertex in pyTGraph._exitPoints:
-					exitPointKey = getKey("exitPoint", AttributeContext.Node, "exitPoint", AttributeTypes.Boolean)
-					newNode.AddData(Data(exitPointKey, "true"))
+					addData(newNode, "exitPoint", AttributeContext.Node, "exitPoint", True)
 
 				for key, value in vertex._dict.items():
-					dataKey = getKey(f"node{key!s}", AttributeContext.Node, str(key), AttributeTypes.String)
-					newNode.AddData(Data(dataKey, value))
+					addData(newNode, f"node{key!s}", AttributeContext.Node, str(key), value)
 
 			for edge in pyTGraph.IterateEdges():
 				graphMLGraph.AddEdge(translateEdge(edge, "edge"))
@@ -1224,7 +1337,8 @@ class GraphMLDocument(Base):
 		"""
 		Fill this document from a :class:`pyTooling.Tree.Node`.
 
-		Every node of the tree becomes a GraphML node, and every parent-child relation becomes an edge.
+		Every node of the tree becomes a GraphML node, and every parent-child relation becomes an edge. The nodes' values
+		are attached as data items ``value``, whose attribute type fits all of them.
 
 		A GraphML node's ID is the tree node's ID. A tree node without an ID gets a generated ID ``vertex<number>``, which
 		no tree node's ID is, because GraphML requires one. A root without an ID keeps the document's graph ID.
@@ -1240,6 +1354,14 @@ class GraphMLDocument(Base):
 		treeNodes += tree.GetDescendants()
 		identifiers = GraphViz.Graph._Identifiers(treeNodes)
 		nodes: dict[int, Node] = {}
+
+		attributeTypes = [AttributeTypes.FromValue(node._value) for node in treeNodes if node._value is not None]
+		if len(attributeTypes) > 0:
+			attributeType = attributeTypes[0]
+			for otherType in attributeTypes[1:]:
+				attributeType = attributeType.Union(otherType)
+
+			nodeValue._attributeType = attributeType
 
 		for i, treeNode in enumerate(treeNodes):
 			newNode = self._graph.AddNode(Node(identifiers[id(treeNode)]))
