@@ -109,8 +109,12 @@ class DuplicateRouteError(LayoutError, DuplicateElementError):
 
 
 @export
-class DuplicatePortError(LayoutError, DuplicateElementError):
+class DuplicateNamedPortError(LayoutError, DuplicateElementError):
 	"""The exception raised, if a named port is placed twice at a vertex."""
+
+
+DuplicatePortError = DuplicateNamedPortError
+"""Deprecated alias of :exc:`DuplicateNamedPortError`; it's removed in pyTooling v11.0.0."""
 
 
 @export
@@ -749,14 +753,14 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		"""
 		Register a named port, which names this placement as its parent.
 
-		:param port:                The named port.
-		:raises DuplicatePortError: If the vertex has a named port with the same name already.
+		:param port:                     The named port.
+		:raises DuplicateNamedPortError: If the vertex has a named port with the same name already.
 		"""
 		ports = self._ports
 		if ports is None:
 			self._ports = ports = {}
 		elif port._name in ports:
-			ex = DuplicatePortError("Port is placed at this vertex already.")
+			ex = DuplicateNamedPortError("Port is placed at this vertex already.")
 			ex.add_note(f"Got name {port._name!r}.")
 			raise ex
 
@@ -811,28 +815,29 @@ class PortPlacement(Base[VertexPlacement]):
 		"""
 		Initializes the placement of a named port and registers it at its vertex' placement.
 
-		:param name:                The name of the port, unique within its vertex.
-		:param side:                The side of the box.
-		:param position:            The position of the port on the border of the box.
-		:param label:               Optional, text written next to the port, lines separated by newlines. Default:
-		                            ``None``, no label.
-		:param labelBoundingBox:    Optional, box of the label; required with parameter 'label'. Default: ``None``, no
-		                            label.
-		:param parent:              Optional, the placement of the vertex having the port. Default: ``None``, no vertex.
-		:raises ValueError:         If parameter 'name' is None.
-		:raises TypeError:          If parameter 'name' is not hashable.
-		:raises ValueError:         If parameter 'side' is None.
-		:raises TypeError:          If parameter 'side' is not of type :class:`PortSide`.
-		:raises ValueError:         If parameter 'position' is None.
-		:raises TypeError:          If parameter 'position' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
-		:raises TypeError:          If parameter 'label' is not of type :class:`str`.
-		:raises ValueError:         If parameter 'label' is empty.
-		:raises ValueError:         If parameter 'labelBoundingBox' is None, while parameter 'label' is given.
-		:raises TypeError:          If parameter 'labelBoundingBox' is not of type
-		                            :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
-		:raises ValueError:         If parameter 'labelBoundingBox' is given without parameter 'label'.
-		:raises TypeError:          If parameter 'parent' is not of type :class:`VertexPlacement`.
-		:raises DuplicatePortError: If the placement given by parameter 'parent' has a named port with the same name.
+		:param name:                     The name of the port, unique within its vertex.
+		:param side:                     The side of the box.
+		:param position:                 The position of the port on the border of the box.
+		:param label:                    Optional, text written next to the port, lines separated by newlines. Default:
+		                                 ``None``, no label.
+		:param labelBoundingBox:         Optional, box of the label; required with parameter 'label'. Default: ``None``,
+		                                 no label.
+		:param parent:                   Optional, the placement of the vertex having the port. Default: ``None``, no
+		                                 vertex.
+		:raises ValueError:              If parameter 'name' is None.
+		:raises TypeError:               If parameter 'name' is not hashable.
+		:raises ValueError:              If parameter 'side' is None.
+		:raises TypeError:               If parameter 'side' is not of type :class:`PortSide`.
+		:raises ValueError:              If parameter 'position' is None.
+		:raises TypeError:               If parameter 'position' is not of type :class:`~pyTooling.Cartesian2D.Point2D`.
+		:raises TypeError:               If parameter 'label' is not of type :class:`str`.
+		:raises ValueError:              If parameter 'label' is empty.
+		:raises ValueError:              If parameter 'labelBoundingBox' is None, while parameter 'label' is given.
+		:raises TypeError:               If parameter 'labelBoundingBox' is not of type
+		                                 :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises ValueError:              If parameter 'labelBoundingBox' is given without parameter 'label'.
+		:raises TypeError:               If parameter 'parent' is not of type :class:`VertexPlacement`.
+		:raises DuplicateNamedPortError: If parameter 'parent' has a named port with the same name already.
 		"""
 		super().__init__(parent=parent)
 
