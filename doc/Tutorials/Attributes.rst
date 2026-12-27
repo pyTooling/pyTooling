@@ -390,8 +390,9 @@ Step 2: ask one object what it offers
       .. attention::
 
          :meth:`GetMethodsWithAttributes() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.GetMethodsWithAttributes>`
-         returns a **dictionary** of method to attributes, so iterating it yields methods. ``.items()`` is what gives the
-         pairs; iterating the result directly and unpacking raises ``TypeError: cannot unpack non-iterable function object``.
+         returns a **dictionary** of method to attributes, so iterating it yields methods. ``.items()`` is what gives
+         the pairs; iterating the result directly and unpacking raises
+         ``TypeError: cannot unpack non-iterable function object``.
 
       ``OnError`` is a perfectly ordinary public method; it is absent from the result because it carries no ``@Hook``,
       not because of how it is named. That is the whole difference from a naming convention.
