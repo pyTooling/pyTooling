@@ -125,12 +125,12 @@ from bisect                           import bisect_right
 from collections                      import deque
 from enum                             import Enum
 from typing                           import Any, Callable, ClassVar, Hashable, Iterable, Mapping, \
-                                             Optional as Nullable, Sequence
+                                             Optional as Nullable, Sequence, Union
 
 from pyTooling.Common                 import getFullyQualifiedName
 from pyTooling.Decorators             import export, readonly
 from pyTooling.MetaClasses            import ExtendedType
-from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, NotInSameGraph
+from pyTooling.Graph                  import BaseGraph, Graph, Subgraph, Vertex, Edge, Link, NotInSameGraph
 from pyTooling.Cartesian2D            import Point2D, Size2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing    import Font
 from pyTooling.Graph.Layout           import LayoutDirection, LayoutError, PortSide, Port, EdgeEnd, VertexPlacement, \
@@ -140,7 +140,7 @@ from pyTooling.Graph.Layout.Ranking   import RankingMixin
 from pyTooling.Graph.Layout.Routing   import RoutingMixin
 from pyTooling.Graph.Layout.Placement import PlacementMixin
 from pyTooling.Graph.Layout.Grouping  import GroupingMixin
-from pyTooling.Graph.Layout.Compound  import Level, CompoundMixin
+from pyTooling.Graph.Layout.Compound  import LinkPart, Level, CompoundMixin
 
 
 _Font = Font
@@ -1189,9 +1189,13 @@ class LayeredLayout(
 		A vertex, for which the children function returns subgraphs, is a compound vertex: every vertex of these subgraphs
 		is laid out, too, in the :attr:`~pyTooling.Graph.Layout.VertexPlacement.Regions` of the vertex' placement. Its box
 		has a header row with its label, whatever its box style is, and is as large as its regions, or as the size function
-		returns. An edge between two vertices of a subgraph is routed in the layout of its region. The links from and to
-		the laid out vertices aren't routed, but listed in
-		:attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
+		returns. An edge between two vertices of a subgraph is routed in the layout of its region.
+
+		A link between a compound vertex and a vertex in one of its regions is routed inside the box, in the layout placing
+		the compound vertex; the functions for the labels and ports of edges are called with it, too. A named port of the
+		compound vertex, at which such a link ends, is a hierarchical port: the layout of the region decides its position,
+		an order or offset given by the ports function doesn't apply. Any other link of the laid out vertices isn't routed,
+		but listed in :attr:`GraphLayout.OmittedEdges <pyTooling.Graph.Layout.GraphLayout.OmittedEdges>`.
 
 		With groups, the group functions are called for the vertices of every region, too. A path names a group of its own
 		region, so two regions may use the same path. A compound vertex is a member of a group like any other vertex, but
@@ -1236,6 +1240,10 @@ class LayeredLayout(
 		:raises TypeError:      If the children function returns an element, which is no :class:`~pyTooling.Graph.Subgraph`.
 		:raises NotInSameGraph: If the children function returns a subgraph of another graph.
 		:raises LayoutError:    If the children function returns a subgraph twice, or one enclosing the vertex.
+		:raises LayoutError:    If a link into a region ends at a port on a side of the compound vertex, which no rank
+		                        faces. |br|
+		                        Place the port on a side facing the first or last rank.
+		:raises LayoutError:    If the links into two regions of a compound vertex end at the same named port.
 		"""
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
@@ -1291,7 +1299,7 @@ class LayeredLayout(
 		:raises TypeError:  If the edge label function returns neither ``None`` nor a :class:`str`.
 		"""
 		vertexList = level._vertices
-		index =      {vertex: number for number, vertex in enumerate(vertexList)}
+		index =      level._index
 		edges:        list[Edge] = []
 		omittedEdges: list[Edge] = []
 		for vertex in vertexList:
@@ -1379,7 +1387,9 @@ class LayeredLayout(
 						width =             max(width, labelWidth + 2 * padding)
 
 			if vertex in level._regions:
-				regionWidth, regionHeight, header = self._ArrangeRegions(level._regions[vertex], labels[vertex], rooms)
+				regionWidth, regionHeight, header, vertexPorts = self._ArrangeRegions(
+					level._regions[vertex], labels[vertex], vertexPorts
+				)
 				width =  max(width, regionWidth, rooms[PortSide.West] + rooms[PortSide.East] + padding)
 				height = max(regionHeight, header + rowHeight + rooms[PortSide.North] + rooms[PortSide.South])
 				headers.append(header)
@@ -1406,10 +1416,10 @@ class LayeredLayout(
 			width, height =     self._TextSize(labels[vertex])
 			borderLabels[edge] = (labels[vertex], height if horizontal else width, width if horizontal else height)
 
-		edgeLabels: dict[Edge, tuple[str, float, float]] = {}
+		edgeLabels: dict[Union[Edge, LinkPart], tuple[str, float, float]] = {}
 		if self._edgeLabel is not None:
-			for edge in edges + borderEdges:
-				text = self._edgeLabel(edge)
+			for edge in edges + borderEdges + list(level._linkParts.values()):
+				text = self._edgeLabel(edge._link if isinstance(edge, LinkPart) else edge)
 				if text is None:
 					continue
 				elif not isinstance(text, str):
@@ -1443,29 +1453,44 @@ class LayeredLayout(
 		if self._exitPointRanking is ExitPointRanking.Last and graph._exitPoints is not None:
 			exitPoints = [index[vertex] for vertex in graph._exitPoints if vertex in index]
 
+		# The end points of links follow the vertices, the parts of links follow the edges.
+		count =     len(vertexList)
+		endPoints = list(level._endPoints.values())
+		items =     vertexList + endPoints
+		parts =     edges + list(level._linkParts.values())
+		headers =   headers + [0.0] * len(endPoints)
+		itemPorts = namedPorts + self._EndPointPorts(endPoints)
+		pinned =    {number: endPoint._isFirst for number, endPoint in enumerate(endPoints, start=count)}
+		request =   self._RequestPort if len(level._linkParts) == 0 else self._RequestLevelPort
+		alongSizes.extend(endPoint._along for endPoint in endPoints)
+		acrossSizes.extend(endPoint._across for endPoint in endPoints)
 		if self._group is None and not hasBorderPorts:
 			boxes, ranks, orders, ports, routes, _ = self._Arrange(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints, {},
-				self._RequestPort, None
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request,
+				None
 			)
 		elif self._groupLayout is GroupLayout.Recursive or self._group is None:
 			(
 				boxes, ranks, orders, ports, routes, level._groups, level._groupVertices, level._borderPorts, frame
 			) = self._ArrangeGroups(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints,
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request,
 				borderLabels, labels, portRooms, level._regions, hasBorderPorts
 			)
 			if hasBorderPorts:
 				level._frame = frame
 		else:
 			boxes, ranks, orders, ports, routes, level._groups = self._ArrangeIntegrated(
-				vertexList, edges, alongSizes, acrossSizes, headers, namedPorts, edgeLabels, entryPoints, exitPoints
+				items, parts, alongSizes, acrossSizes, headers, itemPorts, edgeLabels, entryPoints, exitPoints, pinned, request
 			)
 
-		level._boxes =  boxes
-		level._ranks =  ranks
-		level._orders = orders
-		level._ports =  ports
+		for endPoint, box, endPointPorts in zip(endPoints, boxes[count:], ports[count:]):
+			endPoint._box =      box
+			endPoint._position = endPointPorts[endPoint][1]
+
+		level._boxes =  boxes[:count]
+		level._ranks =  ranks[:count]
+		level._orders = orders[:count]
+		level._ports =  ports[:count]
 		level._routes = routes
 
 	def _CreateLayout(self, level: Level, region: Nullable[RegionPlacement] = None) -> GraphLayout:
@@ -1510,13 +1535,19 @@ class LayeredLayout(
 				vertex, labels[vertex], box, ranks[node], orders[node], header=top if top > 0 else None, parent=layout
 			)
 			for name, (side, position) in ports[node].items():
+				if isinstance(name, Link):
+					continue
+
 				label = namedPorts[node][name]._label
 				if label is None:
 					PortPlacement(name, side, position, parent=placement)
 					continue
 
 				labelWidth, labelHeight = self._TextSize(label)
-				if side is PortSide.West or side is PortSide.East:
+				if vertex in level._regions:
+					# Beside the route, which continues from the port into the box.
+					x, y = self._HierarchicalLabelPosition(side, position, labelWidth, labelHeight, box, top)
+				elif side is PortSide.West or side is PortSide.East:
 					x = box._minX + padding if side is PortSide.West else box._maxX - padding - labelWidth
 					y = min(max(position._y - labelHeight / 2, box._minY + top + padding), box._maxY - padding - labelHeight)
 				else:
@@ -1541,25 +1572,50 @@ class LayeredLayout(
 
 		placements = layout._placements
 		for edge in level._edges + borderEdges:
-			points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = routes[edge]
-			sourcePort =      None if sourceName is None else placements[edge._source]._ports[sourceName]
-			destinationPort = None if destinationName is None else placements[edge._destination]._ports[destinationName]
-			route = EdgeRoute(
-				edge,
-				points,
-				isReversed,
-				sourceSide=sourceSide,
-				destinationSide=destinationSide,
-				sourcePort=sourcePort,
-				destinationPort=destinationPort,
-				junctions=junctions,
-				parent=layout
+			self._CreateRoute(
+				edge, routes[edge], placements.get(edge._source, None), placements.get(edge._destination, None), layout
 			)
 
-			if label is not None:
-				EdgeLabelPlacement(label[0], label[1], parent=route)
+		for link, crossed in level._links.items():
+			route =       self._JoinLink(level, link, crossed)
+			source =      layout._FindPlacement(link._source)
+			destination = layout._FindPlacement(link._destination)
+			self._CreateRoute(link, route, source, destination, layout)
 
 		return layout
+
+	@staticmethod
+	def _CreateRoute(
+		edge:        Union[Edge, Link],
+		route:       _Route,
+		source:      Nullable[VertexPlacement],
+		destination: Nullable[VertexPlacement],
+		layout:      GraphLayout
+	) -> None:
+		"""
+		Create the route of an edge or link, with its label.
+
+		:param edge:        The edge or link.
+		:param route:       The route, as the layout computes it.
+		:param source:      The placement of the edge's source, or ``None``, if it is left out.
+		:param destination: The placement of the edge's destination, or ``None``, if it is left out.
+		:param layout:      The layout holding the route.
+		"""
+		points, isReversed, sourceSide, destinationSide, sourceName, destinationName, junctions, label = route
+		edgeRoute = EdgeRoute(
+			edge,
+			points,
+			isReversed,
+			sourceSide=sourceSide,
+			destinationSide=destinationSide,
+			sourcePort=None if sourceName is None else source._ports[sourceName],
+			destinationPort=None if destinationName is None else destination._ports[destinationName],
+			junctions=junctions,
+			parent=layout
+		)
+
+		if label is not None:
+			EdgeLabelPlacement(label[0], label[1], parent=edgeRoute)
 
 	def _Arrange(
 		self,
