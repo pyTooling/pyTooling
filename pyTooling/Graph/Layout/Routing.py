@@ -41,7 +41,9 @@ edges to the boxes and route them through the channels between the ranks:
   given, are sorted by the position of their other end, its port included, so that their lines meet the channel in that
   order (Schulze, Spoenemann and von Hanxleden, 2014). Edges using one named port share its connection point; a named
   port, which no edge uses, takes room on its side, too. A port on a side facing along the rank, or on the side facing
-  away from the edge's other end, is connected through a lane beside the box.
+  away from the edge's other end, is connected through a lane beside the box. A line leading around the box takes the
+  lane on the side of its other end; if a port on its side has a given order or offset, the lines of the side take the
+  lanes with the fewest crossings.
 * **Port ranks:** for the crossing reduction, the ends of the edges at a vertex are ranked in the order, in which their
   lines meet the channel in a walk around the box, by their sides, lanes, given orders and offsets; ports, whose order
   the layout chooses, share a rank.
@@ -71,7 +73,8 @@ the smaller coordinates along a rank.
 """
 from __future__              import annotations
 
-from typing                  import ClassVar, Hashable, Mapping, Optional as Nullable
+from bisect                  import bisect_left, bisect_right, insort
+from typing                  import Callable, ClassVar, Hashable, Mapping, Optional as Nullable
 
 from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
@@ -83,10 +86,10 @@ from pyTooling.Graph.Layout  import LayoutDirection, LayoutError, PortSide, Port
 _Connections = tuple[
 	list[PortSide], list[Hashable], list[Hashable], dict[Hashable, list[int]], dict[Hashable, list[int]],
 	dict[tuple[int, PortSide], list[Hashable]], dict[Hashable, PortSide], dict[Hashable, int],
-	list[dict[Hashable, Hashable]], dict[Hashable, float]
+	list[dict[Hashable, Hashable]], dict[Hashable, float], list[int]
 ]
 """
-The connections of the chains' ends to the boxes: a 10-tuple consisting of:
+The connections of the chains' ends to the boxes: an 11-tuple consisting of:
 
 * For each end, its abstract side.
 * For each end, the key of its line leaving the box.
@@ -129,6 +132,8 @@ The connections of the chains' ends to the boxes: a 10-tuple consisting of:
 
   * Key: the key of the connection point.
   * Value: half the size of the label along the side plus the padding.
+
+* For each end, the number of the next node of its chain; it can differ among the ends sharing a line.
 
 The key of a connection point is a tuple. It starts with these four elements:
 
@@ -217,6 +222,7 @@ class RoutingMixin(
 		None:          1,
 		PortSide.East: 2
 	}  #: Place of a line on the north or south side by its lane; ``None``: it leads straight into the channel.
+	_LANE_PASSES:    ClassVar[int] = 2     #: Largest number of passes choosing the lanes of the lines around the boxes.
 	_CRITICAL:       ClassVar[int] = 1000  #: Cost of a track order, in which vertical lines overlap or run close.
 
 	def _NamedPorts(self, vertex: Vertex) -> Nullable[dict[Hashable, Port]]:
@@ -366,7 +372,7 @@ class RoutingMixin(
 		:param names:    For each end, the name of its named port, or ``None``.
 		:param sources:  For each end, if it is at the source of its edge (else at its destination).
 		:param named:    For each vertex, its named ports by name, or ``None``.
-		:returns:        A 10-tuple of the connections of the ends to the boxes, as described at :data:`_Connections`.
+		:returns:        An 11-tuple of the connections of the ends to the boxes, as described at :data:`_Connections`.
 		"""
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
 		endCount =   2 * len(chains)
@@ -381,6 +387,7 @@ class RoutingMixin(
 		other:     dict[Hashable, int]                        = {}
 		namedKeys: list[dict[Hashable, Hashable]]             = []
 		rooms:     dict[Hashable, float]                      = {}
+		nextNodes: list[int]                                  = [0] * endCount
 		for node, ports in enumerate(named):
 			keys = {}
 			if ports is not None:
@@ -422,9 +429,10 @@ class RoutingMixin(
 				else:
 					line = (key, end)
 
-				endSide[end] =  side
-				endKey[end] =   line
-				endPoint[end] = key
+				endSide[end] =   side
+				endKey[end] =    line
+				endPoint[end] =  key
+				nextNodes[end] = chain[1] if atTop else chain[-2]
 				if line not in other:
 					slots[line] = []
 					lines.setdefault((node, side), []).append(line)
@@ -435,7 +443,7 @@ class RoutingMixin(
 				points.setdefault(key, []).append(end)
 				slots[line].append(end)
 
-		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys, rooms
+		return endSide, endKey, endPoint, points, slots, lines, lane, other, namedKeys, rooms, nextNodes
 
 	def _GrowBoxes(
 		self,
@@ -609,7 +617,7 @@ class RoutingMixin(
 		                    * For each end, its rank, if its line leads around the box on the east. It equals the first one,
 		                      if the line doesn't lead around the box.
 		"""
-		endSide, _, endPoint, points, _, _, _, _, _, rooms = connections
+		endSide, _, endPoint, points, _, _, _, _, _, rooms, _ = connections
 		flipped =  self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		endCount = len(endSide)
 
@@ -734,7 +742,7 @@ class RoutingMixin(
 		                    * For each vertex, the room its lanes need on its east side.
 		                    * For each vertex, the abstract side and position of each named port by name.
 		"""
-		endSide, endKey, _, points, slots, lines, lane, other, namedKeys, rooms = connections
+		endSide, endKey, _, points, slots, lines, lane, other, namedKeys, rooms, _ = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
 		vertexCount = len(sizes)
 		endCount =    len(endSide)
@@ -829,9 +837,16 @@ class RoutingMixin(
 				for end in points[key]:
 					endPosition[end] = value
 
+		# Lanes of the lines leading around the box from sides with ports of a given order or offset; chosen again, if one
+		# changed, as they depend on the lanes at the lines' other ends.
+		for _ in range(self._LANE_PASSES):
+			if not self._ChooseLanes(connections, lane, endPosition, westRanks, eastRanks, position, sizes, relative):
+				break
+
 		# Ports leading around the box: the nearer to the lane's side, the nearer its line to the box; behind the room of an
-		# arrowhead, if an edge enters the box there. If a given order or offset makes such a line pass another port of its
-		# side, the lines of both lanes have different distances, behind the arrowheads of all ports of the side.
+		# arrowhead, if an edge enters the box at one of their ports. If a given order or offset makes such a line pass
+		# another port of its side, the lines of both lanes have different distances, behind the arrowheads of all ports of
+		# the side.
 		for (node, side), nodeLines in lines.items():
 			if side is PortSide.West or side is PortSide.East or not any(line in lane for line in nodeLines):
 				continue
@@ -840,14 +855,18 @@ class RoutingMixin(
 			east = [line for line in nodeLines if lane.get(line, None) is PortSide.East]
 			west.sort(key=lambda line: endPosition[slots[line][0]])
 			east.sort(key=lambda line: endPosition[slots[line][0]], reverse=True)
-			lanes = sorted((endPosition[slots[line][0]], self._LANES[lane.get(line, None)]) for line in nodeLines)
+			lanes =   sorted((endPosition[slots[line][0]], self._LANES[lane.get(line, None)]) for line in nodeLines)
+			entries = {endPosition[slots[line][0]] for line in nodeLines if any(not sources[end] for end in slots[line])}
 			if any(first[1] > second[1] for first, second in zip(lanes, lanes[1:])):
-				bundles = ((west + east, nodeLines), )
+				bundles = ((west + east, entries), )
 			else:
-				bundles = ((west, west), (east, east))
+				bundles = (
+					(west, entries.intersection(endPosition[slots[line][0]] for line in west)),
+					(east, entries.intersection(endPosition[slots[line][0]] for line in east))
+				)
 
 			for bundle, passed in bundles:
-				arrow = self._arrowLength if any(not sources[end] for line in passed for end in slots[line]) else 0.0
+				arrow = self._arrowLength if len(passed) > 0 else 0.0
 				for number, line in enumerate(bundle, start=1):
 					for end in slots[line]:
 						endAround[end] = arrow + self._channelMargin * number / (len(bundle) + 1)
@@ -903,6 +922,203 @@ class RoutingMixin(
 
 		namedPositions = [{name: (key[1], keyValue[key]) for name, key in keys.items()} for keys in namedKeys]
 		return endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions
+
+	def _ChooseLanes(
+		self,
+		connections: _Connections,
+		lane:        dict[Hashable, PortSide],
+		endPosition: list[float],
+		westRanks:   list[float],
+		eastRanks:   list[float],
+		position:    list[int],
+		sizes:       list[float],
+		relative:    Callable[[int], float]
+	) -> bool:
+		"""
+		Choose the lanes of the lines leading around a box from a side, on which a port has a given order or offset.
+
+		The lines take the lanes with the fewest crossings with the other lines of the box, then the shorter way. A line
+		leading around the box on one of its sides crosses
+
+		* the lines of the ports, which it passes on its own side,
+		* the lines, which lead from the box' side facing the lane to the other channel,
+		* the lines leading around the box on the same side from the opposite side, and
+		* the lines meeting its channel in the opposite order of their other ends.
+
+		:param connections: The connections of the chains' ends to the boxes.
+		:param lane:        The side of the lane of each line beside a box, changed in place.
+		:param endPosition: For each end, its position relative to the box' center.
+		:param westRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the west.
+		:param eastRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the east.
+		:param position:    The index of each node in its rank.
+		:param sizes:       The size of each vertex' box along its rank.
+		:param relative:    Function returning the position of a node in its rank, from ``0`` (first) to ``1`` (last).
+		:returns:           ``True``, if a lane changed.
+		"""
+		_, endKey, endPoint, _, slots, lines, _, _, _, _, nextNodes = connections
+		changed = False
+
+		def target(line: Hashable) -> tuple[float, float]:
+			"""
+			Nested function returning, where a line's other ends are in the next rank.
+
+			:param line: The line.
+			:returns:    A 2-tuple consisting of:
+
+			             * The smallest position of an end: its node's position plus its rank among the node's ends.
+			             * The largest position of an end; it differs from the smallest one for a bus.
+			"""
+			places = []
+			for end in slots[line]:
+				place = position[nextNodes[end]]
+				if nextNodes[end] < len(sizes):
+					place += eastRanks[end ^ 1] if lane.get(endKey[end ^ 1], None) is PortSide.East else westRanks[end ^ 1]
+
+				places.append(place)
+
+			return min(places), max(places)
+
+		for (node, side), nodeLines in lines.items():
+			if side is PortSide.West or side is PortSide.East:
+				continue
+
+			around = [line for line in nodeLines if line in lane]
+			points = [endPoint[slots[line][0]] for line in around]
+			if all(point[2] is None and point[3] is None for point in points):
+				continue
+
+			# The other lines of the box: crossed on the way around the box on the west or on the east, or by the order in the
+			# channel.
+			isNorth =   side is PortSide.North
+			westCount = 0
+			eastCount = 0
+			lows:  list[float] = []
+			highs: list[float] = []
+			for otherSide in (PortSide.West, PortSide.East, PortSide.South if isNorth else PortSide.North):
+				for line in lines.get((node, otherSide), ()):
+					if otherSide is PortSide.West or otherSide is PortSide.East:
+						crossed = otherSide if (slots[line][0] % 2 == 0) is not isNorth else None
+					else:
+						crossed = lane.get(line, None)
+
+					if crossed is PortSide.West:
+						westCount += 1
+					elif crossed is PortSide.East:
+						eastCount += 1
+					else:
+						low, high = target(line)
+						lows.append(low)
+						highs.append(high)
+
+			lows.sort()
+			highs.sort()
+			straight = sorted(endPosition[slots[line][0]] for line in nodeLines if line not in lane)
+
+			# For each line, what the way on the west costs more than the way on the east.
+			placed =  sorted((endPosition[slots[line][0]], target(line), number) for number, line in enumerate(around))
+			half =    sizes[node] / 2
+			nodeAt =  relative(node)
+			targets = []
+			costs =   []
+			for place, (low, high), number in placed:
+				otherAt =    relative(nextNodes[slots[around[number]][0]])
+				westLength = 0.0 if otherAt < nodeAt else half + place
+				eastLength = 0.0 if otherAt > nodeAt else half - place
+				if otherAt != nodeAt:
+					westLength *= 2
+					eastLength *= 2
+
+				targets.append((low, high))
+				costs.append((
+					westCount + bisect_left(straight, place) + bisect_left(lows, high) -
+					eastCount - (len(straight) - bisect_right(straight, place)) - (len(highs) - bisect_right(highs, low)),
+					westLength - eastLength
+				))
+
+			split = self._SplitLanes(targets, costs, [lane[around[number]] is PortSide.West for _, _, number in placed])
+			if split is not None:
+				changed = True
+				for index, (_, _, number) in enumerate(placed):
+					lane[around[number]] = PortSide.West if index < split else PortSide.East
+
+		return changed
+
+	@staticmethod
+	def _SplitLanes(
+		targets: list[tuple[float, float]],
+		costs:   list[tuple[int, float]],
+		isWest:  list[bool]
+	) -> Nullable[int]:
+		"""
+		Split the lines leading around a box from one of its sides into those on the west and those on the east.
+
+		The first lines lead around the box on the west, the others on the east. The split with the fewest crossings is
+		taken, then the one with the shortest way.
+
+		Two lines on one side of the box meet the channel in the opposite order of their ports. A line on the west meets it
+		before a line on the east; they cross beside the box, if the port of the line on the east is the first one. In the
+		channel, two lines cross, if they meet it in the opposite order of their targets.
+
+		:param targets: For each line, in the order of the ports, the smallest and the largest position of its other ends.
+		:param costs:   For each line, the number of crossings and the length, which the way on the west costs more than the
+		                way on the east.
+		:param isWest:  For each line, if it leads around the box on the west now.
+		:returns:       The number of lines on the west, or ``None``, if no split is better than the lines' current ways.
+		"""
+		def inversions(sequence: list[tuple[float, float]]) -> int:
+			"""
+			Nested function counting the pairs of a sequence, which are in the wrong order.
+
+			:param sequence: The smallest and the largest value of each element.
+			:returns:        The number of pairs, in which the first element's largest value is above the second element's
+			                 smallest one.
+			"""
+			count = 0
+			seen: list[float] = []
+			for low, high in sequence:
+				count += len(seen) - bisect_right(seen, low)
+				insort(seen, high)
+
+			return count
+
+		west =          [number for number, value in enumerate(isWest) if value]
+		east =          [number for number, value in enumerate(isWest) if not value]
+		meeting =       [targets[number] for number in reversed(west)] + [targets[number] for number in reversed(east)]
+		sides =         [(0, 0) if value else (1, 1) for value in isWest]
+		bestLength =    sum(costs[number][1] for number in west)
+		bestCrossings = inversions(meeting) + inversions(sides) + sum(costs[number][0] for number in west)
+
+		# From all lines on the east, one line after the other moves to the west; its crossings with the lines before and
+		# after it change.
+		split =      None
+		crossings =  inversions(targets[::-1])
+		length =     0.0
+		lowsAfter =  sorted(low for low, _ in targets)
+		highsAfter = sorted(high for _, high in targets)
+		lowsBefore:  list[float] = []
+		highsBefore: list[float] = []
+		for number in range(len(targets) + 1):
+			if crossings < bestCrossings or (crossings == bestCrossings and length < bestLength - 1e-6):
+				split =         number
+				bestCrossings = crossings
+				bestLength =    length
+
+			if number == len(targets):
+				break
+
+			low, high = targets[number]
+			del lowsAfter[bisect_left(lowsAfter, low)]
+			del highsAfter[bisect_left(highsAfter, high)]
+			crossings += (
+				costs[number][0] +
+				bisect_left(lowsBefore, high) - (len(highsBefore) - bisect_right(highsBefore, low)) +
+				bisect_left(lowsAfter, high) - (len(highsAfter) - bisect_right(highsAfter, low))
+			)
+			length += costs[number][1]
+			insort(lowsBefore, low)
+			insort(highsBefore, high)
+
+		return split
 
 	@classmethod
 	def _AssignTracks(

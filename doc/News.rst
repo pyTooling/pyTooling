@@ -52,6 +52,20 @@ Version 10.x (2026)
        ``reroutingPasses``).
      * New documentation page :ref:`STRUCT/Graph/Router`.
 
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The lines leading around a box from a side with ports of a given order or offset take the way with the fewest
+       crossings, then the shortest one, instead of always the one on the side of their other ends. This also applies to
+       the frames of groups laid out recursively, so these layouts change.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * A line leading around a box from a named port ran across the arrowhead of another edge entering at the same port.
+
 .. topic:: :gh:`v10.9.0 - 26.12.2026 <pyTooling/pyTooling/releases/v10.9.0>`
 
    .. rubric:: New Features
