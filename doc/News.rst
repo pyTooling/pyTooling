@@ -19,6 +19,11 @@ Version 10.x (2026)
      * ``LayeredLayout(modelOrder=True)`` keeps the order, in which the graph's vertices and edges were created, where
        the crossing reduction finds equally good orders. It adds no crossings between neighbouring ranks
        (:attr:`~pyTooling.Graph.Layout.Layered.LayeredLayout.ModelOrder`).
+     * Compound vertices: the box of a vertex holds the layouts of subgraphs, e.g. the regions of a composite state or
+       the content of a hierarchical block. The function given by ``LayeredLayout(children=...)`` returns the subgraphs
+       of a vertex. The box' regions and their layouts are in
+       :attr:`VertexPlacement.Regions <pyTooling.Graph.Layout.VertexPlacement.Regions>`. Every region can have groups,
+       and a compound vertex can be a member of a group.
 
    * :mod:`pyTooling.Graph.Layout.Router`
 

@@ -67,7 +67,7 @@ the top level's last rank (leaving) or first rank (entering), and continues stra
 """
 from __future__              import annotations
 
-from typing                  import TYPE_CHECKING, Callable, Hashable, Optional as Nullable
+from typing                  import TYPE_CHECKING, Callable, Container, Hashable, Optional as Nullable
 
 from pyTooling.Common        import getFullyQualifiedName
 from pyTooling.Decorators    import export
@@ -86,7 +86,7 @@ class GroupingMixin(
 	mixin=True,
 	expects=(
 		"_direction", "_font", "_padding", "_group", "_groupVertex", "_groupPadding", "_vertexSpacing", "_edgeSpacing",
-		"_edgeLabelSpacing", "_borderPorts", "_LINE_HEIGHT",
+		"_edgeLabelSpacing", "_LINE_HEIGHT",
 		"_ABSTRACT_SIDES", "_RequestPort", "_Arrange", "_TextSize"
 	)
 ):
@@ -94,9 +94,9 @@ class GroupingMixin(
 	A mixin providing the groups and the border ports of a layered layout.
 
 	The host provides the settings ``_direction``, ``_font``, ``_padding``, ``_group``, ``_groupVertex``,
-	``_groupPadding``, ``_vertexSpacing``, ``_edgeSpacing``, ``_edgeLabelSpacing`` and ``_borderPorts``, the label's line
-	height ``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an
-	edge's end at a vertex, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``, which measures a label.
+	``_groupPadding``, ``_vertexSpacing``, ``_edgeSpacing`` and ``_edgeLabelSpacing``, the label's line height
+	``_LINE_HEIGHT``, the sides ``_ABSTRACT_SIDES``, ``_RequestPort``, which returns the port requested for an edge's end
+	at a vertex, ``_Arrange``, which lays out a set of vertices, and ``_TextSize``, which measures a label.
 	"""
 
 	def _ArrangeGroups(
@@ -112,7 +112,9 @@ class GroupingMixin(
 		exitPoints:   list[int],
 		borderLabels: dict[Edge, tuple[str, float, float]],
 		labels:       dict[Vertex, str],
-		portRooms:    list[dict[PortSide, float]]
+		portRooms:    list[dict[PortSide, float]],
+		compounds:    Container[Vertex],
+		hasFrame:     bool
 	) -> tuple[
 		list[BoundingBox2D[float]], list[int], list[int], list[dict[Hashable, tuple[PortSide, Point2D[float]]]],
 		dict[Edge, _Route], dict[str, BoundingBox2D[float]], dict[str, tuple[Vertex, float]],
@@ -160,6 +162,8 @@ class GroupingMixin(
 		:param labels:       The label of each vertex, by vertex.
 		:param portRooms:    The room of each vertex' port labels on each side of its box: the longest label across the
 		                     side plus the padding, or ``0.0``.
+		:param compounds:    The compound vertices.
+		:param hasFrame:     If ``True``, the top level is framed.
 		:returns:            A 9-tuple consisting of:
 
 		                     * The box of each vertex.
@@ -177,6 +181,8 @@ class GroupingMixin(
 		                     Return a group path for the vertex from the group function, or ``False`` from the group vertex
 		                     function.
 		:raises LayoutError: If the group vertex function returns ``True`` for two vertices of one group.
+		:raises LayoutError: If the group vertex function returns ``True`` for a compound vertex. |br|
+		                     Return ``False`` from the group vertex function, or ``None`` from the children function.
 		:raises LayoutError: If the ports function returns a north port with a label for a group's vertex. |br|
 		                     Return the port without a label, or place it on another side.
 		"""
@@ -215,6 +221,11 @@ class GroupingMixin(
 					ex.add_note(f"Got vertices {vertexList[groupVertices[paths[number]]]!r} and {vertex!r}.")
 					ex.add_note(f"Got group '{'/'.join(paths[number])}'.")
 					raise ex
+				elif vertex in compounds:
+					ex = LayoutError("Group vertex function returned True for a compound vertex.")
+					ex.add_note(f"Got vertex {vertex!r}.")
+					ex.add_note("Return False from the group vertex function, or None from the children function.")
+					raise ex
 
 				groupVertices[paths[number]] = number
 
@@ -248,7 +259,7 @@ class GroupingMixin(
 			side =       outSide if edge._source in index else inSide
 			room[side] = max(room[side], across + gap)
 
-		if self._borderPorts:
+		if hasFrame:
 			frameMargins = (
 				padding + room[PortSide.West], padding + room[PortSide.North], padding + room[PortSide.East],
 				padding + room[PortSide.South]
@@ -623,7 +634,7 @@ class GroupingMixin(
 			)
 
 		width, height, boxes, ranks, orders, ports, routes, groups, _, _, _ = arrange(())
-		if self._borderPorts:
+		if hasFrame:
 			frame = BoundingBox2D(
 				frameMargins[0] - padding,
 				frameMargins[1] - padding,

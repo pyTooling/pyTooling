@@ -36,6 +36,7 @@ A layout algorithm like :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` c
 :class:`EdgeRoute` per edge, and knows nothing about colors or line widths: a drawer turns it into a drawing, e.g.
 :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` into a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`. A layout
 of a part of a graph may have a frame, on which each edge to a vertex left out ends at a :class:`BorderPortPlacement`.
+A compound vertex holds subgraphs, each laid out in a :class:`RegionPlacement` inside the vertex' box.
 
 The coordinates are screen coordinates: x grows to the right, y grows downwards, and the layout's bounding box starts at
 ``(0, 0)``.
@@ -53,14 +54,14 @@ from __future__                    import annotations
 
 from enum                          import Enum
 from typing                        import ClassVar, Generator, Generic, Hashable, Iterable, Optional as Nullable, \
-                                          TypeVar
+                                          TypeVar, Union
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Exceptions          import DuplicateElementError, NotInSameHierarchyError
 from pyTooling.MetaClasses         import ExtendedType, abstractclass
 from pyTooling.DataModel           import Predicate
-from pyTooling.Graph               import GraphError, BaseGraph, Vertex, Edge
+from pyTooling.Graph               import GraphError, BaseGraph, Subgraph, Vertex, Edge, Link
 from pyTooling.Cartesian2D         import Point2D, BoundingBox2D
 from pyTooling.Cartesian2D.Drawing import Font
 
@@ -85,10 +86,10 @@ the class body binds.
 
 __all__ = ["ParentType"]
 
-ParentType = TypeVar("ParentType", bound="GraphLayout | VertexPlacement | EdgeRoute")
+ParentType = TypeVar("ParentType", bound="GraphLayout | VertexPlacement | EdgeRoute | RegionPlacement")
 """
-Type variable for the parent of a placement, bound to :class:`GraphLayout`, :class:`VertexPlacement` or
-:class:`EdgeRoute`.
+Type variable for the parent of a placement or layout, bound to :class:`GraphLayout`, :class:`VertexPlacement`,
+:class:`EdgeRoute` or :class:`RegionPlacement`.
 """
 
 
@@ -115,6 +116,11 @@ class DuplicatePortError(LayoutError, DuplicateElementError):
 @export
 class DuplicateGroupError(LayoutError, DuplicateElementError):
 	"""The exception raised, if a group is placed twice in a layout."""
+
+
+@export
+class DuplicateRegionError(LayoutError, DuplicateElementError):
+	"""The exception raised, if a subgraph is placed twice in a layout, or if a region gets a second layout."""
 
 
 @export
@@ -423,8 +429,9 @@ class Base(Generic[ParentType], metaclass=ExtendedType, slots=True):
 	Abstract base-class of the placements in a layout: the parent relation.
 
 	A placement belongs to the element holding it, its parent, e.g. a vertex' placement to a :class:`GraphLayout` and a
-	named port to the :class:`VertexPlacement` of its vertex. Each derived class names the parent's type in
-	:attr:`_PARENT_TYPE` and registers at the parent.
+	named port to the :class:`VertexPlacement` of its vertex. The layout of a compound vertex' region belongs to its
+	:class:`RegionPlacement`. Each derived class names the parent's type in :attr:`_PARENT_TYPE` and registers at the
+	parent.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent of this class can have; assigned by each derived class.
@@ -518,14 +525,18 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 
 	A box may have a header row at its top, which holds the label, like a block's name above its pins: a separator across
 	the box closes it, :attr:`Header` below the box' top, and the ports of the box' west and east side are below it.
+
+	A compound vertex (:attr:`IsCompound`), like a composite state or a hierarchical block, holds subgraphs: each is laid
+	out in a region inside the box, below the header row (:attr:`Regions`).
 	"""
 
-	_vertex: _Vertex                                  #: The placed vertex.
-	_label:  str                                      #: The text shown in the box, lines separated by newlines.
-	_rank:   int                                      #: Index of the rank holding the vertex.
-	_order:  int                                      #: Index of the vertex in its rank, counted along the rank.
-	_header: Nullable[float]                          #: Height of the header row with the label, or ``None``.
-	_ports:  Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
+	_vertex:  _Vertex                                  #: The placed vertex.
+	_label:   str                                      #: The text shown in the box, lines separated by newlines.
+	_rank:    int                                      #: Index of the rank holding the vertex.
+	_order:   int                                      #: Index of the vertex in its rank, counted along the rank.
+	_header:  Nullable[float]                          #: Height of the header row with the label, or ``None``.
+	_ports:   Nullable[dict[Hashable, PortPlacement]]  #: The named ports by name, or ``None``, if it has none.
+	_regions: Nullable[list[RegionPlacement]]          #: The regions of a compound vertex, or ``None``.
 
 	def __init__(
 		self,
@@ -609,12 +620,13 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 				ex.add_note(f"Got height '{boundingBox._maxY - boundingBox._minY}' of the box.")
 				raise ex
 
-		self._vertex = vertex
-		self._label =  label
-		self._rank =   rank
-		self._order =  order
-		self._header = header
-		self._ports =  None
+		self._vertex =  vertex
+		self._label =   label
+		self._rank =    rank
+		self._order =   order
+		self._header =  header
+		self._ports =   None
+		self._regions = None
 
 		if parent is not None:
 			parent._AddPlacement(self)
@@ -681,6 +693,45 @@ class VertexPlacement(BaseWithBoundingBox["GraphLayout"]):
 		:returns: The named ports, or ``None``, if the vertex has no named ports.
 		"""
 		return self._ports
+
+	@readonly
+	def IsCompound(self) -> bool:
+		"""
+		Read-only property to return, if the vertex is a compound vertex, whose box holds regions.
+
+		:returns: ``True``, if the vertex has a region.
+		"""
+		return self._regions is not None
+
+	@readonly
+	def Regions(self) -> tuple[RegionPlacement, ...]:
+		"""
+		Read-only property to return the regions of a compound vertex (:attr:`_regions`).
+
+		A region is added by creating it with the placement as parameter ``parent``.
+
+		:returns: A tuple containing the regions, in the order they were added; empty, if the vertex isn't a compound
+		          vertex.
+		"""
+		return () if self._regions is None else tuple(self._regions)
+
+	def _AddRegion(self, region: RegionPlacement) -> None:
+		"""
+		Register a region, which names this placement as its parent.
+
+		:param region:                The region.
+		:raises DuplicateRegionError: If the vertex has a region with the same subgraph already.
+		"""
+		if self._regions is None:
+			self._regions = []
+		else:
+			for other in self._regions:
+				if other._graph is region._graph:
+					ex = DuplicateRegionError("Subgraph is placed at this vertex already.")
+					ex.add_note(f"Got subgraph '{region._graph}'.")
+					raise ex
+
+		self._regions.append(region)
 
 	def _AddPort(self, port: PortPlacement) -> None:
 		"""
@@ -866,6 +917,111 @@ class PortPlacement(Base[VertexPlacement]):
 		"""
 		label = "" if self._label is None else f" label={self._label!r}"
 		return f"<PortPlacement {self._name!r} {self._side.name} {self._position!r}{label}>"
+
+
+@export
+class RegionPlacement(BaseWithBoundingBox[VertexPlacement]):
+	"""
+	A region of a compound vertex in a layout: a part of the vertex' box, which holds the layout of a subgraph.
+
+	The regions of a compound vertex fill its box below the header row and follow each other along the ranks: below each
+	other, if the ranks are columns side by side (:attr:`LayoutDirection.IsHorizontal`), else side by side. So the first
+	and the last rank of each region face the border of the vertex' box.
+
+	The region's :attr:`Layout` holds the placements and routes of the subgraph in the coordinates of the outermost
+	layout.
+	"""
+
+	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (VertexPlacement, )  #: A region is held by its vertex' placement.
+
+	_graph:  Subgraph               #: The subgraph laid out in the region.
+	_layout: Nullable[GraphLayout]  #: The layout of the subgraph, or ``None``, until it is registered.
+
+	def __init__(
+		self,
+		graph:       Subgraph,
+		boundingBox: BoundingBox2D[float],
+		*,
+		parent:      Nullable[VertexPlacement] = None
+	) -> None:
+		"""
+		Initializes a region and registers it at the placement of its compound vertex.
+
+		The region's layout is added by creating it with the region as parameter ``parent``.
+
+		:param graph:                 The subgraph laid out in the region.
+		:param boundingBox:           The box of the region.
+		:param parent:                Optional, the placement of the compound vertex. Default: ``None``, no vertex.
+		:raises ValueError:           If parameter 'graph' is None.
+		:raises TypeError:            If parameter 'graph' is not of type :class:`~pyTooling.Graph.Subgraph`.
+		:raises ValueError:           If parameter 'boundingBox' is None.
+		:raises TypeError:            If parameter 'boundingBox' is not of type
+		                              :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`VertexPlacement`.
+		:raises DuplicateRegionError: If the placement given by parameter 'parent' has a region with the same subgraph.
+		"""
+		super().__init__(boundingBox, parent=parent)
+
+		if graph is None:
+			raise ValueError("Parameter 'graph' is None.")
+		elif not isinstance(graph, Subgraph):
+			ex = TypeError("Parameter 'graph' is not of type 'Subgraph'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(graph)}'.")
+			raise ex
+
+		self._graph =  graph
+		self._layout = None
+
+		if parent is not None:
+			parent._AddRegion(self)
+
+	@readonly
+	def Graph(self) -> Subgraph:
+		"""
+		Read-only property to access the subgraph laid out in the region (:attr:`_graph`).
+
+		:returns: The subgraph.
+		"""
+		return self._graph
+
+	@readonly
+	def Layout(self) -> Nullable[GraphLayout]:
+		"""
+		Read-only property to access the layout of the region's subgraph (:attr:`_layout`).
+
+		The layout is in the coordinates of the outermost layout, not relative to the region's box.
+
+		:returns: The layout, or ``None``, if no layout was added.
+		"""
+		return self._layout
+
+	def _SetLayout(self, layout: GraphLayout) -> None:
+		"""
+		Register the layout, which names this region as its parent.
+
+		:param layout:                The layout.
+		:raises DuplicateRegionError: If the region has a layout already.
+		:raises LayoutError:          If the layout isn't a layout of the region's subgraph.
+		"""
+		if self._layout is not None:
+			ex = DuplicateRegionError("Region has a layout already.")
+			ex.add_note(f"Got region {self!r}.")
+			raise ex
+		elif layout._graph is not self._graph:
+			ex = LayoutError("Layout isn't a layout of the region's subgraph.")
+			ex.add_note(f"Got a layout of graph '{layout._graph}'.")
+			ex.add_note(f"Expected a layout of subgraph '{self._graph}'.")
+			raise ex
+
+		self._layout = layout
+
+	def __repr__(self) -> str:
+		"""
+		Return a detailed string representation of the region.
+
+		:returns: The subgraph's name and the bounding box.
+		"""
+		return f"<RegionPlacement '{self._graph}' {self._boundingBox!r}>"
 
 
 @export
@@ -1667,7 +1823,7 @@ class BorderPortPlacement(Base["GraphLayout"]):
 
 
 @export
-class GraphLayout(metaclass=ExtendedType, slots=True):
+class GraphLayout(Base[RegionPlacement]):
 	"""
 	The layout of a graph or of a part of it: a placement per vertex and a route per edge.
 
@@ -1675,7 +1831,12 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	the graph's vertices and edges, so the same graph gives the same layout. Edges, which a part of a graph cuts, are
 	listed in :attr:`OmittedEdges`; they are routed only, if the layout has a :attr:`Frame`: each to a
 	:class:`BorderPortPlacement` on it.
+
+	A compound vertex' placement holds the layouts of its subgraphs in its :attr:`VertexPlacement.Regions`; the
+	:attr:`Parent` of such a layout is its :class:`RegionPlacement`.
 	"""
+
+	_PARENT_TYPE: ClassVar[tuple[type, ...]] = (RegionPlacement, )  #: The layout of a subgraph is held by its region.
 
 	_graph:        BaseGraph                         #: The graph or subgraph, which was laid out.
 	_direction:    LayoutDirection                   #: The direction of the ranks.
@@ -1684,7 +1845,7 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 	_placements:   dict[Vertex, VertexPlacement]     #: The placements, by vertex, in insertion order.
 	_routes:       dict[Edge, EdgeRoute]             #: The routes, by edge, in insertion order.
 	_groups:       dict[str, GroupPlacement]         #: The groups, by path, in insertion order.
-	_omittedEdges: tuple[Edge, ...]                  #: Edges between a laid out vertex and a vertex left out.
+	_omittedEdges: tuple[Union[Edge, Link], ...]     #: Edges to a vertex left out, and links, which aren't routed.
 	_frame:        Nullable[BoundingBox2D[float]]    #: The frame around the layout, or ``None``.
 	_borderPorts:  dict[Edge, BorderPortPlacement]   #: The border ports, by edge, in insertion order.
 
@@ -1694,33 +1855,43 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		direction:    LayoutDirection,
 		font:         _Font,
 		arrowLength:  float,
-		omittedEdges: Nullable[Iterable[Edge]] = None,
-		frame:        Nullable[BoundingBox2D[float]] = None
+		omittedEdges: Nullable[Iterable[Union[Edge, Link]]] = None,
+		frame:        Nullable[BoundingBox2D[float]] = None,
+		*,
+		parent:       Nullable[RegionPlacement] = None
 	) -> None:
 		"""
-		Initializes an empty layout of a graph.
+		Initializes an empty layout of a graph, and registers the layout of a subgraph at its region.
 
-		:param graph:        The graph or subgraph, which is laid out.
-		:param direction:    The direction of the ranks.
-		:param font:         The font, the boxes are sized for.
-		:param arrowLength:  The room of an arrowhead along its edge, which the layout reserves.
-		:param omittedEdges: Optional, edges between a laid out vertex and a vertex, which was left out. Default:
-		                     ``None``, no edge was left out.
-		:param frame:        Optional, the frame around the layout, which holds the border ports. Default: ``None``, no
-		                     frame.
-		:raises ValueError:  If parameter 'graph' is None.
-		:raises TypeError:   If parameter 'graph' is not of type :class:`~pyTooling.Graph.BaseGraph`.
-		:raises ValueError:  If parameter 'direction' is None.
-		:raises TypeError:   If parameter 'direction' is not of type :class:`LayoutDirection`.
-		:raises ValueError:  If parameter 'font' is None.
-		:raises TypeError:   If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
-		:raises ValueError:  If parameter 'arrowLength' is None.
-		:raises TypeError:   If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:  If parameter 'arrowLength' isn't positive.
-		:raises TypeError:   If parameter 'omittedEdges' is not iterable.
-		:raises TypeError:   If an element of parameter 'omittedEdges' is not of type :class:`~pyTooling.Graph.Edge`.
-		:raises TypeError:   If parameter 'frame' is not of type :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:param graph:                 The graph or subgraph, which is laid out.
+		:param direction:             The direction of the ranks.
+		:param font:                  The font, the boxes are sized for.
+		:param arrowLength:           The room of an arrowhead along its edge, which the layout reserves.
+		:param omittedEdges:          Optional, edges between a laid out vertex and a vertex, which was left out, and links,
+		                              which aren't routed. Default: ``None``, no edge was left out.
+		:param frame:                 Optional, the frame around the layout, which holds the border ports. Default:
+		                              ``None``, no frame.
+		:param parent:                Optional, the region of a compound vertex, which holds the layout. Default:
+		                              ``None``, no region.
+		:raises ValueError:           If parameter 'graph' is None.
+		:raises TypeError:            If parameter 'graph' is not of type :class:`~pyTooling.Graph.BaseGraph`.
+		:raises ValueError:           If parameter 'direction' is None.
+		:raises TypeError:            If parameter 'direction' is not of type :class:`LayoutDirection`.
+		:raises ValueError:           If parameter 'font' is None.
+		:raises TypeError:            If parameter 'font' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Font`.
+		:raises ValueError:           If parameter 'arrowLength' is None.
+		:raises TypeError:            If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:           If parameter 'arrowLength' isn't positive.
+		:raises TypeError:            If parameter 'omittedEdges' is not iterable.
+		:raises TypeError:            If an element of parameter 'omittedEdges' is not of type
+		                              :class:`~pyTooling.Graph.Edge` or :class:`~pyTooling.Graph.Link`.
+		:raises TypeError:            If parameter 'frame' is not of type :class:`~pyTooling.Cartesian2D.BoundingBox2D`.
+		:raises TypeError:            If parameter 'parent' is not of type :class:`RegionPlacement`.
+		:raises DuplicateRegionError: If the region given by parameter 'parent' has a layout already.
+		:raises LayoutError:          If the region given by parameter 'parent' holds another subgraph.
 		"""
+		super().__init__(parent=parent)
+
 		if graph is None:
 			raise ValueError("Parameter 'graph' is None.")
 		elif not isinstance(graph, BaseGraph):
@@ -1761,8 +1932,8 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 				raise ex
 
 			for edge in omittedEdges:
-				if not isinstance(edge, Edge):
-					ex = TypeError("Element of parameter 'omittedEdges' is not of type 'Edge'.")
+				if not isinstance(edge, (Edge, Link)):
+					ex = TypeError("Element of parameter 'omittedEdges' is not of type 'Edge' or 'Link'.")
 					ex.add_note(f"Got type '{getFullyQualifiedName(edge)}'.")
 					raise ex
 
@@ -1783,6 +1954,9 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		self._omittedEdges = tuple(edgeList)
 		self._frame =        frame
 		self._borderPorts =  {}
+
+		if parent is not None:
+			parent._SetLayout(self)
 
 	@readonly
 	def Graph(self) -> BaseGraph:
@@ -1862,13 +2036,14 @@ class GraphLayout(metaclass=ExtendedType, slots=True):
 		return len(self._routes)
 
 	@readonly
-	def OmittedEdges(self) -> tuple[Edge, ...]:
+	def OmittedEdges(self) -> tuple[Union[Edge, Link], ...]:
 		"""
 		Read-only property to access the edges between a laid out vertex and a vertex left out (:attr:`_omittedEdges`).
 
-		An omitted edge is routed to a border port, if the layout has a :attr:`Frame`.
+		An omitted edge is routed to a border port, if the layout has a :attr:`Frame`. In a layout with compound vertices,
+		the links, which aren't routed, are listed in the outermost layout after the edges; they have no border port.
 
-		:returns: A tuple containing the omitted edges.
+		:returns: A tuple containing the omitted edges and links.
 		"""
 		return self._omittedEdges
 
