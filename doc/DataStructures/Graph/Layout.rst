@@ -65,7 +65,8 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    :ref:`exit points <STRUCT/Graph/EntryPoints>` without outbound edges after the cycle breaking go to the last rank,
    like Graphviz' ``rank=sink``; an exit point with outbound edges keeps its rank.
 3. **Long edges:** an edge spanning several ranks passes each rank between its ends at a point of its own. An edge with
-   a label passes the middle rank at a point as wide as the label, see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
+   a label passes the middle rank, or the rank next to its source, at a point as wide as the label, see
+   :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 4. **Crossing reduction:** the ranks are sorted by the mean position of the neighbours' ports, sweeping down and up,
    and neighbours are swapped, while that reduces the crossings. The order with the fewest crossings wins. A port's
    position is its vertex' position plus the port's rank among the vertex' ports, in the order, in which their lines
@@ -109,7 +110,8 @@ of an arrowhead, the number of crossing reduction sweeps, and whether the graph'
   the label in a header row instead of the box' center, for every box by parameter ``defaultBoxStyle`` or per vertex
   by parameter ``boxStyle``, see :ref:`STRUCT/Graph/Layout/HeaderRows`.
 * An edge has a label, if parameter ``edgeLabel`` gives a function returning the text, e.g.
-  ``edgeLabel=lambda edge: edge.Value``; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
+  ``edgeLabel=lambda edge: edge.Value``; parameter ``edgeLabelPosition`` places it in the middle of its edge or at its
+  start, next to the source; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
 * A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
@@ -707,6 +709,101 @@ span a single rank, so the parts of a graph without labels keep their size, and 
   It still shares a bus at a shared port.
 * A polyline leaves or enters a box vertically up to the rank's border, where its straight line would cross a thicker
   box or a label beside it.
+
+.. rubric:: Labels next to the source
+
+A transition's guard and actions belong to the state it leaves. In the middle of a transition over many ranks, like the
+one back to the start state, the label is far away from that state. With ``edgeLabelPosition`` set to
+:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, the label is at the start of
+its line, beside the first piece, instead of the middle rank
+(:attr:`EdgeLabelPosition.Center <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Center>`, the default).
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout.Layered import EdgeLabelPosition, LayeredLayout
+
+   layout = LayeredLayout(
+     edgeLabelPosition=EdgeLabelPosition.Source,
+     edgeLabel=lambda edge: edge.Value
+   ).Compute(graph)
+
+* The label is ``edgeLabelSpacing`` away from the box and from the line. The first line at a side of the box has its
+  label before it (above it in a left-to-right layout, left of it in a top-to-bottom one), the last line after it, so
+  both are outside of the lines. A single line has its label above it or right of it.
+* A line between two others has its label between the lines, above it or right of it, if their distance has room for the
+  label plus ``edgeLabelSpacing``, and beside an arrowhead plus half the ``arrowLength``. With the default
+  ``portSpacing`` of ``10``, labels don't fit there. A larger one brings all labels to the start of their lines: from
+  left to right, ``portSpacing=14`` for labels of one line in the default font, or ``18``, if edges also end at this
+  side. From top to bottom, ports would have to be as far apart as the labels are long. The label itself moves no port.
+* The boxes and their ports are the same as without labels. The room is reserved around the box: the next box or line of
+  the rank keeps off the label, and the lines bend behind it. An edge needs no additional rank.
+* Some labels have no place at the start of their line: at a line too near to its two neighbours, at a port shared by
+  several lines (also with ``mergeEdges=True``), at a side of the box, from which a line leads around it, or if they
+  would cover a line beside the box. Such a label is at the start of the rank next to the source, only the channel is
+  between it and the box, and all labelled edges at this side of the box pass such a rank.
+* A reversed edge's label is at the start of its line like any other. A self-loop's label is the same as for labels in
+  the middle.
+* With groups laid out recursively (see :ref:`STRUCT/Graph/Layout/Groups`), the label of an edge leaving a group is
+  outside of the frame, next to the group's box; laid out integrated, it is inside the frame, next to the source.
+
+.. pytooling:canvas::
+   :caption: A UART receiver, ``EdgeLabelPosition.Center``: the labels of the two long edges are far from ``Stop`` and
+             ``Error``.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Start", "Data", "Parity", "Stop", "Error")}
+   for source, destination, event in (("Idle", "Start", "rx=0"), ("Start", "Data", "mid"),
+                                      ("Start", "Idle", "rx=1 @mid"),
+                                      ("Data", "Data", "bit<7"), ("Data", "Parity", "bit=7"), ("Parity", "Stop", "ok"),
+                                      ("Parity", "Error", "fail"), ("Stop", "Idle", "rx=1"), ("Stop", "Error", "rx=0"),
+                                      ("Error", "Idle", "rx=1")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(direction=LayoutDirection.LeftToRight, edgeLabel=lambda edge: edge.Value).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
+
+.. pytooling:canvas::
+   :caption: The same with ``EdgeLabelPosition.Source``: each label is at the start of its transition's line.
+
+   from pyTooling.Cartesian2D          import ArcCorner
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout         import LayoutDirection
+   from pyTooling.Graph.Layout.Layered import EdgeLabelPosition, LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   graph =  Graph()
+   states = {name: Vertex(vertexID=name, graph=graph) for name in ("Idle", "Start", "Data", "Parity", "Stop", "Error")}
+   for source, destination, event in (("Idle", "Start", "rx=0"), ("Start", "Data", "mid"),
+                                      ("Start", "Idle", "rx=1 @mid"),
+                                      ("Data", "Data", "bit<7"), ("Data", "Parity", "bit=7"), ("Parity", "Stop", "ok"),
+                                      ("Parity", "Error", "fail"), ("Stop", "Idle", "rx=1"), ("Stop", "Error", "rx=0"),
+                                      ("Error", "Idle", "rx=1")):
+     states[source].EdgeToVertex(states[destination], edgeValue=event)
+
+   graph.EntryPoints = [states["Idle"]]
+   layout = LayeredLayout(
+     direction=LayoutDirection.LeftToRight,
+     edgeLabelPosition=EdgeLabelPosition.Source,
+     edgeLabel=lambda edge: edge.Value
+   ).Compute(graph)
+   canvas = CanvasBuilder(
+     vertexStroke=Stroke(1, CurrentColor()),
+     labelFill=Fill(CurrentColor()),
+     edgeStroke=Stroke(1, CurrentColor()),
+     vertexCorner=ArcCorner(6)
+   ).Build(layout)
 
 
 .. _STRUCT/Graph/Layout/Groups:

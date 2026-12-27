@@ -219,13 +219,14 @@ the order of the graph's vertices and edges, so equal input gives equal output.
      - few reversed edges
    * - :ref:`Rank assignment <STRUCT/Graph/Layout/Pipeline/Ranks>`
      - the acyclic edges
-     - a rank per vertex; an edge with a label spans at least two ranks
+     - a rank per vertex; an edge, whose label needs a rank, spans at least two ranks
      - ``ranking``, ``exitPointRanking``, ``edgeLabel``
      - total span of the edges (network simplex)
    * - :ref:`Long edges <STRUCT/Graph/Layout/Pipeline/LongEdges>`
      - ranks, edges
-     - a chain of nodes per edge, one point per rank it passes; the middle one carries the edge's label
-     - ``mergeEdges``
+     - a chain of nodes per edge, one point per rank it passes; the middle one carries the edge's label, unless the
+       label is at the start of the line
+     - ``mergeEdges``, ``edgeLabelPosition``
      - \-
    * - :ref:`Crossing reduction <STRUCT/Graph/Layout/Pipeline/Crossings>`
      - ranks of nodes
@@ -368,6 +369,14 @@ An edge's label is the extent of its chain's middle node beside the line, so the
 free, and its rank is as thick as the label. For this, the rank assignment lets an edge with a label span at least two
 ranks (see :ref:`STRUCT/Graph/Layout/EdgeLabels`). A label's side is selected after the crossing reduction, from the
 order of its rank: labels next to each other turn away from each other's lines.
+
+With ``edgeLabelPosition`` set to
+:attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, a label is part of the
+extent of its source's box, and the channel starts behind it. Whether a label has a place there, is known after the
+ports are assigned, but a rank for it is needed before. So the component is first laid out without ranks for labels up
+to the ports. Then :meth:`~pyTooling.Graph.Layout.Layered.LayeredLayout._PlaceStartLabels` finds the labels, which have
+no place at the start of their lines: all labels of such a side of a box get a rank, and the component is laid out
+again. In the test corpus, the ports were assigned twice for most graphs, and four times at most.
 
 
 .. _STRUCT/Graph/Layout/Pipeline/Crossings:
