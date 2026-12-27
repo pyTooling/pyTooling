@@ -435,7 +435,13 @@ vertex' named ports, and returns a 2-tuple consisting of:
 
 @export
 class LayeredLayout(
-	RankingMixin, RoutingMixin, PlacementMixin, GroupingMixin, CompoundMixin, metaclass=ExtendedType, slots=True
+	RankingMixin,
+	RoutingMixin,
+	PlacementMixin,
+	GroupingMixin,
+	CompoundMixin,
+	metaclass=ExtendedType,
+	slots=True
 ):
 	"""
 	Computes a layered layout of a directed graph.
