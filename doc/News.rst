@@ -72,6 +72,9 @@ Version 10.x (2026)
      * The lines leading around a box from a side with ports of a given order or offset take the way with the fewest
        crossings, then the shortest one, instead of always the one on the side of their other ends. This also applies to
        the frames of groups laid out recursively, so these layouts change.
+     * The exception raised, if a named port is placed twice at a vertex, is named
+       :exc:`~pyTooling.Graph.Layout.DuplicatePortPlacementError`. :mod:`pyTooling.Cartesian2D` has an exception
+       ``DuplicatePortError``, too. The former name is a deprecated alias, which is removed in v11.0.0.
 
    .. rubric:: Bug Fixes
 
