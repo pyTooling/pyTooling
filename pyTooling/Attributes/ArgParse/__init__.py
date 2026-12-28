@@ -616,6 +616,7 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		:raises TypeError:         If parameter 'argv' is not a sequence of strings.
 		:raises ValueError:        If parameter 'enableAutoComplete' is ``None``.
 		:raises TypeError:         If parameter 'enableAutoComplete' is not of type :class:`bool`.
+		:raises ArgumentError:     If a command or an argument's value is wrong.
 		:raises ArgumentError:     If the command line contains arguments no parser knows, and unknown arguments aren't
 		                           allowed.
 		"""
@@ -662,20 +663,32 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 		:meth:`~argparse.ArgumentParser.parse_args` does with the main parser's ``exit_on_error`` setting: as
 		:exc:`~argparse.ArgumentError`, or by exiting the program.
 
+		The exception gets the usage of the command's parser as note, or of the main parser, if there is no known command.
+
 		:param argv:           The command line arguments to parse, without the program name. If ``None``,
 		                       :data:`sys.argv` is parsed.
+		:raises ArgumentError: If a command or an argument's value is wrong.
 		:raises ArgumentError: If the command line contains arguments no parser knows, and unknown arguments aren't
 		                       allowed.
 		"""
-		parsed, unknownArguments = self._mainParser.parse_known_args(argv)
-		if self._allowUnknownArguments:
-			parsed.unknown = unknownArguments
-		elif len(unknownArguments) > 0:
-			message = f"unrecognized arguments: {' '.join(unknownArguments)}"
-			if self._mainParser.exit_on_error:
-				self._mainParser.error(message)
-			else:
-				raise ArgumentError(None, message)
+		try:
+			parsed, unknownArguments = self._mainParser.parse_known_args(argv)
+			if self._allowUnknownArguments:
+				parsed.unknown = unknownArguments
+			elif len(unknownArguments) > 0:
+				message = f"unrecognized arguments: {' '.join(unknownArguments)}"
+				if self._mainParser.exit_on_error:
+					self._mainParser.error(message)
+				else:
+					raise ArgumentError(None, message)
+		except ArgumentError as ex:
+			# imported here, as a test might have replaced the list
+			from sys import argv as commandLine
+
+			arguments = commandLine[1:] if argv is None else argv
+			parser =    next((self._subParsers[item] for item in arguments if item in self._subParsers), self._mainParser)
+			ex.add_note(parser.format_usage().rstrip())
+			raise
 
 		self._RouteToHandler(parsed)
 

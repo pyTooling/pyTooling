@@ -61,6 +61,8 @@ from pyTooling.Platform     import Platform
 from pyTooling.Versioning   import PythonVersion
 
 if TYPE_CHECKING:
+	from argparse             import ArgumentError
+
 	from pyTooling.Table      import Table
 	from pyTooling.Table.Text import TextRenderer
 
@@ -74,6 +76,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 	terminal's width.
 	"""
 
+	COMMAND_LINE_ERROR_EXIT_CODE:        ClassVar[int] = 2                                 #: Return code, if the command line is wrong, e.g. a mistyped command - see :meth:`PrintArgumentError`. See :ref:`TERM/ExitCodes`.
 	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`. See :ref:`TERM/ExitCodes`.
 	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called. See :ref:`TERM/ExitCodes`.
 	UNHANDLED_EXCEPTION_EXIT_CODE:       ClassVar[int] = 241                               #: Return code, if an unhandled exception reached the topmost exception handler. See :ref:`TERM/ExitCodes`.
@@ -525,6 +528,9 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		:meth:`WriteLineToStdOut`) isn't printed: the reader of ``STDOUT`` closed the pipe, so the application exits
 		quietly via :meth:`ExitOnBrokenPipe`. Other broken pipes, e.g. to a subprocess, are printed as any exception.
 
+		An :exc:`~argparse.ArgumentError` is a mistake of the user, e.g. a mistyped command, not of the program: it's printed
+		by :meth:`PrintArgumentError`.
+
 		.. seealso::
 
 		   :ref:`Exit codes <TERM/ExitCodes>`
@@ -532,7 +538,11 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 
 		:param ex: The exception to print.
 		"""
+		from argparse  import ArgumentError
 		from traceback import walk_tb
+
+		if isinstance(ex, ArgumentError):
+			self.PrintArgumentError(ex)
 
 		if isinstance(ex, BrokenPipeError):
 			for frame, _ in walk_tb(ex.__traceback__):
@@ -633,6 +643,32 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		:returns:    The text, which :meth:`str.format` returns unchanged.
 		"""
 		return text.replace("{", "{{").replace("}", "}}")
+
+	def PrintArgumentError(self, ex: ArgumentError) -> NoReturn:
+		"""
+		Print a mistake in the command line, e.g. a mistyped command or option.
+
+		Unlike the other printers, this one does **not** report a bug: there is no traceback, and no invitation to open an
+		issue. The message is followed by the exception's notes: the usage of the parser, which
+		:meth:`ArgParseHelperMixin.Run() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run>` adds.
+
+		:param ex: The exception to print.
+		:returns:  Never - the method exits the application with :attr:`COMMAND_LINE_ERROR_EXIT_CODE`.
+
+		.. seealso::
+
+		   :meth:`PrintException`
+		      |rarr| Print an unhandled exception and its traceback.
+		   :ref:`Exit codes <TERM/ExitCodes>`
+		      |rarr| The exit codes of a terminal application, and the conventions behind them.
+		"""
+		message = f"{{RED}}[ERROR] {self._EscapeBraces(str(ex))}{{NOCOLOR}}"
+		for note in getattr(ex, "__notes__", ()):
+			for line in note.splitlines():
+				message += f"\n{{indent}}{self._EscapeBraces(line)}"
+
+		self.WriteLineToStdErr(message.format(indent=self.INDENT, **self._stderrColors))
+		self.Exit(self.COMMAND_LINE_ERROR_EXIT_CODE)
 
 	def PrintMissingDependencyError(self, ex: MissingDependencyError) -> NoReturn:
 		"""

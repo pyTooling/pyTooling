@@ -29,6 +29,7 @@
 # ==================================================================================================================== #
 #
 """Unit tests for the reports of exceptions, which reached the topmost exception handler of a terminal application."""
+from argparse             import ArgumentError
 from io                   import StringIO
 from threading            import Thread
 
@@ -140,6 +141,28 @@ class ExceptionReports(Testcase):
 					self.assertIn("Caused by message:  '{cause}'", output)
 					self.assertIn("Notes:              Known keys: {'a': 1}.", output)
 					self.assertIn("                    Unknown key: {}.", output)
+
+	def test_ArgumentError(self) -> None:
+		"""A wrong command line is no bug: it's printed with the usage, without traceback, and exits with 2."""
+		ex = ArgumentError(None, "invalid choice: '{x}'")
+		ex.add_note("usage: program [-h]\n               {add,remove} ...")
+		for method in ("PrintException", "PrintArgumentError"):
+			with self.subTest(method=method):
+				class Application(TerminalApplication):
+					pass
+
+				application =         Application()
+				application._stderr = StringIO()
+				with self.assertRaises(SystemExit) as context:
+					getattr(application, method)(ex)
+
+				self.assertEqual(2, context.exception.code)
+				self.assertEqual(
+					"[ERROR] invalid choice: '{x}'\n"
+					"  usage: program [-h]\n"
+					"                 {add,remove} ...\n",
+					application._stderr.getvalue()
+				)
 
 	def test_Braces_MissingDependencyError(self) -> None:
 		"""Braces in the message of the cause are printed as they are."""

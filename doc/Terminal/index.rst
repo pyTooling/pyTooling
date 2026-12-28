@@ -276,6 +276,11 @@ constant of :class:`~pyTooling.TerminalUI.TerminalBaseApplication`, so a derived
      - 
      - success
      - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit`
+   * - ``2``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.COMMAND_LINE_ERROR_EXIT_CODE`
+     - the command line is wrong, e.g. a mistyped command
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintArgumentError`,
+       :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`
    * - ``141``
      - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE`
      - the reader of ``STDOUT`` closed the pipe, e.g. ``| head``
@@ -307,7 +312,7 @@ constant of :class:`~pyTooling.TerminalUI.TerminalBaseApplication`, so a derived
 
    An exit code is 8 bits wide: a process can return 0 to 255 to its parent (`POSIX exit()
    <https://pubs.opengroup.org/onlinepubs/9799919799/functions/exit.html>`__, ``status & 0377``). Some values have a
-   common meaning, so pyTooling's exit codes avoid them:
+   common meaning. pyTooling uses ``2`` as usual, and its other exit codes avoid them:
 
    * ``0`` - success; ``1`` - any other error, also Python's exit code for an uncaught exception; ``2`` - a wrong
      command line (`sys.exit() <https://docs.python.org/3/library/sys.html#sys.exit>`__: *Unix programs generally use 2

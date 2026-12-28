@@ -14,6 +14,12 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.TerminalUI`
+
+     * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` reported a mistyped command or option as a bug
+       of the program, with a traceback and exit code 241. The message and the command's usage are printed now, and the
+       exit code is 2 (:meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintArgumentError`).
+
    * :mod:`pyTooling.Graph.Layout`
 
      * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
