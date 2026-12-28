@@ -22,6 +22,12 @@ Version 10.x (2026)
        * :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.COMMAND_LINE_ERROR_EXIT_CODE` (2): the command line is
          wrong.
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` draws a self-loop at the side and offset of its requested
+       port, if the side faces along the rank, e.g. on the left of a box, or at a row (see
+       :ref:`STRUCT/Graph/Layout/Ports`). The functions ``port`` and ``edgePort`` are called for self-loops, too.
+
    .. rubric:: Bug Fixes
 
    * :mod:`pyTooling.TerminalUI`

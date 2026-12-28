@@ -294,6 +294,21 @@ A named port in abstract coordinates ('along' a rank, 'across' the ranks): a 2-t
   * The coordinate across the ranks.
 """
 
+_LoopGroup = tuple[
+	PortSide, Nullable[float], Hashable, float, Nullable[list[float]], list[float], list[Edge]
+]
+"""
+The self-loops of a vertex at the same port in abstract coordinates: a 7-tuple consisting of:
+
+* The side of the box: west or east.
+* The distance of their middle from the side's first corner, or ``None``, if no offset is requested.
+* The name of the named port in their middle, or ``None``, if the port isn't a named port, or has an offset.
+* Half of the length of the side, which the self-loops and their labels cover.
+* Half of the height of each self-loop, the innermost first, or ``None``, if they share the side evenly.
+* The distance of each self-loop from the box.
+* The self-loops, the innermost first.
+"""
+
 
 @export
 class NodePlacement(Enum):
@@ -1186,10 +1201,10 @@ class LayeredLayout(
 		the graph's vertices, not the order of parameter ``vertices``. The cycle breaking uses only those entry points of
 		the graph or subgraph, which are laid out; the depth-first search starts at them in their order.
 
-		A self-loop is drawn as a loop beside its vertex; several edges between the same two vertices are drawn side by
-		side. An edge's label is placed beside the edge's route in the middle rank between its ends, so an edge with a label
-		spans at least two ranks, or at the start of the route (:attr:`EdgeLabelPosition`); a self-loop's label is placed
-		beside the loop.
+		A self-loop is drawn as a loop beside its vertex, around its requested port, if the port is on a side facing along
+		the rank; several edges between the same two vertices are drawn side by side. An edge's label is placed beside the
+		edge's route in the middle rank between its ends, so an edge with a label spans at least two ranks, or at the start
+		of the route (:attr:`EdgeLabelPosition`); a self-loop's label is placed beside the loop.
 
 		A vertex' box is as large as its label plus :attr:`Padding` on each side, and at least as large as the size
 		function returns for it; an empty label keeps one line's height. A named port's label is written inside the box
@@ -2115,33 +2130,19 @@ class LayeredLayout(
 		for node, nodeRank in enumerate(rank):
 			ranks[nodeRank].append(node)
 
-		# Self-loops: the innermost one max(edgeSpacing, arrowLength) from the box, the others edgeSpacing apart, with
-		# the labels between them; a box grows, so each label fits into the loops around it.
-		innermost = max(self._edgeSpacing, self._arrowLength)
-		sizes =     [alongSizes[node] for node in nodes]
-		depths =    [acrossSizes[node] for node in nodes]
-		loopRoom =  []
-		for number, edgeLoops in enumerate(selfLoops):
-			room = 0.0 if len(edgeLoops) == 0 else innermost + (len(edgeLoops) - 1) * self._edgeSpacing
-			for loop, edge in enumerate(edgeLoops, start=1):
-				if edge in edgeLabels:
-					_, labelAlong, labelAcross = edgeLabels[edge]
-					room += self._edgeLabelSpacing + labelAlong
-					depths[number] = max(depths[number], labelAcross)
-					if loop < len(edgeLoops):
-						depths[number] = max(
-							depths[number], (labelAcross + 2 * self._edgeLabelSpacing) * (len(edgeLoops) + 1) / (loop + 1)
-						)
+		sizes =  [alongSizes[node] for node in nodes]
+		depths = [acrossSizes[node] for node in nodes]
+		loops, westLoopRoom, eastLoopRoom = self._PlaceSelfLoops(
+			selfLoops, index, namedPorts, edgeLabels, depths, [headers[node] for node in nodes], request
+		)
 
-			loopRoom.append(room)
-
-		# A feedback edge leaves and enters a box without self-loops on the side of the columns.
+		# A feedback edge leaves and enters a box on the side of the columns, if it has no self-loops there.
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
 		columnPort = Port(next(side for side in PortSide if toAbstract[side] is PortSide.East))
 		columnEnds = []
 		for number in columns:
 			for end, node in ((2 * number, chains[number][0]), (2 * number + 1, chains[number][-1])):
-				if requests[end] is None and len(selfLoops[node]) == 0:
+				if requests[end] is None and eastLoopRoom[node] == 0:
 					requests[end] = columnPort
 					columnEnds.append(end)
 
@@ -2205,7 +2206,8 @@ class LayeredLayout(
 
 		# Connection points on the sides of the boxes; boxes grow, if their ports need more room.
 		endSide, endPosition, endEntry, endAround, endKey, lowRoom, highRoom, namedPositions = self._AssignPorts(
-			connections, sources, westRanks, eastRanks, ranks, rank, position, sizes, depths, loopRoom, reserves
+			connections, sources, westRanks, eastRanks, ranks, rank, position, sizes, depths, westLoopRoom, eastLoopRoom,
+			reserves
 		)
 
 		# Labels at the start of their lines. The labels without a place there need a rank, like the other labels of the
@@ -2213,7 +2215,8 @@ class LayeredLayout(
 		startLabels: dict[int, tuple[int, int, float]] = {}
 		if atSource and len(edgeLabels) > 0:
 			startLabels, rankLabels = self._PlaceStartLabels(
-				chains, chainEdges, sources, edgeLabels, endSide, endPosition, sizes, loopRoom, lowRoom, highRoom
+				chains, chainEdges, sources, edgeLabels, endSide, endPosition, sizes, westLoopRoom, eastLoopRoom, lowRoom,
+				highRoom
 			)
 			if not rankLabels <= labelRanks:
 				return self._LayoutComponent(
@@ -2231,9 +2234,11 @@ class LayeredLayout(
 
 		# Sizes of the nodes along a rank; a vertex reserves room for its self-loops and lanes beside it, a dummy node for
 		# the label beside it.
-		leftExtent =  [sizes[number] / 2 + lowRoom[number] for number in range(count)] + [0.0] * (len(rank) - count)
+		leftExtent =  [
+			sizes[number] / 2 + westLoopRoom[number] + lowRoom[number] for number in range(count)
+		] + [0.0] * (len(rank) - count)
 		rightExtent = [
-			sizes[number] / 2 + loopRoom[number] + highRoom[number] for number in range(count)
+			sizes[number] / 2 + eastLoopRoom[number] + highRoom[number] for number in range(count)
 		] + [0.0] * (len(rank) - count)
 		for number, node in labelNodes.items():
 			if node in labelsBefore:
@@ -2443,8 +2448,8 @@ class LayeredLayout(
 			for number in range(count):
 				obstacles[rank[number]].append((
 					number,
-					along[number] - sizes[number] / 2,
-					along[number] + sizes[number] / 2 + loopRoom[number],
+					along[number] - sizes[number] / 2 - westLoopRoom[number],
+					along[number] + sizes[number] / 2 + eastLoopRoom[number],
 					middles[number] - depths[number] / 2,
 					middles[number] + depths[number] / 2
 				))
@@ -2507,34 +2512,7 @@ class LayeredLayout(
 					points, chainReversed[number], sourceSide, destinationSide, sourceName, destinationName, dots, label
 				)
 
-		# Self-loops: nested loops on the east side of the box, from its upper half back into its lower half; a label
-		# beside its loop, inside the next loop.
-		for number, edgeLoops in enumerate(selfLoops):
-			side =      along[number] + sizes[number] / 2
-			center =    middles[number]
-			labelRoom = 0.0
-			for loop, edge in enumerate(edgeLoops, start=1):
-				reach =  side + innermost + (loop - 1) * self._edgeSpacing + labelRoom
-				height = depths[number] / 2 * loop / (len(edgeLoops) + 1)
-				if edge in edgeLabels:
-					text, labelAlong, labelAcross = edgeLabels[edge]
-					label = (
-						text,
-						reach + self._edgeLabelSpacing,
-						center - labelAcross / 2,
-						reach + self._edgeLabelSpacing + labelAlong,
-						center + labelAcross / 2
-					)
-					labelRoom += self._edgeLabelSpacing + labelAlong
-				else:
-					label = None
-
-				routes[edge] = ([
-					(side,  center - height),
-					(reach, center - height),
-					(reach, center + height),
-					(side,  center + height)
-				], False, PortSide.East, PortSide.East, None, None, [], label)
+		self._RouteSelfLoops(loops, along, middles, sizes, depths, edgeLabels, namedPositions, routes)
 
 		return alongMin + shift, alongMax + shift, bandStart[-1] + thickness[-1] + trailing
 
@@ -3092,6 +3070,184 @@ class LayeredLayout(
 
 		return best
 
+	def _PlaceSelfLoops(
+		self,
+		selfLoops:  list[list[Edge]],
+		index:      dict[Vertex, int],
+		namedPorts: list[Nullable[dict[Hashable, Port]]],
+		edgeLabels: dict[Edge, tuple[str, float, float]],
+		depths:     list[float],
+		reserves:   list[float],
+		request:    _PortRequest
+	) -> tuple[list[list[_LoopGroup]], list[float], list[float]]:
+		"""
+		Place the self-loops of each vertex on the west and east side of its box.
+
+		The self-loops without a requested port, or with a requested port on another side, are nested around the middle of
+		the east side. The self-loops at the same requested port are nested around it: the ends of the innermost one are
+		:attr:`PortSpacing` apart, and each further one is larger by it.
+
+		The innermost self-loop is ``max(edgeSpacing, arrowLength)`` from the box, the others are ``edgeSpacing`` apart,
+		with the labels between them. Self-loops at different heights are side by side, if they overlap. A box
+		grows, so all ends are on its side, and each label fits into the loops around it.
+
+		:param selfLoops:  The self-loops of each vertex, in the graph's order.
+		:param index:      Index of every laid out vertex.
+		:param namedPorts: Named ports of each vertex by name, or ``None``.
+		:param edgeLabels: Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param depths:     The size of each vertex' box across the ranks, grown in place.
+		:param reserves:   The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                   or ``0.0``.
+		:param request:    Function returning the port requested for an edge's end at a vertex, and its name.
+		:returns:          A 3-tuple consisting of:
+
+		                   * The self-loops of each vertex, grouped by their port.
+		                   * For each vertex, the room of its self-loops and their labels on the west side.
+		                   * For each vertex, the room of its self-loops and their labels on the east side.
+		"""
+		toAbstract = self._ABSTRACT_SIDES[self._direction]
+		innermost =  max(self._edgeSpacing, self._arrowLength)
+		growth =     (self._portSpacing if self._portSpacing > 0 else self._edgeSpacing) / 2
+
+		loops:        list[list[_LoopGroup]] = []
+		westLoopRoom: list[float]            = []
+		eastLoopRoom: list[float]            = []
+		for number, edgeLoops in enumerate(selfLoops):
+			groups: dict[tuple[PortSide, Nullable[float], Hashable], list[Edge]] = {}
+			for edge in edgeLoops:
+				vertex =     edge._source
+				port, name = request(vertex, edge, namedPorts[index[vertex]])
+				if port is None or (side := toAbstract[port._side]) not in (PortSide.West, PortSide.East):
+					key = (PortSide.East, None, None)
+				elif port._offset is not None:
+					key = (side, max(port._offset, growth), None)
+				else:
+					key = (side, None, name)
+
+				groups.setdefault(key, []).append(edge)
+
+			reserve = 0.0 if self._direction.IsHorizontal else reserves[number]
+			rooms =   {PortSide.West: 0.0, PortSide.East: 0.0}
+			spans:      list[tuple[PortSide, float, float, float]] = []
+			loopGroups: list[_LoopGroup]                           = []
+			for (side, offset, name), groupEdges in sorted(
+				groups.items(), key=lambda item: (item[0][1] is None, item[0][2] is None, item[0][1] or 0.0)
+			):
+				heights: list[float] = []
+				height =      0.0
+				labelHeight = 0.0
+				for loop, edge in enumerate(groupEdges, start=1):
+					height += growth
+					if labelHeight > 0:
+						height = max(height, labelHeight / 2 + self._edgeLabelSpacing)
+
+					heights.append(height)
+					if edge in edgeLabels:
+						labelAcross = edgeLabels[edge][2]
+						labelHeight = max(labelHeight, labelAcross)
+						if offset is None and name is None:
+							depths[number] = max(depths[number], labelAcross)
+							if loop < len(groupEdges):
+								depths[number] = max(
+									depths[number], (labelAcross + 2 * self._edgeLabelSpacing) * (len(groupEdges) + 1) / (loop + 1)
+								)
+
+				# The part of the side the loops and labels cover; unknown, if the layout chooses their position.
+				extent = max(height, labelHeight / 2)
+				center = None
+				low =    float("-inf")
+				high =   float("inf")
+				if offset is not None:
+					center =         reserve + max(offset, extent)
+					low =            center - extent
+					high =           center + extent
+					depths[number] = max(depths[number], high)
+				elif name is not None:
+					depths[number] = max(depths[number], reserve + 2 * extent)
+
+				room = max(
+					(room for other, start, stop, room in spans if other is side and start <= high and stop >= low), default=0.0
+				)
+				distance =  innermost if room == 0 else room + self._edgeSpacing
+				distances = []
+				for edge in groupEdges:
+					distances.append(distance)
+					room = distance
+					if edge in edgeLabels:
+						room += self._edgeLabelSpacing + edgeLabels[edge][1]
+
+					distance = room + self._edgeSpacing
+
+				spans.append((side, low, high, room))
+				rooms[side] = max(rooms[side], room)
+				loopGroups.append((
+					side, center, name, extent, None if offset is None and name is None else heights, distances, groupEdges
+				))
+
+			loops.append(loopGroups)
+			westLoopRoom.append(rooms[PortSide.West])
+			eastLoopRoom.append(rooms[PortSide.East])
+
+		return loops, westLoopRoom, eastLoopRoom
+
+	def _RouteSelfLoops(
+		self,
+		loops:          list[list[_LoopGroup]],
+		along:          list[float],
+		middles:        list[float],
+		sizes:          list[float],
+		depths:         list[float],
+		edgeLabels:     dict[Edge, tuple[str, float, float]],
+		namedPositions: list[dict[Hashable, tuple[PortSide, float]]],
+		routes:         dict[Edge, _AbstractRoute]
+	) -> None:
+		"""
+		Route the self-loops beside the boxes, and place their labels beside them.
+
+		:param loops:          The self-loops of each vertex, grouped by their port.
+		:param along:          The coordinate of each box' center along its rank.
+		:param middles:        The coordinate of each box' center across the ranks.
+		:param sizes:          The size of each vertex' box along its rank.
+		:param depths:         The size of each vertex' box across the ranks.
+		:param edgeLabels:     Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param namedPositions: For each vertex, the abstract side and position of each named port by name.
+		:param routes:         Receives the route of each self-loop.
+		"""
+		flipped = self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
+		for number, loopGroups in enumerate(loops):
+			for side, center, name, extent, heights, distances, groupEdges in loopGroups:
+				depth =  depths[number]
+				middle = middles[number]
+				if name is not None:
+					limit =   depth / 2 - extent
+					middle += max(-limit, min(limit, namedPositions[number][name][1]))
+				elif center is not None:
+					middle += depth / 2 - center if flipped else center - depth / 2
+
+				if heights is None:
+					heights = [depth / 2 * loop / (len(groupEdges) + 1) for loop in range(1, len(groupEdges) + 1)]
+
+				direction = 1 if side is PortSide.East else -1
+				border =    along[number] + direction * sizes[number] / 2
+				for edge, height, distance in zip(groupEdges, heights, distances):
+					reach = border + direction * distance
+					if edge in edgeLabels:
+						text, labelAlong, labelAcross = edgeLabels[edge]
+						start = reach + direction * self._edgeLabelSpacing
+						if side is PortSide.West:
+							start -= labelAlong
+
+						label = (text, start, middle - labelAcross / 2, start + labelAlong, middle + labelAcross / 2)
+					else:
+						label = None
+
+					routes[edge] = ([
+						(border, middle - height),
+						(reach,  middle - height),
+						(reach,  middle + height),
+						(border, middle + height)
+					], False, side, side, None, None, [], label)
+
 	def _PlaceStartLabels(
 		self,
 		chains:        list[list[int]],
@@ -3101,7 +3257,8 @@ class LayeredLayout(
 		endSide:       list[PortSide],
 		endPosition:   list[float],
 		sizes:         list[float],
-		loopRoom:      list[float],
+		westLoopRoom:  list[float],
+		eastLoopRoom:  list[float],
 		lowRoom:       list[float],
 		highRoom:      list[float]
 	) -> tuple[dict[int, tuple[int, int, float]], set[Edge]]:
@@ -3121,29 +3278,30 @@ class LayeredLayout(
 		* on a side of the box, from which a line leads around the box, or
 		* outside of the lines, if the label is wider than the box and would cover a line leading beside the box.
 
-		:param chains:      The nodes of each chain, from its first to its last rank.
-		:param chainEdges:  The edges of each chain.
-		:param sources:     For each end, if it is at the source of its edge (else at its destination).
-		:param edgeLabels:  Text, size along a rank and size across the ranks of each edge's label, by edge.
-		:param endSide:     For each end, its abstract side.
-		:param endPosition: For each end, its position relative to the box' center.
-		:param sizes:       The size of each vertex' box along its rank.
-		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
-		:param lowRoom:     For each vertex, the room its lanes need on its west side.
-		:param highRoom:    For each vertex, the room its lanes need on its east side.
-		:returns:           A 2-tuple consisting of:
+		:param chains:       The nodes of each chain, from its first to its last rank.
+		:param chainEdges:   The edges of each chain.
+		:param sources:      For each end, if it is at the source of its edge (else at its destination).
+		:param edgeLabels:   Text, size along a rank and size across the ranks of each edge's label, by edge.
+		:param endSide:      For each end, its abstract side.
+		:param endPosition:  For each end, its position relative to the box' center.
+		:param sizes:        The size of each vertex' box along its rank.
+		:param westLoopRoom: For each vertex, the room of its self-loops and their labels on its west side.
+		:param eastLoopRoom: For each vertex, the room of its self-loops and their labels on its east side.
+		:param lowRoom:      For each vertex, the room its lanes need on its west side.
+		:param highRoom:     For each vertex, the room its lanes need on its east side.
+		:returns:            A 2-tuple consisting of:
 
-		                    * A dictionary of the labels at the start of their line:
+		                     * A dictionary of the labels at the start of their line:
 
-		                      * Key: the number of the chain.
-		                      * Value: a 3-tuple consisting of:
+		                       * Key: the number of the chain.
+		                       * Value: a 3-tuple consisting of:
 
-		                        * The number of the end at the source of the edge.
-		                        * The number of the source's node.
-		                        * The smallest coordinate of the label along the rank, relative to the box' center.
+		                         * The number of the end at the source of the edge.
+		                         * The number of the source's node.
+		                         * The smallest coordinate of the label along the rank, relative to the box' center.
 
-		                    * The edges, whose labels need a rank: all labelled edges leaving a side, on which a label has
-		                      no place.
+		                     * The edges, whose labels need a rank: all labelled edges leaving a side, on which a label has
+		                       no place.
 		"""
 		sides: dict[tuple[int, PortSide], list[int]] = {}
 		for end, side in enumerate(endSide):
@@ -3191,10 +3349,10 @@ class LayeredLayout(
 					if gap in taken:
 						continue
 					elif gap == 0:
-						hasRoom =  lowRoom[node] == 0 or spacing + size - position <= sizes[node] / 2
+						hasRoom =  lowRoom[node] == 0 or spacing + size - position <= sizes[node] / 2 + westLoopRoom[node]
 						distance = spacing
 					elif gap > last:
-						hasRoom =  highRoom[node] == 0 or spacing + size + position <= sizes[node] / 2 + loopRoom[node]
+						hasRoom =  highRoom[node] == 0 or spacing + size + position <= sizes[node] / 2 + eastLoopRoom[node]
 						distance = spacing
 					else:
 						other = lines[gap - 1 if gap == number else gap]

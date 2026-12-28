@@ -32,15 +32,16 @@
 Unit tests for :mod:`pyTooling.Graph.Layout.Routing`: ports and edge routes of the layered layout.
 """
 from random                         import Random
-from typing                         import Hashable
+from typing                         import Any, Hashable, Iterable
 
+from pyTooling.Cartesian2D          import Size2D
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, PortSide, Port, GraphLayout
 from pyTooling.Graph.Layout.Layered import BoxStyle, EdgeRouting, LayeredLayout
 from pyTooling.Testing              import Testcase
 
 from tests.unit.Graph.Layout.Corpus import longSkipEdge, fan, randomGraph, completeBipartite, routesThroughBoxes, \
-                                           routeOverlaps, junctionsOffRoutes, endsOffBorders, crossings
+                                           routeOverlaps, junctionsOffRoutes, endsOffBorders, crossings, labelOverlaps
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -1218,6 +1219,160 @@ class Arrowheads(Testcase):
 	def test_Polyline_Default(self) -> None:
 		"""An arrowhead shorter than the rank spacing leaves the ranks the rank spacing apart."""
 		self.assertEqual(5, self._PolylineGap(4))
+
+
+class SelfLoops(Testcase):
+	"""Self-loops at a requested port."""
+
+	@staticmethod
+	def _Layout(ports: Iterable[Port], **settings: Any) -> GraphLayout:
+		graph =  Graph()
+		vertex = Vertex(vertexID="A", graph=graph)
+		loops =  {vertex.EdgeToVertex(vertex): port for port in ports}
+
+		return LayeredLayout(port=lambda vertex, edge: loops[edge], **settings).Compute(graph)
+
+	def test_Side(self) -> None:
+		"""A self-loop is on the requested side, if the side faces along the rank."""
+		for direction in LayoutDirection:
+			sides = (PortSide.North, PortSide.South) if direction.IsHorizontal else (PortSide.West, PortSide.East)
+			for side in sides:
+				with self.subTest(direction=direction.name, side=side.name):
+					layout = self._Layout([Port(side)], direction=direction)
+					route =  layout.Routes[0]
+					box =    layout.Placements[0].BoundingBox
+
+					self.assertIs(side, route.SourceSide)
+					self.assertIs(side, route.DestinationSide)
+					self.assertEqual([], routesThroughBoxes(layout))
+					if side is PortSide.West:
+						self.assertEqual([box.MinX, box.MinX], [route.Start.X, route.End.X])
+						self.assertEqual(box.MinX - 10, route.BoundingBox.MinX)
+					elif side is PortSide.East:
+						self.assertEqual([box.MaxX, box.MaxX], [route.Start.X, route.End.X])
+						self.assertEqual(box.MaxX + 10, route.BoundingBox.MaxX)
+					elif side is PortSide.North:
+						self.assertEqual([box.MinY, box.MinY], [route.Start.Y, route.End.Y])
+						self.assertEqual(box.MinY - 10, route.BoundingBox.MinY)
+					else:
+						self.assertEqual([box.MaxY, box.MaxY], [route.Start.Y, route.End.Y])
+						self.assertEqual(box.MaxY + 10, route.BoundingBox.MaxY)
+
+	def test_Side_FacingRanks(self) -> None:
+		"""A self-loop requested on a side facing another rank stays on the default side."""
+		for side in (PortSide.North, PortSide.South):
+			with self.subTest(side=side.name):
+				self.assertIs(PortSide.East, self._Layout([Port(side, offset=4)]).Routes[0].SourceSide)
+
+	def test_Offset(self) -> None:
+		"""A self-loop's ends are around the requested offset, the port spacing apart."""
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				side =   PortSide.South if direction.IsHorizontal else PortSide.East
+				size =   Size2D(100, 100)
+				layout = self._Layout([Port(side, offset=30)], direction=direction, size=lambda vertex: size, portSpacing=8)
+				route =  layout.Routes[0]
+				box =    layout.Placements[0].BoundingBox
+
+				if direction.IsHorizontal:
+					positions = [route.Start.X - box.MinX, route.End.X - box.MinX]
+				else:
+					positions = [route.Start.Y - box.MinY, route.End.Y - box.MinY]
+
+				self.assertEqual([26, 34], sorted(positions))
+
+	def test_Offset_Header(self) -> None:
+		"""The offset counts from the separator of the header row."""
+		layout =    self._Layout([Port(PortSide.West, offset=20)], boxStyle=lambda vertex: BoxStyle(header=True))
+		route =     layout.Routes[0]
+		placement = layout.Placements[0]
+
+		self.assertAlmostEqual(
+			placement.BoundingBox.MinY + placement.Header + 20, (route.Start.Y + route.End.Y) / 2
+		)
+
+	def test_Offset_Corner(self) -> None:
+		"""At a corner, a self-loop is moved onto the side; beyond the side, the box grows."""
+		layout =      self._Layout([Port(PortSide.East, offset=0), Port(PortSide.East, offset=95)])
+		first, last = layout.Routes
+		box =         layout.Placements[0].BoundingBox
+
+		self.assertEqual([0, 10], [first.Start.Y - box.MinY, first.End.Y - box.MinY])
+		self.assertEqual([90, 100], [last.Start.Y - box.MinY, last.End.Y - box.MinY])
+		self.assertEqual(100, box.MaxY - box.MinY)
+
+	def test_Offset_Distances(self) -> None:
+		"""Self-loops at different heights are equally far from the box; at the same height, they are nested."""
+		size =   Size2D(100, 100)
+		layout = self._Layout(
+			[Port(PortSide.East, offset=offset) for offset in (30, 30, 70)], size=lambda vertex: size
+		)
+		box =    layout.Placements[0].BoundingBox
+
+		self.assertEqual([10, 20, 10], [route.BoundingBox.MaxX - box.MaxX for route in layout.Routes])
+		self.assertEqual([10, 20, 10], [route.End.Y - route.Start.Y for route in layout.Routes])
+
+	def test_Offset_PortSpacing(self) -> None:
+		"""Without a port spacing, the ends are the edge spacing apart."""
+		route = self._Layout([Port(PortSide.East, offset=9)], portSpacing=0, edgeSpacing=6).Routes[0]
+
+		self.assertEqual(6, route.End.Y - route.Start.Y)
+
+	def test_Labels(self) -> None:
+		"""The labels are beside their self-loops on both sides, inside the next self-loop."""
+		for side in (PortSide.West, PortSide.East):
+			with self.subTest(side=side.name):
+				layout = self._Layout([Port(side, offset=30)] * 2, edgeLabel=lambda edge: "two\nlines")
+				box =    layout.Placements[0].BoundingBox
+
+				inner, outer = layout.Routes
+
+				label = inner.Labels[0].BoundingBox
+
+				self.assertEqual([], labelOverlaps(layout))
+				self.assertLess(outer.Start.Y, label.MinY)
+				self.assertGreater(outer.End.Y, label.MaxY)
+				if side is PortSide.West:
+					self.assertLess(outer.BoundingBox.MinX, label.MinX)
+					self.assertLess(label.MaxX, inner.BoundingBox.MinX)
+				else:
+					self.assertGreater(outer.BoundingBox.MaxX, label.MaxX)
+					self.assertGreater(label.MinX, inner.BoundingBox.MaxX)
+
+				self.assertLessEqual(box.MinY, outer.Start.Y)
+				self.assertGreaterEqual(box.MaxY, outer.End.Y)
+
+	def test_NamedPort(self) -> None:
+		"""A self-loop is around the named port, which the edge port function names."""
+		graph =  Graph()
+		vertex = Vertex(vertexID="A", graph=graph)
+		vertex.EdgeToVertex(vertex)
+		pins =   {name: Port(PortSide.West, order=order) for order, name in enumerate(("d", "en", "clk"))}
+		layout = LayeredLayout(ports=lambda vertex: pins, edgePort=lambda vertex, edge: "en").Compute(graph)
+		route =  layout.Routes[0]
+
+		self.assertIs(PortSide.West, route.SourceSide)
+		self.assertIsNone(route.SourcePort)
+		self.assertAlmostEqual(
+			layout.Placements[0].Ports["en"].Position.Y, (route.Start.Y + route.End.Y) / 2
+		)
+
+	def test_Lane(self) -> None:
+		"""A lane beside the box leads around the self-loops of its side."""
+		graph = Graph()
+		upper = Vertex(vertexID="upper", graph=graph)
+		lower = Vertex(vertexID="lower", graph=graph)
+		edge =  upper.EdgeToVertex(lower)
+		loop =  upper.EdgeToVertex(upper)
+		size =  Size2D(60, 60)
+		ports = {edge: Port(PortSide.West, offset=10), loop: Port(PortSide.West, offset=40)}
+
+		layout = LayeredLayout(
+			size=lambda vertex: size, port=lambda vertex, edge: ports[edge] if vertex is upper else None
+		).Compute(graph)
+
+		self.assertLess(layout.GetRoute(edge).BoundingBox.MinX, layout.GetRoute(loop).BoundingBox.MinX)
+		self.assertEqual([], routesThroughBoxes(layout))
 
 
 class Tracks(Testcase):

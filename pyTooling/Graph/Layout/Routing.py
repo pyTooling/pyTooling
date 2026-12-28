@@ -695,17 +695,18 @@ class RoutingMixin(
 
 	def _AssignPorts(
 		self,
-		connections: _Connections,
-		sources:     list[bool],
-		westRanks:   list[float],
-		eastRanks:   list[float],
-		ranks:       list[list[int]],
-		rankOf:      list[int],
-		position:    list[int],
-		sizes:       list[float],
-		depths:      list[float],
-		loopRoom:    list[float],
-		reserves:    list[float]
+		connections:  _Connections,
+		sources:      list[bool],
+		westRanks:    list[float],
+		eastRanks:    list[float],
+		ranks:        list[list[int]],
+		rankOf:       list[int],
+		position:     list[int],
+		sizes:        list[float],
+		depths:       list[float],
+		westLoopRoom: list[float],
+		eastLoopRoom: list[float],
+		reserves:     list[float]
 	) -> tuple[
 		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
 		list[dict[Hashable, tuple[PortSide, float]]]
@@ -718,31 +719,34 @@ class RoutingMixin(
 		end uses, takes room on its side, too. The connection points, whose order isn't given, are sorted by the position
 		of their line's other end, its port included, in the order, in which their lines meet the channel.
 
-		:param connections: The connections of the chains' ends to the boxes.
-		:param sources:     For each end, if it is at the source of its edge (else at its destination).
-		:param westRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the west.
-		:param eastRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the east.
-		:param ranks:       The nodes of each rank, in order.
-		:param rankOf:      The rank of each node.
-		:param position:    The index of each node in its rank.
-		:param sizes:       The size of each vertex' box along its rank, grown in place.
-		:param depths:      The size of each vertex' box across the ranks, grown in place.
-		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
-		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
-		                    or ``0.0``; no port is spread there, and their offsets count from the separator.
-		:returns:           An 8-tuple consisting of:
+		:param connections:  The connections of the chains' ends to the boxes.
+		:param sources:      For each end, if it is at the source of its edge (else at its destination).
+		:param westRanks:    For each end, its rank among the ends of its node, if its line leads around the box on the
+		                     west.
+		:param eastRanks:    For each end, its rank among the ends of its node, if its line leads around the box on the
+		                     east.
+		:param ranks:        The nodes of each rank, in order.
+		:param rankOf:       The rank of each node.
+		:param position:     The index of each node in its rank.
+		:param sizes:        The size of each vertex' box along its rank, grown in place.
+		:param depths:       The size of each vertex' box across the ranks, grown in place.
+		:param westLoopRoom: For each vertex, the room of its self-loops and their labels on its west side.
+		:param eastLoopRoom: For each vertex, the room of its self-loops and their labels on its east side.
+		:param reserves:     The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                     or ``0.0``; no port is spread there, and their offsets count from the separator.
+		:returns:            An 8-tuple consisting of:
 
-		                    * For each end, its abstract side.
-		                    * For each end, its position relative to the box' center: along the rank on the north and south
-		                      side, across the ranks on the west and east side.
-		                    * For each end, the offset along the rank, at which the route meets the channel, relative to the
-		                      box' center.
-		                    * For each end, the distance of the line leading around the box from the box' border; ``0`` for
-		                      other lines.
-		                    * For each end, the key of its line leaving the box.
-		                    * For each vertex, the room its lanes need on its west side.
-		                    * For each vertex, the room its lanes need on its east side.
-		                    * For each vertex, the abstract side and position of each named port by name.
+		                     * For each end, its abstract side.
+		                     * For each end, its position relative to the box' center: along the rank on the north and south
+		                       side, across the ranks on the west and east side.
+		                     * For each end, the offset along the rank, at which the route meets the channel, relative to
+		                       the box' center.
+		                     * For each end, the distance of the line leading around the box from the box' border; ``0`` for
+		                       other lines.
+		                     * For each end, the key of its line leaving the box.
+		                     * For each vertex, the room its lanes need on its west side.
+		                     * For each vertex, the room its lanes need on its east side.
+		                     * For each vertex, the abstract side and position of each named port by name.
 		"""
 		endSide, endKey, _, points, slots, lines, lane, other, namedKeys, rooms, _ = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -875,7 +879,7 @@ class RoutingMixin(
 
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
 		# the ports leading around the box. The innermost lane is max(edgeSpacing, arrowLength) from the box, the others
-		# edgeSpacing apart; on the east side, the lanes follow the self-loops.
+		# edgeSpacing apart; the lanes follow the self-loops.
 		innermost = max(self._edgeSpacing, self._arrowLength)
 		for node in range(vertexCount):
 			for laneSide in (PortSide.West, PortSide.East):
@@ -883,7 +887,7 @@ class RoutingMixin(
 				down =   sorted((key for key in direct if slots[key][0] % 2 == 0), key=lambda key: -endPosition[slots[key][0]])
 				up =     sorted((key for key in direct if slots[key][0] % 2 == 1), key=lambda key: endPosition[slots[key][0]])
 
-				loopWidth = loopRoom[node] if laneSide is PortSide.East else 0.0
+				loopWidth = eastLoopRoom[node] if laneSide is PortSide.East else westLoopRoom[node]
 				if loopWidth == 0:
 					nearest = sizes[node] / 2 + innermost
 				else:
