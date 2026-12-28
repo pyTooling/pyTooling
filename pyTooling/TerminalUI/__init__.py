@@ -540,13 +540,12 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		from argparse  import ArgumentError
 		from traceback import walk_tb
 
-		if isinstance(ex, ArgumentError):
-			self.PrintArgumentError(ex)
-
 		if isinstance(ex, BrokenPipeError):
 			for frame, _ in walk_tb(ex.__traceback__):
 				if frame.f_code.co_name in ("WriteToStdOut", "WriteLineToStdOut") and frame.f_locals.get("self") is self:
 					self.ExitOnBrokenPipe()
+		elif isinstance(ex, ArgumentError):
+			self.PrintArgumentError(ex)
 
 		message = self._ExceptionReport(
 			ex,
