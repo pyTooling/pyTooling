@@ -143,7 +143,7 @@ class ExceptionReports(Testcase):
 					self.assertIn("                    Unknown key: {}.", output)
 
 	def test_ArgumentError(self) -> None:
-		"""A wrong command line is no bug: it's printed with the usage, without traceback, and exits with 2."""
+		"""A wrong command line is printed as message and usage, and exits with 2."""
 		ex = ArgumentError(None, "invalid choice: '{x}'")
 		ex.add_note("usage: program [-h]\n               {add,remove} ...")
 		for method in ("PrintException", "PrintArgumentError"):

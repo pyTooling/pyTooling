@@ -528,8 +528,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		:meth:`WriteLineToStdOut`) isn't printed: the reader of ``STDOUT`` closed the pipe, so the application exits
 		quietly via :meth:`ExitOnBrokenPipe`. Other broken pipes, e.g. to a subprocess, are printed as any exception.
 
-		An :exc:`~argparse.ArgumentError` is a mistake of the user, e.g. a mistyped command, not of the program: it's
-		printed by :meth:`PrintArgumentError`.
+		An :exc:`~argparse.ArgumentError`, e.g. for a mistyped command, is printed by :meth:`PrintArgumentError`.
 
 		.. seealso::
 
@@ -648,9 +647,8 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 		"""
 		Print a mistake in the command line.
 
-		A mistyped command or option is a mistake of the user, so this printer does **not** report a bug: there is no
-		traceback, and no invitation to open an issue. The message is followed by the exception's notes: the usage of the
-		parser, which :meth:`ArgParseHelperMixin.Run() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run>` adds.
+		The message is followed by the exception's notes: the usage of the parser, which
+		:meth:`ArgParseHelperMixin.Run() <pyTooling.Attributes.ArgParse.ArgParseHelperMixin.Run>` adds.
 
 		:param ex: The exception to print.
 		:returns:  Never - the method exits the application with :attr:`COMMAND_LINE_ERROR_EXIT_CODE`.

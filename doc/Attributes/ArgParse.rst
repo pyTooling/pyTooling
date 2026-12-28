@@ -426,9 +426,10 @@ as :mod:`argparse` does:
        super().__init__()
        ArgParseHelperMixin.__init__(self, allowUnknownArguments=False, prog="program")
 
-**A mistake in the command line is no bug of the program.** The exception carries the usage of the command as note, and
-:meth:`TerminalBaseApplication.PrintException() <pyTooling.TerminalUI.TerminalBaseApplication.PrintException>` prints it
-without a traceback, and exits with code 2:
+**A wrong command line ends the program with a message, the usage of the command, and exit code 2.** The raised
+:exc:`~argparse.ArgumentError` carries the usage as note;
+:meth:`TerminalBaseApplication.PrintException() <pyTooling.TerminalUI.TerminalBaseApplication.PrintException>` prints
+both:
 
 .. code-block:: console
 

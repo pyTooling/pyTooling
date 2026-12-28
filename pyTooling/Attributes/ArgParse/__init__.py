@@ -682,7 +682,6 @@ class ArgParseHelperMixin(metaclass=ExtendedType, mixin=True):
 				else:
 					raise ArgumentError(None, message)
 		except ArgumentError as ex:
-			# imported here, as a test might have replaced the list
 			from sys import argv as commandLine
 
 			arguments = commandLine[1:] if argv is None else argv
