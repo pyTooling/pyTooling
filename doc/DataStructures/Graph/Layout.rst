@@ -117,7 +117,9 @@ feedback edges run beside the ranks.
   ``edgeLabel=lambda edge: edge.Value``; parameter ``edgeLabelPosition`` places it in the middle of its edge or at its
   start, next to the source; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
-* A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
+* A self-loop is drawn as a loop beside its vertex, by default on the side facing the end of the rank (``TopToBottom``:
+  east), or at its requested port, see :ref:`STRUCT/Graph/Layout/Ports`. Several edges between the same vertices are
+  drawn side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
   track; the points, where a route branches off, are its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. A bus
   with a dogleg has its part from the port on one track and its branches on the other; its junctions move to the
@@ -236,6 +238,25 @@ innermost lane, like the innermost self-loop, is at least an arrowhead's length 
      return Port(PortSide.West, order=vertex["inputs"].index(edge["signal"]))
 
    layout = LayeredLayout(direction=LayoutDirection.LeftToRight, port=port).Compute(graph)
+
+**A self-loop has one port for both ends**, as the port function gets the same vertex and edge for them. The loop is
+around the port's offset, its ends are ``portSpacing`` apart; without an offset, it's around the middle of the side.
+Self-loops at the same port are nested, those at different offsets are equally far from the box, unless they overlap. A
+self-loop goes to a side facing along the rank: west or east in a vertical layout, north or south in a horizontal one.
+If another side is requested, it's drawn on its default side. The order of a port has no effect on a self-loop.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   # a self-loop at the row of the box, to which it belongs
+   def port(vertex: Vertex, edge: Edge) -> Nullable[Port]:
+     if edge.Source is edge.Destination:
+       return Port(PortSide.East, offset=edge["row"] * ROW_HEIGHT + ROW_HEIGHT / 2)
+
+     return None
+
+   layout = LayeredLayout(port=port).Compute(graph)
 
 A named port is one connection point: edges naming it share it. Without merging, each of them leaves the port on its
 own line to its own track, through its own lane, if the port needs one, and without junctions; their lines overlap from
@@ -744,7 +765,8 @@ of a vertical layout, on the south side of a horizontal one, where self-loops ar
 * The shortest feedback edge, counted in ranks, runs nearest to the ranks, the longer ones around it.
 * A box in the middle of its rank has other boxes or long edges between it and the feedback edges' side: the edge leaves
   or enters it on the side facing the next rank like by default, and runs to the feedback edges' side in the channel
-  between the ranks. So do an edge at a box with self-loops and, with ``mergeEdges=True``, the edges of a bus.
+  between the ranks. So do an edge at a box with self-loops on this side and, with ``mergeEdges=True``, the edges of
+  a bus.
 * A port, which the port function or a named port requests, wins (see :ref:`STRUCT/Graph/Layout/Ports`).
 * The feedback edges' labels are beside their lines, away from the ranks, in the rank in the middle or, with
   :attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, in the rank next to the
