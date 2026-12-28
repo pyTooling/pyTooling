@@ -1711,12 +1711,23 @@ class CommandErrors(Testcase):
 			self._Program().Run(["add", "--title=x", "--nothing"], enableAutoComplete=False)
 
 		self.assertEqual("unrecognized arguments: --nothing", str(context.exception))
+		self.assertEqual(1, len(context.exception.__notes__))
+		self.assertRegex(context.exception.__notes__[0], r"^usage: \S.* add \[-h\] --title TEXT$")
 
 	def test_UnknownCommand(self) -> None:
 		with self.assertRaises(ArgumentError) as context:
 			self._Program().Run(["nothing"], enableAutoComplete=False)
 
 		self.assertTrue(str(context.exception).startswith("argument {add}: invalid choice: 'nothing'"))
+		self.assertEqual(1, len(context.exception.__notes__))
+		self.assertRegex(context.exception.__notes__[0], r"^usage: \S.* \{add\} \.\.\.$")
+
+	def test_UnknownCommand_SysArgv(self) -> None:
+		"""Without parameter 'argv', the command is looked up in the program's command line."""
+		with patch("sys.argv", ["program", "add", "--nothing"]), self.assertRaises(ArgumentError) as context:
+			self._Program().Run(enableAutoComplete=False)
+
+		self.assertIn(" add ", context.exception.__notes__[0])
 
 	def test_MissingValue(self) -> None:
 		with self.assertRaises(ArgumentError) as context:

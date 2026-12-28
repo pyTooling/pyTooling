@@ -177,6 +177,12 @@ exit codes are class variables, so an application can override them:
 +-------------------------------------------+-----------+-------------------------------------------------------------+
 | **Class variable**                        | **Value** | **Used when**                                               |
 +===========================================+===========+=============================================================+
+| ``ERROR_EXIT_CODE``                       | 1         | A known error ended the application.                        |
++-------------------------------------------+-----------+-------------------------------------------------------------+
+| ``COMMAND_LINE_ERROR_EXIT_CODE``          | 2         | The command line is wrong, e.g. a mistyped command.         |
++-------------------------------------------+-----------+-------------------------------------------------------------+
+| ``BROKEN_PIPE_EXIT_CODE``                 | 141       | The reader of ``STDOUT`` closed the pipe.                   |
++-------------------------------------------+-----------+-------------------------------------------------------------+
 | ``NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE``   | 240       | An unimplemented function or abstract method was called.    |
 +-------------------------------------------+-----------+-------------------------------------------------------------+
 | ``UNHANDLED_EXCEPTION_EXIT_CODE``         | 241       | An exception reached the topmost exception handler.         |
@@ -276,6 +282,15 @@ constant of :class:`~pyTooling.TerminalUI.TerminalBaseApplication`, so a derived
      - 
      - success
      - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit`
+   * - ``1``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.ERROR_EXIT_CODE`
+     - a known error ended the application, e.g. an unreadable input file
+     - the application itself, by :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.Exit`
+   * - ``2``
+     - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.COMMAND_LINE_ERROR_EXIT_CODE`
+     - the command line is wrong, e.g. a mistyped command
+     - :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintArgumentError`,
+       :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException`
    * - ``141``
      - :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.BROKEN_PIPE_EXIT_CODE`
      - the reader of ``STDOUT`` closed the pipe, e.g. ``| head``
@@ -307,7 +322,7 @@ constant of :class:`~pyTooling.TerminalUI.TerminalBaseApplication`, so a derived
 
    An exit code is 8 bits wide: a process can return 0 to 255 to its parent (`POSIX exit()
    <https://pubs.opengroup.org/onlinepubs/9799919799/functions/exit.html>`__, ``status & 0377``). Some values have a
-   common meaning, so pyTooling's exit codes avoid them:
+   common meaning. pyTooling uses ``1`` and ``2`` as usual, and its other exit codes avoid them:
 
    * ``0`` - success; ``1`` - any other error, also Python's exit code for an uncaught exception; ``2`` - a wrong
      command line (`sys.exit() <https://docs.python.org/3/library/sys.html#sys.exit>`__: *Unix programs generally use 2
