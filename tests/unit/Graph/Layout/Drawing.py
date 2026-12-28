@@ -38,8 +38,9 @@ from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, Lin
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, \
-                                           CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, LineMarker, FILLED_ARROW, \
+                                           HOLLOW_ARROW, OPEN_ARROW, HOLLOW_DIAMOND, Circle, Polygon, CorneredPolygon, \
+                                           Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Subgraph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
@@ -88,6 +89,18 @@ class Settings(Testcase):
 		self.assertEqual(ArcCorner(3), builder.VertexCorner)
 		self.assertEqual(BezierCorner(), builder.EdgeCorner)
 
+	def test_Markers(self) -> None:
+		builder = CanvasBuilder(edgeStartMarker=HOLLOW_DIAMOND, edgeEndMarker=None)
+
+		self.assertIs(HOLLOW_DIAMOND, builder.EdgeStartMarker)
+		self.assertIsNone(builder.EdgeEndMarker)
+
+	def test_Markers_Default(self) -> None:
+		builder = CanvasBuilder()
+
+		self.assertIsNone(builder.EdgeStartMarker)
+		self.assertIs(FILLED_ARROW, builder.EdgeEndMarker)
+
 	def test_VertexCorner_Float(self) -> None:
 		with self.assertRaises(TypeError) as context:
 			CanvasBuilder(vertexCorner=3.0)
@@ -124,6 +137,8 @@ class Settings(Testcase):
 			({"groupStroke": RED},   TypeError,  "Parameter 'groupStroke' is not of type 'Stroke'."),
 			({"frameStroke": None},  ValueError, "Parameter 'frameStroke' is None."),
 			({"frameStroke": RED},   TypeError,  "Parameter 'frameStroke' is not of type 'Stroke'."),
+			({"edgeStartMarker": 8}, TypeError,  "Parameter 'edgeStartMarker' is not of type 'LineMarker'."),
+			({"edgeEndMarker": 8},   TypeError,  "Parameter 'edgeEndMarker' is not of type 'LineMarker'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -344,6 +359,89 @@ class Build(Testcase):
 		EdgeLabelPlacement("label", BoundingBox2D(15, 15, 35, 23), parent=route)
 
 		return layout
+
+	def test_Edge_Markers(self) -> None:
+		"""The line runs from the rear of the start marker to the tip of an open arrowhead."""
+		builder =              CanvasBuilder(margin=0, edgeStartMarker=HOLLOW_DIAMOND, edgeEndMarker=OPEN_ARROW)
+		line, diamond, arrow = builder.Build(self._BentLayout()).Children[0].Children
+
+		self.assertTupleEqual(((5, 22), (5, 25), (45, 25), (45, 40)), tuple(point.ToTuple() for point in line.Points))
+		self.assertTupleEqual((5, 10), diamond.Points[0].ToTuple())
+		self.assertTupleEqual((5, 22), diamond.Points[2].ToTuple())
+		self.assertIsNone(diamond.Fill)
+		self.assertIsInstance(arrow, Polyline)
+		self.assertTupleEqual((45, 40), arrow.Points[1].ToTuple())
+
+		label = line.Labels[0]
+		self.assertEqual(25, label.Position.X + label.Text.Position.X)
+		self.assertEqual(19, label.Position.Y + label.Text.Position.Y)
+
+	def test_Edge_Markers_Corner(self) -> None:
+		builder = CanvasBuilder(margin=0, edgeStartMarker=HOLLOW_DIAMOND, edgeCorner=ArcCorner(10))
+		line =    builder.Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertIsInstance(line, Path)
+		self.assertTupleEqual((5, 22), line.Points[0].ToTuple())
+		self.assertTupleEqual((45, 32), line.Points[-1].ToTuple())
+
+	def test_Edge_Markers_None(self) -> None:
+		group = CanvasBuilder(margin=0, edgeEndMarker=None).Build(self._BentLayout()).Children[0]
+		line, = group.Children
+
+		self.assertTupleEqual(((5, 10), (5, 25), (45, 25), (45, 40)), tuple(point.ToTuple() for point in line.Points))
+
+	def test_Edge_Markers_ArrowSize(self) -> None:
+		"""A filled arrowhead has the builder's arrow length and width at both ends."""
+		builder =       CanvasBuilder(margin=0, arrowLength=5, arrowWidth=4, edgeStartMarker=FILLED_ARROW)
+		_, start, end = builder.Build(self._BentLayout()).Children[0].Children
+
+		for arrow, expected in (
+			(start, ((5, 10), (7, 15), (3, 15))),
+			(end,   ((45, 40), (43, 35), (47, 35)))
+		):
+			self.assertTupleEqual(expected, tuple(point.ToTuple() for point in arrow.Points))
+
+	def test_Edge_Markers_Covered(self) -> None:
+		"""A marker as long as the whole edge leaves a line without length, which carries the labels."""
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(0, 15, 10, 25), 1, 0, parent=layout)
+		EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 15)), parent=layout)
+		line, arrow = CanvasBuilder(margin=0).Build(layout).Children[0].Children
+
+		self.assertEqual(0, line.Length)
+		self.assertTupleEqual(((5, 15), (2, 10), (8, 10)), tuple(point.ToTuple() for point in arrow.Points))
+
+	def test_Edge_Markers_PerEdge(self) -> None:
+		class Builder(CanvasBuilder):
+			def _EdgeStartMarker(self, route: EdgeRoute, arrowLength: float) -> Nullable[LineMarker]:
+				return HOLLOW_DIAMOND if route.Edge.Destination.ID == "B" else None
+
+			def _EdgeEndMarker(self, route: EdgeRoute, arrowLength: float) -> Nullable[LineMarker]:
+				return HOLLOW_ARROW if route.Edge.Destination.ID == "C" else super()._EdgeEndMarker(route, arrowLength)
+
+		graph =  Graph()
+		source = Vertex(vertexID="A", graph=graph)
+		toB =    source.EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		toC =    source.EdgeToVertex(Vertex(vertexID="C", graph=graph))
+		layout = LayeredLayout().Compute(graph)
+		shapes = {child.Value: child.Children for child in Builder().Build(layout).Children if isinstance(child, Group2D)}
+
+		self.assertEqual(3, len(shapes[toB]))
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), shapes[toB][2].Fill)
+		self.assertEqual(2, len(shapes[toC]))
+		self.assertIsNone(shapes[toC][1].Fill)
+
+	def test_Edge_Dashed(self) -> None:
+		"""The line of a dashed edge is dashed, the outline of its arrowhead is solid."""
+		stroke =          Stroke(2, RED, LineStyle.Dashed)
+		line, arrowhead = CanvasBuilder(edgeStroke=stroke).Build(self._BentLayout()).Children[0].Children
+
+		self.assertEqual(stroke, line.Stroke)
+		self.assertEqual(Stroke(2, RED), arrowhead.Stroke)
 
 	def test_Edge_Straight(self) -> None:
 		line = CanvasBuilder(margin=0).Build(self._BentLayout()).Children[0].Children[0]

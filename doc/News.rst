@@ -24,6 +24,13 @@ Version 10.x (2026)
        bar, a cross, or any shape or group, e.g. ``ArrowMarker(filled=False)``
        (:ref:`STRUCT/Cartesian2D/LineMarkers`).
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * ``CanvasBuilder(edgeStartMarker=..., edgeEndMarker=...)`` selects the line markers at the start and end of the
+       edges, like a hollow arrowhead. A derived class selects them per edge by overriding
+       :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStartMarker` and
+       :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeEndMarker`.
+
    * :mod:`pyTooling.TerminalUI`
 
      * Constants for two common exit codes:
@@ -53,6 +60,8 @@ Version 10.x (2026)
 
    * :mod:`pyTooling.Graph.Layout`
 
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` drew the outline of an arrowhead dashed, if the edge is
+       dashed. It is solid now.
      * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
        the line, if the line was bent at the junction or close to it. The bend stays sharp there.
      * With ``mergeEdges=True`` and ports requested without a name, an edge closing a cycle and an edge from the
