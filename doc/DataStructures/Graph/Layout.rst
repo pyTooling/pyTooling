@@ -1491,7 +1491,8 @@ The builder's corner forms (:ref:`corner cutting <STRUCT/Cartesian2D/CornerCutti
 layout. With ``edgeCorner``, a route is drawn as a :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut by
 the corner form: rounded by an :class:`~pyTooling.Cartesian2D.ArcCorner`, smoothed into a curve through the midpoints
 of the route's lines by a :class:`~pyTooling.Cartesian2D.BezierCorner`, or chamfered by a
-:class:`~pyTooling.Cartesian2D.ChamferCorner`; each limited to half the shorter line at its bend. The line keeps its
+:class:`~pyTooling.Cartesian2D.ChamferCorner`; each limited to half the shorter line at its bend. A bend at a junction
+stays sharp, and no corner form reaches beyond a junction, so the junction's dot is on the line. The line keeps its
 start and its end at the arrowhead's base, so the arrowhead stays on the route's last line. With ``vertexCorner``, a
 vertex' box is a :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon` with that form at each corner. A derived class
 shapes each box by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexCorner`, like rounded states

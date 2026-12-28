@@ -10,6 +10,17 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.11.0 - unreleased <pyTooling/pyTooling/releases/v10.11.0>`
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
+       the line, if the line was bent at the junction or close to it. The bend stays sharp there.
+     * A junction was missing in a layout with ``mergeEdges=True``, if the coordinates of its lines differed by a
+       rounding error.
+
 .. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
 
    .. rubric:: New Features
