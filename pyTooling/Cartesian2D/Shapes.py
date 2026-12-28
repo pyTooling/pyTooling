@@ -1073,8 +1073,8 @@ class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate])
 	@readonly
 	def DecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
 		"""
-		Read-only property to return the smallest axis-aligned bounding box enclosing the shape, its stroke, its port
-		markers and its labels.
+		Read-only property to return the smallest axis-aligned bounding box enclosing the shape, its stroke, the markers at
+		the ends of a line, its port markers and its labels.
 
 		A stroke is drawn centered on the outline, so it adds half its width on each side. The tip of a corner with an acute
 		angle can lie outside of the bounding box.
@@ -1084,18 +1084,20 @@ class Shape(Element2D[Coordinate], LabelsMixin, PortsMixin, Generic[Coordinate])
 
 		:returns: A new bounding box.
 		"""
-		return self._UniteMarkerBoxes(self._UniteLabelBoxes(self._AddStrokeMargin(self.BoundingBox)))
+		box = self._UniteLineMarkerBoxes(self._AddStrokeMargin(self.BoundingBox), 0, 1)
+		return self._UniteMarkerBoxes(self._UniteLabelBoxes(box))
 
 	def _RotatedDecoratedBoundingBox(self, sine: float, cosine: float) -> BoundingBox2D[float]:
 		"""
-		Compute the axis-aligned bounding box of the shape, its stroke, its port markers and its labels rotated about the
-		shape's frame's origin.
+		Compute the axis-aligned bounding box of the shape, its stroke, the markers at the ends of a line, its port markers
+		and its labels rotated about the shape's frame's origin.
 
 		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the shape's frame.
 		"""
-		box = self._UniteRotatedMarkerBoxes(self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine)), sine, cosine)
+		box = self._UniteLineMarkerBoxes(self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine)), sine, cosine)
+		box = self._UniteRotatedMarkerBoxes(box, sine, cosine)
 		return self._UniteRotatedLabelBoxes(box, sine, cosine)
 
 	def _AcceptsLabel(self, label: Label) -> bool:
@@ -9640,6 +9642,14 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 		_, direction = self._PointAndDirectionAt(fraction * length, lengths)
 		return self._NormalOf(direction)
 
+	def _OpenSegments(self) -> tuple[Segment2D[Coordinate], ...]:
+		"""
+		Return the segments of the line, whose ends can have a marker.
+
+		:returns: A tuple containing the segments, in drawing order; it is empty for a closed path, which has no ends.
+		"""
+		return () if self._closed else self._segments
+
 	def _SegmentLengths(self) -> tuple[float, ...]:
 		"""
 		Compute the lengths of the path's segments, numerically for an elliptical arc or a Bezier curve.
@@ -9688,32 +9698,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 			length =   lengths[index]
 			distance = length
 
-		segment = self._segments[index]
-		start =   segment._start
-		if isinstance(segment, LineSegment2D):
-			end = segment._end
-			x =   (end._x - start._x) / length
-			y =   (end._y - start._y) / length
-			return Point2D(start._x + distance * x, start._y + distance * y), Vector2D(x, y)
-		elif isinstance(segment, ArcSegment2D):
-			center = segment.Center
-			radius = sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)
-			sign =   -1 if segment._height > 0 else 1
-			angle =  atan2(start._y - center._y, start._x - center._x) + sign * distance / radius
-			return (
-				Point2D(center._x + radius * cos(angle), center._y + radius * sin(angle)),
-				Vector2D(-sign * sin(angle) + 0, sign * cos(angle) + 0)
-			)
-		elif isinstance(segment, EllipticalArcSegment2D):
-			return segment._PointAndDirectionAt(distance)
-
-		t =    segment._ParameterAt(distance, length)
-		x, y = segment._DerivativeAt(t)
-		if x == 0 and y == 0:
-			x, y = segment._DerivativeAt(t + 1e-9 if t < 1 else t - 1e-9)
-
-		speed = sqrt(x ** 2 + y ** 2)
-		return segment._PointAt(t), Vector2D(x / speed, y / speed)
+		return self._segments[index]._PointAndDirectionAt(distance, length)
 
 	def _SignedArea(self) -> float:
 		"""

@@ -1,0 +1,474 @@
+# ==================================================================================================================== #
+#             _____           _ _               ____           _            _             ____  ____                   #
+#  _ __  _   |_   _|__   ___ | (_)_ __   __ _  / ___|__ _ _ __| |_ ___  ___(_) __ _ _ __ |___ \|  _ \                  #
+# | '_ \| | | || |/ _ \ / _ \| | | '_ \ / _` || |   / _` | '__| __/ _ \/ __| |/ _` | '_ \  __) | | | |                 #
+# | |_) | |_| || | (_) | (_) | | | | | | (_| || |__| (_| | |  | ||  __/\__ \ | (_| | | | |/ __/| |_| |                 #
+# | .__/ \__, ||_|\___/ \___/|_|_|_| |_|\__, (_)____\__,_|_|   \__\___||___/_|\__,_|_| |_|_____|____/                  #
+# |_|    |___/                          |___/                                                                          #
+# ==================================================================================================================== #
+# Authors:                                                                                                             #
+#   Patrick Lehmann                                                                                                    #
+#                                                                                                                      #
+# License:                                                                                                             #
+# ==================================================================================================================== #
+# Copyright 2026-2026 Patrick Lehmann - Boetzingen, Germany                                                            #
+#                                                                                                                      #
+# Licensed under the Apache License, Version 2.0 (the "License");                                                      #
+# you may not use this file except in compliance with the License.                                                     #
+# You may obtain a copy of the License at                                                                              #
+#                                                                                                                      #
+#   http://www.apache.org/licenses/LICENSE-2.0                                                                         #
+#                                                                                                                      #
+# Unless required by applicable law or agreed to in writing, software                                                  #
+# distributed under the License is distributed on an "AS IS" BASIS,                                                    #
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.                                             #
+# See the License for the specific language governing permissions and                                                  #
+# limitations under the License.                                                                                       #
+#                                                                                                                      #
+# SPDX-License-Identifier: Apache-2.0                                                                                  #
+# ==================================================================================================================== #
+#
+"""
+Unit tests for the markers at the start and end of a line in :mod:`pyTooling.Cartesian2D.Drawing`.
+"""
+from copy                                    import copy, deepcopy
+from math                                    import hypot
+from xml.etree.ElementTree                   import fromstring
+
+from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Vector2D, SweepDirection, Line2D, \
+                                                    LineSegment2D as GeometricLineSegment2D, \
+                                                    ArcSegment2D as GeometricArcSegment2D, \
+                                                    EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
+                                                    QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
+                                                    CubicBezierSegment2D as GeometricCubicBezierSegment2D
+from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing           import RGBAColor, LineStyle, Stroke, Fill, LineMarker, LineMarkersMixin, \
+                                                    ArrowMarker, FILLED_ARROW, HOLLOW_ARROW, LineSegment2D, \
+                                                    ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                                    CubicBezierSegment2D, Polygon, Path, Polyline
+from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
+from pyTooling.Cartesian2D.Render.TikZ       import TikZRenderer
+from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
+from pyTooling.MetaClasses                   import AbstractClassError
+from pyTooling.Testing                       import Testcase
+
+
+if __name__ == "__main__":  # pragma: no cover
+	print("ERROR: you called a testcase declaration file as an executable module.")
+	print("Use: 'python -m unittest <testcase module>'")
+	exit(1)
+
+
+BLACK = RGBAColor(0, 0, 0)
+LINE =  Stroke(1, BLACK)
+
+
+def _Lines(**arguments: object) -> list[LineMarkersMixin]:
+	"""A line of each drawable class from (0, 0) to (40, 0)."""
+	start = Point2D(0, 0)
+	end =   Point2D(40, 0)
+	return [
+		LineSegment2D(start, end, **arguments),
+		ArcSegment2D(start, end, height=20, **arguments),
+		EllipticalArcSegment2D(start, end, Point2D(20, 0), 20, 10, **arguments),
+		QuadraticBezierSegment2D(start, Point2D(20, 30), end, **arguments),
+		CubicBezierSegment2D(start, Point2D(10, 30), Point2D(30, -30), end, **arguments),
+		Path((GeometricLineSegment2D(start, Point2D(20, 0)), GeometricLineSegment2D(Point2D(20, 0), end)), **arguments),
+		Polyline((start, Point2D(20, 0), end), **arguments)
+	]
+
+
+class Markers(Testcase):
+	def test_LineMarker(self) -> None:
+		with self.assertRaises(AbstractClassError):
+			_ = LineMarker(8, 6, True)
+
+	def test_Arrow(self) -> None:
+		marker = ArrowMarker(10, 7, filled=False)
+
+		self.assertEqual(10, marker.Length)
+		self.assertEqual(7, marker.Width)
+		self.assertFalse(marker.IsFilled)
+
+	def test_Arrow_Default(self) -> None:
+		marker = ArrowMarker()
+
+		self.assertEqual(8, marker.Length)
+		self.assertEqual(6, marker.Width)
+		self.assertTrue(marker.IsFilled)
+
+	def test_Constants(self) -> None:
+		self.assertEqual(ArrowMarker(), FILLED_ARROW)
+		self.assertEqual(ArrowMarker(filled=False), HOLLOW_ARROW)
+
+	def test_Parameters(self) -> None:
+		for arguments, exceptionType, message in (
+			({"length": None},         ValueError, "Parameter 'length' is None."),
+			({"length": "8"},          TypeError,  "Parameter 'length' is not of type 'float' or 'int'."),
+			({"length": 0},            ValueError, "Parameter 'length' isn't positive."),
+			({"length": float("inf")}, ValueError, "Parameter 'length' isn't finite."),
+			({"width": None},          ValueError, "Parameter 'width' is None."),
+			({"width": "6"},           TypeError,  "Parameter 'width' is not of type 'float' or 'int'."),
+			({"width": -1},            ValueError, "Parameter 'width' isn't positive."),
+			({"width": float("inf")},  ValueError, "Parameter 'width' isn't finite."),
+			({"filled": None},         ValueError, "Parameter 'filled' is None."),
+			({"filled": 1},            TypeError,  "Parameter 'filled' is not of type 'bool'.")
+		):
+			with self.subTest(arguments=arguments):
+				with self.assertRaises(exceptionType) as context:
+					_ = ArrowMarker(**arguments)
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_Immutable(self) -> None:
+		marker = ArrowMarker()
+
+		for name in ("Length", "Width", "IsFilled"):
+			with self.subTest(name=name), self.assertRaises(AttributeError):
+				setattr(marker, name, 1)
+
+	def test_Comparison(self) -> None:
+		self.assertTrue(ArrowMarker(8, 6) == ArrowMarker(8, 6))
+		self.assertFalse(ArrowMarker(8, 6) != ArrowMarker(8, 6))
+		self.assertEqual(hash(ArrowMarker(8, 6)), hash(ArrowMarker(8, 6)))
+		self.assertTrue(ArrowMarker(8, 6) != ArrowMarker(9, 6))
+		self.assertTrue(ArrowMarker(8, 6) != ArrowMarker(8, 7))
+		self.assertTrue(ArrowMarker(8, 6) != ArrowMarker(8, 6, filled=False))
+
+	def test_Comparison_TypeError(self) -> None:
+		for operator, compare in (
+			("==", lambda marker: marker == LINE),
+			("!=", lambda marker: marker != LINE)
+		):
+			with self.subTest(operator=operator):
+				with self.assertRaises(TypeError) as context:
+					_ = compare(ArrowMarker())
+
+				self.assertEqual(f"Second operand is not supported by {operator} operator.", str(context.exception))
+
+	def test_repr(self) -> None:
+		self.assertEqual("ArrowMarker(length=8, width=6, filled=True)", repr(ArrowMarker()))
+
+
+class Lines(Testcase):
+	def test_Default(self) -> None:
+		for line in _Lines(stroke=LINE):
+			with self.subTest(line=line.__class__.__name__):
+				self.assertIsNone(line.StartMarker)
+				self.assertIsNone(line.EndMarker)
+
+	def test_Parameters(self) -> None:
+		for line in _Lines(stroke=LINE, startMarker=HOLLOW_ARROW, endMarker=FILLED_ARROW):
+			with self.subTest(line=line.__class__.__name__):
+				self.assertIs(HOLLOW_ARROW, line.StartMarker)
+				self.assertIs(FILLED_ARROW, line.EndMarker)
+
+	def test_FromAngles(self) -> None:
+		arc = EllipticalArcSegment2D.FromAngles(
+			Point2D(0, 0), 20, 10, Angle.FromDegrees(0), Angle.FromDegrees(90),
+			stroke=LINE, startMarker=HOLLOW_ARROW, endMarker=FILLED_ARROW
+		)
+
+		self.assertIs(HOLLOW_ARROW, arc.StartMarker)
+		self.assertIs(FILLED_ARROW, arc.EndMarker)
+
+	def test_Setter(self) -> None:
+		for line in _Lines(stroke=LINE):
+			with self.subTest(line=line.__class__.__name__):
+				line.StartMarker = FILLED_ARROW
+				line.EndMarker =   HOLLOW_ARROW
+				self.assertIs(FILLED_ARROW, line.StartMarker)
+				self.assertIs(HOLLOW_ARROW, line.EndMarker)
+
+				line.StartMarker = None
+				line.EndMarker =   None
+				self.assertIsNone(line.StartMarker)
+				self.assertIsNone(line.EndMarker)
+
+	def test_TypeError(self) -> None:
+		for name in ("startMarker", "endMarker"):
+			with self.subTest(name=name):
+				start = Point2D(0, 0)
+				end =   Point2D(40, 0)
+				with self.assertRaises(TypeError) as context:
+					_ = LineSegment2D(start, end, copyPoints=False, stroke=LINE, **{name: "arrow"})
+
+				self.assertEqual(f"Parameter '{name}' is not of type 'LineMarker'.", str(context.exception))
+				self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
+				self.assertIsNone(start.Parent)
+				self.assertIsNone(end.Parent)
+
+	def test_Setter_TypeError(self) -> None:
+		line = LineSegment2D(Point2D(0, 0), Point2D(40, 0))
+
+		with self.assertRaises(TypeError) as context:
+			line.StartMarker = "arrow"
+
+		self.assertEqual("Parameter 'startMarker' is not of type 'LineMarker'.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			line.EndMarker = "arrow"
+
+		self.assertEqual("Parameter 'endMarker' is not of type 'LineMarker'.", str(context.exception))
+
+	def test_Closed(self) -> None:
+		points = (Point2D(0, 0), Point2D(40, 0), Point2D(40, 30))
+		for name in ("startMarker", "endMarker"):
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = Polyline(points, closed=True, **{name: FILLED_ARROW})
+
+				self.assertEqual(f"Parameter '{name}' is given, while the line is closed.", str(context.exception))
+				self.assertListEqual(["A closed line has no ends."], context.exception.__notes__)
+
+	def test_Closed_Setter(self) -> None:
+		line = Path(Polyline((Point2D(0, 0), Point2D(40, 0), Point2D(40, 30)), closed=True).Outline.Segments, closed=True)
+
+		with self.assertRaises(ValueError) as context:
+			line.StartMarker = FILLED_ARROW
+
+		self.assertEqual("Parameter 'startMarker' is given, while the line is closed.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			line.EndMarker = FILLED_ARROW
+
+		self.assertEqual("Parameter 'endMarker' is given, while the line is closed.", str(context.exception))
+
+	def test_Copy(self) -> None:
+		for line in _Lines(stroke=LINE, startMarker=HOLLOW_ARROW, endMarker=FILLED_ARROW):
+			for copied in (line.Copy(), copy(line), deepcopy(line)):
+				with self.subTest(line=line.__class__.__name__):
+					self.assertIs(HOLLOW_ARROW, copied.StartMarker)
+					self.assertIs(FILLED_ARROW, copied.EndMarker)
+
+	def test_Geometry(self) -> None:
+		"""A marker doesn't change the line's end points, length and bounding box."""
+		for plain, line in zip(_Lines(stroke=LINE), _Lines(stroke=LINE, startMarker=FILLED_ARROW, endMarker=FILLED_ARROW)):
+			with self.subTest(line=line.__class__.__name__):
+				self.assertEqual(plain.Length, line.Length)
+				self.assertEqual(plain.BoundingBox, line.BoundingBox)
+
+
+class DrawnParts(Testcase):
+	def _AssertPoints(self, expected: tuple[tuple[float, float], ...], points: tuple[Point2D, ...]) -> None:
+		self.assertEqual(len(expected), len(points))
+		for (x, y), point in zip(expected, points):
+			self.assertAlmostEqual(x, point.X)
+			self.assertAlmostEqual(y, point.Y)
+
+	def test_End(self) -> None:
+		line, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=FILLED_ARROW)._DrawnParts()
+
+		self.assertIsInstance(arrow, Polygon)
+		self._AssertPoints(((0, 0), (32, 0)), line.Points)
+		self._AssertPoints(((40, 0), (32, 3), (32, -3)), arrow.Points)
+		self.assertIs(LINE, line.Stroke)
+		self.assertIs(LINE, arrow.Stroke)
+		self.assertEqual(Fill(BLACK), arrow.Fill)
+
+	def test_Start(self) -> None:
+		line, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(0, 40), stroke=LINE, startMarker=HOLLOW_ARROW)._DrawnParts()
+
+		self._AssertPoints(((0, 8), (0, 40)), line.Points)
+		self._AssertPoints(((0, 0), (3, 8), (-3, 8)), arrow.Points)
+		self.assertIsNone(arrow.Fill)
+
+	def test_Diagonal(self) -> None:
+		marker =          ArrowMarker(10, 10)
+		line, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(30, 40), stroke=LINE, endMarker=marker)._DrawnParts()
+
+		self._AssertPoints(((0, 0), (24, 32)), line.Points)
+		self._AssertPoints(((30, 40), (20, 35), (28, 29)), arrow.Points)
+
+	def test_Dashed(self) -> None:
+		"""The line stays dashed, the marker's outline is solid."""
+		stroke =          Stroke(2, BLACK, LineStyle.Dashed)
+		line, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=stroke, endMarker=FILLED_ARROW)._DrawnParts()
+
+		self.assertIs(stroke, line.Stroke)
+		self.assertEqual(Stroke(2, BLACK), arrow.Stroke)
+
+	def test_Curve(self) -> None:
+		"""On a curve, the marker's rear is at the end of the drawn line, and the line is shorter by the marker's length."""
+		for line in _Lines(stroke=LINE, startMarker=FILLED_ARROW, endMarker=FILLED_ARROW):
+			with self.subTest(line=line.__class__.__name__):
+				drawn, (startArrow, endArrow) = line._DrawnParts()
+
+				self.assertAlmostEqual(line.Length - 16, drawn.Length, 6)
+				self.assertTupleEqual((0, 0), startArrow.Points[0].ToTuple())
+				self.assertTupleEqual((40, 0), endArrow.Points[0].ToTuple())
+				for arrow, end in ((startArrow, drawn.Points[0]), (endArrow, drawn.Points[-1])):
+					_, left, right = arrow.Points
+					self.assertAlmostEqual(end.X, (left.X + right.X) / 2)
+					self.assertAlmostEqual(end.Y, (left.Y + right.Y) / 2)
+					self.assertAlmostEqual(6, hypot(left.X - right.X, left.Y - right.Y))
+
+	def test_ShortSegment(self) -> None:
+		"""A marker is at most as long as the segment it's on."""
+		points =          (Point2D(0, 0), Point2D(40, 0), Point2D(40, 5))
+		line, (arrow, ) = Polyline(points, stroke=LINE, endMarker=FILLED_ARROW)._DrawnParts()
+
+		self._AssertPoints(((0, 0), (40, 0)), line.Points)
+		self._AssertPoints(((40, 5), (37, 0), (43, 0)), arrow.Points)
+
+	def test_SharedSegment(self) -> None:
+		"""Two markers longer than their segment share its length in the ratio of their lengths."""
+		line, (start, end) = LineSegment2D(
+			Point2D(0, 0), Point2D(12, 0), stroke=LINE, startMarker=ArrowMarker(16, 6), endMarker=ArrowMarker(8, 6)
+		)._DrawnParts()
+
+		self.assertIsNone(line)
+		self._AssertPoints(((0, 0), (8, -3), (8, 3)), start.Points)
+		self._AssertPoints(((12, 0), (8, 3), (8, -3)), end.Points)
+
+	def test_SegmentWithoutLength(self) -> None:
+		"""The marker is on the last segment having a length."""
+		for y in (0, 1e-14):
+			with self.subTest(y=y):
+				points =          (Point2D(0, 0), Point2D(40, 0), Point2D(40, y))
+				line, (arrow, ) = Polyline(points, stroke=LINE, endMarker=FILLED_ARROW)._DrawnParts()
+
+				self._AssertPoints(((0, 0), (32, 0)), line.Points)
+				self._AssertPoints(((40, 0), (32, 3), (32, -3)), arrow.Points)
+
+	def test_ClosedCurve(self) -> None:
+		"""A marker covering a curve, which ends at its start point, points along the curve's tangent."""
+		start = Point2D(0, 0)
+		curve = CubicBezierSegment2D(start, Point2D(3, 3), Point2D(-3, 3), start, stroke=LINE, endMarker=FILLED_ARROW)
+		line, (arrow, ) = curve._DrawnParts()
+
+		self.assertIsNone(line)
+		self.assertAlmostEqual(0, arrow.Points[0].X)
+		self.assertGreater(arrow.Points[1].Y, 0)
+		self.assertGreater(arrow.Points[2].Y, 0)
+
+	def test_NoLength(self) -> None:
+		line = LineSegment2D(Point2D(5, 5), Point2D(5, 5), stroke=LINE, endMarker=FILLED_ARROW)
+
+		self.assertTupleEqual((None, ()), line._DrawnParts())
+
+	def test_Changes(self) -> None:
+		"""The markers follow a line, which is moved, rotated and mirrored."""
+		line = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=FILLED_ARROW)
+
+		line.Move(Offset2D(10, 5))
+		_, (arrow, ) = line._DrawnParts()
+		self._AssertPoints(((50, 5), (42, 8), (42, 2)), arrow.Points)
+
+		line.Rotate(90, Point2D(10, 5))
+		_, (arrow, ) = line._DrawnParts()
+		self._AssertPoints(((10, 45), (7, 37), (13, 37)), arrow.Points)
+
+		line.MirrorAt(Line2D(Vector2D(0, 1), 0))
+		_, (arrow, ) = line._DrawnParts()
+		self._AssertPoints(((10, -45), (13, -37), (7, -37)), arrow.Points)
+
+
+class Parts(Testcase):
+	def test_Part(self) -> None:
+		"""A part of a segment starts and ends on the segment and has the distance's length."""
+		start = Point2D(0, 0)
+		end =   Point2D(40, 0)
+		for segment in (
+			GeometricLineSegment2D(start, end),
+			GeometricArcSegment2D(start, end, height=30),
+			GeometricArcSegment2D(start, end, center=Point2D(20, 10), direction=SweepDirection.Clockwise),
+			GeometricEllipticalArcSegment2D(start, end, Point2D(20, 0), 20, 8, direction=SweepDirection.Clockwise),
+			GeometricQuadraticBezierSegment2D(start, Point2D(10, 30), end),
+			GeometricCubicBezierSegment2D(start, Point2D(0, 40), Point2D(20, -30), end)
+		):
+			with self.subTest(segment=str(segment)):
+				length = segment.Length
+				part =   segment._Part(length / 4, length / 2, length)
+
+				self.assertIs(segment.__class__, part.__class__)
+				self.assertIsNone(part.Parent)
+				self.assertAlmostEqual(length / 4, part.Length, 6)
+				for distance, partDistance in ((length / 4, 0), (3 * length / 8, length / 8), (length / 2, length / 4)):
+					point, direction =         segment._PointAndDirectionAt(distance, length)
+					partPoint, partDirection = part._PointAndDirectionAt(partDistance, part.Length)
+					self.assertAlmostEqual(point.X, partPoint.X, 6)
+					self.assertAlmostEqual(point.Y, partPoint.Y, 6)
+					self.assertAlmostEqual(direction.XOffset, partDirection.XOffset, 6)
+					self.assertAlmostEqual(direction.YOffset, partDirection.YOffset, 6)
+
+				whole = segment._Part(0, length, length)
+				self.assertTupleEqual((0, 0), whole.Start.ToTuple())
+				self.assertTupleEqual((40, 0), whole.End.ToTuple())
+
+
+class BoundingBoxes(Testcase):
+	def test_LineSegment(self) -> None:
+		line = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=ArrowMarker(8, 10))
+
+		self.assertTupleEqual((-0.5, -5.5, 40.5, 5.5), line.DecoratedBoundingBox.ToTuple())
+
+	def test_Polyline(self) -> None:
+		line = Polyline((Point2D(0, 0), Point2D(40, 0)), stroke=LINE, endMarker=ArrowMarker(8, 10))
+
+		self.assertTupleEqual((-0.5, -5.5, 40.5, 5.5), line.DecoratedBoundingBox.ToTuple())
+
+	def test_NoStroke(self) -> None:
+		"""Without a stroke, no marker is drawn."""
+		line = Polyline((Point2D(0, 0), Point2D(40, 0)), endMarker=ArrowMarker(8, 10))
+
+		self.assertTupleEqual((0, 0, 40, 0), line.DecoratedBoundingBox.ToTuple())
+
+	def test_Rotated(self) -> None:
+		for lineClass in (LineSegment2D, None):
+			with self.subTest(lineClass=lineClass):
+				group = Group2D(Offset2D(100, 0), rotation=90)
+				if lineClass is None:
+					line = Polyline((Point2D(0, 0), Point2D(40, 0)), stroke=LINE, endMarker=ArrowMarker(8, 10), parent=group)
+				else:
+					line = lineClass(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=ArrowMarker(8, 10), parent=group)
+
+				box = line.AbsoluteDecoratedBoundingBox
+				self.assertAlmostEqual(94.5, box.MinX)
+				self.assertAlmostEqual(-0.5, box.MinY)
+				self.assertAlmostEqual(105.5, box.MaxX)
+				self.assertAlmostEqual(40.5, box.MaxY)
+
+
+class Rendering(Testcase):
+	def test_SVG(self) -> None:
+		canvas =     Canvas2D(YAxisDirection.Down)
+		LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=HOLLOW_ARROW, parent=canvas)
+		line, head = fromstring(SVGRenderer(canvas).Render())
+
+		self.assertEqual("M 0,0 L 32,0", line.get("d"))
+		self.assertEqual("40,0 32,3 32,-3", head.get("points"))
+		self.assertEqual("none", head.get("fill"))
+
+	def test_SVG_NoStroke(self) -> None:
+		line = LineSegment2D(Point2D(0, 0), Point2D(40, 0), endMarker=HOLLOW_ARROW)
+		root = fromstring(SVGRenderer(line, margin=1).Render())
+
+		self.assertListEqual(["line"], [element.tag.rpartition("}")[2] for element in root[0]])
+
+	def test_SVG_Covered(self) -> None:
+		"""A line covered by its markers completely isn't drawn."""
+		line = LineSegment2D(Point2D(0, 0), Point2D(8, 0), stroke=LINE, endMarker=FILLED_ARROW)
+		root = fromstring(SVGRenderer(line).Render())
+
+		self.assertListEqual(["polygon"], [element.tag.rpartition("}")[2] for element in root[0]])
+
+	def test_TikZ(self) -> None:
+		canvas = Canvas2D(YAxisDirection.Up)
+		Polyline((Point2D(0, 0), Point2D(40, 0)), stroke=LINE, startMarker=FILLED_ARROW, parent=canvas)
+		lines =  TikZRenderer(canvas).Render().splitlines()
+
+		self.assertTrue(lines[2].endswith("(8,0) -- (40,0);"))
+		self.assertTrue(lines[3].endswith("(0,0) -- (8,-3) -- (8,3) -- cycle;"))
+
+	def test_Matplotlib(self) -> None:
+		"""The markers are drawn in the frame of the line."""
+		canvas = Canvas2D()
+		group =  Group2D(Offset2D(100, 50), rotation=90, parent=canvas)
+		line =   LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=FILLED_ARROW, parent=group)
+		path, head = MatplotlibRenderer(canvas)._RenderElement(line)
+
+		self.assertAlmostEqual(100, path.get_path().vertices[-1][0])
+		self.assertAlmostEqual(82, path.get_path().vertices[-1][1])
+		self.assertAlmostEqual(100, head.get_xy()[0][0])
+		self.assertAlmostEqual(90, head.get_xy()[0][1])
