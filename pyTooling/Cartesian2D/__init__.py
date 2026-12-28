@@ -4831,6 +4831,7 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._x = twiceAxis - self._start._x
 		self._end._x =   twiceAxis - self._end._x
 		self._MirrorInnerX(twiceAxis)
+		self._MirrorLineMarkers()
 
 	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4852,6 +4853,7 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._y = twiceAxis - self._start._y
 		self._end._y =   twiceAxis - self._end._y
 		self._MirrorInnerY(twiceAxis)
+		self._MirrorLineMarkers()
 
 	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4874,6 +4876,7 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._MirrorAt(normal, distance)
 		self._end._MirrorAt(normal, distance)
 		self._MirrorInnerAt(normal, distance)
+		self._MirrorLineMarkers()
 
 	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -4883,6 +4886,14 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
+		"""
+
+	def _MirrorLineMarkers(self) -> None:
+		"""
+		Mirror the markers at the ends of the segment, as the segment is mirrored (inplace).
+
+		This class has no markers. A drawable segment mirrors its markers
+		(:class:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin`).
 		"""
 
 	def _Rotate(self, angle: float) -> None:

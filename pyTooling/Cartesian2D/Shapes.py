@@ -9864,6 +9864,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		self._MirrorLabelsX()
 		self._MirrorPortsX()
+		self._MirrorLineMarkers()
 
 	def _MirrorY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -9881,6 +9882,7 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		self._MirrorLabelsY()
 		self._MirrorPortsY()
+		self._MirrorLineMarkers()
 
 	def _MirrorAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -9899,6 +9901,15 @@ class Path(Shape[Coordinate], Generic[Coordinate]):
 
 		self._MirrorLabelsAt(normal)
 		self._MirrorPortsAt(normal)
+		self._MirrorLineMarkers()
+
+	def _MirrorLineMarkers(self) -> None:
+		"""
+		Mirror the markers at the ends of the path, as the path is mirrored (inplace).
+
+		This class has no markers. A drawable path mirrors its markers
+		(:class:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin`).
+		"""
 
 	def _Rotate(self, angle: float) -> None:
 		"""

@@ -48,7 +48,7 @@ from __future__                   import annotations
 
 from copy                         import deepcopy
 from enum                         import Enum
-from math                         import hypot, isfinite
+from math                         import atan2, degrees, hypot, isfinite
 from typing                       import Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                          Optional as Nullable, Self, Union
 
@@ -57,9 +57,9 @@ from pyTooling.Decorators         import InheritDocString, export, readonly
 from pyTooling.MetaClasses        import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common             import getFullyQualifiedName
 from pyTooling.Exceptions         import InvalidOperationError
-from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, BoundingBox2D, Element2D, \
-                                         Segment2D, Shapes, AlreadyOwnedError, SweepDirection, toSineAndCosine, \
-                                         Alignment2D, Line2D, Angle, Corner
+from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vector2D, Offset2D, BoundingBox2D, \
+                                         Element2D, Segment2D, Shapes, AlreadyOwnedError, SweepDirection, \
+                                         toSineAndCosine, Alignment2D, Line2D, Angle, Corner
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
@@ -831,8 +831,9 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 	The outline is centered on the marker's edge, so the marker's front is before the end point, and the marker reaches
 	:attr:`Length` back from there. It points out of the line; on a curve, it is turned so its rear is on the curve too.
 
-	The line is drawn up to the marker's rear, so it isn't seen in a hollow marker, and a wide line doesn't stick out of a
-	tip. A marker is at most as long as the segment it's on; markers at both ends of a segment share its length.
+	The line is drawn up to the rear of a marker enclosing an area, so it isn't seen in a hollow marker, and a wide line
+	doesn't stick out of a tip. A marker is at most as long as the segment it's on; markers at both ends of a segment
+	share its length.
 
 	A marker is a value: it can't be changed after creation, compares by its class, sizes and style, and can be shared by
 	any number of lines. It creates new shapes for each line.
@@ -845,7 +846,9 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 	      |rarr| The lines, which can have a marker at their start and end.
 	"""
 
-	_MITER_LIMIT: ClassVar[int] = 10  #: Longest tip of an outline in widths of its stroke; renderers cut off a longer one.
+	_MITER_LIMIT:   ClassVar[int] = 10      #: Longest tip of an outline in widths of its stroke; renderers cut off a longer one.
+	_SHORTENS_LINE: ClassVar[bool] = True   #: ``True``, if the line is drawn up to the marker's rear, not to its front.
+	_ACCEPTS_ZERO:  ClassVar[bool] = False  #: ``True``, if the marker can have no length or no width, like a bar.
 
 	_length: float             #: Length of the marker along the line.
 	_width:  float             #: Width of the marker across the line.
@@ -894,7 +897,11 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
 				raise ex
-			elif size <= 0:
+			elif size < 0 and self._ACCEPTS_ZERO:
+				ex = ValueError(f"Parameter '{name}' is negative.")
+				ex.add_note(f"Got value '{size}'.")
+				raise ex
+			elif size <= 0 and not self._ACCEPTS_ZERO:
 				ex = ValueError(f"Parameter '{name}' isn't positive.")
 				ex.add_note(f"Got value '{size}'.")
 				raise ex
@@ -1037,6 +1044,16 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 			stroke = Stroke(stroke._width, stroke._color)
 
 		return self._CreateShapes(x, y, directionX, directionY, length, stroke, fill)
+
+	def _Mirrored(self) -> LineMarker:
+		"""
+		Return the marker of a mirrored line: this marker, because it is symmetric about the line.
+
+		A marker, which isn't symmetric, returns a new one.
+
+		:returns: This marker.
+		"""
+		return self
 
 	@abstractmethod
 	def _CreateShapes(
@@ -1217,6 +1234,521 @@ class ArrowMarker(LineMarker):
 			stroke=stroke,
 			fill=fill
 		), )
+
+
+@export
+class OpenArrowMarker(LineMarker):
+	"""
+	An open arrowhead: two strokes meeting in a tip at the line's end, up to which the line is drawn.
+
+	UML draws a dependency with one.
+	"""
+
+	_SHORTENS_LINE: ClassVar[bool] = False  #: The line runs to the arrowhead's tip.
+
+	def __init__(
+		self,
+		length: float = 8,
+		width:  float = 6,
+		*,
+		stroke: Nullable[Stroke] = None
+	) -> None:
+		"""
+		Initializes an open arrowhead from its size and style.
+
+		:param length:      Optional, length of the arrowhead along the line. Default: ``8``.
+		:param width:       Optional, width of the arrowhead across the line. Default: ``6``.
+		:param stroke:      Optional, style of the two strokes. Default: ``None``, solid in the width and color of the line.
+		:raises ValueError: If parameter 'length' is None.
+		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'length' isn't positive.
+		:raises ValueError: If parameter 'length' isn't finite.
+		:raises ValueError: If parameter 'width' is None.
+		:raises TypeError:  If parameter 'width' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'width' isn't positive.
+		:raises ValueError: If parameter 'width' isn't finite.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		"""
+		super().__init__(length, width, False, stroke=stroke)
+
+	def _Overhang(self, strokeWidth: float) -> float:
+		"""
+		Compute how far the arrowhead's outline reaches beyond its tip.
+
+		:param strokeWidth: Width of the outline.
+		:returns:           The distance; the more acute the tip, the longer.
+		"""
+		return self._TipOverhang(self._length, strokeWidth)
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[Polyline[float]]:
+		"""
+		Create the strokes of the arrowhead.
+
+		:param x:          X-coordinate of the arrowhead's tip.
+		:param y:          Y-coordinate of the arrowhead's tip.
+		:param directionX: X-component of the unit vector pointing from the arrowhead's rear to its tip.
+		:param directionY: Y-component of the unit vector pointing from the arrowhead's rear to its tip.
+		:param length:     Length of the arrowhead, at most :attr:`Length`.
+		:param stroke:     Style of the two strokes.
+		:param fill:       ``None``, as the marker has no area.
+		:returns:          A tuple containing the new polyline, whose second point is the tip.
+		"""
+		baseX =     x - directionX * length
+		baseY =     y - directionY * length
+		halfWidth = self._width / 2
+		return (Polyline(
+			(
+				Point2D(baseX - directionY * halfWidth, baseY + directionX * halfWidth),
+				Point2D(x, y),
+				Point2D(baseX + directionY * halfWidth, baseY - directionX * halfWidth)
+			),
+			copyPoints=False,
+			stroke=stroke
+		), )
+
+
+@export
+class DiamondMarker(LineMarker):
+	"""
+	A diamond, whose front corner is at the line's end, either filled or hollow.
+
+	UML draws a composition with a filled one, an aggregation with a hollow one.
+	"""
+
+	def __init__(
+		self,
+		length: float = 12,
+		width:  float = 6,
+		filled: bool = True,
+		*,
+		stroke: Nullable[Stroke] = None,
+		fill:   Nullable[Fill] = None
+	) -> None:
+		"""
+		Initializes a diamond from its size and style.
+
+		:param length:      Optional, length of the diamond along the line. Default: ``12``.
+		:param width:       Optional, width of the diamond across the line. Default: ``6``.
+		:param filled:      Optional, if ``True``, the diamond is filled, otherwise it is hollow. Default: ``True``.
+		:param stroke:      Optional, style of the outline. Default: ``None``, solid in the width and color of the line.
+		:param fill:        Optional, style of the area. Default: ``None``, the color of the line, if the marker is filled.
+		:raises ValueError: If parameter 'length' is None.
+		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'length' isn't positive.
+		:raises ValueError: If parameter 'length' isn't finite.
+		:raises ValueError: If parameter 'width' is None.
+		:raises TypeError:  If parameter 'width' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'width' isn't positive.
+		:raises ValueError: If parameter 'width' isn't finite.
+		:raises ValueError: If parameter 'filled' is None.
+		:raises TypeError:  If parameter 'filled' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:  If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError: If parameter 'fill' is given, while the marker isn't filled.
+		"""
+		super().__init__(length, width, filled, stroke=stroke, fill=fill)
+
+	def _Overhang(self, strokeWidth: float) -> float:
+		"""
+		Compute how far the diamond's outline reaches beyond its front corner.
+
+		:param strokeWidth: Width of the outline.
+		:returns:           The distance; the more acute the tip, the longer.
+		"""
+		return self._TipOverhang(self._length / 2, strokeWidth)
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[Polygon[float]]:
+		"""
+		Create the diamond.
+
+		:param x:          X-coordinate of the marker's front.
+		:param y:          Y-coordinate of the marker's front.
+		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
+		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
+		:param length:     Length of the marker, at most :attr:`Length`.
+		:param stroke:     Style of the outline.
+		:param fill:       Style of the area, or ``None`` for a hollow marker.
+		:returns:          A tuple containing the new diamond, whose first corner is its front.
+		"""
+		middleX =   x - directionX * length / 2
+		middleY =   y - directionY * length / 2
+		halfWidth = self._width / 2
+		return (Polygon(
+			(
+				Point2D(x, y),
+				Point2D(middleX - directionY * halfWidth, middleY + directionX * halfWidth),
+				Point2D(x - directionX * length, y - directionY * length),
+				Point2D(middleX + directionY * halfWidth, middleY - directionX * halfWidth)
+			),
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill
+		), )
+
+
+@export
+class CircleMarker(LineMarker):
+	"""
+	A circle touching the line's end point, either filled or hollow.
+
+	A circle on a segment shorter than its diameter is smaller.
+	"""
+
+	def __init__(
+		self,
+		diameter: float = 6,
+		filled:   bool = True,
+		*,
+		stroke:   Nullable[Stroke] = None,
+		fill:     Nullable[Fill] = None
+	) -> None:
+		"""
+		Initializes a circle from its diameter.
+
+		:param diameter:    Optional, diameter of the circle. Default: ``6``.
+		:param filled:      Optional, if ``True``, the circle is filled, otherwise it is hollow. Default: ``True``.
+		:param stroke:      Optional, style of the outline. Default: ``None``, solid in the width and color of the line.
+		:param fill:        Optional, style of the area. Default: ``None``, the color of the line, if the marker is filled.
+		:raises ValueError: If parameter 'diameter' is None.
+		:raises TypeError:  If parameter 'diameter' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'diameter' isn't positive.
+		:raises ValueError: If parameter 'diameter' isn't finite.
+		:raises ValueError: If parameter 'filled' is None.
+		:raises TypeError:  If parameter 'filled' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:  If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError: If parameter 'fill' is given, while the marker isn't filled.
+		"""
+		if diameter is None:
+			raise ValueError("Parameter 'diameter' is None.")
+		elif not isinstance(diameter, (float, int)):
+			ex = TypeError("Parameter 'diameter' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(diameter)}'.")
+			raise ex
+		elif diameter <= 0:
+			ex = ValueError("Parameter 'diameter' isn't positive.")
+			ex.add_note(f"Got value '{diameter}'.")
+			raise ex
+		elif not isfinite(diameter):
+			ex = ValueError("Parameter 'diameter' isn't finite.")
+			ex.add_note(f"Got value '{diameter}'.")
+			raise ex
+
+		super().__init__(diameter, diameter, filled, stroke=stroke, fill=fill)
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[Circle[float]]:
+		"""
+		Create the circle.
+
+		:param x:          X-coordinate of the marker's front.
+		:param y:          Y-coordinate of the marker's front.
+		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
+		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
+		:param length:     Diameter of the circle, at most :attr:`Length`.
+		:param stroke:     Style of the outline.
+		:param fill:       Style of the area, or ``None`` for a hollow marker.
+		:returns:          A tuple containing the new circle.
+		"""
+		return (Circle(
+			Point2D(x - directionX * length / 2, y - directionY * length / 2),
+			length / 2,
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill
+		), )
+
+
+@export
+class BarMarker(LineMarker):
+	"""
+	A bar across the line at its end point, like at the ends of a dimension line.
+
+	The bar has no length.
+	"""
+
+	_ACCEPTS_ZERO: ClassVar[bool] = True  #: The bar has no length.
+
+	def __init__(
+		self,
+		width:  float = 8,
+		*,
+		stroke: Nullable[Stroke] = None
+	) -> None:
+		"""
+		Initializes a bar from its width.
+
+		:param width:       Optional, width of the bar across the line. Default: ``8``.
+		:param stroke:      Optional, style of the bar. Default: ``None``, solid in the width and color of the line.
+		:raises ValueError: If parameter 'width' is None.
+		:raises TypeError:  If parameter 'width' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'width' is negative.
+		:raises ValueError: If parameter 'width' isn't finite.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		"""
+		super().__init__(0, width, False, stroke=stroke)
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[LineSegment2D[float]]:
+		"""
+		Create the bar.
+
+		:param x:          X-coordinate of the marker's front.
+		:param y:          Y-coordinate of the marker's front.
+		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
+		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
+		:param length:     Length of the marker, ``0``.
+		:param stroke:     Style of the bar.
+		:param fill:       ``None``, as the marker has no area.
+		:returns:          A tuple containing the new line segment.
+		"""
+		halfWidth = self._width / 2
+		return (LineSegment2D(
+			Point2D(x - directionY * halfWidth, y + directionX * halfWidth),
+			Point2D(x + directionY * halfWidth, y - directionX * halfWidth),
+			copyPoints=False,
+			stroke=stroke
+		), )
+
+
+@export
+class CrossMarker(LineMarker):
+	"""
+	A cross on the line right before its end point, up to which the line is drawn.
+
+	UML marks an end, which can't be navigated to, with one.
+	"""
+
+	_SHORTENS_LINE: ClassVar[bool] = False  #: The line runs through the cross to its end point.
+
+	def __init__(
+		self,
+		length: float = 6,
+		width:  float = 6,
+		*,
+		stroke: Nullable[Stroke] = None
+	) -> None:
+		"""
+		Initializes a cross from its size and style.
+
+		:param length:      Optional, length of the cross along the line. Default: ``6``.
+		:param width:       Optional, width of the cross across the line. Default: ``6``.
+		:param stroke:      Optional, style of the two strokes. Default: ``None``, solid in the width and color of the line.
+		:raises ValueError: If parameter 'length' is None.
+		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'length' isn't positive.
+		:raises ValueError: If parameter 'length' isn't finite.
+		:raises ValueError: If parameter 'width' is None.
+		:raises TypeError:  If parameter 'width' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'width' isn't positive.
+		:raises ValueError: If parameter 'width' isn't finite.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		"""
+		super().__init__(length, width, False, stroke=stroke)
+
+	def _Overhang(self, strokeWidth: float) -> float:
+		"""
+		Return how far the marker's outline reaches beyond the marker's front.
+
+		:param strokeWidth: Width of the line's stroke.
+		:returns:           ``0``, because the line is drawn up to its end point between the cross' strokes.
+		"""
+		return 0
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[LineSegment2D[float], LineSegment2D[float]]:
+		"""
+		Create the strokes of the cross.
+
+		:param x:          X-coordinate of the line's end point.
+		:param y:          Y-coordinate of the line's end point.
+		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
+		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
+		:param length:     Length of the marker, at most :attr:`Length`.
+		:param stroke:     Style of the two strokes.
+		:param fill:       ``None``, as the marker has no area.
+		:returns:          A tuple containing the two new line segments.
+		"""
+		baseX = x - directionX * length
+		baseY = y - directionY * length
+		sideX = directionY * self._width / 2
+		sideY = directionX * self._width / 2
+		return (
+			LineSegment2D(
+				Point2D(baseX - sideX, baseY + sideY), Point2D(x + sideX, y - sideY), copyPoints=False, stroke=stroke
+			),
+			LineSegment2D(
+				Point2D(baseX + sideX, baseY - sideY), Point2D(x - sideX, y + sideY), copyPoints=False, stroke=stroke
+			)
+		)
+
+
+@export
+class ShapeMarker(LineMarker):
+	"""
+	A marker drawing any shape, or a group combining several shapes.
+
+	The shape's coordinates are relative to the line's end point: the x-axis points out of the line, so the line comes
+	from the negative side, and the y-axis points to the left, seen along the line with the y-axis up. The marker holds a
+	copy of the shape, and draws a further copy at each line end. If a line is mirrored, its marker's shape is mirrored
+	too.
+
+	The shape keeps its size and its own stroke and fill; the line's stroke isn't applied to it. A shape without a style
+	isn't seen.
+	"""
+
+	_ACCEPTS_ZERO: ClassVar[bool] = True  #: The line can be drawn up to its end point.
+
+	_shape: Union[Shapes.Shape[float], Group2D[float]]  #: The shape or group drawn at the line's end.
+
+	def __init__(self, shape: Union[Shapes.Shape[float], Group2D[float]], length: float = 0) -> None:
+		"""
+		Initializes a marker from a shape or group.
+
+		:param shape:       The shape or group, which is copied.
+		:param length:      Optional, length of the line's end covered by the shape: the line is drawn up to this distance
+		                    from its end point. Default: ``0``, the line is drawn up to its end point.
+		:raises ValueError: If parameter 'shape' is None.
+		:raises TypeError:  If parameter 'shape' is not of type :class:`~pyTooling.Cartesian2D.Shapes.Shape` or
+		                    :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises ValueError: If parameter 'length' is None.
+		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'length' is negative.
+		:raises ValueError: If parameter 'length' isn't finite.
+		"""
+		if shape is None:
+			raise ValueError("Parameter 'shape' is None.")
+		elif not isinstance(shape, (Shapes.Shape, Group2D)):
+			ex = TypeError("Parameter 'shape' is not of type 'Shape' or 'Group2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(shape)}'.")
+			raise ex
+
+		super().__init__(length, shape.DecoratedBoundingBox.Height, False)
+
+		self._shape = shape.Copy()
+
+	@readonly
+	def Shape(self) -> Union[Shapes.Shape[float], Group2D[float]]:
+		"""
+		Read-only property to return a copy of the shape or group drawn at the line's end (:attr:`_shape`).
+
+		:returns: A new shape or group without parent.
+		"""
+		return self._shape.Copy()
+
+	def _Overhang(self, strokeWidth: float) -> float:
+		"""
+		Return how far the marker's outline reaches beyond the marker's front.
+
+		:param strokeWidth: Width of the line's stroke.
+		:returns:           ``0``, because the shape is drawn where its coordinates are.
+		"""
+		return 0
+
+	def _Mirrored(self) -> Self:
+		"""
+		Create the marker of a mirrored line, whose shape is mirrored at the line.
+
+		:returns: A new marker.
+		"""
+		shape = self._shape.Copy()
+		shape._MirrorY(0)
+		return self.__class__(shape, self._length)
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[Union[Shapes.Shape[float], Group2D[float]]]:
+		"""
+		Create a copy of the shape, turned in the direction of the line and moved to its end point.
+
+		:param x:          X-coordinate of the line's end point.
+		:param y:          Y-coordinate of the line's end point.
+		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
+		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
+		:param length:     Length of the line's end covered by the shape; the shape keeps its size.
+		:param stroke:     Stroke of the line, which isn't applied to the shape.
+		:param fill:       ``None``, as the shape has its own fill.
+		:returns:          A tuple containing the new shape or group.
+		"""
+		shape = self._shape.Copy()
+		shape._Rotate(degrees(atan2(directionY, directionX)))
+		shape._Move(Offset2D(x, y))
+		return (shape, )
+
+	def __eq__(self, other: Any) -> bool:
+		"""
+		Compare two line markers for equality.
+
+		:param other:      Operand to compare against.
+		:returns:          ``True``, if both markers draw the same shape object and cover the same length of the line.
+		:raises TypeError: If the second operand is not of type :class:`LineMarker`.
+		"""
+		return super().__eq__(other) and self._shape is other._shape
+
+	def __hash__(self) -> int:
+		"""
+		Returns a hash of the marker's class, size and shape object, so equal markers have the same hash.
+
+		:returns: The hash value.
+		"""
+		return hash((super().__hash__(), id(self._shape)))
+
+	def __repr__(self) -> str:
+		"""
+		Returns the marker's string representation.
+
+		:returns: The string representation of the marker, its shape and the covered length.
+		"""
+		return f"{self.__class__.__name__}({self._shape!r}, length={self._length})"
 
 
 @export
@@ -1467,10 +1999,12 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 
 		lineEnd = lengths[last] - endLength
 		shapes =  []
+		cuts =    []
 		for marker, segment, tip, length, tipDistance, rearDistance, sign in (
 			(startMarker, segments[first], segments[first]._start, lengths[first], 0,             startLength, -1),
 			(endMarker,   segments[last],  segments[last]._end,    lengths[last],  lengths[last], lineEnd,      1)
 		):
+			cut = 0
 			if marker is not None:
 				rear, _ = segment._PointAndDirectionAt(rearDistance, length)
 				x =    tip._x - rear._x
@@ -1480,7 +2014,7 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 					x /= size
 					y /= size
 				else:
-					# The rear is at the front, like on a closed curve shorter than the marker.
+					# The rear is at the front, like of a shape on the line, or on a closed curve shorter than the marker.
 					_, direction = segment._PointAndDirectionAt(tipDistance, length)
 					x =    sign * direction._xOffset
 					y =    sign * direction._yOffset
@@ -1493,12 +2027,17 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 				shapes.extend(marker._Draw(
 					tip._x - x * overhang, tip._y - y * overhang, x, y, size - overhang, self._stroke
 				))
+				cut = abs(tipDistance - rearDistance) if marker._SHORTENS_LINE else overhang
+
+			cuts.append(cut)
+
+		startCut, endCut = cuts
 
 		parts = []
 		for index in range(first, last + 1):
 			length = lengths[index]
-			start =  startLength if index == first else 0
-			end =    lineEnd if index == last else length
+			start =  startCut if index == first else 0
+			end =    length - endCut if index == last else length
 			if end - start > 1e-9 * length:
 				parts.append(segments[index]._Part(start, end, length))
 
@@ -1507,6 +2046,18 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 			element._parent = self._parent
 
 		return line, tuple(shapes)
+
+	def _MirrorLineMarkers(self) -> None:
+		"""
+		Mirror the line's markers, as the line is mirrored (inplace).
+
+		A marker, which is symmetric about the line, stays the same.
+		"""
+		if self._startMarker is not None:
+			self._startMarker = self._startMarker._Mirrored()
+
+		if self._endMarker is not None:
+			self._endMarker = self._endMarker._Mirrored()
 
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		"""
@@ -1605,6 +2156,10 @@ class LineSegment2D(Cartesian2D.LineSegment2D[Coordinate], StrokeMixin, LineMark
 	@InheritDocString(LineMarkersMixin)
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
+
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
 
 	def Copy(self) -> Self:
 		"""
@@ -1774,6 +2329,10 @@ class ArcSegment2D(Cartesian2D.ArcSegment2D[Coordinate], StrokeMixin, LineMarker
 	@InheritDocString(LineMarkersMixin)
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
+
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
 
 	def Copy(self) -> Self:
 		"""
@@ -2023,6 +2582,10 @@ class EllipticalArcSegment2D(
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
 
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new drawable elliptical arc segment as a copy of this arc segment.
@@ -2173,6 +2736,10 @@ class QuadraticBezierSegment2D(
 	@InheritDocString(LineMarkersMixin)
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
+
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
 
 	def Copy(self) -> Self:
 		"""
@@ -2327,6 +2894,10 @@ class CubicBezierSegment2D(
 	@InheritDocString(LineMarkersMixin)
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
+
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
 
 	def Copy(self) -> Self:
 		"""
@@ -5692,6 +6263,10 @@ class Path(Shapes.Path[Coordinate], StyleMixin, LineMarkersMixin, Generic[Coordi
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
 
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
+
 	def Copy(self) -> Self:
 		"""
 		Create a new drawable path as a copy of this path.
@@ -5885,6 +6460,10 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, LineMarkersMixin, Generi
 	@InheritDocString(LineMarkersMixin)
 	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
 		return LineMarkersMixin._UniteLineMarkerBoxes(self, box, sine, cosine)
+
+	@InheritDocString(LineMarkersMixin)
+	def _MirrorLineMarkers(self) -> None:
+		LineMarkersMixin._MirrorLineMarkers(self)
 
 	def Copy(self) -> Self:
 		"""
