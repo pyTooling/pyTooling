@@ -56,7 +56,7 @@ writes the canvas in a picture format.
 from __future__                    import annotations
 
 from math                          import hypot
-from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Union
+from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence, Union
 
 from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import export, readonly
@@ -553,7 +553,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 		The group is in the canvas' coordinates. The line is a polyline, or with an :attr:`EdgeCorner` a path, whose bends
 		are cut by the corner form (:meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>`); a
-		point at the position of the previous one is left out. The line stops at the base of the arrowhead, so a wide line
+		point at the position of the previous one is left out. A bend at a junction stays sharp, and no corner form reaches
+		beyond a junction, so the junction's dot is on the line. The line stops at the base of the arrowhead, so a wide line
 		doesn't stick out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the
 		route's point next to the port takes the port's coordinate on that axis. Each label of the route becomes an
 		:class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the line, whose ID is the label's index in
@@ -637,7 +638,11 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		if self._edgeCorner is None or len(bendPoints) < 3:
 			line: Shape[float] = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
 		else:
-			line = Path(Polyline(bendPoints).CutAllCorners(self._edgeCorner).Segments, stroke=stroke, labels=labels)
+			junctions = [Point2D(point._x + xOffset, point._y + yOffset) for point in route._junctions]
+			splitPoints, indices = self._SplitAtJunctions(bendPoints, junctions)
+
+			corners = {None: self._edgeCorner, **dict.fromkeys(indices)}
+			line =    Path(Polyline(splitPoints).CutCorners(corners).Segments, stroke=stroke, labels=labels)
 
 		arrowhead = Polygon(
 			(
@@ -660,6 +665,59 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			))
 
 		return Group2D(None, shapes, value=route._edge)
+
+	@staticmethod
+	def _SplitAtJunctions(
+		points:    Sequence[Point2D[float]],
+		junctions: Sequence[Point2D[float]]
+	) -> tuple[list[Point2D[float]], list[int]]:
+		"""
+		Insert the junctions on a line into the line's points.
+
+		:param points:    The points of the line, of which no two consecutive ones are at the same position.
+		:param junctions: The junctions. A junction off the line is left out.
+		:returns:         A 2-tuple consisting of:
+
+		                  * The points of the line, including the junctions.
+		                  * The indices of the inner points at a junction.
+		"""
+		tolerance =   1e-6
+		start =       points[0]
+		splitPoints = [start]
+		indices =     []
+		for end in points[1:]:
+			dx =     end._x - start._x
+			dy =     end._y - start._y
+			length = hypot(dx, dy)
+
+			between =    {}
+			atJunction = False
+			for junction in junctions:
+				x =        junction._x - start._x
+				y =        junction._y - start._y
+				position = (x * dx + y * dy) / length
+				if abs(x * dy - y * dx) > tolerance * length:
+					continue
+				elif abs(position - length) <= tolerance:
+					atJunction = True
+				elif tolerance < position < length:
+					between[position] = junction
+
+			for position in sorted(between):
+				indices.append(len(splitPoints))
+				splitPoints.append(between[position])
+
+			if atJunction:
+				indices.append(len(splitPoints))
+
+			splitPoints.append(end)
+			start = end
+
+		# the last point is no corner
+		if len(indices) > 0 and indices[-1] == len(splitPoints) - 1:
+			del indices[-1]
+
+		return splitPoints, indices
 
 	def _DrawVertex(
 		self,

@@ -997,6 +997,23 @@ class Merging(Testcase):
 					for start, end in zip(route.Points, route.Points[1:])
 				))
 
+	def test_Junctions_RoundingError(self) -> None:
+		"""Two lines at the same place are one place, also if their coordinates differ by a rounding error."""
+		layout = LayeredLayout(mergeEdges=True)
+		for upper, lower in (
+			(209.0,              209.0),
+			(209.00000000000003, 209.00000000000006),
+			(209.00000000000006, 209.00000000000003)
+		):
+			with self.subTest(upper=upper, lower=lower):
+				_, junctions, _, _ = layout._AssignChannels(
+					[[0, 2], [1, 2]], [0.0] * 4, ["a", "c", "b", "c"], [0, 0, 1], [upper, 493.6, lower], 1
+				)
+
+				self.assertListEqual([[[209.0]], [[209.0]]], [
+					[[round(coordinate, 6) for coordinate in channel] for channel in chain] for chain in junctions
+				])
+
 	def test_FanIn(self) -> None:
 		graph, center, others = fan(4, outbound=False)
 		layout = LayeredLayout(mergeEdges=True).Compute(graph)

@@ -1352,15 +1352,22 @@ class RoutingMixin(
 			Nested function returning the junctions of a horizontal line: the coordinates, where three or more of its lines
 			meet.
 
+			Vertical lines, whose coordinates differ by a rounding error only, are at the same place.
+
 			:param tops:    The coordinates of its vertical lines from the upper rank, sorted.
 			:param bottoms: The coordinates of its vertical lines to the lower rank, sorted.
 			:returns:       The coordinates of the junctions along the rank.
 			"""
-			low =  min(tops[0], bottoms[0])
-			high = max(tops[-1], bottoms[-1])
-			dots = []
-			for coordinate in sorted({*tops, *bottoms}):
-				degree = (coordinate in tops) + (coordinate in bottoms)
+			low =      min(tops[0], bottoms[0])
+			high =     max(tops[-1], bottoms[-1])
+			dots =     []
+			previous = low - 1
+			for coordinate in sorted((*tops, *bottoms)):
+				if coordinate - previous <= 1e-6:
+					continue
+
+				previous = coordinate
+				degree =   sum(any(abs(line - coordinate) <= 1e-6 for line in lines) for lines in (tops, bottoms))
 				if low + 1e-6 < coordinate < high - 1e-6:
 					degree += 2
 				elif high - low > 1e-6:

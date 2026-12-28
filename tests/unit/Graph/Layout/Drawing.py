@@ -322,7 +322,13 @@ class Build(Testcase):
 
 		self.assertIsNone(group.Children[0].Labels)
 
-	def _BentLayout(self) -> GraphLayout:
+	def _BentLayout(self, *junctions: Point2D[float]) -> GraphLayout:
+		"""
+		Create a layout of an edge with bends at (5, 25) and (45, 25), and a label.
+
+		:param junctions: The junctions of the edge's route.
+		:returns:         The layout.
+		"""
 		graph =       Graph()
 		source =      Vertex(vertexID="A", graph=graph)
 		destination = Vertex(vertexID="B", graph=graph)
@@ -332,6 +338,7 @@ class Build(Testcase):
 		route =       EdgeRoute(
 			source.EdgeToVertex(destination),
 			(Point2D(5, 10), Point2D(5, 25), Point2D(45, 25), Point2D(45, 40)),
+			junctions=junctions,
 			parent=layout
 		)
 		EdgeLabelPlacement("label", BoundingBox2D(15, 15, 35, 23), parent=route)
@@ -394,6 +401,53 @@ class Build(Testcase):
 			[(5, 10), (5.0, 23.0), (7.0, 25.0), (43.0, 25.0), (45.0, 27.0), (45.0, 32.0)],
 			[point.ToTuple() for point in line.Points]
 		)
+
+	def test_Edge_Junction(self) -> None:
+		"""A bend at a junction stays sharp, and the corner form of another bend ends before a junction."""
+		for name, junctions, points in (
+			("at the first bend",   (Point2D(5, 25), ),
+				[(5, 10), (5, 25), (43, 25), (45, 27), (45, 32)]),
+			("at the second bend",  (Point2D(45, 25), ),
+				[(5, 10), (5, 23), (7, 25), (45, 25), (45, 32)]),
+			("rounding error",      (Point2D(5.00000000000001, 25), ),
+				[(5, 10), (5, 25), (43, 25), (45, 27), (45, 32)]),
+			("beside a bend",       (Point2D(7, 25), ),
+				[(5, 10), (5, 24), (6, 25), (7, 25), (43, 25), (45, 27), (45, 32)]),
+			("two on a line",       (Point2D(30, 25), Point2D(20, 25)),
+				[(5, 10), (5, 23), (7, 25), (20, 25), (30, 25), (43, 25), (45, 27), (45, 32)]),
+			("at the arrowhead",    (Point2D(45, 32), ),
+				[(5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32)]),
+			("off the line",        (Point2D(20, 24), ),
+				[(5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32)])
+		):
+			with self.subTest(junction=name):
+				canvas =         CanvasBuilder(margin=0, edgeCorner=ArcCorner(2)).Build(self._BentLayout(*junctions))
+				line, _, *dots = canvas.Children[0].Children
+
+				self.assertListEqual(points, [(round(point.X, 6), round(point.Y, 6)) for point in line.Points])
+				self.assertEqual(len(junctions), len(dots))
+
+	def test_Edge_Junction_Layout(self) -> None:
+		"""Every junction's dot of a laid out graph is at the end of a segment of its bent edge, not beside an arc."""
+		graph =    Graph()
+		vertices = [Vertex(vertexID=name, graph=graph) for name in "ABCDEFG"]
+		for source, destination in ((0, 5), (1, 5), (2, 5), (2, 6), (3, 6), (4, 6), (0, 6)):
+			vertices[source].EdgeToVertex(vertices[destination])
+
+		layout = LayeredLayout(mergeEdges=True).Compute(graph)
+		self.assertGreater(sum(len(route.Junctions) for route in layout.Routes), 0)
+
+		for corner in (ArcCorner(5), ArcCorner(50), BezierCorner(), ChamferCorner(6)):
+			with self.subTest(corner=corner):
+				canvas = CanvasBuilder(edgeCorner=corner).Build(layout)
+				for group in canvas.Children[:len(layout.Routes)]:
+					line, _, *dots = group.Children
+					if isinstance(line, Polyline):
+						continue
+
+					points =         {(round(point.X, 6), round(point.Y, 6)) for point in line.Points}
+					for dot in dots:
+						self.assertIn((round(dot.Center.X, 6), round(dot.Center.Y, 6)), points)
 
 	def test_Edge_SamePosition(self) -> None:
 		"""A point at the position of the previous one is left out, so its bend is cut."""
