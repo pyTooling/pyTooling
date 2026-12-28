@@ -18,6 +18,8 @@ Version 10.x (2026)
 
      * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
        the line, if the line was bent at the junction or close to it. The bend stays sharp there.
+     * With ``mergeEdges=True`` and ports requested without a name, an edge closing a cycle and an edge from the previous
+       rank were put onto one line, if they share a port: a route ran diagonally or through a box.
      * A junction was missing in a layout with ``mergeEdges=True``, if the coordinates of its lines differed by a
        rounding error.
 

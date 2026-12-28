@@ -148,18 +148,20 @@ The elements behind them distinguish connection points of the same side, order a
 * At no named port, with merging: ``True`` for the ends at the source of their edges, otherwise ``False``.
 * At no named port, without merging: the same, and the number of the end, so each end has a connection point of its own.
 
-The key of a line is the key of its connection point, if that isn't a named port. At a named port, it's a tuple:
+The key of a line depends on merging:
 
-* With merging, a 3-tuple consisting of:
+* With merging, it's a 3-tuple consisting of:
 
   * The key of the connection point.
   * ``True``, if the line leaves the box towards the later ranks, ``False`` for the earlier ranks.
   * ``True`` for the ends at the source of their edges, otherwise ``False``.
 
-* Without merging, a 2-tuple consisting of:
+* Without merging at a named port, it's a 2-tuple consisting of:
 
   * The key of the connection point.
   * The number of the end.
+
+* Without merging at no named port, it's the key of the connection point.
 """
 
 
@@ -422,10 +424,10 @@ class RoutingMixin(
 				else:
 					key = (node, side, order, offset, sources[end], end)
 
-				if names[end] is None:
-					line: Hashable = key
-				elif self._mergeEdges:
-					line = (key, atTop, sources[end])
+				if self._mergeEdges:
+					line: Hashable = (key, atTop, sources[end])
+				elif names[end] is None:
+					line = key
 				else:
 					line = (key, end)
 

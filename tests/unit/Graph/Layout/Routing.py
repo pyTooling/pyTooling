@@ -1014,6 +1014,31 @@ class Merging(Testcase):
 					[[round(coordinate, 6) for coordinate in channel] for channel in chain] for chain in junctions
 				])
 
+	def test_RequestedPort_Cycle(self) -> None:
+		"""
+		An edge closing a cycle leads around the box to a port, another edge enters it straight from the previous rank: they
+		share the port, but not the line.
+		"""
+		graph =   Graph()
+		a, b, c = (Vertex(vertexID=name, graph=graph) for name in "abc")
+		a.EdgeToVertex(b)
+		b.EdgeToVertex(a)
+		c.EdgeToVertex(a)
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction):
+				sides =  (PortSide.West, PortSide.North) if direction.IsHorizontal else (PortSide.North, PortSide.East)
+				layout = LayeredLayout(
+					direction=direction, mergeEdges=True,
+					port=lambda vertex, edge: Port(sides[0] if vertex is edge.Destination else sides[1])
+				).Compute(graph)
+
+				self.assertEqual(1, len({(route.End.X, route.End.Y) for route in layout.Routes if route.Edge.Destination is a}))
+				self.assertEqual([], routesThroughBoxes(layout))
+				for route in layout.Routes:
+					for start, end in zip(route.Points, route.Points[1:]):
+						self.assertTrue(abs(start.X - end.X) < 1e-6 or abs(start.Y - end.Y) < 1e-6, f"{start} -> {end}")
+
 	def test_FanIn(self) -> None:
 		graph, center, others = fan(4, outbound=False)
 		layout = LayeredLayout(mergeEdges=True).Compute(graph)
