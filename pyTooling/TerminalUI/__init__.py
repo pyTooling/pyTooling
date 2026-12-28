@@ -76,6 +76,7 @@ class TerminalBaseApplication(metaclass=ExtendedType, slots=True, singleton=True
 	terminal's width.
 	"""
 
+	ERROR_EXIT_CODE:                     ClassVar[int] = 1                                 #: Return code, if a known error ended the application, e.g. an unreadable input file. See :ref:`TERM/ExitCodes`.
 	COMMAND_LINE_ERROR_EXIT_CODE:        ClassVar[int] = 2                                 #: Return code, if the command line is wrong, e.g. a mistyped command - see :meth:`PrintArgumentError`. See :ref:`TERM/ExitCodes`.
 	BROKEN_PIPE_EXIT_CODE:               ClassVar[int] = 141                               #: Return code (128 + ``SIGPIPE``), if the reader of ``STDOUT`` closed the pipe, e.g. ``| head`` - see :meth:`ExitOnBrokenPipe`. See :ref:`TERM/ExitCodes`.
 	NOT_IMPLEMENTED_EXCEPTION_EXIT_CODE: ClassVar[int] = 240                               #: Return code, if unimplemented methods or code sections were called. See :ref:`TERM/ExitCodes`.

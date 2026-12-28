@@ -155,6 +155,15 @@ class Exiting(Testcase):
 			term.Exit(1)
 		self.assertEqual(1, ex.exception.code)
 
+	def test_Exit_KnownError(self) -> None:
+		class Application(TerminalBaseApplication):
+			pass
+
+		app = Application()
+		with self.assertRaises(SystemExit) as ex:
+			app.Exit(app.ERROR_EXIT_CODE)
+		self.assertEqual(1, ex.exception.code)
+
 	def test_FatalExit4(self) -> None:
 		class Application(TerminalBaseApplication):
 			def __init__(self) -> None:

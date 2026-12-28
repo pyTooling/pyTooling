@@ -12,6 +12,16 @@ Version 10.x (2026)
 
 .. topic:: :gh:`v10.11.0 - unreleased <pyTooling/pyTooling/releases/v10.11.0>`
 
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.TerminalUI`
+
+     * Constants for two common exit codes:
+
+       * :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.ERROR_EXIT_CODE` (1): a known error ended the application.
+       * :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.COMMAND_LINE_ERROR_EXIT_CODE` (2): the command line is
+         wrong.
+
    .. rubric:: Bug Fixes
 
    * :mod:`pyTooling.TerminalUI`
