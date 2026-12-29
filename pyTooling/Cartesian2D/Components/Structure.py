@@ -59,7 +59,7 @@ from texts. The box computes its size from the texts and elements in its cells.
 """
 from __future__                             import annotations
 
-from enum                                   import Enum
+from enum                                   import Flag
 from textwrap                               import wrap
 from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Union
 
@@ -88,11 +88,16 @@ class RowNotFoundError(Cartesian2DError, ElementNotFoundError):
 
 
 @export
-class RowSide(Enum):
-	"""The side of a structure box, at which a row has a port."""
+class RowSide(Flag):
+	"""
+	The sides of a structure box, at which a row has ports.
 
-	Left =  0  #: The left side of the box.
-	Right = 1  #: The right side of the box.
+	A row says by it, where it has ports, and a port's ID says by it, on which side the port is.
+	"""
+
+	Left =  1 << 0        #: The left side of the box.
+	Right = 1 << 1        #: The right side of the box.
+	Both =  Left | Right  #: The left and the right side of the box.
 
 
 @export
@@ -465,6 +470,7 @@ class Row(BaseWithRows):
 
 	_cells:     tuple[Nullable[Cell], ...]  #: Cells from left to right, ``None`` for an empty one.
 	_id:        Nullable[Hashable]          #: ID of the row, unique in its box, or ``None``.
+	_portSides: RowSide                     #: Sides of the box, at which the row has ports.
 	_isSection: bool                        #: ``True``, if a line is above the row.
 	_style:     Nullable[TextStyle]         #: Style of the row's texts, or ``None`` for the style of the box.
 
@@ -474,6 +480,7 @@ class Row(BaseWithRows):
 		*,
 		rowID:     Nullable[Hashable] = None,
 		rows:      Nullable[Iterable[Row]] = None,
+		portSides: RowSide = RowSide.Both,
 		isSection: bool = False,
 		style:     Nullable[TextStyle] = None,
 		parent:    Nullable[Union[Compartment, Row]] = None
@@ -484,6 +491,8 @@ class Row(BaseWithRows):
 		:param cells:                Cells from left to right, ``None`` for an empty one. Further columns are empty, too.
 		:param rowID:                Optional, ID of the row, unique in its box. Default: ``None``, no ID.
 		:param rows:                 Optional, nested rows from top to bottom. Default: ``None``, no nested rows.
+		:param portSides:            Optional, sides of the box, at which the row has ports, if it has an ID. Default:
+		                             ``RowSide.Both``.
 		:param isSection:            Optional, if ``True``, a line above the row separates it from the rows above. Default:
 		                             ``False``.
 		:param style:                Optional, style of the row's texts. Default: ``None``, the style of the box.
@@ -496,6 +505,8 @@ class Row(BaseWithRows):
 		:raises ValueError:          If an element of parameter 'rows' is None.
 		:raises TypeError:           If an element of parameter 'rows' is not of type :class:`Row`.
 		:raises AlreadyOwnedError:   If an element of parameter 'rows' belongs to a compartment or row already.
+		:raises ValueError:          If parameter 'portSides' is None.
+		:raises TypeError:           If parameter 'portSides' is not of type :class:`RowSide`.
 		:raises ValueError:          If parameter 'isSection' is None.
 		:raises TypeError:           If parameter 'isSection' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'style' is not of type
@@ -526,6 +537,13 @@ class Row(BaseWithRows):
 			ex.add_note(f"Got type '{getFullyQualifiedName(rowID)}'.")
 			raise ex
 
+		if portSides is None:
+			raise ValueError("Parameter 'portSides' is None.")
+		elif not isinstance(portSides, RowSide):
+			ex = TypeError("Parameter 'portSides' is not of type 'RowSide'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(portSides)}'.")
+			raise ex
+
 		if isSection is None:
 			raise ValueError("Parameter 'isSection' is None.")
 		elif not isinstance(isSection, bool):
@@ -540,6 +558,7 @@ class Row(BaseWithRows):
 
 		self._cells =     tuple(cellList)
 		self._id =        rowID
+		self._portSides = portSides
 		self._isSection = isSection
 		self._style =     style
 
@@ -563,6 +582,15 @@ class Row(BaseWithRows):
 		:returns: A tuple containing the cells from left to right, ``None`` for an empty one.
 		"""
 		return self._cells
+
+	@readonly
+	def PortSides(self) -> RowSide:
+		"""
+		Read-only property to access the sides of the box, at which the row has ports (:attr:`_portSides`).
+
+		:returns: The sides. A row without an ID has no ports.
+		"""
+		return self._portSides
 
 	@readonly
 	def IsSection(self) -> bool:
@@ -600,6 +628,7 @@ class Member(Row):
 		*,
 		rowID:        Nullable[Hashable] = None,
 		rows:         Nullable[Iterable[Row]] = None,
+		portSides:    RowSide = RowSide.Both,
 		isSection:    bool = False,
 		style:        Nullable[TextStyle] = None,
 		parent:       Nullable[Union[Compartment, Row]] = None
@@ -613,6 +642,8 @@ class Member(Row):
 		:param multiplicity:         Optional, how often the member occurs. Default: ``None``, an empty cell.
 		:param rowID:                Optional, ID of the row, unique in its box. Default: ``None``, no ID.
 		:param rows:                 Optional, nested rows from top to bottom. Default: ``None``, no nested rows.
+		:param portSides:            Optional, sides of the box, at which the row has ports, if it has an ID. Default:
+		                             ``RowSide.Both``.
 		:param isSection:            Optional, if ``True``, a line above the row separates it from the rows above. Default:
 		                             ``False``.
 		:param style:                Optional, style of the row's texts. Default: ``None``, the style of the box.
@@ -631,6 +662,8 @@ class Member(Row):
 		:raises ValueError:          If an element of parameter 'rows' is None.
 		:raises TypeError:           If an element of parameter 'rows' is not of type :class:`Row`.
 		:raises AlreadyOwnedError:   If an element of parameter 'rows' belongs to a compartment or row already.
+		:raises ValueError:          If parameter 'portSides' is None.
+		:raises TypeError:           If parameter 'portSides' is not of type :class:`RowSide`.
 		:raises ValueError:          If parameter 'isSection' is None.
 		:raises TypeError:           If parameter 'isSection' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'style' is not of type
@@ -660,7 +693,9 @@ class Member(Row):
 
 			cells.append(TextCell(text, alignment=alignment))
 
-		super().__init__(cells, rowID=rowID, rows=rows, isSection=isSection, style=style, parent=parent)
+		super().__init__(
+			cells, rowID=rowID, rows=rows, portSides=portSides, isSection=isSection, style=style, parent=parent
+		)
 
 
 @export
@@ -672,9 +707,9 @@ class StructureBox(Component):
 	are aligned in columns, which are as wide as their widest cell; the last column reaches to the right side of the box.
 
 	The position of a row (:meth:`RowPosition`) is computed before the box is drawn, so a graph layout can connect rows.
-	The group created by :meth:`Draw` has a :class:`~pyTooling.Cartesian2D.Shapes.Port` on both sides of a row with an ID.
-	The port's ID is the tuple ``(rowID, RowSide.Left)`` or ``(rowID, RowSide.Right)``. The ports of the header have
-	``None`` as row ID.
+	The group created by :meth:`Draw` has a :class:`~pyTooling.Cartesian2D.Shapes.Port` on both sides of a row with an ID,
+	or on one, if the row says so (:attr:`Row.PortSides`). The port's ID is the tuple ``(rowID, RowSide.Left)`` or
+	``(rowID, RowSide.Right)``. The ports of the header have ``None`` as row ID.
 	"""
 
 	_DESCRIPTION_WIDTH: ClassVar[int] = 37  #: Number of characters, to which a long description widens the box.
@@ -1133,14 +1168,28 @@ class StructureBox(Component):
 		"""
 		Create the ports of the header, and of the rows having an ID.
 
-		:returns: A list of the ports, two for each row, pointing out of the box.
+		:returns: A list of the ports, one for each side, pointing out of the box.
 		"""
 		width = self._size._width
 		ports = []
-		for rowID in (None, *self._rowsByID):
+
+		def addPorts(rowID: Nullable[Hashable], sides: RowSide) -> None:
+			"""
+			Nested function adding the ports of a row.
+
+			:param rowID: ID of the row, or ``None`` for the header.
+			:param sides: Sides of the box, at which the row has ports.
+			"""
 			y = self.RowPosition(rowID)
-			ports.append(Port((rowID, RowSide.Left), Offset2D(0, y), direction=Vector2D(-1, 0)))
-			ports.append(Port((rowID, RowSide.Right), Offset2D(width, y), direction=Vector2D(1, 0)))
+			if RowSide.Left in sides:
+				ports.append(Port((rowID, RowSide.Left), Offset2D(0, y), direction=Vector2D(-1, 0)))
+
+			if RowSide.Right in sides:
+				ports.append(Port((rowID, RowSide.Right), Offset2D(width, y), direction=Vector2D(1, 0)))
+
+		addPorts(None, RowSide.Both)
+		for rowID, row in self._rowsByID.items():
+			addPorts(rowID, row._portSides)
 
 		return ports
 

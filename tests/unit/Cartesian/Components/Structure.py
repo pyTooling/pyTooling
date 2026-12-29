@@ -126,6 +126,7 @@ class Rows(Testcase):
 
 		self.assertTupleEqual((), row.Cells)
 		self.assertIsNone(row.ID)
+		self.assertIs(RowSide.Both, row.PortSides)
 		self.assertTupleEqual((), row.Rows)
 		self.assertFalse(row.IsSection)
 		self.assertIsNone(row.Style)
@@ -162,6 +163,8 @@ class Rows(Testcase):
 			({"cells": (), "rows": 1},         TypeError,  "Parameter 'rows' is not iterable."),
 			({"cells": (), "rows": (None, )},  ValueError, "An element of parameter 'rows' is None."),
 			({"cells": (), "rows": ("a", )},   TypeError,  "An element of parameter 'rows' is not of type 'Row'."),
+			({"cells": (), "portSides": None}, ValueError, "Parameter 'portSides' is None."),
+			({"cells": (), "portSides": 1},    TypeError,  "Parameter 'portSides' is not of type 'RowSide'."),
 			({"cells": (), "isSection": None}, ValueError, "Parameter 'isSection' is None."),
 			({"cells": (), "isSection": 1},    TypeError,  "Parameter 'isSection' is not of type 'bool'."),
 			({"cells": (), "style": 1},        TypeError,  "Parameter 'style' is not of type 'TextStyle'."),
@@ -675,6 +678,23 @@ class Ports(DrawingTestcase):
 		))
 		self.assertEqual(-1, group.Ports["a", RowSide.Left].Direction.XOffset)
 		self.assertEqual(1, group.Ports["a", RowSide.Right].Direction.XOffset)
+
+
+	def test_PortSides(self) -> None:
+		"""A row has ports only on its sides. The IDs name a single side."""
+		group = _Box(
+			Member("a", rowID="a", portSides=RowSide.Left),
+			Member("b", rowID="b", portSides=RowSide.Right),
+			Member("c", rowID="c", portSides=RowSide.Both),
+			Member("d", portSides=RowSide.Left)
+		).Draw()
+
+		self.assertListEqual([
+			(None, RowSide.Left), (None, RowSide.Right),
+			("a", RowSide.Left),
+			("b", RowSide.Right),
+			("c", RowSide.Left), ("c", RowSide.Right)
+		], list(group.Ports))
 
 
 class Styles(DrawingTestcase):

@@ -207,9 +207,10 @@ A row with an ID can be found in the drawing, so a line can start or end at it. 
 its box; a second row with the same ID raises
 :exc:`~pyTooling.Cartesian2D.Components.Structure.DuplicateRowIDError`.
 
-* The drawn group has a :ref:`port <STRUCT/Cartesian2D/Port>` on both sides of the row. The port's ID is the tuple
-  ``(rowID, RowSide.Left)`` or ``(rowID, RowSide.Right)``, with a member of
-  :class:`~pyTooling.Cartesian2D.Components.Structure.RowSide`. The header's ports have ``None`` as row ID.
+* The drawn group has a :ref:`port <STRUCT/Cartesian2D/Port>` on both sides of the row, or only on one side, e.g. with
+  parameter ``portSides=RowSide.Right``. The port's ID is the tuple ``(rowID, RowSide.Left)`` or
+  ``(rowID, RowSide.Right)``, with a member of :class:`~pyTooling.Cartesian2D.Components.Structure.RowSide`. The header
+  has ports on both sides, with ``None`` as row ID.
 * :meth:`~pyTooling.Cartesian2D.Components.Structure.StructureBox.RowPosition` returns the vertical middle of the row
   relative to the upper side of the box, without drawing it.
 
