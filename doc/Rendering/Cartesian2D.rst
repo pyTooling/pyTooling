@@ -64,8 +64,8 @@ Every renderer draws a drawing alike:
   width of a stroke.
 * **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
   :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the decorated bounding box of what is drawn,
-  which includes strokes and the markers of ports. The ``margin`` is added on each side. A canvas without a size and
-  without children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+  which includes strokes, the markers of lines and ports, and labels. The ``margin`` is added on each side. A canvas
+  without a size and without children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
 * **Up is up** - what is on top of the canvas is on top of the drawing, for both
   :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
 * **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without
@@ -85,6 +85,8 @@ Every renderer draws a drawing alike:
   stays.
 * **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
   The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
+* **Line markers** at the start or end of a line are drawn after the line, which ends where a marker covers it
+  (:ref:`STRUCT/Cartesian2D/LineMarkers`).
 * **Labels** of a shape are drawn after the shape and the markers of its ports, those of a group inside the group after
   the markers of its ports, in insertion order, at the label's position. The decorated bounding box includes their
   estimated boxes.

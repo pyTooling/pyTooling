@@ -14,6 +14,15 @@ Version 10.x (2026)
 
    .. rubric:: New Features
 
+   * :mod:`pyTooling.Cartesian2D.Drawing`
+
+     * The start and the end of a line segment, an arc, a Bezier curve, an open path or an open polyline can have a
+       marker: parameters ``startMarker`` and ``endMarker``, properties
+       :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.StartMarker` and
+       :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.EndMarker`. An
+       :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` is a filled or hollow arrowhead of any size
+       (:ref:`STRUCT/Cartesian2D/LineMarkers`).
+
    * :mod:`pyTooling.TerminalUI`
 
      * Constants for two common exit codes:

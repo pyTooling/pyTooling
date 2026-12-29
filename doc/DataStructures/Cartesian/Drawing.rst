@@ -167,6 +167,65 @@ is no edge of a shape: its ``parent`` is a group or canvas. So a path can't be b
 and draw it as a :class:`~pyTooling.Cartesian2D.Drawing.Path`.
 
 
+.. _STRUCT/Cartesian2D/LineMarkers:
+
+Line Markers
+************
+
+The start and the end of a drawable line can have a marker, like an arrowhead: of a segment, and of an open
+:class:`~pyTooling.Cartesian2D.Drawing.Path` or :class:`~pyTooling.Cartesian2D.Drawing.Polyline`. It is given by the
+keyword-only parameters ``startMarker`` and ``endMarker``, or assigned to the properties
+:attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.StartMarker` and
+:attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.EndMarker`; ``None`` is no marker. A closed line has no ends: a
+marker raises :exc:`ValueError`.
+
+A :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` is a **value** like a stroke: it can't be changed, compares by its
+class, size and style, and any number of lines can share one. An :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` is
+created from its length along the line, its width across the line, and whether it is filled or hollow, like UML's
+generalization; the default is a filled arrowhead, 8 long and 6 wide.
+
+.. pytooling:canvas::
+   :caption: Arrowheads at a line segment, at both ends of a dashed polyline and of an arc, and a larger one.
+   :show-code:
+
+   pen =    Stroke(1, CurrentColor())
+   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+   filled = ArrowMarker()
+   hollow = ArrowMarker(filled=False)
+
+   LineSegment2D(Point2D(0, 0), Point2D(50, 40), stroke=pen, endMarker=filled, parent=canvas)
+   Polyline(
+     (Point2D(70, 0), Point2D(95, 0), Point2D(95, 40), Point2D(120, 40)),
+     stroke=dashed, startMarker=hollow, endMarker=filled, parent=canvas
+   )
+   ArcSegment2D(
+     Point2D(140, 0), Point2D(200, 0),
+     height=30, stroke=pen, startMarker=filled, endMarker=filled, parent=canvas
+   )
+   LineSegment2D(
+     Point2D(220, 20), Point2D(280, 20), stroke=pen, endMarker=ArrowMarker(16, 14, filled=False), parent=canvas
+   )
+
+By default, a marker takes the width and the color of the line's stroke, for its outline and, if it is filled, for its
+area. Its outline is solid, also at a dashed line. Its parameters ``stroke`` and ``fill`` replace either of them, e.g.
+``ArrowMarker(fill=Fill(RGBAColor(255, 255, 255)))`` is an arrowhead with a white area, which covers what is behind it,
+while the area of a hollow marker (``filled=False``) is transparent.
+
+A marker points out of the line, and its drawn front is at the line's end point: an arrowhead at a box touches the box
+with its tip, whatever the width of the line. So the marker's shape is moved back by the part of its outline, which
+reaches beyond it. The line is drawn up to the marker's rear only, so it isn't seen in a hollow marker, and a wide line
+doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the curve too, where the drawn line ends.
+
+A marker is at most as long as the segment it's on, so an arrowhead right behind a bend is shorter; two markers on a
+segment shorter than both together share its length.
+
+A marker isn't part of the geometry: the line's points, length and
+:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` don't change. The
+:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses it. A marker follows the line, when it is moved,
+rotated or mirrored, and a copy of the line has the same markers. Without a stroke, neither the line nor its markers are
+drawn.
+
+
 .. _STRUCT/Cartesian2D/Text:
 
 Text

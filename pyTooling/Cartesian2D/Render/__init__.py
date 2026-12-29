@@ -51,8 +51,9 @@ from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin, Label, LabelsMixin
-from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineSegment2D, ArcSegment2D, \
-                                          EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
+from pyTooling.Cartesian2D.Drawing import VerticalAnchor, LineStyle, Stroke, LineMarkersMixin, LineSegment2D, \
+                                          ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                          CubicBezierSegment2D, \
                                           Polygon, Triangle, RightTriangle, IsoscelesTriangle, EquilateralTriangle, \
                                           Trapezium, Parallelogram, Rectangle, Square, Rhombus, Kite, Circle, Ellipse, \
                                           RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
@@ -82,7 +83,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 	and a method per kind of element, like :meth:`_RenderCircle`. :meth:`_RenderElement` chooses the method by the
 	element's class, so a class derived from a drawable class is rendered like its base-class.
 
-	The markers of a shape's ports are drawn after the shape, the markers of a group's ports inside the group after its
+	A marker at the start or end of a line is drawn after the line, which ends where the marker covers it. The markers of
+	a shape's ports are drawn after the shape, the markers of a group's ports inside the group after its
 	children, by :meth:`_RenderMarker`. The labels of a shape are drawn after the shape and its markers, the labels of a
 	group inside the group after its markers, by :meth:`_RenderLabel`.
 	"""
@@ -278,7 +280,8 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		Render an element with the method :attr:`_ELEMENT_METHODS` names for the element's class or its nearest
 		base-class.
 
-		A shape with ports or labels is followed by the markers of its ports and by its labels.
+		A line with a marker at its start or end is rendered as a path with the markers' shapes. A shape with ports or
+		labels is followed by the markers of its ports and by its labels.
 
 		:param element:    The element to render.
 		:returns:          The parts the element is rendered to.
@@ -288,7 +291,11 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		methods = self._ELEMENT_METHODS
 		for cls in element.__class__.__mro__:
 			if cls in methods:
-				items = getattr(self, methods[cls])(element)
+				if isinstance(element, LineMarkersMixin) and element._HasMarkers():
+					items = self._RenderWithLineMarkers(element)
+				else:
+					items = getattr(self, methods[cls])(element)
+
 				if isinstance(element, Shape) and (element._ports is not None or element._labels is not None):
 					return self._RenderWithDecorations(items, element)
 
@@ -298,6 +305,20 @@ class Renderer(Generic[_Content, _Item], metaclass=ExtendedType, slots=True):
 		ex.add_note(f"Got type '{getFullyQualifiedName(element)}'.")
 		ex.add_note("Draw it with a drawable class of 'pyTooling.Cartesian2D.Drawing'.")
 		raise ex
+
+	def _RenderWithLineMarkers(self, line: LineMarkersMixin) -> Iterator[_Item]:
+		"""
+		Render a line with a marker at its start or end: a path, which ends where a marker covers the line, and the markers.
+
+		:param line: The line segment, arc segment, Bezier segment, path or polyline.
+		:returns:    The path's parts and the markers' parts.
+		"""
+		path, shapes = line._DrawnParts()
+		if path is not None:
+			yield from self._RenderPath(path)
+
+		for shape in shapes:
+			yield from self._RenderElement(shape)
 
 	def _RenderWithDecorations(self, items: Iterator[_Item], shape: Shape) -> Iterator[_Item]:
 		"""
