@@ -149,7 +149,7 @@ The following data structures are implemented. Click on a title for its document
 
       .. pytooling:canvas::
 
-         from GraphDrawing import drawExampleLinkedList
+         from ExampleDrawings import drawExampleLinkedList
 
          canvas = drawExampleLinkedList(3)
 

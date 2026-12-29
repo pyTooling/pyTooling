@@ -11,9 +11,9 @@ The :mod:`pyTooling.LinkedList` package ...
 
 .. rubric:: Example Doubly Linked List:
 .. pytooling:canvas::
-   :caption: A linked list graph.
+   :caption: A linked list with four nodes: the list points to its first and last node, a node to its neighbours.
 
-   from GraphDrawing import drawExampleLinkedList
+   from ExampleDrawings import drawExampleLinkedList
 
    canvas = drawExampleLinkedList()
 

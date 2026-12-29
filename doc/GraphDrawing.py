@@ -58,7 +58,7 @@ from pyTooling.Graph.Layout.Layered import LayeredLayout
 
 __all__ = [
 	"drawGraph", "drawFreeGraph", "drawFamilyTree", "drawExampleGraph", "drawExampleStateMachine",
-	"drawExampleCallGraph", "drawExampleControlFlowGraph", "drawExampleLinkedList"
+	"drawExampleCallGraph", "drawExampleControlFlowGraph"
 ]
 
 
@@ -66,8 +66,8 @@ class StyledCanvasBuilder(CanvasBuilder):
 	"""
 	Draws a graph, whose vertices and edges carry their style as key-value-pairs.
 
-	A vertex has a ``style`` (:attr:`_STYLES`) and a ``shape`` (:attr:`_CORNERS`), and an edge can be ``dashed`` and
-	``bidirectional``.
+	A vertex has a ``style`` (:attr:`_STYLES`) and a ``shape`` (:attr:`_CORNERS`), and an edge can be
+	``dashed``.
 	"""
 
 	_BLACK:   ClassVar[Fill] = Fill(RGBAColor(0, 0, 0))        #: Labels on a light box.
@@ -100,9 +100,6 @@ class StyledCanvasBuilder(CanvasBuilder):
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		return Stroke(1, CurrentColor(), LineStyle.Dashed if route.Edge["dashed"] else LineStyle.Solid)
 
-	def _EdgeStartMarker(self, route: EdgeRoute) -> Nullable[Marker]:
-		return self._MARKER if route.Edge["bidirectional"] else None
-
 	def _EdgeEndMarker(self, route: EdgeRoute) -> Nullable[Marker]:
 		return self._MARKER
 
@@ -112,7 +109,6 @@ def drawGraph(
 	edges:         Iterable[tuple[str, str]],
 	*,
 	dashed:        Iterable[tuple[str, str]] = (),
-	bidirectional: Sequence[tuple[str, str]] = (),
 	edgeLabels:    Nullable[Mapping[tuple[str, str], str]] = None,
 	entryPoints:   Sequence[str] = (),
 	groups:        Nullable[Mapping[str, str]] = None,
@@ -130,7 +126,6 @@ def drawGraph(
 	:param vertices:      Labels of the vertices by their ID.
 	:param edges:         Edges as pairs of the source's and destination's ID.
 	:param dashed:        Optional, edges with a dashed line.
-	:param bidirectional: Optional, edges with an arrowhead at both ends.
 	:param edgeLabels:    Optional, labels of edges by the pair of IDs.
 	:param entryPoints:   Optional, vertices the layout starts with.
 	:param groups:        Optional, names of the frames around vertices by the vertex' ID.
@@ -155,16 +150,11 @@ def drawGraph(
 		vertex["shape"] =   shapes.get(vertexID, "box")
 		created[vertexID] = vertex
 
-	for isDashed, isBidirectional, pairs in (
-		(False, False, edges),
-		(True,  False, dashed),
-		(False, True,  bidirectional)
-	):
+	for isDashed, pairs in ((False, edges), (True, dashed)):
 		for source, destination in pairs:
-			label =                 labels.get((source, destination), None)
-			edge =                  created[source].EdgeToVertex(created[destination], edgeValue=label)
-			edge["dashed"] =        isDashed
-			edge["bidirectional"] = isBidirectional
+			label =          labels.get((source, destination), None)
+			edge =           created[source].EdgeToVertex(created[destination], edgeValue=label)
+			edge["dashed"] = isDashed
 
 	if len(entryPoints) > 0:
 		graph.EntryPoints = [created[vertexID] for vertexID in entryPoints]
@@ -177,7 +167,7 @@ def drawGraph(
 		vertexSpacing=10,
 		componentSpacing=12,
 		edgeSpacing=12,
-		channelMargin=7 if len(bidirectional) == 0 else 9,
+		channelMargin=7,
 		arrowLength=7,
 		mergeEdges=mergeEdges
 	).Compute(graph)
@@ -425,20 +415,4 @@ def drawExampleControlFlowGraph() -> Canvas2D:
 		rounded=("entry", "exit"),
 		decision=("3", "4"),
 		direction=LayoutDirection.TopToBottom
-	)
-
-
-def drawExampleLinkedList(nodeCount: int = 5) -> Canvas2D:
-	"""
-	Draw the example linked list of this documentation.
-
-	:param nodeCount: Optional, number of the nodes. Default: ``5``.
-	:returns:         The canvas holding the drawing.
-	"""
-	last = nodeCount - 1
-	return drawGraph(
-		{"list": "LinkedList"} | {f"node{i}": f"Node {i}" for i in range(nodeCount)},
-		(("list", "node0"), ("list", f"node{last}")),
-		bidirectional=[(f"node{i}", f"node{i + 1}") for i in range(last)],
-		root=("list", )
 	)

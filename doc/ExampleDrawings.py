@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-Drawings in this documentation, which aren't graphs: shapes, a body in three dimensions, and a table.
+Drawings in this documentation, which aren't graphs: shapes, a body in three dimensions, data in memory, and a table.
 
 A page draws one by directive ``pytooling:canvas``:
 
@@ -42,18 +42,21 @@ A page draws one by directive ``pytooling:canvas``:
       canvas = drawShapes()
 """
 from math                          import cos, pi, sin
+from typing                        import Mapping
 
 from pyTooling.Cartesian2D         import ArcCorner, ChamferCorner, Offset2D, Point2D
-from pyTooling.Cartesian2D.Drawing import ArrowMarker, Circle, CorneredPolygon, CubicBezierSegment2D, CurrentColor, \
-                                          Fill, Font, LineSegment2D, LineStyle, Polygon, RGBAColor, Rectangle, \
-                                          Stroke, Text, TextAlignment, Triangle, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import ArrowMarker, Circle, CircleMarker, CorneredPolygon, CubicBezierSegment2D, CurrentColor, \
+                                          Fill, Font, LineSegment2D, LineStyle, Polygon, Polyline, RGBAColor, \
+                                          Rectangle, Stroke, Text, TextAlignment, Triangle, VerticalAnchor
 from pyTooling.Cartesian2D.Groups  import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian3D         import LineSegment3D, Point3D
 from pyTooling.Table               import Cell, Column, ColumnGroup, GroupKind, HorizontalAlignment, Row, RowGroup, \
                                           Table
 
 
-__all__ = ["drawShapes", "drawCuboid", "drawTable", "drawExampleTable"]
+__all__ = [
+	"drawShapes", "drawCuboid", "drawStructure", "drawExampleLinkedList", "drawTable", "drawExampleTable"
+]
 
 LINE = Stroke(1, CurrentColor())
 """Outline of a shape."""
@@ -169,6 +172,116 @@ def drawCuboid(width: float = 90, depth: float = 60, height: float = 50) -> Canv
 		end = project(tip)
 		LineSegment2D(project(start), end, stroke=LINE, endMarker=ArrowMarker(7, 5), parent=canvas)
 		Text(Point2D(end.X + 4, end.Y + 2), name, font=FONT, fill=Fill(CurrentColor()), parent=canvas)
+
+	return canvas
+
+
+def drawStructure(
+	name:    str,
+	members: Mapping[str, str],
+	x:       float,
+	y:       float,
+	width:   float,
+	color:   RGBAColor,
+	canvas:  Canvas2D
+) -> dict[str, float]:
+	"""
+	Draw an object like a structure in C: a header with the type's name, and a row per member.
+
+	:param name:    Name of the type.
+	:param members: Values of the members by their name. The empty string leaves the place for a pointer.
+	:param x:       Position of the left edge.
+	:param y:       Position of the upper edge.
+	:param width:   Width of the box.
+	:param color:   Color of the header.
+	:param canvas:  The canvas the box is drawn on.
+	:returns:       The middle of each member's row, as y-position by the member's name.
+	"""
+	rowHeight = 16
+	border =    Stroke(1, RGBAColor(119, 119, 119))
+	black =     Fill(RGBAColor(0, 0, 0))
+	rows =      {}
+
+	for index, (label, value) in enumerate(((name, ""), *members.items())):
+		top =    y + index * rowHeight
+		middle = top + rowHeight / 2
+		Rectangle(
+			Point2D(x, top),
+			Point2D(x + width, top),
+			Point2D(x + width, top + rowHeight),
+			Point2D(x, top + rowHeight),
+			stroke=border,
+			fill=Fill(color if index == 0 else RGBAColor(245, 245, 245)),
+			parent=canvas
+		)
+		Text(
+			Point2D(x + width / 2 if index == 0 else x + 6, middle),
+			label,
+			font=Font("monospace", 10, bold=index == 0),
+			alignment=TextAlignment.Center if index == 0 else TextAlignment.Left,
+			anchor=VerticalAnchor.Middle,
+			fill=black,
+			parent=canvas
+		)
+		if value != "":
+			Text(
+				Point2D(x + width - 6, middle),
+				value,
+				font=FONT,
+				alignment=TextAlignment.Right,
+				anchor=VerticalAnchor.Middle,
+				fill=black,
+				parent=canvas
+			)
+
+		rows[label] = middle
+
+	return rows
+
+
+def drawExampleLinkedList(nodeCount: int = 4) -> Canvas2D:
+	"""
+	Draw the example linked list of this documentation: the list with pointers to the first and the last node, and the
+	nodes with pointers to their neighbours.
+
+	:param nodeCount: Optional, number of the nodes. Default: ``4``.
+	:returns:         The canvas holding the drawing.
+	"""
+	canvas =    Canvas2D(YAxisDirection.Down)
+	width =     100
+	distance =  width + 34
+	nodeTop =   94
+	listWidth = 110
+	pointer =   {"stroke": LINE, "startMarker": CircleMarker(4), "endMarker": ArrowMarker(7, 5), "parent": canvas}
+
+	last = (nodeCount - 1) * distance
+	left = (last + width - listWidth) / 2
+	rows = drawStructure(
+		"LinkedList",
+		{"firstNode": "", "lastNode": "", "count": str(nodeCount)},
+		left, 0, listWidth, RGBAColor(140, 175, 255), canvas
+	)
+	first = Point2D(width / 2, rows["firstNode"])
+	Polyline((Point2D(left, first.Y), first, Point2D(first.X, nodeTop)), **pointer)
+	end =   Point2D(last + width / 2, rows["lastNode"])
+	Polyline((Point2D(left + listWidth, end.Y), end, Point2D(end.X, nodeTop)), **pointer)
+
+	for index in range(nodeCount):
+		x =    index * distance
+		rows = drawStructure(
+			"Node",
+			{
+				"previous": "None" if index == 0 else "",
+				"next":     "None" if index == nodeCount - 1 else "",
+				"value":    str(index)
+			},
+			x, nodeTop, width, RGBAColor(200, 220, 255), canvas
+		)
+		if index > 0:
+			LineSegment2D(Point2D(x, rows["previous"]), Point2D(x - distance + width, rows["previous"]), **pointer)
+
+		if index < nodeCount - 1:
+			LineSegment2D(Point2D(x + width, rows["next"]), Point2D(x + distance, rows["next"]), **pointer)
 
 	return canvas
 
