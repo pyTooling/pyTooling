@@ -31,10 +31,17 @@
 """
 Components: composed and parameterized drawings built from shapes and texts, like the visual of a graph's vertex.
 
+A component is a model of what it shows. It computes its size before it is drawn, and is drawn as a new
+:class:`~pyTooling.Cartesian2D.Groups.Group2D`, so it can be placed on a canvas any number of times.
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Components>` for explanations and usage examples.
+
 .. seealso::
 
    :mod:`pyTooling.Cartesian2D.Components.Structure`
-      |rarr| Compartments, rows and cells: the content of a box for structured data.
+      |rarr| A box for structured data: a header, compartments, rows and cells.
    :mod:`pyTooling.Cartesian2D.Components.Style`
       |rarr| The styles of components.
    :mod:`pyTooling.Cartesian2D.Drawing`

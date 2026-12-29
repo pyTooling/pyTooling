@@ -32,6 +32,10 @@
 Styles of components: fonts, colors, lines and distances.
 
 A style can't be changed after creation, so one object can be shared by any number of components.
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Components/Style>` for explanations and usage examples.
 """
 from __future__                    import annotations
 

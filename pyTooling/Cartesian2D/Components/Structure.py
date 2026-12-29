@@ -29,28 +29,69 @@
 # ==================================================================================================================== #
 #
 """
-Compartments of rows, whose cells are aligned in columns: the content of a box for structured data.
+A box for structured data: a header with a name, and compartments of rows, whose cells are aligned in columns.
 
-A :class:`Compartment` holds rows (:class:`Row`). A row holds a :class:`Cell` per column, showing a text
-(:class:`TextCell`) or a drawable element (:class:`ElementCell`), and nested rows. A :class:`Member` is a row made from
-texts.
+A :class:`StructureBox` shows a structure in memory, a class, or a type of a schema. It holds compartments
+(:class:`Compartment`), and a compartment holds rows (:class:`Row`). A row holds a :class:`Cell` per column, showing a
+text (:class:`TextCell`) or a drawable element (:class:`ElementCell`), and nested rows. A :class:`Member` is a row made
+from texts. The box computes its size from the texts and elements in its cells.
+
+.. code-block:: Python
+
+   box = StructureBox("Node", "struct", compartments=(
+     Compartment(rows=(
+       Member("next",  "Node*", rowID="next"),
+       Member("value", "int")
+     )),
+   ))
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
+
+.. hint::
+
+   See :ref:`high-level help <STRUCT/Cartesian2D/Components/Structure>` for explanations and usage examples.
 
 .. seealso::
 
    :mod:`pyTooling.Cartesian2D.Components.Style`
-      |rarr| The style of the texts.
+      |rarr| The style of a box.
 """
 from __future__                             import annotations
 
+from enum                                   import Enum
+from textwrap                               import wrap
 from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Union
 
 from pyTooling.Decorators                   import InheritDocString, export, readonly
+from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError
 from pyTooling.MetaClasses                  import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common                       import getFullyQualifiedName
-from pyTooling.Cartesian2D                  import AlreadyOwnedError, BoundingBox2D, Element2D, Point2D
-from pyTooling.Cartesian2D.Groups           import Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing          import Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D                  import AlreadyOwnedError, BoundingBox2D, Cartesian2DError, Element2D, \
+                                                   Offset2D, Point2D, Size2D, Vector2D
+from pyTooling.Cartesian2D.Shapes           import Port
+from pyTooling.Cartesian2D.Groups           import Canvas2D, Group2D, YAxisDirection
+from pyTooling.Cartesian2D.Drawing          import CorneredPolygon, Fill, Font, LineSegment2D, Polyline, Text, \
+                                                   TextAlignment, VerticalAnchor
 from pyTooling.Cartesian2D.Components.Style import StructureStyle, TextStyle
+
+
+@export
+class DuplicateRowIDError(Cartesian2DError, DuplicateElementError):
+	"""The exception is raised when a structure box gets a row with an ID, which another of its rows has already."""
+
+
+@export
+class RowNotFoundError(Cartesian2DError, ElementNotFoundError):
+	"""The exception is raised when a structure box has no row with the requested ID."""
+
+
+@export
+class RowSide(Enum):
+	"""The side of a structure box, at which a row has a port."""
+
+	Left =  0  #: The left side of the box.
+	Right = 1  #: The right side of the box.
 
 
 @export
@@ -257,19 +298,20 @@ class BaseWithRows(metaclass=ExtendedType, slots=True):
 	Abstract base-class of the elements holding rows: a compartment holds rows, a row holds nested rows.
 
 	An element is added to its :attr:`Parent` either by creating it with parameter ``parent``, or by giving it to the
-	parent's initializer.
+	parent's initializer. A row added to a box after it was drawn is in the next drawing.
 	"""
 
 	_PARENT_TYPE: ClassVar[tuple[type, ...]]  #: Types a parent of this class can have.
 
-	_parent: Nullable[BaseWithRows]  #: The element holding this element, or ``None``.
-	_rows:   list[Row]               #: Rows from top to bottom.
+	_parent: Nullable[Union[StructureBox, BaseWithRows]]  #: The element holding this element, or ``None``.
+	_box:    Nullable[StructureBox]                       #: The box this element is in, or ``None``.
+	_rows:   list[Row]                                    #: Rows from top to bottom.
 
 	def __init__(
 		self,
 		rows:   Nullable[Iterable[Row]] = None,
 		*,
-		parent: Nullable[BaseWithRows] = None
+		parent: Nullable[Union[StructureBox, BaseWithRows]] = None
 	) -> None:
 		"""
 		Initializes the parent relation and the rows; the derived class registers itself in its parent.
@@ -295,6 +337,7 @@ class BaseWithRows(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		self._parent = parent
+		self._box =    None
 		self._rows =   rowList = []
 
 		if rows is not None:
@@ -314,11 +357,11 @@ class BaseWithRows(metaclass=ExtendedType, slots=True):
 				rowList.append(row)
 
 	@readonly
-	def Parent(self) -> Nullable[BaseWithRows]:
+	def Parent(self) -> Nullable[Union[StructureBox, BaseWithRows]]:
 		"""
 		Read-only property to access the element holding this element (:attr:`_parent`).
 
-		:returns: The compartment or row holding a row, or ``None``, if it has no parent.
+		:returns: The box of a compartment, the compartment or row of a row, or ``None``, if it has no parent.
 		"""
 		return self._parent
 
@@ -345,8 +388,12 @@ class BaseWithRows(metaclass=ExtendedType, slots=True):
 		"""
 		Add a row below the others.
 
-		:param row: The row.
+		:param row:                  The row.
+		:raises DuplicateRowIDError: If the box has a row with the ID of the row or of one of its nested rows.
 		"""
+		if self._box is not None:
+			self._box._RegisterRows((row, *row.IterateRows()))
+
 		self._rows.append(row)
 
 
@@ -364,21 +411,25 @@ class Compartment(BaseWithRows):
 		self,
 		headline: Nullable[str] = None,
 		*,
-		rows:     Nullable[Iterable[Row]] = None
+		rows:     Nullable[Iterable[Row]] = None,
+		parent:   Nullable[StructureBox] = None
 	) -> None:
 		"""
 		Initializes a compartment from its headline and rows.
 
-		:param headline:           Optional, text centered above the rows. Default: ``None``, no headline.
-		:param rows:               Optional, rows from top to bottom. Default: ``None``, no rows.
-		:raises TypeError:         If parameter 'headline' is not of type :class:`str`.
-		:raises ValueError:        If parameter 'headline' is empty.
-		:raises TypeError:         If parameter 'rows' is not iterable.
-		:raises ValueError:        If an element of parameter 'rows' is None.
-		:raises TypeError:         If an element of parameter 'rows' is not of type :class:`Row`.
-		:raises AlreadyOwnedError: If an element of parameter 'rows' belongs to a compartment or row already.
+		:param headline:             Optional, text centered above the rows. Default: ``None``, no headline.
+		:param rows:                 Optional, rows from top to bottom. Default: ``None``, no rows.
+		:param parent:               Optional, the box the compartment is added to. Default: ``None``, no parent.
+		:raises TypeError:           If parameter 'headline' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'headline' is empty.
+		:raises TypeError:           If parameter 'rows' is not iterable.
+		:raises ValueError:          If an element of parameter 'rows' is None.
+		:raises TypeError:           If an element of parameter 'rows' is not of type :class:`Row`.
+		:raises AlreadyOwnedError:   If an element of parameter 'rows' belongs to a compartment or row already.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`StructureBox`.
+		:raises DuplicateRowIDError: If parameter 'parent' has a row with the ID of one of the rows.
 		"""
-		super().__init__(rows)
+		super().__init__(rows, parent=parent)
 
 		if headline is not None:
 			if not isinstance(headline, str):
@@ -389,6 +440,9 @@ class Compartment(BaseWithRows):
 				raise ValueError("Parameter 'headline' is empty.")
 
 		self._headline = headline
+
+		if parent is not None:
+			parent._AddCompartment(self)
 
 	@readonly
 	def Headline(self) -> Nullable[str]:
@@ -426,26 +480,27 @@ class Row(BaseWithRows):
 		"""
 		Initializes a row from its cells and nested rows.
 
-		:param cells:              Cells from left to right, ``None`` for an empty one. Further columns are empty, too.
-		:param rowID:              Optional, ID of the row, unique in its box. Default: ``None``, no ID.
-		:param rows:               Optional, nested rows from top to bottom. Default: ``None``, no nested rows.
-		:param isSection:          Optional, if ``True``, a line above the row separates it from the rows above. Default:
-		                           ``False``.
-		:param style:              Optional, style of the row's texts. Default: ``None``, the style of the box.
-		:param parent:             Optional, the compartment or row this row is added to. Default: ``None``, no parent.
-		:raises ValueError:        If parameter 'cells' is None.
-		:raises TypeError:         If parameter 'cells' is not iterable.
-		:raises TypeError:         If an element of parameter 'cells' is not of type :class:`Cell`.
-		:raises TypeError:         If parameter 'rowID' is not hashable.
-		:raises TypeError:         If parameter 'rows' is not iterable.
-		:raises ValueError:        If an element of parameter 'rows' is None.
-		:raises TypeError:         If an element of parameter 'rows' is not of type :class:`Row`.
-		:raises AlreadyOwnedError: If an element of parameter 'rows' belongs to a compartment or row already.
-		:raises ValueError:        If parameter 'isSection' is None.
-		:raises TypeError:         If parameter 'isSection' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'style' is not of type
-		                           :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`Compartment` or :class:`Row`.
+		:param cells:                Cells from left to right, ``None`` for an empty one. Further columns are empty, too.
+		:param rowID:                Optional, ID of the row, unique in its box. Default: ``None``, no ID.
+		:param rows:                 Optional, nested rows from top to bottom. Default: ``None``, no nested rows.
+		:param isSection:            Optional, if ``True``, a line above the row separates it from the rows above. Default:
+		                             ``False``.
+		:param style:                Optional, style of the row's texts. Default: ``None``, the style of the box.
+		:param parent:               Optional, the compartment or row this row is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'cells' is None.
+		:raises TypeError:           If parameter 'cells' is not iterable.
+		:raises TypeError:           If an element of parameter 'cells' is not of type :class:`Cell`.
+		:raises TypeError:           If parameter 'rowID' is not hashable.
+		:raises TypeError:           If parameter 'rows' is not iterable.
+		:raises ValueError:          If an element of parameter 'rows' is None.
+		:raises TypeError:           If an element of parameter 'rows' is not of type :class:`Row`.
+		:raises AlreadyOwnedError:   If an element of parameter 'rows' belongs to a compartment or row already.
+		:raises ValueError:          If parameter 'isSection' is None.
+		:raises TypeError:           If parameter 'isSection' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'style' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`Compartment` or :class:`Row`.
+		:raises DuplicateRowIDError: If the box of parameter 'parent' has a row with the ID of this row or of a nested row.
 		"""
 		super().__init__(rows, parent=parent)
 
@@ -551,35 +606,36 @@ class Member(Row):
 		"""
 		Initializes a row from the texts of a member.
 
-		:param name:               Name of the member.
-		:param typeName:           Optional, name of the member's type. Default: ``None``, an empty cell.
-		:param value:              Optional, value of the member. Default: ``None``, an empty cell.
-		:param multiplicity:       Optional, how often the member occurs. Default: ``None``, an empty cell.
-		:param rowID:              Optional, ID of the row, unique in its box. Default: ``None``, no ID.
-		:param rows:               Optional, nested rows from top to bottom. Default: ``None``, no nested rows.
-		:param isSection:          Optional, if ``True``, a line above the row separates it from the rows above. Default:
-		                           ``False``.
-		:param style:              Optional, style of the row's texts. Default: ``None``, the style of the box.
-		:param parent:             Optional, the compartment or row this row is added to. Default: ``None``, no parent.
-		:raises ValueError:        If parameter 'name' is None.
-		:raises TypeError:         If parameter 'name' is not of type :class:`str`.
-		:raises ValueError:        If parameter 'name' is empty.
-		:raises TypeError:         If parameter 'typeName' is not of type :class:`str`.
-		:raises ValueError:        If parameter 'typeName' is empty.
-		:raises TypeError:         If parameter 'value' is not of type :class:`str`.
-		:raises ValueError:        If parameter 'value' is empty.
-		:raises TypeError:         If parameter 'multiplicity' is not of type :class:`str`.
-		:raises ValueError:        If parameter 'multiplicity' is empty.
-		:raises TypeError:         If parameter 'rowID' is not hashable.
-		:raises TypeError:         If parameter 'rows' is not iterable.
-		:raises ValueError:        If an element of parameter 'rows' is None.
-		:raises TypeError:         If an element of parameter 'rows' is not of type :class:`Row`.
-		:raises AlreadyOwnedError: If an element of parameter 'rows' belongs to a compartment or row already.
-		:raises ValueError:        If parameter 'isSection' is None.
-		:raises TypeError:         If parameter 'isSection' is not of type :class:`bool`.
-		:raises TypeError:         If parameter 'style' is not of type
-		                           :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`.
-		:raises TypeError:         If parameter 'parent' is not of type :class:`Compartment` or :class:`Row`.
+		:param name:                 Name of the member.
+		:param typeName:             Optional, name of the member's type. Default: ``None``, an empty cell.
+		:param value:                Optional, value of the member. Default: ``None``, an empty cell.
+		:param multiplicity:         Optional, how often the member occurs. Default: ``None``, an empty cell.
+		:param rowID:                Optional, ID of the row, unique in its box. Default: ``None``, no ID.
+		:param rows:                 Optional, nested rows from top to bottom. Default: ``None``, no nested rows.
+		:param isSection:            Optional, if ``True``, a line above the row separates it from the rows above. Default:
+		                             ``False``.
+		:param style:                Optional, style of the row's texts. Default: ``None``, the style of the box.
+		:param parent:               Optional, the compartment or row this row is added to. Default: ``None``, no parent.
+		:raises ValueError:          If parameter 'name' is None.
+		:raises TypeError:           If parameter 'name' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'name' is empty.
+		:raises TypeError:           If parameter 'typeName' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'typeName' is empty.
+		:raises TypeError:           If parameter 'value' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'value' is empty.
+		:raises TypeError:           If parameter 'multiplicity' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'multiplicity' is empty.
+		:raises TypeError:           If parameter 'rowID' is not hashable.
+		:raises TypeError:           If parameter 'rows' is not iterable.
+		:raises ValueError:          If an element of parameter 'rows' is None.
+		:raises TypeError:           If an element of parameter 'rows' is not of type :class:`Row`.
+		:raises AlreadyOwnedError:   If an element of parameter 'rows' belongs to a compartment or row already.
+		:raises ValueError:          If parameter 'isSection' is None.
+		:raises TypeError:           If parameter 'isSection' is not of type :class:`bool`.
+		:raises TypeError:           If parameter 'style' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`.
+		:raises TypeError:           If parameter 'parent' is not of type :class:`Compartment` or :class:`Row`.
+		:raises DuplicateRowIDError: If the box of parameter 'parent' has a row with the ID of this row or of a nested row.
 		"""
 		if name is None:
 			raise ValueError("Parameter 'name' is None.")
@@ -606,4 +662,518 @@ class Member(Row):
 		super().__init__(cells, rowID=rowID, rows=rows, isSection=isSection, style=style, parent=parent)
 
 
-Row._PARENT_TYPE = (Compartment, Row)
+@export
+class StructureBox(metaclass=ExtendedType, slots=True):
+	"""
+	A box for structured data: a header, and compartments of rows from top to bottom.
+
+	The header shows the box' name on the left, its kind on the right, and a description below them. The cells of all rows
+	are aligned in columns, which are as wide as their widest cell; the last column reaches to the right side of the box.
+
+	The box' :attr:`Size` and the position of a row (:meth:`RowPosition`) are computed before it is drawn, so a graph
+	layout can place it and connect its rows. :meth:`Draw` creates a new group, so one box can be drawn many times.
+	"""
+
+	_DESCRIPTION_WIDTH: ClassVar[int] = 37  #: Number of characters, to which a long description widens the box.
+
+	_name:         str                             #: Name on the left of the header.
+	_kind:         Nullable[str]                   #: Kind on the right of the header, or ``None``.
+	_description:  Nullable[str]                   #: Text below the name, or ``None``.
+	_style:        StructureStyle                  #: Style of the box.
+	_compartments: list[Compartment]               #: Compartments from top to bottom.
+	_rowsByID:     dict[Hashable, Row]             #: Rows having an ID, by their ID.
+	_size:         Nullable[Size2D[float]]         #: Size of the box, or ``None``, if the box needs to be arranged.
+	_headerHeight: float                           #: Height of the header without the description.
+	_lines:        Nullable[str]                   #: Description broken into lines, or ``None``.
+	_bodyTop:      float                           #: Upper side of the first compartment.
+	_columns:      list[tuple[float, float]]       #: Left and right side of each column.
+	_separators:   list[float]                     #: Vertical positions of the lines, relative to the first compartment.
+	_headlines:    list[tuple[str, float]]         #: Headlines and their vertical positions, likewise.
+	_positions:    dict[Row, tuple[int, float]]    #: Nesting depth and vertical middle of each row, likewise.
+	_brackets:     list[tuple[int, float, float]]  #: Nesting depth, first and last middle of nested rows, likewise.
+
+	def __init__(
+		self,
+		name:         str,
+		kind:         Nullable[str] = None,
+		description:  Nullable[str] = None,
+		*,
+		compartments: Nullable[Iterable[Compartment]] = None,
+		style:        Nullable[StructureStyle] = None
+	) -> None:
+		"""
+		Initializes a box with its header and compartments.
+
+		:param name:                 Name on the left of the header.
+		:param kind:                 Optional, kind on the right of the header. Default: ``None``, no kind.
+		:param description:          Optional, text below the name, which is wrapped to the width of the box. Default:
+		                             ``None``, no description.
+		:param compartments:         Optional, compartments from top to bottom. Default: ``None``, no compartments.
+		:param style:                Optional, style of the box. Default: ``None``, the default style.
+		:raises ValueError:          If parameter 'name' is None.
+		:raises TypeError:           If parameter 'name' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'name' is empty.
+		:raises TypeError:           If parameter 'kind' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'kind' is empty.
+		:raises TypeError:           If parameter 'description' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'description' is empty.
+		:raises TypeError:           If parameter 'compartments' is not iterable.
+		:raises ValueError:          If an element of parameter 'compartments' is None.
+		:raises TypeError:           If an element of parameter 'compartments' is not of type :class:`Compartment`.
+		:raises AlreadyOwnedError:   If an element of parameter 'compartments' belongs to a box already.
+		:raises DuplicateRowIDError: If two rows have the same ID.
+		:raises TypeError:           If parameter 'style' is not of type
+		                             :class:`~pyTooling.Cartesian2D.Components.Style.StructureStyle`.
+		"""
+		if name is None:
+			raise ValueError("Parameter 'name' is None.")
+		elif not isinstance(name, str):
+			ex = TypeError("Parameter 'name' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(name)}'.")
+			raise ex
+		elif name == "":
+			raise ValueError("Parameter 'name' is empty.")
+
+		for parameterName, text in (
+			("kind",        kind),
+			("description", description)
+		):
+			if text is not None:
+				if not isinstance(text, str):
+					ex = TypeError(f"Parameter '{parameterName}' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(text)}'.")
+					raise ex
+				elif text == "":
+					raise ValueError(f"Parameter '{parameterName}' is empty.")
+
+		if compartments is not None and not isinstance(compartments, Iterable):
+			ex = TypeError("Parameter 'compartments' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(compartments)}'.")
+			raise ex
+
+		if style is not None and not isinstance(style, StructureStyle):
+			ex = TypeError("Parameter 'style' is not of type 'StructureStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		self._name =         name
+		self._kind =         kind
+		self._description =  description
+		self._style =        StructureStyle() if style is None else style
+		self._compartments = []
+		self._rowsByID =     {}
+		self._size =         None
+
+		if compartments is not None:
+			for compartment in compartments:
+				if compartment is None:
+					raise ValueError("An element of parameter 'compartments' is None.")
+				elif not isinstance(compartment, Compartment):
+					ex = TypeError("An element of parameter 'compartments' is not of type 'Compartment'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(compartment)}'.")
+					raise ex
+				elif compartment._parent is not None:
+					ex = AlreadyOwnedError("Compartment is owned by a box already.")
+					ex.add_note(f"Got a compartment of box '{compartment._parent._name}'.")
+					raise ex from ValueError("An element of parameter 'compartments' belongs to a box.")
+
+				self._AddCompartment(compartment)
+				compartment._parent = self
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to access the box' name (:attr:`_name`).
+
+		:returns: The name.
+		"""
+		return self._name
+
+	@readonly
+	def Kind(self) -> Nullable[str]:
+		"""
+		Read-only property to access the box' kind (:attr:`_kind`).
+
+		:returns: The kind, or ``None``, if the header shows no kind.
+		"""
+		return self._kind
+
+	@readonly
+	def Description(self) -> Nullable[str]:
+		"""
+		Read-only property to access the box' description (:attr:`_description`).
+
+		:returns: The description as given, or ``None``, if the box has no description.
+		"""
+		return self._description
+
+	@readonly
+	def Compartments(self) -> tuple[Compartment, ...]:
+		"""
+		Read-only property to return the compartments (:attr:`_compartments`).
+
+		:returns: A tuple containing the compartments, from top to bottom.
+		"""
+		return tuple(self._compartments)
+
+	@readonly
+	def Style(self) -> StructureStyle:
+		"""
+		Read-only property to access the box' style (:attr:`_style`).
+
+		:returns: The style.
+		"""
+		return self._style
+
+	@readonly
+	def Size(self) -> Size2D[float]:
+		"""
+		Read-only property to return the size of the box, without the half of the outline outside of it.
+
+		It's computed from the fonts' :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and the elements'
+		bounding boxes.
+
+		:returns: A new size.
+		"""
+		if self._size is None:
+			self._Arrange()
+
+		return self._size.Copy()
+
+	def IterateRows(self) -> Generator[Row, None, None]:
+		"""
+		Iterate all rows of the box, nested rows after the row holding them.
+
+		:returns: A generator to iterate the rows from top to bottom.
+		"""
+		for compartment in self._compartments:
+			yield from compartment.IterateRows()
+
+	def RowPosition(self, rowID: Nullable[Hashable]) -> float:
+		"""
+		Return the vertical middle of a row, where a line starts or ends.
+
+		:param rowID:             ID of the row, or ``None`` for the header with the box' name.
+		:returns:                 The distance from the box' upper side.
+		:raises TypeError:        If parameter 'rowID' is not hashable.
+		:raises RowNotFoundError: If the box has no row with this ID.
+		"""
+		if not isinstance(rowID, Hashable):
+			ex = TypeError("Parameter 'rowID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(rowID)}'.")
+			raise ex
+
+		if self._size is None:
+			self._Arrange()
+
+		if rowID is None:
+			return self._headerHeight / 2
+
+		try:
+			row = self._rowsByID[rowID]
+		except KeyError as cause:
+			ex = RowNotFoundError("Structure box has no row with this ID.")
+			ex.add_note(f"Got ID '{rowID}'.")
+			raise ex from cause
+
+		return self._bodyTop + self._positions[row][1]
+
+	def Draw(self, offset: Nullable[Offset2D[float]] = None) -> Group2D[float]:
+		"""
+		Draw the box as a new group.
+
+		The group's coordinates are relative to the upper left corner of the box, with the y-axis pointing down. Its value
+		is the box. A row with an ID has a :class:`~pyTooling.Cartesian2D.Shapes.Port` on both sides, whose ID is the tuple
+		``(rowID, RowSide.Left)`` or ``(rowID, RowSide.Right)``. The ports of the header have ``None`` as row ID.
+
+		:param offset:     Optional, position of the box' upper left corner. Default: ``None``, the origin.
+		:returns:          A new group without parent.
+		:raises TypeError: If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		"""
+		if offset is not None and not isinstance(offset, Offset2D):
+			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
+			raise ex
+
+		if self._size is None:
+			self._Arrange()
+
+		style =   self._style
+		width =   self._size._width
+		height =  self._size._height
+		outline = (Point2D(0, 0), Point2D(width, 0), Point2D(width, height), Point2D(0, height))
+		corners = {None: style._corner}
+
+		shapes: list[Element2D[float]] = []
+		if style._bodyFill is not None:
+			shapes.append(CorneredPolygon(outline, corners, fill=style._bodyFill))
+
+		if style._headerFill is not None:
+			bottom = self._headerHeight
+			shapes.append(CorneredPolygon(
+				(Point2D(0, 0), Point2D(width, 0), Point2D(width, bottom), Point2D(0, bottom)),
+				corners if height == bottom else {0: style._corner, 1: style._corner},
+				fill=style._headerFill
+			))
+
+		self._DrawTexts(shapes)
+		if style._separator is not None:
+			self._DrawLines(shapes)
+
+		self._DrawCells(shapes)
+		if style._outline is not None:
+			shapes.append(CorneredPolygon(outline, corners, stroke=style._outline))
+
+		return Group2D(offset, shapes, ports=self._CreatePorts(), value=self)
+
+	def _AddCompartment(self, compartment: Compartment) -> None:
+		"""
+		Add a compartment below the others.
+
+		:param compartment:          The compartment.
+		:raises DuplicateRowIDError: If the box has a row with the ID of one of the compartment's rows.
+		"""
+		self._RegisterRows(tuple(compartment.IterateRows()))
+		self._compartments.append(compartment)
+		compartment._box = self
+
+	def _RegisterRows(self, rows: tuple[Row, ...]) -> None:
+		"""
+		Register new rows, so they are found by their ID and the box is arranged again.
+
+		:param rows:                 The rows, including their nested rows.
+		:raises DuplicateRowIDError: If the box has a row with the ID of a row, or two rows have the same ID.
+		"""
+		rowsByID = dict(self._rowsByID)
+		for row in rows:
+			if row._id is not None:
+				if row._id in rowsByID:
+					ex = DuplicateRowIDError("Structure box has a row with this ID already.")
+					ex.add_note(f"Got ID '{row._id}' in box '{self._name}'.")
+					raise ex
+
+				rowsByID[row._id] = row
+
+		for row in rows:
+			row._box = self
+
+		self._rowsByID = rowsByID
+		self._size =     None
+
+	def _Arrange(self) -> None:
+		"""
+		Compute the box' size, the columns, and the positions of everything in the box from the texts and elements.
+
+		A row is as high as its highest cell plus the distance, which the row height leaves between two lines of text.
+		"""
+		style =       self._style
+		distance =    style._rowHeight - style._font._size
+		indentation = style._indentation
+
+		def measure(content: str, font: Font) -> Size2D[float]:
+			"""
+			Nested function estimating the size of a text.
+
+			:param content: The text.
+			:param font:    The text's font.
+			:returns:       The size.
+			"""
+			box = Text(Point2D(0, 0), content, font=font).BoundingBox
+			return Size2D(box.Width, box.Height)
+
+		self._separators = separators = []
+		self._headlines =  headlines = []
+		self._positions =  positions = {}
+		self._brackets =   brackets = []
+
+		widths: list[float] = []
+		y =                   0
+
+		def arrange(rows: Iterable[Row], depth: int) -> float:
+			"""
+			Nested function for recursion: it places rows below each other and widens the columns.
+
+			:param rows:  The rows, at least one.
+			:param depth: Number of rows they are nested in.
+			:returns:     The vertical middle of the last row, which can be a nested one.
+			"""
+			nonlocal y
+
+			for row in rows:
+				if row._isSection and y > separators[-1]:
+					separators.append(y)
+
+				height = 0
+				for index, cell in enumerate(row._cells):
+					if cell is None:
+						continue
+
+					widths.extend([0] * (index + 1 - len(widths)))
+					box =           cell._CreateElement(style, row._style)[1]
+					height =        max(height, box.Height)
+					widths[index] = max(widths[index], box.Width + (depth * indentation if index == 0 else 0))
+
+				height =         max(style._rowHeight, height + distance)
+				middle =         y + height / 2
+				positions[row] = (depth, middle)
+				y +=             height
+				if len(row._rows) > 0:
+					last = arrange(row._rows, depth + 1)
+					brackets.append((depth, middle, last))
+					middle = last
+
+			return middle
+
+		nameSize = measure(self._name, style._nameFont)
+		width =    nameSize._width
+		if self._kind is not None:
+			width += style._columnGap + measure(self._kind, style._smallFont)._width
+
+		for compartment in self._compartments:
+			top = y
+			separators.append(top)
+			if (headline := compartment._headline) is not None:
+				size =   measure(headline, style._smallFont)
+				width =  max(width, size._width)
+				height = size._height + distance
+				headlines.append((headline, y + height / 2))
+				y += height
+
+			if len(compartment._rows) > 0:
+				arrange(compartment._rows, 0)
+			elif y == top:
+				y += style._rowHeight / 2
+
+		used =  [columnWidth for columnWidth in widths if columnWidth > 0]
+		width = max(width, sum(used) + (len(used) - 1) * style._columnGap)
+
+		self._lines =        None
+		self._headerHeight = self._bodyTop = nameSize._height + distance + style._padding / 2
+		if (description := self._description) is not None:
+			font =           style._smallFont
+			characterWidth = font._characterWidth * font._size
+			paragraphs =     description.split("\n")
+			characters =     max(
+				int(width / characterWidth),
+				min(self._DESCRIPTION_WIDTH, max(len(paragraph) for paragraph in paragraphs))
+			)
+			width =       max(width, characters * characterWidth)
+			self._lines = "\n".join("\n".join(wrap(paragraph, characters)) for paragraph in paragraphs)
+			self._bodyTop += measure(self._lines, font)._height + style._padding
+
+		x =             style._padding
+		self._columns = columns = []
+		for columnWidth in widths:
+			columns.append((x, x + columnWidth))
+			if columnWidth > 0:
+				x += columnWidth + style._columnGap
+
+		if len(columns) > 0:
+			columns[-1] = (columns[-1][0], style._padding + width)
+
+		self._size = Size2D(width + 2 * style._padding, self._bodyTop + y)
+
+	def _DrawTexts(self, shapes: list[Element2D[float]]) -> None:
+		"""
+		Draw the name, the kind, the description and the headlines.
+
+		:param shapes: The shapes of the drawing, to which the texts are added.
+		"""
+		style =  self._style
+		left =   style._padding
+		right =  self._size._width - left
+		middle = self._headerHeight / 2
+
+		def addText(x: float, y: float, content: str, font: Font, fill: Fill, alignment: TextAlignment) -> None:
+			"""
+			Nested function adding a text, centered vertically.
+
+			:param x:         Horizontal position of the text.
+			:param y:         Vertical middle of the text.
+			:param content:   The text.
+			:param font:      The text's font.
+			:param fill:      The text's color.
+			:param alignment: Alignment at the horizontal position.
+			"""
+			shapes.append(Text(
+				Point2D(x, y), content, font=font, alignment=alignment, anchor=VerticalAnchor.Middle, fill=fill
+			))
+
+		addText(left, middle, self._name, style._nameFont, style._textFill, TextAlignment.Left)
+		if self._kind is not None:
+			addText(right, middle, self._kind, style._smallFont, style._textFill, TextAlignment.Right)
+
+		if self._lines is not None:
+			middle = (self._headerHeight + self._bodyTop) / 2
+			addText(left, middle, self._lines, style._smallFont, style._mutedFill, TextAlignment.Left)
+
+		for headline, y in self._headlines:
+			addText(
+				(left + right) / 2, self._bodyTop + y, headline, style._smallFont, style._mutedFill, TextAlignment.Center
+			)
+
+	def _DrawLines(self, shapes: list[Element2D[float]]) -> None:
+		"""
+		Draw the lines above compartments and sections, and the lines beside nested rows.
+
+		:param shapes: The shapes of the drawing, to which the lines are added.
+		"""
+		style = self._style
+		width = self._size._width
+		for separator in self._separators:
+			y = self._bodyTop + separator
+			shapes.append(LineSegment2D(Point2D(0, y), Point2D(width, y), stroke=style._separator))
+
+		for depth, first, last in self._brackets:
+			x =      style._padding + (depth + 0.25) * style._indentation
+			top =    self._bodyTop + first + style._font._size / 2
+			bottom = self._bodyTop + last
+			shapes.append(Polyline(
+				(Point2D(x, top), Point2D(x, bottom), Point2D(x + style._indentation / 2, bottom)), stroke=style._separator
+			))
+
+	def _DrawCells(self, shapes: list[Element2D[float]]) -> None:
+		"""
+		Draw the cells of all rows.
+
+		:param shapes: The shapes of the drawing, to which the elements in the cells are added.
+		"""
+		style = self._style
+		for row, (depth, middle) in self._positions.items():
+			for index, cell in enumerate(row._cells):
+				if cell is None:
+					continue
+
+				element, box = cell._CreateElement(style, row._style)
+				left, right =  self._columns[index]
+				if index == 0:
+					left += depth * style._indentation
+
+				if cell._alignment is TextAlignment.Left:
+					x = left - box._minX
+				elif cell._alignment is TextAlignment.Center:
+					x = (left + right - box._minX - box._maxX) / 2
+				else:
+					x = right - box._maxX
+
+				element.Move(Offset2D(x, self._bodyTop + middle - (box._minY + box._maxY) / 2))
+				shapes.append(element)
+
+	def _CreatePorts(self) -> list[Port[float]]:
+		"""
+		Create the ports of the header, and of the rows having an ID.
+
+		:returns: A list of the ports, two for each row, pointing out of the box.
+		"""
+		width = self._size._width
+		ports = []
+		for rowID in (None, *self._rowsByID):
+			y = self.RowPosition(rowID)
+			ports.append(Port((rowID, RowSide.Left), Offset2D(0, y), direction=Vector2D(-1, 0)))
+			ports.append(Port((rowID, RowSide.Right), Offset2D(width, y), direction=Vector2D(1, 0)))
+
+		return ports
+
+
+Compartment._PARENT_TYPE = (StructureBox, )
+Row._PARENT_TYPE =         (Compartment, Row)
