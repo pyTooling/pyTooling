@@ -10,20 +10,12 @@ The :mod:`pyTooling.LinkedList` package ...
    :depth: 2
 
 .. rubric:: Example Doubly Linked List:
-.. mermaid::
-   :caption: A linked list graph.
+.. pytooling:canvas::
+   :caption: A linked list with four nodes: the list points to its first and last node, a node to its neighbours.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph LR
-     LL(LinkedList); A(Node 0); B(Node 1); C(Node 2); D(Node 3); E(Node 4)
+   from ExampleDrawings import drawExampleLinkedList
 
-     LL:::mark1 --> A
-     LL --> E
-     A <--> B <--> C <--> D <--> E
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
-     classDef cur fill:#9e9,stroke:#6e6;
-     classDef mark1 fill:#69f,stroke:#37f,color:#eee;
+   canvas = drawExampleLinkedList()
 
 
 .. rubric:: Doubly Linked List Properties:

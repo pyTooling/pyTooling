@@ -36,21 +36,12 @@ starting vertex are provided as methods on a vertex.
 
 .. admonition:: Example Graph
 
-	.. mermaid::
-		 :caption: A directed graph with backward-edges denoted by dotted vertex relations.
+	.. pytooling:canvas::
+		 :caption: A directed graph with cycles and a self-edge.
 
-		 %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-		 graph LR
-			 A(A); B(B); C(C); D(D); E(E); F(F) ; G(G); H(H); I(I)
+		 from GraphDrawing import drawExampleGraph
 
-			 A --> B --> E
-			 G --> F
-			 A --> C --> G --> H --> D
-			 D -.-> A
-			 D & F -.-> B
-			 I ---> E --> F --> D
-
-			 classDef node fill:#eee,stroke:#777,font-size:smaller;
+		 canvas = drawExampleGraph()
 
 .. seealso::
 

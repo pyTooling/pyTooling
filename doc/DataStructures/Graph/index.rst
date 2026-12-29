@@ -12,21 +12,12 @@ object-oriented API.
    :depth: 2
 
 .. rubric:: Example Graph:
-.. mermaid::
-   :caption: A directed graph with backward-edges denoted by dotted vertex relations.
+.. pytooling:canvas::
+   :caption: A directed graph with cycles and a self-edge.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph LR
-     A(A); B(B); C(C); D(D); E(E); F(F) ; G(G); H(H); I(I)
+   from GraphDrawing import drawExampleGraph
 
-     A --> B --> E
-     G --> F
-     A --> C --> G --> H --> D
-     D -.-> A
-     D & F -.-> B
-     I ---> E --> F --> D
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
+   canvas = drawExampleGraph()
 
 
 .. rubric:: Graph Properties:
@@ -304,25 +295,20 @@ Method :meth:`~pyTooling.Graph.BaseGraph.IterateStronglyConnectedComponents` spl
 :term:`strongly connected components <Strongly Connected Component>` and yields the vertices of every component as a
 tuple.
 
-.. mermaid::
+.. pytooling:canvas::
    :caption: A directed graph with three strongly connected components (frames), but one weakly connected component.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph LR
-     subgraph S3 ["3."]
-       A(A); B(B); C(C)
-     end
-     subgraph S2 ["2."]
-       D(D)
-     end
-     subgraph S1 ["1."]
-       E(E); F(F)
-     end
+   from GraphDrawing import drawGraph
 
-     A --> B --> C --> A
-     C --> D --> E --> F --> E
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
+   canvas = drawGraph(
+     {name: name for name in "ABCDEF"},
+     (
+       ("A", "B"), ("B", "C"), ("C", "A"), ("C", "D"), ("D", "E"), ("E", "F"),
+       ("F", "E")
+     ),
+     entryPoints=("A", ),
+     groups={"A": "3.", "B": "3.", "C": "3.", "D": "2.", "E": "1.", "F": "1."}
+   )
 
 .. code-block:: python
 

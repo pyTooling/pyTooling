@@ -695,75 +695,32 @@ Data Structures
    .. grid-item:: Graph
       :columns: 4
 
-      .. mermaid::
-         :caption: A directed graph with backward-edges denoted by dotted vertex relations.
+      .. pytooling:canvas::
+         :caption: A directed graph with cycles and a self-edge.
 
-         %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-         graph LR
-           A(A); B(B); C(C); D(D); E(E); F(F) ; G(G); H(H); I(I)
+         from GraphDrawing import drawExampleGraph
 
-           A --> B --> E
-           G --> F
-           A --> C --> G --> H --> D
-           D -.-> A
-           D & F -.-> B
-           I ---> E --> F --> D
-
-           classDef node fill:#eee,stroke:#777,font-size:smaller;
-           classDef node fill:#eee,stroke:#777,font-size:smaller;
-           classDef node fill:#eee,stroke:#777,font-size:smaller;
+         canvas = drawExampleGraph()
 
    .. grid-item:: Statemachine
       :columns: 3
 
-      .. mermaid::
+      .. pytooling:canvas::
          :caption: A statemachine graph.
 
-         %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-         graph TD
-           A(Idle); B(Check); C(Prepare); D(Read); E(Finished); F(Write) ; G(Retry); H(WriteWait); I(ReadWait)
+         from GraphDrawing import drawExampleStateMachine
 
-           A:::mark1 --> B --> C --> F
-           F --> H --> E:::cur
-           B --> G --> B
-           G -.-> A --> C
-           D -.-> A
-           C ---> D --> I --> E -.-> A
-
-           classDef node fill:#eee,stroke:#777,font-size:smaller;
-           classDef cur fill:#9e9,stroke:#6e6;
-           classDef mark1 fill:#69f,stroke:#37f,color:#eee;
+         canvas = drawExampleStateMachine()
 
    .. grid-item:: Tree
       :columns: 5
 
-      .. mermaid::
-         :caption: Root of the current node are marked in blue.
+      .. pytooling:canvas::
+         :caption: Root of the current node is marked in blue.
 
-         %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-         graph TD
-           R(Root)
-           A(...)
-           BL(Node); B(GrandParent); BR(Node)
-           CL(Uncle); C(Parent); CR(Aunt)
-           DL(Sibling); D(Node);  DR(Sibling)
-           ELN1(Niece); ELN2(Nephew)
-           EL(Child);   E(Child); ER(Child);
-           ERN1(Niece);ERN2(Nephew)
-           F1(GrandChild); F2(GrandChild)
+         from GraphDrawing import drawFamilyTree
 
-           R:::mark1 --> A
-           A --> BL & B & BR
-           B --> CL & C & CR
-           C --> DL & D & DR
-           DL --> ELN1 & ELN2
-           D:::cur --> EL & E & ER
-           DR --> ERN1 & ERN2
-           E --> F1 & F2
-
-           classDef node fill:#eee,stroke:#777,font-size:smaller;
-           classDef cur fill:#9e9,stroke:#6e6;
-           classDef mark1 fill:#69f,stroke:#37f,color:#eee;
+         canvas = drawFamilyTree(root=("root", ))
 
 
 Decorators

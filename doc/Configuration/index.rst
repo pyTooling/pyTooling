@@ -348,15 +348,25 @@ Two implementations ship with pyTooling - :mod:`pyTooling.Configuration.JSON` an
 :mod:`pyTooling.Configuration.YAML` - and both interpolate ``${...}`` variable references in scalar values, raising
 :exc:`~pyTooling.Configuration.InterpolationError` for a dangling ``$`` or an unclosed reference.
 
-.. mermaid::
+.. pytooling:canvas::
 
-   flowchart TD
-     Configuration --> Dictionary
-     Configuration --> Sequence
-     Dictionary --> Dictionary
-     Sequence --> Sequence
-     Dictionary --> Sequence
-     Sequence --> Dictionary
+   from pyTooling.Graph.Layout import LayoutDirection
+   from GraphDrawing           import drawGraph
+
+   canvas = drawGraph(
+     {
+       "Configuration": "Configuration",
+       "Dictionary":    "Dictionary",
+       "Sequence":      "Sequence"
+     },
+     (
+       ("Configuration", "Dictionary"), ("Configuration", "Sequence"),
+       ("Dictionary", "Dictionary"), ("Sequence", "Sequence"),
+       ("Dictionary", "Sequence"), ("Sequence", "Dictionary")
+     ),
+     entryPoints=("Configuration", ),
+     direction=LayoutDirection.TopToBottom
+   )
 
 
 Creating a Concrete Implementation
