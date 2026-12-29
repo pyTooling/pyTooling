@@ -43,9 +43,10 @@ from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Ve
                                                     CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing           import RGBAColor, LineStyle, Stroke, Fill, LineMarker, LineMarkersMixin, \
-                                                    ArrowMarker, LineSegment2D, ArcSegment2D, EllipticalArcSegment2D, \
-                                                    QuadraticBezierSegment2D, CubicBezierSegment2D, Polygon, Path, \
-                                                    Polyline
+                                                    ArrowMarker, OpenArrowMarker, DiamondMarker, CircleMarker, \
+                                                    BarMarker, CrossMarker, ShapeMarker, LineSegment2D, ArcSegment2D, \
+                                                    EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+                                                    CubicBezierSegment2D, Polygon, Rectangle, Circle, Path, Polyline
 from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
 from pyTooling.Cartesian2D.Render.TikZ       import TikZRenderer
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
@@ -111,6 +112,61 @@ class Markers(Testcase):
 
 		self.assertIs(stroke, marker.Stroke)
 		self.assertIs(fill, marker.Fill)
+
+	def test_Sizes(self) -> None:
+		for marker, length, width, isFilled in (
+			(OpenArrowMarker(9, 5),       9, 5, False),
+			(DiamondMarker(10, 4),       10, 4, True),
+			(DiamondMarker(10, 4, False), 10, 4, False),
+			(CircleMarker(5),             5, 5, True),
+			(CircleMarker(5, False),      5, 5, False),
+			(BarMarker(7),                0, 7, False),
+			(CrossMarker(4, 5),           4, 5, False)
+		):
+			with self.subTest(marker=marker):
+				self.assertEqual(length, marker.Length)
+				self.assertEqual(width, marker.Width)
+				self.assertIs(isFilled, marker.IsFilled)
+
+	def test_Style_Kinds(self) -> None:
+		"""Each kind of marker draws its shapes in its own stroke, and a filled one its area in its own fill."""
+		stroke = Stroke(2, RED)
+		fill =   Fill(RED)
+		for markerClass in (ArrowMarker, OpenArrowMarker, DiamondMarker, CircleMarker, BarMarker, CrossMarker):
+			with self.subTest(markerClass=markerClass.__name__):
+				marker =    markerClass(stroke=stroke)
+				_, shapes = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
+
+				self.assertIs(stroke, marker.Stroke)
+				for shape in shapes:
+					self.assertIs(stroke, shape.Stroke)
+
+		for markerClass in (ArrowMarker, DiamondMarker, CircleMarker):
+			with self.subTest(markerClass=markerClass.__name__, style="fill"):
+				marker =       markerClass(fill=fill)
+				_, (shape, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
+
+				self.assertIs(fill, shape.Fill)
+				self.assertIs(LINE, shape.Stroke)
+
+	def test_CircleParameters(self) -> None:
+		for diameter, exceptionType, message in (
+			(None,         ValueError, "Parameter 'diameter' is None."),
+			("6",          TypeError,  "Parameter 'diameter' is not of type 'float' or 'int'."),
+			(0,            ValueError, "Parameter 'diameter' isn't positive."),
+			(float("inf"), ValueError, "Parameter 'diameter' isn't finite.")
+		):
+			with self.subTest(diameter=diameter):
+				with self.assertRaises(exceptionType) as context:
+					_ = CircleMarker(diameter)
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_BarParameters(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = BarMarker(-1)
+
+		self.assertEqual("Parameter 'width' is negative.", str(context.exception))
 
 	def test_Parameters(self) -> None:
 		for arguments, exceptionType, message in (
@@ -178,6 +234,9 @@ class Markers(Testcase):
 
 				self.assertEqual(f"Second operand is not supported by {operator} operator.", str(context.exception))
 
+	def test_Comparison_Class(self) -> None:
+		self.assertTrue(ArrowMarker(6, 6, filled=False) != CrossMarker(6, 6))
+
 	def test_repr(self) -> None:
 		fill = Fill(RED)
 
@@ -186,6 +245,83 @@ class Markers(Testcase):
 			f"ArrowMarker(length=8, width=6, filled=True, stroke={LINE!r}, fill={fill!r})",
 			repr(ArrowMarker(stroke=LINE, fill=fill))
 		)
+
+
+class ShapeMarkers(Testcase):
+	def test_Shape(self) -> None:
+		canvas = Canvas2D()
+		shape =  Rectangle(Point2D(0, 1), Point2D(-4, 1), Point2D(-4, -1), Point2D(0, -1), fill=Fill(BLACK), parent=canvas)
+		marker = ShapeMarker(shape, 4)
+
+		shape.Move(Offset2D(100, 0))
+		self.assertEqual(4, marker.Length)
+		self.assertEqual(2, marker.Width)
+		self.assertFalse(marker.IsFilled)
+		self.assertIsNone(marker.Shape.Parent)
+		self.assertTupleEqual((0, 1), marker.Shape.Points[0].ToTuple())
+		self.assertIsNot(marker.Shape, marker.Shape)
+
+	def test_Group(self) -> None:
+		circles = (Circle(Point2D(-3, 0), 3, fill=Fill(BLACK)), Circle(Point2D(-9, 0), 3, stroke=LINE))
+		group =   Group2D(None, circles)
+		line, (drawn, ) = LineSegment2D(
+			Point2D(0, 0), Point2D(0, 40), stroke=LINE, endMarker=ShapeMarker(group, 12)
+		)._DrawnParts()
+
+		self.assertIsInstance(drawn, Group2D)
+		self.assertAlmostEqual(28, line.Points[-1].Y)
+		for child, y in zip(drawn.Children, (37, 31)):
+			center = child.Center.Absolute
+			self.assertAlmostEqual(0, center.X)
+			self.assertAlmostEqual(y, center.Y)
+
+	def test_Parameters(self) -> None:
+		for arguments, exceptionType, message in (
+			((None, ),                     ValueError, "Parameter 'shape' is None."),
+			((LINE, ),                     TypeError,  "Parameter 'shape' is not of type 'Shape' or 'Group2D'."),
+			((Circle(Point2D(0, 0), 1), None), ValueError, "Parameter 'length' is None."),
+			((Circle(Point2D(0, 0), 1), -1),   ValueError, "Parameter 'length' is negative.")
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					_ = ShapeMarker(*arguments)
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_Comparison(self) -> None:
+		"""Two markers are equal, if they draw the same shape object."""
+		circle = Circle(Point2D(0, 0), 1)
+		marker = ShapeMarker(circle)
+
+		self.assertTrue(marker == copy(marker))
+		self.assertEqual(hash(marker), hash(copy(marker)))
+		self.assertTrue(marker != ShapeMarker(circle))
+		self.assertTrue(marker != CrossMarker())
+
+	def test_repr(self) -> None:
+		circle = Circle(Point2D(0, 0), 1)
+
+		self.assertEqual(f"ShapeMarker({circle!r}, length=2)", repr(ShapeMarker(circle, 2)))
+
+	def test_Mirror(self) -> None:
+		"""A half arrowhead changes the side, if its line is mirrored; a symmetric marker stays the same."""
+		half =   Polygon((Point2D(0, 0), Point2D(-8, 4), Point2D(-8, 0)), fill=Fill(BLACK))
+		marker = ShapeMarker(half)
+		for line in _Lines(stroke=LINE, startMarker=FILLED, endMarker=marker):
+			with self.subTest(line=line.__class__.__name__):
+				for mirror in (
+					lambda element: element.MirrorX(),
+					lambda element: element.MirrorY(),
+					lambda element: element.MirrorAt(Line2D(Vector2D(1, 1), 0))
+				):
+					mirrored = line.Copy()
+					mirror(mirrored)
+
+					self.assertIs(FILLED, mirrored.StartMarker)
+					self.assertAlmostEqual(-4, mirrored.EndMarker.Shape.Points[1].Y)
+					self.assertAlmostEqual(-8, mirrored.EndMarker.Shape.Points[1].X)
+
+				self.assertIs(marker, line.EndMarker)
 
 
 class Lines(Testcase):
@@ -339,6 +475,84 @@ class DrawnParts(Testcase):
 					self.assertAlmostEqual(100, drawn)
 					self.assertAlmostEqual(length, tip.X - left.X)
 					self.assertAlmostEqual(width, abs(left.Y - right.Y))
+
+	def test_OpenArrow(self) -> None:
+		"""The line runs to the tip."""
+		line, (arrow, ) = LineSegment2D(
+			Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=OpenArrowMarker()
+		)._DrawnParts()
+
+		self._AssertPoints(((0, 0), (40 - TIP, 0)), line.Points)
+		self._AssertPoints(((32 - TIP, 3), (40 - TIP, 0), (32 - TIP, -3)), arrow.Points)
+		self.assertFalse(arrow.IsClosed)
+
+	def test_Diamond(self) -> None:
+		tip = hypot(6, 3) / 6
+		for marker, fill in (
+			(DiamondMarker(),             Fill(BLACK)),
+			(DiamondMarker(filled=False), None)
+		):
+			with self.subTest(marker=marker):
+				line, (diamond, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
+
+				self._AssertPoints(((0, 0), (28 - tip, 0)), line.Points)
+				self._AssertPoints(((40 - tip, 0), (34 - tip, 3), (28 - tip, 0), (34 - tip, -3)), diamond.Points)
+				self.assertTrue(diamond.Fill is None if fill is None else diamond.Fill == fill)
+
+	def test_Circle(self) -> None:
+		"""The outline touches the line's end point."""
+		for marker, fill in (
+			(CircleMarker(),             Fill(BLACK)),
+			(CircleMarker(filled=False), None)
+		):
+			with self.subTest(marker=marker):
+				line, (circle, ) = LineSegment2D(Point2D(0, 0), Point2D(0, 40), stroke=LINE, startMarker=marker)._DrawnParts()
+
+				self._AssertPoints(((0, 6.5), (0, 40)), line.Points)
+				self._AssertPoints(((0, 3.5), ), (circle.Center, ))
+				self.assertEqual(3, circle.Radius)
+				self.assertTrue(circle.Fill is None if fill is None else circle.Fill == fill)
+
+	def test_Bar(self) -> None:
+		"""The bar's outer side is at the line's end point."""
+		marker =          BarMarker()
+		line, (bar, end) = LineSegment2D(
+			Point2D(20, 0), Point2D(40, 0), stroke=Stroke(2, BLACK), startMarker=marker, endMarker=marker
+		)._DrawnParts()
+
+		self._AssertPoints(((21, 0), (39, 0)), line.Points)
+		self._AssertPoints(((21, -4), (21, 4)), (bar.Start, bar.End))
+		self._AssertPoints(((39, 4), (39, -4)), (end.Start, end.End))
+
+	def test_Bar_Arc(self) -> None:
+		"""The bar is at a right angle to the arc."""
+		center =     Point2D(20, 20)
+		_, (bar, ) = ArcSegment2D(
+			Point2D(20, 0), Point2D(40, 20), center=center, direction=SweepDirection.Counterclockwise,
+			stroke=LINE, startMarker=BarMarker()
+		)._DrawnParts()
+
+		self.assertAlmostEqual(8, abs(
+			hypot(bar.Start.X - center.X, bar.Start.Y - center.Y) - hypot(bar.End.X - center.X, bar.End.Y - center.Y)
+		), 2)
+
+	def test_Cross(self) -> None:
+		"""The line runs through the cross to its end point."""
+		line, (first, second) = LineSegment2D(
+			Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=CrossMarker()
+		)._DrawnParts()
+
+		self._AssertPoints(((0, 0), (40, 0)), line.Points)
+		self._AssertPoints(((34, 3), (40, -3), (34, -3), (40, 3)), (first.Start, first.End, second.Start, second.End))
+
+	def test_Shape_SameMarker(self) -> None:
+		"""One marker at both ends points out of the line at each of them."""
+		marker =              ShapeMarker(Circle(Point2D(5, 0), 1, fill=Fill(BLACK)))
+		_, (atStart, atEnd) = LineSegment2D(
+			Point2D(0, 0), Point2D(40, 0), stroke=LINE, startMarker=marker, endMarker=marker
+		)._DrawnParts()
+
+		self._AssertPoints(((-5, 0), (45, 0)), (atStart.Center, atEnd.Center))
 
 	def test_Dashed(self) -> None:
 		"""The line stays dashed, the marker's outline is solid."""

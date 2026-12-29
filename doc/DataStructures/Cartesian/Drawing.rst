@@ -180,9 +180,40 @@ keyword-only parameters ``startMarker`` and ``endMarker``, or assigned to the pr
 marker raises :exc:`ValueError`.
 
 A :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` is a **value** like a stroke: it can't be changed, compares by its
-class, size and style, and any number of lines can share one. An :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` is
-created from its length along the line, its width across the line, and whether it is filled or hollow, like UML's
-generalization; the default is a filled arrowhead, 8 long and 6 wide.
+class, size and style, and any number of lines can share one. Each kind of marker is a class, whose size is given to
+its constructor:
+
+* :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` - a closed arrowhead, filled or hollow like UML's generalization.
+* :class:`~pyTooling.Cartesian2D.Drawing.OpenArrowMarker` - an open arrowhead of two strokes, like UML's dependency.
+* :class:`~pyTooling.Cartesian2D.Drawing.DiamondMarker` - a diamond, filled like UML's composition or hollow like UML's
+  aggregation.
+* :class:`~pyTooling.Cartesian2D.Drawing.CircleMarker` - a circle touching the line's end, filled or hollow.
+* :class:`~pyTooling.Cartesian2D.Drawing.BarMarker` - a bar across the line's end, like at a dimension line.
+* :class:`~pyTooling.Cartesian2D.Drawing.CrossMarker` - a cross on the line's end.
+* :class:`~pyTooling.Cartesian2D.Drawing.ShapeMarker` - any shape or group.
+
+.. pytooling:canvas::
+   :caption: The markers of the default size, at the start and end of a line, at the end of a dashed line and of an arc.
+
+   pen =    Stroke(1, CurrentColor())
+   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+
+   for row, (name, marker) in enumerate((
+     ("ArrowMarker()",                 ArrowMarker()),
+     ("ArrowMarker(filled=False)",     ArrowMarker(filled=False)),
+     ("OpenArrowMarker()",             OpenArrowMarker()),
+     ("DiamondMarker()",               DiamondMarker()),
+     ("DiamondMarker(filled=False)",   DiamondMarker(filled=False)),
+     ("CircleMarker()",                CircleMarker()),
+     ("CircleMarker(filled=False)",    CircleMarker(filled=False)),
+     ("BarMarker()",                   BarMarker()),
+     ("CrossMarker()",                 CrossMarker())
+   )):
+     y = -25 * row
+     Text(Point2D(0, y - 3), name, fill=Fill(CurrentColor()), parent=canvas)
+     LineSegment2D(Point2D(180, y), Point2D(240, y), stroke=pen, startMarker=marker, endMarker=marker, parent=canvas)
+     LineSegment2D(Point2D(260, y), Point2D(320, y), stroke=dashed, endMarker=marker, parent=canvas)
+     ArcSegment2D(Point2D(340, y - 7), Point2D(400, y - 7), height=14, stroke=pen, endMarker=marker, parent=canvas)
 
 .. pytooling:canvas::
    :caption: Arrowheads at a line segment, at both ends of a dashed polyline and of an arc, and a larger one.
@@ -213,11 +244,37 @@ while the area of a hollow marker (``filled=False``) is transparent.
 
 A marker points out of the line, and its drawn front is at the line's end point: an arrowhead at a box touches the box
 with its tip, whatever the width of the line. So the marker's shape is moved back by the part of its outline, which
-reaches beyond it. The line is drawn up to the marker's rear only, so it isn't seen in a hollow marker, and a wide line
-doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the curve too, where the drawn line ends.
+reaches beyond it. The line is drawn up to the rear of an arrowhead, diamond or circle only, so it isn't seen in a
+hollow marker, and a wide line doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the curve
+too, where the drawn line ends.
 
 A marker is at most as long as the segment it's on, so an arrowhead right behind a bend is shorter; two markers on a
 segment shorter than both together share its length.
+
+A :class:`~pyTooling.Cartesian2D.Drawing.ShapeMarker` holds a copy of a shape or of a group combining several shapes.
+The shape's coordinates are relative to the line's end point, and the x-axis points out of the line: an arrowhead is on
+the negative side of the x-axis, with its tip at the origin. The second parameter is the length of the line's end the
+shape covers: the line is drawn up to this distance from its end point, by default up to the end point. The shape keeps
+its size and its own stroke and fill. If the line is mirrored, the shape is mirrored too.
+
+.. pytooling:canvas::
+   :caption: Lines ending in a barbed arrowhead, and in a circle with a cross.
+   :show-code:
+
+   pen =     Stroke(1, CurrentColor())
+   ink =     Fill(CurrentColor())
+   barbed =  ShapeMarker(Polygon((Point2D(0, 0), Point2D(-12, 5), Point2D(-8, 0), Point2D(-12, -5)), fill=ink), 8)
+   crossed = ShapeMarker(Group2D(None, (
+     Circle(Point2D(-6, 0), 6, stroke=pen),
+     LineSegment2D(Point2D(-12, 0), Point2D(0, 0), stroke=pen),
+     LineSegment2D(Point2D(-6, -6), Point2D(-6, 6), stroke=pen)
+   )), 12)
+
+   LineSegment2D(Point2D(0, 0), Point2D(60, 20), stroke=pen, endMarker=barbed, parent=canvas)
+   LineSegment2D(Point2D(80, 0), Point2D(140, 20), stroke=pen, endMarker=crossed, parent=canvas)
+
+A further kind of marker is a class derived from :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` implementing
+``_CreateShapes``.
 
 A marker isn't part of the geometry: the line's points, length and
 :attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` don't change. The
