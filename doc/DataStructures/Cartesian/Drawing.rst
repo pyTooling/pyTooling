@@ -63,16 +63,16 @@ A :class:`~pyTooling.Cartesian2D.Drawing.Stroke` is the style of a line or an ou
 .. pytooling:canvas::
    :caption: The line styles, and two fills with an opacity of 0.5.
 
-   ink = Fill(CurrentColor())
+   from DrawingStyles import INK, LINE
 
    for y, style in ((60, LineStyle.Solid), (40, LineStyle.Dashed), (20, LineStyle.Dotted)):
      LineSegment2D(Point2D(0, y), Point2D(100, y), stroke=Stroke(1, CurrentColor(), style), parent=canvas)
-     Text(Point2D(110, y - 3), style.name, fill=ink, parent=canvas)
+     Text(Point2D(110, y - 3), style.name, fill=INK, parent=canvas)
 
    for x, color in ((190, RGBAColor(70, 130, 180, 0.5)), (220, RGBAColor(230, 120, 30, 0.5))):
      Square(
        Point2D(x, 10), Point2D(x + 50, 10), Point2D(x + 50, 60), Point2D(x, 60),
-       stroke=Stroke(1, CurrentColor()), fill=Fill(color), parent=canvas
+       stroke=LINE, fill=Fill(color), parent=canvas
      )
 
 
@@ -196,8 +196,7 @@ its constructor:
 .. pytooling:canvas::
    :caption: The markers of the default size, at the start and end of a line, at the end of a dashed line and of an arc.
 
-   pen =    Stroke(1, CurrentColor())
-   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+   from DrawingStyles import DASHED_LINE, INK, LINE
 
    for row, (name, marker) in enumerate((
      ("ArrowMarker()",                 ArrowMarker()),
@@ -213,10 +212,10 @@ its constructor:
      ("CrossMarker()",                 CrossMarker())
    )):
      y = -25 * row
-     Text(Point2D(0, y - 3), name, fill=Fill(CurrentColor()), parent=canvas)
-     LineSegment2D(Point2D(180, y), Point2D(240, y), stroke=pen, startMarker=marker, endMarker=marker, parent=canvas)
-     LineSegment2D(Point2D(260, y), Point2D(320, y), stroke=dashed, endMarker=marker, parent=canvas)
-     ArcSegment2D(Point2D(340, y - 7), Point2D(400, y - 7), height=14, stroke=pen, endMarker=marker, parent=canvas)
+     Text(Point2D(0, y - 3), name, fill=INK, parent=canvas)
+     LineSegment2D(Point2D(180, y), Point2D(240, y), stroke=LINE, startMarker=marker, endMarker=marker, parent=canvas)
+     LineSegment2D(Point2D(260, y), Point2D(320, y), stroke=DASHED_LINE, endMarker=marker, parent=canvas)
+     ArcSegment2D(Point2D(340, y - 7), Point2D(400, y - 7), height=14, stroke=LINE, endMarker=marker, parent=canvas)
 
 .. pytooling:canvas::
    :caption: Arrowheads at a line segment, at both ends of a dashed polyline and of an arc, and a larger one.
@@ -352,19 +351,17 @@ Like every element, it takes a ``value`` and ``keyValuePairs``.
 .. pytooling:canvas::
    :caption: The alignments at a vertical line, and the anchors at a horizontal line; the dots are the texts' positions.
 
-   ink =    Fill(CurrentColor())
-   aux =    Stroke(1, CurrentColor(), LineStyle.Dashed)
-   accent = Fill(RGBAColor(230, 120, 30))
+   from DrawingStyles import ACCENT_FILL, DASHED_LINE, INK
 
-   LineSegment2D(Point2D(60, -10), Point2D(60, 70), stroke=aux, parent=canvas)
+   LineSegment2D(Point2D(60, -10), Point2D(60, 70), stroke=DASHED_LINE, parent=canvas)
    for y, alignment in ((50, TextAlignment.Left), (30, TextAlignment.Center), (10, TextAlignment.Right)):
-     Text(Point2D(60, y), alignment.name, alignment=alignment, fill=ink, parent=canvas)
-     Circle(Point2D(60, y), 2, fill=accent, parent=canvas)
+     Text(Point2D(60, y), alignment.name, alignment=alignment, fill=INK, parent=canvas)
+     Circle(Point2D(60, y), 2, fill=ACCENT_FILL, parent=canvas)
 
-   LineSegment2D(Point2D(130, 30), Point2D(400, 30), stroke=aux, parent=canvas)
+   LineSegment2D(Point2D(130, 30), Point2D(400, 30), stroke=DASHED_LINE, parent=canvas)
    for x, anchor in zip((140, 200, 270, 350), VerticalAnchor):
-     Text(Point2D(x, 30), anchor.name, anchor=anchor, fill=ink, parent=canvas)
-     Circle(Point2D(x, 30), 2, fill=accent, parent=canvas)
+     Text(Point2D(x, 30), anchor.name, anchor=anchor, fill=INK, parent=canvas)
+     Circle(Point2D(x, 30), 2, fill=ACCENT_FILL, parent=canvas)
 
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.Content`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Font`,
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor` and
