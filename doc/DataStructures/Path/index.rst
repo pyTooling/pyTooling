@@ -299,8 +299,11 @@ Appending
       operand.
 
       * A single trailing delimiter of the left operand is dropped, so ``/api/`` and ``/api`` give the same result.
+      * ``/`` and the empty path have no named element, so the new path consists of the elements of the right operand:
+        ``/`` and ``things`` give the absolute path ``/things``, the empty path and ``things`` the relative path
+        ``things``.
       * An absolute right operand replaces the left one, as in :mod:`pathlib` and as :rfc:`3986` resolves a reference.
-        The root of the left operand isn't taken over: the first element of the new path has no parent.
+      * The root of the left operand is taken over: it's the parent of the new path's first element.
 
       Any other right operand raises a :exc:`TypeError`.
 
@@ -323,6 +326,16 @@ Appending
                print(api / "/status")               # /status
                print(api)                           # /api/
 
+         .. tab-item:: Append to the root path
+
+            .. code-block:: Python
+
+               from pyTooling.URI import Path
+
+               print(Path.Parse("/") / "things")       # /things
+               print(len(Path.Parse("/") / "things"))  # 1
+               print(Path.Parse("") / "things")        # things
+
          .. tab-item:: Unsupported operand
 
             .. code-block:: Python
@@ -334,13 +347,6 @@ Appending
                except TypeError as ex:
                  print(ex)               # Second operand is not supported by / operator.
                  print(ex.__notes__[0])  # Got type 'int'.
-
-.. attention::
-
-   A path of one empty element - ``/`` or the empty string - keeps this element, when a relative path is appended. The
-   result is a relative path starting with an empty element. For equal delimiters, its string looks like an absolute
-   path: ``/`` and ``things`` give ``/things``. If the two delimiters differ, the string starts with the element
-   delimiter instead of the root delimiter. Parse the complete string in this case.
 
 
 .. _STRUCT/Path/Generic/PathMixin/Trailing:
@@ -465,7 +471,8 @@ A field with a type annotation becomes a slot.
 
    relative = RegisterPath.Parse("control.enable")
 
-   print(relative.IsAbsolute)  # False
+   print(relative.IsAbsolute)                 # False
+   print(RegisterPath.Parse("@") / relative)  # @control.enable
 
 A derived class can have an initializer with more parameters, as ``Device`` has. For an element and a path, the
 additional parameters must be optional: :meth:`~pyTooling.GenericPath.PathMixin.Parse` and the operator ``/`` create an

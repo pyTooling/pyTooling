@@ -153,10 +153,10 @@ class PathMixin(metaclass=ExtendedType, mixin=True):
 		A trailing delimiter is dropped before appending, so composing ``/api/`` with ``things`` names
 		``/api/things`` and not an empty element between them. An absolute path names where it starts itself, so it
 		replaces this one rather than being appended - as :rfc:`3986` resolves a reference and :mod:`pathlib` joins a
-		path.
+		path. The new path has the root of this path.
 
 		:param other:      The path to append, as a string to parse or as a path.
-		:returns:          A new path, or ``other``, if that one is absolute.
+		:returns:          A new path, which is absolute, if this path or ``other`` is absolute.
 		:raises TypeError: If parameter 'other' is neither of type :class:`str` nor of type :class:`PathMixin`.
 		"""
 		if isinstance(other, str):
@@ -171,18 +171,19 @@ class PathMixin(metaclass=ExtendedType, mixin=True):
 			ex.add_note(f"Supported types for second operand: 'str' or '{getFullyQualifiedName(self)}'.")
 			raise ex
 
+		root = self._elements[0]._parent if len(self._elements) > 0 else None
 		if isAbsolute:
-			path =     self
 			elements = []
+		elif len(self._elements) > 0 and str(self._elements[-1]) == "":
+			elements = self._elements[:-1]
 		else:
-			path =     self.WithoutTrailingDelimiter()
-			elements = list(path._elements)
+			elements = list(self._elements)
 
-		parent =   elements[-1] if len(elements) > 0 else None
+		parent = elements[-1] if len(elements) > 0 else root
 		for name in names:
 			elements.append(parent := self.ELEMENT_TYPE(parent, name))
 
-		return self.__class__(elements, isAbsolute or path._isAbsolute)
+		return self.__class__(elements, isAbsolute or self._isAbsolute)
 
 	def WithoutTrailingDelimiter(self) -> PathMixin:
 		"""

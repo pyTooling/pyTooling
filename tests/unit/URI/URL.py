@@ -33,10 +33,11 @@ Unit tests for :mod:`pyTooling.GenericPath` and :mod:`pyTooling.URI`: parsing a 
 parts and rendering it back.
 """
 from sys                   import modules
-from typing                import Callable, Optional as Nullable
+from typing                import Callable, ClassVar, Optional as Nullable
 from unittest.mock         import patch
 
 from pyTooling.Exceptions  import MissingDependencyError, ToolingException
+from pyTooling.GenericPath import ElementMixin, PathMixin, RootMixin
 from pyTooling.MetaClasses import AbstractClassError
 from pyTooling.URI         import Host, Path, URI, URL, URLError, URN, Protocols, QueryParameter, KeyValuePair, \
                                   KeySequencePair, SCPAddress, DOI
@@ -419,6 +420,118 @@ class Concatenation(Testcase):
 		self.assertEqual("/other", str(path / "/other"), "An absolute path names its own root.")
 
 
+class Device(RootMixin):
+	"""Root of a :class:`RegisterPath`."""
+
+
+class Block(ElementMixin):
+	"""Element of a :class:`RegisterPath`."""
+
+
+class RegisterPath(PathMixin):
+	"""A path with different delimiters for its root and its elements: ``@timer.control``."""
+
+	ELEMENT_DELIMITER: ClassVar[str] =         "."    #: Delimiter between two elements.
+	ROOT_DELIMITER:    ClassVar[str] =         "@"    #: Delimiter in front of an absolute path.
+	ELEMENT_TYPE:      ClassVar[type[Block]] = Block  #: Type of the elements.
+
+
+class PathConcatenation(Testcase):
+	"""A path appended to a path equals the path parsed from the complete string."""
+
+	def assertPath(self, expected: str, path: PathMixin, root: Nullable[RootMixin]) -> None:
+		"""Compare a path with the one parsed from the expected string: string, elements and their parents."""
+		expectedPath = path.__class__.Parse(expected, root)
+
+		self.assertEqual(expected, str(path))
+		self.assertEqual(expectedPath._isAbsolute, path._isAbsolute)
+		self.assertEqual(len(expectedPath), len(path))
+
+		parent = root
+		for expectedElement, element in zip(expectedPath._elements, path._elements):
+			self.assertEqual(str(expectedElement), str(element))
+			self.assertIs(path.ELEMENT_TYPE, type(element))
+			self.assertIs(parent, element._parent)
+			parent = element
+
+	def test_EqualDelimiters(self) -> None:
+		host = Host("example.org")
+		for left, right, expected in (
+			("/",     "things",      "/things"),
+			("/",     "things/4711", "/things/4711"),
+			("/",     "things/",     "/things/"),
+			("/",     "",            "/"),
+			("/",     "/things",     "/things"),
+			("",      "things",      "things"),
+			("",      "things/4711", "things/4711"),
+			("",      "",            ""),
+			("",      "/things",     "/things"),
+			("/api",  "things",      "/api/things"),
+			("/api/", "things",      "/api/things"),
+			("//",    "things",      "//things"),
+			("api",   "things",      "api/things"),
+			("/api",  "/things",     "/things"),
+			("/api",  "/",           "/")
+		):
+			for root in (None, host):
+				with self.subTest(left=left, right=right, root=root):
+					self.assertPath(expected, Path.Parse(left, root) / right, root)
+					self.assertPath(expected, Path.Parse(left, root) / Path.Parse(right), root)
+
+	def test_DifferentDelimiters(self) -> None:
+		device = Device()
+		for left, right, expected in (
+			("@",       "timer",         "@timer"),
+			("@",       "timer.control", "@timer.control"),
+			("@",       "",              "@"),
+			("@",       "@timer",        "@timer"),
+			("",        "timer",         "timer"),
+			("@timer",  "control",       "@timer.control"),
+			("@timer.", "control",       "@timer.control"),
+			("timer",   "control",       "timer.control"),
+			("@timer",  "@control",      "@control")
+		):
+			for root in (None, device):
+				with self.subTest(left=left, right=right, root=root):
+					self.assertPath(expected, RegisterPath.Parse(left, root) / right, root)
+					self.assertPath(expected, RegisterPath.Parse(left, root) / RegisterPath.Parse(right), root)
+
+	def test_WithoutElements(self) -> None:
+		"""A path constructed without elements has no root to take over."""
+		self.assertPath("/things", Path([], True) / "things", None)
+		self.assertPath("things", Path([], False) / "things", None)
+
+	def test_LeftOperand(self) -> None:
+		"""The left operand isn't changed."""
+		for text in ("/", "", "/api", "/api/"):
+			with self.subTest(path=text):
+				path = Path.Parse(text)
+				_ =    path / "things"
+
+				self.assertPath(text, path, None)
+
+	def test_URL(self) -> None:
+		"""A URL's path is absolute, also below a URL without a path."""
+		for left in ("https://example.org", "https://example.org/"):
+			for right, expected in (
+				("api",        "/api"),
+				("api/v1?p=1", "/api/v1"),
+				("api/",       "/api/"),
+				("?p=1",       "/"),
+				("/login",     "/login")
+			):
+				with self.subTest(left=left, right=right):
+					url = URL.Parse(left) / right
+
+					self.assertPath(expected, url.Path, url.Host)
+
+	def test_URL_WithoutHost(self) -> None:
+		url = URL(Protocols.FILE, Path.Parse("")) / "etc/hosts"
+
+		self.assertEqual("file:///etc/hosts", str(url))
+		self.assertPath("/etc/hosts", url.Path, None)
+
+
 class TrailingSlash(Testcase):
 	"""What :meth:`~pyTooling.URI.URL.WithoutTrailingSlash` removes, and what it leaves alone."""
 
@@ -444,6 +557,13 @@ class TrailingSlash(Testcase):
 		path = URL.Parse("https://example.org/api/v3/").Path
 
 		self.assertEqual("/api/v3", str(path.WithoutTrailingDelimiter()))
+
+	def test_RootPath(self) -> None:
+		"""The root path has only the empty element, so it becomes the empty, relative path."""
+		path = Path.Parse("/").WithoutTrailingDelimiter()
+
+		self.assertEqual("", str(path))
+		self.assertFalse(path._isAbsolute)
 
 	def test_OnlyOneSlashIsRemoved(self) -> None:
 		"""A path ending in '//' names an empty element and then another, which isn't the same as naming neither."""

@@ -1396,9 +1396,12 @@ class URL(URI):
 			ex.add_note("Supported types for second operand: 'str' or 'Path'.")
 			raise ex
 
+		# A relative path below an empty path starts with a slash (RFC 3986, section 5.2.3).
+		path = Path.Parse("/", self._host) if str(self._path) == "" else self._path
+
 		return self.__class__(
 			scheme=self._scheme,
-			path=self._path / resource,
+			path=path / resource,
 			host=self._host,
 			user=self._user,
 			password=self._password,
