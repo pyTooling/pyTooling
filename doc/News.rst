@@ -49,6 +49,7 @@ Version 10.x (2026)
 
    * :mod:`pyTooling.LinkedList`
 
+     * :meth:`~pyTooling.LinkedList.LinkedList.FromValues` creates a linked list from values, a new node for each value.
      * :meth:`~pyTooling.LinkedList.LinkedList.RemoveByIndex` removes the node at a position, and returns it.
 
    * :mod:`pyTooling.TerminalUI`

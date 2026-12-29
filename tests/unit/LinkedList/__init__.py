@@ -116,6 +116,41 @@ class Instantiation(Testcase):
 		self.assertIsNone(linkedList.LastNode)
 		self.assertTrue(linkedList.IsEmpty)
 
+	def test_LinkedList_FromValues(self) -> None:
+		for values in ((1, 2, 3), [1, 2, 3], range(1, 4), iter((1, 2, 3))):
+			with self.subTest(type=type(values).__name__):
+				linkedList = LinkedList.FromValues(values)
+
+				self.assertIsInstance(linkedList, LinkedList)
+				self.assertEqual(3, linkedList.Count)
+				self.assertListEqual([1, 2, 3], linkedList.ToList())
+				self.assertListEqual([3, 2, 1], linkedList.ToList(reverse=True))
+				self.assertIsNone(linkedList.FirstNode.Key)
+
+	def test_LinkedList_FromValues_Empty(self) -> None:
+		self.assertTrue(LinkedList.FromValues(()).IsEmpty)
+
+	def test_LinkedList_FromValues_None(self) -> None:
+		"""None is a value like any other."""
+		self.assertListEqual([None, 1], LinkedList.FromValues((None, 1)).ToList())
+
+	def test_LinkedList_FromValues_Derived(self) -> None:
+		class DerivedList(LinkedList):
+			pass
+
+		self.assertIsInstance(DerivedList.FromValues((1, 2)), DerivedList)
+
+	def test_LinkedList_FromValues_Parameters(self) -> None:
+		for values, exceptionType, message in (
+			(None, ValueError, "Parameter 'values' is None."),
+			(1,    TypeError,  "Parameter 'values' is not an iterable.")
+		):
+			with self.subTest(values=values):
+				with self.assertRaises(exceptionType) as context:
+					_ = LinkedList.FromValues(values)
+
+				self.assertEqual(message, str(context.exception))
+
 	def test_LinkedList_EmptyTuple(self) -> None:
 		linkedList = LinkedList(tuple())
 

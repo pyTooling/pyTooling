@@ -41,7 +41,7 @@ An object-oriented doubly linked-list data structure for Python.
 from __future__            import annotations
 
 from collections.abc       import Sized
-from typing                import Generic, TypeVar, Optional as Nullable, Callable, Iterable, Generator, Any
+from typing                import Generic, TypeVar, Optional as Nullable, Callable, Iterable, Generator, Any, Self
 
 from pyTooling.Decorators  import readonly, export
 from pyTooling.Exceptions  import NotInSameHierarchyError, ToolingException, InternalError as CommonInternalError
@@ -528,6 +528,30 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			self._lastNode = node
 			self._count = position
 			node._nextNode = None
+
+	@classmethod
+	def FromValues(cls, values: Iterable[_NodeValue]) -> Self:
+		"""
+		Create a linked list from values: a new node for each value, in the same order.
+
+		:param values:      Iterable of the values.
+		:returns:           A new linked list.
+		:raises ValueError: If parameter 'values' is None.
+		:raises TypeError:  If parameter 'values' is not an :class:`iterable <typing.Iterable>`.
+
+		.. seealso::
+
+		   :meth:`ToList`, :meth:`ToTuple`
+		      |rarr| Convert a linked list to a list or tuple of its values.
+		"""
+		if values is None:
+			raise ValueError("Parameter 'values' is None.")
+		elif not isinstance(values, Iterable):
+			ex = TypeError("Parameter 'values' is not an iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(values)}'.")
+			raise ex
+
+		return cls(Node(value) for value in values)
 
 	@readonly
 	def IsEmpty(self) -> bool:

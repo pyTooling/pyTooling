@@ -46,7 +46,7 @@ neighbour, remove the node or iterate from it, without knowing its position and 
 Features
 ********
 
-* A linked list is created empty or from an iterable of nodes.
+* A linked list is created empty, from an iterable of nodes, or from an iterable of values.
 * Nodes are inserted at both ends of the linked list, and before or after any node, in constant time.
 * Nodes are removed at both ends of the linked list, and at any node, in constant time.
 * A removed node can be inserted again, into the same or another linked list.
@@ -240,7 +240,11 @@ Instantiation
       A :class:`~pyTooling.LinkedList.LinkedList` is created as an empty linked list, if no parameter is given.
 
       Alternatively, it's created from an iterable of nodes, like a :class:`tuple`, a :class:`list` or a generator. The
-      order of the iterable is preserved. Plain values aren't accepted; a generator expression wraps them in nodes.
+      order of the iterable is preserved.
+
+      :meth:`LinkedList.FromValues <pyTooling.LinkedList.LinkedList.FromValues>` creates a linked list from plain values
+      by wrapping each value in a new node. The nodes have no keys; for keys, create the nodes by a generator
+      expression.
 
       The time complexity is `O(n)`.
 
@@ -288,10 +292,15 @@ Instantiation
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               values =     ("a", "b", "c")
-               linkedList = LinkedList(Node(value) for value in values)
+               linkedList = LinkedList.FromValues(("a", "b", "c"))
 
                print(linkedList.ToList())  # ['a', 'b', 'c']
+
+               # Values with keys
+               pairs =      {1: "a", 2: "b"}
+               linkedList = LinkedList(Node(value, key) for key, value in pairs.items())
+
+               print(linkedList.FirstNode.Key)  # 1
 
 
 .. _STRUCT/LinkedList/Clear:
