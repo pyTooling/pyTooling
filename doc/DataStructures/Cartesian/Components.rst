@@ -239,6 +239,34 @@ its box; a second row with the same ID raises
      stroke=Stroke(1, CurrentColor()), endMarker=ArrowMarker(), parent=canvas
    )
 
+As a row has ports on both sides, one row can link to a target on its left and to another on its right:
+
+.. pytooling:canvas::
+   :caption: A node of a tree: the row ``children`` links to the left and to the right child.
+   :show-code:
+
+   from pyTooling.Cartesian2D.Components.Structure import Compartment, Member, RowSide, StructureBox
+
+   def createNode():
+     return StructureBox("Node", "struct", compartments=(
+       Compartment(rows=(Member("value", "int"), Member("children", "Node*[2]", rowID="children"))),
+     ))
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   parent = createNode().Draw(Offset2D(125, 0))
+   canvas.AddChild(parent)
+
+   for side, x in ((RowSide.Left, 0), (RowSide.Right, 250)):
+     child = createNode()
+     canvas.AddChild(child.Draw(Offset2D(x, 80)))
+
+     start =  parent.Ports["children", side].AbsolutePosition
+     middle = x + child.Size.Width / 2
+     Polyline(
+       (start, Point2D(middle, start.Y), Point2D(middle, 80)),
+       stroke=Stroke(1, CurrentColor()), endMarker=ArrowMarker(), parent=canvas
+     )
+
 A :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` places the boxes of a graph and routes the lines between them
 (:ref:`STRUCT/Graph/Layout`). Its function ``size`` returns the size of a vertex' box, and its function ``port`` the
 position of the row, at which an edge starts. The canvas builder draws the edges and the outlines, so the style of the
