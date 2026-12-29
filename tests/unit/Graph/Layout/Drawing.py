@@ -38,7 +38,7 @@ from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, Lin
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, LineMarker, ArrowMarker, \
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Marker, ArrowMarker, \
                                            OpenArrowMarker, DiamondMarker, Circle, Polygon, CorneredPolygon, Path, \
                                            Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Subgraph, Vertex
@@ -177,8 +177,8 @@ class Settings(Testcase):
 			({"groupStroke": RED},   TypeError,  "Parameter 'groupStroke' is not of type 'Stroke'."),
 			({"frameStroke": None},  ValueError, "Parameter 'frameStroke' is None."),
 			({"frameStroke": RED},   TypeError,  "Parameter 'frameStroke' is not of type 'Stroke'."),
-			({"edgeStartMarker": 8}, TypeError,  "Parameter 'edgeStartMarker' is not of type 'LineMarker'."),
-			({"edgeEndMarker": 8},   TypeError,  "Parameter 'edgeEndMarker' is not of type 'LineMarker'."),
+			({"edgeStartMarker": 8}, TypeError,  "Parameter 'edgeStartMarker' is not of type 'Marker'."),
+			({"edgeEndMarker": 8},   TypeError,  "Parameter 'edgeEndMarker' is not of type 'Marker'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -431,10 +431,10 @@ class Build(Testcase):
 
 	def test_Edge_Markers_PerEdge(self) -> None:
 		class Builder(CanvasBuilder):
-			def _EdgeStartMarker(self, route: EdgeRoute) -> Nullable[LineMarker]:
+			def _EdgeStartMarker(self, route: EdgeRoute) -> Nullable[Marker]:
 				return DiamondMarker(filled=False) if route.Edge.Destination.ID == "B" else None
 
-			def _EdgeEndMarker(self, route: EdgeRoute) -> Nullable[LineMarker]:
+			def _EdgeEndMarker(self, route: EdgeRoute) -> Nullable[Marker]:
 				return ArrowMarker(filled=False) if route.Edge.Destination.ID == "C" else super()._EdgeEndMarker(route)
 
 		graph =  Graph()

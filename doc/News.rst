@@ -20,9 +20,12 @@ Version 10.x (2026)
        marker: parameters ``startMarker`` and ``endMarker``, properties
        :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.StartMarker` and
        :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.EndMarker`. A
-       :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` is a filled, hollow or open arrowhead, a diamond, a circle, a
-       bar, a cross, or any shape or group, e.g. ``ArrowMarker(filled=False)``
+       :class:`~pyTooling.Cartesian2D.Drawing.Marker` is a filled, hollow or open arrowhead, a diamond, a rectangle, a
+       circle, a bar, a cross, or any shape or group, e.g. ``ArrowMarker(filled=False)``
        (:ref:`STRUCT/Cartesian2D/LineMarkers`).
+     * A :class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker` draws the same markers at ports: centered, outside or
+       inside the shape, in the direction of each port, e.g. the pins of a symbol
+       (:ref:`STRUCT/Cartesian2D/PortMarkers`).
 
    * :mod:`pyTooling.Graph.Layout`
 

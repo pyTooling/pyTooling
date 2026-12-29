@@ -179,7 +179,7 @@ keyword-only parameters ``startMarker`` and ``endMarker``, or assigned to the pr
 :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.EndMarker`; ``None`` is no marker. A closed line has no ends: a
 marker raises :exc:`ValueError`.
 
-A :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` is a **value** like a stroke: it can't be changed, compares by its
+A :class:`~pyTooling.Cartesian2D.Drawing.Marker` is a **value** like a stroke: it can't be changed, compares by its
 class, size and style, and any number of lines can share one. Each kind of marker is a class, whose size is given to
 its constructor:
 
@@ -187,6 +187,7 @@ its constructor:
 * :class:`~pyTooling.Cartesian2D.Drawing.OpenArrowMarker` - an open arrowhead of two strokes, like UML's dependency.
 * :class:`~pyTooling.Cartesian2D.Drawing.DiamondMarker` - a diamond, filled like UML's composition or hollow like UML's
   aggregation.
+* :class:`~pyTooling.Cartesian2D.Drawing.RectangleMarker` - a rectangle, by default a square, filled or hollow.
 * :class:`~pyTooling.Cartesian2D.Drawing.CircleMarker` - a circle touching the line's end, filled or hollow.
 * :class:`~pyTooling.Cartesian2D.Drawing.BarMarker` - a bar across the line's end, like at a dimension line.
 * :class:`~pyTooling.Cartesian2D.Drawing.CrossMarker` - a cross on the line's end.
@@ -204,6 +205,8 @@ its constructor:
      ("OpenArrowMarker()",             OpenArrowMarker()),
      ("DiamondMarker()",               DiamondMarker()),
      ("DiamondMarker(filled=False)",   DiamondMarker(filled=False)),
+     ("RectangleMarker()",             RectangleMarker()),
+     ("RectangleMarker(filled=False)", RectangleMarker(filled=False)),
      ("CircleMarker()",                CircleMarker()),
      ("CircleMarker(filled=False)",    CircleMarker(filled=False)),
      ("BarMarker()",                   BarMarker()),
@@ -244,9 +247,9 @@ while the area of a hollow marker (``filled=False``) is transparent.
 
 A marker points out of the line, and its drawn front is at the line's end point: an arrowhead at a box touches the box
 with its tip, whatever the width of the line. So the marker's shape is moved back by the part of its outline, which
-reaches beyond it. The line is drawn up to the rear of an arrowhead, diamond or circle only, so it isn't seen in a
-hollow marker, and a wide line doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the curve
-too, where the drawn line ends.
+reaches beyond it. The line is drawn up to the rear of an arrowhead, diamond, rectangle or circle only, so it isn't seen
+in a hollow marker, and a wide line doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the
+curve too, where the drawn line ends.
 
 A marker is at most as long as the segment it's on, so an arrowhead right behind a bend is shorter; two markers on a
 segment shorter than both together share its length.
@@ -273,7 +276,7 @@ its size and its own stroke and fill. If the line is mirrored, the shape is mirr
    LineSegment2D(Point2D(0, 0), Point2D(60, 20), stroke=pen, endMarker=barbed, parent=canvas)
    LineSegment2D(Point2D(80, 0), Point2D(140, 20), stroke=pen, endMarker=crossed, parent=canvas)
 
-A further kind of marker is a class derived from :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` implementing
+A further kind of marker is a class derived from :class:`~pyTooling.Cartesian2D.Drawing.Marker` implementing
 ``_CreateShapes``.
 
 A marker isn't part of the geometry: the line's points, length and
@@ -281,6 +284,42 @@ A marker isn't part of the geometry: the line's points, length and
 :attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses it. A marker follows the line, when it is moved,
 rotated or mirrored, and a copy of the line has the same markers. Without a stroke, neither the line nor its markers are
 drawn.
+
+
+.. _STRUCT/Cartesian2D/PortMarkers:
+
+Port Markers
+============
+
+The same markers are drawn at :ref:`ports <STRUCT/Cartesian2D/Port>`, like the pins of a symbol. A
+:class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker` places a marker along the port's direction:
+:attr:`~pyTooling.Cartesian2D.Drawing.MarkerPlacement.Centered` on the port,
+:attr:`~pyTooling.Cartesian2D.Drawing.MarkerPlacement.Outside` or
+:attr:`~pyTooling.Cartesian2D.Drawing.MarkerPlacement.Inside` the shape. It points out of the shape, or with
+``pointsInwards=True`` into it. It is a value too: one placed marker is given to any number of ports, and is drawn in
+the direction of each, so the port needs a direction.
+
+.. pytooling:canvas::
+   :caption: A register: pins as squares, a triangle at the clock input, and circles at the inverted reset and output.
+   :show-code:
+
+   pen =      Stroke(1, CurrentColor())
+   pin =      PlacedMarker(RectangleMarker(4, 4), MarkerPlacement.Outside)
+   clock =    PlacedMarker(ArrowMarker(8, 8, filled=False), MarkerPlacement.Inside, pointsInwards=True)
+   inverted = PlacedMarker(CircleMarker(filled=False), MarkerPlacement.Outside)
+   west =     Vector2D(-1, 0)
+   east =     Vector2D(1, 0)
+
+   register = Rectangle(Point2D(0, 0), Point2D(0, 60), Point2D(50, 60), Point2D(50, 0), stroke=pen, parent=canvas)
+   Shapes.Port("D",   Offset2D(0, 48),  direction=west,            marker=pin,      parent=register)
+   Shapes.Port("EN",  Offset2D(0, 32),  direction=west,            marker=pin,      parent=register)
+   Shapes.Port("CLK", Offset2D(0, 14),  direction=west,            marker=clock,    parent=register)
+   Shapes.Port("RST", Offset2D(25, 0),  direction=Vector2D(0, -1), marker=inverted, parent=register)
+   Shapes.Port("Q",   Offset2D(50, 48), direction=east,            marker=pin,      parent=register)
+   Shapes.Port("QN",  Offset2D(50, 14), direction=east,            marker=inverted, parent=register)
+
+A marker without a stroke or fill of its own takes the width and the color of the stroke of the port's shape. A group
+has no stroke, so a marker at its port needs one.
 
 
 .. _STRUCT/Cartesian2D/Text:

@@ -205,7 +205,9 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 			for port in self._ports.values():
 				if port._marker is not None:
 					position = port.Position
-					box |= port._marker.DecoratedBoundingBox + Offset2D(position._x, position._y)
+					offset =   Offset2D(position._x, position._y)
+					for shape in port._MarkerShapes():
+						box |= shape.DecoratedBoundingBox + offset
 
 		return box
 
@@ -224,7 +226,9 @@ class PortsMixin(metaclass=ExtendedType, mixin=True):
 			for port in self._ports.values():
 				if port._marker is not None:
 					position = port.Position._Rotated(sine, cosine)
-					box |= port._marker._RotatedDecoratedBoundingBox(sine, cosine) + Offset2D(position._x, position._y)
+					offset =   Offset2D(position._x, position._y)
+					for shape in port._MarkerShapes():
+						box |= shape._RotatedDecoratedBoundingBox(sine, cosine) + offset
 
 		return box
 
@@ -1277,6 +1281,40 @@ class Decoration(Base2D[Coordinate], Generic[Coordinate]):
 
 
 @export
+@abstractclass
+class PortMarker(metaclass=ExtendedType, slots=True):
+	"""
+	Abstract base-class of a value describing how a port is drawn, which creates new shapes for each port.
+
+	Unlike a shape or group, which belongs to one port, any number of ports can share it. It is drawn in the port's
+	:attr:`~Port.Direction`, so one marker suits the ports on all sides of a box.
+
+	.. seealso::
+
+	   :class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker`
+	      |rarr| A marker like an arrowhead or a circle, placed at a port.
+	"""
+
+	@abstractmethod
+	def _ShapesAt(self, port: Port[Coordinate]) -> tuple[Union[Shape[Coordinate], Segment2D[Coordinate]], ...]:
+		"""
+		Create the shapes of the marker at a port.
+
+		:param port: The port, which has a direction.
+		:returns:    A tuple containing the new shapes without parent. Their coordinates are relative to the port's
+		             position.
+		"""
+
+	@abstractmethod
+	def _Mirrored(self) -> PortMarker:
+		"""
+		Return the marker of a port, which is mirrored with its shape or group.
+
+		:returns: This marker, if it is symmetric about the port's direction, otherwise a new one.
+		"""
+
+
+@export
 class Port(Decoration[Coordinate], Generic[Coordinate]):
 	"""
 	A port is a named point of a shape or group, where a line can start or end.
@@ -1286,15 +1324,16 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 	:attr:`Direction` points the way a line leaves or enters the shape at the port.
 
 	An optional :attr:`Marker` is a shape or group drawn at the port's position, like a small square or triangle - a group
-	combines several shapes, like a circle with a cross. Its coordinates are relative to the port's position.
+	combines several shapes, like a circle with a cross. Its coordinates are relative to the port's position. A
+	:class:`PortMarker` is a marker shared by any number of ports, and drawn in the direction of each.
 	"""
 
 	_KIND_NAME:   ClassVar[str] = "port"      #: Name of the kind in messages.
-	_MARKER_TYPE: ClassVar[tuple[type, ...]]  #: Types a marker can have: a shape, or a group of shapes.
+	_MARKER_TYPE: ClassVar[tuple[type, ...]]  #: Types a marker can have: a shape, a group of shapes, or a port marker.
 
 	_offset:    Offset2D[Coordinate]         #: Position of the port, relative to the reference point.
 	_direction: Nullable[Vector2D[float]]    #: Direction of a line leaving the shape at the port, or ``None``.
-	_marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]  #: Drawn at the port's position, or ``None``.
+	_marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate], PortMarker]]  #: Drawn at the port's position, or ``None``.
 
 	def __init__(
 		self,
@@ -1302,19 +1341,21 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		offset:    Offset2D[Coordinate],
 		*,
 		direction: Nullable[Vector2D[float]] = None,
-		marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]] = None,
+		marker:    Nullable[Union[Shape[Coordinate], Group2D[Coordinate], PortMarker]] = None,
 		parent:    Nullable[PortsMixin] = None
 	) -> None:
 		"""
 		Initializes a port at an offset from the reference point of a shape or group.
 
-		The port takes the marker, which must not belong to another element.
+		The port takes a shape or group as its marker, which must not belong to another element. A :class:`PortMarker` can
+		be shared.
 
 		:param portID:              ID of the port, unique within its shape or group.
 		:param offset:              Position of the port, relative to the reference point of its shape or group.
 		:param direction:           Optional, direction of a line leaving the shape at the port, like the outward normal
 		                            of the edge the port is on. Default: ``None``, no direction.
-		:param marker:              Optional, shape or group drawn at the port's position. Default: ``None``, no marker.
+		:param marker:              Optional, shape, group or port marker drawn at the port's position. Default: ``None``,
+		                            no marker.
 		:param parent:              Optional, the shape or group the port is added to. Default: ``None``, no parent.
 		:raises ValueError:         If parameter 'portID' is None.
 		:raises TypeError:          If parameter 'portID' is not hashable.
@@ -1322,8 +1363,9 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		:raises TypeError:          If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
 		:raises TypeError:          If parameter 'direction' is not of type :class:`~pyTooling.Cartesian2D.Vector2D`.
 		:raises ValueError:         If parameter 'direction' has no length.
-		:raises TypeError:          If parameter 'marker' is not of type :class:`Shape` or
-		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises ValueError:         If parameter 'direction' is None, while 'marker' is a :class:`PortMarker`.
+		:raises TypeError:          If parameter 'marker' is not of type :class:`Shape`,
+		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D` or :class:`PortMarker`.
 		:raises AlreadyOwnedError:  If parameter 'marker' belongs to another element.
 		:raises TypeError:          If parameter 'parent' is not of type :class:`Shape` or
 		                            :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
@@ -1350,10 +1392,16 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 
 		if marker is not None:
 			if not isinstance(marker, self._MARKER_TYPE):
-				typeNames = " or ".join(f"'{markerType.__name__}'" for markerType in self._MARKER_TYPE)
-				ex =        TypeError(f"Parameter 'marker' is not of type {typeNames}.")
+				*typeNames, lastName = (f"'{markerType.__name__}'" for markerType in self._MARKER_TYPE)
+
+				ex = TypeError(f"Parameter 'marker' is not of type {', '.join(typeNames)} or {lastName}.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
 				raise ex
+			elif isinstance(marker, PortMarker):
+				if direction is None:
+					ex = ValueError("Parameter 'direction' is None, while parameter 'marker' is drawn in the port's direction.")
+					ex.add_note(f"Got {marker!r}.")
+					raise ex
 			elif marker._parent is not None:
 				ex = AlreadyOwnedError("Element is owned by another element already.")
 				ex.add_note(f"Got {marker!r} owned by {marker._parent!r}.")
@@ -1374,7 +1422,7 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		self._direction = direction
 		self._marker =    marker
 
-		if marker is not None:
+		if marker is not None and not isinstance(marker, PortMarker):
 			marker._parent = self
 
 	@classmethod
@@ -1384,7 +1432,7 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		shape:    Shape[Coordinate],
 		fraction: Union[int, float],
 		*,
-		marker:   Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]] = None
+		marker:   Nullable[Union[Shape[Coordinate], Group2D[Coordinate], PortMarker]] = None
 	) -> Self:
 		"""
 		Create a port on the outline of a shape, at a fraction of the outline's length.
@@ -1400,7 +1448,8 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		:param shape:                  The shape the port is added to.
 		:param fraction:               Position on the outline, as a fraction of its length from 0 (start point) to 1 (end
 		                               point).
-		:param marker:                 Optional, shape or group drawn at the port's position. Default: ``None``, no marker.
+		:param marker:                 Optional, shape, group or port marker drawn at the port's position. Default:
+		                               ``None``, no marker.
 		:returns:                      The new port of the shape.
 		:raises ValueError:            If parameter 'portID' is None.
 		:raises TypeError:             If parameter 'portID' is not hashable.
@@ -1410,8 +1459,8 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		:raises ValueError:            If parameter 'fraction' is None.
 		:raises TypeError:             If parameter 'fraction' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:            If parameter 'fraction' is out of range 0..1.
-		:raises TypeError:             If parameter 'marker' is not of type :class:`Shape` or
-		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D`.
+		:raises TypeError:             If parameter 'marker' is not of type :class:`Shape`,
+		                               :class:`~pyTooling.Cartesian2D.Groups.Group2D` or :class:`PortMarker`.
 		:raises AlreadyOwnedError:     If parameter 'marker' belongs to another element.
 		:raises InvalidOperationError: If the shape's outline has no length.
 		"""
@@ -1471,11 +1520,11 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		return self._direction
 
 	@readonly
-	def Marker(self) -> Nullable[Union[Shape[Coordinate], Group2D[Coordinate]]]:
+	def Marker(self) -> Nullable[Union[Shape[Coordinate], Group2D[Coordinate], PortMarker]]:
 		"""
-		Read-only property to access the shape or group drawn at the port's position (:attr:`_marker`).
+		Read-only property to access the shape, group or port marker drawn at the port's position (:attr:`_marker`).
 
-		The marker's coordinates are relative to the port's position.
+		The coordinates of a shape or group are relative to the port's position.
 
 		:returns: The marker, or ``None``, if the port has no marker.
 		"""
@@ -1537,7 +1586,9 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		if (direction := self._direction) is not None:
 			self._direction = Vector2D(-direction._xOffset, direction._yOffset)
 
-		if self._marker is not None:
+		if isinstance(self._marker, PortMarker):
+			self._marker = self._marker._Mirrored()
+		elif self._marker is not None:
 			self._marker._MirrorX(0)
 
 	def _MirrorY(self) -> None:
@@ -1550,7 +1601,9 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		if (direction := self._direction) is not None:
 			self._direction = Vector2D(direction._xOffset, -direction._yOffset)
 
-		if self._marker is not None:
+		if isinstance(self._marker, PortMarker):
+			self._marker = self._marker._Mirrored()
+		elif self._marker is not None:
 			self._marker._MirrorY(0)
 
 	def _MirrorAt(self, normal: Vector2D[float]) -> None:
@@ -1571,7 +1624,9 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 				direction._yOffset - factor * normal._yOffset
 			)
 
-		if self._marker is not None:
+		if isinstance(self._marker, PortMarker):
+			self._marker = self._marker._Mirrored()
+		elif self._marker is not None:
 			self._marker._MirrorAt(normal, 0)
 
 	def _Rotate(self, angle: float) -> None:
@@ -1589,14 +1644,36 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		if (direction := self._direction) is not None:
 			self._direction = direction._Rotated(sine, cosine)
 
-		if self._marker is not None:
+		if self._marker is not None and not isinstance(self._marker, PortMarker):
 			self._marker._Rotate(angle)
+
+	def _MarkerShapes(
+		self
+	) -> tuple[Union[Shape[Coordinate], Group2D[Coordinate], Segment2D[Coordinate]], ...]:
+		"""
+		Return what is drawn at the port: its shape or group, or the new shapes of its :class:`PortMarker`.
+
+		The port is the parent of new shapes, which it doesn't know.
+
+		:returns: A tuple containing the shapes in drawing order. It is empty, if the port has no marker.
+		"""
+		if self._marker is None:
+			return ()
+		elif not isinstance(self._marker, PortMarker):
+			return (self._marker, )
+
+		shapes = self._marker._ShapesAt(self)
+		for shape in shapes:
+			shape._parent = self
+
+		return shapes
 
 	def Copy(self) -> Self:
 		"""
 		Create a new port as a copy of this port.
 
-		The copy has no parent. It holds a copy of the offset and of the marker, and the same direction.
+		The copy has no parent. It holds a copy of the offset and of a shape or group as marker, and the same direction and
+		:class:`PortMarker`.
 
 		:returns: Copy of this port.
 		"""
@@ -1604,19 +1681,25 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 			self._id,
 			self._offset,
 			direction=self._direction,
-			marker=None if self._marker is None else self._marker.Copy()
+			marker=self._marker if self._marker is None or isinstance(self._marker, PortMarker) else self._marker.Copy()
 		)
 
 	def __deepcopy__(self, memo: dict[int, Any]) -> Self:
 		"""
 		Returns a copy of this port for :func:`copy.deepcopy`.
 
-		The copy has no parent. It holds a copy of the offset, the same direction and a deep copy of the marker.
+		The copy has no parent. It holds a copy of the offset, the same direction and :class:`PortMarker`, and a deep copy
+		of a shape or group as marker.
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this port.
 		"""
-		return self.__class__(self._id, self._offset, direction=self._direction, marker=deepcopy(self._marker, memo))
+		return self.__class__(
+			self._id,
+			self._offset,
+			direction=self._direction,
+			marker=self._marker if isinstance(self._marker, PortMarker) else deepcopy(self._marker, memo)
+		)
 
 	def __repr__(self) -> str:
 		"""
@@ -1636,7 +1719,7 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 
 
 Port._PARENT_TYPE =  (Shape, )
-Port._MARKER_TYPE = (Shape, )
+Port._MARKER_TYPE = (Shape, PortMarker)
 
 
 @export

@@ -661,7 +661,8 @@ class MatplotlibRenderer(Renderer[bytes, "Artist"]):
 		:returns:          The artists of the marker.
 		:raises TypeError: If the marker isn't drawable.
 		"""
-		yield from self._RenderElement(port._marker)
+		for shape in port._MarkerShapes():
+			yield from self._RenderElement(shape)
 
 	def _RenderLabel(self, label: Label) -> Iterator[Artist]:
 		"""
