@@ -13,11 +13,7 @@ has its own types.
    :caption: The parts of the path ``/api/v3/things`` on the host ``example.org``. An arrow leads from an element to its
              parent.
 
-   ink =    Fill(CurrentColor())
-   pen =    Stroke(1, CurrentColor())
-   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
-   normal = Font("sans-serif", 10)
-   small =  Font("sans-serif", 9)
+   from DrawingStyles import DASHED_LINE, INK, LINE, SMALL_FONT, TEXT_FONT
 
    def box(left, right, bottom, top, stroke):
      Rectangle(
@@ -25,32 +21,32 @@ has its own types.
        stroke=stroke, parent=canvas
      )
 
-   def label(x, y, text, font=normal):
-     Text(Point2D(x, y), text, alignment=TextAlignment.Center, font=font, fill=ink, parent=canvas)
+   def label(x, y, text, font=TEXT_FONT):
+     Text(Point2D(x, y), text, alignment=TextAlignment.Center, font=font, fill=INK, parent=canvas)
 
    for left, right, name in ((0, 100, "example.org"), (150, 200, "api"), (230, 280, "v3"), (310, 370, "things")):
-     box(left, right, 40, 64, pen)
+     box(left, right, 40, 64, LINE)
      label((left + right) / 2, 48, name)
 
    for x in (135, 215, 295):
      label(x, 48, "/")
 
-   box(122, 382, 10, 78, dashed)
-   label(50, 84, "root (RootMixin)", small)
-   label(330, 84, "path (PathMixin)", small)
-   label(175, 68, "element", small)
-   label(255, 68, "element", small)
-   label(340, 68, "element", small)
-   label(135, 112, "ROOT_DELIMITER", small)
-   label(255, 112, "ELEMENT_DELIMITER", small)
-   LineSegment2D(Point2D(135, 108), Point2D(135, 62), stroke=pen, parent=canvas)
-   LineSegment2D(Point2D(245, 108), Point2D(217, 62), stroke=pen, parent=canvas)
-   LineSegment2D(Point2D(265, 108), Point2D(293, 62), stroke=pen, parent=canvas)
+   box(122, 382, 10, 78, DASHED_LINE)
+   label(50, 84, "root (RootMixin)", SMALL_FONT)
+   label(330, 84, "path (PathMixin)", SMALL_FONT)
+   label(175, 68, "element", SMALL_FONT)
+   label(255, 68, "element", SMALL_FONT)
+   label(340, 68, "element", SMALL_FONT)
+   label(135, 112, "ROOT_DELIMITER", SMALL_FONT)
+   label(255, 112, "ELEMENT_DELIMITER", SMALL_FONT)
+   LineSegment2D(Point2D(135, 108), Point2D(135, 62), stroke=LINE, parent=canvas)
+   LineSegment2D(Point2D(245, 108), Point2D(217, 62), stroke=LINE, parent=canvas)
+   LineSegment2D(Point2D(265, 108), Point2D(293, 62), stroke=LINE, parent=canvas)
 
    for source, target in ((165, 50), (245, 185), (330, 265)):
      Polyline(
        (Point2D(source, 40), Point2D(source, 24), Point2D(target, 24), Point2D(target, 40)),
-       stroke=pen, endMarker=ArrowMarker(), parent=canvas
+       stroke=LINE, endMarker=ArrowMarker(), parent=canvas
      )
 
 The package consists of mixin-classes, from which the classes of a specific path are derived:
