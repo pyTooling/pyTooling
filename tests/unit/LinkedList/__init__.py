@@ -583,6 +583,54 @@ class Remove(Testcase):
 		self.assertIsNone(n.NextNode)
 		self.assertIsNone(n.List)
 
+	def test_RemoveByIndex(self) -> None:
+		for index in range(5):
+			with self.subTest(index=index):
+				ll = LinkedList(Node(i) for i in range(5))
+
+				node =     ll.RemoveByIndex(index)
+				expected = [i for i in range(5) if i != index]
+
+				self.assertEqual(index, node.Value)
+				self.assertIsNone(node.List)
+				self.assertIsNone(node.PreviousNode)
+				self.assertIsNone(node.NextNode)
+				self.assertEqual(4, ll.Count)
+				self.assertListEqual(expected, ll.ToList())
+				self.assertListEqual(expected[::-1], ll.ToList(reverse=True))
+
+	def test_RemoveByIndex_SingleNode(self) -> None:
+		node = Node(1)
+		ll =   LinkedList((node, ))
+
+		self.assertIs(node, ll.RemoveByIndex(0))
+		self.assertTrue(ll.IsEmpty)
+		self.assertIsNone(ll.FirstNode)
+		self.assertIsNone(ll.LastNode)
+
+	def test_RemoveByIndex_Parameters(self) -> None:
+		"""A wrong index doesn't change the linked list."""
+		ll = LinkedList(Node(i) for i in range(3))
+
+		for index, exceptionType, message in (
+			(None, ValueError, "Parameter 'index' is None."),
+			("1",  TypeError,  "Parameter 'index' is not of type 'int'."),
+			(-1,   ValueError, "Parameter 'index' is out of range."),
+			(3,    ValueError, "Parameter 'index' is out of range.")
+		):
+			with self.subTest(index=index):
+				with self.assertRaises(exceptionType) as context:
+					_ = ll.RemoveByIndex(index)
+
+				self.assertEqual(message, str(context.exception))
+				self.assertListEqual([0, 1, 2], ll.ToList())
+
+	def test_RemoveByIndex_EmptyList(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = LinkedList().RemoveByIndex(0)
+
+		self.assertEqual("Parameter 'index' is out of range.", str(context.exception))
+
 	def test_NodeRemove_One(self) -> None:
 		ll = LinkedList()
 
@@ -916,6 +964,20 @@ class GetNode(Testcase):
 
 		with self.assertRaises(ValueError):
 			_ = ll.GetNodeByIndex(2)
+
+	def test_Get_Negative(self) -> None:
+		"""A negative index is out of range, for each list length."""
+		for count in range(1, 5):
+			ll = LinkedList(Node(i) for i in range(count))
+
+			with self.subTest(count=count):
+				with self.assertRaises(ValueError) as context:
+					_ = ll.GetNodeByIndex(-1)
+
+				self.assertEqual("Parameter 'index' is out of range.", str(context.exception))
+
+				with self.assertRaises(ValueError):
+					_ = ll[-1]
 
 
 class Search(Testcase):

@@ -694,6 +694,24 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		node._previousNode = None
 		return node
 
+	def RemoveByIndex(self, index: int) -> Node[_NodeKey, _NodeValue]:
+		"""
+		Remove the node at the given position from linked list.
+
+		:param index:       Position of the node to remove.
+		:returns:           Removed node.
+		:raises ValueError: If parameter 'index' is None.
+		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
+		:raises ValueError: If parameter 'index' is out of range, which includes an empty list.
+
+		.. note::
+
+		   The algorithm starts iterating nodes from the shorter end.
+		"""
+		node = self.GetNodeByIndex(index)
+		node.Remove()
+
+		return node
 
 	def GetNodeByIndex(self, index: int) -> Node[_NodeKey, _NodeValue]:
 		"""
@@ -701,6 +719,8 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 
 		:param index:          Node position to access.
 		:returns:              Node at the given position.
+		:raises ValueError:    If parameter 'index' is None.
+		:raises TypeError:     If parameter 'index' is not of type :class:`int`.
 		:raises ValueError:    If parameter 'index' is out of range, which includes an empty list.
 		:raises InternalError: If the node at that position could not be reached, so the list's internal state is
 		                       inconsistent.
@@ -709,6 +729,13 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 
 		   The algorithm starts iterating nodes from the shorter end.
 		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+
 		if self._firstNode is None or self._lastNode is None:
 			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note("Linked list is empty.")
@@ -718,7 +745,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			return self._firstNode
 		elif index == self._count - 1:
 			return self._lastNode
-		elif index >= self._count:
+		elif index < 0 or index >= self._count:
 			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note(f"Linked list has {self._count} elements. Requested index: {index}.")
 			raise ex
@@ -907,7 +934,6 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 	# append / prepend lists
 	# split list
 
-	# Remove at position (= __delitem__)
 	# Remove by predicate (n times)
 
 	# Insert at position (= __setitem__)

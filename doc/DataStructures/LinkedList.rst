@@ -505,16 +505,17 @@ Remove
    .. grid-item::
       :columns: 6
 
-      A linked list removes a node at its ends:
-      :meth:`LinkedList.RemoveFirst <pyTooling.LinkedList.LinkedList.RemoveFirst>` and
-      :meth:`LinkedList.RemoveLast <pyTooling.LinkedList.LinkedList.RemoveLast>` return the removed **node**.
+      A linked list removes a node at its ends or at a position:
+      :meth:`LinkedList.RemoveFirst <pyTooling.LinkedList.LinkedList.RemoveFirst>`,
+      :meth:`LinkedList.RemoveLast <pyTooling.LinkedList.LinkedList.RemoveLast>` and
+      :meth:`LinkedList.RemoveByIndex <pyTooling.LinkedList.LinkedList.RemoveByIndex>` return the removed **node**.
 
       A node removes itself: :meth:`Node.Remove <pyTooling.LinkedList.Node.Remove>` returns the **value** of the node.
       Removing an unlinked node just returns its value.
 
-      The node at a position is removed by :pycode:`del linkedList[index]`. A node matching a condition is found by
-      :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` and then removed; to remove all matching nodes,
-      iterate the linked list.
+      If the removed node isn't needed, :pycode:`del linkedList[index]` removes it, too. A node matching a condition is
+      found by :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` and then removed; to remove all
+      matching nodes, iterate the linked list.
 
       A removed node is unlinked: it has no linked list, no previous and no next node. It keeps its value and its key,
       and can be inserted into a linked list again.
@@ -584,11 +585,16 @@ Remove
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               linkedList = LinkedList((Node(1), Node(2), Node(3)))
+               linkedList = LinkedList((Node(1), Node(2), Node(3), Node(4)))
 
+               node = linkedList.RemoveByIndex(1)
+
+               print(node.Value)           # 2
+               print(linkedList.ToList())  # [1, 3, 4]
+
+               # Without the removed node
                del linkedList[1]
-
-               print(linkedList.ToList())  # [1, 3]
+               print(linkedList.ToList())  # [1, 4]
 
          .. tab-item:: By predicate
 
@@ -958,7 +964,8 @@ Item Access
 
       .. rubric:: Exceptions
 
-      * :exc:`ValueError` (not :exc:`IndexError`), if the position is equal to or greater than the number of nodes.
+      * :exc:`ValueError` (not :exc:`IndexError`), if the position is negative, or equal to or greater than the number
+        of nodes.
 
    .. grid-item::
       :columns: 6

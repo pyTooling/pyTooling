@@ -47,6 +47,10 @@ Version 10.x (2026)
        (:attr:`Port.LinePosition <pyTooling.Cartesian2D.Shapes.Port.LinePosition>`).
        ``LayeredLayout(portMarkerLength=...)`` reserves the room for the markers.
 
+   * :mod:`pyTooling.LinkedList`
+
+     * :meth:`~pyTooling.LinkedList.LinkedList.RemoveByIndex` removes the node at a position, and returns it.
+
    * :mod:`pyTooling.TerminalUI`
 
      * Constants for two common exit codes:
@@ -77,6 +81,8 @@ Version 10.x (2026)
 
      * :meth:`~pyTooling.LinkedList.LinkedList.Reverse` didn't change the references to the previous nodes. After
        reversing a list, iterating backwards, a second call or removing the last node gave wrong results or lost nodes.
+     * A negative index raises a :exc:`ValueError` like any other index out of range, instead of an
+       :exc:`~pyTooling.LinkedList.InternalError`.
 
    * :mod:`pyTooling.Cartesian2D.Render.SVG`
 
