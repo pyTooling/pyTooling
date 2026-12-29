@@ -45,18 +45,16 @@ from math                          import cos, pi, sin
 from typing                        import Mapping
 
 from pyTooling.Cartesian2D         import ArcCorner, ChamferCorner, Offset2D, Point2D
-from pyTooling.Cartesian2D.Drawing import ArrowMarker, Circle, CircleMarker, CorneredPolygon, CubicBezierSegment2D, CurrentColor, \
-                                          Fill, Font, LineSegment2D, LineStyle, Polygon, Polyline, RGBAColor, \
-                                          Rectangle, Stroke, Text, TextAlignment, Triangle, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import ArrowMarker, Circle, CircleMarker, CorneredPolygon, CubicBezierSegment2D, \
+                                          CurrentColor, Fill, Font, LineSegment2D, LineStyle, Polygon, Polyline, \
+                                          RGBAColor, Rectangle, Stroke, Text, TextAlignment, Triangle, VerticalAnchor
 from pyTooling.Cartesian2D.Groups  import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian3D         import LineSegment3D, Point3D
 from pyTooling.Table               import Cell, Column, ColumnGroup, GroupKind, HorizontalAlignment, Row, RowGroup, \
                                           Table
 
 
-__all__ = [
-	"drawShapes", "drawCuboid", "drawStructure", "drawExampleLinkedList", "drawTable", "drawExampleTable"
-]
+__all__ = ["drawShapes", "drawCuboid", "drawStructure", "drawExampleLinkedList", "drawTable", "drawExampleTable"]
 
 LINE = Stroke(1, CurrentColor())
 """Outline of a shape."""
