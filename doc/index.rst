@@ -1165,6 +1165,7 @@ License
 
    CI/index
    GitHub Actions ➚ <https://pyTooling.github.io/pyTooling.GitHub/>
+   GitLab CI/CD ➚ <https://pyTooling.github.io/pyTooling.GitLab/>
 
 .. toctree::
    :caption: Testing

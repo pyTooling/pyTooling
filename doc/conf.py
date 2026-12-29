@@ -214,6 +214,7 @@ intersphinx_mapping = {
 	"matplotlib":   ("https://matplotlib.org/stable", None),
 	"pyToolSphinx": ("https://pyTooling.github.io/pyTooling.Sphinx/", None),
 	"pyToolGitHub": ("https://pyTooling.github.io/pyTooling.GitHub/", None),
+	"pyToolGitLab": ("https://pyTooling.github.io/pyTooling.GitLab/", None),
 }
 
 # 'TestCase' is defined in 'unittest.case', so a base-class line names it that way, while Python's inventory knows only
