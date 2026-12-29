@@ -1696,26 +1696,33 @@ class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, 
 ``_RegionSeparatorStroke()``, ``_LabelFill()``, ``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeStartMarker()``,
 ``_EdgeEndMarker()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``,
 ``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding
-``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``; both return a
-new shape per port, or ``None`` (the default) for no marker:
+``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``. Both return a
+:ref:`marker <STRUCT/Cartesian2D/PortMarkers>`, which all ports can share, a new shape or group per port, or ``None``
+(the default) for no marker. ``_PortMarkerPlacement()`` and ``_PortMarkerPointsInwards()`` place a shared marker, for
+border ports ``_BorderPortMarkerPlacement()`` and ``_BorderPortMarkerPointsInwards()``:
 
 .. code-block:: python
 
-   from pyTooling.Cartesian2D         import Point2D
-   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor, Square
+   from pyTooling.Cartesian2D.Shapes  import MarkerPlacement
+   from pyTooling.Cartesian2D.Drawing import Fill, RectangleMarker, RGBAColor
 
    class KindBuilder(CanvasBuilder):
+     _PIN = RectangleMarker(4, 4)
+
      def _VertexFill(self, placement: VertexPlacement) -> Fill:
        if placement.Vertex["kind"] == "package":
          return Fill(RGBAColor(210, 230, 255))
 
        return Fill(RGBAColor(220, 255, 220))
 
-     def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Square]:
+     def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[RectangleMarker]:
        if placement.Ports is None or portID not in placement.Ports:
          return None
 
-       return Square(Point2D(-2, -2), Point2D(2, -2), Point2D(2, 2), Point2D(-2, 2), fill=Fill(RGBAColor(0, 0, 0)))
+       return self._PIN
+
+     def _PortMarkerPlacement(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> MarkerPlacement:
+       return MarkerPlacement.Outside
 
 A derived class draws a vertex as another shape by overriding ``_DrawVertex()``, which returns the shape. The new shape
 takes copies of the rectangle's label and ports, so :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` finds

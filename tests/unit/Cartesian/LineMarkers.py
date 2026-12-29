@@ -42,10 +42,10 @@ from pyTooling.Cartesian2D                   import Angle, Point2D, Offset2D, Ve
                                                     QuadraticBezierSegment2D as GeometricQuadraticBezierSegment2D, \
                                                     CubicBezierSegment2D as GeometricCubicBezierSegment2D
 from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing           import RGBAColor, LineStyle, Stroke, Fill, LineMarker, LineMarkersMixin, \
-                                                    ArrowMarker, OpenArrowMarker, DiamondMarker, CircleMarker, \
-                                                    BarMarker, CrossMarker, ShapeMarker, LineSegment2D, ArcSegment2D, \
-                                                    EllipticalArcSegment2D, QuadraticBezierSegment2D, \
+from pyTooling.Cartesian2D.Drawing           import RGBAColor, LineStyle, Stroke, Fill, Marker, LineMarkersMixin, \
+                                                    ArrowMarker, OpenArrowMarker, DiamondMarker, RectangleMarker, \
+                                                    CircleMarker, BarMarker, CrossMarker, ShapeMarker, LineSegment2D, \
+                                                    ArcSegment2D, EllipticalArcSegment2D, QuadraticBezierSegment2D, \
                                                     CubicBezierSegment2D, Polygon, Rectangle, Circle, Path, Polyline
 from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
 from pyTooling.Cartesian2D.Render.TikZ       import TikZRenderer
@@ -87,7 +87,7 @@ def _Lines(**arguments: object) -> list[LineMarkersMixin]:
 class Markers(Testcase):
 	def test_LineMarker(self) -> None:
 		with self.assertRaises(AbstractClassError):
-			_ = LineMarker(8, 6, True)
+			_ = Marker(8, 6, True)
 
 	def test_Arrow(self) -> None:
 		marker = ArrowMarker(10, 7, filled=False)
@@ -118,6 +118,7 @@ class Markers(Testcase):
 			(OpenArrowMarker(9, 5),       9, 5, False),
 			(DiamondMarker(10, 4),       10, 4, True),
 			(DiamondMarker(10, 4, False), 10, 4, False),
+			(RectangleMarker(7, 5),       7, 5, True),
 			(CircleMarker(5),             5, 5, True),
 			(CircleMarker(5, False),      5, 5, False),
 			(BarMarker(7),                0, 7, False),
@@ -132,7 +133,9 @@ class Markers(Testcase):
 		"""Each kind of marker draws its shapes in its own stroke, and a filled one its area in its own fill."""
 		stroke = Stroke(2, RED)
 		fill =   Fill(RED)
-		for markerClass in (ArrowMarker, OpenArrowMarker, DiamondMarker, CircleMarker, BarMarker, CrossMarker):
+		for markerClass in (
+			ArrowMarker, OpenArrowMarker, DiamondMarker, RectangleMarker, CircleMarker, BarMarker, CrossMarker
+		):
 			with self.subTest(markerClass=markerClass.__name__):
 				marker =    markerClass(stroke=stroke)
 				_, shapes = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
@@ -141,7 +144,7 @@ class Markers(Testcase):
 				for shape in shapes:
 					self.assertIs(stroke, shape.Stroke)
 
-		for markerClass in (ArrowMarker, DiamondMarker, CircleMarker):
+		for markerClass in (ArrowMarker, DiamondMarker, RectangleMarker, CircleMarker):
 			with self.subTest(markerClass=markerClass.__name__, style="fill"):
 				marker =       markerClass(fill=fill)
 				_, (shape, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
@@ -367,7 +370,7 @@ class Lines(Testcase):
 				with self.assertRaises(TypeError) as context:
 					_ = LineSegment2D(start, end, copyPoints=False, stroke=LINE, **{name: "arrow"})
 
-				self.assertEqual(f"Parameter '{name}' is not of type 'LineMarker'.", str(context.exception))
+				self.assertEqual(f"Parameter '{name}' is not of type 'Marker'.", str(context.exception))
 				self.assertListEqual(["Got type 'str'."], context.exception.__notes__)
 				self.assertIsNone(start.Parent)
 				self.assertIsNone(end.Parent)
@@ -378,12 +381,12 @@ class Lines(Testcase):
 		with self.assertRaises(TypeError) as context:
 			line.StartMarker = "arrow"
 
-		self.assertEqual("Parameter 'startMarker' is not of type 'LineMarker'.", str(context.exception))
+		self.assertEqual("Parameter 'startMarker' is not of type 'Marker'.", str(context.exception))
 
 		with self.assertRaises(TypeError) as context:
 			line.EndMarker = "arrow"
 
-		self.assertEqual("Parameter 'endMarker' is not of type 'LineMarker'.", str(context.exception))
+		self.assertEqual("Parameter 'endMarker' is not of type 'Marker'.", str(context.exception))
 
 	def test_Closed(self) -> None:
 		points = (Point2D(0, 0), Point2D(40, 0), Point2D(40, 30))
@@ -498,6 +501,15 @@ class DrawnParts(Testcase):
 				self._AssertPoints(((0, 0), (28 - tip, 0)), line.Points)
 				self._AssertPoints(((40 - tip, 0), (34 - tip, 3), (28 - tip, 0), (34 - tip, -3)), diamond.Points)
 				self.assertTrue(diamond.Fill is None if fill is None else diamond.Fill == fill)
+
+	def test_Rectangle(self) -> None:
+		"""The outline of the front side is at the line's end point."""
+		line, (rectangle, ) = LineSegment2D(
+			Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=RectangleMarker(6, 8)
+		)._DrawnParts()
+
+		self._AssertPoints(((0, 0), (33.5, 0)), line.Points)
+		self._AssertPoints(((39.5, 4), (33.5, 4), (33.5, -4), (39.5, -4)), rectangle.Points)
 
 	def test_Circle(self) -> None:
 		"""The outline touches the line's end point."""

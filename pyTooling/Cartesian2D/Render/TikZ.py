@@ -713,8 +713,9 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		position = port.Position
 		yield f"\\begin{{scope}}{self._Transform(Offset2D(position._x, position._y), 0)}"
-		for line in self._RenderElement(port._marker):
-			yield f"\t{line}"
+		for shape in port._MarkerShapes():
+			for line in self._RenderElement(shape):
+				yield f"\t{line}"
 
 		yield "\\end{scope}"
 

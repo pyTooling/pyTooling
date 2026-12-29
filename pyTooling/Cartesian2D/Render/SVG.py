@@ -683,7 +683,8 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		position = port.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
-		element.extend(self._RenderElement(port._marker))
+		for shape in port._MarkerShapes():
+			element.extend(self._RenderElement(shape))
 
 		yield element
 

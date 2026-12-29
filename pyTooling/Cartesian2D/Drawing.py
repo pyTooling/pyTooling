@@ -820,9 +820,9 @@ class Font(metaclass=ExtendedType, slots=True):
 
 @export
 @abstractclass
-class LineMarker(metaclass=ExtendedType, slots=True):
+class Marker(metaclass=ExtendedType, slots=True):
 	"""
-	Abstract base-class of a marker at the start or end of a line, like an arrowhead.
+	Abstract base-class of a marker at the start or end of a line, or at a port, like an arrowhead.
 
 	By default, a marker is drawn in the width and color of the line's :class:`Stroke`, with a solid outline. A
 	:attr:`Stroke` or :attr:`Fill` of its own replaces the one derived from the line.
@@ -844,6 +844,8 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 	   :class:`LineMarkersMixin`
 	      |rarr| The lines, which can have a marker at their start and end.
+	   :class:`~pyTooling.Cartesian2D.Shapes.Port`
+	      |rarr| A point of a shape or group, which can have a marker.
 	"""
 
 	_MITER_LIMIT:   ClassVar[int] = 10      #: Longest tip of an outline in widths of its stroke; renderers cut off a longer one.
@@ -1045,7 +1047,36 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 		return self._CreateShapes(x, y, directionX, directionY, length, stroke, fill)
 
-	def _Mirrored(self) -> LineMarker:
+	def _ShapesAt(self, port: Shapes.Port[float]) -> tuple[Union[Shapes.Shape[float], Segment2D[float]], ...]:
+		"""
+		Create the shapes of the marker at a port, at the port's placement.
+
+		A marker without a stroke of its own is drawn in the stroke of the port's shape. A group has none.
+
+		:param port: The port, which has a direction.
+		:returns:    A tuple containing the new shapes without parent. Their coordinates are relative to the port's
+		             position. It is empty, if neither the marker nor the port's shape has a stroke.
+		"""
+		stroke = self._stroke
+		if stroke is None and (stroke := getattr(port._parent, "_stroke", None)) is None:
+			return ()
+
+		length = self._length
+		if port._markerPlacement is Shapes.MarkerPlacement.Outside:
+			front = 0 if port._markerPointsInwards else length
+		elif port._markerPlacement is Shapes.MarkerPlacement.Inside:
+			front = -length if port._markerPointsInwards else 0
+		else:
+			front = -length / 2 if port._markerPointsInwards else length / 2
+
+		direction = port._direction
+		size =      hypot(direction._xOffset, direction._yOffset)
+		x =         direction._xOffset / size
+		y =         direction._yOffset / size
+		sign =      -1 if port._markerPointsInwards else 1
+		return self._Draw(front * x, front * y, sign * x, sign * y, length, stroke)
+
+	def _Mirrored(self) -> Marker:
 		"""
 		Return the marker of a mirrored line: this marker, because it is symmetric about the line.
 
@@ -1085,12 +1116,12 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 		:param other:      Operand to compare against.
 		:returns:          ``True``, if both markers are of the same class, and have the same size and style.
-		:raises TypeError: If the second operand is not of type :class:`LineMarker`.
+		:raises TypeError: If the second operand is not of type :class:`Marker`.
 		"""
-		if not isinstance(other, LineMarker):
+		if not isinstance(other, Marker):
 			ex = TypeError("Second operand is not supported by == operator.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: LineMarker")
+			ex.add_note("Supported types for second operand: Marker")
 			raise ex
 
 		if (
@@ -1117,12 +1148,12 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 		:param other:      Operand to compare against.
 		:returns:          ``True``, if the markers differ in class, size or style.
-		:raises TypeError: If the second operand is not of type :class:`LineMarker`.
+		:raises TypeError: If the second operand is not of type :class:`Marker`.
 		"""
-		if not isinstance(other, LineMarker):
+		if not isinstance(other, Marker):
 			ex = TypeError("Second operand is not supported by != operator.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: LineMarker")
+			ex.add_note("Supported types for second operand: Marker")
 			raise ex
 
 		return not self == other
@@ -1149,7 +1180,7 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 
 @export
-class ArrowMarker(LineMarker):
+class ArrowMarker(Marker):
 	"""
 	A closed arrowhead: a triangle, whose tip is at the line's end, either filled or hollow.
 
@@ -1237,7 +1268,7 @@ class ArrowMarker(LineMarker):
 
 
 @export
-class OpenArrowMarker(LineMarker):
+class OpenArrowMarker(Marker):
 	"""
 	An open arrowhead: two strokes meeting in a tip at the line's end, up to which the line is drawn.
 
@@ -1317,7 +1348,7 @@ class OpenArrowMarker(LineMarker):
 
 
 @export
-class DiamondMarker(LineMarker):
+class DiamondMarker(Marker):
 	"""
 	A diamond, whose front corner is at the line's end, either filled or hollow.
 
@@ -1405,7 +1436,85 @@ class DiamondMarker(LineMarker):
 
 
 @export
-class CircleMarker(LineMarker):
+class RectangleMarker(Marker):
+	"""
+	A rectangle, whose front side is at the line's end, either filled or hollow; by default, it's a square.
+	"""
+
+	def __init__(
+		self,
+		length: float = 6,
+		width:  float = 6,
+		filled: bool = True,
+		*,
+		stroke: Nullable[Stroke] = None,
+		fill:   Nullable[Fill] = None
+	) -> None:
+		"""
+		Initializes a rectangle from its size and style.
+
+		:param length:      Optional, length of the rectangle along the line. Default: ``6``.
+		:param width:       Optional, width of the rectangle across the line. Default: ``6``.
+		:param filled:      Optional, if ``True``, the rectangle is filled, otherwise it is hollow. Default: ``True``.
+		:param stroke:      Optional, style of the outline. Default: ``None``, solid in the width and color of the line.
+		:param fill:        Optional, style of the area. Default: ``None``, the color of the line, if the marker is filled.
+		:raises ValueError: If parameter 'length' is None.
+		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'length' isn't positive.
+		:raises ValueError: If parameter 'length' isn't finite.
+		:raises ValueError: If parameter 'width' is None.
+		:raises TypeError:  If parameter 'width' is not of type :class:`float` or :class:`int`.
+		:raises ValueError: If parameter 'width' isn't positive.
+		:raises ValueError: If parameter 'width' isn't finite.
+		:raises ValueError: If parameter 'filled' is None.
+		:raises TypeError:  If parameter 'filled' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:  If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError: If parameter 'fill' is given, while the marker isn't filled.
+		"""
+		super().__init__(length, width, filled, stroke=stroke, fill=fill)
+
+	def _CreateShapes(
+		self,
+		x:          float,
+		y:          float,
+		directionX: float,
+		directionY: float,
+		length:     float,
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
+	) -> tuple[Polygon[float]]:
+		"""
+		Create the rectangle.
+
+		:param x:          X-coordinate of the marker's front.
+		:param y:          Y-coordinate of the marker's front.
+		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
+		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
+		:param length:     Length of the marker, at most :attr:`Length`.
+		:param stroke:     Style of the outline.
+		:param fill:       Style of the area, or ``None`` for a hollow marker.
+		:returns:          A tuple containing the new rectangle, whose first corner is at the left of its front.
+		"""
+		rearX = x - directionX * length
+		rearY = y - directionY * length
+		sideX = directionY * self._width / 2
+		sideY = directionX * self._width / 2
+		return (Polygon(
+			(
+				Point2D(x - sideX, y + sideY),
+				Point2D(rearX - sideX, rearY + sideY),
+				Point2D(rearX + sideX, rearY - sideY),
+				Point2D(x + sideX, y - sideY)
+			),
+			copyPoints=False,
+			stroke=stroke,
+			fill=fill
+		), )
+
+
+@export
+class CircleMarker(Marker):
 	"""
 	A circle touching the line's end point, either filled or hollow.
 
@@ -1486,7 +1595,7 @@ class CircleMarker(LineMarker):
 
 
 @export
-class BarMarker(LineMarker):
+class BarMarker(Marker):
 	"""
 	A bar across the line at its end point, like at the ends of a dimension line.
 
@@ -1546,7 +1655,7 @@ class BarMarker(LineMarker):
 
 
 @export
-class CrossMarker(LineMarker):
+class CrossMarker(Marker):
 	"""
 	A cross on the line right before its end point, up to which the line is drawn.
 
@@ -1626,7 +1735,7 @@ class CrossMarker(LineMarker):
 
 
 @export
-class ShapeMarker(LineMarker):
+class ShapeMarker(Marker):
 	"""
 	A marker drawing any shape, or a group combining several shapes.
 
@@ -1730,7 +1839,7 @@ class ShapeMarker(LineMarker):
 
 		:param other:      Operand to compare against.
 		:returns:          ``True``, if both markers draw the same shape object and cover the same length of the line.
-		:raises TypeError: If the second operand is not of type :class:`LineMarker`.
+		:raises TypeError: If the second operand is not of type :class:`Marker`.
 		"""
 		return super().__eq__(other) and self._shape is other._shape
 
@@ -1749,6 +1858,9 @@ class ShapeMarker(LineMarker):
 		:returns: The string representation of the marker, its shape and the covered length.
 		"""
 		return f"{self.__class__.__name__}({self._shape!r}, length={self._length})"
+
+
+Shapes.Port._MARKER_TYPE = (Shapes.Shape, Group2D, Marker)
 
 
 @export
@@ -1854,7 +1966,7 @@ class StyleMixin(StrokeMixin, mixin=True):
 @export
 class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "_parent", "_OpenSegments")):
 	"""
-	Mixin-class for drawable lines, which can have a :class:`LineMarker` at their start and at their end.
+	Mixin-class for drawable lines, which can have a :class:`Marker` at their start and at their end.
 
 	The markers are drawn with the line's :class:`Stroke`; without a stroke, neither the line nor its markers are drawn.
 	They follow every change of the line and its stroke, and are part of the line's
@@ -1864,23 +1976,23 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 	A closed line has no ends, so it has no markers.
 	"""
 
-	_startMarker: Nullable[LineMarker]  #: Marker at the start of the line, or ``None``.
-	_endMarker:   Nullable[LineMarker]  #: Marker at the end of the line, or ``None``.
+	_startMarker: Nullable[Marker]  #: Marker at the start of the line, or ``None``.
+	_endMarker:   Nullable[Marker]  #: Marker at the end of the line, or ``None``.
 
 	def __init__(
 		self,
 		*,
-		startMarker: Nullable[LineMarker] = None,
-		endMarker:   Nullable[LineMarker] = None
+		startMarker: Nullable[Marker] = None,
+		endMarker:   Nullable[Marker] = None
 	) -> None:
 		"""
 		Initializes the markers of the line.
 
 		:param startMarker: Optional, marker at the start of the line. Default: ``None``, no marker.
 		:param endMarker:   Optional, marker at the end of the line. Default: ``None``, no marker.
-		:raises TypeError:  If parameter 'startMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:  If parameter 'startMarker' is not of type :class:`Marker`.
 		:raises ValueError: If parameter 'startMarker' is given, while the line is closed.
-		:raises TypeError:  If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:  If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises ValueError: If parameter 'endMarker' is given, while the line is closed.
 		"""
 		for name, marker in (
@@ -1888,8 +2000,8 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 			("endMarker",   endMarker)
 		):
 			if marker is not None:
-				if not isinstance(marker, LineMarker):
-					ex = TypeError(f"Parameter '{name}' is not of type 'LineMarker'.")
+				if not isinstance(marker, Marker):
+					ex = TypeError(f"Parameter '{name}' is not of type 'Marker'.")
 					ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
 					raise ex
 				elif len(self._OpenSegments()) == 0:
@@ -1901,23 +2013,23 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 		self._endMarker =   endMarker
 
 	@property
-	def StartMarker(self) -> Nullable[LineMarker]:
+	def StartMarker(self) -> Nullable[Marker]:
 		"""
 		Property to access the marker at the start of the line (:attr:`_startMarker`).
 
 		Assigning ``None`` removes the marker.
 
 		:returns:           The marker, or ``None``, if the line's start has no marker.
-		:raises TypeError:  If an assigned value is not of type :class:`LineMarker`.
+		:raises TypeError:  If an assigned value is not of type :class:`Marker`.
 		:raises ValueError: If a marker is assigned, while the line is closed.
 		"""
 		return self._startMarker
 
 	@StartMarker.setter
-	def StartMarker(self, startMarker: Nullable[LineMarker]) -> None:
+	def StartMarker(self, startMarker: Nullable[Marker]) -> None:
 		if startMarker is not None:
-			if not isinstance(startMarker, LineMarker):
-				ex = TypeError("Parameter 'startMarker' is not of type 'LineMarker'.")
+			if not isinstance(startMarker, Marker):
+				ex = TypeError("Parameter 'startMarker' is not of type 'Marker'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(startMarker)}'.")
 				raise ex
 			elif len(self._OpenSegments()) == 0:
@@ -1928,23 +2040,23 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 		self._startMarker = startMarker
 
 	@property
-	def EndMarker(self) -> Nullable[LineMarker]:
+	def EndMarker(self) -> Nullable[Marker]:
 		"""
 		Property to access the marker at the end of the line (:attr:`_endMarker`).
 
 		Assigning ``None`` removes the marker.
 
 		:returns:           The marker, or ``None``, if the line's end has no marker.
-		:raises TypeError:  If an assigned value is not of type :class:`LineMarker`.
+		:raises TypeError:  If an assigned value is not of type :class:`Marker`.
 		:raises ValueError: If a marker is assigned, while the line is closed.
 		"""
 		return self._endMarker
 
 	@EndMarker.setter
-	def EndMarker(self, endMarker: Nullable[LineMarker]) -> None:
+	def EndMarker(self, endMarker: Nullable[Marker]) -> None:
 		if endMarker is not None:
-			if not isinstance(endMarker, LineMarker):
-				ex = TypeError("Parameter 'endMarker' is not of type 'LineMarker'.")
+			if not isinstance(endMarker, Marker):
+				ex = TypeError("Parameter 'endMarker' is not of type 'Marker'.")
 				ex.add_note(f"Got type '{getFullyQualifiedName(endMarker)}'.")
 				raise ex
 			elif len(self._OpenSegments()) == 0:
@@ -2092,8 +2204,8 @@ class LineSegment2D(Cartesian2D.LineSegment2D[Coordinate], StrokeMixin, LineMark
 		*,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2127,8 +2239,8 @@ class LineSegment2D(Cartesian2D.LineSegment2D[Coordinate], StrokeMixin, LineMark
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:           If parameter 'startMarker' is not of type :class:`LineMarker`.
-		:raises TypeError:           If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'startMarker' is not of type :class:`Marker`.
+		:raises TypeError:           If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -2226,8 +2338,8 @@ class ArcSegment2D(Cartesian2D.ArcSegment2D[Coordinate], StrokeMixin, LineMarker
 		height:        Nullable[Coordinate] = None,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2289,8 +2401,8 @@ class ArcSegment2D(Cartesian2D.ArcSegment2D[Coordinate], StrokeMixin, LineMarker
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:           If parameter 'startMarker' is not of type :class:`LineMarker`.
-		:raises TypeError:           If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'startMarker' is not of type :class:`Marker`.
+		:raises TypeError:           If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -2409,8 +2521,8 @@ class EllipticalArcSegment2D(
 		direction:      SweepDirection = SweepDirection.Counterclockwise,
 		copyPoints:     bool = True,
 		stroke:         Nullable[Stroke] = None,
-		startMarker:    Nullable[LineMarker] = None,
-		endMarker:      Nullable[LineMarker] = None,
+		startMarker:    Nullable[Marker] = None,
+		endMarker:      Nullable[Marker] = None,
 		value:          Any = None,
 		keyValuePairs:  Nullable[Mapping[Hashable, Any]] = None,
 		parent:         Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2470,8 +2582,8 @@ class EllipticalArcSegment2D(
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:           If parameter 'startMarker' is not of type :class:`LineMarker`.
-		:raises TypeError:           If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'startMarker' is not of type :class:`Marker`.
+		:raises TypeError:           If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -2512,8 +2624,8 @@ class EllipticalArcSegment2D(
 		*,
 		axisDirection: Nullable[BaseVector2D[Coordinate]] = None,
 		stroke:        Nullable[Stroke] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2556,8 +2668,8 @@ class EllipticalArcSegment2D(
 		:raises ValueError:   If parameter 'axisDirection' is a zero vector. |br|
 		                      An ellipse needs a direction of its first axis.
 		:raises TypeError:    If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:    If parameter 'startMarker' is not of type :class:`LineMarker`.
-		:raises TypeError:    If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:    If parameter 'startMarker' is not of type :class:`Marker`.
+		:raises TypeError:    If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises TypeError:    If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:    If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                      :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -2663,8 +2775,8 @@ class QuadraticBezierSegment2D(
 		*,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2706,8 +2818,8 @@ class QuadraticBezierSegment2D(
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:           If parameter 'startMarker' is not of type :class:`LineMarker`.
-		:raises TypeError:           If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'startMarker' is not of type :class:`Marker`.
+		:raises TypeError:           If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -2811,8 +2923,8 @@ class CubicBezierSegment2D(
 		*,
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -2863,8 +2975,8 @@ class CubicBezierSegment2D(
 		:raises ValueError:          If parameter 'copyPoints' is None.
 		:raises TypeError:           If parameter 'copyPoints' is not of type :class:`bool`.
 		:raises TypeError:           If parameter 'stroke' is not of type :class:`Stroke`.
-		:raises TypeError:           If parameter 'startMarker' is not of type :class:`LineMarker`.
-		:raises TypeError:           If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'startMarker' is not of type :class:`Marker`.
+		:raises TypeError:           If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`~pyTooling.Cartesian2D.Groups.Group2D` or
 		                             :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
@@ -6150,8 +6262,8 @@ class Path(Shapes.Path[Coordinate], StyleMixin, LineMarkersMixin, Generic[Coordi
 		closed:        bool = False,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		labels:        Nullable[Iterable[Shapes.Label[Coordinate]]] = None,
 		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
@@ -6189,10 +6301,10 @@ class Path(Shapes.Path[Coordinate], StyleMixin, LineMarkersMixin, Generic[Coordi
 		:raises TypeError:           If parameter 'fill' is not of type :class:`Fill`.
 		:raises ValueError:          If parameter 'fill' is given, while 'closed' is ``False``. |br|
 		                             Only a closed path encloses an area.
-		:raises TypeError:           If parameter 'startMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'startMarker' is not of type :class:`Marker`.
 		:raises ValueError:          If parameter 'startMarker' is given, while 'closed' is ``True``. |br|
 		                             A closed path has no ends.
-		:raises TypeError:           If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:           If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises ValueError:          If parameter 'endMarker' is given, while 'closed' is ``True``. |br|
 		                             A closed path has no ends.
 		:raises TypeError:           If parameter 'labels' is not iterable.
@@ -6330,8 +6442,8 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, LineMarkersMixin, Generi
 		copyPoints:    bool = True,
 		stroke:        Nullable[Stroke] = None,
 		fill:          Nullable[Fill] = None,
-		startMarker:   Nullable[LineMarker] = None,
-		endMarker:     Nullable[LineMarker] = None,
+		startMarker:   Nullable[Marker] = None,
+		endMarker:     Nullable[Marker] = None,
 		labels:        Nullable[Iterable[Shapes.Label[Coordinate]]] = None,
 		ports:         Nullable[Iterable[Shapes.Port[Coordinate]]] = None,
 		value:         Any = None,
@@ -6378,10 +6490,10 @@ class Polyline(Shapes.Polyline[Coordinate], StyleMixin, LineMarkersMixin, Generi
 		:raises TypeError:             If parameter 'fill' is not of type :class:`Fill`.
 		:raises ValueError:            If parameter 'fill' is given, while 'closed' is ``False``. |br|
 		                               Only a closed polyline encloses an area.
-		:raises TypeError:             If parameter 'startMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:             If parameter 'startMarker' is not of type :class:`Marker`.
 		:raises ValueError:            If parameter 'startMarker' is given, while 'closed' is ``True``. |br|
 		                               A closed polyline has no ends.
-		:raises TypeError:             If parameter 'endMarker' is not of type :class:`LineMarker`.
+		:raises TypeError:             If parameter 'endMarker' is not of type :class:`Marker`.
 		:raises ValueError:            If parameter 'endMarker' is given, while 'closed' is ``True``. |br|
 		                               A closed polyline has no ends.
 		:raises TypeError:             If parameter 'labels' is not iterable.
