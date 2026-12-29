@@ -53,14 +53,10 @@ from pyTooling.Cartesian3D         import LineSegment3D, Point3D
 from pyTooling.Table               import Cell, Column, ColumnGroup, GroupKind, HorizontalAlignment, Row, RowGroup, \
                                           Table
 
+from DrawingStyles                 import DASHED_LINE, LINE
+
 
 __all__ = ["drawShapes", "drawCuboid", "drawStructure", "drawExampleLinkedList", "drawTable", "drawExampleTable"]
-
-LINE = Stroke(1, CurrentColor())
-"""Outline of a shape."""
-
-DASHED = Stroke(1, CurrentColor(), LineStyle.Dashed)
-"""A derived or hidden line."""
 
 FONT = Font("monospace", 10)
 """Font of the texts, as in the graphs."""
@@ -94,7 +90,7 @@ def drawShapes() -> Canvas2D:
 	)
 	incircle = triangle.Incircle
 	altitude = triangle.Altitude(triangle.Points[2])
-	Circle(incircle.Center, incircle.Radius, stroke=DASHED, parent=canvas)
+	Circle(incircle.Center, incircle.Radius, stroke=DASHED_LINE, parent=canvas)
 	Circle(incircle.Center, 1.5, fill=Fill(CurrentColor()), parent=canvas)
 	LineSegment2D(altitude.Start, altitude.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dotted), parent=canvas)
 
@@ -154,7 +150,7 @@ def drawCuboid(width: float = 90, depth: float = 60, height: float = 50) -> Canv
 
 	hidden = project(corner(0, 1, 0))
 	for index in ((0, 0, 0), (1, 1, 0), (0, 1, 1)):
-		LineSegment2D(hidden, project(corner(*index)), stroke=DASHED, parent=canvas)
+		LineSegment2D(hidden, project(corner(*index)), stroke=DASHED_LINE, parent=canvas)
 
 	diagonal = LineSegment3D(corner(0, 0, 0), corner(1, 1, 1))
 	red =      RGBAColor(200, 0, 0)

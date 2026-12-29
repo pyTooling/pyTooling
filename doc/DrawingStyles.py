@@ -44,10 +44,12 @@ A drawing imports them by name:
       Rectangle(Point2D(0, 0), Point2D(40, 0), Point2D(40, 20), Point2D(0, 20), stroke=LINE, parent=canvas)
       Text(Point2D(20, 7), "a", alignment=TextAlignment.Center, font=TEXT_FONT, fill=INK, parent=canvas)
 """
-from pyTooling.Cartesian2D.Drawing import CurrentColor, Fill, Font, LineStyle, Stroke
+from pyTooling.Cartesian2D.Drawing import CurrentColor, Fill, Font, LineStyle, RGBAColor, Stroke
 
 
-__all__ = ["LINE", "DASHED_LINE", "INK", "TEXT_FONT", "SMALL_FONT"]
+__all__ = [
+	"LINE", "DASHED_LINE", "INK", "AREA", "ACCENT", "ACCENT_LINE", "ACCENT_FILL", "TEXT_FONT", "SMALL_FONT"
+]
 
 LINE = Stroke(1, CurrentColor())
 """Outline of a shape, or a line."""
@@ -57,6 +59,18 @@ DASHED_LINE = Stroke(1, CurrentColor(), LineStyle.Dashed)
 
 INK = Fill(CurrentColor())
 """Color of texts and filled shapes."""
+
+AREA = Fill(RGBAColor(70, 130, 180, 0.3))
+"""Translucent blue area of a shape."""
+
+ACCENT = RGBAColor(230, 120, 30)
+"""Orange, for the part of a drawing a text is about."""
+
+ACCENT_LINE = Stroke(1, ACCENT)
+"""Outline of a shape, or a line, in the accent color."""
+
+ACCENT_FILL = Fill(ACCENT)
+"""Color of texts and filled shapes in the accent color."""
 
 TEXT_FONT = Font("sans-serif", 10)
 """Font of texts in shapes."""
