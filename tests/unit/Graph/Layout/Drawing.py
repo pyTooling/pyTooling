@@ -31,15 +31,16 @@
 """
 Unit tests for :mod:`pyTooling.Graph.Layout.Drawing`: drawing a graph layout on a canvas.
 """
-from math                           import pi
-from typing                         import ClassVar, Hashable, Iterable, Optional as Nullable
+from math                           import hypot, pi
+from typing                         import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence
 
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, ArcSegment2D, \
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
 from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Circle, Polygon, \
-                                           CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, LineMarker, ArrowMarker, \
+                                           OpenArrowMarker, DiamondMarker, Circle, Polygon, CorneredPolygon, Path, \
+                                           Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Subgraph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
@@ -63,6 +64,8 @@ DIRECTIONS = {
 	PortSide.South: Vector2D(0, 1),
 	PortSide.West:  Vector2D(-1, 0)
 }
+TIP = hypot(8, 3) / 6
+"""Distance of the drawn tip from the triangle's tip of an 8 by 6 arrowhead with an outline of width 1."""
 
 
 class Settings(Testcase):
@@ -74,8 +77,6 @@ class Settings(Testcase):
 		self.assertIsNone(builder.VertexFill)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), builder.LabelFill)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.EdgeStroke)
-		self.assertIsNone(builder.ArrowLength)
-		self.assertEqual(6, builder.ArrowWidth)
 		self.assertEqual(5, builder.JunctionSize)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed), builder.GroupStroke)
 		self.assertEqual(Stroke(1, RGBAColor(0, 0, 0)), builder.FrameStroke)
@@ -87,6 +88,58 @@ class Settings(Testcase):
 
 		self.assertEqual(ArcCorner(3), builder.VertexCorner)
 		self.assertEqual(BezierCorner(), builder.EdgeCorner)
+
+	def test_Markers(self) -> None:
+		marker =  DiamondMarker(filled=False)
+		builder = CanvasBuilder(edgeStartMarker=marker, edgeEndMarker=None)
+
+		self.assertIs(marker, builder.EdgeStartMarker)
+		self.assertIsNone(builder.EdgeEndMarker)
+
+	def test_Markers_Default(self) -> None:
+		builder = CanvasBuilder()
+
+		self.assertIsNone(builder.EdgeStartMarker)
+		self.assertEqual(ArrowMarker(8, 6), builder.EdgeEndMarker)
+
+	def test_ArrowSize_Deprecated(self) -> None:
+		"""The deprecated parameters give the size of the arrowhead, and emit a warning at their use."""
+		for keywords, marker in (
+			({"arrowLength": 5},                  ArrowMarker(5, 6)),
+			({"arrowWidth": 4},                   ArrowMarker(8, 4)),
+			({"arrowLength": 5, "arrowWidth": 4}, ArrowMarker(5, 4))
+		):
+			with self.subTest(keywords=keywords):
+				with self.assertWarns(DeprecationWarning) as context:
+					builder = CanvasBuilder(**keywords)
+
+				self.assertEqual(marker, builder.EdgeEndMarker)
+				self.assertEqual(__file__, context.filename)
+
+	def test_ArrowSize_EndMarker(self) -> None:
+		"""The deprecated parameters can't be combined with a marker."""
+		for marker in (None, ArrowMarker(12, 8), OpenArrowMarker()):
+			with self.subTest(marker=marker):
+				with self.assertRaises(ValueError) as context:
+					CanvasBuilder(arrowLength=5, edgeEndMarker=marker)
+
+				self.assertEqual(
+					"Parameter 'arrowLength' or 'arrowWidth' is given together with parameter 'edgeEndMarker'.",
+					str(context.exception)
+				)
+
+	def test_ArrowSize_Properties(self) -> None:
+		for marker, length, width in (
+			(ArrowMarker(5, 4), 5,    4),
+			(None,              None, None)
+		):
+			builder = CanvasBuilder(edgeEndMarker=marker)
+			with self.subTest(marker=marker):
+				with self.assertWarns(DeprecationWarning):
+					self.assertEqual(length, builder.ArrowLength)
+
+				with self.assertWarns(DeprecationWarning):
+					self.assertEqual(width, builder.ArrowWidth)
 
 	def test_VertexCorner_Float(self) -> None:
 		with self.assertRaises(TypeError) as context:
@@ -124,6 +177,8 @@ class Settings(Testcase):
 			({"groupStroke": RED},   TypeError,  "Parameter 'groupStroke' is not of type 'Stroke'."),
 			({"frameStroke": None},  ValueError, "Parameter 'frameStroke' is None."),
 			({"frameStroke": RED},   TypeError,  "Parameter 'frameStroke' is not of type 'Stroke'."),
+			({"edgeStartMarker": 8}, TypeError,  "Parameter 'edgeStartMarker' is not of type 'LineMarker'."),
+			({"edgeEndMarker": 8},   TypeError,  "Parameter 'edgeEndMarker' is not of type 'LineMarker'."),
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
@@ -139,29 +194,14 @@ class Settings(Testcase):
 			CanvasBuilder().Build(Graph())
 		self.assertEqual("Parameter 'layout' is not of type 'GraphLayout'.", str(context.exception))
 
-	def test_Build_ArrowLength(self) -> None:
-		"""An arrowhead longer than the room the layout reserved for it is rejected."""
-		graph = Graph()
-		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
-		layout = LayeredLayout(arrowLength=8).Compute(graph)
-
-		with self.assertRaises(ValueError) as context:
-			CanvasBuilder(arrowLength=8.5).Build(layout)
-		self.assertEqual(
-			"Parameter 'layout' reserves less room than the builder's arrowhead length.",
-			str(context.exception)
-		)
-		self.assertListEqual(
-			[
-				"Got arrow length '8' of the layout.",
-				"Got arrow length '8.5' of the builder.",
-				"Compute the layout with an arrow length at least as long, or shorten the builder's."
-			],
-			context.exception.__notes__
-		)
-
 
 class Build(Testcase):
+	def _AssertPoints(self, expected: Sequence[tuple[float, float]], points: Sequence[Point2D]) -> None:
+		self.assertEqual(len(expected), len(points))
+		for (x, y), point in zip(expected, points):
+			self.assertAlmostEqual(x, point.X)
+			self.assertAlmostEqual(y, point.Y)
+
 	def _Layout(self) -> GraphLayout:
 		graph = Graph()
 		a =     Vertex(vertexID="A", graph=graph)
@@ -223,7 +263,7 @@ class Build(Testcase):
 	def test_Edge(self) -> None:
 		layout = self._Layout()
 		route =  layout.Routes[0]
-		group =  CanvasBuilder(margin=5, arrowWidth=6).Build(layout).Children[0]
+		group =  CanvasBuilder(margin=5).Build(layout).Children[0]
 
 		line, arrowhead = group.Children
 		self.assertIsInstance(line, Polyline)
@@ -234,7 +274,7 @@ class Build(Testcase):
 		box = layout.BoundingBox
 		tip = arrowhead.Points[0]
 		self.assertAlmostEqual(route.End.X - box.MinX + 5, tip.X)
-		self.assertAlmostEqual(route.End.Y - box.MinY + 5, tip.Y)
+		self.assertAlmostEqual(route.End.Y - box.MinY + 5 - TIP, tip.Y)
 		self.assertAlmostEqual(route.Start.X - box.MinX + 5, line.Points[0].X)
 		self.assertAlmostEqual(route.Start.Y - box.MinY + 5, line.Points[0].Y)
 
@@ -245,30 +285,19 @@ class Build(Testcase):
 		self.assertAlmostEqual(6, ((base1.X - base2.X) ** 2 + (base1.Y - base2.Y) ** 2) ** 0.5)
 		self.assertEqual(Fill(RGBAColor(0, 0, 0)), arrowhead.Fill)
 
-	def test_Edge_ArrowLength(self) -> None:
-		"""The arrowhead is as long as the room the layout reserved for it."""
+	def test_Edge_ArrowSize(self) -> None:
+		"""The arrowhead has the marker's size, whatever room the layout reserved for it."""
 		graph = Graph()
 		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
-		layout = LayeredLayout(arrowLength=12).Compute(graph)
-		group =  CanvasBuilder().Build(layout).Children[0]
+		for arrowLength in (6, 12):
+			layout = LayeredLayout(arrowLength=arrowLength).Compute(graph)
+			for marker in (ArrowMarker(), ArrowMarker(12, 8)):
+				with self.subTest(arrowLength=arrowLength, marker=marker):
+					_, arrowhead = CanvasBuilder(edgeEndMarker=marker).Build(layout).Children[0].Children
+					tip, left, right = arrowhead.Points
 
-		line, arrowhead = group.Children
-		tip =     arrowhead.Points[0]
-		lineEnd = line.Points[-1]
-		self.assertEqual(12, layout.ArrowLength)
-		self.assertAlmostEqual(12, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
-
-	def test_Edge_ArrowLength_Builder(self) -> None:
-		"""The builder's arrow length draws an arrowhead as long as or shorter than the room the layout reserved."""
-		graph = Graph()
-		Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
-		layout = LayeredLayout(arrowLength=12).Compute(graph)
-		for length in (5, 12):
-			with self.subTest(length=length):
-				line, arrowhead = CanvasBuilder(arrowLength=length).Build(layout).Children[0].Children
-				tip =     arrowhead.Points[0]
-				lineEnd = line.Points[-1]
-				self.assertAlmostEqual(length, ((tip.X - lineEnd.X) ** 2 + (tip.Y - lineEnd.Y) ** 2) ** 0.5)
+					self.assertAlmostEqual(marker.Length, tip.Y - left.Y)
+					self.assertAlmostEqual(marker.Width, abs(left.X - right.X))
 
 	def test_EdgeLabel(self) -> None:
 		graph = Graph()
@@ -345,14 +374,97 @@ class Build(Testcase):
 
 		return layout
 
+	def test_Edge_Markers(self) -> None:
+		"""The line runs from the rear of the start marker to the tip of an open arrowhead."""
+		builder = CanvasBuilder(margin=0, edgeStartMarker=DiamondMarker(filled=False), edgeEndMarker=OpenArrowMarker())
+
+		line, diamond, arrow = builder.Build(self._BentLayout()).Children[0].Children
+
+		corner = hypot(6, 3) / 6
+		self._AssertPoints(((5, 22 + corner), (5, 25), (45, 25), (45, 40 - TIP)), line.Points)
+		self._AssertPoints(((5, 10 + corner), (5, 22 + corner)), diamond.Points[::2])
+		self.assertIsNone(diamond.Fill)
+		self.assertIsInstance(arrow, Polyline)
+		self._AssertPoints(((45, 40 - TIP), ), arrow.Points[1:2])
+
+		label = line.Labels[0]
+		self.assertEqual(25, label.Position.X + label.Text.Position.X)
+		self.assertEqual(19, label.Position.Y + label.Text.Position.Y)
+
+	def test_Edge_Markers_Corner(self) -> None:
+		builder = CanvasBuilder(margin=0, edgeStartMarker=DiamondMarker(filled=False), edgeCorner=ArcCorner(10))
+		line =    builder.Build(self._BentLayout()).Children[0].Children[0]
+
+		self.assertIsInstance(line, Path)
+		self._AssertPoints(((5, 22 + hypot(6, 3) / 6), (45, 32 - TIP)), (line.Points[0], line.Points[-1]))
+
+	def test_Edge_Markers_None(self) -> None:
+		group = CanvasBuilder(margin=0, edgeEndMarker=None).Build(self._BentLayout()).Children[0]
+		line, = group.Children
+
+		self.assertTupleEqual(((5, 10), (5, 25), (45, 25), (45, 40)), tuple(point.ToTuple() for point in line.Points))
+
+	def test_Edge_Markers_ArrowSize(self) -> None:
+		"""An arrowhead has the marker's size at both ends."""
+		marker =  ArrowMarker(5, 4)
+		builder = CanvasBuilder(margin=0, edgeStartMarker=marker, edgeEndMarker=marker)
+
+		_, start, end = builder.Build(self._BentLayout()).Children[0].Children
+
+		tip = hypot(5, 2) / 4
+		self._AssertPoints(((5, 10 + tip), (7, 15 + tip), (3, 15 + tip)), start.Points)
+		self._AssertPoints(((45, 40 - tip), (43, 35 - tip), (47, 35 - tip)), end.Points)
+
+	def test_Edge_Markers_Covered(self) -> None:
+		"""A marker as long as the whole edge leaves a line without length, which carries the labels."""
+		graph =       Graph()
+		source =      Vertex(vertexID="A", graph=graph)
+		destination = Vertex(vertexID="B", graph=graph)
+		layout =      GraphLayout(graph, LayoutDirection.TopToBottom, Font("monospace", 10), 8)
+		VertexPlacement(source, "A", BoundingBox2D(0, 0, 10, 10), 0, 0, parent=layout)
+		VertexPlacement(destination, "B", BoundingBox2D(0, 15, 10, 25), 1, 0, parent=layout)
+		EdgeRoute(source.EdgeToVertex(destination), (Point2D(5, 10), Point2D(5, 15)), parent=layout)
+		line, arrow = CanvasBuilder(margin=0).Build(layout).Children[0].Children
+
+		self.assertEqual(0, line.Length)
+		self._AssertPoints(((5, 15 - 5 * TIP / (8 + TIP)), (2, 10), (8, 10)), arrow.Points)
+
+	def test_Edge_Markers_PerEdge(self) -> None:
+		class Builder(CanvasBuilder):
+			def _EdgeStartMarker(self, route: EdgeRoute) -> Nullable[LineMarker]:
+				return DiamondMarker(filled=False) if route.Edge.Destination.ID == "B" else None
+
+			def _EdgeEndMarker(self, route: EdgeRoute) -> Nullable[LineMarker]:
+				return ArrowMarker(filled=False) if route.Edge.Destination.ID == "C" else super()._EdgeEndMarker(route)
+
+		graph =  Graph()
+		source = Vertex(vertexID="A", graph=graph)
+		toB =    source.EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		toC =    source.EdgeToVertex(Vertex(vertexID="C", graph=graph))
+		layout = LayeredLayout().Compute(graph)
+		shapes = {child.Value: child.Children for child in Builder().Build(layout).Children if isinstance(child, Group2D)}
+
+		self.assertEqual(3, len(shapes[toB]))
+		self.assertEqual(Fill(RGBAColor(0, 0, 0)), shapes[toB][2].Fill)
+		self.assertEqual(2, len(shapes[toC]))
+		self.assertIsNone(shapes[toC][1].Fill)
+
+	def test_Edge_Dashed(self) -> None:
+		"""The line of a dashed edge is dashed, the outline of its arrowhead is solid."""
+		stroke =          Stroke(2, RED, LineStyle.Dashed)
+		line, arrowhead = CanvasBuilder(edgeStroke=stroke).Build(self._BentLayout()).Children[0].Children
+
+		self.assertEqual(stroke, line.Stroke)
+		self.assertEqual(Stroke(2, RED), arrowhead.Stroke)
+
 	def test_Edge_Straight(self) -> None:
 		line = CanvasBuilder(margin=0).Build(self._BentLayout()).Children[0].Children[0]
 
 		self.assertIs(Polyline, type(line))
-		self.assertListEqual([(5, 10), (5, 25), (45, 25), (45, 32)], [point.ToTuple() for point in line.Points])
+		self._AssertPoints(((5, 10), (5, 25), (45, 25), (45, 32 - TIP)), line.Points)
 
 	def test_Edge_ArcCorner(self) -> None:
-		"""A bend's arc is limited to half of the shorter line next to it: 7.5 at the first, 3.5 at the second bend."""
+		"""A bend's arc is limited to half of the shorter line next to it: 7.5 at the first, 2.8 at the second bend."""
 		line = CanvasBuilder(margin=0, edgeCorner=ArcCorner(10)).Build(self._BentLayout()).Children[0].Children[0]
 
 		self.assertIs(Path, type(line))
@@ -361,21 +473,18 @@ class Build(Testcase):
 			[LineSegment2D, ArcSegment2D, LineSegment2D, ArcSegment2D, LineSegment2D],
 			[type(segment) for segment in line.Segments]
 		)
-		self.assertListEqual(
-			[(5, 10), (5.0, 17.5), (12.5, 25.0), (41.5, 25.0), (45.0, 28.5), (45.0, 32.0)],
-			[point.ToTuple() for point in line.Points]
+		radius = (7 - TIP) / 2
+		self._AssertPoints(
+			((5, 10), (5, 17.5), (12.5, 25), (45 - radius, 25), (45, 25 + radius), (45, 32 - TIP)), line.Points
 		)
 		self.assertAlmostEqual(7.5, line.Segments[1].Radius)
-		self.assertAlmostEqual(3.5, line.Segments[3].Radius)
+		self.assertAlmostEqual(radius, line.Segments[3].Radius)
 		self.assertEqual(["label"], [label.Text.Content for label in line.Labels.values()])
 
 	def test_Edge_ArcCorner_Small(self) -> None:
 		line = CanvasBuilder(margin=0, edgeCorner=ArcCorner(2)).Build(self._BentLayout()).Children[0].Children[0]
 
-		self.assertListEqual(
-			[(5, 10), (5.0, 23.0), (7.0, 25.0), (43.0, 25.0), (45.0, 27.0), (45.0, 32.0)],
-			[point.ToTuple() for point in line.Points]
-		)
+		self._AssertPoints(((5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32 - TIP)), line.Points)
 
 	def test_Edge_BezierCorner(self) -> None:
 		"""The smooth curves meet at the middle line's midpoint; the arrowhead stays on the last line."""
@@ -387,44 +496,38 @@ class Build(Testcase):
 			[LineSegment2D, CubicBezierSegment2D, CubicBezierSegment2D, LineSegment2D],
 			[type(segment) for segment in line.Segments]
 		)
-		self.assertListEqual(
-			[(5, 10), (5.0, 17.5), (25.0, 25.0), (45.0, 28.5), (45.0, 32.0)],
-			[point.ToTuple() for point in line.Points]
-		)
-		self.assertTupleEqual((45, 40), arrowhead.Points[0].ToTuple())
+		self._AssertPoints(((5, 10), (5, 17.5), (25, 25), (45, 25 + (7 - TIP) / 2), (45, 32 - TIP)), line.Points)
+		self._AssertPoints(((45, 40 - TIP), ), arrowhead.Points[:1])
 
 	def test_Edge_ChamferCorner(self) -> None:
 		line = CanvasBuilder(margin=0, edgeCorner=ChamferCorner(2)).Build(self._BentLayout()).Children[0].Children[0]
 
 		self.assertListEqual([LineSegment2D] * 5, [type(segment) for segment in line.Segments])
-		self.assertListEqual(
-			[(5, 10), (5.0, 23.0), (7.0, 25.0), (43.0, 25.0), (45.0, 27.0), (45.0, 32.0)],
-			[point.ToTuple() for point in line.Points]
-		)
+		self._AssertPoints(((5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32 - TIP)), line.Points)
 
 	def test_Edge_Junction(self) -> None:
 		"""A bend at a junction stays sharp, and the corner form of another bend ends before a junction."""
 		for name, junctions, points in (
 			("at the first bend",   (Point2D(5, 25), ),
-				[(5, 10), (5, 25), (43, 25), (45, 27), (45, 32)]),
+				[(5, 10), (5, 25), (43, 25), (45, 27), (45, 32 - TIP)]),
 			("at the second bend",  (Point2D(45, 25), ),
-				[(5, 10), (5, 23), (7, 25), (45, 25), (45, 32)]),
+				[(5, 10), (5, 23), (7, 25), (45, 25), (45, 32 - TIP)]),
 			("rounding error",      (Point2D(5.00000000000001, 25), ),
-				[(5, 10), (5, 25), (43, 25), (45, 27), (45, 32)]),
+				[(5, 10), (5, 25), (43, 25), (45, 27), (45, 32 - TIP)]),
 			("beside a bend",       (Point2D(7, 25), ),
-				[(5, 10), (5, 24), (6, 25), (7, 25), (43, 25), (45, 27), (45, 32)]),
+				[(5, 10), (5, 24), (6, 25), (7, 25), (43, 25), (45, 27), (45, 32 - TIP)]),
 			("two on a line",       (Point2D(30, 25), Point2D(20, 25)),
-				[(5, 10), (5, 23), (7, 25), (20, 25), (30, 25), (43, 25), (45, 27), (45, 32)]),
-			("at the arrowhead",    (Point2D(45, 32), ),
-				[(5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32)]),
+				[(5, 10), (5, 23), (7, 25), (20, 25), (30, 25), (43, 25), (45, 27), (45, 32 - TIP)]),
+			("at the arrowhead",    (Point2D(45, 32 - TIP), ),
+				[(5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32 - TIP)]),
 			("off the line",        (Point2D(20, 24), ),
-				[(5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32)])
+				[(5, 10), (5, 23), (7, 25), (43, 25), (45, 27), (45, 32 - TIP)])
 		):
 			with self.subTest(junction=name):
 				canvas =         CanvasBuilder(margin=0, edgeCorner=ArcCorner(2)).Build(self._BentLayout(*junctions))
 				line, _, *dots = canvas.Children[0].Children
 
-				self.assertListEqual(points, [(round(point.X, 6), round(point.Y, 6)) for point in line.Points])
+				self._AssertPoints(points, line.Points)
 				self.assertEqual(len(junctions), len(dots))
 
 	def test_Edge_Junction_Layout(self) -> None:
@@ -612,11 +715,10 @@ class Build(Testcase):
 		self.assertEqual({(outside, EdgeEnd.Destination), (entering, EdgeEnd.Source)}, set(frame.Ports))
 		self.assertEqual(DIRECTIONS[PortSide.North], frame.Ports[(entering, EdgeEnd.Source)].Direction)
 		shapes = {child.Value: child for child in children[1:]}
-		for edge, port, point in (
-			(outside,  frame.Ports[(outside, EdgeEnd.Destination)], shapes[outside].Children[1].Points[0]),
-			(entering, frame.Ports[(entering, EdgeEnd.Source)],     shapes[entering].Children[0].Points[0])
-		):
-			self.assertEqual((port.AbsolutePosition.X, port.AbsolutePosition.Y), (point.X, point.Y), repr(edge))
+		end =    frame.Ports[(outside, EdgeEnd.Destination)].AbsolutePosition
+		start =  frame.Ports[(entering, EdgeEnd.Source)].AbsolutePosition
+		self._AssertPoints(((end.X, end.Y - TIP), ), shapes[outside].Children[1].Points[:1])
+		self._AssertPoints(((start.X, start.Y), ), shapes[entering].Children[0].Points[:1])
 
 		self.assertEqual([idle, a], [child.Value for child in children[-2:]])
 
@@ -755,7 +857,8 @@ class Build(Testcase):
 		source =      layout.GetBorderPort(inbound).Position
 		destination = layout.GetBorderPort(outbound).Position
 		self.assertEqual((source.X, source.Y), (start.X, start.Y))
-		self.assertEqual((destination.X, destination.Y), (tip.X, tip.Y))
+		self.assertEqual(destination.X, tip.X)
+		self.assertAlmostEqual(destination.Y - TIP, tip.Y)
 		self.assertEqual({(inbound, EdgeEnd.Destination), (a.OutboundEdges[0], EdgeEnd.Source)}, set(shapes[a].Ports))
 		self.assertEqual({(outbound, EdgeEnd.Source), (a.OutboundEdges[0], EdgeEnd.Destination)}, set(shapes[b].Ports))
 
@@ -776,21 +879,26 @@ class Ports(Testcase):
 		return {shape.Value: shape for shape in canvas.Children[layout.RouteCount:]}
 
 	def assertAtPorts(self, layout: GraphLayout, canvas: Canvas2D) -> None:
-		"""Assert, each line starts exactly at its source's port and each arrowhead's tip is at its destination's port."""
+		"""Assert, each line starts exactly at its source's port and each arrowhead's drawn tip is at its port."""
 		shapes = self._Shapes(canvas, layout)
 		for route, group in zip(layout.Routes, canvas.Children):
 			edge =          route.Edge
 			sourceID =      (edge, EdgeEnd.Source) if route.SourcePort is None else route.SourcePort.Name
 			destinationID = (edge, EdgeEnd.Destination) if route.DestinationPort is None else route.DestinationPort.Name
 			source =        shapes[edge.Source].Ports[sourceID].AbsolutePosition
-			destination =   shapes[edge.Destination].Ports[destinationID].AbsolutePosition
+			port =          shapes[edge.Destination].Ports[destinationID]
+			destination =   port.AbsolutePosition
 			start =         group.Children[0].Points[0].Absolute
 			tip =           group.Children[1].Points[0].Absolute
 
 			self.assertEqual(source.X, start.X)
 			self.assertEqual(source.Y, start.Y)
-			self.assertEqual(destination.X, tip.X)
-			self.assertEqual(destination.Y, tip.Y)
+			if port.Direction.XOffset == 0:
+				self.assertEqual(destination.X, tip.X)
+				self.assertAlmostEqual(destination.Y + port.Direction.YOffset * TIP, tip.Y)
+			else:
+				self.assertAlmostEqual(destination.X + port.Direction.XOffset * TIP, tip.X)
+				self.assertEqual(destination.Y, tip.Y)
 
 	def assertAxisParallel(self, layout: GraphLayout, canvas: Canvas2D) -> None:
 		"""Assert, each segment of a line is exactly horizontal or vertical, where the route's segment is."""
@@ -943,7 +1051,7 @@ class Ports(Testcase):
 				self.assertAxisParallel(layout, canvas)
 
 	def test_Exact_ArrowLength(self) -> None:
-		"""An arrowhead ends exactly at its port, points exactly along its end segment and has the layout's arrow length."""
+		"""An arrowhead ends exactly at its port, points exactly along its end segment and has its marker's length."""
 		graph =    Graph()
 		vertices = [Vertex(vertexID=number, graph=graph) for number in range(30)]
 		for number in range(1, 30):
@@ -970,7 +1078,7 @@ class Ports(Testcase):
 					else:
 						self.assertEqual(tip.Y, base.Y)
 
-					self.assertAlmostEqual(11.7, abs(tip.X - base.X) + abs(tip.Y - base.Y))
+					self.assertAlmostEqual(8, abs(tip.X - base.X) + abs(tip.Y - base.Y))
 
 	def test_MergeEdges(self) -> None:
 		graph =  Graph()
@@ -1110,9 +1218,10 @@ class HeaderRows(Testcase):
 		self.assertAlmostEqual(placement.Header / 2, label.Offset.YOffset)
 		self.assertEqual(["label", ("a", "label"), ("s", "label")], list(shape.Labels))
 
-		line = children[0].Children[1].Points[0]
+		tip =  children[0].Children[1].Points[0]
 		port = shape.Ports["a"].AbsolutePosition
-		self.assertEqual((port.X, port.Y), (line.X, line.Y))
+		self.assertAlmostEqual(port.X - TIP, tip.X)
+		self.assertEqual(port.Y, tip.Y)
 		self.assertTrue(port.Y > y)
 
 	def test_Header_Center(self) -> None:
@@ -1315,7 +1424,7 @@ class Styling(Testcase):
 		self.assertEqual(start.X, line[0].X)
 		self.assertEqual(start.Y, line[0].Y)
 		self.assertEqual(end.X, tip.X)
-		self.assertEqual(end.Y, tip.Y)
+		self.assertAlmostEqual(end.Y - TIP, tip.Y)
 
 
 class CompoundVertices(Testcase):

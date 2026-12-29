@@ -24,6 +24,16 @@ Version 10.x (2026)
        bar, a cross, or any shape or group, e.g. ``ArrowMarker(filled=False)``
        (:ref:`STRUCT/Cartesian2D/LineMarkers`).
 
+   * :mod:`pyTooling.Graph.Layout`
+
+     * ``CanvasBuilder(edgeStartMarker=..., edgeEndMarker=...)`` selects the line markers at the start and end of the
+       edges, like a hollow arrowhead. A derived class selects them per edge by overriding
+       :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStartMarker` and
+       :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeEndMarker`.
+     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` draws a self-loop at the side and offset of its requested
+       port, if the side faces along the rank, e.g. on the left of a box, or at a row (see
+       :ref:`STRUCT/Graph/Layout/Ports`). The functions ``port`` and ``edgePort`` are called for self-loops, too.
+
    * :mod:`pyTooling.TerminalUI`
 
      * Constants for two common exit codes:
@@ -32,11 +42,16 @@ Version 10.x (2026)
        * :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.COMMAND_LINE_ERROR_EXIT_CODE` (2): the command line is
          wrong.
 
+   .. rubric:: Changes
+
    * :mod:`pyTooling.Graph.Layout`
 
-     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` draws a self-loop at the side and offset of its requested
-       port, if the side faces along the rank, e.g. on the left of a box, or at a row (see
-       :ref:`STRUCT/Graph/Layout/Ports`). The functions ``port`` and ``edgePort`` are called for self-loops, too.
+     * The arrowheads drawn by :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` end at the border of the box, also
+       with wide lines; before, their outline reached into the box.
+     * The default arrowhead is 8 long and 6 wide, whatever the layout's ``arrowLength``:
+       ``edgeEndMarker=ArrowMarker(12, 8)`` draws a larger one. The parameters ``arrowLength`` and ``arrowWidth`` of
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` and their properties are deprecated; they are removed in
+       v11.0.0.
 
    .. rubric:: Bug Fixes
 
@@ -53,6 +68,8 @@ Version 10.x (2026)
 
    * :mod:`pyTooling.Graph.Layout`
 
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` drew the outline of an arrowhead dashed, if the edge is
+       dashed. It is solid now.
      * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
        the line, if the line was bent at the junction or close to it. The bend stays sharp there.
      * With ``mergeEdges=True`` and ports requested without a name, an edge closing a cycle and an edge from the
