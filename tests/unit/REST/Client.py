@@ -584,6 +584,18 @@ class BaseURL(Testcase):
 				self.assertIn(f"Got value '{apiURL}'.", context.exception.__notes__)
 				self.assertIsInstance(context.exception.__cause__, URLParseError)
 
+	def test_Password(self) -> None:
+		"""The notes show ``***`` instead of a password in the URL."""
+		for apiURL, note in (
+			("https://user:secret@example.org:x/",  "Got value 'https://user:***@example.org:x/'."),
+			("https://user:secret@example.org//",   "Got value 'https://user:***@example.org//'.")
+		):
+			with self.subTest(apiURL=apiURL):
+				with self.assertRaises(ValueError) as context:
+					_ = RESTClient(apiURL)
+
+				self.assertListEqual([note], context.exception.__notes__)
+
 	def test_AURLWithoutHost(self) -> None:
 		"""A ``file`` URL may leave its host empty, but an API is reached at a host."""
 		with self.assertRaises(ValueError) as context:

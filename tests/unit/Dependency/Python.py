@@ -1008,6 +1008,20 @@ class ProjectURLs(Testcase):
 		self.assertEqual(release.Version, warnings[0].Version)
 		self.assertIn("Got value 'project.readthedocs.io'.", warnings[0].__notes__)
 
+	def test_Password(self) -> None:
+		"""The warning's note shows ``***`` instead of a password in the value."""
+		release = self._release()
+		with WarningCollector(handler=lambda warning: False) as collector:
+			release.UpdateDetailsFromPyPIJSON({"info": {
+				"provides_extra": None,
+				"requires_dist":  None,
+				"project_urls":   {"Documentation": "https://user:secret@example.org:x/"}
+			}})
+
+		warnings = [warning for warning in collector.Warnings if isinstance(warning, UnparsableURLWarning)]
+		self.assertEqual(1, len(warnings))
+		self.assertIn("Got value 'https://user:***@example.org:x/'.", warnings[0].__notes__)
+
 	def test_TheNextAliasAnswers(self) -> None:
 		"""A homepage that isn't a URL leaves the homepage to ``home_page``."""
 		release = self._release()

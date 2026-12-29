@@ -33,13 +33,13 @@ Unit tests for :mod:`pyTooling.GenericPath` and :mod:`pyTooling.URI`: parsing a 
 parts and rendering it back.
 """
 from sys                   import modules
-from typing                import Optional as Nullable
+from typing                import Callable, Optional as Nullable
 from unittest.mock         import patch
 
 from pyTooling.Exceptions  import MissingDependencyError, ToolingException
 from pyTooling.MetaClasses import AbstractClassError
-from pyTooling.URI         import Host, Path, URL, URLError, Protocols, QueryParameter, KeyValuePair, \
-                                  KeySequencePair, SCPAddress
+from pyTooling.URI         import Host, Path, URI, URL, URLError, URN, Protocols, QueryParameter, KeyValuePair, \
+                                  KeySequencePair, SCPAddress, DOI
 from pyTooling.Testing     import Testcase
 
 
@@ -1273,8 +1273,7 @@ class Ports(Testcase):
 		"""A path after the host's ``:`` - an SCP-like address with a scheme - was read as the port."""
 		for text, port, url in (
 			("http://host:abc/",                  "abc", "http://host/abc/"),
-			("ssh://git@github.com:org/repo.git", "org", "ssh://git@github.com/org/repo.git"),
-			("http://user:pw@host:x/",            "x",   "http://user:pw@host/x/")
+			("ssh://git@github.com:org/repo.git", "org", "ssh://git@github.com/org/repo.git")
 		):
 			with self.subTest(url=text):
 				with self.assertRaises(URLError) as context:
@@ -1311,6 +1310,317 @@ class UserInformation(Testcase):
 		self.assertIsNone(url.User)
 		self.assertEqual("hachyderm.io", url.Host.Hostname)
 		self.assertEqual("/@coveragepy", str(url.Path))
+
+
+class Passwords(Testcase):
+	"""A message quoting a text shows ``***`` instead of the password in it."""
+
+	def assertURLError(self, parse: Callable[[str], object], text: str, message: str, *notes: str) -> None:
+		"""Check message and notes, and that no exception of the chain holds a part of the password: ``sec`` or ``ret``."""
+		with self.assertRaises(URLError) as context:
+			_ = parse(text)
+
+		self.assertEqual(message, str(context.exception))
+		self.assertListEqual(list(notes), getattr(context.exception, "__notes__", []))
+
+		exceptions: list[Nullable[BaseException]] = [context.exception]
+		for exception in exceptions:
+			if exception is not None:
+				for line in (str(exception), *getattr(exception, "__notes__", [])):
+					self.assertNotIn("sec", line)
+					self.assertNotIn("ret", line)
+
+				exceptions.extend((exception.__cause__, exception.__context__))
+
+	def test_Port(self) -> None:
+		self.assertURLError(
+			URL.Parse,
+			"https://user:secret@example.org:99999/x",
+			"Port 99999 is out of range 0..65535 when parsing URL 'https://user:***@example.org:99999/x'."
+		)
+		self.assertURLError(
+			URL.Parse,
+			"https://user:secret@example.org:/x",
+			"Missing port after ':' when parsing URL 'https://user:***@example.org:/x'.",
+			"Without ':', the URL is 'https://user:***@example.org/x'."
+		)
+		self.assertURLError(
+			URL.Parse,
+			"https://user:secret@example.org:x/y",
+			"Port 'x' is not a number when parsing URL 'https://user:***@example.org:x/y'.",
+			"With a path after '/' instead, the URL is 'https://user:***@example.org/x/y'."
+		)
+		self.assertURLError(
+			URL.Parse,
+			"file://user:secret@c:/x",
+			"Drive letter 'c' as host when parsing URL 'file://user:***@c:/x'.",
+			"A drive letter belongs to the path: 'file:///c:/x'."
+		)
+
+	def test_Port_IsPassword(self) -> None:
+		"""The delimiters ``/``, ``?`` and ``#`` end the authority, so the password's first part is read as the port."""
+		for delimiter in "/?#":
+			with self.subTest(delimiter=delimiter):
+				self.assertURLError(
+					URL.Parse,
+					f"https://user:sec{delimiter}ret@example.org",
+					"Port '***' is not a number when parsing URL 'https://user:***@example.org'.",
+					"With a path after '/' instead, the URL is 'https://user/***@example.org'."
+				)
+
+		self.assertURLError(
+			URL.Parse,
+			"https://user:/secret@example.org",
+			"Missing port after ':' when parsing URL 'https://user:***@example.org'.",
+			"Without ':', the URL is 'https://user***@example.org'."
+		)
+		self.assertURLError(
+			URL.Parse,
+			"https://user:99999/secret@example.org",
+			"Port *** is out of range 0..65535 when parsing URL 'https://user:***@example.org'."
+		)
+
+	def test_Authority(self) -> None:
+		self.assertURLError(
+			URL.Parse,
+			"https://user:secret@/x",
+			"Missing host when parsing URL 'https://user:***@/x'.",
+			"Only a 'file' or 'unix' URL may leave the host empty, e.g. 'file:///etc/hosts'."
+		)
+		self.assertURLError(
+			URL.Parse,
+			"https://us[er:secret@example.org/",
+			"Syntax error when parsing URL 'https://us[er:***@example.org/'."
+		)
+
+	def test_Scheme(self) -> None:
+		note = "A URL starts with a scheme followed by '://', e.g. 'https://'."
+		for text, hidden in (
+			("user:secret@example.org/x",    "user:***@example.org/x"),
+			("//user:secret@example.org/x",  "//user:***@example.org/x"),
+			("https:/user:secret@h",         "https:***@h"),
+			("https//user:secret@h",         "https//user:***@h"),
+			("sip:user:secret@example.org",  "sip:user:***@example.org")
+		):
+			with self.subTest(text=text):
+				self.assertURLError(URL.Parse, text, f"Missing scheme when parsing URL {hidden!r}.", note)
+
+		with self.assertRaises(URLError) as context:
+			_ = URL.Parse("foo://user:secret@example.org")
+
+		self.assertEqual("Unknown scheme 'foo' when parsing URL 'foo://user:***@example.org'.", str(context.exception))
+
+	def test_Scheme_SCPAddress(self) -> None:
+		"""The address could be a user, a host and a path, or a user with an ``@`` and a password."""
+		self.assertURLError(
+			URL.Parse,
+			"jane@example.org:secret@h",
+			"Missing scheme when parsing URL 'jane@example.org:***@h'.",
+			"An SCP-like address 'user@host:path' (Git, scp) is no URL. Read it with 'SCPAddress.Parse'."
+		)
+
+	def test_DefaultScheme(self) -> None:
+		self.assertURLError(
+			lambda text: URL.Parse(text, defaultScheme=Protocols.HTTPS),
+			"user:secret@example.org:99999",
+			"Port 99999 is out of range 0..65535 when parsing URL 'https://user:***@example.org:99999'.",
+			"Scheme 'https' was prepended to 'user:***@example.org:99999'."
+		)
+
+	def test_ForbiddenCharacter(self) -> None:
+		"""A character of the password isn't named."""
+		self.assertURLError(
+			URL.Parse,
+			"https://user:secret@example.org/a b",
+			"Forbidden character when parsing URL 'https://user:***@example.org/a b'.",
+			"Character ' ' is not allowed in a URL. Write it percent-encoded as '%20'."
+		)
+		self.assertURLError(
+			URL.Parse,
+			"https://user:sec|ret@example.org/",
+			"Forbidden character when parsing URL 'https://user:***@example.org/'.",
+			"The password holds a character, which is not allowed in a URL. Write it percent-encoded."
+		)
+
+	def test_IRI(self) -> None:
+		self.assertURLError(
+			lambda text: URL.Parse(text, iri=True),
+			"https://user:secret@m\u00fcller.de:99999/",
+			"Port 99999 is out of range 0..65535 when parsing URL 'https://user:***@xn--mller-kva.de:99999/'.",
+			"Converted from IRI 'https://user:***@m\u00fcller.de:99999/'."
+		)
+		with self.assertRaises(URLError) as context:
+			_ = URL.Parse("https://user:secret@\u00fc!.de/", iri=True)
+
+		self.assertEqual(
+			"Host '\u00fc!.de' is no domain name of IDNA 2008 when parsing IRI 'https://user:***@\u00fc!.de/'.",
+			str(context.exception)
+		)
+		self.assertIsNotNone(context.exception.__cause__)
+
+	def test_IRI_HostIsPassword(self) -> None:
+		"""The text after the first ``@`` is read as the host, and IDNA's message would quote it."""
+		self.assertURLError(
+			lambda text: URL.Parse(text, iri=True),
+			"https://user:p@sec\u00fc!ret@example.org/",
+			"Host '***' is no domain name of IDNA 2008 when parsing IRI 'https://user:***@example.org/'."
+		)
+
+	def test_RelativeReference(self) -> None:
+		def append(text: str) -> URL:
+			return URL.Parse("https://example.org/api") / text
+
+		self.assertURLError(
+			append,
+			"//user:secret@example.org/x",
+			"Relative reference '//user:***@example.org/x' names an authority.",
+			"A reference below a URL carries no host, user, password or port.",
+			"Read a complete URL with 'URL.Parse' instead of appending it."
+		)
+		self.assertURLError(
+			append,
+			"https://user:secret@example.org/x",
+			"Relative reference 'https://user:***@example.org/x' names a scheme.",
+			"The first element of a relative path carries no ':' - it would read as a scheme.",
+			"Read a complete URL with 'URL.Parse' instead of appending it. Write a ':' further down the path "
+			"percent-encoded as '%3A'."
+		)
+		self.assertURLError(
+			append,
+			"https//user:secret@example.org/a b",
+			"Relative reference 'https//user:***@example.org/a b' holds a forbidden character.",
+			"Character ' ' is not allowed in a URL. Write it percent-encoded as '%20'."
+		)
+		self.assertURLError(
+			append,
+			"https//user:sec|ret@example.org/",
+			"Relative reference 'https//user:***@example.org/' holds a forbidden character.",
+			"The password holds a character, which is not allowed in a URL. Write it percent-encoded."
+		)
+
+	def test_URI(self) -> None:
+		self.assertURLError(
+			URI.Parse,
+			"https://user:secret@example.org/a b",
+			"Forbidden character when parsing URI 'https://user:***@example.org/a b'.",
+			"Character ' ' is not allowed in a URI. Write it percent-encoded as '%20'."
+		)
+		self.assertURLError(
+			URI.Parse,
+			"https://user:sec|ret@example.org/",
+			"Forbidden character when parsing URI 'https://user:***@example.org/'.",
+			"The password holds a character, which is not allowed in a URI. Write it percent-encoded."
+		)
+		self.assertURLError(
+			URI.Parse,
+			"https://user:secret@m\u00fcller.de/",
+			"Non-ASCII character when parsing URI 'https://user:***@m\u00fcller.de/'."
+		)
+		self.assertURLError(
+			URI.Parse,
+			"//user:secret@example.org/",
+			"Missing scheme when parsing URI '//user:***@example.org/'.",
+			"A URI starts with a scheme followed by ':', e.g. 'mailto:'."
+		)
+
+	def test_URN(self) -> None:
+		self.assertURLError(
+			URN.Parse,
+			"https://user:secret@example.org/a b",
+			"Forbidden character when parsing URN 'https://user:***@example.org/a b'.",
+			"Character ' ' is not allowed in a URN. Write it percent-encoded as '%20'."
+		)
+		self.assertURLError(
+			URN.Parse,
+			"https://user:sec|ret@example.org/",
+			"Forbidden character when parsing URN 'https://user:***@example.org/'.",
+			"The password holds a character, which is not allowed in a URN. Write it percent-encoded."
+		)
+		self.assertURLError(
+			URN.Parse,
+			"https://user:secret@example.org/",
+			"Missing 'urn:' when parsing URN 'https://user:***@example.org/'."
+		)
+
+	def test_SCPAddress(self) -> None:
+		self.assertURLError(
+			SCPAddress.Parse,
+			"ssh://user:secret@example.org/x",
+			"URL instead of an SCP-like address when parsing 'ssh://user:***@example.org/x'.",
+			"An address with a scheme followed by '://' is a URL. Read it with 'URL.Parse'."
+		)
+		self.assertURLError(
+			SCPAddress.Parse,
+			"//user:secret@example.org:x",
+			"Syntax error when parsing SCP-like address '//user:***@example.org:x'."
+		)
+		self.assertURLError(
+			SCPAddress.Parse,
+			"c:secret@example.org",
+			"Drive letter 'c' instead of a host when parsing SCP-like address 'c:***@example.org'."
+		)
+
+	def test_DOI(self) -> None:
+		note = "A DOI prefix is a directory indicator and a registrant code of digits, separated by '.'."
+		self.assertURLError(
+			DOI.Parse,
+			"user:secret@example.org",
+			"Missing '/' between prefix and suffix when parsing DOI 'user:***@example.org'."
+		)
+		self.assertURLError(
+			DOI.Parse,
+			"user:secret@example.org/10.1109/x",
+			"Invalid prefix 'user:***@example.org' when parsing DOI 'user:***@example.org/10.1109/x'.",
+			note
+		)
+		self.assertURLError(
+			DOI.Parse,
+			"user:sec/ret@example.org",
+			"Invalid prefix 'user:***' when parsing DOI 'user:***@example.org'.",
+			note
+		)
+
+	def test_Delimiters(self) -> None:
+		"""A password can hold each delimiter of a URL; it ends at the last ``@``."""
+		for text, hidden in (
+			("https://user:sec:ret@h!/",          "https://user:***@h!/"),
+			("https://user:sec@ret@h!/",          "https://user:***@h!/"),
+			("https://user:sec@x/ret@h|/",        "https://user:***@h|/"),
+			("https://user:sec%40ret@h!/",        "https://user:***@h!/"),
+			("https://user://sec/ret@h!/",        "https://user:***@h!/"),
+			("https://:secret@h!/",               "https://:***@h!/"),
+			("https://jane@h.org:secret@h!/",     "https://jane@h.org:***@h!/"),
+			("https://user:secret%40h!/",         "https://user:***%40h!/"),
+			("https://user:secret@[::1]:x/",      "https://user:***@[::1]:x/"),
+			("https://user:secret@h!/x?m=a@b",    "https://user:***@b")
+		):
+			with self.subTest(text=text):
+				with self.assertRaises(URLError) as context:
+					_ = URL.Parse(text)
+
+				self.assertTrue(str(context.exception).endswith(f" when parsing URL {hidden!r}."), str(context.exception))
+				for line in (str(context.exception), *getattr(context.exception, "__notes__", [])):
+					self.assertNotIn("sec", line)
+					self.assertNotIn("ret", line)
+
+	def test_NoPassword(self) -> None:
+		"""A text without a password is quoted unchanged."""
+		for text in (
+			"https://user@h|/",
+			"https://h|/a:b@c",
+			"https://h/|?m=a:b@c",
+			"https://h/|#a:b@c",
+			"https://[::1]/|a:b@c",
+			"file:///C:/|a@b",
+			"file://C:/|a@b",
+			"mailto:a|@b",
+			"urn:isbn:a|@b"
+		):
+			with self.subTest(text=text):
+				with self.assertRaises(URLError) as context:
+					_ = URL.Parse(text)
+
+				self.assertEqual(f"Forbidden character when parsing URL {text!r}.", str(context.exception))
 
 
 class SchemeSpelling(Testcase):

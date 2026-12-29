@@ -624,8 +624,11 @@ Credentials
       .. attention::
 
          The password isn't hidden: :class:`str() <str>`, :func:`print` and
-         :attr:`~pyTooling.URI.URL.SchemeSpecificPart` show it. The message of a :exc:`~pyTooling.URI.URLError` quotes
-         the string, which couldn't be parsed, thus also a password in it.
+         :attr:`~pyTooling.URI.URL.SchemeSpecificPart` show it.
+
+         The message and the notes of a :exc:`~pyTooling.URI.URLError` quote the string, which couldn't be parsed. In
+         there, the password is replaced by ``***``. In a malformed URL, the end of the password can be ambiguous; then
+         also the text up to the last ``@`` is replaced. The user name is shown, even if it is an access token.
 
       :meth:`URL.WithoutCredentials <pyTooling.URI.URL.WithoutCredentials>` returns the URL without user and password,
       e.g. to write it to a log file.
@@ -657,6 +660,17 @@ Credentials
                url = URL.Parse("https://jane:p%40ss@example.org/api")
                print(url)                       # https://jane:p%40ss@example.org/api
                print(url.WithoutCredentials())  # https://example.org/api
+
+         .. tab-item:: Error message
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL, URLError
+
+               try:
+                 url = URL.Parse("https://jane:secret@example.org:x/api")
+               except URLError as ex:
+                 print(ex)  # Port 'x' is not a number when parsing URL 'https://jane:***@example.org:x/api'.
 
 
 .. _STRUCT/Path/URL/Compare:

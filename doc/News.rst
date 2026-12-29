@@ -12,6 +12,13 @@ Version 10.x (2026)
 
 .. topic:: :gh:`v10.12.0 - unreleased <pyTooling/pyTooling/releases/v10.12.0>`
 
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.URI`
+
+     * The messages and notes of a :exc:`~pyTooling.URI.URLError` show ``***`` instead of the password in the quoted
+       URL.
+
    .. rubric:: Documentation
 
    * Each :ref:`schema <SCHEMAS>` pyTooling ships has a diagram of its types, drawn from the schema by pyTooling.Sphinx
