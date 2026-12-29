@@ -60,8 +60,8 @@ class StyledCanvasBuilder(CanvasBuilder):
 	"""
 	Draws a graph, whose vertices and edges carry their style as key-value-pairs.
 
-	A vertex has a ``style`` (:attr:`_STYLES`) and a ``shape`` (:attr:`_CORNERS`). An ``abstract`` one has a dashed
-	outline. An edge can be ``dashed`` and ``bidirectional``.
+	A vertex has a ``style`` (:attr:`_STYLES`) and a ``shape`` (:attr:`_CORNERS`), and an edge can be ``dashed`` and
+	``bidirectional``.
 	"""
 
 	_BLACK:   ClassVar[Fill] = Fill(RGBAColor(0, 0, 0))        #: Labels on a light box.
@@ -83,8 +83,7 @@ class StyledCanvasBuilder(CanvasBuilder):
 		return self._STYLES[placement.Vertex["style"]][0]
 
 	def _VertexStroke(self, placement: VertexPlacement) -> Stroke:
-		vertex = placement.Vertex
-		return Stroke(1, self._STYLES[vertex["style"]][1], LineStyle.Dashed if vertex["abstract"] else LineStyle.Solid)
+		return Stroke(1, self._STYLES[placement.Vertex["style"]][1])
 
 	def _VertexCorner(self, placement: VertexPlacement) -> Nullable[Corner]:
 		return self._CORNERS[placement.Vertex["shape"]]
@@ -116,7 +115,6 @@ def drawGraph(
 	marked:        Iterable[str] = (),
 	rounded:       Iterable[str] = (),
 	decision:      Iterable[str] = (),
-	abstract:      Iterable[str] = (),
 	direction:     LayoutDirection = LayoutDirection.LeftToRight,
 	mergeEdges:    bool = False
 ) -> Canvas2D:
@@ -135,7 +133,6 @@ def drawGraph(
 	:param marked:        Optional, vertices drawn in light blue.
 	:param rounded:       Optional, vertices with round ends.
 	:param decision:      Optional, vertices drawn as a hexagon.
-	:param abstract:      Optional, vertices with a dashed outline.
 	:param direction:     Optional, direction of the edges. Default: left to right.
 	:param mergeEdges:    Optional, if ``True``, the edges of a vertex share a line. Default: ``False``.
 	:returns:             The canvas holding the drawing.
@@ -147,11 +144,10 @@ def drawGraph(
 	graph =   Graph()
 	created = {}
 	for vertexID, label in vertices.items():
-		vertex =             Vertex(vertexID=vertexID, value=label, graph=graph)
-		vertex["style"] =    styles.get(vertexID, "plain")
-		vertex["shape"] =    shapes.get(vertexID, "box")
-		vertex["abstract"] = vertexID in abstract
-		created[vertexID] =  vertex
+		vertex =            Vertex(vertexID=vertexID, value=label, graph=graph)
+		vertex["style"] =   styles.get(vertexID, "plain")
+		vertex["shape"] =   shapes.get(vertexID, "box")
+		created[vertexID] = vertex
 
 	for isDashed, isBidirectional, pairs in (
 		(False, False, edges),
@@ -174,8 +170,8 @@ def drawGraph(
 		group=None if groups is None else lambda vertex: groups.get(vertex.ID, None),
 		vertexSpacing=10,
 		componentSpacing=12,
-		edgeSpacing=8,
-		channelMargin=5 if len(bidirectional) == 0 else 9,
+		edgeSpacing=12,
+		channelMargin=7 if len(bidirectional) == 0 else 9,
 		arrowLength=7,
 		mergeEdges=mergeEdges
 	).Compute(graph)

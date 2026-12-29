@@ -34,47 +34,18 @@ double dash* - ``--flag=value`` - and that is the whole name.
 Overview
 ********
 
-.. pytooling:canvas::
-
-   from GraphDrawing import drawGraph
-
-   canvas = drawGraph(
-     {
-       "CommandLineArgument":                "CommandLineArgument",
-       "ExecutableArgument":                 "ExecutableArgument",
-       "NamedArgument":                      "NamedArgument",
-       "ValuedArgument":                     "ValuedArgument",
-       "NamedAndValuedArgument":             "NamedAndValuedArgument",
-       "BooleanFlag":                        "BooleanFlag",
-       "NamedTupledArgument":                "NamedTupledArgument",
-       "NamedKeyValuePairsArgument":         "NamedKeyValuePairsArgument",
-       "CommandArgument":                    "CommandArgument\ncommand",
-       "FlagArgument":                       "FlagArgument",
-       "StringArgument":                     "StringArgument\nvalue",
-       "StringListArgument":                 "StringListArgument\nvalue1 value2",
-       "PathArgument":                       "PathArgument\nfile1.txt",
-       "PathListArgument":                   "PathListArgument\nfile1.txt file2.txt",
-       "NamedAndValuedFlagArgument":         "NamedAndValuedFlagArgument\noutput=file.txt",
-       "NamedAndOptionalValuedFlagArgument": "NamedAndOptionalValuedFlagArgument\noutput=file.txt"
-     },
-     (
-       ("CommandLineArgument", "ExecutableArgument"),
-       ("CommandLineArgument", "NamedArgument"),
-       ("CommandLineArgument", "ValuedArgument"),
-       ("NamedArgument", "NamedAndValuedArgument"),
-       ("ValuedArgument", "NamedAndValuedArgument"), ("NamedArgument", "BooleanFlag"),
-       ("ValuedArgument", "BooleanFlag"), ("NamedArgument", "NamedTupledArgument"),
-       ("ValuedArgument", "NamedTupledArgument"),
-       ("NamedArgument", "NamedKeyValuePairsArgument"),
-       ("ValuedArgument", "NamedKeyValuePairsArgument"),
-       ("NamedArgument", "CommandArgument"), ("NamedArgument", "FlagArgument"),
-       ("ValuedArgument", "StringArgument"), ("ValuedArgument", "StringListArgument"),
-       ("ValuedArgument", "PathArgument"), ("ValuedArgument", "PathListArgument"),
-       ("NamedAndValuedArgument", "NamedAndValuedFlagArgument"),
-       ("NamedAndValuedArgument", "NamedAndOptionalValuedFlagArgument")
-     ),
-     abstract=("CommandLineArgument", "NamedArgument", "ValuedArgument", "NamedAndValuedArgument", "BooleanFlag", "NamedTupledArgument", "NamedKeyValuePairsArgument", "FlagArgument", "NamedAndValuedFlagArgument", "NamedAndOptionalValuedFlagArgument")
-   )
+.. class-tree:: pyTooling.CLIAbstraction.Argument.CommandLineArgument
+   :mixins:
+   :expanded-levels: 3
+   :modules:         pyTooling.CLIAbstraction.Argument
+                     pyTooling.CLIAbstraction.Command
+                     pyTooling.CLIAbstraction.Flag
+                     pyTooling.CLIAbstraction.BooleanFlag
+                     pyTooling.CLIAbstraction.ValuedFlag
+                     pyTooling.CLIAbstraction.OptionalValuedFlag
+                     pyTooling.CLIAbstraction.ValuedFlagList
+                     pyTooling.CLIAbstraction.ValuedTupleFlag
+                     pyTooling.CLIAbstraction.KeyValueFlag
 
 
 .. _CLIABS/Arguments/WithPrefix:
@@ -247,29 +218,10 @@ is assigned ``None``, and its place in the assembled list follows the order the 
    git[git.CommandCommit] = None      # -> commit
 
 :class:`~pyTooling.CLIAbstraction.Command.CommandArgument` writes the bare word, which is what most modern tools
-expect. The three prefixed variants exist for programs that spell a command like a flag.
+expect. The three prefixed variants - ``-command``, ``--command`` and ``/command`` - exist for programs that spell a command
+like a flag.
 
-.. pytooling:canvas::
-
-   from GraphDrawing import drawGraph
-
-   canvas = drawGraph(
-     {
-       "CommandLineArgument": "CommandLineArgument",
-       "NamedArgument":       "NamedArgument",
-       "CommandArgument":     "CommandArgument\ncommand",
-       "ShortCommand":        "ShortCommand\n-command",
-       "LongCommand":         "LongCommand\n--command",
-       "WindowsCommand":      "WindowsCommand\n/command"
-     },
-     (
-       ("CommandLineArgument", "NamedArgument"), ("NamedArgument", "CommandArgument"),
-       ("CommandArgument", "ShortCommand"), ("CommandArgument", "LongCommand"),
-       ("CommandArgument", "WindowsCommand")
-     ),
-     abstract=("CommandLineArgument", "NamedArgument"),
-     mergeEdges=True
-   )
+.. class-tree:: pyTooling.CLIAbstraction.Command.CommandArgument
 
 
 Flag
@@ -282,27 +234,7 @@ true.
 
 .. rubric:: Variants
 
-.. pytooling:canvas::
-
-   from GraphDrawing import drawGraph
-
-   canvas = drawGraph(
-     {
-       "CommandLineArgument": "CommandLineArgument",
-       "NamedArgument":       "NamedArgument",
-       "FlagArgument":        "FlagArgument",
-       "ShortFlag":           "ShortFlag\n-flag",
-       "LongFlag":            "LongFlag\n--flag",
-       "WindowsFlag":         "WindowsFlag\n/flag"
-     },
-     (
-       ("CommandLineArgument", "NamedArgument"), ("NamedArgument", "FlagArgument"),
-       ("FlagArgument", "ShortFlag"), ("FlagArgument", "LongFlag"),
-       ("FlagArgument", "WindowsFlag")
-     ),
-     abstract=("CommandLineArgument", "NamedArgument", "FlagArgument"),
-     mergeEdges=True
-   )
+.. class-tree:: pyTooling.CLIAbstraction.Flag.FlagArgument
 
 
 Flag with Value
