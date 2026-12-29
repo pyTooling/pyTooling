@@ -63,9 +63,6 @@ from pyTooling.Cartesian2D        import Coordinate, Point2D, BaseVector2D, Vect
 from pyTooling.Cartesian2D.Groups import Group2D, Canvas2D, Container2DMixin, YAxisDirection
 
 
-__all__ = ["FILLED_ARROW", "HOLLOW_ARROW"]
-
-
 @export
 class TextAlignment(Enum):
 	"""Horizontal alignment of the lines of a text at the text's position."""
@@ -827,25 +824,26 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 	"""
 	Abstract base-class of a marker at the start or end of a line, like an arrowhead.
 
-	The front of a marker is at the line's end point, and the marker reaches :attr:`Length` back along the line. It points
-	out of the line; on a curve, it is turned so its rear is on the curve too. A marker is drawn in the width and color of
-	the line's :class:`Stroke`, its outline is always solid. The outline is centered on the marker's edge, so it reaches
-	beyond the end point, like the outline of a box.
+	A marker is drawn in the width and color of the line's :class:`Stroke`, its outline is always solid. The outline ends
+	at the line's end point, so the drawn tip of an arrowhead is there, whatever the width of the stroke. The outline is
+	centered on the marker's edge, so the marker's front is before the end point, and the marker reaches :attr:`Length`
+	back from there. It points out of the line; on a curve, it is turned so its rear is on the curve too.
 
 	The line is drawn up to the marker's rear, so it isn't seen in a hollow marker, and a wide line doesn't stick out of a
-	tip. A marker is at most as long as the segment it's on; markers at both ends of a segment share its
-	length.
+	tip. A marker is at most as long as the segment it's on; markers at both ends of a segment share its length.
 
 	A marker is a value: it can't be changed after creation, compares by its class and sizes, and can be shared by any
 	number of lines. It creates new shapes for each line.
 
-	A derived class implements :meth:`_CreateShapes`.
+	A derived class implements :meth:`_CreateShapes`, and overrides :meth:`_Overhang`, if its front isn't flat or round.
 
 	.. seealso::
 
 	   :class:`LineMarkersMixin`
 	      |rarr| The lines, which can have a marker at their start and end.
 	"""
+
+	_MITER_LIMIT: ClassVar[int] = 10  #: Longest tip of an outline in widths of its stroke; renderers cut off a longer one.
 
 	_length: float  #: Length of the marker along the line.
 	_width:  float  #: Width of the marker across the line.
@@ -926,6 +924,27 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		"""
 		return self._filled
 
+	def _Overhang(self, strokeWidth: float) -> float:
+		"""
+		Compute how far the marker's outline reaches beyond the marker's front.
+
+		:param strokeWidth: Width of the outline.
+		:returns:           The distance: half the width of the outline for a flat or round front.
+		"""
+		return strokeWidth / 2
+
+	def _TipOverhang(self, length: float, strokeWidth: float) -> float:
+		"""
+		Compute how far an outline reaches beyond a tip in the marker's middle.
+
+		:param length:      Length of the tip's sides along the line, from the tip to their widest point.
+		:param strokeWidth: Width of the outline.
+		:returns:           The distance.
+		"""
+		halfWidth = self._width / 2
+		ratio =     hypot(length, halfWidth) / halfWidth
+		return strokeWidth / 2 * (ratio if ratio <= self._MITER_LIMIT else 1 / ratio)
+
 	def _Draw(
 		self,
 		x:          float,
@@ -938,8 +957,8 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		"""
 		Create the drawable shapes of the marker at an end of a line, whose outlines are solid.
 
-		:param x:          X-coordinate of the line's end point.
-		:param y:          Y-coordinate of the line's end point.
+		:param x:          X-coordinate of the marker's front.
+		:param y:          Y-coordinate of the marker's front.
 		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
 		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
 		:param length:     Length of the marker, at most :attr:`Length`.
@@ -964,8 +983,8 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		"""
 		Create the drawable shapes of the marker at an end of a line.
 
-		:param x:          X-coordinate of the line's end point.
-		:param y:          Y-coordinate of the line's end point.
+		:param x:          X-coordinate of the marker's front.
+		:param y:          Y-coordinate of the marker's front.
 		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
 		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
 		:param length:     Length of the marker, at most :attr:`Length`.
@@ -1029,6 +1048,8 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 class ArrowMarker(LineMarker):
 	"""
 	A closed arrowhead: a triangle, whose tip is at the line's end, either filled or hollow.
+
+	UML draws a generalization with a hollow one.
 	"""
 
 	def __init__(self, length: float = 8, width: float = 6, filled: bool = True) -> None:
@@ -1051,6 +1072,15 @@ class ArrowMarker(LineMarker):
 		:raises TypeError:  If parameter 'filled' is not of type :class:`bool`.
 		"""
 		super().__init__(length, width, filled)
+
+	def _Overhang(self, strokeWidth: float) -> float:
+		"""
+		Compute how far the arrowhead's outline reaches beyond its tip.
+
+		:param strokeWidth: Width of the outline.
+		:returns:           The distance; the more acute the tip, the longer.
+		"""
+		return self._TipOverhang(self._length, strokeWidth)
 
 	def _CreateShapes(
 		self,
@@ -1085,13 +1115,6 @@ class ArrowMarker(LineMarker):
 			stroke=stroke,
 			fill=Fill(stroke._color) if self._filled else None
 		), )
-
-
-FILLED_ARROW = ArrowMarker()
-"""A filled arrowhead of the default size."""
-
-HOLLOW_ARROW = ArrowMarker(filled=False)
-"""A hollow arrowhead of the default size, e.g. of a generalization in UML."""
 
 
 @export
@@ -1330,8 +1353,9 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 		last =        indices[-1]
 		startMarker = self._startMarker
 		endMarker =   self._endMarker
-		startLength = 0 if startMarker is None else startMarker._length
-		endLength =   0 if endMarker is None else endMarker._length
+		strokeWidth = self._stroke._width
+		startLength = 0 if startMarker is None else startMarker._length + startMarker._Overhang(strokeWidth)
+		endLength =   0 if endMarker is None else endMarker._length + endMarker._Overhang(strokeWidth)
 		if first == last and startLength + endLength > lengths[first]:
 			ratio = lengths[first] / (startLength + endLength)
 			startLength *= ratio
@@ -1352,14 +1376,22 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 				y =    tip._y - rear._y
 				size = hypot(x, y)
 				if size > shortest:
-					shapes.extend(marker._Draw(tip._x, tip._y, x / size, y / size, size, self._stroke))
+					x /= size
+					y /= size
 				else:
 					# The rear is at the front, like on a closed curve shorter than the marker.
 					_, direction = segment._PointAndDirectionAt(tipDistance, length)
+					x =    sign * direction._xOffset
+					y =    sign * direction._yOffset
 					size = abs(tipDistance - rearDistance)
-					shapes.extend(marker._Draw(
-						tip._x, tip._y, sign * direction._xOffset, sign * direction._yOffset, size, self._stroke
-					))
+
+				overhang = marker._Overhang(strokeWidth)
+				if size > 0:
+					overhang *= size / (marker._length + overhang)
+
+				shapes.extend(marker._Draw(
+					tip._x - x * overhang, tip._y - y * overhang, x, y, size - overhang, self._stroke
+				))
 
 		parts = []
 		for index in range(first, last + 1):
