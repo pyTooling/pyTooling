@@ -634,6 +634,15 @@ class Remove(Testcase):
 				self.assertListEqual(expected, ll.ToList())
 				self.assertListEqual(expected[::-1], ll.ToList(reverse=True))
 
+	def test_RemoveByIndex_Negative(self) -> None:
+		ll = LinkedList.FromValues(range(5))
+
+		self.assertEqual(4, ll.RemoveByIndex(-1).Value)
+		self.assertEqual(0, ll.RemoveByIndex(-4).Value)
+		self.assertEqual(2, ll.RemoveByIndex(-2).Value)
+		self.assertListEqual([1, 3], ll.ToList())
+		self.assertListEqual([3, 1], ll.ToList(reverse=True))
+
 	def test_RemoveByIndex_SingleNode(self) -> None:
 		node = Node(1)
 		ll =   LinkedList((node, ))
@@ -650,7 +659,7 @@ class Remove(Testcase):
 		for index, exceptionType, message in (
 			(None, ValueError, "Parameter 'index' is None."),
 			("1",  TypeError,  "Parameter 'index' is not of type 'int'."),
-			(-1,   ValueError, "Parameter 'index' is out of range."),
+			(-4,   ValueError, "Parameter 'index' is out of range."),
 			(3,    ValueError, "Parameter 'index' is out of range.")
 		):
 			with self.subTest(index=index):
@@ -1001,18 +1010,45 @@ class GetNode(Testcase):
 			_ = ll.GetNodeByIndex(2)
 
 	def test_Get_Negative(self) -> None:
-		"""A negative index is out of range, for each list length."""
-		for count in range(1, 5):
-			ll = LinkedList(Node(i) for i in range(count))
+		"""A negative index counts from the last node, as in a list."""
+		for count in range(1, 8):
+			values = list(range(count))
+			ll =     LinkedList.FromValues(values)
+
+			for index in range(-count, 0):
+				with self.subTest(count=count, index=index):
+					self.assertEqual(values[index], ll.GetNodeByIndex(index).Value)
+					self.assertEqual(values[index], ll[index])
+
+	def test_Get_Negative_OutOfRange(self) -> None:
+		for count in range(5):
+			ll = LinkedList.FromValues(range(count))
 
 			with self.subTest(count=count):
 				with self.assertRaises(ValueError) as context:
-					_ = ll.GetNodeByIndex(-1)
+					_ = ll.GetNodeByIndex(-count - 1)
 
 				self.assertEqual("Parameter 'index' is out of range.", str(context.exception))
 
 				with self.assertRaises(ValueError):
-					_ = ll[-1]
+					_ = ll[-count - 1]
+
+	def test_Set_Negative(self) -> None:
+		ll = LinkedList.FromValues((1, 2, 3))
+
+		ll[-1] = 30
+		ll[-3] = 10
+
+		self.assertListEqual([10, 2, 30], ll.ToList())
+
+	def test_Delete_Negative(self) -> None:
+		ll = LinkedList.FromValues((1, 2, 3, 4))
+
+		del ll[-2]
+		del ll[-1]
+
+		self.assertListEqual([1, 2], ll.ToList())
+		self.assertListEqual([2, 1], ll.ToList(reverse=True))
 
 
 class Search(Testcase):
@@ -1214,6 +1250,29 @@ class Iterate(Testcase):
 
 		expected = sequence[index:length - index + 1]
 		self.assertListEqual(expected, actual)
+
+	def test_Iterator(self) -> None:
+		"""Iterating a linked list returns its values, like an iteration of a list."""
+		for values in ([], [1], [1, 2, 3], [None, "a", 2.5]):
+			with self.subTest(values=values):
+				ll = LinkedList.FromValues(values)
+
+				self.assertListEqual(values, [value for value in ll])
+				self.assertListEqual(values, list(ll))
+				self.assertListEqual(values, LinkedList.FromValues(ll).ToList())
+
+	def test_Iterator_Nested(self) -> None:
+		ll = LinkedList.FromValues((1, 2))
+
+		self.assertListEqual([(1, 1), (1, 2), (2, 1), (2, 2)], [(x, y) for x in ll for y in ll])
+
+	def test_Iterator_In(self) -> None:
+		ll = LinkedList.FromValues((1, 2, 3))
+
+		self.assertTrue(1 in ll)
+		self.assertTrue(3 in ll)
+		self.assertFalse(4 in ll)
+		self.assertFalse(1 in LinkedList())
 
 	def test_IterateFromFirst_Remove(self) -> None:
 		ll = LinkedList()

@@ -51,8 +51,9 @@ Features
 * Nodes are removed at both ends of the linked list, and at any node, in constant time.
 * A removed node can be inserted again, into the same or another linked list.
 * The linked list is iterated forward and backward, from its ends or starting at any node.
+* A ``for`` loop over the linked list iterates the values, and the ``in`` operator searches a value.
 * A node is searched by a predicate, forward or backward.
-* A node or its value is accessed by its position.
+* A node or its value is accessed by its position. A negative position counts from the last node.
 * The linked list is sorted by the nodes' values or by a key function. Sorting is stable.
 * The order of the nodes can be reversed.
 * The values are converted to a :class:`list` or a :class:`tuple`, in normal or reversed order.
@@ -67,10 +68,7 @@ Missing Features
 
 Compared with :class:`list` and :class:`collections.deque`:
 
-* A linked list isn't an iterable: a ``for`` loop over the linked list itself ends with a :exc:`ValueError`, and so does
-  the ``in`` operator for a missing value. Use the methods in :ref:`STRUCT/LinkedList/Iterate` and
-  :ref:`STRUCT/LinkedList/Search` instead.
-* Negative indices and slices aren't supported.
+* Slices aren't supported.
 * There is no method to insert several nodes at once, to concatenate or to copy linked lists, to count values, or to
   rotate a linked list.
 * Two linked lists are compared by identity, not by their values.
@@ -635,6 +633,9 @@ Iterate
    .. grid-item::
       :columns: 6
 
+      A ``for`` loop over the linked list itself iterates the **values**, as for a :class:`list`. So the linked list can
+      be given to each function expecting an iterable, like :func:`sum` or :func:`max`.
+
       All iteration methods return a generator of **nodes**.
 
       A linked list is iterated from end to end:
@@ -658,6 +659,19 @@ Iterate
       :columns: 6
 
       .. tab-set::
+
+         .. tab-item:: Values
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList
+
+               linkedList = LinkedList.FromValues((1, 2, 3))
+
+               for value in linkedList:
+                 print(value)      # 1, 2, 3
+
+               print(sum(linkedList))  # 6
 
          .. tab-item:: Forward
 
@@ -842,6 +856,8 @@ Search
       predicate: a function, which gets a node and returns ``True`` for a match. With ``reverse=True``, the search
       starts at the last node, so the last matching node is returned.
 
+      To check only, if a node has a certain value, use the ``in`` operator: :pycode:`value in linkedList`.
+
       The time complexity is `O(n)`. The search stops at the first match.
 
       .. rubric:: Exceptions
@@ -965,6 +981,9 @@ Item Access
       node, and ``del`` removes the node. The node itself is returned by
       :meth:`LinkedList.GetNodeByIndex <pyTooling.LinkedList.LinkedList.GetNodeByIndex>`.
 
+      A negative position counts from the end, as for a :class:`list`: ``-1`` is the last node. That's the same for all
+      methods with a position.
+
       Assigning a value replaces the value in the existing node. It never creates a node, so the position has to exist.
 
       The time complexity is `O(1)` for the first and the last position, otherwise `O(n)`: the linked list is walked
@@ -973,8 +992,7 @@ Item Access
 
       .. rubric:: Exceptions
 
-      * :exc:`ValueError` (not :exc:`IndexError`), if the position is negative, or equal to or greater than the number
-        of nodes.
+      * :exc:`ValueError` (not :exc:`IndexError`), if the linked list has no node at this position.
 
    .. grid-item::
       :columns: 6
@@ -989,7 +1007,8 @@ Item Access
 
                linkedList = LinkedList((Node("a"), Node("b"), Node("c")))
 
-               print(linkedList[1])  # b
+               print(linkedList[1])   # b
+               print(linkedList[-1])  # c
 
          .. tab-item:: Set value
 

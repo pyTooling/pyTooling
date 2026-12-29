@@ -722,7 +722,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		Remove the node at the given position from linked list.
 
-		:param index:       Position of the node to remove.
+		:param index:       Position of the node to remove. A negative position counts from the last node (``-1``).
 		:returns:           Removed node.
 		:raises ValueError: If parameter 'index' is None.
 		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
@@ -741,7 +741,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		Access a node in the linked list by position.
 
-		:param index:          Node position to access.
+		:param index:          Node position to access. A negative position counts from the last node (``-1``).
 		:returns:              Node at the given position.
 		:raises ValueError:    If parameter 'index' is None.
 		:raises TypeError:     If parameter 'index' is not of type :class:`int`.
@@ -765,20 +765,21 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			ex.add_note("Linked list is empty.")
 			raise ex
 
-		if index == 0:
+		position = index + self._count if index < 0 else index
+		if position == 0:
 			return self._firstNode
-		elif index == self._count - 1:
+		elif position == self._count - 1:
 			return self._lastNode
-		elif index < 0 or index >= self._count:
+		elif position < 0 or position >= self._count:
 			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note(f"Linked list has {self._count} elements. Requested index: {index}.")
 			raise ex
 
-		if index < self._count / 2:
+		if position < self._count / 2:
 			pos = 1
 			node = self._firstNode._nextNode
 			while node is not None:
-				if pos == index:
+				if pos == position:
 					return node
 
 				node = node._nextNode
@@ -789,7 +790,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			pos = self._count - 2
 			node = self._lastNode._previousNode
 			while node is not None:
-				if pos == index:
+				if pos == position:
 					return node
 
 				node = node._previousNode
@@ -987,11 +988,27 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		return self._count
 
+	def __iter__(self) -> Generator[_NodeValue, None, None]:
+		"""
+		Iterate the values of all nodes, from the first to the last node.
+
+		Operator ``in`` uses it to check, if a node has a value.
+
+		:returns: A generator to iterate the values.
+
+		.. seealso::
+
+		   :meth:`IterateFromFirst`, :meth:`IterateFromLast`
+		      |rarr| Iterate the nodes instead of their values.
+		"""
+		for node in self.IterateFromFirst():
+			yield node._value
+
 	def __getitem__(self, index: int) -> _NodeValue:
 		"""
 		Access a node's value by its index.
 
-		:param index:       Node index to access.
+		:param index:       Node index to access. A negative index counts from the last node (``-1``).
 		:returns:           Node's value at the given index.
 		:raises ValueError: If parameter 'index' is out of range.
 
@@ -1005,8 +1022,9 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		Set the value of node at the given position.
 
-		:param index: Index of the node to modify.
-		:param value: New value for the node's value addressed by index.
+		:param index:       Index of the node to modify. A negative index counts from the last node (``-1``).
+		:param value:       New value for the node's value addressed by index.
+		:raises ValueError: If parameter 'index' is out of range.
 		"""
 		self.GetNodeByIndex(index)._value = value
 
@@ -1014,7 +1032,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		Remove a node at the given index.
 
-		:param index:       Index of the node to remove.
+		:param index:       Index of the node to remove. A negative index counts from the last node (``-1``).
 		:raises ValueError: If parameter 'index' is out of range.
 		"""
 		self.GetNodeByIndex(index).Remove()

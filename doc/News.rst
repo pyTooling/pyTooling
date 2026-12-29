@@ -51,6 +51,10 @@ Version 10.x (2026)
 
      * :meth:`~pyTooling.LinkedList.LinkedList.FromValues` creates a linked list from values, a new node for each value.
      * :meth:`~pyTooling.LinkedList.LinkedList.RemoveByIndex` removes the node at a position, and returns it.
+     * A negative index counts from the last node, as in a :class:`list`: ``linkedList[-1]``. It raised an
+       :exc:`~pyTooling.LinkedList.InternalError`.
+     * A ``for`` loop over a linked list iterates its values, and ``value in linkedList`` searches a value. Both ended
+       with a :exc:`ValueError` after the last node.
 
    * :mod:`pyTooling.TerminalUI`
 
@@ -82,8 +86,6 @@ Version 10.x (2026)
 
      * :meth:`~pyTooling.LinkedList.LinkedList.Reverse` didn't change the references to the previous nodes. After
        reversing a list, iterating backwards, a second call or removing the last node gave wrong results or lost nodes.
-     * A negative index raises a :exc:`ValueError` like any other index out of range, instead of an
-       :exc:`~pyTooling.LinkedList.InternalError`.
 
    * :mod:`pyTooling.Cartesian2D.Render.SVG`
 
