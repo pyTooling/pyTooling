@@ -30,6 +30,11 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.Cartesian2D.Render.SVG`
+
+     * :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` cut off the tip of an acute corner's outline, if it was
+       longer than 4 times the stroke's width, e.g. of a long arrowhead. The limit is 10 times now, as in TikZ.
+
    * :mod:`pyTooling.TerminalUI`
 
      * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` reported a mistyped command or option as a

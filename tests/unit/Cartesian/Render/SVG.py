@@ -108,6 +108,7 @@ class Document(Testcase):
 		self.assertEqual("100pt", root.get("width"))
 		self.assertEqual("50pt", root.get("height"))
 		self.assertEqual("0 0 100 50", root.get("viewBox"))
+		self.assertEqual("10", root.get("stroke-miterlimit"))
 		self.assertEqual(0, len(root))
 
 	def test_Up(self) -> None:

@@ -163,6 +163,9 @@ the page it is embedded in, so it suits light and dark pages. An element without
 fills by default. A font's family is written as is, so a generic family like ``monospace`` or a font name both work.
 Texts stay text: they can be selected and searched in the image.
 
+The outline of an acute corner ends in a tip up to 10 times the stroke's width long (``stroke-miterlimit="10"``), as in
+TikZ; a longer tip is cut off.
+
 
 .. _RENDER/Cartesian2D/TikZ:
 
@@ -297,6 +300,9 @@ ellipse's and a wedge's angles add the frame's rotation, and a text's lines are 
 resolves a generic family and an installed font name.
 
 .. attention::
+
+   In a PNG image of matplotlib, the tip of an acute corner's outline is cut off, if it's longer than 4 times the
+   stroke's width; in a PDF image, if it's longer than 10 times, as by the other renderers.
 
    matplotlib doesn't draw small caps: a text with a font with
    :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` is drawn in the font's normal letters. In an SVG image of
