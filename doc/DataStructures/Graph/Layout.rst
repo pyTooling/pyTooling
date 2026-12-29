@@ -90,7 +90,7 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
    channelMargin`` for one track). Where an edge enters a box from a channel, the channel reserves the room of an
-   arrowhead (``arrowLength``) in addition, so the nearest track keeps ``channelMargin`` from the arrowhead's base; a
+   arrowhead (``arrowLength``) in addition, so the nearest track stays clear of the arrowhead; a
    reversed edge enters its box from the channel's other side. Two edges or buses, whose ends mirror each other in a
    channel, overlap in either order: one of them gets a dogleg, a vertical line, on which it changes its track. A long
    edge runs vertically through each rank it passes.
@@ -1504,10 +1504,7 @@ default an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` at the dest
 (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each vertex a
 :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its :ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The
 edges come first, so the boxes are drawn on top of them; each group's or rectangle's value is its edge or vertex. All of
-them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift. An arrowhead is as long as the
-room the layout reserved for it (:attr:`GraphLayout.ArrowLength <pyTooling.Graph.Layout.GraphLayout.ArrowLength>`), like
-a label is written in the layout's font; the builder's ``arrowLength`` draws shorter heads, and
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` raises :exc:`ValueError` for a head longer than the room.
+them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift.
 
 The builder's corner forms (:ref:`corner cutting <STRUCT/Cartesian2D/CornerCutting>`) change the drawing only, not the
 layout. With ``edgeCorner``, a route is drawn as a :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut by
@@ -1553,19 +1550,24 @@ beside sharp pseudo-states; ``None`` keeps the box a :class:`~pyTooling.Cartesia
 
 The ends of all edges are selected by the parameters ``edgeStartMarker`` and ``edgeEndMarker``: any :ref:`line marker
 <STRUCT/Cartesian2D/LineMarkers>`, or ``None`` for no marker. By default, an edge has no marker at its start and a
-:data:`~pyTooling.Cartesian2D.Drawing.FILLED_ARROW` at its end. A filled arrowhead is ``arrowLength`` long and
-``arrowWidth`` wide, any other marker has its own size. A marker is drawn with a solid outline, also at a dashed edge.
+filled arrowhead at its end, 8 long and 6 wide. A marker is drawn with a solid outline, also at a dashed edge. The
+layout reserves the room of an arrowhead at an edge's end by its parameter ``arrowLength``: a longer marker needs a layout with
+a larger one, so it doesn't reach into the lines of the channel.
 
 .. code-block:: python
 
-   from pyTooling.Cartesian2D.Drawing import FILLED_ARROW, OPEN_ARROW
+   from pyTooling.Cartesian2D.Drawing import ArrowMarker, OpenArrowMarker
 
-   canvas = CanvasBuilder(edgeEndMarker=OPEN_ARROW).Build(layout)
-   canvas = CanvasBuilder(edgeStartMarker=FILLED_ARROW).Build(layout)  # arrowheads at both ends
-   canvas = CanvasBuilder(edgeEndMarker=None).Build(layout)            # lines without arrowheads
+   canvas = CanvasBuilder(edgeEndMarker=OpenArrowMarker()).Build(layout)
+   canvas = CanvasBuilder(edgeStartMarker=ArrowMarker()).Build(layout)  # arrowheads at both ends
+   canvas = CanvasBuilder(edgeEndMarker=None).Build(layout)             # lines without arrowheads
 
-A derived class selects the markers per edge by overriding ``_EdgeStartMarker()`` and ``_EdgeEndMarker()``. Both get the
-edge's route and the length of a filled arrowhead, like for the relations of a UML class diagram:
+   # larger arrowheads, and the room for them
+   layout = LayeredLayout(arrowLength=12).Compute(graph)
+   canvas = CanvasBuilder(edgeEndMarker=ArrowMarker(12, 8)).Build(layout)
+
+A derived class selects the markers per edge by overriding ``_EdgeStartMarker()`` and ``_EdgeEndMarker()``, like for
+the relations of a UML class diagram:
 
 .. pytooling:canvas::
    :caption: A class diagram, whose edges have markers by their kind.
@@ -1576,11 +1578,14 @@ edge's route and the length of a filled arrowhead, like for the relations of a U
    from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 
    class ClassDiagramBuilder(CanvasBuilder):
-     def _EdgeStartMarker(self, route, arrowLength):
-       return {"composition": FILLED_DIAMOND, "aggregation": HOLLOW_DIAMOND}.get(route.Edge["kind"], None)
+     _START_MARKERS = {"composition": DiamondMarker(), "aggregation": DiamondMarker(filled=False)}
+     _END_MARKERS =   {"generalization": ArrowMarker(filled=False), "dependency": OpenArrowMarker()}
 
-     def _EdgeEndMarker(self, route, arrowLength):
-       return {"generalization": HOLLOW_ARROW, "dependency": OPEN_ARROW}.get(route.Edge["kind"], None)
+     def _EdgeStartMarker(self, route):
+       return self._START_MARKERS.get(route.Edge["kind"], None)
+
+     def _EdgeEndMarker(self, route):
+       return self._END_MARKERS.get(route.Edge["kind"], None)
 
      def _EdgeStroke(self, route):
        isDashed = route.Edge["kind"] == "dependency"
@@ -1686,7 +1691,7 @@ out of its side of the frame, and the label writes the port's label in the layou
 (:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, offset from the frame's top
 left corner). An edge to a vertex left out starts or ends at the frame's port.
 
-The styles are keyword parameters of the builder (strokes, fills, line markers, arrowhead and junction size). A derived
+The styles are keyword parameters of the builder (strokes, fills, line markers, junction size). A derived
 class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``,
 ``_RegionSeparatorStroke()``, ``_LabelFill()``, ``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeStartMarker()``,
 ``_EdgeEndMarker()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``,

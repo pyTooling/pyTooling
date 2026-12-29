@@ -57,14 +57,15 @@ from __future__                    import annotations
 
 from math                          import hypot
 from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence, Union
+from warnings                      import warn
 
 from pyTooling.Common              import getFullyQualifiedName
-from pyTooling.Decorators          import export, readonly
+from pyTooling.Decorators          import deprecated, export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D, Corner
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, LineMarker, ArrowMarker, FILLED_ARROW, \
+from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, LineMarker, ArrowMarker, \
                                           LineSegment2D, Circle, Path, CorneredPolygon, Polyline, Rectangle, Text, \
                                           TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
@@ -104,9 +105,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	  :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut by the corner form, the shapes of the
 	  :attr:`EdgeStartMarker` and the :attr:`EdgeEndMarker`, and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle`
 	  per junction, where the edge branches off its bus. By default, an edge has no marker at its start, and a filled
-	  arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` at its end, as long as :attr:`ArrowLength`, by default the
-	  layout's :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`. The line starts at the source's port and the
-	  arrowhead's tip is at the destination's port: both are copies of the ports' absolute positions. The line has an
+	  arrowhead at its end, a :class:`~pyTooling.Cartesian2D.Drawing.Polygon`. The line starts at the source's port and
+	  the arrowhead's drawn tip is at the destination's port. The line has an
 	  :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, whose ID is the label's index in
 	  :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: its text in the layout's font is centered in the
 	  label's box.
@@ -145,8 +145,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	_vertexFill:      Nullable[Fill]        #: Area of the boxes.
 	_labelFill:       Fill                  #: Glyphs of the labels.
 	_edgeStroke:      Stroke                #: Line of the edges, and outline of their markers.
-	_arrowLength:     Nullable[float]       #: Length of an arrowhead, if shorter than the layout's arrow length.
-	_arrowWidth:      float                 #: Width of an arrowhead.
 	_junctionSize:    float                 #: Diameter of a junction's dot.
 	_groupStroke:     Stroke                #: Outline of the groups.
 	_frameStroke:     Stroke                #: Outline of the layout's frame.
@@ -164,20 +162,20 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		labelFill:       Fill = Fill(RGBAColor(0, 0, 0)),
 		edgeStroke:      Stroke = Stroke(1, RGBAColor(0, 0, 0)),
 		arrowLength:     Nullable[float] = None,
-		arrowWidth:      float = 6,
+		arrowWidth:      Nullable[float] = None,
 		junctionSize:    float = 5,
 		groupStroke:     Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed),
 		frameStroke:     Stroke = Stroke(1, RGBAColor(0, 0, 0)),
 		vertexCorner:    Nullable[Corner] = None,
 		edgeCorner:      Nullable[Corner] = None,
 		edgeStartMarker: Nullable[LineMarker] = None,
-		edgeEndMarker:   Nullable[LineMarker] = FILLED_ARROW
+		edgeEndMarker:   Nullable[LineMarker] = ArrowMarker()
 	) -> None:
 		"""
 		Initializes a canvas builder with its styles.
 
-		The size of the marker :data:`~pyTooling.Cartesian2D.Drawing.FILLED_ARROW` is given by ``arrowLength`` and
-		``arrowWidth``, any other marker has its own size.
+		The parameters ``arrowLength`` and ``arrowWidth`` are deprecated: ``edgeEndMarker=ArrowMarker(length, width)`` gives
+		the size of the arrowheads. They are removed in v11.0.0; using one emits a :exc:`DeprecationWarning`.
 
 		:param margin:          Optional, distance between the layout and the canvas' border. Default: ``10``.
 		:param vertexStroke:    Optional, outline of the boxes. Default: a black line of width ``1``.
@@ -185,10 +183,10 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param labelFill:       Optional, glyphs of the labels. Default: black.
 		:param edgeStroke:      Optional, line of the edges, and outline of their markers, which are filled in its color.
 		                        Default: a black line of width ``1``.
-		:param arrowLength:     Optional, length of a filled arrowhead along its edge; at most the layout's arrow length.
-		                        Default: ``None``, the layout's
-		                        :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`.
-		:param arrowWidth:      Optional, width of a filled arrowhead across its edge. Default: ``6``.
+		:param arrowLength:     Optional, deprecated, length of a filled arrowhead at the end of the edges. Default:
+		                        ``None``.
+		:param arrowWidth:      Optional, deprecated, width of a filled arrowhead at the end of the edges. Default:
+		                        ``None``.
 		:param junctionSize:    Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
 		:param groupStroke:     Optional, outline of the groups. Default: a black dashed line of width ``1``.
 		:param frameStroke:     Optional, outline of the layout's frame. Default: a black line of width ``1``.
@@ -197,8 +195,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:param edgeCorner:      Optional, corner form of the routes' bends, limited to half the shorter line at a bend.
 		                        Default: ``None``, straight lines.
 		:param edgeStartMarker: Optional, marker at the start of the edges, or ``None`` for no marker. Default: ``None``.
-		:param edgeEndMarker:   Optional, marker at the end of the edges, or ``None`` for no marker. Default:
-		                        :data:`~pyTooling.Cartesian2D.Drawing.FILLED_ARROW`.
+		:param edgeEndMarker:   Optional, marker at the end of the edges, or ``None`` for no marker. Default: a filled
+		                        arrowhead, 8 long and 6 wide.
 		:raises ValueError:     If parameter 'margin' is None.
 		:raises TypeError:      If parameter 'margin' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:     If parameter 'margin' is negative.
@@ -211,7 +209,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:raises TypeError:      If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
 		:raises TypeError:      If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:     If parameter 'arrowLength' isn't positive.
-		:raises ValueError:     If parameter 'arrowWidth' is None.
 		:raises TypeError:      If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:     If parameter 'arrowWidth' isn't positive.
 		:raises ValueError:     If parameter 'junctionSize' is None.
@@ -227,6 +224,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		                        :class:`~pyTooling.Cartesian2D.Drawing.LineMarker`.
 		:raises TypeError:      If parameter 'edgeEndMarker' is not of type
 		                        :class:`~pyTooling.Cartesian2D.Drawing.LineMarker`.
+		:raises ValueError:     If parameter 'edgeEndMarker' is given together with a deprecated size parameter.
 		"""
 		if margin is None:
 			raise ValueError("Parameter 'margin' is None.")
@@ -265,30 +263,30 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(edgeStroke)}'.")
 			raise ex
 
-		if arrowLength is not None:
-			if not isinstance(arrowLength, (float, int)):
-				ex = TypeError("Parameter 'arrowLength' is not of type 'float' or 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(arrowLength)}'.")
-				raise ex
-			elif arrowLength <= 0:
-				ex = ValueError("Parameter 'arrowLength' isn't positive.")
-				ex.add_note(f"Got value '{arrowLength}'.")
-				raise ex
-
 		for name, size in (
-			("arrowWidth",   arrowWidth),
-			("junctionSize", junctionSize)
+			("arrowLength", arrowLength),
+			("arrowWidth",  arrowWidth)
 		):
-			if size is None:
-				raise ValueError(f"Parameter '{name}' is None.")
-			elif not isinstance(size, (float, int)):
-				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
-				raise ex
-			elif size <= 0:
-				ex = ValueError(f"Parameter '{name}' isn't positive.")
-				ex.add_note(f"Got value '{size}'.")
-				raise ex
+			if size is not None:
+				if not isinstance(size, (float, int)):
+					ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
+					raise ex
+				elif size <= 0:
+					ex = ValueError(f"Parameter '{name}' isn't positive.")
+					ex.add_note(f"Got value '{size}'.")
+					raise ex
+
+		if junctionSize is None:
+			raise ValueError("Parameter 'junctionSize' is None.")
+		elif not isinstance(junctionSize, (float, int)):
+			ex = TypeError("Parameter 'junctionSize' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(junctionSize)}'.")
+			raise ex
+		elif junctionSize <= 0:
+			ex = ValueError("Parameter 'junctionSize' isn't positive.")
+			ex.add_note(f"Got value '{junctionSize}'.")
+			raise ex
 
 		for name, stroke in (
 			("groupStroke", groupStroke),
@@ -319,13 +317,28 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
 				raise ex
 
+		if arrowLength is not None or arrowWidth is not None:
+			if edgeEndMarker is None or edgeEndMarker != ArrowMarker():
+				ex = ValueError("Parameter 'arrowLength' or 'arrowWidth' is given together with parameter 'edgeEndMarker'.")
+				ex.add_note("Give the arrowhead's size to the marker: 'edgeEndMarker=ArrowMarker(length, width)'.")
+				raise ex
+
+			warn(
+				"Parameters 'arrowLength' and 'arrowWidth' of 'CanvasBuilder' are deprecated since pyTooling v10.11.0, use "
+				"'edgeEndMarker=ArrowMarker(length, width)'. They're removed in pyTooling v11.",
+				DeprecationWarning,
+				stacklevel=2
+			)
+			edgeEndMarker = ArrowMarker(
+				edgeEndMarker._length if arrowLength is None else arrowLength,
+				edgeEndMarker._width if arrowWidth is None else arrowWidth
+			)
+
 		self._margin =          margin
 		self._vertexStroke =    vertexStroke
 		self._vertexFill =      vertexFill
 		self._labelFill =       labelFill
 		self._edgeStroke =      edgeStroke
-		self._arrowLength =     arrowLength
-		self._arrowWidth =      arrowWidth
 		self._junctionSize =    junctionSize
 		self._groupStroke =     groupStroke
 		self._frameStroke =     frameStroke
@@ -380,22 +393,34 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		return self._edgeStroke
 
 	@readonly
+	@deprecated(
+		"Property 'CanvasBuilder.ArrowLength' is deprecated since pyTooling v10.11.0, use 'CanvasBuilder.EdgeEndMarker'. "
+		"It's removed in pyTooling v11."
+	)
 	def ArrowLength(self) -> Nullable[float]:
 		"""
-		Read-only property to access the length of an arrowhead (:attr:`_arrowLength`).
+		Read-only property to return the length of the marker at the end of the edges.
 
-		:returns: The length along the edge, or ``None``, if an arrowhead is as long as the layout's arrow length.
+		This property is deprecated; it is removed in v11.0.0. Use :attr:`EdgeEndMarker`.
+
+		:returns: The length along the edge, or ``None``, if the edges have no marker at their end.
 		"""
-		return self._arrowLength
+		return None if self._edgeEndMarker is None else self._edgeEndMarker._length
 
 	@readonly
-	def ArrowWidth(self) -> float:
+	@deprecated(
+		"Property 'CanvasBuilder.ArrowWidth' is deprecated since pyTooling v10.11.0, use 'CanvasBuilder.EdgeEndMarker'. "
+		"It's removed in pyTooling v11."
+	)
+	def ArrowWidth(self) -> Nullable[float]:
 		"""
-		Read-only property to access the width of an arrowhead (:attr:`_arrowWidth`).
+		Read-only property to return the width of the marker at the end of the edges.
 
-		:returns: The width across the edge.
+		This property is deprecated; it is removed in v11.0.0. Use :attr:`EdgeEndMarker`.
+
+		:returns: The width across the edge, or ``None``, if the edges have no marker at their end.
 		"""
-		return self._arrowWidth
+		return None if self._edgeEndMarker is None else self._edgeEndMarker._width
 
 	@readonly
 	def JunctionSize(self) -> float:
@@ -447,9 +472,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		Read-only property to access the marker at the start of the edges (:attr:`_edgeStartMarker`).
 
-		:data:`~pyTooling.Cartesian2D.Drawing.FILLED_ARROW` is drawn as long as :attr:`ArrowLength` and as wide as
-		:attr:`ArrowWidth`.
-
 		:returns: The marker, or ``None`` for no marker.
 		"""
 		return self._edgeStartMarker
@@ -458,9 +480,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	def EdgeEndMarker(self) -> Nullable[LineMarker]:
 		"""
 		Read-only property to access the marker at the end of the edges (:attr:`_edgeEndMarker`).
-
-		:data:`~pyTooling.Cartesian2D.Drawing.FILLED_ARROW`, the default, is drawn as long as :attr:`ArrowLength` and as
-		wide as :attr:`ArrowWidth`.
 
 		:returns: The marker, or ``None`` for no marker.
 		"""
@@ -474,9 +493,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:            A new canvas, whose y-axis points down.
 		:raises ValueError:  If parameter 'layout' is None.
 		:raises TypeError:   If parameter 'layout' is not of type :class:`~pyTooling.Graph.Layout.GraphLayout`.
-		:raises ValueError:  If the builder's :attr:`ArrowLength` is longer than the layout's
-		                     :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`. |br|
-		                     Compute the layout with an arrow length at least as long, or shorten the builder's.
 		:raises LayoutError: If all points of a route are the same point.
 		"""
 		if layout is None:
@@ -485,14 +501,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex = TypeError("Parameter 'layout' is not of type 'GraphLayout'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(layout)}'.")
 			raise ex
-		elif self._arrowLength is not None and self._arrowLength > layout._arrowLength:
-			ex = ValueError("Parameter 'layout' reserves less room than the builder's arrowhead length.")
-			ex.add_note(f"Got arrow length '{layout._arrowLength}' of the layout.")
-			ex.add_note(f"Got arrow length '{self._arrowLength}' of the builder.")
-			ex.add_note("Compute the layout with an arrow length at least as long, or shorten the builder's.")
-			raise ex
-
-		arrowLength = layout._arrowLength if self._arrowLength is None else self._arrowLength
 
 		box = layout.BoundingBox
 		canvas = Canvas2D(
@@ -579,7 +587,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				route,
 				vertexShapes.get(edge._source, frame)._ports[sourceID].AbsolutePosition,
 				vertexShapes.get(edge._destination, frame)._ports[destinationID].AbsolutePosition,
-				arrowLength,
 				layout,
 				xOffset,
 				yOffset
@@ -592,13 +599,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	def _DrawEdge(
 		self,
-		route:       EdgeRoute,
-		start:       Point2D[float],
-		end:         Point2D[float],
-		arrowLength: float,
-		layout:      GraphLayout,
-		xOffset:     float,
-		yOffset:     float
+		route:   EdgeRoute,
+		start:   Point2D[float],
+		end:     Point2D[float],
+		layout:  GraphLayout,
+		xOffset: float,
+		yOffset: float
 	) -> Group2D[float]:
 		"""
 		Return the group an edge's route becomes: a line with the edge's labels, the shapes of the markers at its start and
@@ -618,8 +624,7 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 		:param route:        The edge's route.
 		:param start:        Absolute position of the source's port, where the route starts.
-		:param end:          Absolute position of the destination's port, where the arrowhead's tip is.
-		:param arrowLength:  Length of an arrowhead along the edge.
+		:param end:          Absolute position of the destination's port, where the arrowhead's drawn tip is.
 		:param layout:       The layout, whose font the label is written in.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
@@ -644,8 +649,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		routeLine = Polyline(
 			(start, *(Point2D(x, y) for x, y in zip(innerX, innerY)), end),
 			stroke=stroke,
-			startMarker=self._EdgeStartMarker(route, arrowLength),
-			endMarker=self._EdgeEndMarker(route, arrowLength)
+			startMarker=self._EdgeStartMarker(route),
+			endMarker=self._EdgeEndMarker(route)
 		)
 		drawn, markers = routeLine._DrawnParts()
 		if drawn is not None:
@@ -1274,35 +1279,27 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return self._edgeStroke
 
-	def _EdgeStartMarker(self, route: EdgeRoute, arrowLength: float) -> Nullable[LineMarker]:
+	def _EdgeStartMarker(self, route: EdgeRoute) -> Nullable[LineMarker]:
 		"""
 		Return the marker at the start of an edge, at its source.
 
 		A derived class overrides this method to choose the marker of each edge, e.g. a diamond for a UML composition.
 
-		:param route:       The edge's route.
-		:param arrowLength: Length of an arrowhead: :attr:`ArrowLength`, or the layout's arrow length.
-		:returns:           The marker, :attr:`EdgeStartMarker` by default; ``None`` for no marker.
+		:param route: The edge's route.
+		:returns:     The marker, :attr:`EdgeStartMarker` by default; ``None`` for no marker.
 		"""
-		if self._edgeStartMarker is FILLED_ARROW:
-			return ArrowMarker(arrowLength, self._arrowWidth)
-
 		return self._edgeStartMarker
 
-	def _EdgeEndMarker(self, route: EdgeRoute, arrowLength: float) -> Nullable[LineMarker]:
+	def _EdgeEndMarker(self, route: EdgeRoute) -> Nullable[LineMarker]:
 		"""
 		Return the marker at the end of an edge, at its destination.
 
 		A derived class overrides this method to choose the marker of each edge, e.g. a hollow arrowhead for a UML
 		generalization.
 
-		:param route:       The edge's route.
-		:param arrowLength: Length of an arrowhead: :attr:`ArrowLength`, or the layout's arrow length.
-		:returns:           The marker, :attr:`EdgeEndMarker` by default; ``None`` for no marker.
+		:param route: The edge's route.
+		:returns:     The marker, :attr:`EdgeEndMarker` by default; ``None`` for no marker.
 		"""
-		if self._edgeEndMarker is FILLED_ARROW:
-			return ArrowMarker(arrowLength, self._arrowWidth)
-
 		return self._edgeEndMarker
 
 	def _EdgeLabelFill(self, label: EdgeLabelPlacement) -> Fill:
