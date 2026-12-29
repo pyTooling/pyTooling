@@ -1551,8 +1551,8 @@ beside sharp pseudo-states; ``None`` keeps the box a :class:`~pyTooling.Cartesia
 The ends of all edges are selected by the parameters ``edgeStartMarker`` and ``edgeEndMarker``: any :ref:`line marker
 <STRUCT/Cartesian2D/LineMarkers>`, or ``None`` for no marker. By default, an edge has no marker at its start and a
 filled arrowhead at its end, 8 long and 6 wide. A marker is drawn with a solid outline, also at a dashed edge. The
-layout reserves the room of an arrowhead at an edge's end by its parameter ``arrowLength``: a longer marker needs a layout with
-a larger one, so it doesn't reach into the lines of the channel.
+layout reserves the room of an arrowhead at an edge's end by its parameter ``arrowLength``: a longer marker needs a
+layout with a larger one, so it doesn't reach into the lines of the channel.
 
 .. code-block:: python
 
