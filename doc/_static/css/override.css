@@ -126,3 +126,28 @@ section > p,
 html.writer-html5 .rst-content dl[class]:not(.option-list):not(.field-list):not(.footnote):not(.citation):not(.glossary):not(.simple) .property {
 	display: inline;  /* inline-block; */
 }
+
+/* The Python module index in two columns, as the general index. */
+table.modindextable,
+table.modindextable > tbody {
+	display: block;
+}
+
+table.modindextable > tbody {
+	column-count: 2;
+	column-gap: 2em;
+}
+
+table.modindextable tr {
+	break-inside: avoid;
+}
+
+table.modindextable tr.cap {
+	break-after: avoid;
+}
+
+@media (max-width: 768px) {
+	table.modindextable > tbody {
+		column-count: 1;
+	}
+}
