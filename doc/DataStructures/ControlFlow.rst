@@ -17,23 +17,12 @@ C++ function, or a Python code object. The calls between functions are described
    :depth: 2
 
 .. rubric:: Example Control Flow Graph:
-.. mermaid::
+.. pytooling:canvas::
    :caption: The control flow graph of a loop holding an ``if``/``else``, numbered like GCC numbers its blocks.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph TD
-     E(["entry"]); X(["exit"])
-     B2["2: s = 0; i = 0"]; B3{"3: i < n"}; B4{"4: i % 2"}
-     B5["5: s += i"]; B6["6: s -= i"]; B7["7: i++"]; B8["8: return s"]
+   from GraphDrawing import drawExampleControlFlowGraph
 
-     E --> B2 --> B3
-     B3 -->|FallThrough| B4
-     B3 -->|Jump| B8 --> X
-     B4 -->|FallThrough| B5 -->|Jump| B7
-     B4 -->|Jump| B6 --> B7
-     B7 -->|Jump| B3
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
+   canvas = drawExampleControlFlowGraph()
 
 .. code-block:: C
 

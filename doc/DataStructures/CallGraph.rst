@@ -17,20 +17,13 @@ leads from the calling function to the called function, so a recursion is a cycl
    :depth: 2
 
 .. rubric:: Example Call Graph:
-.. mermaid::
-   :caption: The call graph of a C program with the counts of a run. The call through a function pointer (dotted) is
+.. pytooling:canvas::
+   :caption: The call graph of a C program with the counts of a run. The call through a function pointer (dashed) is
              indirect, ``printf`` (rounded) is defined in a library.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph LR
-     M["main"]; S["Sum"]; L["Leaf"]; F["Fib"]; A["Apply"]; P(["printf"])
+   from GraphDrawing import drawExampleCallGraph
 
-     M -->|1| S -->|4| L
-     M -->|1| F -->|14| F
-     M -->|1| A -.->|1| L
-     M -->|3| P
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
+   canvas = drawExampleCallGraph()
 
 .. code-block:: C
 

@@ -226,22 +226,22 @@ A vector is a :class:`~pyTooling.Cartesian2D.Vector2D` or an :class:`~pyTooling.
 .. pytooling:canvas::
    :caption: A point plus an offset is a point, a point minus a point is an offset.
 
-   ink = Fill(CurrentColor())
+   from DrawingStyles import DASHED_LINE, INK
 
    start = Point2D(0, 0)
    moved = start + Offset2D(140, 40)
-   LineSegment2D(start, moved, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+   LineSegment2D(start, moved, stroke=DASHED_LINE, parent=canvas)
 
    direction = (moved - start).Normalized()
    side =      Offset2D(-direction.YOffset, direction.XOffset)
-   Triangle(moved, moved - direction * 9 + side * 3, moved - direction * 9 - side * 3, fill=ink, parent=canvas)
+   Triangle(moved, moved - direction * 9 + side * 3, moved - direction * 9 - side * 3, fill=INK, parent=canvas)
 
    for point in (start, moved):
-     Circle(point, 2.5, fill=ink, parent=canvas)
+     Circle(point, 2.5, fill=INK, parent=canvas)
 
-   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=ink, parent=canvas)
-   Text(Point2D(146, 36), "moved", fill=ink, parent=canvas)
-   Text(Point2D(68, 26), "offset", alignment=TextAlignment.Center, rotation=15.9, fill=ink, parent=canvas)
+   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=INK, parent=canvas)
+   Text(Point2D(146, 36), "moved", fill=INK, parent=canvas)
+   Text(Point2D(68, 26), "offset", alignment=TextAlignment.Center, rotation=15.9, fill=INK, parent=canvas)
 
 .. code-block:: Python
 
@@ -590,16 +590,15 @@ number of points, :meth:`~pyTooling.Cartesian2D.BoundingBox2D.FromBoxes` any num
 .. pytooling:canvas::
    :caption: The bounding boxes of the triangle and the circle of the example, and their union (orange).
 
-   pen =  Stroke(1, CurrentColor())
-   area = Fill(RGBAColor(70, 130, 180, 0.3))
+   from DrawingStyles import ACCENT, AREA, DASHED_LINE, LINE
 
-   triangle = Triangle(Point2D(0, 0), Point2D(80, 0), Point2D(40, 60), stroke=pen, fill=area, parent=canvas)
-   bubble =   Circle(Point2D(100, 20), 20, stroke=pen, fill=area, parent=canvas)
+   triangle = Triangle(Point2D(0, 0), Point2D(80, 0), Point2D(40, 60), stroke=LINE, fill=AREA, parent=canvas)
+   bubble =   Circle(Point2D(100, 20), 20, stroke=LINE, fill=AREA, parent=canvas)
 
    union = triangle.BoundingBox.Union(bubble.BoundingBox)
-   Rectangle(*union.ToRectangle().Points, stroke=Stroke(1, RGBAColor(230, 120, 30), LineStyle.Dashed), parent=canvas)
+   Rectangle(*union.ToRectangle().Points, stroke=Stroke(1, ACCENT, LineStyle.Dashed), parent=canvas)
    for box in (triangle.BoundingBox, bubble.BoundingBox):
-     Rectangle(*box.ToRectangle().Points, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+     Rectangle(*box.ToRectangle().Points, stroke=DASHED_LINE, parent=canvas)
 
 Like an offset, a bounding box compares with ``==`` and ``!=``, and ``Copy()``, :func:`copy.copy` and
 :func:`copy.deepcopy` return an independent one.
@@ -677,26 +676,25 @@ Points and results are in absolute coordinates.
    :caption: The line of the example in Hesse normal form: the distance ``d`` from the origin along the normal, and the
              signed distance of a point.
 
-   ink =    Fill(CurrentColor())
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT_FILL, ACCENT_LINE, DASHED_LINE, INK, LINE
 
    line =  Line2D.FromPoints(Point2D(40, 20), Point2D(120, -40))
    foot =  line.Project(Point2D(0, 0))
    along = Offset2D(-line.Normal.YOffset, line.Normal.XOffset)
-   LineSegment2D(foot - along * 80, foot + along * 110, stroke=Stroke(1, CurrentColor()), parent=canvas)
-   LineSegment2D(Point2D(0, 0), foot, stroke=Stroke(1, accent), parent=canvas)
+   LineSegment2D(foot - along * 80, foot + along * 110, stroke=LINE, parent=canvas)
+   LineSegment2D(Point2D(0, 0), foot, stroke=ACCENT_LINE, parent=canvas)
 
    point = Point2D(100, 100)
-   LineSegment2D(point, line.Project(point), stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+   LineSegment2D(point, line.Project(point), stroke=DASHED_LINE, parent=canvas)
 
    for dot in (Point2D(0, 0), foot, point, line.Project(point)):
-     Circle(dot, 2.5, fill=ink, parent=canvas)
+     Circle(dot, 2.5, fill=INK, parent=canvas)
 
-   Text(Point2D(-6, -4), "origin", alignment=TextAlignment.Right, fill=ink, parent=canvas)
-   Text(Point2D(4, 18), "d", alignment=TextAlignment.Right, fill=Fill(accent), parent=canvas)
-   Text(Point2D(106, 98), "point", fill=ink, parent=canvas)
-   Text(Point2D(78, 56), "signed distance", fill=ink, parent=canvas)
-   Text(Point2D(-70, 110), "nx * x + ny * y = d", fill=ink, parent=canvas)
+   Text(Point2D(-6, -4), "origin", alignment=TextAlignment.Right, fill=INK, parent=canvas)
+   Text(Point2D(4, 18), "d", alignment=TextAlignment.Right, fill=ACCENT_FILL, parent=canvas)
+   Text(Point2D(106, 98), "point", fill=INK, parent=canvas)
+   Text(Point2D(78, 56), "signed distance", fill=INK, parent=canvas)
+   Text(Point2D(-70, 110), "nx * x + ny * y = d", fill=INK, parent=canvas)
 
 Two axis-parallel lines are derived classes with a fixed normal. They keep their coordinate as given, an integer stays
 an integer:
@@ -778,17 +776,16 @@ Mirroring at the diagonal ``x = y`` swaps the coordinates, up to rounding:
 .. pytooling:canvas::
    :caption: A polygon mirrored at the diagonal ``x = y``.
 
-   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
-   area = Fill(RGBAColor(70, 130, 180, 0.3))
+   from DrawingStyles import AREA, DASHED_LINE, LINE
 
    mirror = Line2D.FromPoints(Point2D(0, 0), Point2D(1, 1))
-   LineSegment2D(Point2D(-10, -10), Point2D(130, 130), stroke=aux, parent=canvas)
+   LineSegment2D(Point2D(-10, -10), Point2D(130, 130), stroke=DASHED_LINE, parent=canvas)
 
    flag = Polygon(
      (Point2D(30, 0), Point2D(110, 0), Point2D(110, 40), Point2D(80, 20), Point2D(30, 20)),
-     stroke=Stroke(1, CurrentColor()), fill=area, parent=canvas
+     stroke=LINE, fill=AREA, parent=canvas
    )
-   image = flag.Copy().MirrorAt(mirror)
+   image =      flag.Copy().MirrorAt(mirror)
    image.Fill = Fill(RGBAColor(230, 120, 30, 0.3))
    canvas.AddChild(image)
 
@@ -943,28 +940,27 @@ exactly one group of keyword parameters describing the circle; none or more than
 .. pytooling:canvas::
    :caption: An arc given by its height over the chord at a root point.
 
-   ink =  Fill(CurrentColor())
-   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
+   from DrawingStyles import ACCENT_LINE, DASHED_LINE, INK, LINE
 
    start =    Point2D(0, 0)
    end =      Point2D(200, 0)
    root =     Point2D(70, 0)
    arcPoint = chordPoint(start, end, 0.35, 50 / 200)
 
-   ArcSegment2D(start, end, height=50, chordPosition=0.35, stroke=Stroke(1, CurrentColor()), parent=canvas)
-   LineSegment2D(start, end, stroke=aux, parent=canvas)
-   LineSegment2D(root, arcPoint, stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas)
-   LineSegment2D(Point2D(0, -24), Point2D(70, -24), stroke=aux, parent=canvas)
+   ArcSegment2D(start, end, height=50, chordPosition=0.35, stroke=LINE, parent=canvas)
+   LineSegment2D(start, end, stroke=DASHED_LINE, parent=canvas)
+   LineSegment2D(root, arcPoint, stroke=ACCENT_LINE, parent=canvas)
+   LineSegment2D(Point2D(0, -24), Point2D(70, -24), stroke=DASHED_LINE, parent=canvas)
 
    for point in (start, end, root, arcPoint):
-     Circle(point, 2.5, fill=ink, parent=canvas)
+     Circle(point, 2.5, fill=INK, parent=canvas)
 
-   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=ink, parent=canvas)
-   Text(Point2D(206, -4), "end", fill=ink, parent=canvas)
-   Text(Point2D(70, -14), "root point", alignment=TextAlignment.Center, fill=ink, parent=canvas)
-   Text(Point2D(70, 58), "arc point", alignment=TextAlignment.Center, fill=ink, parent=canvas)
-   Text(Point2D(76, 22), "height", fill=ink, parent=canvas)
-   Text(Point2D(35, -38), "chordPosition * chord length", alignment=TextAlignment.Center, fill=ink, parent=canvas)
+   Text(Point2D(-6, -4), "start", alignment=TextAlignment.Right, fill=INK, parent=canvas)
+   Text(Point2D(206, -4), "end", fill=INK, parent=canvas)
+   Text(Point2D(70, -14), "root point", alignment=TextAlignment.Center, fill=INK, parent=canvas)
+   Text(Point2D(70, 58), "arc point", alignment=TextAlignment.Center, fill=INK, parent=canvas)
+   Text(Point2D(76, 22), "height", fill=INK, parent=canvas)
+   Text(Point2D(35, -38), "chordPosition * chord length", alignment=TextAlignment.Center, fill=INK, parent=canvas)
 
 .. code-block:: Python
 
@@ -1095,24 +1091,24 @@ points on each access:
 .. pytooling:canvas::
    :caption: The arc ``tilted`` of the example (orange) on its ellipse; dotted: the first axis.
 
-   ink = Fill(CurrentColor())
+   from DrawingStyles import ACCENT_LINE, DASHED_LINE, INK
 
    ellipse = Ellipse(
      Point2D(0, 0), 80, 40, direction=Vector2D(1, 1),
-     stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas
+     stroke=DASHED_LINE, parent=canvas
    )
-   arc =     EllipticalArcSegment2D.FromAngles(
+   arc = EllipticalArcSegment2D.FromAngles(
      Point2D(0, 0), 80, 40, Angle(degrees=30), Angle(degrees=120), axisDirection=Vector2D(1, 1),
-     stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas
+     stroke=ACCENT_LINE, parent=canvas
    )
-   axis =    Point2D(0, 0) + ellipse.FirstAxis
+   axis = Point2D(0, 0) + ellipse.FirstAxis
    LineSegment2D(Point2D(0, 0), axis, stroke=Stroke(1, CurrentColor(), LineStyle.Dotted), parent=canvas)
 
    for point in (Point2D(0, 0), arc.Start, arc.End):
-     Circle(point, 2.5, fill=ink, parent=canvas)
+     Circle(point, 2.5, fill=INK, parent=canvas)
 
-   Text(arc.Start + Offset2D(0, 8), "start", alignment=TextAlignment.Center, fill=ink, parent=canvas)
-   Text(arc.End + Offset2D(-6, -4), "end", alignment=TextAlignment.Right, fill=ink, parent=canvas)
+   Text(arc.Start + Offset2D(0, 8), "start", alignment=TextAlignment.Center, fill=INK, parent=canvas)
+   Text(arc.End + Offset2D(-6, -4), "end", alignment=TextAlignment.Right, fill=INK, parent=canvas)
 
 A point assigned to :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.Start` or
 :attr:`~pyTooling.Cartesian2D.EllipticalArcSegment2D.End` must lie on the ellipse too: the arc then starts or ends
@@ -1169,21 +1165,19 @@ tuples, in curve order.
 .. pytooling:canvas::
    :caption: A quadratic and a cubic Bezier curve; hollow: the control points.
 
-   pen =  Stroke(1, CurrentColor())
-   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
-   ink =  Fill(CurrentColor())
+   from DrawingStyles import DASHED_LINE, INK, LINE
 
-   hill = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(50, 100), Point2D(100, 0), stroke=pen, parent=canvas)
+   hill = QuadraticBezierSegment2D(Point2D(0, 0), Point2D(50, 100), Point2D(100, 0), stroke=LINE, parent=canvas)
    bow =  CubicBezierSegment2D(
-     Point2D(140, 0), Point2D(240, 0), Point2D(240, 100), Point2D(140, 100), stroke=pen, parent=canvas
+     Point2D(140, 0), Point2D(240, 0), Point2D(240, 100), Point2D(140, 100), stroke=LINE, parent=canvas
    )
 
    for curve in (hill, bow):
-     Polyline((curve.Start, *curve.ControlPoints, curve.End), stroke=aux, parent=canvas)
+     Polyline((curve.Start, *curve.ControlPoints, curve.End), stroke=DASHED_LINE, parent=canvas)
      for point in (curve.Start, curve.End):
-       Circle(point, 2.5, fill=ink, parent=canvas)
+       Circle(point, 2.5, fill=INK, parent=canvas)
      for point in curve.ControlPoints:
-       Circle(point, 2.5, stroke=pen, parent=canvas)
+       Circle(point, 2.5, stroke=LINE, parent=canvas)
 
 A Bezier curve's :attr:`~pyTooling.Cartesian2D.BezierSegment2D.Length` has no closed form: it is integrated by adaptive
 Gauss-Legendre quadrature, with a relative error below 1e-9.
@@ -1248,6 +1242,8 @@ shapes, but no geometries.
 .. pytooling:canvas::
    :caption: The four-cornered shapes, each narrowing the trapezium.
 
+   from DrawingStyles import AREA, INK, LINE
+
    shapes = (
      Trapezium(Point2D(0, 0), Point2D(60, 0), Point2D(45, 40), Point2D(10, 40)),
      Parallelogram(Point2D(80, 0), Point2D(130, 0), Point2D(145, 40), Point2D(95, 40)),
@@ -1257,12 +1253,12 @@ shapes, but no geometries.
    )
 
    for shape in shapes:
-     shape.Stroke = Stroke(1, CurrentColor())
-     shape.Fill =   Fill(RGBAColor(70, 130, 180, 0.3))
+     shape.Stroke = LINE
+     shape.Fill =   AREA
      canvas.AddChild(shape)
      Text(
        Point2D(shape.BoundingBox.Center.X, -14), type(shape).__name__,
-       font=Font("sans-serif", 9), alignment=TextAlignment.Center, fill=Fill(CurrentColor()), parent=canvas
+       font=Font("sans-serif", 9), alignment=TextAlignment.Center, fill=INK, parent=canvas
      )
 
 
@@ -1384,22 +1380,21 @@ Two kinds of :ref:`derived points <STRUCT/Cartesian2D/DerivedElements>` are kept
 .. pytooling:canvas::
    :caption: The centroid and an edge midpoint of the L-shaped polygon of the example.
 
-   ink =    Fill(CurrentColor())
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT_FILL, AREA, INK, LINE
 
    ell = Polygon(
      (Point2D(0, 0), Point2D(160, 0), Point2D(160, 40), Point2D(40, 40), Point2D(40, 120), Point2D(0, 120)),
-     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+     stroke=LINE, fill=AREA, parent=canvas
    )
 
    average = Point2D(sum(p.X for p in ell.Points) / 6, sum(p.Y for p in ell.Points) / 6)
-   Circle(average, 2.5, fill=ink, parent=canvas)
-   Circle(ell.Centroid, 2.5, fill=Fill(accent), parent=canvas)
-   Circle(ell.EdgeMidpoint(ell.Segments[0]), 2.5, fill=Fill(accent), parent=canvas)
+   Circle(average, 2.5, fill=INK, parent=canvas)
+   Circle(ell.Centroid, 2.5, fill=ACCENT_FILL, parent=canvas)
+   Circle(ell.EdgeMidpoint(ell.Segments[0]), 2.5, fill=ACCENT_FILL, parent=canvas)
 
-   Text(Point2D(72, 50), "average of the corners", fill=ink, parent=canvas)
-   Text(Point2D(66, 26), "centroid", fill=Fill(accent), parent=canvas)
-   Text(Point2D(80, -14), "edge midpoint", alignment=TextAlignment.Center, fill=Fill(accent), parent=canvas)
+   Text(Point2D(72, 50), "average of the corners", fill=INK, parent=canvas)
+   Text(Point2D(66, 26), "centroid", fill=ACCENT_FILL, parent=canvas)
+   Text(Point2D(80, -14), "edge midpoint", alignment=TextAlignment.Center, fill=ACCENT_FILL, parent=canvas)
 
 .. seealso::
 
@@ -1567,20 +1562,18 @@ Besides the polygon's, a trapezium keeps two :ref:`derived elements <STRUCT/Cart
    :caption: The diagonals and their intersection point of the trapezium of the example and of a concave trapezium,
              where the point lies on the extension of a diagonal (dotted).
 
-   pen =    Stroke(1, CurrentColor())
-   area =   Fill(RGBAColor(70, 130, 180, 0.3))
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT, ACCENT_FILL, AREA, LINE
 
-   table = Trapezium(Point2D(0, 0), Point2D(180, 0), Point2D(120, 60), Point2D(60, 60), stroke=pen, fill=area)
-   dart =  Trapezium(Point2D(220, 0), Point2D(340, 0), Point2D(280, 25), Point2D(240, 80), stroke=pen, fill=area)
+   table = Trapezium(Point2D(0, 0), Point2D(180, 0), Point2D(120, 60), Point2D(60, 60), stroke=LINE, fill=AREA)
+   dart =  Trapezium(Point2D(220, 0), Point2D(340, 0), Point2D(280, 25), Point2D(240, 80), stroke=LINE, fill=AREA)
 
    for shape in (table, dart):
      canvas.AddChild(shape)
      for diagonal in shape.Diagonals:
-       LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, accent, LineStyle.Dashed), parent=canvas)
-     Circle(shape.DiagonalIntersectionPoint, 2.5, fill=Fill(accent), parent=canvas)
+       LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, ACCENT, LineStyle.Dashed), parent=canvas)
+     Circle(shape.DiagonalIntersectionPoint, 2.5, fill=ACCENT_FILL, parent=canvas)
 
-   extension = Stroke(1, accent, LineStyle.Dotted)
+   extension = Stroke(1, ACCENT, LineStyle.Dotted)
    LineSegment2D(dart.Points[2], dart.DiagonalIntersectionPoint, stroke=extension, parent=canvas)
 
 .. seealso::
@@ -1656,17 +1649,17 @@ A rectangle keeps the parallelogram's center, the trapezium's diagonals, and one
 .. pytooling:canvas::
    :caption: The diagonals, the center and the circumcircle of the rectangle of the example.
 
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT_FILL, ACCENT_LINE, AREA, DASHED_LINE, LINE
 
    door = Rectangle(
      Point2D(0, 0), Point2D(120, 0), Point2D(120, 90), Point2D(0, 90),
-     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+     stroke=LINE, fill=AREA, parent=canvas
    )
    for diagonal in door.Diagonals:
-     LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+     LineSegment2D(diagonal.Start, diagonal.End, stroke=DASHED_LINE, parent=canvas)
 
-   Circle(door.Circumcircle.Center, door.Circumcircle.Radius, stroke=Stroke(1, accent), parent=canvas)
-   Circle(door.Center, 2.5, fill=Fill(accent), parent=canvas)
+   Circle(door.Circumcircle.Center, door.Circumcircle.Radius, stroke=ACCENT_LINE, parent=canvas)
+   Circle(door.Center, 2.5, fill=ACCENT_FILL, parent=canvas)
 
 .. seealso::
 
@@ -1727,17 +1720,17 @@ A rhombus keeps the parallelogram's center, the trapezium's diagonals, and one m
 .. pytooling:canvas::
    :caption: The diagonals, the center and the incircle of the rhombus of the example.
 
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT_FILL, ACCENT_LINE, AREA, DASHED_LINE, LINE
 
    diamond = Rhombus(
      Point2D(0, 0), Point2D(80, 40), Point2D(120, 120), Point2D(40, 80),
-     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+     stroke=LINE, fill=AREA, parent=canvas
    )
    for diagonal in diamond.Diagonals:
-     LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
+     LineSegment2D(diagonal.Start, diagonal.End, stroke=DASHED_LINE, parent=canvas)
 
-   Circle(diamond.Incircle.Center, diamond.Incircle.Radius, stroke=Stroke(1, accent), parent=canvas)
-   Circle(diamond.Center, 2.5, fill=Fill(accent), parent=canvas)
+   Circle(diamond.Incircle.Center, diamond.Incircle.Radius, stroke=ACCENT_LINE, parent=canvas)
+   Circle(diamond.Center, 2.5, fill=ACCENT_FILL, parent=canvas)
 
 .. seealso::
 
@@ -1790,23 +1783,21 @@ Besides the polygon's, a kite keeps the :ref:`derived elements <STRUCT/Cartesian
    :caption: The kite of the example and a dart: the symmetry axis (orange), the other diagonal, the intersection point
              of the diagonals, and the kite's incircle.
 
-   pen =    Stroke(1, CurrentColor())
-   area =   Fill(RGBAColor(70, 130, 180, 0.3))
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT, ACCENT_FILL, ACCENT_LINE, AREA, LINE
 
-   kite = Kite(Point2D(0, 0), Point2D(60, 90), Point2D(0, 150), Point2D(-60, 90), stroke=pen, fill=area)
-   dart = Kite(Point2D(150, 0), Point2D(210, 120), Point2D(150, 60), Point2D(90, 120), stroke=pen, fill=area)
+   kite = Kite(Point2D(0, 0), Point2D(60, 90), Point2D(0, 150), Point2D(-60, 90), stroke=LINE, fill=AREA)
+   dart = Kite(Point2D(150, 0), Point2D(210, 120), Point2D(150, 60), Point2D(90, 120), stroke=LINE, fill=AREA)
 
    for shape in (kite, dart):
      canvas.AddChild(shape)
      for diagonal in shape.Diagonals:
-       color = accent if diagonal is shape.SymmetryAxis else CurrentColor()
+       color = ACCENT if diagonal is shape.SymmetryAxis else CurrentColor()
        LineSegment2D(diagonal.Start, diagonal.End, stroke=Stroke(1, color, LineStyle.Dashed), parent=canvas)
-     Circle(shape.DiagonalIntersectionPoint, 2.5, fill=Fill(accent), parent=canvas)
+     Circle(shape.DiagonalIntersectionPoint, 2.5, fill=ACCENT_FILL, parent=canvas)
 
-   extension = Stroke(1, accent, LineStyle.Dotted)
+   extension = Stroke(1, ACCENT, LineStyle.Dotted)
    LineSegment2D(dart.Points[2], dart.DiagonalIntersectionPoint, stroke=extension, parent=canvas)
-   Circle(kite.Incircle.Center, kite.Incircle.Radius, stroke=Stroke(1, accent), parent=canvas)
+   Circle(kite.Incircle.Center, kite.Incircle.Radius, stroke=ACCENT_LINE, parent=canvas)
 
 .. seealso::
 
@@ -1915,19 +1906,17 @@ indices after the centroid, and the edge midpoints follow them.
    :caption: A hexagon and a pentagon rotated by 90 degrees, created from their centers: the first corner, the center,
              the incircle and the circumcircle.
 
-   pen =    Stroke(1, CurrentColor())
-   area =   Fill(RGBAColor(70, 130, 180, 0.3))
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT_FILL, ACCENT_LINE, AREA, INK, LINE
 
-   hexagon =  RegularPolygon.FromCenter(Point2D(0, 0), 6, 60, stroke=pen, fill=area)
-   pentagon = RegularPolygon.FromCenter(Point2D(160, 0), 5, 60, Angle(degrees=90), stroke=pen, fill=area)
+   hexagon =  RegularPolygon.FromCenter(Point2D(0, 0), 6, 60, stroke=LINE, fill=AREA)
+   pentagon = RegularPolygon.FromCenter(Point2D(160, 0), 5, 60, Angle(degrees=90), stroke=LINE, fill=AREA)
 
    for polygon in (hexagon, pentagon):
      canvas.AddChild(polygon)
      for circle in (polygon.Incircle, polygon.Circumcircle):
-       Circle(circle.Center, circle.Radius, stroke=Stroke(1, accent), parent=canvas)
-     Circle(polygon.Center, 2.5, fill=Fill(accent), parent=canvas)
-     Circle(polygon.Points[0], 2.5, fill=Fill(CurrentColor()), parent=canvas)
+       Circle(circle.Center, circle.Radius, stroke=ACCENT_LINE, parent=canvas)
+     Circle(polygon.Center, 2.5, fill=ACCENT_FILL, parent=canvas)
+     Circle(polygon.Points[0], 2.5, fill=INK, parent=canvas)
 
 .. seealso::
 
@@ -1982,17 +1971,17 @@ polygon. The measures follow the corner forms, each limited to half the shorter 
    :caption: A rectangle with arc corners, one with Bezier corners of the same radius, a smooth one, a chamfered one,
              and a triangle with a corner of each form.
 
-   stroke = Stroke(1, CurrentColor())
-   fill =   Fill(RGBAColor(70, 130, 180, 0.3))
-   box =    (Point2D(0, 0), Point2D(80, 0), Point2D(80, 50), Point2D(0, 50))
+   from DrawingStyles import AREA, LINE
+
+   box = (Point2D(0, 0), Point2D(80, 0), Point2D(80, 50), Point2D(0, 50))
    for column, corner in enumerate((ArcCorner(15), BezierCorner(15), BezierCorner(), ChamferCorner(15))):
      group = Group2D(Offset2D(column * 100, 0), parent=canvas)
-     CorneredPolygon(box, {None: corner}, stroke=stroke, fill=fill, parent=group)
+     CorneredPolygon(box, {None: corner}, stroke=LINE, fill=AREA, parent=group)
 
    CorneredPolygon(
      (Point2D(400, 0), Point2D(500, 0), Point2D(450, 70)),
      {0: ArcCorner(12), 1: ChamferCorner(12), 2: BezierCorner()},
-     stroke=stroke, fill=fill, parent=canvas
+     stroke=LINE, fill=AREA, parent=canvas
    )
 
 The renderers draw it by its outline: SVG as ``<path>``, TikZ as a path of its segments, :term:`matplotlib` as a
@@ -2107,23 +2096,21 @@ circle owns a new center, the given points are only read:
    :caption: The circles of the example: through four points, and through a chord's end points and a point at a height
              over the chord.
 
-   pen =  Stroke(1, CurrentColor())
-   aux =  Stroke(1, CurrentColor(), LineStyle.Dashed)
-   ink =  Fill(CurrentColor())
+   from DrawingStyles import ACCENT_LINE, DASHED_LINE, INK, LINE
 
    corners = (Point2D(0, 0), Point2D(120, 0), Point2D(0, 90), Point2D(120, 90))
    ring =    Shapes.Circle.FromPoints(corners)
-   Circle(ring.Center, ring.Radius, stroke=pen, parent=canvas)
+   Circle(ring.Center, ring.Radius, stroke=LINE, parent=canvas)
    for point in corners:
-     Circle(point, 2.5, fill=ink, parent=canvas)
+     Circle(point, 2.5, fill=INK, parent=canvas)
 
    start, end = Point2D(200, 0), Point2D(320, 0)
    dome =       Shapes.Circle.FromChord(start, end, 30)
-   Circle(dome.Center, dome.Radius, stroke=pen, parent=canvas)
-   LineSegment2D(start, end, stroke=aux, parent=canvas)
-   LineSegment2D(Point2D(260, 0), Point2D(260, 30), stroke=Stroke(1, RGBAColor(230, 120, 30)), parent=canvas)
+   Circle(dome.Center, dome.Radius, stroke=LINE, parent=canvas)
+   LineSegment2D(start, end, stroke=DASHED_LINE, parent=canvas)
+   LineSegment2D(Point2D(260, 0), Point2D(260, 30), stroke=ACCENT_LINE, parent=canvas)
    for point in (start, end, Point2D(260, 30)):
-     Circle(point, 2.5, fill=ink, parent=canvas)
+     Circle(point, 2.5, fill=INK, parent=canvas)
 
 .. seealso::
 
@@ -2220,19 +2207,18 @@ of them by its index, ``0`` or ``1``.
 .. pytooling:canvas::
    :caption: The ellipse ``tilted`` of the example: its axes (orange), its foci and its bounding box.
 
-   aux =    Stroke(1, CurrentColor(), LineStyle.Dashed)
-   accent = RGBAColor(230, 120, 30)
+   from DrawingStyles import ACCENT_FILL, ACCENT_LINE, AREA, DASHED_LINE, LINE
 
    egg = Ellipse(
      Point2D(0, 0), 90, 60, direction=Offset2D(3, 4),
-     stroke=Stroke(1, CurrentColor()), fill=Fill(RGBAColor(70, 130, 180, 0.3)), parent=canvas
+     stroke=LINE, fill=AREA, parent=canvas
    )
-   Rectangle(*egg.BoundingBox.ToRectangle().Points, stroke=aux, parent=canvas)
+   Rectangle(*egg.BoundingBox.ToRectangle().Points, stroke=DASHED_LINE, parent=canvas)
 
    for axis in (egg.FirstAxis, egg.SecondAxis):
-     LineSegment2D(egg.Center, egg.Center + axis, stroke=Stroke(1, accent), parent=canvas)
+     LineSegment2D(egg.Center, egg.Center + axis, stroke=ACCENT_LINE, parent=canvas)
    for focus in egg.Foci:
-     Circle(focus, 2.5, fill=Fill(accent), parent=canvas)
+     Circle(focus, 2.5, fill=ACCENT_FILL, parent=canvas)
 
 .. seealso::
 
@@ -2284,18 +2270,16 @@ mirrored end point to the mirrored start point. Instantiating
 .. pytooling:canvas::
    :caption: A circular sector and a circular segment from 20 to 130 degrees, with their centroids (orange).
 
-   pen =    Stroke(1, CurrentColor())
-   area =   Fill(RGBAColor(70, 130, 180, 0.3))
-   accent = Fill(RGBAColor(230, 120, 30))
+   from DrawingStyles import ACCENT_FILL, AREA, DASHED_LINE, INK, LINE
 
    start, sweep = Angle(degrees=20), Angle(degrees=110)
-   sector =  CircularSector(Point2D(0, 0), 80, start, sweep, stroke=pen, fill=area, parent=canvas)
-   segment = CircularSegment(Point2D(190, 0), 80, start, sweep, stroke=pen, fill=area, parent=canvas)
+   sector =       CircularSector(Point2D(0, 0), 80, start, sweep, stroke=LINE, fill=AREA, parent=canvas)
+   segment =      CircularSegment(Point2D(190, 0), 80, start, sweep, stroke=LINE, fill=AREA, parent=canvas)
 
    for shape in (sector, segment):
-     Circle(shape.Center, shape.Radius, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
-     Circle(shape.Center, 2.5, fill=Fill(CurrentColor()), parent=canvas)
-     Circle(shape.Centroid, 2.5, fill=accent, parent=canvas)
+     Circle(shape.Center, shape.Radius, stroke=DASHED_LINE, parent=canvas)
+     Circle(shape.Center, 2.5, fill=INK, parent=canvas)
+     Circle(shape.Centroid, 2.5, fill=ACCENT_FILL, parent=canvas)
 
 .. seealso::
 
@@ -2459,17 +2443,15 @@ circles, :attr:`~pyTooling.Cartesian2D.Shapes.Annulus.Width` is the difference o
 .. pytooling:canvas::
    :caption: An annulus and an annular sector with its centroid (orange).
 
-   pen =  Stroke(1, CurrentColor())
-   area = Fill(RGBAColor(70, 130, 180, 0.3))
-   ink =  Fill(CurrentColor())
+   from DrawingStyles import ACCENT_FILL, AREA, INK, LINE
 
-   ring =   Annulus(Point2D(0, 0), 40, 70, stroke=pen, fill=area, parent=canvas)
-   opened = AnnularSector(Point2D(170, 0), 40, 70, Angle(degrees=45), Angle(degrees=270), stroke=pen, fill=area)
+   ring =   Annulus(Point2D(0, 0), 40, 70, stroke=LINE, fill=AREA, parent=canvas)
+   opened = AnnularSector(Point2D(170, 0), 40, 70, Angle(degrees=45), Angle(degrees=270), stroke=LINE, fill=AREA)
    canvas.AddChild(opened)
 
    for shape in (ring, opened):
-     Circle(shape.Center, 2.5, fill=ink, parent=canvas)
-   Circle(opened.Centroid, 2.5, fill=Fill(RGBAColor(230, 120, 30)), parent=canvas)
+     Circle(shape.Center, 2.5, fill=INK, parent=canvas)
+   Circle(opened.Centroid, 2.5, fill=ACCENT_FILL, parent=canvas)
 
 The renderers leave the hole free: SVG fills the path of both circles by the even-odd rule, TikZ by its
 ``even odd rule``, and matplotlib draws its own :class:`~matplotlib.patches.Annulus`.
@@ -2560,18 +2542,16 @@ exact: it encloses the points of the ellipse with the smallest or largest x- or 
    :caption: An elliptical sector and an elliptical segment from the parametric angles 20 to 130 degrees, with their
              centroids (orange).
 
-   pen =    Stroke(1, CurrentColor())
-   area =   Fill(RGBAColor(70, 130, 180, 0.3))
-   accent = Fill(RGBAColor(230, 120, 30))
+   from DrawingStyles import ACCENT_FILL, AREA, DASHED_LINE, INK, LINE
 
    start, sweep = Angle(degrees=20), Angle(degrees=110)
-   sector =  EllipticalSector(Point2D(0, 0), 90, 50, start, sweep, stroke=pen, fill=area, parent=canvas)
-   segment = EllipticalSegment(Point2D(200, 0), 90, 50, start, sweep, stroke=pen, fill=area, parent=canvas)
+   sector =       EllipticalSector(Point2D(0, 0), 90, 50, start, sweep, stroke=LINE, fill=AREA, parent=canvas)
+   segment =      EllipticalSegment(Point2D(200, 0), 90, 50, start, sweep, stroke=LINE, fill=AREA, parent=canvas)
 
    for shape in (sector, segment):
-     Ellipse(shape.Center, 90, 50, stroke=Stroke(1, CurrentColor(), LineStyle.Dashed), parent=canvas)
-     Circle(shape.Center, 2.5, fill=Fill(CurrentColor()), parent=canvas)
-     Circle(shape.Centroid, 2.5, fill=accent, parent=canvas)
+     Ellipse(shape.Center, 90, 50, stroke=DASHED_LINE, parent=canvas)
+     Circle(shape.Center, 2.5, fill=INK, parent=canvas)
+     Circle(shape.Centroid, 2.5, fill=ACCENT_FILL, parent=canvas)
 
 .. seealso::
 
@@ -2735,15 +2715,17 @@ raise :exc:`~pyTooling.Exceptions.InvalidOperationError`.
 .. pytooling:canvas::
    :caption: The open path ``wire`` of the example and its joints.
 
+   from DrawingStyles import INK, LINE
+
    wire = Path(
      (Shapes.LineSegment2D(Point2D(0, 0), Point2D(120, 0)), ),
-     stroke=Stroke(1, CurrentColor()), parent=canvas
+     stroke=LINE, parent=canvas
    )
    wire.AppendSegment(Shapes.ArcSegment2D(Point2D(120, 0), Point2D(120, 120), height=-60))
    wire.PrependSegment(Shapes.LineSegment2D(Point2D(-60, 0), Point2D(0, 0)))
 
    for point in wire.Points:
-     Circle(point, 2.5, fill=Fill(CurrentColor()), parent=canvas)
+     Circle(point, 2.5, fill=INK, parent=canvas)
 
 .. seealso::
 
@@ -2861,8 +2843,9 @@ raises :exc:`ValueError`. A polygon's path is closed and starts at the end of th
    :caption: A polyline (dashed), its corners cut by an arc corner of radius 15, a smooth Bezier corner, a chamfer
              corner of 15, and the three forms mixed.
 
-   route =  Polyline((Point2D(0, 0), Point2D(60, 0), Point2D(60, 50), Point2D(120, 50), Point2D(120, 0)))
-   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+   from DrawingStyles import ACCENT, DASHED_LINE
+
+   route = Polyline((Point2D(0, 0), Point2D(60, 0), Point2D(60, 50), Point2D(120, 50), Point2D(120, 0)))
    for column, corners in enumerate((
      {1: ArcCorner(15), 2: ArcCorner(15), 3: ArcCorner(15)},
      {1: BezierCorner(), 2: BezierCorner(), 3: BezierCorner()},
@@ -2870,8 +2853,8 @@ raises :exc:`ValueError`. A polygon's path is closed and starts at the end of th
      {1: ArcCorner(15), 2: BezierCorner(), 3: ChamferCorner(15)}
    )):
      group = Group2D(Offset2D(column * 150, 0), parent=canvas)
-     Polyline(route.Points, stroke=dashed, parent=group)
-     Path(route.CutCorners(corners).Segments, stroke=Stroke(2, RGBAColor(230, 120, 30)), parent=group)
+     Polyline(route.Points, stroke=DASHED_LINE, parent=group)
+     Path(route.CutCorners(corners).Segments, stroke=Stroke(2, ACCENT), parent=group)
 
 .. seealso::
 
@@ -3362,9 +3345,11 @@ shape at the port runs against it.
 
 The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
 square or triangle, or a :class:`~pyTooling.Cartesian2D.Groups.Group2D` combining several shapes, like a circle with a
-cross. The port owns it, and the marker's coordinates are relative to the port's position. A
-:ref:`renderer <RENDER/Cartesian2D>` draws the markers of a shape's ports after the shape, and those of a group's
-ports inside the group, after its children.
+cross. The port owns it, and the marker's coordinates are relative to the port's position. It can also be a
+:class:`~pyTooling.Cartesian2D.Drawing.Marker`, like an arrowhead at the end of a line: any number of ports can share
+it, and it is drawn in the direction of each, see :ref:`STRUCT/Cartesian2D/PortMarkers`. A
+:ref:`renderer <RENDER/Cartesian2D>` draws the markers of a shape's ports after the shape, and those of a group's ports
+inside the group, after its children.
 
 .. code-block:: Python
 

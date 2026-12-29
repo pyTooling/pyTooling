@@ -1,119 +1,40 @@
 .. _STRUCT/Path/URL:
 
-Uniform Resource Identifier (URI) and Locator (URL)
-###################################################
+Uniform Resource Locator (URL)
+##############################
 
-:mod:`pyTooling.URI` implements a *Uniform Resource Identifier* (URI, :rfc:`3986`) and, derived from it, a *Uniform
-Resource Locator* (URL) - a URI with an authority (``//host``) and a hierarchical path - and a *Uniform Resource Name*
-(URN, :rfc:`8141`). A *Digital Object Identifier* (:ref:`DOI <STRUCT/Path/URL/DOI>`) names a publication or dataset and
-converts to the URL resolving it.
+A :term:`URL` says where a resource is: on which host, and at which path on that host. The class
+:class:`~pyTooling.URI.URL` in :mod:`pyTooling.URI` implements the syntax of :rfc:`3986` for a URI with an authority
+(``//host``) and a hierarchical path. It is derived from :class:`~pyTooling.URI.URI`, as every URL is a URI.
 
-.. code-block:: Python
+.. seealso::
+
+   :ref:`STRUCT/Path/URI`
+      |rarr| The generic syntax of all identifiers, and how the parameters of a query are accessed.
+   :ref:`STRUCT/Path/URN`
+      |rarr| A URI of the scheme ``urn``, which names a resource without saying where it is.
+   :ref:`STRUCT/Path/DOI`
+      |rarr| The name of a publication, a standard or a dataset, which converts to the URL resolving it.
+
+.. code-block:: text
+
+   https://paebbels:topsecret@example.org:8080/api/v1/items?name=Riviera&page=2#results
+   \___/   \______/ \_______/ \_________/ \__/\___________/ \_________________/ \_____/
+   scheme  user     password  hostname    port path         query               fragment
+
+.. code-block:: python
+
+   from pyTooling.URI import URL
 
    url = URL.Parse("http://paebbels:xxx@semaphore.plc2.de:5000/api/v1/semaphore?name=Riviera&foo=bar#page2")
-   print(url.Scheme)                # Protocols.HTTP
-   print(url.User)                  # paebbels
-   print(url.Password)              # xxx
-   print(url.Host)                  # semaphore.plc2.de:5000
-   print(url.Path)                  # /api/v1/semaphore
-   print(url.Query["name"].Value)   # Riviera
-   print(url.Fragment)              # page2
-
-
-.. _STRUCT/Path/URL/URI:
-
-URIs
-****
-
-A :class:`~pyTooling.URI.URI` is a scheme, ``:``, a scheme-specific part, an optional query and an optional fragment -
-the generic syntax every URI follows, whatever its scheme: ``mailto:user@example.org``, ``tel:+49-761-123456``,
-``urn:isbn:0451450523``. :meth:`URI.Parse <pyTooling.URI.URI.Parse>` reads every scheme; the scheme is stored in lower
-case, as schemes are case-insensitive.
-
-A URI whose scheme-specific part starts with ``//`` (an authority) and whose scheme is one of
-:class:`~pyTooling.URI.Protocols` is a URL: :meth:`URI.Parse <pyTooling.URI.URI.Parse>` reads it by
-:meth:`URL.Parse <pyTooling.URI.URL.Parse>` and returns a :class:`~pyTooling.URI.URL`, which derives from
-:class:`~pyTooling.URI.URI` and splits the scheme-specific part into user, password, host and path.
-
-.. code-block:: python
-
-   uri = URI.Parse("mailto:user@example.org?subject=Hi")
-   uri.Scheme                  # 'mailto'
-   uri.SchemeSpecificPart      # 'user@example.org'
-   uri.Query["subject"].Value  # 'Hi'
-
-   url = URI.Parse("https://example.org/api")
-   isinstance(url, URL)        # True
-   url.Scheme                  # Protocols.HTTPS
-   url.SchemeSpecificPart      # '//example.org/api'
-
-:attr:`URI.Scheme <pyTooling.URI.URI.Scheme>` is the scheme's name; a URL answers the
-:class:`~pyTooling.URI.Protocols` member instead, which also tells whether the scheme is secured.
-
-
-.. _STRUCT/Path/URL/URN:
-
-URNs
-****
-
-A :class:`~pyTooling.URI.URN` (*Uniform Resource Name*, :rfc:`8141`) names a resource without locating it:
-
-.. code-block::
-
-   urn:<namespace-id>:<namespace-specific-string>[?+r-component][?=q-component][#f-component]
-
-The namespace identifier (``isbn``, ``ietf``, ``uuid``, ...) has 2 to 32 letters, digits or ``-`` and decides the
-structure of the namespace-specific string; a ``:`` in it separates parts only by that namespace's rules, so a URN is no
-hierarchical path. The r-component carries parameters for a resolver, the q-component parameters for the named
-resource - read as ``key=value`` pairs into :attr:`~pyTooling.URI.URI.Query`, as a URL's query -, and the f-component is
-a fragment. :meth:`URN.Parse <pyTooling.URI.URN.Parse>` reads a URN, and so does
-:meth:`URI.Parse <pyTooling.URI.URI.Parse>` for the scheme ``urn``.
-
-.. code-block:: python
-
-   urn = URI.Parse("urn:ietf:rfc:3986")
-   urn.NamespaceID              # 'ietf'
-   urn.NamespaceSpecificString  # 'rfc:3986'
-
-   urn = URN.Parse("urn:example:weather?+lang=de?=time=now#temperature")
-   urn.Resolution               # 'lang=de'
-   urn.Query["time"].Value      # 'now'
-   urn.Fragment                 # 'temperature'
-
-
-.. _STRUCT/Path/URL/DOI:
-
-DOIs
-****
-
-A :class:`~pyTooling.URI.DOI` (*Digital Object Identifier*) names a publication, a standard or a dataset persistently,
-by the syntax of the `DOI Handbook <https://www.doi.org/doi_handbook/>`__:
-
-.. code-block::
-
-   <directory-indicator>.<registrant-code>/<suffix>      10.1109/IEEESTD.2019.8938196
-
-The prefix is a directory indicator (:attr:`~pyTooling.URI.DOI.DirectoryIndicator`, ``10`` for every DOI name today)
-and a registrant code (:attr:`~pyTooling.URI.DOI.RegistrantCode`), digits separated by ``.``; the suffix
-(:attr:`~pyTooling.URI.DOI.Suffix`) is any sequence of Unicode graphic characters the registrant chooses, ``/``
-included. ``DOI(registrantCode, suffix)`` creates a DOI name with the directory indicator ``10``; another one is given
-as ``directoryIndicator=``. Two DOI names are equal, if they differ only in the case of the letters ``A`` to ``Z``;
-other letters, like an upper- and a lower-case A with acute accent, are compared as they are.
-
-:meth:`DOI.Parse <pyTooling.URI.DOI.Parse>` reads the DOI name itself and its URI (``doi:``), URN (``urn:doi:``) and
-HTTP proxy forms (``https://doi.org/``, also the deprecated ``dx.doi.org``), percent-decoding the latter three.
-:attr:`~pyTooling.URI.DOI.URL` is the HTTP proxy form, the URL resolving the DOI name: prefix and suffix
-percent-encoded, appended to :data:`~pyTooling.URI.DOI_RESOLVER`.
-
-.. code-block:: python
-
-   doi = DOI.Parse("https://doi.org/10.1109/IEEESTD.2019.8938196")
-   doi.Prefix                   # '10.1109'
-   doi.RegistrantCode           # '1109'
-   doi.Suffix                   # 'IEEESTD.2019.8938196'
-
-   str(DOI("1000", "456#789").URL)                      # 'https://doi.org/10.1000/456%23789'
-   DOI.Parse("10.5594/SMPTE.ST2067-21.2020") == DOI.Parse("10.5594/smpte.st2067-21.2020")   # True
+   print(url.Scheme)               # Protocols.HTTP
+   print(url.User)                 # paebbels
+   print(url.Password)             # xxx
+   print(url.Host)                 # semaphore.plc2.de:5000
+   print(url.Host.Port)            # 5000
+   print(url.Path)                 # /api/v1/semaphore
+   print(url.Query["name"].Value)  # Riviera
+   print(url.Fragment)             # page2
 
 
 .. _STRUCT/Path/URL/Parse:
@@ -123,10 +44,10 @@ Parsing
 
 :meth:`URL.Parse <pyTooling.URI.URL.Parse>` reads a URL as :rfc:`3986` writes an absolute URI with an
 authority: a scheme followed by ``://``, a host with an optional user, password and port, then a path starting with a
-slash, a query and a fragment. Only a ``file`` or ``unix`` URL may leave the host empty, and then names an absolute
-path, e.g. ``file:///etc/hosts``.
+slash, a :ref:`query <STRUCT/Path/URI/Query>` and a fragment. Only a ``file`` or ``unix`` URL may leave the host empty,
+and then names an absolute path, e.g. ``file:///etc/hosts``.
 
-.. code-block::
+.. code-block:: text
 
    scheme://[user[:password]@]host[:port][/path/to/file][?query][#fragment]
 
@@ -138,6 +59,19 @@ What is typed into a browser's address bar often has no scheme. ``URL.Parse(text
 prepends one to a URL without ``scheme://``, as a browser does: ``www.example.org/path`` is read as
 ``https://www.example.org/path``, ``//example.org/path`` as ``https://example.org/path``. An error found in the
 completed URL gets a note naming the prepended scheme. Without ``defaultScheme``, parsing stays strict.
+
+.. code-block:: python
+
+   from pyTooling.URI import Protocols, URL, URLError
+
+   url = URL.Parse("www.example.org/path", defaultScheme=Protocols.HTTPS)
+   print(url)  # https://www.example.org/path
+
+   try:
+     url = URL.Parse("www.example.org/path")
+   except URLError as ex:
+     print(ex)               # Missing scheme when parsing URL 'www.example.org/path'.
+     print(ex.__notes__[0])  # A URL starts with a scheme followed by '://', e.g. 'https://'.
 
 A port is a number after the host's ``:``. ``http://host:/x`` (no port) and ``ssh://git@github.com:org/repo.git`` (a
 path instead of a port) raise :exc:`~pyTooling.URI.URLError`, and its note gives the URL as it was
@@ -163,27 +97,26 @@ the same syntax with Unicode characters allowed, and an internationalized domain
 * Every other non-ASCII character - in the user information, the path, the query and the fragment - is percent-encoded
   as UTF-8.
 
-So the parsed :class:`~pyTooling.URI.URL` is an :rfc:`3986` URL either way, and :func:`str` renders it in
+So the parsed :class:`~pyTooling.URI.URL` is an :rfc:`3986` URL either way, and :class:`str() <str>` renders it in
 ASCII. :attr:`Host.UnicodeHostname <pyTooling.URI.Host.UnicodeHostname>` decodes the A-labels again, for a
 user to read.
 
-.. admonition:: Example
+.. code-block:: python
 
-   .. code-block:: Python
+   from pyTooling.URI import URL, URLError
 
-      from pyTooling.URI import URL
+   url = URL.Parse("https://www.müller.de/", iri=True)
+   print(url)                       # https://www.xn--mller-kva.de/
+   print(url.Host.Hostname)         # www.xn--mller-kva.de
+   print(url.Host.UnicodeHostname)  # www.müller.de
 
-      url = URL.Parse("https://www.müller.de/", iri=True)
-      print(url)                       # https://www.xn--mller-kva.de/
-      print(url.Host.Hostname)         # www.xn--mller-kva.de
-      print(url.Host.UnicodeHostname)  # www.müller.de
+   url = URL.Parse("https://de.wikipedia.org/wiki/Straße", iri=True)
+   print(url)  # https://de.wikipedia.org/wiki/Stra%C3%9Fe
 
-      url = URL.Parse("https://de.wikipedia.org/wiki/Straße", iri=True)
-      print(url)                       # https://de.wikipedia.org/wiki/Stra%C3%9Fe
-
-      url = URL.Parse("https://www.müller.de/")
-      # URLError: Syntax error when parsing URL 'https://www.müller.de/'.
-      #   A URL holds ASCII characters only. Read an IRI, which holds Unicode characters, with 'iri=True'.
+   try:
+     url = URL.Parse("https://www.müller.de/")
+   except URLError as ex:
+     print(ex)  # Syntax error when parsing URL 'https://www.müller.de/'.
 
 The host is mapped the way browsers map it. The `WHATWG URL Standard <https://url.spec.whatwg.org/#host-parsing>`__
 converts a host with *domain to ASCII*, which is UTS #46 processing: case folding (``MÜLLER.de`` |rarr|
@@ -216,52 +149,6 @@ The conversion needs the `idna <https://pypi.org/project/idna/>`__ package, inst
 need no package.
 
 
-.. _STRUCT/Path/URL/Query:
-
-Query
-*****
-
-:rfc:`3986` puts no structure into a query. The common form are ``key=value`` pairs separated by ``&``, and a key may
-repeat: a form with a multi-select or a group of checkboxes sends ``tag=a&tag=b``.
-:attr:`URL.Query <pyTooling.URI.URL.Query>` holds the parameters by key, each a
-:class:`~pyTooling.URI.QueryParameter`:
-
-* A key written once is a :class:`~pyTooling.URI.KeyValuePair`.
-* A key written several times is a :class:`~pyTooling.URI.KeySequencePair` holding every value in order.
-
-Both answer :attr:`~pyTooling.URI.QueryParameter.Value` and
-:attr:`~pyTooling.URI.QueryParameter.Values`, so a reader needn't know which one it got.
-:attr:`~pyTooling.URI.QueryParameter.Value` of a repeated key is its **last** value - what a dictionary
-of the pairs would keep -, and :attr:`~pyTooling.URI.QueryParameter.Values` holds all of them; for a key
-written once, it holds the one value.
-
-.. code-block:: python
-
-   url = URL.Parse("https://example.org/search?tag=python&tag=vhdl&page=2&verbose")
-
-   url.Query["page"].Value      # '2'
-   url.Query["tag"].Value       # 'vhdl'
-   url.Query["tag"].Values      # ('python', 'vhdl')
-   url.Query["verbose"].Value   # None - a parameter without '='
-
-A parameter written without ``=`` has the value ``None``, one with an empty value (``?verbose=``) the value ``""``. A
-URL with an empty query (``https://example.org/?``) has an empty dictionary, a URL without a query ``None``.
-
-:meth:`str() <pyTooling.URI.URL.__str__>` writes every value back. The values of a key are written
-together, at the position of the key's first occurrence: ``?tag=a&page=2&tag=b`` is written
-``?tag=a&tag=b&page=2``. A URL built by hand takes its parameters as an iterable; a key may occur once:
-
-.. code-block:: python
-
-   url = URL(
-     Protocols.HTTPS,
-     Path.Parse("/search"),
-     Host("example.org"),
-     query=(KeySequencePair("tag", ("python", "vhdl")), KeyValuePair("page", "2"))
-   )
-   # https://example.org/search?tag=python&tag=vhdl&page=2
-
-
 .. _STRUCT/Path/URL/SCP:
 
 SCP-like Addresses
@@ -279,13 +166,16 @@ where a URL's path starts at the root.
 
 .. code-block:: python
 
-   address = SCPAddress.Parse("git@github.com:org/repo.git")
-   address.User               # 'git'
-   str(address.Host)          # 'github.com'
-   str(address.Path)          # 'org/repo.git' - relative: in the home directory
-   str(address.ToURL())       # 'ssh://git@github.com/~/org/repo.git'
+   from pyTooling.URI import SCPAddress
 
-   str(SCPAddress.Parse("deploy@server:/srv/www").ToURL())   # 'ssh://deploy@server/srv/www'
+   address = SCPAddress.Parse("git@github.com:org/repo.git")
+   print(address.User)     # git
+   print(address.Host)     # github.com
+   print(address.Path)     # org/repo.git
+   print(address.ToURL())  # ssh://git@github.com/~/org/repo.git
+
+   address = SCPAddress.Parse("deploy@server:/srv/www")
+   print(address.ToURL())  # ssh://deploy@server/srv/www
 
 A URL can't express a path in the home directory; :meth:`~pyTooling.URI.SCPAddress.ToURL` writes it the way
 Git does, as ``/~/``, and a path starting with ``~user`` keeps it. Not every SSH server expands ``~``; Git does.
@@ -301,10 +191,87 @@ A single letter before the ``:`` is a Windows drive letter (``C:/Windows``) and 
 Protocols
 *********
 
-.. #autoclass:: pyTooling.URI.Protocols
-   :show-inheritance:
-   :members:
-   :private-members:
+:class:`~pyTooling.URI.Protocols` lists the schemes a URL may have, and :attr:`URL.Scheme <pyTooling.URI.URL.Scheme>`
+is one of its members. The scheme's name is the member's name in lower case. :meth:`URL.Parse
+<pyTooling.URI.URL.Parse>` rejects any other scheme.
+
+The enumeration is a :class:`~enum.Flag`: a secured scheme is the combination of the transport securing it and the plain
+scheme.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 35 50
+
+   * - Scheme
+     - Combination
+     - Protocol
+   * - ``https``
+     - ``TLS | HTTP``
+     - HTTP secured by TLS
+   * - ``ftps``
+     - ``TLS | FTP``
+     - FTP secured by TLS
+   * - ``wss``
+     - ``TLS | WS``
+     - WebSocket secured by TLS
+   * - ``ldaps``
+     - ``TLS | LDAP``
+     - LDAP secured by TLS
+   * - ``mqtts``
+     - ``TLS | MQTT``
+     - MQTT secured by TLS
+   * - ``amqps``
+     - ``TLS | AMQP``
+     - AMQP secured by TLS
+   * - ``rediss``
+     - ``TLS | REDIS``
+     - Redis secured by TLS
+   * - ``sftp``
+     - ``SSH`` and a flag of its own
+     - SSH File Transfer Protocol. It isn't FTP, so it doesn't contain ``FTP``.
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      The operator ``in`` asks for one flag: whether a scheme is secured by TLS, or whether it is HTTP, secured or not.
+      :attr:`~pyTooling.URI.Protocols.IsEncrypted` asks for both transports, TLS and SSH.
+
+      The operator ``|`` adds a transport. Only a combination with a name is a scheme: there is no ``TLS | GIT``.
+
+      ``postgres`` and ``postgresql`` name the same member. A URL parsed with ``postgresql://`` is written with
+      ``postgres://``.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Asking for a flag
+
+            .. code-block:: python
+
+               from pyTooling.URI import Protocols, URL
+
+               url = URL.Parse("https://example.org/")
+               print(url.Scheme is Protocols.HTTPS)  # True
+               print(Protocols.HTTP in url.Scheme)   # True
+               print(Protocols.TLS in url.Scheme)    # True
+
+               print(Protocols.TLS in Protocols.SFTP)  # False
+               print(Protocols.SFTP.IsEncrypted)       # True
+               print(Protocols.HTTP.IsEncrypted)       # False
+
+         .. tab-item:: Combining
+
+            .. code-block:: python
+
+               from pyTooling.URI import Protocols
+
+               print(Protocols.HTTP | Protocols.TLS)    # Protocols.HTTPS
+               print(Protocols.HTTPS & ~Protocols.TLS)  # Protocols.HTTP
+               print(Protocols["WSS"])                  # Protocols.WSS
 
 
 .. _STRUCT/Path/URL/Host:
@@ -312,10 +279,71 @@ Protocols
 Host
 ****
 
-.. #autoclass:: pyTooling.URI.Host
-   :show-inheritance:
-   :members:
-   :private-members:
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      A :class:`~pyTooling.URI.Host` is the name or IP address of a host with an optional port. It has these read-only
+      properties:
+
+      * :attr:`~pyTooling.URI.Host.Hostname` is the host's name as it is written.
+      * :attr:`~pyTooling.URI.Host.UnicodeHostname` is the name with its
+        :ref:`A-labels <STRUCT/Path/URL/IRI>` decoded, for a user to read.
+      * :attr:`~pyTooling.URI.Host.Port` is the port as an integer, or ``None``. The default port of a scheme isn't
+        filled in.
+
+      :class:`str() <str>` writes ``hostname`` or ``hostname:port``. :meth:`~pyTooling.URI.Host.Copy` returns a new
+      object with the same values.
+
+      An IPv6 address is written in brackets, which belong to :attr:`~pyTooling.URI.Host.Hostname`. The numbers of an IP
+      address aren't checked; :mod:`ipaddress` does that.
+
+      ``Host(hostname, port)`` creates a host by hand. A hostname of ``None`` or ``""``, and a port outside of 0 to
+      65535 raise a :exc:`ValueError`, a value of a wrong type raises a :exc:`TypeError`. The characters of the hostname
+      aren't checked.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Host of a URL
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL
+
+               host = URL.Parse("http://localhost:8080/").Host
+               print(host)           # localhost:8080
+               print(host.Hostname)  # localhost
+               print(host.Port)      # 8080
+
+               host = URL.Parse("https://example.org/").Host
+               print(host.Port)  # None
+
+         .. tab-item:: IP address
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL
+
+               host = URL.Parse("http://192.168.1.10:80/").Host
+               print(host.Hostname)  # 192.168.1.10
+
+               host = URL.Parse("http://[2001:db8::1]:80/").Host
+               print(host.Hostname)  # [2001:db8::1]
+               print(host.Port)      # 80
+
+         .. tab-item:: By hand
+
+            .. code-block:: python
+
+               from pyTooling.URI import Host
+
+               print(Host("example.org"))      # example.org
+               print(Host("localhost", 8080))  # localhost:8080
+               print(Host("[::1]", 8080))      # [::1]:8080
 
 
 .. _STRUCT/Path/URL/Element:
@@ -323,10 +351,13 @@ Host
 Element
 *******
 
-.. #autoclass:: pyTooling.URI.Element
-   :show-inheritance:
-   :members:
-   :private-members:
+An :class:`~pyTooling.URI.Element` is one name in a :ref:`path <STRUCT/Path/URL/Path>`, and :class:`str() <str>` returns
+that name. It refers to the element before it as its parent; the parent of a parsed URL's first element is the URL's
+:class:`~pyTooling.URI.Host`.
+
+:meth:`Path.Parse <pyTooling.GenericPath.PathMixin.Parse>` and the ``/`` operator create the elements, so a program
+rarely does. The class specializes :class:`~pyTooling.GenericPath.ElementMixin` for the path of a URL and adds nothing
+to it.
 
 
 .. _STRUCT/Path/URL/Path:
@@ -334,10 +365,68 @@ Element
 Path
 ****
 
-.. #autoclass:: pyTooling.URI.Path
-   :show-inheritance:
-   :members:
-   :private-members:
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      A :class:`~pyTooling.URI.Path` is a sequence of elements separated by ``/``. A path starting with ``/`` is
+      *absolute*, every other path is *relative*. The path of a parsed URL is absolute or empty; the path of an
+      :ref:`SCP-like address <STRUCT/Path/URL/SCP>` may be relative.
+
+      * :meth:`Path.Parse <pyTooling.GenericPath.PathMixin.Parse>` reads a path from a string. It accepts every string:
+        characters, which a URL can't hold, aren't rejected.
+      * :class:`str() <str>` writes the path. Splitting this string gives the names of the elements, as a path has no
+        method iterating them.
+      * :func:`len` counts the elements. A slash at the end is followed by one more element, whose name is empty. ``/``
+        and the empty path consist of this one element.
+      * The operator ``/`` returns a new path with another path below this one. The right side is a string or a path. A
+        slash at the end of the left side isn't doubled, and an absolute path on the right side replaces the left one.
+        Another type raises a :exc:`TypeError`.
+      * :meth:`~pyTooling.GenericPath.PathMixin.WithoutTrailingDelimiter` returns the path without a slash at the end.
+
+      ``.`` and ``..`` are kept as elements; they aren't resolved.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Parsing
+
+            .. code-block:: python
+
+               from pyTooling.URI import Path
+
+               path = Path.Parse("/api/v1/items")
+               print(path)                  # /api/v1/items
+               print(len(path))             # 3
+               print(str(path).split("/"))  # ['', 'api', 'v1', 'items']
+
+               print(len(Path.Parse("/api/v1/")))  # 3
+               print(len(Path.Parse("/")))         # 1
+
+         .. tab-item:: Appending
+
+            .. code-block:: python
+
+               from pyTooling.URI import Path
+
+               path = Path.Parse("/api")
+               print(path / "items/4711")              # /api/items/4711
+               print(path / Path.Parse("items/4711"))  # /api/items/4711
+               print(Path.Parse("/api/") / "items")    # /api/items
+               print(path / "/login")                  # /login
+               print(path / "../login")                # /api/../login
+
+         .. tab-item:: Slash at the end
+
+            .. code-block:: python
+
+               from pyTooling.URI import Path
+
+               path = Path.Parse("/api/")
+               print(path.WithoutTrailingDelimiter())  # /api
 
 
 .. _STRUCT/Path/URL/URL:
@@ -345,7 +434,328 @@ Path
 URL
 ***
 
-.. #autoclass:: pyTooling.URI.URL
-   :show-inheritance:
-   :members:
-   :private-members:
+A :class:`~pyTooling.URI.URL` combines a scheme, a host, a path and the optional parts. No method changes a URL: the
+operations below return a new one.
+
+
+.. _STRUCT/Path/URL/Properties:
+
+Properties
+==========
+
+All properties are read-only.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Property
+     - Meaning
+   * - :attr:`~pyTooling.URI.URL.Scheme`
+     - The scheme as a member of :ref:`Protocols <STRUCT/Path/URL/Protocols>`.
+   * - :attr:`~pyTooling.URI.URL.User`, :attr:`~pyTooling.URI.URL.Password`
+     - The :ref:`credentials <STRUCT/Path/URL/Credentials>`, each a string or ``None``.
+   * - :attr:`~pyTooling.URI.URL.Host`
+     - The :ref:`host <STRUCT/Path/URL/Host>` with its port, or ``None`` for a ``file`` or ``unix`` URL without a host.
+   * - :attr:`~pyTooling.URI.URL.Path`
+     - The :ref:`path <STRUCT/Path/URL/Path>`. It is empty for a URL without a path.
+   * - :attr:`~pyTooling.URI.URI.Query`
+     - The parameters of the :ref:`query <STRUCT/Path/URI/Query>` as a dictionary, or ``None``.
+   * - :attr:`~pyTooling.URI.URI.Fragment`
+     - The text after the ``#``, or ``None``.
+   * - :attr:`~pyTooling.URI.URL.SchemeSpecificPart`
+     - ``//``, the credentials, the host and the path as one string.
+
+
+.. _STRUCT/Path/URL/Create:
+
+Creating a URL by Hand
+======================
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      A :class:`~pyTooling.URI.URL` is created from its scheme and its path. The parameters ``host``, ``user``,
+      ``password``, ``query`` and ``fragment`` are optional. The query is an iterable of query parameters, as for a
+      :ref:`URI <STRUCT/Path/URI/Create>`.
+
+      The path is absolute, or the empty path ``Path.Parse("")``. The constructor checks the types of the parameters,
+      but not whether the parts form a valid URL: :meth:`URL.Parse <pyTooling.URI.URL.Parse>` does that.
+
+      A changed copy of a URL is created from the parts of the original one.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: URL
+
+            .. code-block:: python
+
+               from pyTooling.URI import Host, KeySequencePair, KeyValuePair, \
+                                         Path, Protocols, URL
+
+               url = URL(
+                 Protocols.HTTPS,
+                 Path.Parse("/search"),
+                 Host("example.org"),
+                 query=(
+                   KeySequencePair("tag", ("python", "vhdl")),
+                   KeyValuePair("page", "2")
+                 )
+               )
+               print(url)  # https://example.org/search?tag=python&tag=vhdl&page=2
+
+         .. tab-item:: Changed copy
+
+            .. code-block:: python
+
+               from pyTooling.URI import Protocols, URL
+
+               url = URL.Parse("http://example.org/search?page=2")
+               secured = URL(
+                 url.Scheme | Protocols.TLS,
+                 url.Path,
+                 url.Host,
+                 query=url.Query.values()
+               )
+               print(secured)  # https://example.org/search?page=2
+
+
+.. _STRUCT/Path/URL/Append:
+
+Appending a Resource
+====================
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      The operator ``/`` returns the URL of a resource below this one. The right side is a string or a
+      :ref:`path <STRUCT/Path/URL/Path>`. A string may bring a query and a fragment; the ones of the left side are
+      dropped. Scheme, credentials and host are kept.
+
+      The path is appended as for two paths, so a string starting with ``/`` replaces the whole path. That differs from
+      a link in a web page: there, ``items`` replaces the last element of ``/api/v1``, here it is appended.
+
+      A string with a scheme or an authority (``//host``) and a string with a forbidden character raise a
+      :exc:`~pyTooling.URI.URLError`, any other type raises a :exc:`TypeError`. A ``:`` in the first element is taken
+      for a scheme; write it as ``%3A``. Non-ASCII characters aren't checked; :func:`urllib.parse.quote` encodes them.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Appending
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL
+
+               api = URL.Parse("https://example.org/api?lang=de")
+               print(api / "items/4711")    # https://example.org/api/items/4711
+               print(api / "items?page=2")  # https://example.org/api/items?page=2
+               print(api / "/login")        # https://example.org/login
+
+         .. tab-item:: Not a resource
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL, URLError
+
+               api = URL.Parse("https://example.org/api/v1")
+               try:
+                 url = api / "https://example.com/items"
+               except URLError as ex:
+                 print(ex)  # Relative reference 'https://example.com/items' names a scheme.
+
+
+.. _STRUCT/Path/URL/TrailingSlash:
+
+Removing a Trailing Slash
+=========================
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      ``https://example.org/api/`` and ``https://example.org/api`` are different URLs, although they usually name the
+      same resource. :meth:`URL.WithoutTrailingSlash <pyTooling.URI.URL.WithoutTrailingSlash>` removes one slash at the
+      end of the path and keeps all other parts. A URL without such a slash returns itself.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Trailing slash
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL
+
+               url = URL.Parse("https://example.org/api/?page=2")
+               print(url.WithoutTrailingSlash())  # https://example.org/api?page=2
+
+
+.. _STRUCT/Path/URL/Credentials:
+
+Credentials
+===========
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      :attr:`~pyTooling.URI.URL.User` and :attr:`~pyTooling.URI.URL.Password` return the credentials as they are
+      written: a percent-encoded character isn't decoded. In a user name or password, characters like ``@``, ``:`` and
+      ``/`` have to be percent-encoded.
+
+      A URL without credentials returns ``None`` for both, a URL with a user only returns ``None`` for the password. A
+      password without a user isn't written by :class:`str() <str>`.
+
+      .. attention::
+
+         The password isn't hidden: :class:`str() <str>`, :func:`print` and
+         :attr:`~pyTooling.URI.URL.SchemeSpecificPart` show it. The message of a :exc:`~pyTooling.URI.URLError` quotes
+         the string, which couldn't be parsed, thus also a password in it.
+
+      :meth:`URL.WithoutCredentials <pyTooling.URI.URL.WithoutCredentials>` returns the URL without user and password,
+      e.g. to write it to a log file.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Reading
+
+            .. code-block:: python
+
+               from urllib.parse import unquote
+
+               from pyTooling.URI import URL
+
+               url = URL.Parse("https://jane:p%40ss@example.org/api")
+               print(url.User)               # jane
+               print(url.Password)           # p%40ss
+               print(unquote(url.Password))  # p@ss
+
+         .. tab-item:: Removing
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL
+
+               url = URL.Parse("https://jane:p%40ss@example.org/api")
+               print(url)                       # https://jane:p%40ss@example.org/api
+               print(url.WithoutCredentials())  # https://example.org/api
+
+
+.. _STRUCT/Path/URL/Compare:
+
+Comparing
+=========
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      A URL, a host and a path define no comparison of their own: ``==`` is ``True`` only for the same object. Compare
+      the strings instead, and use the string as key of a dictionary.
+
+      Apart from the scheme's case, URLs are kept as they are written. So two URLs naming the same resource have
+      different strings, if e.g. the case of the host differs or only one of them names the default port.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Comparing URLs
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL
+
+               url1 = URL.Parse("https://example.org/api")
+               url2 = URL.Parse("HTTPS://example.org/api")
+               url3 = URL.Parse("https://example.org:443/api")
+
+               print(url1 == url2)            # False
+               print(str(url1) == str(url2))  # True
+               print(str(url1) == str(url3))  # False
+
+
+.. _STRUCT/Path/URL/Convert:
+
+Converting
+==========
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      :class:`str() <str>` writes the URL with all its parts, as other libraries expect it. As a URL is derived from
+      :class:`~pyTooling.URI.URI`, it needs no conversion to a URI.
+
+      The URL of a DOI resolver, ``https://doi.org/...``, is read by :meth:`DOI.Parse <pyTooling.URI.DOI.Parse>`; the
+      :ref:`DOI name <STRUCT/Path/DOI>` converts back to it. An SCP-like address is
+      :ref:`converted to a URL <STRUCT/Path/URL/SCP>`, but not the other way round.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: To a DOI
+
+            .. code-block:: python
+
+               from pyTooling.URI import DOI, URL
+
+               url = URL.Parse("https://doi.org/10.1109/IEEESTD.2019.8938196")
+               doi = DOI.Parse(str(url))
+               print(doi)  # 10.1109/IEEESTD.2019.8938196
+
+
+.. _STRUCT/Path/URL/Exceptions:
+
+Raised Exceptions
+*****************
+
+:meth:`URL.Parse <pyTooling.URI.URL.Parse>` raises:
+
+* :exc:`~pyTooling.URI.URLError`, if the string has no scheme or an unknown one, no host (except for ``file`` and
+  ``unix``), an invalid port, or a character, which isn't allowed. The same exception reports an IRI, whose host IDNA
+  2008 rejects.
+* :exc:`~pyTooling.Exceptions.MissingDependencyError`, if an IRI has a Unicode host, and the package ``idna`` isn't
+  installed.
+* :exc:`ValueError`, if parameter ``url`` or ``iri`` is ``None``.
+* :exc:`TypeError`, if a parameter has the wrong type.
+
+``URL(...)`` raises:
+
+* :exc:`ValueError`, if the scheme is ``None``, or if a key occurs twice in the query.
+* :exc:`TypeError`, if a parameter has the wrong type, or if the query holds something else than query parameters.
+
+Most errors of :meth:`URL.Parse <pyTooling.URI.URL.Parse>` carry a note, which tells how to correct the URL:
+
+.. code-block:: python
+
+   from pyTooling.URI import URL, URLError
+
+   try:
+     url = URL.Parse("ssh://git@github.com:org/repo.git")
+   except URLError as ex:
+     print(ex)               # Port 'org' is not a number when parsing URL 'ssh://git@github.com:org/repo.git'.
+     print(ex.__notes__[0])  # With a path after '/' instead, the URL is 'ssh://git@github.com/org/repo.git'.

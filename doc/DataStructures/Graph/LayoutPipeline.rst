@@ -517,6 +517,9 @@ the junctions of the branches move to it. Without merging, each edge keeps its o
 ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart; the box reserves the room.
 **Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
 
+**Markers at ports** drawn outside of the boxes need room: every box has ``portMarkerLength`` on each side, by which its
+lanes and self-loops are farther away, and the ranks and boxes farther apart.
+
 
 .. _STRUCT/Graph/Layout/Pipeline/Direction:
 
@@ -546,9 +549,9 @@ Drawing on a Canvas
   value is the group's path) with an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` in its top left corner; groups
   come first, enclosing ones before the groups they hold;
 * each **route** becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` (its value is the edge) holding a
-  :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, a filled arrowhead
-  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of ``arrowLength`` (by default the layout's
-  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, never longer) by ``arrowWidth``, and a filled
+  :class:`~pyTooling.Cartesian2D.Drawing.Polyline` that stops at the arrowhead's base, the shapes of the
+  markers at its ends (``edgeStartMarker``, ``edgeEndMarker``), by default a filled arrowhead
+  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` at the destination, and a filled
   :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction (``junctionSize``); the line has an
   :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, centered in the label's box;
 * each **placement** becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates (its value
@@ -564,6 +567,8 @@ them. A derived class styles each element by overriding
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexFill`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._LabelFill`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStroke`,
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStartMarker`,
+:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeEndMarker`,
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeLabelFill` or
 :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._FrameStroke`, and draws a marker at a port, like a pin, by
 overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._PortMarker`, and at a border port, like an off-page

@@ -132,6 +132,7 @@ class Settings(Testcase):
 		self.assertEqual(4, layout.EdgeLabelSpacing)
 		self.assertEqual(7, layout.ChannelMargin)
 		self.assertEqual(8, layout.ArrowLength)
+		self.assertEqual(0, layout.PortMarkerLength)
 		self.assertEqual(10, layout.PortSpacing)
 		self.assertEqual(12, layout.Sweeps)
 		self.assertFalse(layout.ModelOrder)
@@ -181,6 +182,9 @@ class Settings(Testcase):
 			({"arrowLength": None},      ValueError, "Parameter 'arrowLength' is None."),
 			({"arrowLength": "8"},       TypeError,  "Parameter 'arrowLength' is not of type 'float' or 'int'."),
 			({"arrowLength": 0},         ValueError, "Parameter 'arrowLength' isn't positive."),
+			({"portMarkerLength": None}, ValueError, "Parameter 'portMarkerLength' is None."),
+			({"portMarkerLength": "8"},  TypeError,  "Parameter 'portMarkerLength' is not of type 'float' or 'int'."),
+			({"portMarkerLength": -1},   ValueError, "Parameter 'portMarkerLength' is negative."),
 			({"portSpacing": "10"},      TypeError,  "Parameter 'portSpacing' is not of type 'float' or 'int'."),
 			({"portSpacing": -1},        ValueError, "Parameter 'portSpacing' is negative."),
 			({"sweeps": None},           ValueError, "Parameter 'sweeps' is None."),

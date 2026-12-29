@@ -191,7 +191,7 @@ extensions = [
 	"sphinx.ext.ifconfig",
 	"sphinx.ext.viewcode",
 # SphinxContrib extensions
-	"sphinxcontrib.mermaid",
+#	"sphinxcontrib.mermaid",
 # Other extensions
 	"sphinx_design",
 	"sphinx_copybutton",
@@ -214,6 +214,7 @@ intersphinx_mapping = {
 	"matplotlib":   ("https://matplotlib.org/stable", None),
 	"pyToolSphinx": ("https://pyTooling.github.io/pyTooling.Sphinx/", None),
 	"pyToolGitHub": ("https://pyTooling.github.io/pyTooling.GitHub/", None),
+	"pyToolGitLab": ("https://pyTooling.github.io/pyTooling.GitLab/", None),
 }
 
 # 'TestCase' is defined in 'unittest.case', so a base-class line names it that way, while Python's inventory knows only
@@ -260,12 +261,12 @@ graphviz_output_format = "svg"
 # ==============================================================================
 # SphinxContrib.Mermaid
 # ==============================================================================
-mermaid_cmd = "mmdc"
-mermaid_cmd_shell = True
-mermaid_params = [
-	'--backgroundColor', 'transparent',
-]
-mermaid_verbose = True
+#mermaid_cmd = "mmdc"
+#mermaid_cmd_shell = "True"
+#mermaid_params = [
+#	'--backgroundColor', 'transparent',
+#]
+#mermaid_verbose = True
 
 
 # ==============================================================================
@@ -291,10 +292,6 @@ todo_link_only = True
 # ==============================================================================
 # pyTooling.Sphinx
 # ==============================================================================
-# Package meta-information a package index can't answer for: licenses, the URL of a project's own LICENSE file,
-# and repositories. Stated by hand, checked by hand.
-pyTooling_Dependency_PackageOverrides = "Dependency.PackageOverrides.yaml"
-
 # The entrypoints 'dependency-table' renders, by the identifier the documents name them with. A requirements file is
 # read relative to this file; a package is read from the package index. The tables share one view of that index, so
 # a package required by more than one entrypoint - and most of these overlap - is downloaded once per build.
@@ -434,3 +431,10 @@ def setup(app) -> None:
 	import pyTooling
 
 	pyTooling.__path__ = [str((ROOT.parent / directoryName).resolve())]
+
+	# pytest imports 'Session' for type checkers only. Without it, the annotations of the constructor inherited by
+	# MarkedUnitTestCase can't be resolved, and 'Path' is taken for one of pyTooling's classes of this name.
+	from _pytest      import nodes
+	from _pytest.main import Session
+
+	nodes.Session = Session

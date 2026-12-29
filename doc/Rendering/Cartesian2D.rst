@@ -64,8 +64,8 @@ Every renderer draws a drawing alike:
   width of a stroke.
 * **The drawn area** (:attr:`~pyTooling.Cartesian2D.Render.Renderer.Extent`) is the canvas'
   :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Size`, if it has one, else the decorated bounding box of what is drawn,
-  which includes strokes and the markers of ports. The ``margin`` is added on each side. A canvas without a size and
-  without children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
+  which includes strokes, the markers of lines and ports, and labels. The ``margin`` is added on each side. A canvas
+  without a size and without children has no area and raises :exc:`~pyTooling.Cartesian2D.Groups.EmptyGroupError`.
 * **Up is up** - what is on top of the canvas is on top of the drawing, for both
   :class:`~pyTooling.Cartesian2D.Groups.YAxisDirection` values.
 * **A single element** is drawn at its absolute position, in the direction of its canvas' y-axis. An element without
@@ -85,6 +85,8 @@ Every renderer draws a drawing alike:
   stays.
 * **Markers of ports** are drawn at the port's position, after their shape or inside their group after its children.
   The drawn area of a drawing without a canvas size is the decorated bounding box, so it includes them.
+* **Line markers** at the start or end of a line are drawn after the line, which ends where a marker covers it
+  (:ref:`STRUCT/Cartesian2D/LineMarkers`).
 * **Labels** of a shape are drawn after the shape and the markers of its ports, those of a group inside the group after
   the markers of its ports, in insertion order, at the label's position. The decorated bounding box includes their
   estimated boxes.
@@ -162,6 +164,9 @@ A color is written as ``#rrggbb``, a translucent one with ``stroke-opacity`` or 
 the page it is embedded in, so it suits light and dark pages. An element without a fill gets ``fill="none"``, as SVG
 fills by default. A font's family is written as is, so a generic family like ``monospace`` or a font name both work.
 Texts stay text: they can be selected and searched in the image.
+
+The outline of an acute corner ends in a tip up to 10 times the stroke's width long (``stroke-miterlimit="10"``), as in
+TikZ; a longer tip is cut off.
 
 
 .. _RENDER/Cartesian2D/TikZ:
@@ -297,6 +302,9 @@ ellipse's and a wedge's angles add the frame's rotation, and a text's lines are 
 resolves a generic family and an installed font name.
 
 .. attention::
+
+   In a PNG image of matplotlib, the tip of an acute corner's outline is cut off, if it's longer than 4 times the
+   stroke's width; in a PDF image, if it's longer than 10 times, as by the other renderers.
 
    matplotlib doesn't draw small caps: a text with a font with
    :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` is drawn in the font's normal letters. In an SVG image of

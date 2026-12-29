@@ -46,7 +46,7 @@ __author__ =            "Patrick Lehmann"
 __email__ =             "Paebbels@gmail.com"
 __copyright__ =         "2017-2026, Patrick Lehmann"
 __license__ =           "Apache License, Version 2.0"
-__version__ =           "10.10.0"
+__version__ =           "10.11.0"
 __keywords__ =          [
 	"abstract", "argparse", "attributes", "bfs", "cli", "console", "data structure", "decorators", "dfs",
 	"double linked list", "exceptions", "file system statistics", "generators", "generic library", "generic path",
@@ -161,6 +161,8 @@ def readResourceFile(module: Union[str, ModuleType], filename: Union[str, Path])
 	"""
 	Read a text file resource from resource package.
 
+	The file is read as UTF-8 on every platform.
+
 	:param module:   The resource package.
 	:param filename: The filename, as a string or a :class:`~pathlib.Path`.
 	:returns:        File content.
@@ -168,7 +170,7 @@ def readResourceFile(module: Union[str, ModuleType], filename: Union[str, Path])
 	from importlib.resources import files
 
 	# TODO: check if resource exists.
-	return files(module).joinpath(filename).read_text()
+	return files(module).joinpath(filename).read_text(encoding="utf-8")
 
 
 @export

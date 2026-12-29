@@ -1219,10 +1219,10 @@ class Drawables(Testcase):
 			self.assertIsInstance(drawableClass, ExtendedType)
 			self.assertNotIn("__dict__", dir(drawableClass))
 
-		self.assertTupleEqual(("_stroke", ), LineSegment2D.__slots__)
-		self.assertTupleEqual(("_stroke", ), ArcSegment2D.__slots__)
-		self.assertTupleEqual(("_stroke", ), EllipticalArcSegment2D.__slots__)
-		self.assertTupleEqual(("_stroke", ), CubicBezierSegment2D.__slots__)
+		self.assertTupleEqual(("_stroke", "_startMarker", "_endMarker"), LineSegment2D.__slots__)
+		self.assertTupleEqual(("_stroke", "_startMarker", "_endMarker"), ArcSegment2D.__slots__)
+		self.assertTupleEqual(("_stroke", "_startMarker", "_endMarker"), EllipticalArcSegment2D.__slots__)
+		self.assertTupleEqual(("_stroke", "_startMarker", "_endMarker"), CubicBezierSegment2D.__slots__)
 		self.assertTupleEqual(("_stroke", "_fill"), Polygon.__slots__)
 
 

@@ -167,11 +167,12 @@ class SVGRenderer(Renderer[str, Element]):
 		height = number(extent._maxY - extent._minY)
 		top =    number(-extent._maxY if self._yFactor < 0 else extent._minY)
 		root =   Element("svg", {
-			"xmlns":   "http://www.w3.org/2000/svg",
-			"version": "1.1",
-			"width":   f"{width}pt",
-			"height":  f"{height}pt",
-			"viewBox": f"{number(extent._minX)} {top} {width} {height}"
+			"xmlns":             "http://www.w3.org/2000/svg",
+			"version":           "1.1",
+			"width":             f"{width}pt",
+			"height":            f"{height}pt",
+			"viewBox":           f"{number(extent._minX)} {top} {width} {height}",
+			"stroke-miterlimit": "10"
 		})
 		if self._title is not None:
 			SubElement(root, "title").text = self._title
@@ -682,7 +683,8 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		position = port.Position
 		element =  Element("g", self._Transform(Offset2D(position._x, position._y), 0))
-		element.extend(self._RenderElement(port._marker))
+		for shape in port._MarkerShapes():
+			element.extend(self._RenderElement(shape))
 
 		yield element
 

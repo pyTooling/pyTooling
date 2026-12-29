@@ -47,7 +47,7 @@ from math                  import atan2, copysign, cos, degrees as toDegrees, in
 from typing                import TYPE_CHECKING, Any, ClassVar, Generic, Hashable, Iterable, Mapping, \
                                   Optional as Nullable, Self, TypeVar, Union
 
-from pyTooling.Decorators  import readonly, export, deprecated
+from pyTooling.Decorators  import readonly, export, deprecated, notimplemented
 from pyTooling.MetaClasses import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Exceptions  import ToolingException, AlreadyInHierarchyError, CycleError, DuplicateElementError, \
                                   InvalidOperationError, NotAChildError, NotInSameHierarchyError
@@ -1264,16 +1264,16 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		Read-only property to return the smallest axis-aligned bounding box enclosing the element and its decorations.
 
 		Decorations are drawn with an element, but aren't part of its geometry: the stroke of a drawable element, the
-		markers of a shape's ports and its labels. It's the *decorated bounding box* of :term:`SVG` 2, while
-		:attr:`BoundingBox` is its *object bounding box*. An element without decorations returns its :attr:`BoundingBox`.
-		The bounding box is in the element's frame.
+		markers at the ends of a line, the markers of a shape's ports and its labels. It's the *decorated bounding box* of
+		:term:`SVG` 2, while :attr:`BoundingBox` is its *object bounding box*. An element without decorations returns its
+		:attr:`BoundingBox`. The bounding box is in the element's frame.
 
 		A stroke is drawn centered on the line, so it adds half its width on each side. The tip of a corner with an acute
 		angle can lie outside of the bounding box.
 
 		:returns: A new bounding box.
 		"""
-		return self._AddStrokeMargin(self.BoundingBox)
+		return self._UniteLineMarkerBoxes(self._AddStrokeMargin(self.BoundingBox), 0, 1)
 
 	@readonly
 	def AbsoluteDecoratedBoundingBox(self) -> BoundingBox2D[Coordinate]:
@@ -1302,7 +1302,7 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 		:param cosine: Cosine of the angle.
 		:returns:      A new bounding box, in the element's frame.
 		"""
-		return self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine))
+		return self._UniteLineMarkerBoxes(self._AddStrokeMargin(self._RotatedBoundingBox(sine, cosine)), sine, cosine)
 
 	def _AddStrokeMargin(self, box: BoundingBox2D) -> BoundingBox2D:
 		"""
@@ -1315,6 +1315,21 @@ class Element2D(Base2D[Coordinate], KeyValuePairsMixin, Generic[Coordinate]):
 			return box
 
 		return BoundingBox2D(box._minX - margin, box._minY - margin, box._maxX + margin, box._maxY + margin)
+
+	def _UniteLineMarkerBoxes(self, box: BoundingBox2D, sine: float, cosine: float) -> BoundingBox2D:
+		"""
+		Unite a new bounding box with the boxes of the markers at the element's ends rotated about its frame's origin
+		(inplace).
+
+		This class has no markers. A drawable line enlarges the box by its markers
+		(:class:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin`).
+
+		:param box:    A new bounding box of the rotated element, in the element's frame.
+		:param sine:   Sine of the angle, counterclockwise with the y-axis up.
+		:param cosine: Cosine of the angle.
+		:returns:      The bounding box, enlarged by the rotated markers' boxes.
+		"""
+		return box
 
 	def Move(self, offset: BaseVector2D[Coordinate]) -> Self:
 		"""
@@ -4816,6 +4831,7 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._x = twiceAxis - self._start._x
 		self._end._x =   twiceAxis - self._end._x
 		self._MirrorInnerX(twiceAxis)
+		self._MirrorLineMarkers()
 
 	def _MirrorInnerX(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4837,6 +4853,7 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._y = twiceAxis - self._start._y
 		self._end._y =   twiceAxis - self._end._y
 		self._MirrorInnerY(twiceAxis)
+		self._MirrorLineMarkers()
 
 	def _MirrorInnerY(self, twiceAxis: Coordinate) -> None:
 		"""
@@ -4859,6 +4876,7 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		self._start._MirrorAt(normal, distance)
 		self._end._MirrorAt(normal, distance)
 		self._MirrorInnerAt(normal, distance)
+		self._MirrorLineMarkers()
 
 	def _MirrorInnerAt(self, normal: Vector2D[float], distance: float) -> None:
 		"""
@@ -4868,6 +4886,14 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 
 		:param normal:   The normal of the line, of length 1.
 		:param distance: The signed distance of the line from the frame's origin.
+		"""
+
+	def _MirrorLineMarkers(self) -> None:
+		"""
+		Mirror the markers at the ends of the segment, as the segment is mirrored (inplace).
+
+		This class has no markers. A drawable segment mirrors its markers
+		(:class:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin`).
 		"""
 
 	def _Rotate(self, angle: float) -> None:
@@ -4941,6 +4967,55 @@ class Segment2D(Element2D[Coordinate], Generic[Coordinate]):
 		:returns:     A new edge of the shape.
 		"""
 		return self.__class__(start, end, copyPoints=False, value=self._value, keyValuePairs=self._dict, parent=shape)
+
+	@notimplemented("Class of the segment does not compute a position along it.")
+	def _PointAndDirectionAt(self, distance: float, length: float) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the segment at a distance along the segment from its start point.
+
+		:param distance: The distance along the segment from its start point, from 0 to the segment's length.
+		:param length:   The segment's length, which isn't ``0``.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The new point.
+		                 * The unit tangent at that point, a new 2D-vector of length 1, pointing along the segment.
+		"""
+
+	def _PartPoints(self, start: float, end: float, length: float) -> tuple[Point2D[float], Point2D[float]]:
+		"""
+		Compute the start and end point of a part of the segment.
+
+		:param start:  The distance along the segment, where the part starts.
+		:param end:    The distance along the segment, where the part ends.
+		:param length: The segment's length.
+		:returns:      A 2-tuple consisting of:
+
+		               * The new start point, a copy of the segment's start point for distance ``0``.
+		               * The new end point, a copy of the segment's end point for the segment's length.
+		"""
+		return (
+			self._start.Copy() if start == 0 else self._PointAndDirectionAt(start, length)[0],
+			self._end.Copy() if end == length else self._PointAndDirectionAt(end, length)[0]
+		)
+
+	@notimplemented("Class of the segment does not create a part of it.")
+	def _Part(self, start: float, end: float, length: float) -> Segment2D[float]:
+		"""
+		Create the part of the segment between two distances along the segment.
+
+		:param start:  The distance along the segment from its start point, where the part starts.
+		:param end:    The distance along the segment from its start point, where the part ends; more than ``start``.
+		:param length: The segment's length.
+		:returns:      A new geometric segment without parent and values.
+		"""
+
+	def _OpenSegments(self) -> tuple[Segment2D[Coordinate], ...]:
+		"""
+		Return the segments of the line, whose ends can have a marker.
+
+		:returns: A tuple containing this segment.
+		"""
+		return (self, )
 
 
 @export
@@ -5030,6 +5105,35 @@ class LineSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		          * The end point as a 2-tuple of its x- and y-coordinate.
 		"""
 		return self._start.ToTuple(), self._end.ToTuple()
+
+	def _PointAndDirectionAt(self, distance: float, length: float) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the line at a distance along the line from its start point.
+
+		:param distance: The distance along the line from its start point, from 0 to the line's length.
+		:param length:   The line's length, which isn't ``0``.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The new point.
+		                 * The unit tangent at that point, a new 2D-vector of length 1, pointing along the line.
+		"""
+		start = self._start
+		end =   self._end
+		x =     (end._x - start._x) / length
+		y =     (end._y - start._y) / length
+		return Point2D(start._x + distance * x, start._y + distance * y), Vector2D(x, y)
+
+	def _Part(self, start: float, end: float, length: float) -> LineSegment2D[float]:
+		"""
+		Create the part of the line between two distances along the line.
+
+		:param start:  The distance along the line from its start point, where the part starts.
+		:param end:    The distance along the line from its start point, where the part ends; more than ``start``.
+		:param length: The line's length.
+		:returns:      A new geometric line segment without parent and values.
+		"""
+		first, last = self._PartPoints(start, end, length)
+		return LineSegment2D(first, last, copyPoints=False)
 
 	def __repr__(self) -> str:
 		"""
@@ -5661,6 +5765,39 @@ class ArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)
+
+	def _PointAndDirectionAt(self, distance: float, length: float) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the arc at a distance along the arc from its start point.
+
+		:param distance: The distance along the arc from its start point, from 0 to the arc's length.
+		:param length:   The arc's length, which isn't ``0``.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The new point.
+		                 * The unit tangent at that point, a new 2D-vector of length 1, pointing along the arc.
+		"""
+		start =  self._start
+		center = self.Center
+		radius = sqrt((start._x - center._x) ** 2 + (start._y - center._y) ** 2)
+		sign =   -1 if self._height > 0 else 1
+		angle =  atan2(start._y - center._y, start._x - center._x) + sign * distance / radius
+		return (
+			Point2D(center._x + radius * cos(angle), center._y + radius * sin(angle)),
+			Vector2D(-sign * sin(angle) + 0, sign * cos(angle) + 0)
+		)
+
+	def _Part(self, start: float, end: float, length: float) -> ArcSegment2D[float]:
+		"""
+		Create the part of the arc between two distances along the arc, on the same circle.
+
+		:param start:  The distance along the arc from its start point, where the part starts.
+		:param end:    The distance along the arc from its start point, where the part ends; more than ``start``.
+		:param length: The arc's length.
+		:returns:      A new geometric arc segment without parent and values.
+		"""
+		first, last = self._PartPoints(start, end, length)
+		return ArcSegment2D(first, last, center=self.Center, direction=self.Direction, copyPoints=False)
 
 	def __repr__(self) -> str:
 		"""
@@ -6304,7 +6441,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		else:
 			return startAngle, -((startAngle - endAngle) % 360)
 
-	def _PointAndDirectionAt(self, distance: float) -> tuple[Point2D[float], Vector2D[float]]:
+	def _PointAndDirectionAt(self, distance: float, length: float) -> tuple[Point2D[float], Vector2D[float]]:
 		"""
 		Compute the point and the unit tangent of the arc at a distance along the arc from its start point.
 
@@ -6313,6 +6450,7 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		differs from the distance by at most ``1e-12`` of the arc's length, besides the error of :attr:`Length`.
 
 		:param distance: The distance along the arc from its start point, from 0 to the arc's length.
+		:param length:   The arc's length, which isn't ``0``.
 		:returns:        A 2-tuple consisting of:
 
 		                 * The new point.
@@ -6322,7 +6460,6 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		secondRadius =           self._secondRadius
 		startAngle, sweepAngle = self._Angles()
 		sign =                   1 if sweepAngle > 0 else -1
-		length =                 abs(self._ArcLength(firstRadius, secondRadius, startAngle, sweepAngle))
 		lower =                  0.0
 		upper =                  abs(sweepAngle)
 		if distance >= length:
@@ -6356,6 +6493,27 @@ class EllipticalArcSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 		return (
 			self._EllipsePoint(self._center, direction, firstRadius, secondRadius, angle),
 			Vector2D(x / speed + 0, y / speed + 0)
+		)
+
+	def _Part(self, start: float, end: float, length: float) -> EllipticalArcSegment2D[float]:
+		"""
+		Create the part of the arc between two distances along the arc, on the same ellipse.
+
+		:param start:  The distance along the arc from its start point, where the part starts.
+		:param end:    The distance along the arc from its start point, where the part ends; more than ``start``.
+		:param length: The arc's length.
+		:returns:      A new geometric elliptical arc segment without parent and values.
+		"""
+		first, last = self._PartPoints(start, end, length)
+		return EllipticalArcSegment2D(
+			first,
+			last,
+			self._center,
+			self._firstRadius,
+			self._secondRadius,
+			axisDirection=self._axisDirection,
+			direction=self._sweepDirection,
+			copyPoints=False
 		)
 
 	@staticmethod
@@ -6902,6 +7060,28 @@ class BezierSegment2D(Segment2D[Coordinate], Generic[Coordinate]):
 
 		return t
 
+	def _PointAndDirectionAt(self, distance: float, length: float) -> tuple[Point2D[float], Vector2D[float]]:
+		"""
+		Compute the point and the unit tangent of the curve at a distance along the curve from its start point.
+
+		Where the curve has no speed, like at an end with a control point at the same position, the tangent is the one next
+		to that point.
+
+		:param distance: The distance along the curve from its start point, from 0 to the curve's length.
+		:param length:   The curve's length, which isn't ``0``.
+		:returns:        A 2-tuple consisting of:
+
+		                 * The new point.
+		                 * The unit tangent at that point, a new 2D-vector of length 1, pointing along the curve.
+		"""
+		t =    self._ParameterAt(distance, length)
+		x, y = self._DerivativeAt(t)
+		if x == 0 and y == 0:
+			x, y = self._DerivativeAt(t + 1e-9 if t < 1 else t - 1e-9)
+
+		speed = sqrt(x ** 2 + y ** 2)
+		return self._PointAt(t), Vector2D(x / speed, y / speed)
+
 	def _MoveInner(self, offset: BaseVector2D[Coordinate]) -> None:
 		"""
 		Move the curve's control points (inplace).
@@ -7236,6 +7416,27 @@ class QuadraticBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate])
 			value=self._value,
 			keyValuePairs=self._dict,
 			parent=shape
+		)
+
+	def _Part(self, start: float, end: float, length: float) -> QuadraticBezierSegment2D[float]:
+		"""
+		Create the part of the curve between two distances along the curve, which is a quadratic Bezier curve too.
+
+		:param start:  The distance along the curve from its start point, where the part starts.
+		:param end:    The distance along the curve from its start point, where the part ends; more than ``start``.
+		:param length: The curve's length.
+		:returns:      A new geometric quadratic Bezier segment without parent and values.
+		"""
+		t0 =    0 if start == 0 else self._ParameterAt(start, length)
+		t1 =    1 if end == length else self._ParameterAt(end, length)
+		first = self._PointAt(t0)
+		x, y =  self._DerivativeAt(t0)
+		half =  (t1 - t0) / 2
+		return QuadraticBezierSegment2D(
+			first,
+			Point2D(first._x + half * x, first._y + half * y),
+			self._PointAt(t1),
+			copyPoints=False
 		)
 
 	def __repr__(self) -> str:
@@ -7599,6 +7800,30 @@ class CubicBezierSegment2D(BezierSegment2D[Coordinate], Generic[Coordinate]):
 			value=self._value,
 			keyValuePairs=self._dict,
 			parent=shape
+		)
+
+	def _Part(self, start: float, end: float, length: float) -> CubicBezierSegment2D[float]:
+		"""
+		Create the part of the curve between two distances along the curve, which is a cubic Bezier curve too.
+
+		:param start:  The distance along the curve from its start point, where the part starts.
+		:param end:    The distance along the curve from its start point, where the part ends; more than ``start``.
+		:param length: The curve's length.
+		:returns:      A new geometric cubic Bezier segment without parent and values.
+		"""
+		t0 =    0 if start == 0 else self._ParameterAt(start, length)
+		t1 =    1 if end == length else self._ParameterAt(end, length)
+		first = self._PointAt(t0)
+		last =  self._PointAt(t1)
+		x0, y0 = self._DerivativeAt(t0)
+		x1, y1 = self._DerivativeAt(t1)
+		third =  (t1 - t0) / 3
+		return CubicBezierSegment2D(
+			first,
+			Point2D(first._x + third * x0, first._y + third * y0),
+			Point2D(last._x - third * x1, last._y - third * y1),
+			last,
+			copyPoints=False
 		)
 
 	def __repr__(self) -> str:

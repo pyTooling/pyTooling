@@ -426,6 +426,17 @@ as :mod:`argparse` does:
        super().__init__()
        ArgParseHelperMixin.__init__(self, allowUnknownArguments=False, prog="program")
 
+**A wrong command line ends the program with a message, the usage of the command, and exit code 2.** The raised
+:exc:`~argparse.ArgumentError` carries the usage as note;
+:meth:`TerminalBaseApplication.PrintException() <pyTooling.TerminalUI.TerminalBaseApplication.PrintException>` prints
+both:
+
+.. code-block:: console
+
+   $ program new-usr alice
+   [ERROR] argument {new-user,remove-user}: invalid choice: 'new-usr' (choose from new-user, remove-user)
+     usage: program [-h] {new-user,remove-user} ...
+
 .. attention::
 
    On Python 3.11 and 3.12.0 to 3.12.4, :mod:`argparse` exits the program for some errors despite

@@ -5,6 +5,7 @@
 # guards its imports with has to appear, because autodoc imports every module it documents.
 colorama >= 0.4.6      # 'terminal'
 ruamel.yaml ~= 0.19.1  # 'yaml'
+pytest ~= 9.2          # 'testing'
 setuptools ~= 84.2     # 'packaging'
 
 # 'dependencies' - read by the 'dependency-table' directive, which resolves the tables in 'Dependency.rst' against PyPI
@@ -27,7 +28,7 @@ docutils_stubs ~= 0.0.22
 sphinx_rtd_theme ~= 3.1
 
 # Sphinx Extenstions
-sphinxcontrib-mermaid ~=2.1
+#sphinxcontrib-mermaid ~=2.1
 autoapi >= 2.0.1
 sphinx_design ~= 0.8.0
 sphinx-copybutton >= 0.5.2

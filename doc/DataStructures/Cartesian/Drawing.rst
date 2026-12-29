@@ -63,16 +63,16 @@ A :class:`~pyTooling.Cartesian2D.Drawing.Stroke` is the style of a line or an ou
 .. pytooling:canvas::
    :caption: The line styles, and two fills with an opacity of 0.5.
 
-   ink = Fill(CurrentColor())
+   from DrawingStyles import INK, LINE
 
    for y, style in ((60, LineStyle.Solid), (40, LineStyle.Dashed), (20, LineStyle.Dotted)):
      LineSegment2D(Point2D(0, y), Point2D(100, y), stroke=Stroke(1, CurrentColor(), style), parent=canvas)
-     Text(Point2D(110, y - 3), style.name, fill=ink, parent=canvas)
+     Text(Point2D(110, y - 3), style.name, fill=INK, parent=canvas)
 
    for x, color in ((190, RGBAColor(70, 130, 180, 0.5)), (220, RGBAColor(230, 120, 30, 0.5))):
      Square(
        Point2D(x, 10), Point2D(x + 50, 10), Point2D(x + 50, 60), Point2D(x, 60),
-       stroke=Stroke(1, CurrentColor()), fill=Fill(color), parent=canvas
+       stroke=LINE, fill=Fill(color), parent=canvas
      )
 
 
@@ -167,6 +167,165 @@ is no edge of a shape: its ``parent`` is a group or canvas. So a path can't be b
 and draw it as a :class:`~pyTooling.Cartesian2D.Drawing.Path`.
 
 
+.. _STRUCT/Cartesian2D/LineMarkers:
+
+Line Markers
+************
+
+The start and the end of a drawable line can have a marker, like an arrowhead: of a segment, and of an open
+:class:`~pyTooling.Cartesian2D.Drawing.Path` or :class:`~pyTooling.Cartesian2D.Drawing.Polyline`. It is given by the
+keyword-only parameters ``startMarker`` and ``endMarker``, or assigned to the properties
+:attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.StartMarker` and
+:attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.EndMarker`; ``None`` is no marker. A closed line has no ends: a
+marker raises :exc:`ValueError`.
+
+A :class:`~pyTooling.Cartesian2D.Drawing.Marker` is a **value** like a stroke: it can't be changed, compares by its
+class, size and style, and any number of lines can share one. Each kind of marker is a class, whose size is given to
+its constructor:
+
+* :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` - a closed arrowhead, filled or hollow like UML's generalization.
+* :class:`~pyTooling.Cartesian2D.Drawing.OpenArrowMarker` - an open arrowhead of two strokes, like UML's dependency.
+* :class:`~pyTooling.Cartesian2D.Drawing.DiamondMarker` - a diamond, filled like UML's composition or hollow like UML's
+  aggregation.
+* :class:`~pyTooling.Cartesian2D.Drawing.RectangleMarker` - a rectangle, by default a square, filled or hollow.
+* :class:`~pyTooling.Cartesian2D.Drawing.CircleMarker` - a circle touching the line's end, filled or hollow.
+* :class:`~pyTooling.Cartesian2D.Drawing.BarMarker` - a bar across the line's end, like at a dimension line.
+* :class:`~pyTooling.Cartesian2D.Drawing.CrossMarker` - a cross on the line's end.
+* :class:`~pyTooling.Cartesian2D.Drawing.ShapeMarker` - any shape or group.
+
+.. pytooling:canvas::
+   :caption: The markers of the default size, at the start and end of a line, at the end of a dashed line and of an arc.
+
+   from DrawingStyles import DASHED_LINE, INK, LINE
+
+   for row, (name, marker) in enumerate((
+     ("ArrowMarker()",                 ArrowMarker()),
+     ("ArrowMarker(filled=False)",     ArrowMarker(filled=False)),
+     ("OpenArrowMarker()",             OpenArrowMarker()),
+     ("DiamondMarker()",               DiamondMarker()),
+     ("DiamondMarker(filled=False)",   DiamondMarker(filled=False)),
+     ("RectangleMarker()",             RectangleMarker()),
+     ("RectangleMarker(filled=False)", RectangleMarker(filled=False)),
+     ("CircleMarker()",                CircleMarker()),
+     ("CircleMarker(filled=False)",    CircleMarker(filled=False)),
+     ("BarMarker()",                   BarMarker()),
+     ("CrossMarker()",                 CrossMarker())
+   )):
+     y = -25 * row
+     Text(Point2D(0, y - 3), name, fill=INK, parent=canvas)
+     LineSegment2D(Point2D(180, y), Point2D(240, y), stroke=LINE, startMarker=marker, endMarker=marker, parent=canvas)
+     LineSegment2D(Point2D(260, y), Point2D(320, y), stroke=DASHED_LINE, endMarker=marker, parent=canvas)
+     ArcSegment2D(Point2D(340, y - 7), Point2D(400, y - 7), height=14, stroke=LINE, endMarker=marker, parent=canvas)
+
+.. pytooling:canvas::
+   :caption: Arrowheads at a line segment, at both ends of a dashed polyline and of an arc, and a larger one.
+   :show-code:
+
+   pen =    Stroke(1, CurrentColor())
+   dashed = Stroke(1, CurrentColor(), LineStyle.Dashed)
+   filled = ArrowMarker()
+   hollow = ArrowMarker(filled=False)
+
+   LineSegment2D(Point2D(0, 0), Point2D(50, 40), stroke=pen, endMarker=filled, parent=canvas)
+   Polyline(
+     (Point2D(70, 0), Point2D(95, 0), Point2D(95, 40), Point2D(120, 40)),
+     stroke=dashed, startMarker=hollow, endMarker=filled, parent=canvas
+   )
+   ArcSegment2D(
+     Point2D(140, 0), Point2D(200, 0),
+     height=30, stroke=pen, startMarker=filled, endMarker=filled, parent=canvas
+   )
+   LineSegment2D(
+     Point2D(220, 20), Point2D(280, 20), stroke=pen, endMarker=ArrowMarker(16, 14, filled=False), parent=canvas
+   )
+
+By default, a marker takes the width and the color of the line's stroke, for its outline and, if it is filled, for its
+area. Its outline is solid, also at a dashed line. Its parameters ``stroke`` and ``fill`` replace either of them, e.g.
+``ArrowMarker(fill=Fill(RGBAColor(255, 255, 255)))`` is an arrowhead with a white area, which covers what is behind it,
+while the area of a hollow marker (``filled=False``) is transparent.
+
+A marker points out of the line, and its drawn front is at the line's end point: an arrowhead at a box touches the box
+with its tip, whatever the width of the line. So the marker's shape is moved back by the part of its outline, which
+reaches beyond it. The line is drawn up to the rear of an arrowhead, diamond, rectangle or circle only, so it isn't seen
+in a hollow marker, and a wide line doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the
+curve too, where the drawn line ends.
+
+A marker is at most as long as the segment it's on, so an arrowhead right behind a bend is shorter; two markers on a
+segment shorter than both together share its length.
+
+A :class:`~pyTooling.Cartesian2D.Drawing.ShapeMarker` holds a copy of a shape or of a group combining several shapes.
+The shape's coordinates are relative to the line's end point, and the x-axis points out of the line: an arrowhead is on
+the negative side of the x-axis, with its tip at the origin. The second parameter is the length of the line's end the
+shape covers: the line is drawn up to this distance from its end point, by default up to the end point. The shape keeps
+its size and its own stroke and fill. If the line is mirrored, the shape is mirrored too.
+
+.. pytooling:canvas::
+   :caption: Lines ending in a barbed arrowhead, and in a circle with a cross.
+   :show-code:
+
+   pen =     Stroke(1, CurrentColor())
+   ink =     Fill(CurrentColor())
+   barbed =  ShapeMarker(Polygon((Point2D(0, 0), Point2D(-12, 5), Point2D(-8, 0), Point2D(-12, -5)), fill=ink), 8)
+   crossed = ShapeMarker(Group2D(None, (
+     Circle(Point2D(-6, 0), 6, stroke=pen),
+     LineSegment2D(Point2D(-12, 0), Point2D(0, 0), stroke=pen),
+     LineSegment2D(Point2D(-6, -6), Point2D(-6, 6), stroke=pen)
+   )), 12)
+
+   LineSegment2D(Point2D(0, 0), Point2D(60, 20), stroke=pen, endMarker=barbed, parent=canvas)
+   LineSegment2D(Point2D(80, 0), Point2D(140, 20), stroke=pen, endMarker=crossed, parent=canvas)
+
+A further kind of marker is a class derived from :class:`~pyTooling.Cartesian2D.Drawing.Marker` implementing
+``_CreateShapes``.
+
+A marker isn't part of the geometry: the line's points, length and
+:attr:`~pyTooling.Cartesian2D.Element2D.BoundingBox` don't change. The
+:attr:`~pyTooling.Cartesian2D.Element2D.DecoratedBoundingBox` encloses it. A marker follows the line, when it is moved,
+rotated or mirrored, and a copy of the line has the same markers. Without a stroke, neither the line nor its markers are
+drawn.
+
+
+.. _STRUCT/Cartesian2D/PortMarkers:
+
+Port Markers
+============
+
+The same markers are drawn at :ref:`ports <STRUCT/Cartesian2D/Port>`, like the pins of a symbol: a marker is given to
+the port's parameter ``marker``. It is drawn along the port's direction, so the port needs one, and any number of ports
+can share it. Parameter ``markerPlacement`` places it :attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Centered` on
+the port, :attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Outside` or
+:attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Inside` the shape. It points out of the shape, or with
+``markerPointsInwards=True`` into it.
+
+.. pytooling:canvas::
+   :caption: A register: pins as squares, a triangle at the clock input, and circles at the inverted reset and output.
+   :show-code:
+
+   pen =      Stroke(1, CurrentColor())
+   pin =      {"marker": RectangleMarker(4, 4), "markerPlacement": Shapes.MarkerPlacement.Outside}
+   inverted = {"marker": CircleMarker(filled=False), "markerPlacement": Shapes.MarkerPlacement.Outside}
+   west =     Vector2D(-1, 0)
+   east =     Vector2D(1, 0)
+
+   register = Rectangle(Point2D(0, 0), Point2D(0, 60), Point2D(50, 60), Point2D(50, 0), stroke=pen, parent=canvas)
+   Shapes.Port("D",   Offset2D(0, 48),  direction=west,            parent=register, **pin)
+   Shapes.Port("EN",  Offset2D(0, 32),  direction=west,            parent=register, **pin)
+   Shapes.Port("RST", Offset2D(25, 0),  direction=Vector2D(0, -1), parent=register, **inverted)
+   Shapes.Port("Q",   Offset2D(50, 48), direction=east,            parent=register, **pin)
+   Shapes.Port("QN",  Offset2D(50, 14), direction=east,            parent=register, **inverted)
+   Shapes.Port(
+     "CLK", Offset2D(0, 14), direction=west, marker=ArrowMarker(8, 8, filled=False),
+     markerPlacement=Shapes.MarkerPlacement.Inside, markerPointsInwards=True, parent=register
+   )
+
+A line starting or ending at a port takes the port's
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteLinePosition`: the outer end of its marker, so the line doesn't run
+below it. Without a marker, it's the port's position.
+
+A marker without a stroke or fill of its own takes the width and the color of the stroke of the port's shape. A group
+has no stroke, so a marker at its port needs one.
+
+
 .. _STRUCT/Cartesian2D/Text:
 
 Text
@@ -192,19 +351,17 @@ Like every element, it takes a ``value`` and ``keyValuePairs``.
 .. pytooling:canvas::
    :caption: The alignments at a vertical line, and the anchors at a horizontal line; the dots are the texts' positions.
 
-   ink =    Fill(CurrentColor())
-   aux =    Stroke(1, CurrentColor(), LineStyle.Dashed)
-   accent = Fill(RGBAColor(230, 120, 30))
+   from DrawingStyles import ACCENT_FILL, DASHED_LINE, INK
 
-   LineSegment2D(Point2D(60, -10), Point2D(60, 70), stroke=aux, parent=canvas)
+   LineSegment2D(Point2D(60, -10), Point2D(60, 70), stroke=DASHED_LINE, parent=canvas)
    for y, alignment in ((50, TextAlignment.Left), (30, TextAlignment.Center), (10, TextAlignment.Right)):
-     Text(Point2D(60, y), alignment.name, alignment=alignment, fill=ink, parent=canvas)
-     Circle(Point2D(60, y), 2, fill=accent, parent=canvas)
+     Text(Point2D(60, y), alignment.name, alignment=alignment, fill=INK, parent=canvas)
+     Circle(Point2D(60, y), 2, fill=ACCENT_FILL, parent=canvas)
 
-   LineSegment2D(Point2D(130, 30), Point2D(400, 30), stroke=aux, parent=canvas)
+   LineSegment2D(Point2D(130, 30), Point2D(400, 30), stroke=DASHED_LINE, parent=canvas)
    for x, anchor in zip((140, 200, 270, 350), VerticalAnchor):
-     Text(Point2D(x, 30), anchor.name, anchor=anchor, fill=ink, parent=canvas)
-     Circle(Point2D(x, 30), 2, fill=accent, parent=canvas)
+     Text(Point2D(x, 30), anchor.name, anchor=anchor, fill=INK, parent=canvas)
+     Circle(Point2D(x, 30), 2, fill=ACCENT_FILL, parent=canvas)
 
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.Content`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Font`,
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.Alignment`, :attr:`~pyTooling.Cartesian2D.Drawing.Text.Anchor` and

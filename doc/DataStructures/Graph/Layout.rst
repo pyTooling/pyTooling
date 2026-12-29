@@ -90,7 +90,7 @@ level; the name follows :term:`Graphviz` (``rank``, ``rankdir``, ``ranksep``) an
    end into the channel, horizontally on a track, and vertically into its lower end. Horizontal lines, which overlap,
    get different tracks, ordered so that they cross few vertical lines; a channel is as high as its tracks need (``2 *
    channelMargin`` for one track). Where an edge enters a box from a channel, the channel reserves the room of an
-   arrowhead (``arrowLength``) in addition, so the nearest track keeps ``channelMargin`` from the arrowhead's base; a
+   arrowhead (``arrowLength``) in addition, so the nearest track stays clear of the arrowhead; a
    reversed edge enters its box from the channel's other side. Two edges or buses, whose ends mirror each other in a
    channel, overlap in either order: one of them gets a dogleg, a vertical line, on which it changes its track. A long
    edge runs vertically through each rank it passes.
@@ -117,7 +117,9 @@ feedback edges run beside the ranks.
   ``edgeLabel=lambda edge: edge.Value``; parameter ``edgeLabelPosition`` places it in the middle of its edge or at its
   start, next to the source; see :ref:`STRUCT/Graph/Layout/EdgeLabels`.
 * Vertices without a path between them (components) are laid out on their own and placed side by side.
-* A self-loop is drawn as a loop beside its vertex, several edges between the same vertices side by side.
+* A self-loop is drawn as a loop beside its vertex, by default on the side facing the end of the rank (``TopToBottom``:
+  east), or at its requested port, see :ref:`STRUCT/Graph/Layout/Ports`. Several edges between the same vertices are
+  drawn side by side.
 * With ``mergeEdges=True``, edges sharing a port form a bus: they share the line from the port to the track and the
   track; the points, where a route branches off, are its :attr:`~pyTooling.Graph.Layout.EdgeRoute.Junctions`. A bus
   with a dogleg has its part from the port on one track and its branches on the other; its junctions move to the
@@ -223,6 +225,8 @@ Ports, whose order the layout chooses, are sorted, so that their lines don't cro
 around the box on the side of their other ends. Ports of a given order or offset keep it, even if their lines cross; the
 lines leading around the box from their side take the way with the fewest crossings, then the shortest one. The
 innermost lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
+Parameter ``portMarkerLength`` reserves room around each box for the markers a drawing places outside at the ports, like
+the circle of an inverted output: each edge crosses it in the direction of its port.
 
 .. code-block:: python
 
@@ -236,6 +240,25 @@ innermost lane, like the innermost self-loop, is at least an arrowhead's length 
      return Port(PortSide.West, order=vertex["inputs"].index(edge["signal"]))
 
    layout = LayeredLayout(direction=LayoutDirection.LeftToRight, port=port).Compute(graph)
+
+**A self-loop has one port for both ends**, as the port function gets the same vertex and edge for them. The loop is
+around the port's offset, its ends are ``portSpacing`` apart; without an offset, it's around the middle of the side.
+Self-loops at the same port are nested, those at different offsets are equally far from the box, unless they overlap. A
+self-loop goes to a side facing along the rank: west or east in a vertical layout, north or south in a horizontal one.
+If another side is requested, it's drawn on its default side. The order of a port has no effect on a self-loop.
+
+.. code-block:: python
+
+   from pyTooling.Graph.Layout import Port, PortSide
+
+   # a self-loop at the row of the box, to which it belongs
+   def port(vertex: Vertex, edge: Edge) -> Nullable[Port]:
+     if edge.Source is edge.Destination:
+       return Port(PortSide.East, offset=edge["row"] * ROW_HEIGHT + ROW_HEIGHT / 2)
+
+     return None
+
+   layout = LayeredLayout(port=port).Compute(graph)
 
 A named port is one connection point: edges naming it share it. Without merging, each of them leaves the port on its
 own line to its own track, through its own lane, if the port needs one, and without junctions; their lines overlap from
@@ -744,7 +767,8 @@ of a vertical layout, on the south side of a horizontal one, where self-loops ar
 * The shortest feedback edge, counted in ranks, runs nearest to the ranks, the longer ones around it.
 * A box in the middle of its rank has other boxes or long edges between it and the feedback edges' side: the edge leaves
   or enters it on the side facing the next rank like by default, and runs to the feedback edges' side in the channel
-  between the ranks. So do an edge at a box with self-loops and, with ``mergeEdges=True``, the edges of a bus.
+  between the ranks. So do an edge at a box with self-loops on this side and, with ``mergeEdges=True``, the edges of
+  a bus.
 * A port, which the port function or a named port requests, wins (see :ref:`STRUCT/Graph/Layout/Ports`).
 * The feedback edges' labels are beside their lines, away from the ranks, in the rank in the middle or, with
   :attr:`EdgeLabelPosition.Source <pyTooling.Graph.Layout.Layered.EdgeLabelPosition.Source>`, in the rank next to the
@@ -1475,23 +1499,21 @@ subgraph, which no compound vertex holds, instead of leaving it out unnoticed.
 Drawing on a Canvas
 *******************
 
-:meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis
-points down, as large as the layout plus a margin. Each edge becomes a group of a
-:class:`~pyTooling.Cartesian2D.Drawing.Polyline` with the edge's labels, an arrowhead
-:class:`~pyTooling.Cartesian2D.Drawing.Polygon` and a dot (:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction
-of its bus, each vertex a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its
-:ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The edges come first, so the boxes are drawn on top of them;
-each group's or rectangle's value is its edge or vertex. All of them are in the canvas' coordinates: a coordinate of the
-layout plus the margin's shift. An arrowhead is as long as the room the layout reserved for it
-(:attr:`GraphLayout.ArrowLength <pyTooling.Graph.Layout.GraphLayout.ArrowLength>`), like a label is written in the
-layout's font; the builder's ``arrowLength`` draws shorter heads, and
-:meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` raises :exc:`ValueError` for a head longer than the room.
+:meth:`CanvasBuilder.Build() <pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build>` returns a canvas, whose y-axis points
+down, as large as the layout plus a margin. Each edge becomes a group of a
+:class:`~pyTooling.Cartesian2D.Drawing.Polyline` with the edge's labels, the shapes of the markers at its ends - by
+default an arrowhead :class:`~pyTooling.Cartesian2D.Drawing.Polygon` at the destination - and a dot
+(:class:`~pyTooling.Cartesian2D.Drawing.Circle`) per junction of its bus, each vertex a
+:class:`~pyTooling.Cartesian2D.Drawing.Rectangle` with its :ref:`label <STRUCT/Cartesian2D/Label>` and its ports. The
+edges come first, so the boxes are drawn on top of them; each group's or rectangle's value is its edge or vertex. All of
+them are in the canvas' coordinates: a coordinate of the layout plus the margin's shift.
 
 The builder's corner forms (:ref:`corner cutting <STRUCT/Cartesian2D/CornerCutting>`) change the drawing only, not the
 layout. With ``edgeCorner``, a route is drawn as a :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut by
 the corner form: rounded by an :class:`~pyTooling.Cartesian2D.ArcCorner`, smoothed into a curve through the midpoints
 of the route's lines by a :class:`~pyTooling.Cartesian2D.BezierCorner`, or chamfered by a
-:class:`~pyTooling.Cartesian2D.ChamferCorner`; each limited to half the shorter line at its bend. The line keeps its
+:class:`~pyTooling.Cartesian2D.ChamferCorner`; each limited to half the shorter line at its bend. A bend at a junction
+stays sharp, and no corner form reaches beyond a junction, so the junction's dot is on the line. The line keeps its
 start and its end at the arrowhead's base, so the arrowhead stays on the route's last line. With ``vertexCorner``, a
 vertex' box is a :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon` with that form at each corner. A derived class
 shapes each box by overriding :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._VertexCorner`, like rounded states
@@ -1528,6 +1550,71 @@ beside sharp pseudo-states; ``None`` keeps the box a :class:`~pyTooling.Cartesia
      edgeCorner=ArcCorner(8)
    ).Build(layout)
 
+The ends of all edges are selected by the parameters ``edgeStartMarker`` and ``edgeEndMarker``: any :ref:`line marker
+<STRUCT/Cartesian2D/LineMarkers>`, or ``None`` for no marker. By default, an edge has no marker at its start and a
+filled arrowhead at its end, 8 long and 6 wide. A marker is drawn with a solid outline, also at a dashed edge. The
+layout reserves the room of an arrowhead at an edge's end by its parameter ``arrowLength``: a longer marker needs a
+layout with a larger one, so it doesn't reach into the lines of the channel.
+
+.. code-block:: python
+
+   from pyTooling.Cartesian2D.Drawing import ArrowMarker, OpenArrowMarker
+
+   canvas = CanvasBuilder(edgeEndMarker=OpenArrowMarker()).Build(layout)
+   canvas = CanvasBuilder(edgeStartMarker=ArrowMarker()).Build(layout)  # arrowheads at both ends
+   canvas = CanvasBuilder(edgeEndMarker=None).Build(layout)             # lines without arrowheads
+
+   # larger arrowheads, and the room for them
+   layout = LayeredLayout(arrowLength=12).Compute(graph)
+   canvas = CanvasBuilder(edgeEndMarker=ArrowMarker(12, 8)).Build(layout)
+
+A derived class selects the markers per edge by overriding ``_EdgeStartMarker()`` and ``_EdgeEndMarker()``, like for
+the relations of a UML class diagram:
+
+.. pytooling:canvas::
+   :caption: A class diagram, whose edges have markers by their kind.
+   :show-code:
+
+   from pyTooling.Graph                import Graph, Vertex
+   from pyTooling.Graph.Layout.Layered import LayeredLayout
+   from pyTooling.Graph.Layout.Drawing import CanvasBuilder
+
+   class ClassDiagramBuilder(CanvasBuilder):
+     _START_MARKERS = {"composition": DiamondMarker(), "aggregation": DiamondMarker(filled=False)}
+     _END_MARKERS =   {"generalization": ArrowMarker(filled=False), "dependency": OpenArrowMarker()}
+
+     def _EdgeStartMarker(self, route):
+       return self._START_MARKERS.get(route.Edge["kind"], None)
+
+     def _EdgeEndMarker(self, route):
+       return self._END_MARKERS.get(route.Edge["kind"], None)
+
+     def _EdgeStroke(self, route):
+       isDashed = route.Edge["kind"] == "dependency"
+       return Stroke(1, CurrentColor(), LineStyle.Dashed if isDashed else LineStyle.Solid)
+
+   graph =   Graph()
+   names =   ("Driver", "Car", "Vehicle", "Engine", "Wheel")
+   classes = {name: Vertex(vertexID=name, value=name, graph=graph) for name in names}
+   for source, destination, kind in (
+     ("Driver", "Car",     "dependency"),
+     ("Car",    "Vehicle", "generalization"),
+     ("Car",    "Engine",  "composition"),
+     ("Car",    "Wheel",   "aggregation")
+   ):
+     classes[source].EdgeToVertex(classes[destination])["kind"] = kind
+
+   layout = LayeredLayout(label=lambda vertex: vertex.Value, channelMargin=14, vertexSpacing=30).Compute(graph)
+   canvas = ClassDiagramBuilder(
+     vertexStroke=Stroke(1, CurrentColor()), labelFill=Fill(CurrentColor())
+   ).Build(layout)
+
+.. hint::
+
+   The layout reserves room for an arrowhead at an edge's destination, but none for a marker at its source. A marker is
+   at most as long as the first or last line of the route, so a diamond is drawn shorter, if the first bend is closer to
+   the box than the diamond is long. A ``channelMargin`` of the layout, which is larger than the marker, keeps its size.
+
 An edge's line has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the route, whose ID is the label's
 index in :attr:`~pyTooling.Graph.Layout.EdgeRoute.Labels`. Its placement is :attr:`AreaLabelPlacement.Free
 <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`: the text's position is the offset of the label box' center from
@@ -1558,10 +1645,10 @@ A box with a header row (:attr:`VertexPlacement.Header <pyTooling.Graph.Layout.V
 ``_DrawVertexSeparator()``: a :class:`~pyTooling.Cartesian2D.Drawing.LineSegment2D` across the box, styled like the box'
 outline (``_VertexSeparatorStroke()``).
 
-An edge's line starts at its source's port and its arrowhead's tip is at its destination's port: both points are copies
-of the ports' :attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition`. A segment of the line is horizontal or
-vertical, where the route's segment is. A drawer adding its own lines finds the connection points of a vertex at its
-rectangle:
+An edge's line starts at its source's port and its arrowhead's tip is at its destination's port; with a marker at the
+start, the marker's front is at the source's port. Both points are copies of the ports'
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsolutePosition`. A segment of the line is horizontal or vertical, where the
+route's segment is. A drawer adding its own lines finds the connection points of a vertex at its rectangle:
 
 .. code-block:: python
 
@@ -1606,31 +1693,41 @@ out of its side of the frame, and the label writes the port's label in the layou
 (:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, offset from the frame's top
 left corner). An edge to a vertex left out starts or ends at the frame's port.
 
-The styles are keyword parameters of the builder (strokes, fills, arrowhead and junction size). A derived class styles
-each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``,
-``_RegionSeparatorStroke()``, ``_LabelFill()``, ``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeLabelFill()``,
-``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``, ``_GroupVertexSeparatorStroke()`` or
-``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding ``_PortMarker()``, or at a border port, like
-an off-page connector, by overriding ``_BorderPortMarker()``; both return a new shape per port, or ``None`` (the
-default) for no marker:
+The styles are keyword parameters of the builder (strokes, fills, line markers, junction size). A derived
+class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, ``_VertexSeparatorStroke()``,
+``_RegionSeparatorStroke()``, ``_LabelFill()``, ``_PortLabelFill()``, ``_EdgeStroke()``, ``_EdgeStartMarker()``,
+``_EdgeEndMarker()``, ``_EdgeLabelFill()``, ``_GroupStroke()``, ``_GroupVertexStroke()``, ``_GroupVertexFill()``,
+``_GroupVertexSeparatorStroke()`` or ``_FrameStroke()``, and draws a marker at a port, like a pin, by overriding
+``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``. Both return a
+:ref:`marker <STRUCT/Cartesian2D/PortMarkers>`, which all ports can share, a new shape or group per port, or ``None``
+(the default) for no marker. ``_PortMarkerPlacement()`` and ``_PortMarkerPointsInwards()`` place a shared marker, for
+border ports ``_BorderPortMarkerPlacement()`` and ``_BorderPortMarkerPointsInwards()``. A line starts and ends at the
+outer end of such a marker (:attr:`Port.LinePosition <pyTooling.Cartesian2D.Shapes.Port.LinePosition>`), in a frame at
+its inner end. The layout reserves the room for markers outside of the boxes by its parameter ``portMarkerLength``, e.g.
+``LayeredLayout(portMarkerLength=4)`` for the pins of this builder:
 
 .. code-block:: python
 
-   from pyTooling.Cartesian2D         import Point2D
-   from pyTooling.Cartesian2D.Drawing import Fill, RGBAColor, Square
+   from pyTooling.Cartesian2D.Shapes  import MarkerPlacement
+   from pyTooling.Cartesian2D.Drawing import Fill, RectangleMarker, RGBAColor
 
    class KindBuilder(CanvasBuilder):
+     _PIN = RectangleMarker(4, 4)
+
      def _VertexFill(self, placement: VertexPlacement) -> Fill:
        if placement.Vertex["kind"] == "package":
          return Fill(RGBAColor(210, 230, 255))
 
        return Fill(RGBAColor(220, 255, 220))
 
-     def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Square]:
+     def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[RectangleMarker]:
        if placement.Ports is None or portID not in placement.Ports:
          return None
 
-       return Square(Point2D(-2, -2), Point2D(2, -2), Point2D(2, 2), Point2D(-2, 2), fill=Fill(RGBAColor(0, 0, 0)))
+       return self._PIN
+
+     def _PortMarkerPlacement(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> MarkerPlacement:
+       return MarkerPlacement.Outside
 
 A derived class draws a vertex as another shape by overriding ``_DrawVertex()``, which returns the shape. The new shape
 takes copies of the rectangle's label and ports, so :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder.Build` finds

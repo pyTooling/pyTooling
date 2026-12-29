@@ -148,18 +148,20 @@ The elements behind them distinguish connection points of the same side, order a
 * At no named port, with merging: ``True`` for the ends at the source of their edges, otherwise ``False``.
 * At no named port, without merging: the same, and the number of the end, so each end has a connection point of its own.
 
-The key of a line is the key of its connection point, if that isn't a named port. At a named port, it's a tuple:
+The key of a line depends on merging:
 
-* With merging, a 3-tuple consisting of:
+* With merging, it's a 3-tuple consisting of:
 
   * The key of the connection point.
   * ``True``, if the line leaves the box towards the later ranks, ``False`` for the earlier ranks.
   * ``True`` for the ends at the source of their edges, otherwise ``False``.
 
-* Without merging, a 2-tuple consisting of:
+* Without merging at a named port, it's a 2-tuple consisting of:
 
   * The key of the connection point.
   * The number of the end.
+
+* Without merging at no named port, it's the key of the connection point.
 """
 
 
@@ -168,17 +170,17 @@ class RoutingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
 	expects=(
-		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portSpacing", "_mergeEdges", "_port", "_ports",
-		"_edgePort", "_padding", "_BreakCycles", "_TextSize"
+		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portMarkerLength", "_portSpacing", "_mergeEdges",
+		"_port", "_ports", "_edgePort", "_padding", "_BreakCycles", "_TextSize"
 	)
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
 	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_arrowLength``,
-	``_portSpacing``, ``_mergeEdges`` and ``_padding``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting
-	ports, the cycle breaking ``_BreakCycles``, which orders the tracks of a channel, and ``_TextSize``, which measures
-	the ports' labels.
+	``_portMarkerLength``, ``_portSpacing``, ``_mergeEdges`` and ``_padding``, the functions ``_port``, ``_ports`` and
+	``_edgePort`` requesting ports, the cycle breaking ``_BreakCycles``, which orders the tracks of a channel, and
+	``_TextSize``, which measures the ports' labels.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -422,10 +424,10 @@ class RoutingMixin(
 				else:
 					key = (node, side, order, offset, sources[end], end)
 
-				if names[end] is None:
-					line: Hashable = key
-				elif self._mergeEdges:
-					line = (key, atTop, sources[end])
+				if self._mergeEdges:
+					line: Hashable = (key, atTop, sources[end])
+				elif names[end] is None:
+					line = key
 				else:
 					line = (key, end)
 
@@ -693,17 +695,18 @@ class RoutingMixin(
 
 	def _AssignPorts(
 		self,
-		connections: _Connections,
-		sources:     list[bool],
-		westRanks:   list[float],
-		eastRanks:   list[float],
-		ranks:       list[list[int]],
-		rankOf:      list[int],
-		position:    list[int],
-		sizes:       list[float],
-		depths:      list[float],
-		loopRoom:    list[float],
-		reserves:    list[float]
+		connections:  _Connections,
+		sources:      list[bool],
+		westRanks:    list[float],
+		eastRanks:    list[float],
+		ranks:        list[list[int]],
+		rankOf:       list[int],
+		position:     list[int],
+		sizes:        list[float],
+		depths:       list[float],
+		westLoopRoom: list[float],
+		eastLoopRoom: list[float],
+		reserves:     list[float]
 	) -> tuple[
 		list[PortSide], list[float], list[float], list[float], list[Hashable], list[float], list[float],
 		list[dict[Hashable, tuple[PortSide, float]]]
@@ -716,31 +719,34 @@ class RoutingMixin(
 		end uses, takes room on its side, too. The connection points, whose order isn't given, are sorted by the position
 		of their line's other end, its port included, in the order, in which their lines meet the channel.
 
-		:param connections: The connections of the chains' ends to the boxes.
-		:param sources:     For each end, if it is at the source of its edge (else at its destination).
-		:param westRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the west.
-		:param eastRanks:   For each end, its rank among the ends of its node, if its line leads around the box on the east.
-		:param ranks:       The nodes of each rank, in order.
-		:param rankOf:      The rank of each node.
-		:param position:    The index of each node in its rank.
-		:param sizes:       The size of each vertex' box along its rank, grown in place.
-		:param depths:      The size of each vertex' box across the ranks, grown in place.
-		:param loopRoom:    The room of each vertex' self-loops and their labels on its east side.
-		:param reserves:    The height of each vertex' header row, above the ports of its west and east side on the screen,
-		                    or ``0.0``; no port is spread there, and their offsets count from the separator.
-		:returns:           An 8-tuple consisting of:
+		:param connections:  The connections of the chains' ends to the boxes.
+		:param sources:      For each end, if it is at the source of its edge (else at its destination).
+		:param westRanks:    For each end, its rank among the ends of its node, if its line leads around the box on the
+		                     west.
+		:param eastRanks:    For each end, its rank among the ends of its node, if its line leads around the box on the
+		                     east.
+		:param ranks:        The nodes of each rank, in order.
+		:param rankOf:       The rank of each node.
+		:param position:     The index of each node in its rank.
+		:param sizes:        The size of each vertex' box along its rank, grown in place.
+		:param depths:       The size of each vertex' box across the ranks, grown in place.
+		:param westLoopRoom: For each vertex, the room of its self-loops and their labels on its west side.
+		:param eastLoopRoom: For each vertex, the room of its self-loops and their labels on its east side.
+		:param reserves:     The height of each vertex' header row, above the ports of its west and east side on the screen,
+		                     or ``0.0``; no port is spread there, and their offsets count from the separator.
+		:returns:            An 8-tuple consisting of:
 
-		                    * For each end, its abstract side.
-		                    * For each end, its position relative to the box' center: along the rank on the north and south
-		                      side, across the ranks on the west and east side.
-		                    * For each end, the offset along the rank, at which the route meets the channel, relative to the
-		                      box' center.
-		                    * For each end, the distance of the line leading around the box from the box' border; ``0`` for
-		                      other lines.
-		                    * For each end, the key of its line leaving the box.
-		                    * For each vertex, the room its lanes need on its west side.
-		                    * For each vertex, the room its lanes need on its east side.
-		                    * For each vertex, the abstract side and position of each named port by name.
+		                     * For each end, its abstract side.
+		                     * For each end, its position relative to the box' center: along the rank on the north and south
+		                       side, across the ranks on the west and east side.
+		                     * For each end, the offset along the rank, at which the route meets the channel, relative to
+		                       the box' center.
+		                     * For each end, the distance of the line leading around the box from the box' border; ``0`` for
+		                       other lines.
+		                     * For each end, the key of its line leaving the box.
+		                     * For each vertex, the room its lanes need on its west side.
+		                     * For each vertex, the room its lanes need on its east side.
+		                     * For each vertex, the abstract side and position of each named port by name.
 		"""
 		endSide, endKey, _, points, slots, lines, lane, other, namedKeys, rooms, _ = connections
 		flipped =     self._direction is LayoutDirection.BottomToTop or self._direction is LayoutDirection.RightToLeft
@@ -869,19 +875,21 @@ class RoutingMixin(
 				arrow = self._arrowLength if len(passed) > 0 else 0.0
 				for number, line in enumerate(bundle, start=1):
 					for end in slots[line]:
-						endAround[end] = arrow + self._channelMargin * number / (len(bundle) + 1)
+						endAround[end] = (
+							self._portMarkerLength + arrow + self._channelMargin * number / (len(bundle) + 1)
+						)
 
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
-		# the ports leading around the box. The innermost lane is max(edgeSpacing, arrowLength) from the box, the others
-		# edgeSpacing apart; on the east side, the lanes follow the self-loops.
-		innermost = max(self._edgeSpacing, self._arrowLength)
+		# the ports leading around the box. The innermost lane is portMarkerLength + max(edgeSpacing, arrowLength) from the
+		# box, the others edgeSpacing apart; the lanes follow the self-loops.
+		innermost = self._portMarkerLength + max(self._edgeSpacing, self._arrowLength)
 		for node in range(vertexCount):
 			for laneSide in (PortSide.West, PortSide.East):
 				direct = [key for key in lines.get((node, laneSide), ()) if key in lane]
 				down =   sorted((key for key in direct if slots[key][0] % 2 == 0), key=lambda key: -endPosition[slots[key][0]])
 				up =     sorted((key for key in direct if slots[key][0] % 2 == 1), key=lambda key: endPosition[slots[key][0]])
 
-				loopWidth = loopRoom[node] if laneSide is PortSide.East else 0.0
+				loopWidth = eastLoopRoom[node] if laneSide is PortSide.East else westLoopRoom[node]
 				if loopWidth == 0:
 					nearest = sizes[node] / 2 + innermost
 				else:
@@ -1352,15 +1360,22 @@ class RoutingMixin(
 			Nested function returning the junctions of a horizontal line: the coordinates, where three or more of its lines
 			meet.
 
+			Vertical lines, whose coordinates differ by a rounding error only, are at the same place.
+
 			:param tops:    The coordinates of its vertical lines from the upper rank, sorted.
 			:param bottoms: The coordinates of its vertical lines to the lower rank, sorted.
 			:returns:       The coordinates of the junctions along the rank.
 			"""
-			low =  min(tops[0], bottoms[0])
-			high = max(tops[-1], bottoms[-1])
-			dots = []
-			for coordinate in sorted({*tops, *bottoms}):
-				degree = (coordinate in tops) + (coordinate in bottoms)
+			low =      min(tops[0], bottoms[0])
+			high =     max(tops[-1], bottoms[-1])
+			dots =     []
+			previous = low - 1
+			for coordinate in sorted((*tops, *bottoms)):
+				if coordinate - previous <= 1e-6:
+					continue
+
+				previous = coordinate
+				degree =   sum(any(abs(line - coordinate) <= 1e-6 for line in lines) for lines in (tops, bottoms))
 				if low + 1e-6 < coordinate < high - 1e-6:
 					degree += 2
 				elif high - low > 1e-6:

@@ -32,11 +32,11 @@
 Drawing a graph layout on a :class:`~pyTooling.Cartesian2D.Groups.Canvas2D`.
 
 :class:`CanvasBuilder` turns a :class:`~pyTooling.Graph.Layout.GraphLayout` into a canvas of drawable shapes from
-:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and its
-arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, or a group's vertex drawn
-as its frame with a separator below its label, and the layout's frame with its border ports. A compound vertex is a
-rectangle below the vertices and edges of its regions, with a dashed separator between two regions. A renderer then
-writes the canvas in a picture format.
+:mod:`pyTooling.Cartesian2D.Drawing`: a group per edge with its line, which carries the edge's labels, and the markers
+at its ends, like its arrowhead, a rectangle per vertex with its label and its ports, a dashed rectangle per group, or a
+group's vertex drawn as its frame with a separator below its label, and the layout's frame with its border ports. A
+compound vertex is a rectangle below the vertices and edges of its regions, with a dashed separator between two regions.
+A renderer then writes the canvas in a picture format.
 
 .. code-block:: python
 
@@ -56,16 +56,18 @@ writes the canvas in a picture format.
 from __future__                    import annotations
 
 from math                          import hypot
-from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Union
+from typing                        import ClassVar, Hashable, Iterable, Optional as Nullable, Sequence, Union
+from warnings                      import warn
 
 from pyTooling.Common              import getFullyQualifiedName
-from pyTooling.Decorators          import export, readonly
+from pyTooling.Decorators          import deprecated, export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D, Corner
-from pyTooling.Cartesian2D.Shapes  import Shape, Port, AreaLabel, AreaLabelPlacement
+from pyTooling.Cartesian2D.Shapes  import Shape, Port, MarkerPlacement, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, LineSegment2D, Circle, Polygon, Path, \
-                                          CorneredPolygon, Polyline, Rectangle, Text, TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Marker, ArrowMarker, \
+                                          LineSegment2D, Circle, Path, CorneredPolygon, Polyline, Rectangle, Text, \
+                                          TextAlignment, VerticalAnchor
 from pyTooling.Graph               import Vertex
 from pyTooling.Graph.Layout        import LayoutError, PortSide, EdgeEnd, GraphLayout, VertexPlacement, PortPlacement, \
                                           RegionPlacement, EdgeRoute, EdgeLabelPlacement, GroupPlacement, \
@@ -100,14 +102,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 	* Each edge becomes a :class:`~pyTooling.Cartesian2D.Groups.Group2D` in the canvas' coordinates, whose value is the
 	  edge, holding a :class:`~pyTooling.Cartesian2D.Drawing.Polyline`, or with an :attr:`EdgeCorner` a
-	  :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut by the corner form, an arrowhead
-	  :class:`~pyTooling.Cartesian2D.Drawing.Polygon` of :attr:`ArrowLength`, by default the layout's
-	  :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`, and a filled
-	  :class:`~pyTooling.Cartesian2D.Drawing.Circle` per junction, where the edge branches off its bus. The line starts
-	  at the source's port and the arrowhead's tip is at the destination's port: both are copies of the ports' absolute
-	  positions. The line has an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, whose ID is the
-	  label's index in :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: its text in the layout's font
-	  is centered in the label's box.
+	  :class:`~pyTooling.Cartesian2D.Drawing.Path`, whose bends are cut by the corner form, the shapes of the
+	  :attr:`EdgeStartMarker` and the :attr:`EdgeEndMarker`, and a filled :class:`~pyTooling.Cartesian2D.Drawing.Circle`
+	  per junction, where the edge branches off its bus. By default, an edge has no marker at its start, and a filled
+	  arrowhead at its end, a :class:`~pyTooling.Cartesian2D.Drawing.Polygon`. The line starts at the source's port and
+	  the arrowhead's drawn tip is at the destination's port. The line has an
+	  :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` per label of the edge, whose ID is the label's index in
+	  :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: its text in the layout's font is centered in the
+	  label's box.
 	* Each vertex becomes a :class:`~pyTooling.Cartesian2D.Drawing.Rectangle` in the canvas' coordinates, or with a
 	  corner form from :meth:`_VertexCorner` a :class:`~pyTooling.Cartesian2D.Drawing.CorneredPolygon`, whose value is
 	  the vertex. Its :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` ``"label"`` writes the vertex' label in the
@@ -126,7 +128,8 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	:meth:`_LabelFill`, :meth:`_PortLabelFill`, :meth:`_EdgeStroke`, :meth:`_EdgeLabelFill`, :meth:`_GroupStroke`,
 	:meth:`_GroupVertexStroke`, :meth:`_GroupVertexFill`, :meth:`_GroupVertexSeparatorStroke` and :meth:`_FrameStroke`,
 	the corners of a box by :meth:`_VertexCorner`, which a derived class overrides to style each element, e.g. by a
-	vertex' key-value-pairs. A derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`, and
+	vertex' key-value-pairs. The markers at an edge's start and end are returned by :meth:`_EdgeStartMarker` and
+	:meth:`_EdgeEndMarker`. A derived class draws a marker at a port, like a pin, by overriding :meth:`_PortMarker`, and
 	at a border port, like an off-page connector, by overriding :meth:`_BorderPortMarker`.
 	"""
 
@@ -137,78 +140,91 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		PortSide.West:  (-1, 0)
 	}  #: Direction of a port out of each side of a box, as x and y.
 
-	_margin:       float            #: Distance between the layout and the canvas' border.
-	_vertexStroke: Stroke           #: Outline of the boxes.
-	_vertexFill:   Nullable[Fill]   #: Area of the boxes.
-	_labelFill:    Fill             #: Glyphs of the labels.
-	_edgeStroke:   Stroke           #: Line of the edges, and outline of the arrowheads.
-	_arrowLength:  Nullable[float]  #: Length of an arrowhead, if shorter than the layout's arrow length.
-	_arrowWidth:   float            #: Width of an arrowhead.
-	_junctionSize: float            #: Diameter of a junction's dot.
-	_groupStroke:  Stroke           #: Outline of the groups.
-	_frameStroke:  Stroke           #: Outline of the layout's frame.
-	_vertexCorner: Nullable[Corner] #: Corner form of the boxes' corners.
-	_edgeCorner:   Nullable[Corner] #: Corner form of the routes' bends.
+	_margin:          float                 #: Distance between the layout and the canvas' border.
+	_vertexStroke:    Stroke                #: Outline of the boxes.
+	_vertexFill:      Nullable[Fill]        #: Area of the boxes.
+	_labelFill:       Fill                  #: Glyphs of the labels.
+	_edgeStroke:      Stroke                #: Line of the edges, and outline of their markers.
+	_junctionSize:    float                 #: Diameter of a junction's dot.
+	_groupStroke:     Stroke                #: Outline of the groups.
+	_frameStroke:     Stroke                #: Outline of the layout's frame.
+	_vertexCorner:    Nullable[Corner]      #: Corner form of the boxes' corners.
+	_edgeCorner:      Nullable[Corner]      #: Corner form of the routes' bends.
+	_edgeStartMarker: Nullable[Marker]      #: Marker at the start of the edges, or ``None``.
+	_edgeEndMarker:   Nullable[Marker]      #: Marker at the end of the edges, or ``None``.
 
 	def __init__(
 		self,
 		*,
-		margin:       float = 10,
-		vertexStroke: Stroke = Stroke(1, RGBAColor(0, 0, 0)),
-		vertexFill:   Nullable[Fill] = None,
-		labelFill:    Fill = Fill(RGBAColor(0, 0, 0)),
-		edgeStroke:   Stroke = Stroke(1, RGBAColor(0, 0, 0)),
-		arrowLength:  Nullable[float] = None,
-		arrowWidth:   float = 6,
-		junctionSize: float = 5,
-		groupStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed),
-		frameStroke:  Stroke = Stroke(1, RGBAColor(0, 0, 0)),
-		vertexCorner: Nullable[Corner] = None,
-		edgeCorner:   Nullable[Corner] = None
+		margin:          float = 10,
+		vertexStroke:    Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		vertexFill:      Nullable[Fill] = None,
+		labelFill:       Fill = Fill(RGBAColor(0, 0, 0)),
+		edgeStroke:      Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		arrowLength:     Nullable[float] = None,
+		arrowWidth:      Nullable[float] = None,
+		junctionSize:    float = 5,
+		groupStroke:     Stroke = Stroke(1, RGBAColor(0, 0, 0), LineStyle.Dashed),
+		frameStroke:     Stroke = Stroke(1, RGBAColor(0, 0, 0)),
+		vertexCorner:    Nullable[Corner] = None,
+		edgeCorner:      Nullable[Corner] = None,
+		edgeStartMarker: Nullable[Marker] = None,
+		edgeEndMarker:   Nullable[Marker] = ArrowMarker()
 	) -> None:
 		"""
 		Initializes a canvas builder with its styles.
 
-		:param margin:       Optional, distance between the layout and the canvas' border. Default: ``10``.
-		:param vertexStroke: Optional, outline of the boxes. Default: a black line of width ``1``.
-		:param vertexFill:   Optional, area of the boxes. Default: ``None``, transparent.
-		:param labelFill:    Optional, glyphs of the labels. Default: black.
-		:param edgeStroke:   Optional, line of the edges, and outline of the arrowheads, which are filled in its color.
-		                     Default: a black line of width ``1``.
-		:param arrowLength:  Optional, length of an arrowhead along its edge; at most the layout's arrow length. Default:
-		                     ``None``, the layout's :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`.
-		:param arrowWidth:   Optional, width of an arrowhead across its edge. Default: ``6``.
-		:param junctionSize: Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
-		:param groupStroke:  Optional, outline of the groups. Default: a black dashed line of width ``1``.
-		:param frameStroke:  Optional, outline of the layout's frame. Default: a black line of width ``1``.
-		:param vertexCorner: Optional, corner form of the boxes' corners, limited to half the box' shorter side. Default:
-		                     ``None``, sharp corners.
-		:param edgeCorner:   Optional, corner form of the routes' bends, limited to half the shorter line at a bend.
-		                     Default: ``None``, straight lines.
-		:raises ValueError:  If parameter 'margin' is None.
-		:raises TypeError:   If parameter 'margin' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:  If parameter 'margin' is negative.
-		:raises ValueError:  If parameter 'vertexStroke' is None.
-		:raises TypeError:   If parameter 'vertexStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
-		:raises TypeError:   If parameter 'vertexFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
-		:raises ValueError:  If parameter 'labelFill' is None.
-		:raises TypeError:   If parameter 'labelFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
-		:raises ValueError:  If parameter 'edgeStroke' is None.
-		:raises TypeError:   If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
-		:raises TypeError:   If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:  If parameter 'arrowLength' isn't positive.
-		:raises ValueError:  If parameter 'arrowWidth' is None.
-		:raises TypeError:   If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:  If parameter 'arrowWidth' isn't positive.
-		:raises ValueError:  If parameter 'junctionSize' is None.
-		:raises TypeError:   If parameter 'junctionSize' is not of type :class:`float` or :class:`int`.
-		:raises ValueError:  If parameter 'junctionSize' isn't positive.
-		:raises ValueError:  If parameter 'groupStroke' is None.
-		:raises TypeError:   If parameter 'groupStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
-		:raises ValueError:  If parameter 'frameStroke' is None.
-		:raises TypeError:   If parameter 'frameStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
-		:raises TypeError:   If parameter 'vertexCorner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
-		:raises TypeError:   If parameter 'edgeCorner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		The parameters ``arrowLength`` and ``arrowWidth`` are deprecated: ``edgeEndMarker=ArrowMarker(length, width)`` gives
+		the size of the arrowheads. They are removed in v11.0.0; using one emits a :exc:`DeprecationWarning`.
+
+		:param margin:          Optional, distance between the layout and the canvas' border. Default: ``10``.
+		:param vertexStroke:    Optional, outline of the boxes. Default: a black line of width ``1``.
+		:param vertexFill:      Optional, area of the boxes. Default: ``None``, transparent.
+		:param labelFill:       Optional, glyphs of the labels. Default: black.
+		:param edgeStroke:      Optional, line of the edges, and outline of their markers, which are filled in its color.
+		                        Default: a black line of width ``1``.
+		:param arrowLength:     Optional, deprecated, length of a filled arrowhead at the end of the edges. Default:
+		                        ``None``.
+		:param arrowWidth:      Optional, deprecated, width of a filled arrowhead at the end of the edges. Default:
+		                        ``None``.
+		:param junctionSize:    Optional, diameter of the dot marking a junction of a bus. Default: ``5``.
+		:param groupStroke:     Optional, outline of the groups. Default: a black dashed line of width ``1``.
+		:param frameStroke:     Optional, outline of the layout's frame. Default: a black line of width ``1``.
+		:param vertexCorner:    Optional, corner form of the boxes' corners, limited to half the box' shorter side. Default:
+		                        ``None``, sharp corners.
+		:param edgeCorner:      Optional, corner form of the routes' bends, limited to half the shorter line at a bend.
+		                        Default: ``None``, straight lines.
+		:param edgeStartMarker: Optional, marker at the start of the edges, or ``None`` for no marker. Default: ``None``.
+		:param edgeEndMarker:   Optional, marker at the end of the edges, or ``None`` for no marker. Default: a filled
+		                        arrowhead, 8 long and 6 wide.
+		:raises ValueError:     If parameter 'margin' is None.
+		:raises TypeError:      If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:     If parameter 'margin' is negative.
+		:raises ValueError:     If parameter 'vertexStroke' is None.
+		:raises TypeError:      If parameter 'vertexStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:      If parameter 'vertexFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises ValueError:     If parameter 'labelFill' is None.
+		:raises TypeError:      If parameter 'labelFill' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Fill`.
+		:raises ValueError:     If parameter 'edgeStroke' is None.
+		:raises TypeError:      If parameter 'edgeStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:      If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:     If parameter 'arrowLength' isn't positive.
+		:raises TypeError:      If parameter 'arrowWidth' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:     If parameter 'arrowWidth' isn't positive.
+		:raises ValueError:     If parameter 'junctionSize' is None.
+		:raises TypeError:      If parameter 'junctionSize' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:     If parameter 'junctionSize' isn't positive.
+		:raises ValueError:     If parameter 'groupStroke' is None.
+		:raises TypeError:      If parameter 'groupStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises ValueError:     If parameter 'frameStroke' is None.
+		:raises TypeError:      If parameter 'frameStroke' is not of type :class:`~pyTooling.Cartesian2D.Drawing.Stroke`.
+		:raises TypeError:      If parameter 'vertexCorner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		:raises TypeError:      If parameter 'edgeCorner' is not of type :class:`~pyTooling.Cartesian2D.Corner`.
+		:raises TypeError:      If parameter 'edgeStartMarker' is not of type
+		                        :class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+		:raises TypeError:      If parameter 'edgeEndMarker' is not of type
+		                        :class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+		:raises ValueError:     If parameter 'edgeEndMarker' is given together with a deprecated size parameter.
 		"""
 		if margin is None:
 			raise ValueError("Parameter 'margin' is None.")
@@ -247,30 +263,30 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(edgeStroke)}'.")
 			raise ex
 
-		if arrowLength is not None:
-			if not isinstance(arrowLength, (float, int)):
-				ex = TypeError("Parameter 'arrowLength' is not of type 'float' or 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(arrowLength)}'.")
-				raise ex
-			elif arrowLength <= 0:
-				ex = ValueError("Parameter 'arrowLength' isn't positive.")
-				ex.add_note(f"Got value '{arrowLength}'.")
-				raise ex
-
 		for name, size in (
-			("arrowWidth",   arrowWidth),
-			("junctionSize", junctionSize)
+			("arrowLength", arrowLength),
+			("arrowWidth",  arrowWidth)
 		):
-			if size is None:
-				raise ValueError(f"Parameter '{name}' is None.")
-			elif not isinstance(size, (float, int)):
-				ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
-				ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
-				raise ex
-			elif size <= 0:
-				ex = ValueError(f"Parameter '{name}' isn't positive.")
-				ex.add_note(f"Got value '{size}'.")
-				raise ex
+			if size is not None:
+				if not isinstance(size, (float, int)):
+					ex = TypeError(f"Parameter '{name}' is not of type 'float' or 'int'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(size)}'.")
+					raise ex
+				elif size <= 0:
+					ex = ValueError(f"Parameter '{name}' isn't positive.")
+					ex.add_note(f"Got value '{size}'.")
+					raise ex
+
+		if junctionSize is None:
+			raise ValueError("Parameter 'junctionSize' is None.")
+		elif not isinstance(junctionSize, (float, int)):
+			ex = TypeError("Parameter 'junctionSize' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(junctionSize)}'.")
+			raise ex
+		elif junctionSize <= 0:
+			ex = ValueError("Parameter 'junctionSize' isn't positive.")
+			ex.add_note(f"Got value '{junctionSize}'.")
+			raise ex
 
 		for name, stroke in (
 			("groupStroke", groupStroke),
@@ -292,18 +308,44 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				ex.add_note(f"Got type '{getFullyQualifiedName(corner)}'.")
 				raise ex
 
-		self._margin =       margin
-		self._vertexStroke = vertexStroke
-		self._vertexFill =   vertexFill
-		self._labelFill =    labelFill
-		self._edgeStroke =   edgeStroke
-		self._arrowLength =  arrowLength
-		self._arrowWidth =   arrowWidth
-		self._junctionSize = junctionSize
-		self._groupStroke =  groupStroke
-		self._frameStroke =  frameStroke
-		self._vertexCorner = vertexCorner
-		self._edgeCorner =   edgeCorner
+		for name, marker in (
+			("edgeStartMarker", edgeStartMarker),
+			("edgeEndMarker",   edgeEndMarker)
+		):
+			if marker is not None and not isinstance(marker, Marker):
+				ex = TypeError(f"Parameter '{name}' is not of type 'Marker'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
+				raise ex
+
+		if arrowLength is not None or arrowWidth is not None:
+			if edgeEndMarker is None or edgeEndMarker != ArrowMarker():
+				ex = ValueError("Parameter 'arrowLength' or 'arrowWidth' is given together with parameter 'edgeEndMarker'.")
+				ex.add_note("Give the arrowhead's size to the marker: 'edgeEndMarker=ArrowMarker(length, width)'.")
+				raise ex
+
+			warn(
+				"Parameters 'arrowLength' and 'arrowWidth' of 'CanvasBuilder' are deprecated since pyTooling v10.11.0, use "
+				"'edgeEndMarker=ArrowMarker(length, width)'. They're removed in pyTooling v11.",
+				DeprecationWarning,
+				stacklevel=2
+			)
+			edgeEndMarker = ArrowMarker(
+				edgeEndMarker._length if arrowLength is None else arrowLength,
+				edgeEndMarker._width if arrowWidth is None else arrowWidth
+			)
+
+		self._margin =          margin
+		self._vertexStroke =    vertexStroke
+		self._vertexFill =      vertexFill
+		self._labelFill =       labelFill
+		self._edgeStroke =      edgeStroke
+		self._junctionSize =    junctionSize
+		self._groupStroke =     groupStroke
+		self._frameStroke =     frameStroke
+		self._vertexCorner =    vertexCorner
+		self._edgeCorner =      edgeCorner
+		self._edgeStartMarker = edgeStartMarker
+		self._edgeEndMarker =   edgeEndMarker
 
 	@readonly
 	def Margin(self) -> float:
@@ -351,22 +393,34 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		return self._edgeStroke
 
 	@readonly
+	@deprecated(
+		"Property 'CanvasBuilder.ArrowLength' is deprecated since pyTooling v10.11.0, use 'CanvasBuilder.EdgeEndMarker'. "
+		"It's removed in pyTooling v11."
+	)
 	def ArrowLength(self) -> Nullable[float]:
 		"""
-		Read-only property to access the length of an arrowhead (:attr:`_arrowLength`).
+		Read-only property to return the length of the marker at the end of the edges.
 
-		:returns: The length along the edge, or ``None``, if an arrowhead is as long as the layout's arrow length.
+		This property is deprecated; it is removed in v11.0.0. Use :attr:`EdgeEndMarker`.
+
+		:returns: The length along the edge, or ``None``, if the edges have no marker at their end.
 		"""
-		return self._arrowLength
+		return None if self._edgeEndMarker is None else self._edgeEndMarker._length
 
 	@readonly
-	def ArrowWidth(self) -> float:
+	@deprecated(
+		"Property 'CanvasBuilder.ArrowWidth' is deprecated since pyTooling v10.11.0, use 'CanvasBuilder.EdgeEndMarker'. "
+		"It's removed in pyTooling v11."
+	)
+	def ArrowWidth(self) -> Nullable[float]:
 		"""
-		Read-only property to access the width of an arrowhead (:attr:`_arrowWidth`).
+		Read-only property to return the width of the marker at the end of the edges.
 
-		:returns: The width across the edge.
+		This property is deprecated; it is removed in v11.0.0. Use :attr:`EdgeEndMarker`.
+
+		:returns: The width across the edge, or ``None``, if the edges have no marker at their end.
 		"""
-		return self._arrowWidth
+		return None if self._edgeEndMarker is None else self._edgeEndMarker._width
 
 	@readonly
 	def JunctionSize(self) -> float:
@@ -413,6 +467,24 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return self._edgeCorner
 
+	@readonly
+	def EdgeStartMarker(self) -> Nullable[Marker]:
+		"""
+		Read-only property to access the marker at the start of the edges (:attr:`_edgeStartMarker`).
+
+		:returns: The marker, or ``None`` for no marker.
+		"""
+		return self._edgeStartMarker
+
+	@readonly
+	def EdgeEndMarker(self) -> Nullable[Marker]:
+		"""
+		Read-only property to access the marker at the end of the edges (:attr:`_edgeEndMarker`).
+
+		:returns: The marker, or ``None`` for no marker.
+		"""
+		return self._edgeEndMarker
+
 	def Build(self, layout: GraphLayout) -> Canvas2D[float]:
 		"""
 		Build a canvas from a graph layout, with the layouts of its compound vertices' regions.
@@ -421,9 +493,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:            A new canvas, whose y-axis points down.
 		:raises ValueError:  If parameter 'layout' is None.
 		:raises TypeError:   If parameter 'layout' is not of type :class:`~pyTooling.Graph.Layout.GraphLayout`.
-		:raises ValueError:  If the builder's :attr:`ArrowLength` is longer than the layout's
-		                     :attr:`~pyTooling.Graph.Layout.GraphLayout.ArrowLength`. |br|
-		                     Compute the layout with an arrow length at least as long, or shorten the builder's.
 		:raises LayoutError: If all points of a route are the same point.
 		"""
 		if layout is None:
@@ -432,14 +501,6 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			ex = TypeError("Parameter 'layout' is not of type 'GraphLayout'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(layout)}'.")
 			raise ex
-		elif self._arrowLength is not None and self._arrowLength > layout._arrowLength:
-			ex = ValueError("Parameter 'layout' reserves less room than the builder's arrowhead length.")
-			ex.add_note(f"Got arrow length '{layout._arrowLength}' of the layout.")
-			ex.add_note(f"Got arrow length '{self._arrowLength}' of the builder.")
-			ex.add_note("Compute the layout with an arrow length at least as long, or shorten the builder's.")
-			raise ex
-
-		arrowLength = layout._arrowLength if self._arrowLength is None else self._arrowLength
 
 		box = layout.BoundingBox
 		canvas = Canvas2D(
@@ -521,12 +582,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 						boxes.append(Group2D(None, [shape, self._DrawVertexSeparator(placement, xOffset, yOffset)]))
 
 		for route, sourceID, destinationID in routeEnds:
-			edge = route._edge
+			edge =   route._edge
+			points = route._points
 			canvas.AddChild(self._DrawEdge(
 				route,
-				vertexShapes.get(edge._source, frame)._ports[sourceID].AbsolutePosition,
-				vertexShapes.get(edge._destination, frame)._ports[destinationID].AbsolutePosition,
-				arrowLength,
+				self._LineEnd(vertexShapes.get(edge._source, frame)._ports[sourceID], points[0], points[1]),
+				self._LineEnd(vertexShapes.get(edge._destination, frame)._ports[destinationID], points[-1], points[-2]),
 				layout,
 				xOffset,
 				yOffset
@@ -537,34 +598,52 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 
 		return canvas
 
+	@staticmethod
+	def _LineEnd(port: Port[float], end: Point2D[float], neighbour: Point2D[float]) -> Point2D[float]:
+		"""
+		Return where the line of an edge starts or ends at a port: at the port, or at the end of its marker.
+
+		The line ends at the marker's outer end, if it gets to the port from outside of the shape, and at its inner end, if
+		it is inside, like the edge to a border port or in a region of a compound vertex.
+
+		:param port:      The port.
+		:param end:       The point of the edge's route at the port.
+		:param neighbour: The point of the edge's route next to it.
+		:returns:         The absolute position.
+		"""
+		direction = port._direction
+		towards =   (neighbour._x - end._x) * direction._xOffset + (neighbour._y - end._y) * direction._yOffset
+		return port._AbsoluteLineEnd(towards < 0)
+
 	def _DrawEdge(
 		self,
-		route:       EdgeRoute,
-		start:       Point2D[float],
-		end:         Point2D[float],
-		arrowLength: float,
-		layout:      GraphLayout,
-		xOffset:     float,
-		yOffset:     float
+		route:   EdgeRoute,
+		start:   Point2D[float],
+		end:     Point2D[float],
+		layout:  GraphLayout,
+		xOffset: float,
+		yOffset: float
 	) -> Group2D[float]:
 		"""
-		Return the group an edge's route becomes: a line with the edge's labels, an arrowhead at its end, and a dot per
-		junction.
+		Return the group an edge's route becomes: a line with the edge's labels, the shapes of the markers at its start and
+		end, and a dot per junction.
 
 		The group is in the canvas' coordinates. The line is a polyline, or with an :attr:`EdgeCorner` a path, whose bends
-		are cut by the corner form (:meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>`); a
-		point at the position of the previous one is left out. The line stops at the base of the arrowhead, so a wide line
-		doesn't stick out of the arrowhead's tip. Where the route's first or last segment is horizontal or vertical, the
-		route's point next to the port takes the port's coordinate on that axis. Each label of the route becomes an
-		:class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the line, whose ID is the label's index in
-		:attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: at
-		:attr:`AreaLabelPlacement.Free <pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, its text's position is the
-		offset of the label box' center from the line's start.
+		are cut by the corner form (:meth:`Polyline.CutCorners <pyTooling.Cartesian2D.Shapes.Polyline.CutCorners>`); a point
+		at the position of the previous one is left out. A bend at a junction stays sharp, and no corner form reaches beyond
+		a junction, so the junction's dot is on the line. The markers returned by :meth:`_EdgeStartMarker` and
+		:meth:`_EdgeEndMarker` point at the ports. The line stops at the base of an arrowhead, so a wide line doesn't stick
+		out of the arrowhead's tip (:class:`~pyTooling.Cartesian2D.Drawing.Marker`). Where the route's first or last
+		segment is horizontal or vertical, the route's point next to the port takes the port's coordinate on that axis. Each
+		label of the route becomes an :class:`~pyTooling.Cartesian2D.Shapes.AreaLabel` of the line, whose ID is the label's
+		index in :attr:`EdgeRoute.Labels <pyTooling.Graph.Layout.EdgeRoute.Labels>`: at :attr:`AreaLabelPlacement.Free
+		<pyTooling.Cartesian2D.Shapes.AreaLabelPlacement.Free>`, its text's position is the offset of the label box' center
+		from the line's start.
 
 		:param route:        The edge's route.
-		:param start:        Absolute position of the source's port, where the line starts.
-		:param end:          Absolute position of the destination's port, where the arrowhead's tip is.
-		:param arrowLength:  Length of the arrowhead along the edge.
+		:param start:        Absolute position of the source's port, or of the end of its marker, where the line starts.
+		:param end:          Absolute position of the destination's port, or of the end of its marker, where the arrowhead's
+		                     drawn tip is.
 		:param layout:       The layout, whose font the label is written in.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.
@@ -586,37 +665,32 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			elif points[-2]._y == points[-1]._y:
 				innerY[-1] = end._y
 
-		linePoints = [start]
-		for x, y in zip(innerX, innerY):
-			linePoints.append(Point2D(x, y))
-
-		for last in reversed(linePoints):
-			dx =     end._x - last._x
-			dy =     end._y - last._y
-			length = hypot(dx, dy)
-			if length > 0:
-				break
+		routeLine = Polyline(
+			(start, *(Point2D(x, y) for x, y in zip(innerX, innerY)), end),
+			stroke=stroke,
+			startMarker=self._EdgeStartMarker(route),
+			endMarker=self._EdgeEndMarker(route)
+		)
+		drawn, markers = routeLine._DrawnParts()
+		if drawn is not None:
+			linePoints = (drawn._points[0], *routeLine._points[1:-1], drawn._points[-1])
+		elif len(markers) > 0:
+			linePoints = (start, start)
 		else:
 			ex = LayoutError("Route of an edge has no length.")
 			ex.add_note(f"Got route {route!r}.")
 			raise ex
 
-		headLength = min(arrowLength, length)
-		ux =         dx / length
-		uy =         dy / length
-		baseX =      end._x - ux * headLength
-		baseY =      end._y - uy * headLength
-		halfWidth =  self._arrowWidth / 2
-
-		labels = []
+		lineStart = linePoints[0]
+		labels =    []
 		for number, label in enumerate(route._labels):
 			box = label._boundingBox
 			labels.append(AreaLabel(
 				number,
 				Text(
 					Point2D(
-						(box._minX + box._maxX) / 2 + xOffset - start._x,
-						(box._minY + box._maxY) / 2 + yOffset - start._y
+						(box._minX + box._maxX) / 2 + xOffset - lineStart._x,
+						(box._minY + box._maxY) / 2 + yOffset - lineStart._y
 					),
 					label._label,
 					copyPoints=False,
@@ -628,29 +702,21 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				AreaLabelPlacement.Free
 			))
 
-		linePoints.append(Point2D(baseX, baseY))
-		bendPoints = [linePoints[0]]
+		bendPoints = [lineStart]
 		for point in linePoints[1:]:
 			if point._x != bendPoints[-1]._x or point._y != bendPoints[-1]._y:
 				bendPoints.append(point)
 
 		if self._edgeCorner is None or len(bendPoints) < 3:
-			line: Shape[float] = Polyline(linePoints, copyPoints=False, stroke=stroke, labels=labels)
+			line: Shape[float] = Polyline(linePoints, stroke=stroke, labels=labels)
 		else:
-			line = Path(Polyline(bendPoints).CutAllCorners(self._edgeCorner).Segments, stroke=stroke, labels=labels)
+			junctions = [Point2D(point._x + xOffset, point._y + yOffset) for point in route._junctions]
+			splitPoints, indices = self._SplitAtJunctions(bendPoints, junctions)
 
-		arrowhead = Polygon(
-			(
-				end,
-				Point2D(baseX - uy * halfWidth, baseY + ux * halfWidth),
-				Point2D(baseX + uy * halfWidth, baseY - ux * halfWidth)
-			),
-			copyPoints=False,
-			stroke=stroke,
-			fill=Fill(stroke.Color)
-		)
+			corners = {None: self._edgeCorner, **dict.fromkeys(indices)}
+			line =    Path(Polyline(splitPoints).CutCorners(corners).Segments, stroke=stroke, labels=labels)
 
-		shapes = [line, arrowhead]
+		shapes = [line, *markers]
 		for junction in route._junctions:
 			shapes.append(Circle(
 				Point2D(junction._x + xOffset, junction._y + yOffset),
@@ -660,6 +726,59 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			))
 
 		return Group2D(None, shapes, value=route._edge)
+
+	@staticmethod
+	def _SplitAtJunctions(
+		points:    Sequence[Point2D[float]],
+		junctions: Sequence[Point2D[float]]
+	) -> tuple[list[Point2D[float]], list[int]]:
+		"""
+		Insert the junctions on a line into the line's points.
+
+		:param points:    The points of the line, of which no two consecutive ones are at the same position.
+		:param junctions: The junctions. A junction off the line is left out.
+		:returns:         A 2-tuple consisting of:
+
+		                  * The points of the line, including the junctions.
+		                  * The indices of the inner points at a junction.
+		"""
+		tolerance =   1e-6
+		start =       points[0]
+		splitPoints = [start]
+		indices =     []
+		for end in points[1:]:
+			dx =     end._x - start._x
+			dy =     end._y - start._y
+			length = hypot(dx, dy)
+
+			between =    {}
+			atJunction = False
+			for junction in junctions:
+				x =        junction._x - start._x
+				y =        junction._y - start._y
+				position = (x * dx + y * dy) / length
+				if abs(x * dy - y * dx) > tolerance * length:
+					continue
+				elif abs(position - length) <= tolerance:
+					atJunction = True
+				elif tolerance < position < length:
+					between[position] = junction
+
+			for position in sorted(between):
+				indices.append(len(splitPoints))
+				splitPoints.append(between[position])
+
+			if atJunction:
+				indices.append(len(splitPoints))
+
+			splitPoints.append(end)
+			start = end
+
+		# the last point is no corner
+		if len(indices) > 0 and indices[-1] == len(splitPoints) - 1:
+			del indices[-1]
+
+		return splitPoints, indices
 
 	def _DrawVertex(
 		self,
@@ -932,12 +1051,22 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The port, relative to the box' top left corner (the rectangle's reference point), with the
 		                  marker of :meth:`_PortMarker`.
 		"""
-		box = placement._boundingBox
+		box =       placement._boundingBox
+		offset =    Offset2D(
+			(position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)
+		)
+		direction = Vector2D(*self._PORT_DIRECTIONS[side])
+		marker =    self._PortMarker(placement, portID, side)
+		if not isinstance(marker, Marker):
+			return Port(portID, offset, direction=direction, marker=marker)
+
 		return Port(
 			portID,
-			Offset2D((position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)),
-			direction=Vector2D(*self._PORT_DIRECTIONS[side]),
-			marker=self._PortMarker(placement, portID, side)
+			offset,
+			direction=direction,
+			marker=marker,
+			markerPlacement=self._PortMarkerPlacement(placement, portID, side),
+			markerPointsInwards=self._PortMarkerPointsInwards(placement, portID, side)
 		)
 
 	def _DrawPortLabel(self, placement: VertexPlacement, port: PortPlacement, layout: GraphLayout) -> AreaLabel[float]:
@@ -1053,12 +1182,21 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				),
 				AreaLabelPlacement.Free
 			))
-			ports.append(Port(
-				portID,
-				Offset2D(borderPort._position._x + xOffset - left, borderPort._position._y + yOffset - top),
-				direction=Vector2D(*self._PORT_DIRECTIONS[borderPort._side]),
-				marker=self._BorderPortMarker(borderPort)
-			))
+
+			offset =    Offset2D(borderPort._position._x + xOffset - left, borderPort._position._y + yOffset - top)
+			direction = Vector2D(*self._PORT_DIRECTIONS[borderPort._side])
+			marker =    self._BorderPortMarker(borderPort)
+			if not isinstance(marker, Marker):
+				ports.append(Port(portID, offset, direction=direction, marker=marker))
+			else:
+				ports.append(Port(
+					portID,
+					offset,
+					direction=direction,
+					marker=marker,
+					markerPlacement=self._BorderPortMarkerPlacement(borderPort),
+					markerPointsInwards=self._BorderPortMarkerPointsInwards(borderPort)
+				))
 
 		return Rectangle(
 			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
@@ -1153,12 +1291,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		placement: VertexPlacement,
 		portID:    Hashable,
 		side:      PortSide
-	) -> Nullable[Union[Shape[float], Group2D[float]]]:
+	) -> Nullable[Union[Shape[float], Group2D[float], Marker]]:
 		"""
 		Return the marker drawn at a port of a vertex' box.
 
-		A derived class overrides this method to draw pins, e.g. a small square at each named port. A marker belongs to one
-		port, so each call returns a new shape or group. Its coordinates are relative to the port's position.
+		A derived class overrides this method to draw pins, e.g. a :class:`~pyTooling.Cartesian2D.Drawing.RectangleMarker`
+		at each named port. All ports can share a :class:`~pyTooling.Cartesian2D.Drawing.Marker`, which is placed by
+		:meth:`_PortMarkerPlacement` and :meth:`_PortMarkerPointsInwards`. A shape or group belongs to one port, so each
+		call returns a new one; its coordinates are relative to the port's position.
 
 		:param placement: The vertex' placement.
 		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
@@ -1167,9 +1307,33 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return None
 
+	def _PortMarkerPlacement(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> MarkerPlacement:
+		"""
+		Return where the marker of a port of a vertex' box is drawn, if it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
+		:param side:      The side of the box, the port is on.
+		:returns:         The placement, ``MarkerPlacement.Centered`` by default.
+		"""
+		return MarkerPlacement.Centered
+
+	def _PortMarkerPointsInwards(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> bool:
+		"""
+		Return whether the marker of a port of a vertex' box points into the box, if it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
+		:param side:      The side of the box, the port is on.
+		:returns:         ``False`` by default: the marker points out of the box.
+		"""
+		return False
+
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
-		Return the line of an edge; its arrowhead is filled in the line's color.
+		Return the line of an edge; its markers are drawn in the line's width and color.
 
 		A derived class overrides this method to style each edge, e.g. by the edge's key-value-pairs or by
 		:attr:`EdgeRoute.IsReversed <pyTooling.Graph.Layout.EdgeRoute.IsReversed>`.
@@ -1178,6 +1342,29 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:     The stroke, :attr:`EdgeStroke` by default.
 		"""
 		return self._edgeStroke
+
+	def _EdgeStartMarker(self, route: EdgeRoute) -> Nullable[Marker]:
+		"""
+		Return the marker at the start of an edge, at its source.
+
+		A derived class overrides this method to choose the marker of each edge, e.g. a diamond for a UML composition.
+
+		:param route: The edge's route.
+		:returns:     The marker, :attr:`EdgeStartMarker` by default; ``None`` for no marker.
+		"""
+		return self._edgeStartMarker
+
+	def _EdgeEndMarker(self, route: EdgeRoute) -> Nullable[Marker]:
+		"""
+		Return the marker at the end of an edge, at its destination.
+
+		A derived class overrides this method to choose the marker of each edge, e.g. a hollow arrowhead for a UML
+		generalization.
+
+		:param route: The edge's route.
+		:returns:     The marker, :attr:`EdgeEndMarker` by default; ``None`` for no marker.
+		"""
+		return self._edgeEndMarker
 
 	def _EdgeLabelFill(self, label: EdgeLabelPlacement) -> Fill:
 		"""
@@ -1250,15 +1437,38 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		"""
 		return self._frameStroke
 
-	def _BorderPortMarker(self, borderPort: BorderPortPlacement) -> Nullable[Union[Shape[float], Group2D[float]]]:
+	def _BorderPortMarker(
+		self,
+		borderPort: BorderPortPlacement
+	) -> Nullable[Union[Shape[float], Group2D[float], Marker]]:
 		"""
 		Return the marker drawn at a border port of the layout's frame.
 
-		A derived class overrides this method to draw an off-page connector, e.g. an arrow shape at each border port. A
-		marker belongs to one port, so each call returns a new shape or group. Its coordinates are relative to the port's
-		position.
+		A derived class overrides this method to draw an off-page connector, e.g. an arrow at each border port. All ports
+		can share a :class:`~pyTooling.Cartesian2D.Drawing.Marker`, which is placed by :meth:`_BorderPortMarkerPlacement`
+		and :meth:`_BorderPortMarkerPointsInwards`. A shape or group belongs to one port, so each call returns a new one;
+		its coordinates are relative to the port's position.
 
 		:param borderPort: The border port.
 		:returns:          The marker, ``None`` by default for no marker.
 		"""
 		return None
+
+	def _BorderPortMarkerPlacement(self, borderPort: BorderPortPlacement) -> MarkerPlacement:
+		"""
+		Return where the marker of a border port is drawn, if it is a :class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param borderPort: The border port.
+		:returns:          The placement, ``MarkerPlacement.Centered`` by default.
+		"""
+		return MarkerPlacement.Centered
+
+	def _BorderPortMarkerPointsInwards(self, borderPort: BorderPortPlacement) -> bool:
+		"""
+		Return whether the marker of a border port points into the frame, if it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param borderPort: The border port.
+		:returns:          ``False`` by default: the marker points out of the frame.
+		"""
+		return False

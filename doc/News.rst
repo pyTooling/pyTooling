@@ -10,6 +10,122 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.11.0 - 29.12.2026 <pyTooling/pyTooling/releases/v10.11.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Cartesian2D.Drawing`
+
+     * The start and the end of a line segment, an arc, a Bezier curve, an open path or an open polyline can have a
+       marker: parameters ``startMarker`` and ``endMarker``, properties
+       :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.StartMarker` and
+       :attr:`~pyTooling.Cartesian2D.Drawing.LineMarkersMixin.EndMarker`. A
+       :class:`~pyTooling.Cartesian2D.Drawing.Marker` is a filled, hollow or open arrowhead, a diamond, a rectangle, a
+       circle, a bar, a cross, or any shape or group, e.g. ``ArrowMarker(filled=False)``
+       (:ref:`STRUCT/Cartesian2D/LineMarkers`).
+     * A :class:`~pyTooling.Cartesian2D.Shapes.Port` draws the same markers, e.g. the pins of a symbol: in the port's
+       direction, and centered on the port, outside or inside the shape
+       (:class:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement`, :ref:`STRUCT/Cartesian2D/PortMarkers`).
+
+   * :mod:`pyTooling.Cartesian2D.Components`
+
+     * A :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox` draws structured data, like a structure in
+       memory, a class, or a type of a schema: a header, compartments, and rows of texts or drawable elements, which can
+       be nested. Its size and the positions of its rows are known before it is drawn, so a graph layout can place and
+       connect it (:ref:`STRUCT/Cartesian2D/Components/Structure`).
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * ``CanvasBuilder(edgeStartMarker=..., edgeEndMarker=...)`` selects the line markers at the start and end of the
+       edges, like a hollow arrowhead. A derived class selects them per edge by overriding
+       :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeStartMarker` and
+       :meth:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder._EdgeEndMarker`.
+     * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` draws a self-loop at the side and offset of its requested
+       port, if the side faces along the rank, e.g. on the left of a box, or at a row (see
+       :ref:`STRUCT/Graph/Layout/Ports`). The functions ``port`` and ``edgePort`` are called for self-loops, too.
+     * Lines end at the outer end of a port's marker, like at the circle of an inverted output
+       (:attr:`Port.LinePosition <pyTooling.Cartesian2D.Shapes.Port.LinePosition>`).
+       ``LayeredLayout(portMarkerLength=...)`` reserves the room for the markers.
+
+   * :mod:`pyTooling.LinkedList`
+
+     * :meth:`~pyTooling.LinkedList.LinkedList.FromValues` creates a linked list from values, a new node for each value.
+     * :meth:`~pyTooling.LinkedList.LinkedList.RemoveByIndex` removes the node at a position, and returns it.
+     * A negative index counts from the last node, as in a :class:`list`: ``linkedList[-1]``. It raised an
+       :exc:`~pyTooling.LinkedList.InternalError`.
+     * A ``for`` loop over a linked list iterates its values, and ``value in linkedList`` searches a value. Both ended
+       with a :exc:`ValueError` after the last node.
+
+   * :mod:`pyTooling.TerminalUI`
+
+     * Constants for two common exit codes:
+
+       * :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.ERROR_EXIT_CODE` (1): a known error ended the application.
+       * :attr:`~pyTooling.TerminalUI.TerminalBaseApplication.COMMAND_LINE_ERROR_EXIT_CODE` (2): the command line is
+         wrong.
+
+   .. rubric:: Changes
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * The arrowheads drawn by :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` end at the border of the box, also
+       with wide lines; before, their outline reached into the box.
+     * The default arrowhead is 8 long and 6 wide, whatever the layout's ``arrowLength``:
+       ``edgeEndMarker=ArrowMarker(12, 8)`` draws a larger one. The parameters ``arrowLength`` and ``arrowWidth`` of
+       :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` and their properties are deprecated; they are removed in
+       v11.0.0.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Common`
+
+     * :func:`~pyTooling.Common.readResourceFile` read a file in the platform's encoding. On Windows, a non-ASCII
+       character was garbled or raised a :exc:`UnicodeDecodeError`. Resource files are read as UTF-8 now.
+
+   * :mod:`pyTooling.LinkedList`
+
+     * :meth:`~pyTooling.LinkedList.LinkedList.Reverse` didn't change the references to the previous nodes. After
+       reversing a list, iterating backwards, a second call or removing the last node gave wrong results or lost nodes.
+
+   * :mod:`pyTooling.Cartesian2D.Render.SVG`
+
+     * :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` cut off the tip of an acute corner's outline, if it was
+       longer than 4 times the stroke's width, e.g. of a long arrowhead. The limit is 10 times now, as in TikZ.
+
+   * :mod:`pyTooling.TerminalUI`
+
+     * :meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintException` reported a mistyped command or option as a
+       bug of the program, with a traceback and exit code 241. The message and the command's usage are printed now, and
+       the exit code is 2 (:meth:`~pyTooling.TerminalUI.TerminalBaseApplication.PrintArgumentError`).
+
+   * :mod:`pyTooling.Graph.Layout`
+
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` drew the outline of an arrowhead dashed, if the edge is
+       dashed. It is solid now.
+     * :class:`~pyTooling.Graph.Layout.Drawing.CanvasBuilder` with an ``edgeCorner`` drew the dot of a junction beside
+       the line, if the line was bent at the junction or close to it. The bend stays sharp there.
+     * With ``mergeEdges=True`` and ports requested without a name, an edge closing a cycle and an edge from the
+       previous rank were put onto one line, if they share a port: a route ran diagonally or through a box.
+     * A junction was missing in a layout with ``mergeEdges=True``, if the coordinates of its lines differed by a
+       rounding error.
+
+   .. rubric:: Documentation
+
+   * :ref:`URI <STRUCT/Path/URI>`, :ref:`URL <STRUCT/Path/URL>`, :ref:`URN <STRUCT/Path/URN>` and
+     :ref:`DOI <STRUCT/Path/DOI>` have a page each. The protocols, the host, the path and the operations of a URL are
+     documented.
+   * The dependency tables read only the license overrides shared by every repository (:gh:`pyTooling/PackageOverrides
+     <pyTooling/PackageOverrides>`): they state ``igraph`` and ``networkx`` too, so
+     :file:`doc/Dependency.PackageOverrides.yaml` is removed. It replaced the shared license of ``igraph``, which names
+     the licenses of the bundled C code, by an older statement.
+   * The diagrams of trees, graphs and statemachines are drawn by :mod:`pyTooling.Graph.Layout`, in one style and at the
+     size of the text, instead of by Mermaid. The class hierarchies of the :ref:`arguments <CLIABS/Arguments:Overview>`
+     are class trees, read from the classes.
+   * The :ref:`generic path <STRUCT/Path>` is documented, with an example deriving a path with other delimiters.
+   * The :ref:`overview of the data structures <STRUCT>` shows a drawing and an example of each data structure.
+   * The page of the :ref:`doubly linked list <STRUCT/LinkedList>` describes all properties, operations and exceptions;
+     its examples are corrected.
+
 .. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
 
    .. rubric:: New Features
