@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-Unit tests for the markers placed at ports: :class:`pyTooling.Cartesian2D.Drawing.PlacedMarker`.
+Unit tests for drawable markers at a :class:`pyTooling.Cartesian2D.Shapes.Port`.
 """
 from copy                                    import copy, deepcopy
 from typing                                  import Any, Sequence
@@ -37,14 +37,12 @@ from xml.etree.ElementTree                   import fromstring
 
 from pyTooling.Cartesian2D                   import Point2D, Offset2D, Vector2D, Line2D
 from pyTooling.Cartesian2D.Groups            import Group2D, Canvas2D, YAxisDirection
-from pyTooling.Cartesian2D.Shapes            import Port, PortMarker
-from pyTooling.Cartesian2D.Drawing           import RGBAColor, Stroke, Fill, MarkerPlacement, PlacedMarker, \
-                                                    ArrowMarker, CircleMarker, RectangleMarker, ShapeMarker, Circle, \
-                                                    Polygon, Rectangle
+from pyTooling.Cartesian2D.Shapes            import Port, MarkerPlacement
+from pyTooling.Cartesian2D.Drawing           import RGBAColor, Stroke, Fill, Marker, ArrowMarker, CircleMarker, \
+                                                    RectangleMarker, ShapeMarker, Circle, Polygon, Rectangle
 from pyTooling.Cartesian2D.Render.SVG        import SVGRenderer
 from pyTooling.Cartesian2D.Render.TikZ       import TikZRenderer
 from pyTooling.Cartesian2D.Render.Matplotlib import MatplotlibRenderer
-from pyTooling.MetaClasses                   import AbstractClassError
 from pyTooling.Testing                       import Testcase
 
 
@@ -64,69 +62,56 @@ def _Rectangle(**arguments: Any) -> Rectangle:
 	return Rectangle(Point2D(0, 0), Point2D(0, 20), Point2D(40, 20), Point2D(40, 0), stroke=LINE, **arguments)
 
 
-def _East(marker: PortMarker, **arguments: Any) -> Port:
+def _East(marker: Marker, placement: MarkerPlacement = MarkerPlacement.Centered, pointsInwards: bool = False) -> Port:
 	"""A port in the middle of the east side of a drawable box."""
-	return Port("east", Offset2D(40, 10), direction=Vector2D(2, 0), marker=marker, parent=_Rectangle(**arguments))
+	return Port(
+		"east", Offset2D(40, 10), direction=Vector2D(2, 0), marker=marker, markerPlacement=placement,
+		markerPointsInwards=pointsInwards, parent=_Rectangle()
+	)
 
 
-class Values(Testcase):
-	def test_PortMarker(self) -> None:
-		with self.assertRaises(AbstractClassError):
-			_ = PortMarker()
-
+class Parameters(Testcase):
 	def test_Defaults(self) -> None:
 		marker = ArrowMarker()
-		placed = PlacedMarker(marker)
+		port =   Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=marker)
 
-		self.assertIs(marker, placed.Marker)
-		self.assertIs(MarkerPlacement.Centered, placed.Placement)
-		self.assertFalse(placed.PointsInwards)
+		self.assertIs(marker, port.Marker)
+		self.assertIs(MarkerPlacement.Centered, port.MarkerPlacement)
+		self.assertFalse(port.MarkerPointsInwards)
 
-	def test_Parameters(self) -> None:
-		marker = ArrowMarker()
-		for arguments, exceptionType, message in (
-			((None, ),                              ValueError, "Parameter 'marker' is None."),
-			((LINE, ),                              TypeError,  "Parameter 'marker' is not of type 'Marker'."),
-			((marker, None),                        ValueError, "Parameter 'placement' is None."),
-			((marker, 1),                           TypeError,  "Parameter 'placement' is not of type 'MarkerPlacement'."),
-			((marker, MarkerPlacement.Inside, None), ValueError, "Parameter 'pointsInwards' is None."),
-			((marker, MarkerPlacement.Inside, 1),    TypeError,  "Parameter 'pointsInwards' is not of type 'bool'.")
+	def test_Type(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Port("east", Offset2D(40, 10), marker=LINE)
+
+		self.assertEqual("Parameter 'marker' is not of type 'Shape', 'Group2D' or 'Marker'.", str(context.exception))
+
+	def test_Placement(self) -> None:
+		for keywords, exceptionType, message in (
+			({"markerPlacement": None},     ValueError, "Parameter 'markerPlacement' is None."),
+			({"markerPlacement": 1},        TypeError,  "Parameter 'markerPlacement' is not of type 'MarkerPlacement'."),
+			({"markerPointsInwards": None}, ValueError, "Parameter 'markerPointsInwards' is None."),
+			({"markerPointsInwards": 1},    TypeError,  "Parameter 'markerPointsInwards' is not of type 'bool'.")
 		):
 			with self.subTest(message=message):
 				with self.assertRaises(exceptionType) as context:
-					_ = PlacedMarker(*arguments)
+					_ = Port("east", Offset2D(40, 10), direction=Vector2D(1, 0), marker=ArrowMarker(), **keywords)
 
 				self.assertEqual(message, str(context.exception))
 
-	def test_Comparison(self) -> None:
-		placed = PlacedMarker(ArrowMarker(), MarkerPlacement.Outside)
-		equal =  PlacedMarker(ArrowMarker(), MarkerPlacement.Outside)
-
-		self.assertTrue(placed == equal)
-		self.assertFalse(placed != equal)
-		self.assertEqual(hash(placed), hash(equal))
-		self.assertTrue(placed != PlacedMarker(CircleMarker(), MarkerPlacement.Outside))
-		self.assertTrue(placed != PlacedMarker(ArrowMarker(), MarkerPlacement.Inside))
-		self.assertTrue(placed != PlacedMarker(ArrowMarker(), MarkerPlacement.Outside, True))
-
-	def test_Comparison_TypeError(self) -> None:
-		placed = PlacedMarker(ArrowMarker())
-		for operator, compare in (
-			("==", lambda: placed == ArrowMarker()),
-			("!=", lambda: placed != ArrowMarker())
+	def test_Placement_Shape(self) -> None:
+		"""The placement is only for a drawable marker: a shape is placed by its coordinates."""
+		for name, value in (
+			("markerPlacement",     MarkerPlacement.Outside),
+			("markerPointsInwards", True)
 		):
-			with self.subTest(operator=operator):
-				with self.assertRaises(TypeError) as context:
-					_ = compare()
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = Port("a", Offset2D(0, 0), direction=Vector2D(1, 0), marker=Circle(Point2D(0, 0), 1), **{name: value})
 
-				self.assertEqual(f"Second operand is not supported by {operator} operator.", str(context.exception))
+				self.assertEqual(f"Parameter '{name}' is given without a drawable marker.", str(context.exception))
 
-	def test_repr(self) -> None:
-		marker = ArrowMarker()
-
-		self.assertEqual(
-			f"PlacedMarker({marker!r}, Inside, pointsInwards=True)", repr(PlacedMarker(marker, MarkerPlacement.Inside, True))
-		)
+				with self.assertRaises(ValueError):
+					_ = Port("b", Offset2D(0, 0), direction=Vector2D(1, 0), **{name: value})
 
 
 class Ports(Testcase):
@@ -137,12 +122,12 @@ class Ports(Testcase):
 			self.assertAlmostEqual(y, point.Y)
 
 	def test_NoDirection(self) -> None:
-		"""A placed marker is drawn along the port's direction, so the port needs one."""
+		"""A marker is drawn along the port's direction, so the port needs one."""
 		with self.assertRaises(ValueError) as context:
-			_ = Port("east", Offset2D(40, 10), marker=PlacedMarker(ArrowMarker()))
+			_ = Port("east", Offset2D(40, 10), marker=ArrowMarker())
 
 		self.assertEqual(
-			"Parameter 'direction' is None, while parameter 'marker' is drawn in the port's direction.",
+			"Parameter 'direction' is None, while parameter 'marker' is drawn along it.",
 			str(context.exception)
 		)
 
@@ -151,7 +136,7 @@ class Ports(Testcase):
 
 	def test_Shared(self) -> None:
 		"""One marker is drawn at several ports, in the direction of each."""
-		placed = PlacedMarker(ArrowMarker(), MarkerPlacement.Outside)
+		marker = ArrowMarker()
 		box =    _Rectangle()
 		for direction, tip in (
 			(Vector2D(1, 0),  (8, 0)),
@@ -161,10 +146,14 @@ class Ports(Testcase):
 			(Vector2D(3, 4),  (4.8, 6.4))
 		):
 			with self.subTest(direction=direction):
-				port =       Port(direction, Offset2D(0, 0), direction=direction, marker=placed, parent=box)
+				port = Port(
+					direction, Offset2D(0, 0), direction=direction, marker=marker, markerPlacement=MarkerPlacement.Outside,
+					parent=box
+				)
+
 				(arrow, ) = port._MarkerShapes()
 
-				self.assertIs(placed, port.Marker)
+				self.assertIs(marker, port.Marker)
 				self.assertIs(port, arrow.Parent)
 				self._AssertPoints((tip, ), arrow.Points[:1])
 
@@ -179,7 +168,7 @@ class Ports(Testcase):
 			(MarkerPlacement.Inside,   True,  -8, 0)
 		):
 			with self.subTest(placement=placement.name, pointsInwards=pointsInwards):
-				(arrow, ) = _East(PlacedMarker(ArrowMarker(), placement, pointsInwards))._MarkerShapes()
+				(arrow, ) = _East(ArrowMarker(), placement, pointsInwards)._MarkerShapes()
 
 				front, left, right = arrow.Points
 
@@ -190,8 +179,8 @@ class Ports(Testcase):
 	def test_Style(self) -> None:
 		"""A marker takes the width and color of its shape's stroke, unless it has a style of its own."""
 		stroke =     Stroke(2, RED)
-		(plain, ) =  _East(PlacedMarker(CircleMarker()))._MarkerShapes()
-		(styled, ) = _East(PlacedMarker(CircleMarker(stroke=stroke, fill=Fill(RED))))._MarkerShapes()
+		(plain, ) =  _East(CircleMarker())._MarkerShapes()
+		(styled, ) = _East(CircleMarker(stroke=stroke, fill=Fill(RED)))._MarkerShapes()
 
 		self.assertIs(LINE, plain.Stroke)
 		self.assertEqual(Fill(BLACK), plain.Fill)
@@ -201,16 +190,16 @@ class Ports(Testcase):
 	def test_Style_Group(self) -> None:
 		"""A group has no stroke, so only a marker with a stroke of its own is drawn at its port."""
 		group =  Group2D()
-		plain =  Port("plain", Offset2D(0, 0), direction=Vector2D(1, 0), marker=PlacedMarker(CircleMarker()), parent=group)
+		plain =  Port("plain", Offset2D(0, 0), direction=Vector2D(1, 0), marker=CircleMarker(), parent=group)
 		styled = Port(
-			"styled", Offset2D(0, 0), direction=Vector2D(1, 0), marker=PlacedMarker(CircleMarker(stroke=LINE)), parent=group
+			"styled", Offset2D(0, 0), direction=Vector2D(1, 0), marker=CircleMarker(stroke=LINE), parent=group
 		)
 
 		self.assertTupleEqual((), plain._MarkerShapes())
 		self.assertEqual(1, len(styled._MarkerShapes()))
 
 	def test_Mirror(self) -> None:
-		"""A symmetric marker stays the same, a shape is mirrored."""
+		"""A symmetric marker stays the same, a shape is mirrored; the placement stays."""
 		half = Polygon((Point2D(0, 0), Point2D(-8, 4), Point2D(-8, 0)), fill=Fill(BLACK))
 		for name, mirror in (
 			("MirrorX",  lambda box: box.MirrorX()),
@@ -218,49 +207,54 @@ class Ports(Testcase):
 			("MirrorAt", lambda box: box.MirrorAt(Line2D(Vector2D(1, 1), 0)))
 		):
 			with self.subTest(name=name):
-				placed = PlacedMarker(ArrowMarker())
-				port =   _East(placed)
+				marker = ArrowMarker()
+				port =   _East(marker)
 				mirror(port.Parent)
 
-				self.assertIs(placed, port.Marker)
+				self.assertIs(marker, port.Marker)
 
-				port = _East(PlacedMarker(ShapeMarker(half, 8), MarkerPlacement.Outside))
+				port = _East(ShapeMarker(half, 8), MarkerPlacement.Outside, True)
 				mirror(port.Parent)
 
-				self.assertIs(MarkerPlacement.Outside, port.Marker.Placement)
-				self.assertAlmostEqual(-4, port.Marker.Marker.Shape.Points[1].Y)
+				self.assertIs(MarkerPlacement.Outside, port.MarkerPlacement)
+				self.assertTrue(port.MarkerPointsInwards)
+				self.assertAlmostEqual(-4, port.Marker.Shape.Points[1].Y)
 
 	def test_Rotate(self) -> None:
-		port = _East(PlacedMarker(ArrowMarker(), MarkerPlacement.Outside))
+		port = _East(ArrowMarker(), MarkerPlacement.Outside)
 		port.Parent.Rotate(90)
 		(arrow, ) = port._MarkerShapes()
 
 		self._AssertPoints(((0, 8), ), arrow.Points[:1])
 
 	def test_Copy(self) -> None:
-		placed = PlacedMarker(ArrowMarker())
-		port =   _East(placed)
+		"""A copy shares the marker, and has the same placement."""
+		marker = ArrowMarker()
+		port =   _East(marker, MarkerPlacement.Inside, True)
 		for copied in (port.Copy(), copy(port), deepcopy(port), port.Parent.Copy().Ports["east"]):
-			self.assertIs(placed, copied.Marker)
+			self.assertIs(marker, copied.Marker)
+			self.assertIs(MarkerPlacement.Inside, copied.MarkerPlacement)
+			self.assertTrue(copied.MarkerPointsInwards)
 
 	def test_FromOutline(self) -> None:
 		"""Ports on a circle's outline share a marker, which points away from its center at each of them."""
 		circle = Circle(Point2D(0, 0), 10, stroke=LINE)
-		placed = PlacedMarker(ArrowMarker(), MarkerPlacement.Outside)
+		marker = ArrowMarker()
 		for index in range(6):
-			port =      Port.FromOutline(index, circle, index / 6, marker=placed)
+			port = Port.FromOutline(index, circle, index / 6, marker=marker, markerPlacement=MarkerPlacement.Outside)
+
 			(arrow, ) = port._MarkerShapes()
 			tip =       arrow.Points[0]
 
 			self.assertAlmostEqual(18 ** 2, (port.Position.X + tip.X) ** 2 + (port.Position.Y + tip.Y) ** 2)
 
 	def test_BoundingBox(self) -> None:
-		port = _East(PlacedMarker(RectangleMarker(6, 8), MarkerPlacement.Outside))
+		port = _East(RectangleMarker(6, 8), MarkerPlacement.Outside)
 
 		self.assertTupleEqual((-0.5, -0.5, 46.5, 20.5), port.Parent.DecoratedBoundingBox.ToTuple())
 
 	def test_BoundingBox_Rotated(self) -> None:
-		port =  _East(PlacedMarker(RectangleMarker(6, 8), MarkerPlacement.Outside))
+		port =  _East(RectangleMarker(6, 8), MarkerPlacement.Outside)
 		group = Group2D(Offset2D(0, 0), (port.Parent, ), rotation=90)
 		box =   Group2D(None, (group, )).DecoratedBoundingBox
 
@@ -271,7 +265,7 @@ class Ports(Testcase):
 class Rendering(Testcase):
 	def test_SVG(self) -> None:
 		canvas = Canvas2D(YAxisDirection.Down)
-		canvas.AddChild(_East(PlacedMarker(RectangleMarker(), MarkerPlacement.Outside)).Parent)
+		canvas.AddChild(_East(RectangleMarker(), MarkerPlacement.Outside).Parent)
 		_, group = fromstring(SVGRenderer(canvas).Render())
 
 		self.assertEqual("translate(40,10)", group.get("transform"))
@@ -279,13 +273,13 @@ class Rendering(Testcase):
 
 	def test_TikZ(self) -> None:
 		canvas = Canvas2D(YAxisDirection.Up)
-		canvas.AddChild(_East(PlacedMarker(RectangleMarker(), MarkerPlacement.Outside)).Parent)
+		canvas.AddChild(_East(RectangleMarker(), MarkerPlacement.Outside).Parent)
 
 		self.assertIn("(6,3) -- (0,3) -- (0,-3) -- (6,-3) -- cycle;", TikZRenderer(canvas).Render())
 
 	def test_Matplotlib(self) -> None:
 		canvas = Canvas2D()
-		box =    _East(PlacedMarker(RectangleMarker(), MarkerPlacement.Outside)).Parent
+		box =    _East(RectangleMarker(), MarkerPlacement.Outside).Parent
 		canvas.AddChild(box)
 		_, marker = MatplotlibRenderer(canvas)._RenderElement(box)
 

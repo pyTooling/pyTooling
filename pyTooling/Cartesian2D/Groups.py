@@ -56,7 +56,7 @@ from pyTooling.Cartesian2D        import Coordinate, Base2D, Point2D, BaseVector
                                          BoundingBox2D, Alignment2D, Element2D, Segment2D, Cartesian2DError, \
                                          AlreadyOwnedError, GroupCycleError, NotOwnedError, NotInSameFrameError, \
                                          toSineAndCosine
-from pyTooling.Cartesian2D.Shapes import Shape, Port, PortMarker, PortsMixin, Label, LabelsMixin, PathLabel
+from pyTooling.Cartesian2D.Shapes import Shape, Port, PortsMixin, Label, LabelsMixin, PathLabel
 
 
 @export
@@ -1175,5 +1175,5 @@ class Canvas2D(Base2D[Coordinate], Container2DMixin, Generic[Coordinate]):
 Element2D._PARENT_TYPE = (Group2D, Canvas2D)
 Segment2D._PARENT_TYPE = (Shape, Group2D, Canvas2D)
 Port._PARENT_TYPE =      (Shape, Group2D)
-Port._MARKER_TYPE =      (Shape, Group2D, PortMarker)
+Port._MARKER_TYPE =      (Shape, Group2D)
 Label._PARENT_TYPE =     (Shape, Group2D)

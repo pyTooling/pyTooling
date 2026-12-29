@@ -63,7 +63,7 @@ from pyTooling.Common              import getFullyQualifiedName
 from pyTooling.Decorators          import deprecated, export, readonly
 from pyTooling.MetaClasses         import ExtendedType
 from pyTooling.Cartesian2D         import Point2D, Offset2D, Size2D, Vector2D, Corner
-from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortMarker, AreaLabel, AreaLabelPlacement
+from pyTooling.Cartesian2D.Shapes  import Shape, Port, MarkerPlacement, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing import RGBAColor, LineStyle, Stroke, Fill, Marker, ArrowMarker, \
                                           LineSegment2D, Circle, Path, CorneredPolygon, Polyline, Rectangle, Text, \
@@ -1032,12 +1032,22 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The port, relative to the box' top left corner (the rectangle's reference point), with the
 		                  marker of :meth:`_PortMarker`.
 		"""
-		box = placement._boundingBox
+		box =       placement._boundingBox
+		offset =    Offset2D(
+			(position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)
+		)
+		direction = Vector2D(*self._PORT_DIRECTIONS[side])
+		marker =    self._PortMarker(placement, portID, side)
+		if not isinstance(marker, Marker):
+			return Port(portID, offset, direction=direction, marker=marker)
+
 		return Port(
 			portID,
-			Offset2D((position._x + xOffset) - (box._minX + xOffset), (position._y + yOffset) - (box._minY + yOffset)),
-			direction=Vector2D(*self._PORT_DIRECTIONS[side]),
-			marker=self._PortMarker(placement, portID, side)
+			offset,
+			direction=direction,
+			marker=marker,
+			markerPlacement=self._PortMarkerPlacement(placement, portID, side),
+			markerPointsInwards=self._PortMarkerPointsInwards(placement, portID, side)
 		)
 
 	def _DrawPortLabel(self, placement: VertexPlacement, port: PortPlacement, layout: GraphLayout) -> AreaLabel[float]:
@@ -1153,12 +1163,21 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 				),
 				AreaLabelPlacement.Free
 			))
-			ports.append(Port(
-				portID,
-				Offset2D(borderPort._position._x + xOffset - left, borderPort._position._y + yOffset - top),
-				direction=Vector2D(*self._PORT_DIRECTIONS[borderPort._side]),
-				marker=self._BorderPortMarker(borderPort)
-			))
+
+			offset =    Offset2D(borderPort._position._x + xOffset - left, borderPort._position._y + yOffset - top)
+			direction = Vector2D(*self._PORT_DIRECTIONS[borderPort._side])
+			marker =    self._BorderPortMarker(borderPort)
+			if not isinstance(marker, Marker):
+				ports.append(Port(portID, offset, direction=direction, marker=marker))
+			else:
+				ports.append(Port(
+					portID,
+					offset,
+					direction=direction,
+					marker=marker,
+					markerPlacement=self._BorderPortMarkerPlacement(borderPort),
+					markerPointsInwards=self._BorderPortMarkerPointsInwards(borderPort)
+				))
 
 		return Rectangle(
 			Point2D(left, top), Point2D(right, top), Point2D(right, bottom), Point2D(left, bottom),
@@ -1253,14 +1272,14 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		placement: VertexPlacement,
 		portID:    Hashable,
 		side:      PortSide
-	) -> Nullable[Union[Shape[float], Group2D[float], PortMarker]]:
+	) -> Nullable[Union[Shape[float], Group2D[float], Marker]]:
 		"""
 		Return the marker drawn at a port of a vertex' box.
 
-		A derived class overrides this method to draw pins, e.g. a small square at each named port:
-		``PlacedMarker(RectangleMarker())``. A :class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker` can be shared by all
-		ports. A shape or group belongs to one port, so each call returns a new one; its coordinates are relative to the
-		port's position.
+		A derived class overrides this method to draw pins, e.g. a :class:`~pyTooling.Cartesian2D.Drawing.RectangleMarker`
+		at each named port. All ports can share a :class:`~pyTooling.Cartesian2D.Drawing.Marker`, which is placed by
+		:meth:`_PortMarkerPlacement` and :meth:`_PortMarkerPointsInwards`. A shape or group belongs to one port, so each
+		call returns a new one; its coordinates are relative to the port's position.
 
 		:param placement: The vertex' placement.
 		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
@@ -1268,6 +1287,30 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		:returns:         The marker, ``None`` by default for no marker.
 		"""
 		return None
+
+	def _PortMarkerPlacement(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> MarkerPlacement:
+		"""
+		Return where the marker of a port of a vertex' box is drawn, if it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
+		:param side:      The side of the box, the port is on.
+		:returns:         The placement, ``MarkerPlacement.Centered`` by default.
+		"""
+		return MarkerPlacement.Centered
+
+	def _PortMarkerPointsInwards(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> bool:
+		"""
+		Return whether the marker of a port of a vertex' box points into the box, if it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param placement: The vertex' placement.
+		:param portID:    ID of the port: a named port's name, or the tuple of an edge and its end.
+		:param side:      The side of the box, the port is on.
+		:returns:         ``False`` by default: the marker points out of the box.
+		"""
+		return False
 
 	def _EdgeStroke(self, route: EdgeRoute) -> Stroke:
 		"""
@@ -1378,15 +1421,35 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 	def _BorderPortMarker(
 		self,
 		borderPort: BorderPortPlacement
-	) -> Nullable[Union[Shape[float], Group2D[float], PortMarker]]:
+	) -> Nullable[Union[Shape[float], Group2D[float], Marker]]:
 		"""
 		Return the marker drawn at a border port of the layout's frame.
 
-		A derived class overrides this method to draw an off-page connector, e.g. an arrow at each border port. A
-		:class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker` can be shared by all ports. A shape or group belongs to one
-		port, so each call returns a new one; its coordinates are relative to the port's position.
+		A derived class overrides this method to draw an off-page connector, e.g. an arrow at each border port. All ports
+		can share a :class:`~pyTooling.Cartesian2D.Drawing.Marker`, which is placed by :meth:`_BorderPortMarkerPlacement`
+		and :meth:`_BorderPortMarkerPointsInwards`. A shape or group belongs to one port, so each call returns a new one;
+		its coordinates are relative to the port's position.
 
 		:param borderPort: The border port.
 		:returns:          The marker, ``None`` by default for no marker.
 		"""
 		return None
+
+	def _BorderPortMarkerPlacement(self, borderPort: BorderPortPlacement) -> MarkerPlacement:
+		"""
+		Return where the marker of a border port is drawn, if it is a :class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param borderPort: The border port.
+		:returns:          The placement, ``MarkerPlacement.Centered`` by default.
+		"""
+		return MarkerPlacement.Centered
+
+	def _BorderPortMarkerPointsInwards(self, borderPort: BorderPortPlacement) -> bool:
+		"""
+		Return whether the marker of a border port points into the frame, if it is a
+		:class:`~pyTooling.Cartesian2D.Drawing.Marker`.
+
+		:param borderPort: The border port.
+		:returns:          ``False`` by default: the marker points out of the frame.
+		"""
+		return False

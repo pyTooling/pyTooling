@@ -3362,10 +3362,11 @@ shape at the port runs against it.
 
 The optional :attr:`~pyTooling.Cartesian2D.Shapes.Port.Marker` is a shape drawn at the port's position, like a small
 square or triangle, or a :class:`~pyTooling.Cartesian2D.Groups.Group2D` combining several shapes, like a circle with a
-cross. The port owns it, and the marker's coordinates are relative to the port's position. A
-:class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker` is a marker for any number of ports, which is drawn in the
-direction of each, see :ref:`STRUCT/Cartesian2D/PortMarkers`. A :ref:`renderer <RENDER/Cartesian2D>` draws the markers
-of a shape's ports after the shape, and those of a group's ports inside the group, after its children.
+cross. The port owns it, and the marker's coordinates are relative to the port's position. It can also be a
+:class:`~pyTooling.Cartesian2D.Drawing.Marker`, like an arrowhead at the end of a line: any number of ports can share
+it, and it is drawn in the direction of each, see :ref:`STRUCT/Cartesian2D/PortMarkers`. A
+:ref:`renderer <RENDER/Cartesian2D>` draws the markers of a shape's ports after the shape, and those of a group's ports
+inside the group, after its children.
 
 .. code-block:: Python
 

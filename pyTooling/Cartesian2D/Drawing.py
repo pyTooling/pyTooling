@@ -844,8 +844,8 @@ class Marker(metaclass=ExtendedType, slots=True):
 
 	   :class:`LineMarkersMixin`
 	      |rarr| The lines, which can have a marker at their start and end.
-	   :class:`PlacedMarker`
-	      |rarr| A marker at a port.
+	   :class:`~pyTooling.Cartesian2D.Shapes.Port`
+	      |rarr| A point of a shape or group, which can have a marker.
 	"""
 
 	_MITER_LIMIT:   ClassVar[int] = 10      #: Longest tip of an outline in widths of its stroke; renderers cut off a longer one.
@@ -1046,6 +1046,35 @@ class Marker(metaclass=ExtendedType, slots=True):
 			stroke = Stroke(stroke._width, stroke._color)
 
 		return self._CreateShapes(x, y, directionX, directionY, length, stroke, fill)
+
+	def _ShapesAt(self, port: Shapes.Port[float]) -> tuple[Union[Shapes.Shape[float], Segment2D[float]], ...]:
+		"""
+		Create the shapes of the marker at a port, at the port's placement.
+
+		A marker without a stroke of its own is drawn in the stroke of the port's shape. A group has none.
+
+		:param port: The port, which has a direction.
+		:returns:    A tuple containing the new shapes without parent. Their coordinates are relative to the port's
+		             position. It is empty, if neither the marker nor the port's shape has a stroke.
+		"""
+		stroke = self._stroke
+		if stroke is None and (stroke := getattr(port._parent, "_stroke", None)) is None:
+			return ()
+
+		length = self._length
+		if port._markerPlacement is Shapes.MarkerPlacement.Outside:
+			front = 0 if port._markerPointsInwards else length
+		elif port._markerPlacement is Shapes.MarkerPlacement.Inside:
+			front = -length if port._markerPointsInwards else 0
+		else:
+			front = -length / 2 if port._markerPointsInwards else length / 2
+
+		direction = port._direction
+		size =      hypot(direction._xOffset, direction._yOffset)
+		x =         direction._xOffset / size
+		y =         direction._yOffset / size
+		sign =      -1 if port._markerPointsInwards else 1
+		return self._Draw(front * x, front * y, sign * x, sign * y, length, stroke)
 
 	def _Mirrored(self) -> Marker:
 		"""
@@ -1831,186 +1860,7 @@ class ShapeMarker(Marker):
 		return f"{self.__class__.__name__}({self._shape!r}, length={self._length})"
 
 
-@export
-class MarkerPlacement(Enum):
-	"""Placement of a :class:`PlacedMarker` at a port, along the port's direction."""
-
-	Centered = 0  #: The marker's middle is at the port, so half of it is outside the shape.
-	Outside =  1  #: The marker is outside the shape and touches the port, like the circle of an inverted output.
-	Inside =   2  #: The marker is inside the shape and touches the port, like the triangle of a clock input.
-
-
-@export
-class PlacedMarker(Shapes.PortMarker):
-	"""
-	A marker like an arrowhead, a circle or a rectangle, placed at a port.
-
-	The marker is drawn along the port's :attr:`~pyTooling.Cartesian2D.Shapes.Port.Direction`: centered on the port,
-	outside or inside the port's shape. By default, it points out of the shape like the port's direction, e.g. an
-	arrowhead at an output; :attr:`PointsInwards` turns it, e.g. for an input.
-
-	A marker without a stroke or fill of its own takes the width and color of the stroke of the port's shape. A group has
-	no stroke, so a marker at its port needs one, otherwise it isn't drawn.
-
-	It's a value like its :attr:`Marker`: it can't be changed after creation, and can be shared by any number of ports.
-	"""
-
-	_marker:        Marker           #: The marker.
-	_placement:     MarkerPlacement  #: Placement of the marker along the port's direction.
-	_pointsInwards: bool             #: ``True``, if the marker points into the shape.
-
-	def __init__(
-		self,
-		marker:        Marker,
-		placement:     MarkerPlacement = MarkerPlacement.Centered,
-		pointsInwards: bool = False
-	) -> None:
-		"""
-		Initializes a marker placed at a port.
-
-		:param marker:        The marker.
-		:param placement:     Optional, placement of the marker along the port's direction. Default:
-		                      ``MarkerPlacement.Centered``.
-		:param pointsInwards: Optional, if ``True``, the marker points into the shape, otherwise out of it. Default:
-		                      ``False``.
-		:raises ValueError:   If parameter 'marker' is None.
-		:raises TypeError:    If parameter 'marker' is not of type :class:`Marker`.
-		:raises ValueError:   If parameter 'placement' is None.
-		:raises TypeError:    If parameter 'placement' is not of type :class:`MarkerPlacement`.
-		:raises ValueError:   If parameter 'pointsInwards' is None.
-		:raises TypeError:    If parameter 'pointsInwards' is not of type :class:`bool`.
-		"""
-		super().__init__()
-
-		if marker is None:
-			raise ValueError("Parameter 'marker' is None.")
-		elif not isinstance(marker, Marker):
-			ex = TypeError("Parameter 'marker' is not of type 'Marker'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(marker)}'.")
-			raise ex
-
-		if placement is None:
-			raise ValueError("Parameter 'placement' is None.")
-		elif not isinstance(placement, MarkerPlacement):
-			ex = TypeError("Parameter 'placement' is not of type 'MarkerPlacement'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(placement)}'.")
-			raise ex
-
-		if pointsInwards is None:
-			raise ValueError("Parameter 'pointsInwards' is None.")
-		elif not isinstance(pointsInwards, bool):
-			ex = TypeError("Parameter 'pointsInwards' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(pointsInwards)}'.")
-			raise ex
-
-		self._marker =        marker
-		self._placement =     placement
-		self._pointsInwards = pointsInwards
-
-	@readonly
-	def Marker(self) -> Marker:
-		"""
-		Read-only property to access the marker (:attr:`_marker`).
-
-		:returns: The marker.
-		"""
-		return self._marker
-
-	@readonly
-	def Placement(self) -> MarkerPlacement:
-		"""
-		Read-only property to access the placement of the marker along the port's direction (:attr:`_placement`).
-
-		:returns: The placement.
-		"""
-		return self._placement
-
-	@readonly
-	def PointsInwards(self) -> bool:
-		"""
-		Read-only property to access, if the marker points into the shape (:attr:`_pointsInwards`).
-
-		:returns: ``True``, if the marker points into the shape, ``False``, if it points out of it.
-		"""
-		return self._pointsInwards
-
-	@InheritDocString(Shapes.PortMarker)
-	def _ShapesAt(self, port: Shapes.Port[float]) -> tuple[Union[Shapes.Shape[float], Segment2D[float]], ...]:
-		marker = self._marker
-		stroke = marker._stroke
-		if stroke is None and (stroke := getattr(port._parent, "_stroke", None)) is None:
-			return ()
-
-		length = marker._length
-		if self._placement is MarkerPlacement.Outside:
-			front = 0 if self._pointsInwards else length
-		elif self._placement is MarkerPlacement.Inside:
-			front = -length if self._pointsInwards else 0
-		else:
-			front = -length / 2 if self._pointsInwards else length / 2
-
-		direction = port._direction
-		size =      hypot(direction._xOffset, direction._yOffset)
-		x =         direction._xOffset / size
-		y =         direction._yOffset / size
-		sign =      -1 if self._pointsInwards else 1
-		return marker._Draw(front * x, front * y, sign * x, sign * y, length, stroke)
-
-	@InheritDocString(Shapes.PortMarker)
-	def _Mirrored(self) -> PlacedMarker:
-		marker = self._marker._Mirrored()
-		return self if marker is self._marker else self.__class__(marker, self._placement, self._pointsInwards)
-
-	def __eq__(self, other: Any) -> bool:
-		"""
-		Compare two placed markers for equality.
-
-		:param other:      Operand to compare against.
-		:returns:          ``True``, if both have an equal marker, the same placement, and point to the same side.
-		:raises TypeError: If the second operand is not of type :class:`PlacedMarker`.
-		"""
-		if not isinstance(other, PlacedMarker):
-			ex = TypeError("Second operand is not supported by == operator.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: PlacedMarker")
-			raise ex
-
-		return (
-			self._marker == other._marker and self._placement is other._placement and
-			self._pointsInwards is other._pointsInwards
-		)
-
-	def __ne__(self, other: Any) -> bool:
-		"""
-		Compare two placed markers for inequality.
-
-		:param other:      Operand to compare against.
-		:returns:          ``True``, if they differ in their marker, their placement or the side they point to.
-		:raises TypeError: If the second operand is not of type :class:`PlacedMarker`.
-		"""
-		if not isinstance(other, PlacedMarker):
-			ex = TypeError("Second operand is not supported by != operator.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(other)}'.")
-			ex.add_note("Supported types for second operand: PlacedMarker")
-			raise ex
-
-		return not self == other
-
-	def __hash__(self) -> int:
-		"""
-		Returns a hash of the marker, its placement and the side it points to, so equal markers have the same hash.
-
-		:returns: The hash value.
-		"""
-		return hash((self._marker, self._placement, self._pointsInwards))
-
-	def __repr__(self) -> str:
-		"""
-		Returns the placed marker's string representation.
-
-		:returns: The string representation of the marker, its placement and whether it points into the shape.
-		"""
-		return f"PlacedMarker({self._marker!r}, {self._placement.name}, pointsInwards={self._pointsInwards})"
+Shapes.Port._MARKER_TYPE = (Shapes.Shape, Group2D, Marker)
 
 
 @export

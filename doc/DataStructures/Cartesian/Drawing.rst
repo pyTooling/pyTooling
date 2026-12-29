@@ -291,32 +291,33 @@ drawn.
 Port Markers
 ============
 
-The same markers are drawn at :ref:`ports <STRUCT/Cartesian2D/Port>`, like the pins of a symbol. A
-:class:`~pyTooling.Cartesian2D.Drawing.PlacedMarker` places a marker along the port's direction:
-:attr:`~pyTooling.Cartesian2D.Drawing.MarkerPlacement.Centered` on the port,
-:attr:`~pyTooling.Cartesian2D.Drawing.MarkerPlacement.Outside` or
-:attr:`~pyTooling.Cartesian2D.Drawing.MarkerPlacement.Inside` the shape. It points out of the shape, or with
-``pointsInwards=True`` into it. It is a value too: one placed marker is given to any number of ports, and is drawn in
-the direction of each, so the port needs a direction.
+The same markers are drawn at :ref:`ports <STRUCT/Cartesian2D/Port>`, like the pins of a symbol: a marker is given to
+the port's parameter ``marker``. It is drawn along the port's direction, so the port needs one, and any number of ports
+can share it. Parameter ``markerPlacement`` places it :attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Centered` on
+the port, :attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Outside` or
+:attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Inside` the shape. It points out of the shape, or with
+``markerPointsInwards=True`` into it.
 
 .. pytooling:canvas::
    :caption: A register: pins as squares, a triangle at the clock input, and circles at the inverted reset and output.
    :show-code:
 
    pen =      Stroke(1, CurrentColor())
-   pin =      PlacedMarker(RectangleMarker(4, 4), MarkerPlacement.Outside)
-   clock =    PlacedMarker(ArrowMarker(8, 8, filled=False), MarkerPlacement.Inside, pointsInwards=True)
-   inverted = PlacedMarker(CircleMarker(filled=False), MarkerPlacement.Outside)
+   pin =      {"marker": RectangleMarker(4, 4), "markerPlacement": Shapes.MarkerPlacement.Outside}
+   inverted = {"marker": CircleMarker(filled=False), "markerPlacement": Shapes.MarkerPlacement.Outside}
    west =     Vector2D(-1, 0)
    east =     Vector2D(1, 0)
 
    register = Rectangle(Point2D(0, 0), Point2D(0, 60), Point2D(50, 60), Point2D(50, 0), stroke=pen, parent=canvas)
-   Shapes.Port("D",   Offset2D(0, 48),  direction=west,            marker=pin,      parent=register)
-   Shapes.Port("EN",  Offset2D(0, 32),  direction=west,            marker=pin,      parent=register)
-   Shapes.Port("CLK", Offset2D(0, 14),  direction=west,            marker=clock,    parent=register)
-   Shapes.Port("RST", Offset2D(25, 0),  direction=Vector2D(0, -1), marker=inverted, parent=register)
-   Shapes.Port("Q",   Offset2D(50, 48), direction=east,            marker=pin,      parent=register)
-   Shapes.Port("QN",  Offset2D(50, 14), direction=east,            marker=inverted, parent=register)
+   Shapes.Port("D",   Offset2D(0, 48),  direction=west,            parent=register, **pin)
+   Shapes.Port("EN",  Offset2D(0, 32),  direction=west,            parent=register, **pin)
+   Shapes.Port("RST", Offset2D(25, 0),  direction=Vector2D(0, -1), parent=register, **inverted)
+   Shapes.Port("Q",   Offset2D(50, 48), direction=east,            parent=register, **pin)
+   Shapes.Port("QN",  Offset2D(50, 14), direction=east,            parent=register, **inverted)
+   Shapes.Port(
+     "CLK", Offset2D(0, 14), direction=west, marker=ArrowMarker(8, 8, filled=False),
+     markerPlacement=Shapes.MarkerPlacement.Inside, markerPointsInwards=True, parent=register
+   )
 
 A marker without a stroke or fill of its own takes the width and the color of the stroke of the port's shape. A group
 has no stroke, so a marker at its port needs one.

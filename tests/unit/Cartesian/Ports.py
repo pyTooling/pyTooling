@@ -142,7 +142,7 @@ class Instantiation(Testcase):
 		with self.assertRaises(TypeError) as context:
 			_ = Port("east", Offset2D(0, 0), marker=Point2D(0, 0))
 
-		self.assertEqual("Parameter 'marker' is not of type 'Shape', 'Group2D' or 'PortMarker'.", str(context.exception))
+		self.assertEqual("Parameter 'marker' is not of type 'Shape', 'Group2D' or 'Marker'.", str(context.exception))
 		self.assertListEqual(["Got type 'pyTooling.Cartesian2D.Point2D'."], context.exception.__notes__)
 
 	def test_MarkerOwned(self) -> None:

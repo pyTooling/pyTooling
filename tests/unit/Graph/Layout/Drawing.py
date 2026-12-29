@@ -36,11 +36,11 @@ from typing                         import ClassVar, Hashable, Iterable, Optiona
 
 from pyTooling.Cartesian2D          import Point2D, BoundingBox2D, Vector2D, LineSegment2D, ArcSegment2D, \
                                            CubicBezierSegment2D, Corner, ArcCorner, BezierCorner, ChamferCorner
-from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, AreaLabel, AreaLabelPlacement
+from pyTooling.Cartesian2D.Shapes   import Shape, Port as CartesianPort, MarkerPlacement, AreaLabel, AreaLabelPlacement
 from pyTooling.Cartesian2D.Groups   import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing  import Font, Fill, Stroke, RGBAColor, LineStyle, Marker, ArrowMarker, \
-                                           OpenArrowMarker, DiamondMarker, Circle, Polygon, CorneredPolygon, Path, \
-                                           Polyline, Rectangle, TextAlignment, VerticalAnchor
+                                           OpenArrowMarker, DiamondMarker, RectangleMarker, Circle, Polygon, \
+                                           CorneredPolygon, Path, Polyline, Rectangle, TextAlignment, VerticalAnchor
 from pyTooling.Graph                import Graph, Subgraph, Vertex
 from pyTooling.Graph.Layout         import LayoutDirection, LayoutError, Port, PortSide, EdgeEnd, VertexPlacement, \
                                            PortPlacement, EdgeRoute, EdgeLabelPlacement, BorderPortPlacement, \
@@ -1363,6 +1363,66 @@ class Styling(Testcase):
 			self.assertEqual(Fill(RED), port.Marker.Fill)
 
 		self.assertIsNone(shapes[1].Ports[(edge, EdgeEnd.Destination)].Marker)
+
+	def test_PortMarker_Shared(self) -> None:
+		"""All ports share a marker, which is placed by the builder's methods."""
+		class PinBuilder(CanvasBuilder):
+			_PIN: ClassVar[RectangleMarker] = RectangleMarker()
+
+			def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Marker]:
+				return self._PIN
+
+			def _PortMarkerPlacement(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> MarkerPlacement:
+				if side is PortSide.South:
+					return MarkerPlacement.Outside
+
+				return super()._PortMarkerPlacement(placement, portID, side)
+
+			def _PortMarkerPointsInwards(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> bool:
+				return side is PortSide.North or super()._PortMarkerPointsInwards(placement, portID, side)
+
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		edge =   a.EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		shapes = PinBuilder().Build(LayeredLayout().Compute(graph)).Children[1:]
+		source = shapes[0].Ports[(edge, EdgeEnd.Source)]
+		target = shapes[1].Ports[(edge, EdgeEnd.Destination)]
+
+		self.assertIs(PinBuilder._PIN, source.Marker)
+		self.assertIs(PinBuilder._PIN, target.Marker)
+		self.assertIs(MarkerPlacement.Outside, source.MarkerPlacement)
+		self.assertIs(MarkerPlacement.Centered, target.MarkerPlacement)
+		self.assertFalse(source.MarkerPointsInwards)
+		self.assertTrue(target.MarkerPointsInwards)
+
+	def test_BorderPortMarker_Shared(self) -> None:
+		class ConnectorBuilder(CanvasBuilder):
+			_CONNECTOR: ClassVar[ArrowMarker] = ArrowMarker()
+
+			def _BorderPortMarker(self, borderPort: BorderPortPlacement) -> Nullable[Marker]:
+				return self._CONNECTOR
+
+		class OutsideBuilder(ConnectorBuilder):
+			def _BorderPortMarkerPlacement(self, borderPort: BorderPortPlacement) -> MarkerPlacement:
+				return MarkerPlacement.Outside
+
+			def _BorderPortMarkerPointsInwards(self, borderPort: BorderPortPlacement) -> bool:
+				return True
+
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		edge =   a.EdgeToVertex(Vertex(vertexID="B", graph=graph))
+		layout = LayeredLayout(borderPorts=True).Compute(graph, (a, ))
+		for builder, placement, pointsInwards in (
+			(ConnectorBuilder(), MarkerPlacement.Centered, False),
+			(OutsideBuilder(),   MarkerPlacement.Outside,  True)
+		):
+			with self.subTest(builder=builder.__class__.__name__):
+				port = builder.Build(layout).Children[0].Ports[(edge, EdgeEnd.Destination)]
+
+				self.assertIs(ConnectorBuilder._CONNECTOR, port.Marker)
+				self.assertIs(placement, port.MarkerPlacement)
+				self.assertIs(pointsInwards, port.MarkerPointsInwards)
 
 	def test_BorderPortMarker(self) -> None:
 		class ConnectorBuilder(CanvasBuilder):
