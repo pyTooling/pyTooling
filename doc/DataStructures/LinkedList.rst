@@ -3,7 +3,22 @@
 Doubly Linked List
 ##################
 
-The :mod:`pyTooling.LinkedList` package ...
+The :mod:`pyTooling.LinkedList` package provides a doubly linked list made of objects: a
+:class:`~pyTooling.LinkedList.LinkedList` and its :class:`Nodes <pyTooling.LinkedList.Node>`. A node carries a value and
+an optional key, and it knows its previous node, its next node and its list. So whoever holds a node can insert a
+neighbour, remove the node or iterate from it, without knowing its position and without moving any other element.
+
+.. code-block:: Python
+
+   from pyTooling.LinkedList import LinkedList, Node
+
+   second =     Node("second")
+   linkedList = LinkedList((Node("first"), second, Node("third")))
+
+   second.InsertNodeAfter(Node("new"))
+   second.Remove()
+
+   print(linkedList.ToList())  # ['first', 'new', 'third']
 
 .. #contents:: Table of Contents
    :local:
@@ -20,28 +35,29 @@ The :mod:`pyTooling.LinkedList` package ...
 
 .. rubric:: Doubly Linked List Properties:
 
-* The LinkedList counts the number of elements.
-* The LinkedList has a reference to the first and last element in the doubly linked list.
-* Each Node has a linked to its previous Node and its next Node (doubly linked).
-* Each Node has a link to its LinkedList.
-* Each Node has a value.
-* Operations can be performed in the LinkedList or on any Node.
-* The LinkedList can be iterated in ascending and descending order.
-* The list can be iterated starting from any Node.
+* The linked list has a reference to its first and to its last node, and counts its nodes.
+* Each node has a reference to its previous node and to its next node (doubly linked).
+* Each node has a reference to its linked list. A node belongs to one linked list at most.
+* Each node has a value and can have a key.
+
 
 .. _STRUCT/LinkedList/Features:
 
 Features
 ********
 
-* Insert operations can be performed in the LinkedList or on any Node.
-* Remove operations can be performed in the LinkedList or on any Node.
-* The LinkedList can be iterated in ascending and descending order.
-* The LinkedList can be cleared.
-
-
-* TBD
-
+* A linked list is created empty or from an iterable of nodes.
+* Nodes are inserted at both ends of the linked list, and before or after any node, in constant time.
+* Nodes are removed at both ends of the linked list, and at any node, in constant time.
+* A removed node can be inserted again, into the same or another linked list.
+* The linked list is iterated forward and backward, from its ends or starting at any node.
+* A node is searched by a predicate, forward or backward.
+* A node or its value is accessed by its position.
+* The linked list is sorted by the nodes' values or by a key function. Sorting is stable.
+* The order of the nodes can be reversed.
+* The values are converted to a :class:`list` or a :class:`tuple`, in normal or reversed order.
+* Linked list and node are generic in the types of key and value, in this order: ``LinkedList[int, str]`` has integers
+  as keys and strings as values.
 
 
 .. _STRUCT/LinkedList/MissingFeatures:
@@ -49,8 +65,16 @@ Features
 Missing Features
 ================
 
-* TBD
+Compared with :class:`list` and :class:`collections.deque`:
 
+* A linked list isn't an iterable: a ``for`` loop over the linked list itself ends with a :exc:`ValueError`, and so does
+  the ``in`` operator for a missing value. Use the methods in :ref:`STRUCT/LinkedList/Iterate` and
+  :ref:`STRUCT/LinkedList/Search` instead.
+* Negative indices and slices aren't supported.
+* There is no method to insert several nodes at once, to concatenate or to copy linked lists, to count values, or to
+  rotate a linked list.
+* Two linked lists are compared by identity, not by their values.
+* The length of a linked list can't be limited.
 
 
 .. _STRUCT/LinkedList/PlannedFeatures:
@@ -58,17 +82,11 @@ Missing Features
 Planned Features
 ================
 
-* TBD
-
-
-
-.. _STRUCT/LinkedList/RejectedFeatures:
-
-Out of Scope
-============
-
-* TBD
-
+* Move a node within its linked list, and swap nodes.
+* Insert the elements of a tuple, list or linked list at once.
+* Merge, split and copy linked lists.
+* Slice a linked list by position or by predicate.
+* Remove, count and iterate nodes by predicate.
 
 
 .. _STRUCT/LinkedList/ByProperty:
@@ -76,21 +94,114 @@ Out of Scope
 By Property
 ***********
 
+.. _STRUCT/LinkedList/ListProperties:
+
 Linked List Properties
 ======================
 
-* is empty
-* count
-* first
-* last
+All properties of a :class:`~pyTooling.LinkedList.LinkedList` are read-only.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 55 25
+
+   * - Property
+     - Meaning
+     - Empty linked list
+   * - :attr:`~pyTooling.LinkedList.LinkedList.IsEmpty`
+     - ``True``, if the linked list has no nodes.
+     - ``True``
+   * - :attr:`~pyTooling.LinkedList.LinkedList.Count`
+     - Number of nodes. The number is stored, so nothing is counted. :pycode:`len(linkedList)` returns the same number.
+     - ``0``
+   * - :attr:`~pyTooling.LinkedList.LinkedList.FirstNode`
+     - The first node.
+     - ``None``
+   * - :attr:`~pyTooling.LinkedList.LinkedList.LastNode`
+     - The last node. It's the first node, if the linked list has a single node.
+     - ``None``
+
+
+.. _STRUCT/LinkedList/NodeProperties:
 
 Node Properties
 ===============
 
-* PreviousNode
-* NextNode
-* Value
-* List
+A :class:`~pyTooling.LinkedList.Node` is unlinked, if it wasn't inserted into a linked list yet, if it was
+:ref:`removed <STRUCT/LinkedList/Remove>`, or if its linked list was :ref:`cleared <STRUCT/LinkedList/Clear>`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 12 43 25
+
+   * - Property
+     - Access
+     - Meaning
+     - Unlinked node
+   * - :attr:`~pyTooling.LinkedList.Node.List`
+     - read-only
+     - The linked list, the node belongs to.
+     - ``None``
+   * - :attr:`~pyTooling.LinkedList.Node.PreviousNode`
+     - read-only
+     - The node before this node, or ``None`` for the first node.
+     - ``None``
+   * - :attr:`~pyTooling.LinkedList.Node.NextNode`
+     - read-only
+     - The node after this node, or ``None`` for the last node.
+     - ``None``
+   * - :attr:`~pyTooling.LinkedList.Node.Value`
+     - read/write
+     - The data stored in the node: any object, also ``None``.
+     - The node's value
+   * - :attr:`~pyTooling.LinkedList.Node.Key`
+     - read/write
+     - A second object stored in the node, e.g. a sort key. It's ``None``, if no key was given.
+     - The node's key
+
+If a node is created with an unlinked node as ``previousNode`` or ``nextNode``, the new node refers to that node, but
+both stay unlinked. Inserting one of them into a linked list inserts this single node only.
+
+
+.. _STRUCT/LinkedList/ValueAndKey:
+
+Value and Key
+=============
+
+.. grid:: 2
+
+   .. grid-item::
+      :columns: 6
+
+      A node is created with its value and an optional key. Both can be changed at any time.
+
+      The linked list doesn't interpret the key: keys needn't be unique, there is no access by key, and changing a key
+      doesn't move the node. The key is used by functions given by the caller, e.g. the predicate of
+      :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` or the key function of
+      :meth:`LinkedList.Sort <pyTooling.LinkedList.LinkedList.Sort>`, which otherwise sorts by value.
+
+   .. grid-item::
+      :columns: 6
+
+      .. tab-set::
+
+         .. tab-item:: Value and key
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import Node
+
+               node = Node("Alice", key=30)
+
+               print(node.Value)  # Alice
+               print(node.Key)    # 30
+
+               node.Value = "Bob"
+               node.Key =   25
+
+               print(node.Value)  # Bob
+               print(node.Key)    # 25
+               print(node.List)   # None
 
 
 .. _STRUCT/LinkedList/ByOperation:
@@ -104,6 +215,8 @@ By Operation
    a corrupted data structure. If a power-user wants to access these fields, feel free to use them for achieving a
    higher performance, but you got warned 😉.
 
+In the time complexities, `n` is the number of nodes in the linked list.
+
 
 .. _STRUCT/LinkedList/Instantiation:
 
@@ -115,49 +228,64 @@ Instantiation
    .. grid-item::
       :columns: 6
 
-      The :class:`~pyTooling.LinkedList.LinkedList` can be instantiated as an empty linked list without any aditional
-      parameters. It will report as empty via property :attr:`LinkedList.IsEmpty <pyTooling.LinkedList.LinkedList.IsEmpty>`
-      and report zero elements via property :attr:`LinkedList.Count <pyTooling.LinkedList.LinkedList.Count>`.
+      A :class:`~pyTooling.LinkedList.LinkedList` is created as an empty linked list, if no parameter is given.
 
-      Alternatively, it can be constructed from an iterable like a :class:`tuple`, :class:`list` or any Python iterator.
-      The order of the iterable is preserved.
+      Alternatively, it's created from an iterable of nodes, like a :class:`tuple`, a :class:`list` or a generator. The
+      order of the iterable is preserved. Plain values aren't accepted; a generator expression wraps them in nodes.
 
       The time complexity is `O(n)`.
 
+      .. rubric:: Exceptions
+
+      * :exc:`TypeError`, if the parameter isn't an iterable, or if an element isn't a
+        :class:`~pyTooling.LinkedList.Node`.
+      * :exc:`~pyTooling.LinkedList.NotInSameListError`, if a node already belongs to a linked list, or if the iterable
+        contains a node twice.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: Empty LinkedList
+         .. tab-item:: Empty
 
             .. code-block:: Python
 
                from pyTooling.LinkedList import LinkedList
 
+               linkedList = LinkedList()
 
-               ll = LinkedList()
+               print(linkedList.IsEmpty)    # True
+               print(linkedList.Count)      # 0
+               print(linkedList.FirstNode)  # None
 
-               ll.IsEmpty
-               # => True
-               ll.Count
-               # => 0
-
-         .. tab-item:: LinkedList from tuple
+         .. tab-item:: From nodes
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               nodes =      (Node(1), Node(2), Node(3))
+               linkedList = LinkedList(nodes)
 
-               ll.IsEmpty
-               # => False
-               ll.Count
-               # => 5
+               print(linkedList.IsEmpty)          # False
+               print(linkedList.Count)            # 3
+               print(linkedList.FirstNode.Value)  # 1
+               print(linkedList.LastNode.Value)   # 3
 
+         .. tab-item:: From values
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               values =     ("a", "b", "c")
+               linkedList = LinkedList(Node(value) for value in values)
+
+               print(linkedList.ToList())  # ['a', 'b', 'c']
+
+
+.. _STRUCT/LinkedList/Clear:
 
 Clear
 =====
@@ -167,33 +295,38 @@ Clear
    .. grid-item::
       :columns: 6
 
-      The :class:`~pyTooling.LinkedList.LinkedList` can be cleared by calling the
-      :meth:`LinkedList.Clear <pyTooling.LinkedList.LinkedList.Clear>` method. Afterwards, the linked list reports as
-      empty and a count of zero.
+      :meth:`LinkedList.Clear <pyTooling.LinkedList.LinkedList.Clear>` removes all nodes. Afterwards, the linked list is
+      empty and can be filled again.
 
-      The time complexity is `O(1)`.
+      Every node is unlinked: it has no linked list, no previous and no next node. It keeps its value and its key, and
+      can be inserted into a linked list again.
 
+      The time complexity is `O(n)`, because every node is visited.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: Clearing a LinkedList
+         .. tab-item:: Clear a linked list
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               node =       Node(1)
+               linkedList = LinkedList((node, Node(2), Node(3)))
 
-               ll.Clear()
+               linkedList.Clear()
 
-               ll.IsEmpty
-               # => False
-               ll.Count
-               # => 5
+               print(linkedList.IsEmpty)  # True
+               print(linkedList.Count)    # 0
+               print(node.Value)          # 1
+               print(node.List)           # None
+               print(node.NextNode)       # None
+
+
+.. _STRUCT/LinkedList/Insert:
 
 Insert
 ======
@@ -203,75 +336,101 @@ Insert
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      A linked list inserts a node at its ends:
+      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>` inserts before the first
+      node and :meth:`LinkedList.InsertAfterLast <pyTooling.LinkedList.LinkedList.InsertAfterLast>` after the last node.
+      Both work for an empty linked list, too.
 
-      Very fast insertions into the linked list can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>` or after the last element
-      using :meth:`LinkedList.InsertAfterLast <pyTooling.LinkedList.LinkedList.InsertAfterLast>`
+      A node of the linked list inserts another node next to itself:
+      :meth:`Node.InsertNodeBefore <pyTooling.LinkedList.Node.InsertNodeBefore>` and
+      :meth:`Node.InsertNodeAfter <pyTooling.LinkedList.Node.InsertNodeAfter>`.
 
-      Additionally, if there is a reference to a specific node of the linked list, insertions before and after that node
-      are also very efficient. The methods are :meth:`LinkedList.InsertNodeBefore <pyTooling.LinkedList.Node.InsertNodeBefore>`
-      and :meth:`LinkedList.InsertNodeAfter <pyTooling.LinkedList.Node.InsertNodeAfter>`.
+      A new node is inserted while it's created, if parameter ``previousNode`` or ``nextNode`` is a node of a linked
+      list.
 
       The time complexity is `O(1)`.
+
+      .. rubric:: Exceptions
+
+      * :exc:`ValueError`, if the inserted node is ``None``, or if ``previousNode`` and ``nextNode`` of a new node
+        belong to different linked lists.
+      * :exc:`TypeError`, if the inserted object isn't a :class:`~pyTooling.LinkedList.Node`.
+      * :exc:`~pyTooling.LinkedList.NotInSameListError`, if the inserted node already belongs to a linked list, even if
+        it's the same linked list. Remove the node first.
+      * :exc:`~pyTooling.LinkedList.NotInAListError`, if ``InsertNodeBefore`` or ``InsertNodeAfter`` is called on an
+        unlinked node.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: Before first node
+         .. tab-item:: Before first
 
             .. code-block:: Python
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
 
-               newNode = Node(0)
-               ll.InsertBeforeFirst(newNode)
+               linkedList.InsertBeforeFirst(Node(0))
 
-         .. tab-item:: After last node
+               print(linkedList.ToList())  # [0, 1, 2, 3]
 
-            .. code-block:: Python
-
-               from pyTooling.LinkedList import LinkedList, Node
-
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
-
-               newNode = Node(6)
-               ll.InsertAfterLast(newNode)
-
-         .. tab-item:: Before current node
+         .. tab-item:: After last
 
             .. code-block:: Python
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
 
-               node = ll[2]
+               linkedList.InsertAfterLast(Node(4))
 
-               newNode = Node(2.5)
-               node.InsertNodeBefore(newNode)
+               print(linkedList.ToList())  # [1, 2, 3, 4]
 
-         .. tab-item:: After current node
+         .. tab-item:: Before a node
 
             .. code-block:: Python
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               node =       Node(2)
+               linkedList = LinkedList((Node(1), node, Node(3)))
 
-               node = ll[2]
+               node.InsertNodeBefore(Node(1.5))
 
-               newNode = Node(3.5)
-               node.InsertNodeAfter(newNode)
+               print(linkedList.ToList())  # [1, 1.5, 2, 3]
 
+         .. tab-item:: After a node
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               node =       Node(2)
+               linkedList = LinkedList((Node(1), node, Node(3)))
+
+               node.InsertNodeAfter(Node(2.5))
+
+               print(linkedList.ToList())  # [1, 2, 2.5, 3]
+
+         .. tab-item:: New node
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               node =       Node(2)
+               linkedList = LinkedList((Node(1), node, Node(3)))
+
+               Node(1.5, nextNode=node)
+               Node(2.5, previousNode=node)
+
+               print(linkedList.ToList())  # [1, 1.5, 2, 2.5, 3]
+
+
+.. _STRUCT/LinkedList/InsertAtPosition:
 
 Random Access Insert
 ====================
@@ -281,42 +440,53 @@ Random Access Insert
    .. grid-item::
       :columns: 6
 
-      Inserting a new node at a random postion is less efficient then direct inserts at the first or last element of the
-      linked list or before and after a specific node. The additional effort comes from walking the linked list to find
-      the n-th element. Then an efficient insert is performed.
+      There is no method to insert at a position. Get the node at this position by
+      :meth:`LinkedList.GetNodeByIndex <pyTooling.LinkedList.LinkedList.GetNodeByIndex>`, then insert the new node
+      before or after it. Positions start at ``0``.
 
-      The linked list is walked from the shorter end.
+      This is slower than inserting at an end of the linked list or next to a known node, because the linked list is
+      walked to find the node. The walk starts at the nearer end, so at most half of the nodes are visited.
 
-      The time complexity is `O(n/2)`.
+      The time complexity is `O(n)`: `O(n)` for finding the node, `O(1)` for the insertion.
+
+      .. rubric:: Exceptions
+
+      * :exc:`ValueError`, if the position is out of range. This includes any position in an empty linked list.
+      * The exceptions listed in :ref:`STRUCT/LinkedList/Insert`.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: Before first n-th node
+         .. tab-item:: Before the n-th node
 
             .. code-block:: Python
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               linkedList = LinkedList(Node(i) for i in range(5))
 
-               newNode = Node(2.5)
-               ll.InsertNodeBefore(2, newNode)
+               node = linkedList.GetNodeByIndex(2)
+               node.InsertNodeBefore(Node(1.5))
 
-         .. tab-item:: Before after n-th node
+               print(linkedList.ToList())  # [0, 1, 1.5, 2, 3, 4]
+
+         .. tab-item:: After the n-th node
 
             .. code-block:: Python
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               initTuple = (1, 2, 3, 4, 5)
-               ll = LinkedList(initTuple)
+               linkedList = LinkedList(Node(i) for i in range(5))
 
-               newNode = Node(3.5)
-               ll.InsertNodeAfter(2, newNode)
+               node = linkedList.GetNodeByIndex(2)
+               node.InsertNodeAfter(Node(2.5))
+
+               print(linkedList.ToList())  # [0, 1, 2, 2.5, 3, 4]
+
+
+.. _STRUCT/LinkedList/Remove:
 
 Remove
 ======
@@ -326,13 +496,28 @@ Remove
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      A linked list removes a node at its ends:
+      :meth:`LinkedList.RemoveFirst <pyTooling.LinkedList.LinkedList.RemoveFirst>` and
+      :meth:`LinkedList.RemoveLast <pyTooling.LinkedList.LinkedList.RemoveLast>` return the removed **node**.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      A node removes itself: :meth:`Node.Remove <pyTooling.LinkedList.Node.Remove>` returns the **value** of the node.
+      Removing an unlinked node just returns its value.
 
-      The time complexity is `O(1)`.
+      The node at a position is removed by :pycode:`del linkedList[index]`. A node matching a condition is found by
+      :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` and then removed; to remove all matching nodes,
+      iterate the linked list.
 
+      A removed node is unlinked: it has no linked list, no previous and no next node. It keeps its value and its key,
+      and can be inserted into a linked list again.
+
+      The time complexity is `O(1)` for the first, the last and a known node, and `O(n)` by position or predicate.
+
+      .. rubric:: Exceptions
+
+      * :exc:`~pyTooling.LinkedList.EmptyListError`, if ``RemoveFirst``, ``RemoveLast`` or ``Search`` is called on an
+        empty linked list.
+      * :exc:`ValueError`, if the position is out of range.
+      * :exc:`~pyTooling.LinkedList.NodeNotFoundError`, if no node matches the predicate of ``Search``.
 
    .. grid-item::
       :columns: 6
@@ -343,114 +528,197 @@ Remove
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
+
+               node = linkedList.RemoveFirst()
+
+               print(node.Value)           # 1
+               print(node.List)            # None
+               print(linkedList.ToList())  # [2, 3]
 
          .. tab-item:: Last node
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
 
-         .. tab-item:: Current node
+               node = linkedList.RemoveLast()
+
+               print(node.Value)           # 3
+               print(node.List)            # None
+               print(linkedList.ToList())  # [1, 2]
+
+         .. tab-item:: Known node
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               node =       Node(2)
+               linkedList = LinkedList((Node(1), node, Node(3)))
+
+               print(node.Remove())        # 2
+               print(node.NextNode)        # None
+               print(linkedList.ToList())  # [1, 3]
+
+               # Insert the node again
+               linkedList.InsertAfterLast(node)
+               print(linkedList.ToList())  # [1, 3, 2]
 
          .. tab-item:: At position
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
+
+               del linkedList[1]
+
+               print(linkedList.ToList())  # [1, 3]
 
          .. tab-item:: By predicate
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in range(1, 7))
 
+               # Remove the first matching node
+               linkedList.Search(lambda node: node.Value > 4).Remove()
+               print(linkedList.ToList())  # [1, 2, 3, 4, 6]
+
+               # Remove all matching nodes
+               for node in linkedList.IterateFromFirst():
+                 if node.Value % 2 == 0:
+                   node.Remove()
+
+               print(linkedList.ToList())  # [1, 3]
+
+
+.. _STRUCT/LinkedList/Iterate:
 
 Iterate
 =======
-
 
 .. grid:: 2
 
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      All iteration methods return a generator of **nodes**.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      A linked list is iterated from end to end:
+      :meth:`LinkedList.IterateFromFirst <pyTooling.LinkedList.LinkedList.IterateFromFirst>` runs forward and
+      :meth:`LinkedList.IterateFromLast <pyTooling.LinkedList.LinkedList.IterateFromLast>` runs backward. For an empty
+      linked list, no node is generated.
 
-      The time complexity is `O(1)`.
+      Starting at a node, :meth:`Node.IterateToLast <pyTooling.LinkedList.Node.IterateToLast>` runs forward and
+      :meth:`Node.IterateToFirst <pyTooling.LinkedList.Node.IterateToFirst>` runs backward. The node itself is left out,
+      unless ``includeSelf=True`` is given.
 
+      The time complexity is `O(1)` per generated node.
+
+      .. rubric:: Modifying the linked list while iterating
+
+      A generator looks up the following node before it hands out a node. So the loop body can remove the current node.
+      A node inserted directly after the current node (in the direction of the iteration) isn't generated. The loop body
+      must not remove the following node: it's generated nevertheless, and the iteration ends there.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: Forward from first node
+         .. tab-item:: Forward
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
 
-         .. tab-item:: Backward from last node
+               values = []
+               for node in linkedList.IterateFromFirst():
+                 values.append(node.Value)
 
-            .. code-block:: Python
+               print(values)  # [1, 2, 3, 4, 5]
 
-               from pyTooling.LinkedList import LinkedList
-
-               ll = LinkedList()
-
-         .. tab-item:: Forward from current node
+         .. tab-item:: Backward
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
 
-         .. tab-item:: Backward from current node
+               values = []
+               for node in linkedList.IterateFromLast():
+                 values.append(node.Value)
+
+               print(values)  # [5, 4, 3, 2, 1]
+
+         .. tab-item:: Forward from a node
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
+               node =       linkedList.GetNodeByIndex(2)
 
+               following = [n.Value for n in node.IterateToLast()]
+               print(following)  # [4, 5]
+
+               following = [n.Value for n in node.IterateToLast(includeSelf=True)]
+               print(following)  # [3, 4, 5]
+
+         .. tab-item:: Backward from a node
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
+               node =       linkedList.GetNodeByIndex(2)
+
+               previous = [n.Value for n in node.IterateToFirst()]
+               print(previous)  # [2, 1]
+
+               previous = [n.Value for n in node.IterateToFirst(includeSelf=True)]
+               print(previous)  # [3, 2, 1]
+
+
+.. _STRUCT/LinkedList/Sort:
 
 Sort
 ====
-
 
 .. grid:: 2
 
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      :meth:`LinkedList.Sort <pyTooling.LinkedList.LinkedList.Sort>` sorts the nodes by their values in ascending order,
+      or in descending order, if ``reverse=True`` is given. The nodes themselves are kept, only their order changes.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      Parameter ``key`` is a function, which gets a **node** and returns the object to sort by. The nodes' keys aren't
+      used, unless this function returns them.
 
-      The time complexity is `O(1)`.
+      The sort operation is stable: nodes comparing equal keep their order, in descending order, too.
 
+      The time complexity is `O(n log n)`. The nodes are collected in a :class:`list`, sorted by :meth:`list.sort` and
+      linked again, so additional memory for `n` references is needed.
+
+      .. rubric:: Exceptions
+
+      * :exc:`TypeError`, if the values or the objects returned by ``key`` can't be compared by ``<``. The order of the
+        nodes is unchanged then.
 
    .. grid-item::
       :columns: 6
@@ -461,18 +729,44 @@ Sort
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in (3, 1, 2))
+
+               linkedList.Sort()
+
+               print(linkedList.ToList())  # [1, 2, 3]
 
          .. tab-item:: Descending
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in (3, 1, 2))
 
+               linkedList.Sort(reverse=True)
+
+               print(linkedList.ToList())  # [3, 2, 1]
+
+         .. tab-item:: By key
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               linkedList = LinkedList((
+                 Node("Alice", key=30),
+                 Node("Bob",   key=25),
+                 Node("Carol", key=28)
+               ))
+
+               linkedList.Sort(key=lambda node: node.Key)
+
+               print(linkedList.ToList())  # ['Bob', 'Carol', 'Alice']
+
+
+.. _STRUCT/LinkedList/Reverse:
 
 Reverse
 =======
@@ -482,13 +776,13 @@ Reverse
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      :meth:`LinkedList.Reverse <pyTooling.LinkedList.LinkedList.Reverse>` reverses the order of the nodes in place: no
+      node is created, and the first node becomes the last node.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      The time complexity is `O(n)`.
 
-      The time complexity is `O(1)`.
-
+      If only the values are needed in reversed order, use :ref:`ToList or ToTuple <STRUCT/LinkedList/Convert>` with
+      ``reverse=True``.
 
    .. grid-item::
       :columns: 6
@@ -499,9 +793,18 @@ Reverse
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
+
+               linkedList.Reverse()
+
+               print(linkedList.ToList())         # [3, 2, 1]
+               print(linkedList.FirstNode.Value)  # 3
+               print(linkedList.LastNode.Value)   # 1
+
+
+.. _STRUCT/LinkedList/Search:
 
 Search
 ======
@@ -511,27 +814,61 @@ Search
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` returns the first **node** matching a
+      predicate: a function, which gets a node and returns ``True`` for a match. With ``reverse=True``, the search
+      starts at the last node, so the last matching node is returned.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      The time complexity is `O(n)`. The search stops at the first match.
 
-      The time complexity is `O(1)`.
+      .. rubric:: Exceptions
 
+      * :exc:`~pyTooling.LinkedList.EmptyListError`, if the linked list is empty.
+      * :exc:`~pyTooling.LinkedList.NodeNotFoundError`, if no node matches the predicate.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: By predicate
+         .. tab-item:: Forward
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
 
+               node = linkedList.Search(lambda n: n.Value % 2 == 0)
+
+               print(node.Value)  # 2
+
+         .. tab-item:: Backward
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
+
+               node = linkedList.Search(lambda n: n.Value % 2 == 0, reverse=True)
+
+               print(node.Value)  # 4
+
+         .. tab-item:: No match
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node, NodeNotFoundError
+
+               linkedList = LinkedList(Node(i) for i in range(1, 6))
+
+               try:
+                 linkedList.Search(lambda n: n.Value > 10)
+               except NodeNotFoundError as ex:
+                 print(ex)  # Node not found.
+
+
+.. _STRUCT/LinkedList/Convert:
 
 Convert
 =======
@@ -541,35 +878,56 @@ Convert
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      :meth:`LinkedList.ToList <pyTooling.LinkedList.LinkedList.ToList>` and
+      :meth:`LinkedList.ToTuple <pyTooling.LinkedList.LinkedList.ToTuple>` return the **values** of all nodes from the
+      first to the last node, or in reversed order, if ``reverse=True`` is given. An empty linked list gives an empty
+      :class:`list` or :class:`tuple`. The linked list isn't changed.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      The nodes or their keys are collected by :ref:`iterating <STRUCT/LinkedList/Iterate>` the linked list.
 
-      The time complexity is `O(1)`.
-
+      The time complexity is `O(n)`.
 
    .. grid-item::
       :columns: 6
 
       .. tab-set::
 
-         .. tab-item:: To tuple
-
-            .. code-block:: Python
-
-               from pyTooling.LinkedList import LinkedList
-
-               ll = LinkedList()
-
          .. tab-item:: To list
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
 
+               print(linkedList.ToList())              # [1, 2, 3]
+               print(linkedList.ToList(reverse=True))  # [3, 2, 1]
+
+         .. tab-item:: To tuple
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
+
+               print(linkedList.ToTuple())              # (1, 2, 3)
+               print(linkedList.ToTuple(reverse=True))  # (3, 2, 1)
+
+         .. tab-item:: To dictionary
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               linkedList = LinkedList((Node("Alice", 30), Node("Bob", 25)))
+
+               ages = {n.Value: n.Key for n in linkedList.IterateFromFirst()}
+
+               print(ages)  # {'Alice': 30, 'Bob': 25}
+
+
+.. _STRUCT/LinkedList/ItemAccess:
 
 Item Access
 ===========
@@ -579,13 +937,19 @@ Item Access
    .. grid-item::
       :columns: 6
 
-      A new :class:`~pyTooling.LinkedList.Node` can be inserted into the linked list at any position.
+      The index operator addresses a node by its position, starting at ``0``: it reads or writes the **value** of the
+      node, and ``del`` removes the node. The node itself is returned by
+      :meth:`LinkedList.GetNodeByIndex <pyTooling.LinkedList.LinkedList.GetNodeByIndex>`.
 
-      Very fast insertions can be achieved before the the first element using
-      :meth:`LinkedList.InsertBeforeFirst <pyTooling.LinkedList.LinkedList.InsertBeforeFirst>`
+      Assigning a value replaces the value in the existing node. It never creates a node, so the position has to exist.
 
-      The time complexity is `O(1)`.
+      The time complexity is `O(1)` for the first and the last position, otherwise `O(n)`: the linked list is walked
+      from the nearer end, so at most half of the nodes are visited. To visit all nodes,
+      :ref:`iterate <STRUCT/LinkedList/Iterate>` the linked list instead of counting an index.
 
+      .. rubric:: Exceptions
+
+      * :exc:`ValueError` (not :exc:`IndexError`), if the position is equal to or greater than the number of nodes.
 
    .. grid-item::
       :columns: 6
@@ -596,25 +960,102 @@ Item Access
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node("a"), Node("b"), Node("c")))
+
+               print(linkedList[1])  # b
 
          .. tab-item:: Set value
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node("a"), Node("b"), Node("c")))
 
-         .. tab-item:: Delete value
+               linkedList[1] = "B"
+
+               print(linkedList.ToList())  # ['a', 'B', 'c']
+
+         .. tab-item:: Delete node
 
             .. code-block:: Python
 
-               from pyTooling.LinkedList import LinkedList
+               from pyTooling.LinkedList import LinkedList, Node
 
-               ll = LinkedList()
+               linkedList = LinkedList((Node("a"), Node("b"), Node("c")))
+
+               del linkedList[1]
+
+               print(linkedList.ToList())  # ['a', 'c']
+
+         .. tab-item:: Get node
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList, Node
+
+               linkedList = LinkedList((Node("a"), Node("b"), Node("c")))
+
+               node = linkedList.GetNodeByIndex(1)
+
+               print(node.Value)               # b
+               print(node.PreviousNode.Value)  # a
+               print(node.NextNode.Value)      # c
+
+
+.. _STRUCT/LinkedList/Exceptions:
+
+Exceptions
+**********
+
+All exceptions of the package derive from :exc:`~pyTooling.LinkedList.LinkedListError`, so one ``except`` clause catches
+them all. Wrong parameters raise Python's :exc:`TypeError` or :exc:`ValueError`, e.g. a position out of range.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Exception
+     - Raised when
+   * - :exc:`~pyTooling.LinkedList.EmptyListError`
+     - the first or last node is removed from an empty linked list, or an empty linked list is searched.
+   * - :exc:`~pyTooling.LinkedList.NodeNotFoundError`
+     - no node matches the predicate of a search.
+   * - :exc:`~pyTooling.LinkedList.NotInSameListError`
+     - an inserted node already belongs to a linked list. It's a
+       :exc:`~pyTooling.Exceptions.NotInSameHierarchyError`, too.
+   * - :exc:`~pyTooling.LinkedList.NotInAListError`
+     - a node is inserted before or after an unlinked node. Property
+       :attr:`~pyTooling.LinkedList.NotInAListError.UnlinkedNode` returns this unlinked node.
+   * - :exc:`~pyTooling.LinkedList.InternalError`
+     - the references between the nodes are inconsistent. It's a :exc:`pyTooling.Exceptions.InternalError`, too.
+
+.. code-block:: Python
+
+   from pyTooling.LinkedList import LinkedList, LinkedListError, Node, NotInAListError, NotInSameListError
+
+   node =       Node(1)
+   linkedList = LinkedList((node, Node(2)))
+
+   try:
+     linkedList.InsertAfterLast(node)
+   except NotInSameListError as ex:
+     print(ex)  # Parameter 'node' belongs to another linked list.
+
+   node.Remove()
+   try:
+     node.InsertNodeAfter(Node(3))
+   except NotInAListError as ex:
+     print(ex)                       # Node is not part of a linked list.
+     print(ex.UnlinkedNode is node)  # True
+
+   linkedList.Clear()
+   try:
+     linkedList.RemoveFirst()
+   except LinkedListError as ex:
+     print(ex)  # Linked list is empty.
 
 
 .. _STRUCT/LinkedList/Competitors:
