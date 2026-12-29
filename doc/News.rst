@@ -104,6 +104,8 @@ Version 10.x (2026)
      are class trees, read from the classes.
    * The :ref:`generic path <STRUCT/Path>` is documented, with an example deriving a path with other delimiters.
    * The :ref:`overview of the data structures <STRUCT>` shows a drawing and an example of each data structure.
+   * The page of the :ref:`doubly linked list <STRUCT/LinkedList>` describes all properties, operations and exceptions;
+     its examples are corrected.
 
 .. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
 
