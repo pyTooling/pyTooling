@@ -515,4 +515,7 @@ They are described together with the other parts of a URL:
 
 .. toctree::
 
+   URI
    URL
+   URN
+   DOI

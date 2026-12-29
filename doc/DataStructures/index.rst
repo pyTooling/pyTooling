@@ -261,4 +261,7 @@ Further data structures and algorithms:
 
 * :ref:`STRUCT/Path/Generic`
 
+  * :ref:`STRUCT/Path/URI`
   * :ref:`STRUCT/Path/URL`
+  * :ref:`STRUCT/Path/URN`
+  * :ref:`STRUCT/Path/DOI`
