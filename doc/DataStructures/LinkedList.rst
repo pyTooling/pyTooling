@@ -520,9 +520,12 @@ Remove
       A node removes itself: :meth:`Node.Remove <pyTooling.LinkedList.Node.Remove>` returns the **value** of the node.
       Removing an unlinked node just returns its value.
 
-      If the removed node isn't needed, :pycode:`del linkedList[index]` removes it, too. A node matching a condition is
-      found by :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` and then removed; to remove all
-      matching nodes, iterate the linked list.
+      The statement :pycode:`del linkedList[index]` removes the node at a position, as for a :class:`list`. A statement
+      has no result, so use ``RemoveByIndex``, if the removed node is needed.
+
+      A node matching a condition is found by
+      :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` and then removed; to remove all matching nodes,
+      iterate the linked list.
 
       A removed node is unlinked: it has no linked list, no previous and no next node. It keeps its value and its key,
       and can be inserted into a linked list again.
@@ -592,16 +595,27 @@ Remove
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               linkedList = LinkedList((Node(1), Node(2), Node(3), Node(4)))
+               linkedList = LinkedList((Node(1), Node(2), Node(3)))
 
                node = linkedList.RemoveByIndex(1)
 
                print(node.Value)           # 2
+               print(linkedList.ToList())  # [1, 3]
+
+         .. tab-item:: Statement del
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList
+
+               linkedList = LinkedList.FromValues((1, 2, 3, 4))
+
+               del linkedList[1]
                print(linkedList.ToList())  # [1, 3, 4]
 
-               # Without the removed node
-               del linkedList[1]
-               print(linkedList.ToList())  # [1, 4]
+               # The last node
+               del linkedList[-1]
+               print(linkedList.ToList())  # [1, 3]
 
          .. tab-item:: By predicate
 
