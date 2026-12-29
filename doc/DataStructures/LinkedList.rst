@@ -75,6 +75,7 @@ Compared with :class:`list` and :class:`collections.deque`:
   rotate a linked list.
 * Two linked lists are compared by identity, not by their values.
 * The length of a linked list can't be limited.
+* A linked list doesn't stay sorted: there is no method to insert a node at its sorted position.
 
 
 .. _STRUCT/LinkedList/PlannedFeatures:
@@ -87,6 +88,14 @@ Planned Features
 * Merge, split and copy linked lists.
 * Slice a linked list by position or by predicate.
 * Remove, count and iterate nodes by predicate.
+
+
+.. #_STRUCT/LinkedList/RejectedFeatures:
+
+.. #Out of Scope
+   ============
+
+   * TBD
 
 
 .. _STRUCT/LinkedList/ByProperty:
