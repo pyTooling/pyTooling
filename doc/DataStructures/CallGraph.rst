@@ -21,33 +21,9 @@ leads from the calling function to the called function, so a recursion is a cycl
    :caption: The call graph of a C program with the counts of a run. The call through a function pointer (dashed) is
              indirect, ``printf`` (rounded) is defined in a library.
 
-   from GraphDrawing import drawGraph
+   from GraphDrawing import drawExampleCallGraph
 
-   canvas = drawGraph(
-     {
-       "main":   "main",
-       "Sum":    "Sum",
-       "Leaf":   "Leaf",
-       "Fib":    "Fib",
-       "Apply":  "Apply",
-       "printf": "printf"
-     },
-     (
-       ("main", "Sum"), ("Sum", "Leaf"), ("main", "Fib"), ("Fib", "Fib"),
-       ("main", "Apply"), ("main", "printf")
-     ),
-     dashed=(("Apply", "Leaf"), ),
-     edgeLabels={
-       ("main", "Sum"):    "1",
-       ("Sum", "Leaf"):    "4",
-       ("main", "Fib"):    "1",
-       ("Fib", "Fib"):     "14",
-       ("main", "Apply"):  "1",
-       ("Apply", "Leaf"):  "1",
-       ("main", "printf"): "3"
-     },
-     rounded=("printf", )
-   )
+   canvas = drawExampleCallGraph()
 
 .. code-block:: C
 

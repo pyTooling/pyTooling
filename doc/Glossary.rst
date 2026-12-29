@@ -419,7 +419,7 @@ Glossary
      and :class:`~pyTooling.Graph.Subgraph`.
 
      .. pytooling:canvas::
-        :caption: A directed graph with backward-edges denoted by dashed lines.
+        :caption: A directed graph with cycles and a self-edge.
 
         from GraphDrawing import drawExampleGraph
 

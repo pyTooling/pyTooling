@@ -696,7 +696,7 @@ Data Structures
       :columns: 4
 
       .. pytooling:canvas::
-         :caption: A directed graph with backward-edges denoted by dashed lines.
+         :caption: A directed graph with cycles and a self-edge.
 
          from GraphDrawing import drawExampleGraph
 

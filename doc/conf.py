@@ -190,6 +190,8 @@ extensions = [
 	"sphinx.ext.mathjax",
 	"sphinx.ext.ifconfig",
 	"sphinx.ext.viewcode",
+# SphinxContrib extensions
+#	"sphinxcontrib.mermaid",
 # Other extensions
 	"sphinx_design",
 	"sphinx_copybutton",
@@ -253,6 +255,17 @@ extlinks = {
 # Sphinx.Ext.Graphviz
 # ==============================================================================
 graphviz_output_format = "svg"
+
+
+# ==============================================================================
+# SphinxContrib.Mermaid
+# ==============================================================================
+#mermaid_cmd = "mmdc"
+#mermaid_cmd_shell = "True"
+#mermaid_params = [
+#	'--backgroundColor', 'transparent',
+#]
+#mermaid_verbose = True
 
 
 # ==============================================================================

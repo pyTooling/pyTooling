@@ -42,18 +42,24 @@ A page draws one by directive ``pytooling:canvas``:
 
       canvas = drawFamilyTree(marked=("child1", "child2", "child3"))
 """
+from math                           import atan2, cos, pi, sin
 from typing                         import ClassVar, Iterable, Mapping, Optional as Nullable, Sequence
 
-from pyTooling.Cartesian2D          import ArcCorner, ChamferCorner, Corner
-from pyTooling.Cartesian2D.Drawing  import ArrowMarker, CurrentColor, Fill, LineStyle, Marker, RGBAColor, Stroke
-from pyTooling.Cartesian2D.Groups   import Canvas2D
+from pyTooling.Cartesian2D          import ArcCorner, ChamferCorner, Corner, Point2D
+from pyTooling.Cartesian2D.Drawing  import ArrowMarker, Circle, CubicBezierSegment2D, CurrentColor, Fill, Font, \
+                                           LineSegment2D, LineStyle, Marker, RGBAColor, Stroke, Text, TextAlignment, \
+                                           VerticalAnchor
+from pyTooling.Cartesian2D.Groups   import Canvas2D, YAxisDirection
 from pyTooling.Graph                import Graph, Vertex
 from pyTooling.Graph.Layout         import EdgeRoute, LayoutDirection, VertexPlacement
 from pyTooling.Graph.Layout.Drawing import CanvasBuilder
 from pyTooling.Graph.Layout.Layered import LayeredLayout
 
 
-__all__ = ["drawGraph", "drawFamilyTree", "drawExampleGraph", "drawExampleStateMachine"]
+__all__ = [
+	"drawGraph", "drawFreeGraph", "drawFamilyTree", "drawExampleGraph", "drawExampleStateMachine",
+	"drawExampleCallGraph", "drawExampleControlFlowGraph", "drawExampleLinkedList"
+]
 
 
 class StyledCanvasBuilder(CanvasBuilder):
@@ -202,9 +208,9 @@ def drawFamilyTree(
 		{
 			"root":        "Root",
 			"dots":        "...",
-			"node1":       "Node",
+			"grandUncle":  "GrandUncle",
 			"grandParent": "GrandParent",
-			"node2":       "Node",
+			"grandAunt":   "GrandAunt",
 			"uncle":       "Uncle",
 			"parent":      "Parent",
 			"aunt":        "Aunt",
@@ -223,9 +229,9 @@ def drawFamilyTree(
 		},
 		(
 			("root",        "dots"),
-			("dots",        "node1"),
+			("dots",        "grandUncle"),
 			("dots",        "grandParent"),
-			("dots",        "node2"),
+			("dots",        "grandAunt"),
 			("grandParent", "uncle"),
 			("grandParent", "parent"),
 			("grandParent", "aunt"),
@@ -250,26 +256,88 @@ def drawFamilyTree(
 	)
 
 
+def drawFreeGraph(vertices: Mapping[str, tuple[float, float]], edges: Iterable[str], *, radius: float = 9) -> Canvas2D:
+	"""
+	Draw a graph without a direction: each vertex is a circle at a given position, each edge a straight line.
+
+	:param vertices: Positions of the vertices by their ID, a letter.
+	:param edges:    Edges as pairs of letters: the source's and the destination's ID. The line of a self-edge is a loop.
+	:param radius:   Optional, radius of the circles. Default: ``9``.
+	:returns:        The canvas holding the drawing.
+	"""
+	canvas =  Canvas2D(YAxisDirection.Down)
+	marker =  ArrowMarker(7, 5)
+	stroke =  Stroke(1, CurrentColor())
+	centers = {vertexID: Point2D(*position) for vertexID, position in vertices.items()}
+
+	def onCircle(center: Point2D[float], angle: float) -> Point2D[float]:
+		"""
+		Nested function computing the point on a vertex' circle in a direction.
+
+		:param center: Center of the circle.
+		:param angle:  Direction from the center.
+		:returns:      The point.
+		"""
+		return Point2D(center.X + radius * cos(angle), center.Y + radius * sin(angle))
+
+	for sourceID, destinationID in edges:
+		source =      centers[sourceID]
+		destination = centers[destinationID]
+		if sourceID == destinationID:
+			CubicBezierSegment2D(
+				onCircle(source, -pi / 6),
+				Point2D(source.X + 3.5 * radius, source.Y - radius),
+				Point2D(source.X + 3.5 * radius, source.Y + radius),
+				onCircle(source, pi / 6),
+				stroke=stroke,
+				endMarker=marker,
+				parent=canvas
+			)
+		else:
+			angle = atan2(destination.Y - source.Y, destination.X - source.X)
+			LineSegment2D(
+				onCircle(source, angle), onCircle(destination, angle + pi), stroke=stroke, endMarker=marker, parent=canvas
+			)
+
+	fill, color, labelFill = StyledCanvasBuilder._STYLES["plain"]
+	for vertexID, center in centers.items():
+		Circle(center, radius, stroke=Stroke(1, color), fill=fill, parent=canvas)
+		Text(
+			center,
+			vertexID,
+			font=Font("monospace", 10),
+			alignment=TextAlignment.Center,
+			anchor=VerticalAnchor.Middle,
+			fill=labelFill,
+			parent=canvas
+		)
+
+	return canvas
+
+
 def drawExampleGraph() -> Canvas2D:
 	"""
-	Draw the example graph of this documentation. The backward-edges are dashed.
+	Draw the example graph of this documentation: a graph with cycles and a self-edge.
 
 	:returns: The canvas holding the drawing.
 	"""
-	return drawGraph(
-		{name: name for name in "ABCDEFGHI"},
+	return drawFreeGraph(
+		{
+			"A": (206, 135), "B": (204, 201), "C": (214, 88), "D": (271, 195), "E": (145, 231),
+			"F": (243, 225), "G": (268, 127), "H": (335, 182), "I": (67, 196), "J": (74, 269),
+			"K": (20, 244), "L": (0, 212), "M": (11, 278), "N": (324, 247), "O": (321, 281),
+			"P": (381, 248), "Q": (166, 61), "R": (168, 0), "S": (232, 37)
+		},
 		(
-			("A", "B"), ("B", "E"), ("G", "F"), ("A", "C"), ("C", "G"),
-			("G", "H"), ("H", "D"), ("I", "E"), ("E", "F"), ("F", "D")
-		),
-		dashed=(("D", "A"), ("D", "B"), ("F", "B")),
-		entryPoints=("A", "I")
+			"AB", "BE", "GF", "AC", "CG", "GH", "HD", "IE", "EF", "FD", "DA", "DB", "FB", "EJ", "JK",
+			"KL", "LM", "MJ", "LI", "DN", "NO", "OP", "PH", "QC", "QR", "RS", "SG", "AQ", "OF", "PP"
+		)
 	)
 
 
 def drawExampleStateMachine() -> Canvas2D:
 	"""
-	Draw the example statemachine of this documentation. The transitions back to the initial state are dashed.
+	Draw the example statemachine of this documentation.
 
 	:returns: The canvas holding the drawing.
 	"""
@@ -288,11 +356,89 @@ def drawExampleStateMachine() -> Canvas2D:
 			("Idle",      "Prepare"),
 			("Prepare",   "Read"),
 			("Read",      "ReadWait"),
-			("ReadWait",  "Finished")
+			("ReadWait",  "Finished"),
+			("Retry",     "Idle"),
+			("Read",      "Idle"),
+			("Finished",  "Idle")
 		),
-		dashed=(("Retry", "Idle"), ("Read", "Idle"), ("Finished", "Idle")),
 		entryPoints=("Idle", ),
 		root=("Idle", ),
 		current=("Finished", ),
 		direction=LayoutDirection.TopToBottom
+	)
+
+
+def drawExampleCallGraph() -> Canvas2D:
+	"""
+	Draw the example call graph of this documentation: a C program with the counts of a run.
+
+	:returns: The canvas holding the drawing.
+	"""
+	return drawGraph(
+		{name: name for name in ("main", "Sum", "Leaf", "Fib", "Apply", "printf")},
+		(("main", "Sum"), ("Sum", "Leaf"), ("main", "Fib"), ("Fib", "Fib"), ("main", "Apply"), ("main", "printf")),
+		dashed=(("Apply", "Leaf"), ),
+		edgeLabels={
+			("main", "Sum"):    "1",
+			("Sum", "Leaf"):    "4",
+			("main", "Fib"):    "1",
+			("Fib", "Fib"):     "14",
+			("main", "Apply"):  "1",
+			("Apply", "Leaf"):  "1",
+			("main", "printf"): "3"
+		},
+		rounded=("printf", )
+	)
+
+
+def drawExampleControlFlowGraph() -> Canvas2D:
+	"""
+	Draw the example control flow graph of this documentation: a loop holding an ``if``/``else``.
+
+	:returns: The canvas holding the drawing.
+	"""
+	return drawGraph(
+		{
+			"entry": "entry",
+			"2":     "2: s = 0; i = 0",
+			"3":     "3: i < n",
+			"4":     "4: i % 2",
+			"5":     "5: s += i",
+			"6":     "6: s -= i",
+			"7":     "7: i++",
+			"8":     "8: return s",
+			"exit":  "exit"
+		},
+		(
+			("entry", "2"), ("2", "3"), ("3", "4"), ("3", "8"), ("8", "exit"),
+			("4", "5"), ("5", "7"), ("4", "6"), ("6", "7"), ("7", "3")
+		),
+		edgeLabels={
+			("3", "4"): "FallThrough",
+			("3", "8"): "Jump",
+			("4", "5"): "FallThrough",
+			("4", "6"): "Jump",
+			("5", "7"): "Jump",
+			("7", "3"): "Jump"
+		},
+		entryPoints=("entry", ),
+		rounded=("entry", "exit"),
+		decision=("3", "4"),
+		direction=LayoutDirection.TopToBottom
+	)
+
+
+def drawExampleLinkedList(nodeCount: int = 5) -> Canvas2D:
+	"""
+	Draw the example linked list of this documentation.
+
+	:param nodeCount: Optional, number of the nodes. Default: ``5``.
+	:returns:         The canvas holding the drawing.
+	"""
+	last = nodeCount - 1
+	return drawGraph(
+		{"list": "LinkedList"} | {f"node{i}": f"Node {i}" for i in range(nodeCount)},
+		(("list", "node0"), ("list", f"node{last}")),
+		bidirectional=[(f"node{i}", f"node{i + 1}") for i in range(last)],
+		root=("list", )
 	)

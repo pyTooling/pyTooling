@@ -13,23 +13,9 @@ The :mod:`pyTooling.LinkedList` package ...
 .. pytooling:canvas::
    :caption: A linked list graph.
 
-   from GraphDrawing import drawGraph
+   from GraphDrawing import drawExampleLinkedList
 
-   canvas = drawGraph(
-     {
-       "list":  "LinkedList",
-       "node0": "Node 0",
-       "node1": "Node 1",
-       "node2": "Node 2",
-       "node3": "Node 3",
-       "node4": "Node 4"
-     },
-     (("list", "node0"), ("list", "node4")),
-     bidirectional=(
-       ("node0", "node1"), ("node1", "node2"), ("node2", "node3"), ("node3", "node4")
-     ),
-     root=("list", )
-   )
+   canvas = drawExampleLinkedList()
 
 
 .. rubric:: Doubly Linked List Properties:

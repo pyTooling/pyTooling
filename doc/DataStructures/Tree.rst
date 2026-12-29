@@ -403,9 +403,9 @@ the root node. If the top-down direction is needed, see :ref:`STRUCT/Tree/Path` 
 |    # Create an example tree                         |                                                                                                                     |
 |    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(root=("root", ), marked=("dots", "grandParent", "parent"))                               |
 |    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
-|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandUncle =  Node(nodeID=2, parent=dots)        |                                                                                                                     |
 |    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
-|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    grandAunt =   Node(nodeID=4, parent=dots)        |                                                                                                                     |
 |    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
 |    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
 |    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
@@ -456,9 +456,9 @@ ancestors of two nodes in a tree. It iterates from root node top-down until the 
 |    # Create an example tree                             |                                                                                                                     |
 |    root =        Node(nodeID=0)                         |    canvas = drawFamilyTree(                                                                                         |
 |    dots =        Node(nodeID=1, parent=root)            |      root=("root", ),                                                                                               |
-|    node1 =       Node(nodeID=2, parent=dots)            |      current=("nephew1", "grandChild2"),                                                                            |
+|    grandUncle =  Node(nodeID=2, parent=dots)            |      current=("nephew1", "grandChild2"),                                                                            |
 |    grandParent = Node(nodeID=3, parent=dots)            |      marked=("dots", "grandParent", "parent")                                                                       |
-|    node2 =       Node(nodeID=4, parent=dots)            |    )                                                                                                                |
+|    grandAunt =   Node(nodeID=4, parent=dots)            |    )                                                                                                                |
 |    uncle =       Node(nodeID=5, parent=grandParent)     |                                                                                                                     |
 |    parent =      Node(nodeID=6, parent=grandParent)     |                                                                                                                     |
 |    aunt =        Node(nodeID=7, parent=grandParent)     |                                                                                                                     |
@@ -519,9 +519,9 @@ A node object supports returning children either as a tuple via a property or as
 |    # Create an example tree                         |                                                                                                                     |
 |    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("child1", "child2", "child3"))                                                   |
 |    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
-|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandUncle =  Node(nodeID=2, parent=dots)        |                                                                                                                     |
 |    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
-|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    grandAunt =   Node(nodeID=4, parent=dots)        |                                                                                                                     |
 |    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
 |    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
 |    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
@@ -578,9 +578,9 @@ due to the recursive behavior.
 |    # Create an example tree                         |                                                                                                                     |
 |    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("child1", "child2", "child3", "grandChild1", "grandChild2"))                     |
 |    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
-|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandUncle =  Node(nodeID=2, parent=dots)        |                                                                                                                     |
 |    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
-|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    grandAunt =   Node(nodeID=4, parent=dots)        |                                                                                                                     |
 |    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
 |    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
 |    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
@@ -649,9 +649,9 @@ all siblings are returned or just siblings left from the current node (left sibl
 |    # Create an example tree                         |                                                                                                                     |
 |    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("sibling1", "sibling2"))                                                         |
 |    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
-|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandUncle =  Node(nodeID=2, parent=dots)        |                                                                                                                     |
 |    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
-|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    grandAunt =   Node(nodeID=4, parent=dots)        |                                                                                                                     |
 |    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
 |    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
 |    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
@@ -719,9 +719,9 @@ all relatives are returned or just relatives left from the current node (left re
 |    # Create an example tree                         |                                                                                                                     |
 |    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("sibling1", "sibling2", "niece1", "nephew1", "niece2", "nephew2"))               |
 |    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
-|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandUncle =  Node(nodeID=2, parent=dots)        |                                                                                                                     |
 |    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
-|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    grandAunt =   Node(nodeID=4, parent=dots)        |                                                                                                                     |
 |    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
 |    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
 |    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
