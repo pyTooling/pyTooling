@@ -146,10 +146,9 @@ class Node(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=True):
 		:param key:          Optional, sortable key to store in the node.
 		:param previousNode: Optional, reference to the previous node.
 		:param nextNode:     Optional, reference to the next node.
-		:raises TypeError:   If parameter 'previous' is not of type :class:`Node`.
-		:raises TypeError:   If parameter 'next' is not of type :class:`Node`.
-		:raises ValueError:  If parameter 'value' is None.
-		:raises ValueError:  If ``previous`` and ``next`` belong to different linked lists. |br|
+		:raises TypeError:   If parameter 'previousNode' is not of type :class:`Node`.
+		:raises TypeError:   If parameter 'nextNode' is not of type :class:`Node`.
+		:raises ValueError:  If ``previousNode`` and ``nextNode`` belong to different linked lists. |br|
 		                     A node can only be inserted between two neighbours of the same linked list.
 		"""
 		self._previousNode = previousNode
@@ -531,13 +530,11 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			node._nextNode = None
 
 	@readonly
-	def IsEmpty(self) -> int:
+	def IsEmpty(self) -> bool:
 		"""
-		Read-only property to return the number of .
+		Read-only property to return, if the linked list has no nodes (:attr:`_count`).
 
-		This reference is ``None`` if the node is the last node in the doubly linked list.
-
-		:returns: ``True`` if linked list is empty, otherwise ``False``
+		:returns: ``True``, if the linked list is empty, otherwise ``False``.
 		"""
 		return self._count == 0
 
@@ -704,7 +701,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 
 		:param index:          Node position to access.
 		:returns:              Node at the given position.
-		:raises ValueError:    If parameter 'position' is out of range, which includes an empty list.
+		:raises ValueError:    If parameter 'index' is out of range, which includes an empty list.
 		:raises InternalError: If the node at that position could not be reached, so the list's internal state is
 		                       inconsistent.
 
@@ -713,7 +710,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		   The algorithm starts iterating nodes from the shorter end.
 		"""
 		if self._firstNode is None or self._lastNode is None:
-			ex = ValueError("Parameter 'position' is out of range.")
+			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note("Linked list is empty.")
 			raise ex
 
@@ -722,7 +719,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		elif index == self._count - 1:
 			return self._lastNode
 		elif index >= self._count:
-			ex = ValueError("Parameter 'position' is out of range.")
+			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note(f"Linked list has {self._count} elements. Requested index: {index}.")
 			raise ex
 
@@ -793,11 +790,11 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		node = self._lastNode = self._firstNode
 
 		while node is not None:
-			last = node
-			node = last._nextNode
-			last._nextNode = last._previousNode
+			last =               node
+			node =               last._nextNode
+			last._nextNode =     last._previousNode
+			last._previousNode = node
 
-		last._previousNode = node
 		self._firstNode = last
 
 	def Sort(self, key: Nullable[Callable[[Node[_NodeKey, _NodeValue]], Any]] = None, reverse: bool = False) -> None:
@@ -811,8 +808,8 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 
 		.. note::
 
-		   The linked list is converted to an array, which is sorted by quicksort using the builtin :meth:`~list.sort`.
-		   Afterward, the sorted array is used to reconstruct the linked list in requested order.
+		   The linked list is converted to an array, which is sorted by the builtin :meth:`~list.sort` (Powersort
+		   algorithm). Afterward, the sorted array is used to reconstruct the linked list in requested order.
 		"""
 		if (self._firstNode is None) or (self._firstNode is self._lastNode):
 			return
@@ -963,13 +960,11 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		self.GetNodeByIndex(index)._value = value
 
-	def __delitem__(self, index: int) -> Node[_NodeKey, _NodeValue]:
+	def __delitem__(self, index: int) -> None:
 		"""
 		Remove a node at the given index.
 
-		:param index: Index of the node to remove.
-		:returns:     Removed node.
+		:param index:       Index of the node to remove.
+		:raises ValueError: If parameter 'index' is out of range.
 		"""
-		node = self.GetNodeByIndex(index)
-		node.Remove()
-		return node._value
+		self.GetNodeByIndex(index).Remove()

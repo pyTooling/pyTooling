@@ -66,6 +66,11 @@ Version 10.x (2026)
      * :func:`~pyTooling.Common.readResourceFile` read a file in the platform's encoding. On Windows, a non-ASCII
        character was garbled or raised a :exc:`UnicodeDecodeError`. Resource files are read as UTF-8 now.
 
+   * :mod:`pyTooling.LinkedList`
+
+     * :meth:`~pyTooling.LinkedList.LinkedList.Reverse` didn't change the references to the previous nodes. After
+       reversing a list, iterating backwards, a second call or removing the last node gave wrong results or lost nodes.
+
    * :mod:`pyTooling.Cartesian2D.Render.SVG`
 
      * :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` cut off the tip of an acute corner's outline, if it was
