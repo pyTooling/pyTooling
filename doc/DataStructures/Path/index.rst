@@ -74,4 +74,7 @@ Specific Implementations
 
 .. toctree::
 
+   URI
    URL
+   URN
+   DOI

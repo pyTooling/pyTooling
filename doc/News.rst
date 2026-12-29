@@ -90,6 +90,9 @@ Version 10.x (2026)
 
    .. rubric:: Documentation
 
+   * :ref:`URI <STRUCT/Path/URI>`, :ref:`URL <STRUCT/Path/URL>`, :ref:`URN <STRUCT/Path/URN>` and
+     :ref:`DOI <STRUCT/Path/DOI>` have a page each. The protocols, the host, the path and the operations of a URL are
+     documented.
    * The dependency tables read only the license overrides shared by every repository (:gh:`pyTooling/PackageOverrides
      <pyTooling/PackageOverrides>`): they state ``igraph`` and ``networkx`` too, so
      :file:`doc/Dependency.PackageOverrides.yaml` is removed. It replaced the shared license of ``igraph``, which names
