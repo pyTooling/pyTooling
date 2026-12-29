@@ -824,16 +824,18 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 	"""
 	Abstract base-class of a marker at the start or end of a line, like an arrowhead.
 
-	A marker is drawn in the width and color of the line's :class:`Stroke`, its outline is always solid. The outline ends
-	at the line's end point, so the drawn tip of an arrowhead is there, whatever the width of the stroke. The outline is
-	centered on the marker's edge, so the marker's front is before the end point, and the marker reaches :attr:`Length`
-	back from there. It points out of the line; on a curve, it is turned so its rear is on the curve too.
+	By default, a marker is drawn in the width and color of the line's :class:`Stroke`, with a solid outline. A
+	:attr:`Stroke` or :attr:`Fill` of its own replaces the one derived from the line.
+
+	The outline ends at the line's end point, so the drawn tip of an arrowhead is there, whatever the width of the stroke.
+	The outline is centered on the marker's edge, so the marker's front is before the end point, and the marker reaches
+	:attr:`Length` back from there. It points out of the line; on a curve, it is turned so its rear is on the curve too.
 
 	The line is drawn up to the marker's rear, so it isn't seen in a hollow marker, and a wide line doesn't stick out of a
 	tip. A marker is at most as long as the segment it's on; markers at both ends of a segment share its length.
 
-	A marker is a value: it can't be changed after creation, compares by its class and sizes, and can be shared by any
-	number of lines. It creates new shapes for each line.
+	A marker is a value: it can't be changed after creation, compares by its class, sizes and style, and can be shared by
+	any number of lines. It creates new shapes for each line.
 
 	A derived class implements :meth:`_CreateShapes`, and overrides :meth:`_Overhang`, if its front isn't flat or round.
 
@@ -845,17 +847,29 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 	_MITER_LIMIT: ClassVar[int] = 10  #: Longest tip of an outline in widths of its stroke; renderers cut off a longer one.
 
-	_length: float  #: Length of the marker along the line.
-	_width:  float  #: Width of the marker across the line.
-	_filled: bool   #: ``True``, if the marker's area is filled in the color of the line.
+	_length: float             #: Length of the marker along the line.
+	_width:  float             #: Width of the marker across the line.
+	_filled: bool              #: ``True``, if the marker's area is filled.
+	_stroke: Nullable[Stroke]  #: Style of the outline, or ``None`` for the line's width and color.
+	_fill:   Nullable[Fill]    #: Style of the area, or ``None`` for the line's color.
 
-	def __init__(self, length: float, width: float, filled: bool) -> None:
+	def __init__(
+		self,
+		length: float,
+		width:  float,
+		filled: bool,
+		*,
+		stroke: Nullable[Stroke] = None,
+		fill:   Nullable[Fill] = None
+	) -> None:
 		"""
-		Initializes a marker from its size.
+		Initializes a marker from its size and style.
 
 		:param length:      Length of the marker along the line.
 		:param width:       Width of the marker across the line.
-		:param filled:      If ``True``, the marker's area is filled in the color of the line.
+		:param filled:      If ``True``, the marker's area is filled.
+		:param stroke:      Optional, style of the outline. Default: ``None``, solid in the width and color of the line.
+		:param fill:        Optional, style of the area. Default: ``None``, the color of the line, if the marker is filled.
 		:raises ValueError: If parameter 'length' is None.
 		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'length' isn't positive.
@@ -866,6 +880,9 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		:raises ValueError: If parameter 'width' isn't finite.
 		:raises ValueError: If parameter 'filled' is None.
 		:raises TypeError:  If parameter 'filled' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:  If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError: If parameter 'fill' is given, while the marker isn't filled.
 		"""
 		for name, size in (
 			("length", length),
@@ -893,9 +910,24 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(filled)}'.")
 			raise ex
 
+		if stroke is not None and not isinstance(stroke, Stroke):
+			ex = TypeError("Parameter 'stroke' is not of type 'Stroke'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(stroke)}'.")
+			raise ex
+
+		if fill is not None:
+			if not isinstance(fill, Fill):
+				ex = TypeError("Parameter 'fill' is not of type 'Fill'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(fill)}'.")
+				raise ex
+			elif not filled:
+				raise ValueError("Parameter 'fill' is given, while the marker isn't filled.")
+
 		self._length = length
 		self._width =  width
 		self._filled = filled
+		self._stroke = stroke
+		self._fill =   fill
 
 	@readonly
 	def Length(self) -> float:
@@ -918,11 +950,29 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 	@readonly
 	def IsFilled(self) -> bool:
 		"""
-		Read-only property to access, if the marker's area is filled in the color of the line (:attr:`_filled`).
+		Read-only property to access, if the marker's area is filled (:attr:`_filled`).
 
 		:returns: ``True`` for a filled marker, ``False`` for a hollow one or one without an area.
 		"""
 		return self._filled
+
+	@readonly
+	def Stroke(self) -> Nullable[Stroke]:
+		"""
+		Read-only property to access the style of the marker's outline (:attr:`_stroke`).
+
+		:returns: The stroke, or ``None``, if the outline is solid in the width and color of the line.
+		"""
+		return self._stroke
+
+	@readonly
+	def Fill(self) -> Nullable[Fill]:
+		"""
+		Read-only property to access the style of the marker's area (:attr:`_fill`).
+
+		:returns: The fill, or ``None``, if a filled marker has the color of the line.
+		"""
+		return self._fill
 
 	def _Overhang(self, strokeWidth: float) -> float:
 		"""
@@ -932,6 +982,15 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		:returns:           The distance: half the width of the outline for a flat or round front.
 		"""
 		return strokeWidth / 2
+
+	def _OverhangAt(self, stroke: Stroke) -> float:
+		"""
+		Compute how far the marker's outline reaches beyond the marker's front at a line.
+
+		:param stroke: Stroke of the line.
+		:returns:      The distance for the marker's own stroke, or for the line's one, if the marker has none.
+		"""
+		return self._Overhang(stroke._width if self._stroke is None else self._stroke._width)
 
 	def _TipOverhang(self, length: float, strokeWidth: float) -> float:
 		"""
@@ -955,7 +1014,7 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		stroke:     Stroke
 	) -> tuple[Union[Shapes.Shape[float], Segment2D[float]], ...]:
 		"""
-		Create the drawable shapes of the marker at an end of a line, whose outlines are solid.
+		Create the drawable shapes of the marker at an end of a line, in the marker's style.
 
 		:param x:          X-coordinate of the marker's front.
 		:param y:          Y-coordinate of the marker's front.
@@ -965,10 +1024,19 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		:param stroke:     Stroke of the line.
 		:returns:          A tuple containing the new shapes without parent, in drawing order.
 		"""
-		if stroke._lineStyle is not LineStyle.Solid:
+		if not self._filled:
+			fill = None
+		elif self._fill is None:
+			fill = Fill(stroke._color)
+		else:
+			fill = self._fill
+
+		if self._stroke is not None:
+			stroke = self._stroke
+		elif stroke._lineStyle is not LineStyle.Solid:
 			stroke = Stroke(stroke._width, stroke._color)
 
-		return self._CreateShapes(x, y, directionX, directionY, length, stroke)
+		return self._CreateShapes(x, y, directionX, directionY, length, stroke, fill)
 
 	@abstractmethod
 	def _CreateShapes(
@@ -978,7 +1046,8 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		directionX: float,
 		directionY: float,
 		length:     float,
-		stroke:     Stroke
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
 	) -> tuple[Union[Shapes.Shape[float], Segment2D[float]], ...]:
 		"""
 		Create the drawable shapes of the marker at an end of a line.
@@ -988,7 +1057,8 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		:param directionX: X-component of the unit vector pointing from the marker's rear to its front.
 		:param directionY: Y-component of the unit vector pointing from the marker's rear to its front.
 		:param length:     Length of the marker, at most :attr:`Length`.
-		:param stroke:     Solid stroke in the width and color of the line.
+		:param stroke:     Style of the outline.
+		:param fill:       Style of the area, or ``None`` for a hollow marker.
 		:returns:          A tuple containing the new shapes without parent, in drawing order.
 		"""
 
@@ -997,7 +1067,7 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 		Compare two line markers for equality.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if both markers are of the same class, have the same size and are both filled or not.
+		:returns:          ``True``, if both markers are of the same class, and have the same size and style.
 		:raises TypeError: If the second operand is not of type :class:`LineMarker`.
 		"""
 		if not isinstance(other, LineMarker):
@@ -1006,17 +1076,30 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 			ex.add_note("Supported types for second operand: LineMarker")
 			raise ex
 
-		return (
-			self.__class__ is other.__class__ and self._length == other._length and self._width == other._width and
-			self._filled is other._filled
-		)
+		if (
+			self.__class__ is not other.__class__ or self._length != other._length or self._width != other._width or
+			self._filled is not other._filled
+		):
+			return False
+
+		for style, otherStyle in (
+			(self._stroke, other._stroke),
+			(self._fill,   other._fill)
+		):
+			if style is None or otherStyle is None:
+				if style is not otherStyle:
+					return False
+			elif style != otherStyle:
+				return False
+
+		return True
 
 	def __ne__(self, other: Any) -> bool:
 		"""
 		Compare two line markers for inequality.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if the markers differ in class, size or fill.
+		:returns:          ``True``, if the markers differ in class, size or style.
 		:raises TypeError: If the second operand is not of type :class:`LineMarker`.
 		"""
 		if not isinstance(other, LineMarker):
@@ -1029,19 +1112,23 @@ class LineMarker(metaclass=ExtendedType, slots=True):
 
 	def __hash__(self) -> int:
 		"""
-		Returns a hash of the marker's class, size and fill, so equal markers have the same hash.
+		Returns a hash of the marker's class, size and style, so equal markers have the same hash.
 
 		:returns: The hash value.
 		"""
-		return hash((self.__class__, self._length, self._width, self._filled))
+		return hash((self.__class__, self._length, self._width, self._filled, self._stroke, self._fill))
 
 	def __repr__(self) -> str:
 		"""
 		Returns the marker's string representation.
 
-		:returns: The string representation of the marker, its size and whether it is filled.
+		:returns: The string representation of the marker, its size and whether it is filled, and its own style, if given.
 		"""
-		return f"{self.__class__.__name__}(length={self._length}, width={self._width}, filled={self._filled})"
+		stroke = "" if self._stroke is None else f", stroke={self._stroke!r}"
+		fill =   "" if self._fill is None else f", fill={self._fill!r}"
+		return (
+			f"{self.__class__.__name__}(length={self._length}, width={self._width}, filled={self._filled}{stroke}{fill})"
+		)
 
 
 @export
@@ -1052,14 +1139,24 @@ class ArrowMarker(LineMarker):
 	UML draws a generalization with a hollow one.
 	"""
 
-	def __init__(self, length: float = 8, width: float = 6, filled: bool = True) -> None:
+	def __init__(
+		self,
+		length: float = 8,
+		width:  float = 6,
+		filled: bool = True,
+		*,
+		stroke: Nullable[Stroke] = None,
+		fill:   Nullable[Fill] = None
+	) -> None:
 		"""
-		Initializes a closed arrowhead from its size.
+		Initializes a closed arrowhead from its size and style.
 
 		:param length:      Optional, length of the arrowhead along the line. Default: ``8``.
 		:param width:       Optional, width of the arrowhead across the line. Default: ``6``.
-		:param filled:      Optional, if ``True``, the arrowhead is filled in the color of the line, otherwise it is hollow.
-		                    Default: ``True``.
+		:param filled:      Optional, if ``True``, the arrowhead is filled, otherwise it is hollow. Default: ``True``.
+		:param stroke:      Optional, style of the outline. Default: ``None``, solid in the width and color of the line.
+		:param fill:        Optional, style of the area. Default: ``None``, the color of the line, if the arrowhead is
+		                    filled.
 		:raises ValueError: If parameter 'length' is None.
 		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
 		:raises ValueError: If parameter 'length' isn't positive.
@@ -1070,8 +1167,11 @@ class ArrowMarker(LineMarker):
 		:raises ValueError: If parameter 'width' isn't finite.
 		:raises ValueError: If parameter 'filled' is None.
 		:raises TypeError:  If parameter 'filled' is not of type :class:`bool`.
+		:raises TypeError:  If parameter 'stroke' is not of type :class:`Stroke`.
+		:raises TypeError:  If parameter 'fill' is not of type :class:`Fill`.
+		:raises ValueError: If parameter 'fill' is given, while the marker isn't filled.
 		"""
-		super().__init__(length, width, filled)
+		super().__init__(length, width, filled, stroke=stroke, fill=fill)
 
 	def _Overhang(self, strokeWidth: float) -> float:
 		"""
@@ -1089,7 +1189,8 @@ class ArrowMarker(LineMarker):
 		directionX: float,
 		directionY: float,
 		length:     float,
-		stroke:     Stroke
+		stroke:     Stroke,
+		fill:       Nullable[Fill]
 	) -> tuple[Polygon[float]]:
 		"""
 		Create the triangle of the arrowhead.
@@ -1099,7 +1200,8 @@ class ArrowMarker(LineMarker):
 		:param directionX: X-component of the unit vector pointing from the arrowhead's rear to its tip.
 		:param directionY: Y-component of the unit vector pointing from the arrowhead's rear to its tip.
 		:param length:     Length of the arrowhead, at most :attr:`Length`.
-		:param stroke:     Solid stroke in the width and color of the line.
+		:param stroke:     Style of the outline.
+		:param fill:       Style of the area, or ``None`` for a hollow marker.
 		:returns:          A tuple containing the new triangle, whose first corner is the tip.
 		"""
 		baseX =     x - directionX * length
@@ -1113,7 +1215,7 @@ class ArrowMarker(LineMarker):
 			),
 			copyPoints=False,
 			stroke=stroke,
-			fill=Fill(stroke._color) if self._filled else None
+			fill=fill
 		), )
 
 
@@ -1353,9 +1455,8 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 		last =        indices[-1]
 		startMarker = self._startMarker
 		endMarker =   self._endMarker
-		strokeWidth = self._stroke._width
-		startLength = 0 if startMarker is None else startMarker._length + startMarker._Overhang(strokeWidth)
-		endLength =   0 if endMarker is None else endMarker._length + endMarker._Overhang(strokeWidth)
+		startLength = 0 if startMarker is None else startMarker._length + startMarker._OverhangAt(self._stroke)
+		endLength =   0 if endMarker is None else endMarker._length + endMarker._OverhangAt(self._stroke)
 		if first == last and startLength + endLength > lengths[first]:
 			ratio = lengths[first] / (startLength + endLength)
 			startLength *= ratio
@@ -1385,7 +1486,7 @@ class LineMarkersMixin(metaclass=ExtendedType, mixin=True, expects=("_stroke", "
 					y =    sign * direction._yOffset
 					size = abs(tipDistance - rearDistance)
 
-				overhang = marker._Overhang(strokeWidth)
+				overhang = marker._OverhangAt(self._stroke)
 				if size > 0:
 					overhang *= size / (marker._length + overhang)
 

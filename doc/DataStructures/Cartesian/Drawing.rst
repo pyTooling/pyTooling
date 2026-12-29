@@ -180,8 +180,8 @@ keyword-only parameters ``startMarker`` and ``endMarker``, or assigned to the pr
 marker raises :exc:`ValueError`.
 
 A :class:`~pyTooling.Cartesian2D.Drawing.LineMarker` is a **value** like a stroke: it can't be changed, compares by its
-class and size, and any number of lines can share one. An :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` is created
-from its length along the line, its width across the line, and whether it is filled or hollow, like UML's
+class, size and style, and any number of lines can share one. An :class:`~pyTooling.Cartesian2D.Drawing.ArrowMarker` is
+created from its length along the line, its width across the line, and whether it is filled or hollow, like UML's
 generalization; the default is a filled arrowhead, 8 long and 6 wide.
 
 .. pytooling:canvas::
@@ -206,12 +206,15 @@ generalization; the default is a filled arrowhead, 8 long and 6 wide.
      Point2D(220, 20), Point2D(280, 20), stroke=pen, endMarker=ArrowMarker(16, 14, filled=False), parent=canvas
    )
 
-A marker takes the width and the color of the line's stroke, for its outline and, if it is filled, for its area. Its
-outline is solid, also at a dashed line. It points out of the line, and its drawn front is at the line's end point: an
-arrowhead at a box touches the box with its tip, whatever the width of the line. So the marker's shape is moved back by
-the part of its outline, which reaches beyond it. The line is drawn up to the marker's rear only, so it isn't seen in a
-hollow marker, and a wide line doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the curve
-too, where the drawn line ends.
+By default, a marker takes the width and the color of the line's stroke, for its outline and, if it is filled, for its
+area. Its outline is solid, also at a dashed line. Its parameters ``stroke`` and ``fill`` replace either of them, e.g.
+``ArrowMarker(fill=Fill(RGBAColor(255, 255, 255)))`` is an arrowhead with a white area, which covers what is behind it,
+while the area of a hollow marker (``filled=False``) is transparent.
+
+A marker points out of the line, and its drawn front is at the line's end point: an arrowhead at a box touches the box
+with its tip, whatever the width of the line. So the marker's shape is moved back by the part of its outline, which
+reaches beyond it. The line is drawn up to the marker's rear only, so it isn't seen in a hollow marker, and a wide line
+doesn't stick out of a tip. On a curve, the marker is turned so its rear is on the curve too, where the drawn line ends.
 
 A marker is at most as long as the segment it's on, so an arrowhead right behind a bend is shorter; two markers on a
 segment shorter than both together share its length.

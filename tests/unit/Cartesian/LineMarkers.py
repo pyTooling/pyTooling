@@ -60,6 +60,7 @@ if __name__ == "__main__":  # pragma: no cover
 
 
 BLACK =  RGBAColor(0, 0, 0)
+RED =    RGBAColor(255, 0, 0)
 LINE =   Stroke(1, BLACK)
 FILLED = ArrowMarker()
 HOLLOW = ArrowMarker(filled=False)
@@ -100,6 +101,16 @@ class Markers(Testcase):
 		self.assertEqual(8, marker.Length)
 		self.assertEqual(6, marker.Width)
 		self.assertTrue(marker.IsFilled)
+		self.assertIsNone(marker.Stroke)
+		self.assertIsNone(marker.Fill)
+
+	def test_Style(self) -> None:
+		stroke = Stroke(2, RED)
+		fill =   Fill(RED)
+		marker = ArrowMarker(stroke=stroke, fill=fill)
+
+		self.assertIs(stroke, marker.Stroke)
+		self.assertIs(fill, marker.Fill)
 
 	def test_Parameters(self) -> None:
 		for arguments, exceptionType, message in (
@@ -112,7 +123,13 @@ class Markers(Testcase):
 			({"width": -1},            ValueError, "Parameter 'width' isn't positive."),
 			({"width": float("inf")},  ValueError, "Parameter 'width' isn't finite."),
 			({"filled": None},         ValueError, "Parameter 'filled' is None."),
-			({"filled": 1},            TypeError,  "Parameter 'filled' is not of type 'bool'.")
+			({"filled": 1},            TypeError,  "Parameter 'filled' is not of type 'bool'."),
+			({"stroke": BLACK},        TypeError,  "Parameter 'stroke' is not of type 'Stroke'."),
+			({"fill": BLACK},          TypeError,  "Parameter 'fill' is not of type 'Fill'."),
+			(
+				{"filled": False, "fill": Fill(BLACK)}, ValueError,
+				"Parameter 'fill' is given, while the marker isn't filled."
+			)
 		):
 			with self.subTest(arguments=arguments):
 				with self.assertRaises(exceptionType) as context:
@@ -123,7 +140,7 @@ class Markers(Testcase):
 	def test_Immutable(self) -> None:
 		marker = ArrowMarker()
 
-		for name in ("Length", "Width", "IsFilled"):
+		for name in ("Length", "Width", "IsFilled", "Stroke", "Fill"):
 			with self.subTest(name=name), self.assertRaises(AttributeError):
 				setattr(marker, name, 1)
 
@@ -134,6 +151,21 @@ class Markers(Testcase):
 		self.assertTrue(ArrowMarker(8, 6) != ArrowMarker(9, 6))
 		self.assertTrue(ArrowMarker(8, 6) != ArrowMarker(8, 7))
 		self.assertTrue(ArrowMarker(8, 6) != ArrowMarker(8, 6, filled=False))
+
+	def test_Comparison_Style(self) -> None:
+		plain =  ArrowMarker()
+		stroke = ArrowMarker(stroke=LINE)
+		fill =   ArrowMarker(fill=Fill(BLACK))
+
+		self.assertTrue(stroke == ArrowMarker(stroke=Stroke(1, BLACK)))
+		self.assertTrue(fill == ArrowMarker(fill=Fill(BLACK)))
+		self.assertEqual(hash(stroke), hash(ArrowMarker(stroke=Stroke(1, BLACK))))
+		self.assertTrue(plain != stroke)
+		self.assertTrue(stroke != plain)
+		self.assertTrue(plain != fill)
+		self.assertTrue(stroke != fill)
+		self.assertTrue(stroke != ArrowMarker(stroke=Stroke(2, BLACK)))
+		self.assertTrue(fill != ArrowMarker(fill=Fill(RED)))
 
 	def test_Comparison_TypeError(self) -> None:
 		for operator, compare in (
@@ -147,7 +179,13 @@ class Markers(Testcase):
 				self.assertEqual(f"Second operand is not supported by {operator} operator.", str(context.exception))
 
 	def test_repr(self) -> None:
+		fill = Fill(RED)
+
 		self.assertEqual("ArrowMarker(length=8, width=6, filled=True)", repr(ArrowMarker()))
+		self.assertEqual(
+			f"ArrowMarker(length=8, width=6, filled=True, stroke={LINE!r}, fill={fill!r})",
+			repr(ArrowMarker(stroke=LINE, fill=fill))
+		)
 
 
 class Lines(Testcase):
@@ -309,6 +347,37 @@ class DrawnParts(Testcase):
 
 		self.assertIs(stroke, line.Stroke)
 		self.assertEqual(Stroke(2, BLACK), arrow.Stroke)
+
+	def test_Style_Line(self) -> None:
+		"""Without a style of its own, a marker takes the line's width and color."""
+		stroke =     Stroke(2, RED)
+		_, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=stroke, endMarker=FILLED)._DrawnParts()
+
+		self.assertEqual(stroke, arrow.Stroke)
+		self.assertEqual(Fill(RED), arrow.Fill)
+
+	def test_Style_Stroke(self) -> None:
+		"""A marker's own stroke replaces the outline, also its line style; the drawn tip stays at the end point."""
+		stroke = Stroke(2, RED, LineStyle.Dashed)
+		marker = ArrowMarker(stroke=stroke)
+
+		line, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
+
+		self.assertIs(LINE, line.Stroke)
+		self.assertIs(stroke, arrow.Stroke)
+		self.assertEqual(Fill(BLACK), arrow.Fill)
+		self.assertAlmostEqual(40 - 2 * TIP, arrow.Points[0].X)
+		self.assertAlmostEqual(32 - 2 * TIP, line.Points[-1].X)
+
+	def test_Style_Fill(self) -> None:
+		"""A marker's own fill replaces the area only."""
+		fill =   Fill(RED)
+		marker = ArrowMarker(fill=fill)
+
+		_, (arrow, ) = LineSegment2D(Point2D(0, 0), Point2D(40, 0), stroke=LINE, endMarker=marker)._DrawnParts()
+
+		self.assertIs(fill, arrow.Fill)
+		self.assertIs(LINE, arrow.Stroke)
 
 	def test_Curve(self) -> None:
 		"""On a curve, the marker's rear is at the end of the drawn line, and the line is shorter by the marker's length."""
