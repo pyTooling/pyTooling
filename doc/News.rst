@@ -89,6 +89,8 @@ Version 10.x (2026)
      <pyTooling/PackageOverrides>`): they state ``igraph`` and ``networkx`` too, so
      :file:`doc/Dependency.PackageOverrides.yaml` is removed. It replaced the shared license of ``igraph``, which names
      the licenses of the bundled C code, by an older statement.
+   * The diagrams of trees, graphs, statemachines and class hierarchies are drawn by :mod:`pyTooling.Graph.Layout`, in
+     one style and at the size of the text, instead of by Mermaid.
 
 .. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
 

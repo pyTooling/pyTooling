@@ -35,34 +35,12 @@ Glossary
      In a tree, a node has only a single parent per node, thus a list of ancestors is a direct line from current node to
      the root node.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Ancestors of the current node are marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R:::mark1 --> A
-          A:::mark2 --> BL & B & BR
-          B:::mark2 --> CL & C & CR
-          C:::mark2 --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6,font-size:smaller;
-          classDef mark1 fill:#69f,stroke:#37f,color:#eee,font-size:smaller;
-          classDef mark2 fill:#69f,stroke:#37f,font-size:smaller;
+        canvas = drawFamilyTree(root=("root", ), marked=("dots", "grandParent", "parent"))
 
    Annotation
    Type Hint
@@ -80,20 +58,26 @@ Glossary
      A *base-class* is an ancestor class for other classes derived therefrom by :term:`inheritance`. A class derived
      from more than one has a primary base-class and, usually, one or more :term:`mixin-classes <Mixin>`.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Base-class in a class hierarchy.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          B(BaseClass)
-          C(Class)
-          I1(Instance);I2(Instance)
+        from pyTooling.Graph.Layout import LayoutDirection
+        from GraphDrawing           import drawGraph
 
-          B:::mark1 --> C:::mark2 -..-> I1 & I2
-
-          classDef node font-size:smaller;
-          classDef mark1 fill:#69f,stroke:#37f,color:#eee,font-size:smaller;
-          classDef mark2 fill:#69f,stroke:#37f,font-size:smaller;
+        canvas = drawGraph(
+          {
+            "base":      "BaseClass",
+            "class":     "Class",
+            "instance1": "Instance",
+            "instance2": "Instance"
+          },
+          (("base", "class"), ),
+          dashed=(("class", "instance1"), ("class", "instance2")),
+          root=("base", ),
+          marked=("class", ),
+          direction=LayoutDirection.TopToBottom,
+          mergeEdges=True
+        )
 
    Basic Authentication
      The *basic* scheme of :rfc:`7617` authorizes a request with a user name and a password, base64-encoded in the
@@ -139,36 +123,12 @@ Glossary
    Child
      *Children* are all direct successors of a :term:`node`.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Children of the current node are marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          EL:::mark2
-          E:::mark2
-          ER:::mark2
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("child1", "child2", "child3"))
 
    CLIOption
      A *CLI option* is an argument a program **accepts**: it is declared once, as a nested class of a
@@ -277,24 +237,19 @@ Glossary
      A *directed acyclic graph* (DAG) is a :term:`directed graph <DG>` without backward edges and therefore free of
      cycles.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: A directed acyclic graph.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph LR
-          A(A); B(B); C(C); D(D); E(E); F(F); G(G); H(H); I(I); J(J); K(K)
+        from GraphDrawing import drawGraph
 
-          A --> B & C & D
-          B --> E & F
-          C --> E & G
-          D --> G & F
-          E --> H
-          F --> H & I
-          G --> I
-          H --> J & K
-          I --> K & J
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
+        canvas = drawGraph(
+          {name: name for name in "ABCDEFGHIJK"},
+          (
+            ("A", "B"), ("A", "C"), ("A", "D"), ("B", "E"), ("B", "F"), ("C", "E"),
+            ("C", "G"), ("D", "G"), ("D", "F"), ("E", "H"), ("F", "H"), ("F", "I"),
+            ("G", "I"), ("H", "J"), ("H", "K"), ("I", "K"), ("I", "J")
+          )
+        )
 
    Descriptor
      A :external+python:term:`descriptor` is an object that defines what reading, writing or deleting an attribute
@@ -331,21 +286,20 @@ Glossary
    DG
      A *directed graph* (DG) is a :term:`graph` where all :term:`edges <edge>` have a direction.
 
-     .. mermaid::
-        :caption: A directed graph with cycles (one cycle is denoted by dotted edges).
+     .. pytooling:canvas::
+        :caption: A directed graph with cycles (one cycle is denoted by dashed edges).
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph LR
-          A(A); B(B); C(C); D(D); E(E); F(F) ; G(G); H(H); I(I)
+        from GraphDrawing import drawGraph
 
-          A -.-> B -.-> E
-          G --> F
-          A --> C --> G --> H --> D
-          D -.-> A
-          D & F --> B
-          I ---> E -.-> F -.-> D
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
+        canvas = drawGraph(
+          {name: name for name in "ABCDEFGHI"},
+          (
+            ("G", "F"), ("A", "C"), ("C", "G"), ("G", "H"), ("H", "D"), ("D", "B"),
+            ("F", "B"), ("I", "E")
+          ),
+          dashed=(("A", "B"), ("B", "E"), ("E", "F"), ("F", "D"), ("D", "A")),
+          entryPoints=("A", "I")
+        )
 
    Decorator
      A :external+python:term:`decorator` is a callable applied to a function, method or class with the ``@``
@@ -386,38 +340,12 @@ Glossary
      *Descendants* are all direct and indirect successors of a :term:`node` (:term:`child nodes <child>` and child
      nodes thereof a.k.a. :term:`grandchild`, grand-grandchildren, ...).
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Descendants of the current node are marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          EL:::mark2
-          E:::mark2
-          ER:::mark2
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-          F1:::mark2
-          F2:::mark2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("child1", "child2", "child3", "grandChild1", "grandChild2"))
 
    Edge
      An *edge* is a relation from :term:`vertex` to vertex in a :term:`graph` - :class:`pyTooling.Graph.Edge`, or
@@ -490,21 +418,12 @@ Glossary
      :mod:`pyTooling.Graph` implements one, with :class:`~pyTooling.Graph.Vertex`, :class:`~pyTooling.Graph.Edge`
      and :class:`~pyTooling.Graph.Subgraph`.
 
-     .. mermaid::
-        :caption: A directed graph with backward-edges denoted by dotted vertex relations.
+     .. pytooling:canvas::
+        :caption: A directed graph with backward-edges denoted by dashed lines.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph LR
-          A(A); B(B); C(C); D(D); E(E); F(F) ; G(G); H(H); I(I)
+        from GraphDrawing import drawExampleGraph
 
-          A --> B --> E
-          G --> F
-          A --> C --> G --> H --> D
-          D -.-> A
-          D & F -.-> B
-          I ---> E --> F --> D
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
+        canvas = drawExampleGraph()
 
    Graphviz
      Open source graph visualization software: it reads a graph written in its *DOT* language and lays it out with one
@@ -522,67 +441,23 @@ Glossary
      *Grandchildren* are direct successors of a node's :term:`children <child>` and therefore indirect successors of
      a :term:`node`.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Grandchildren of the current node are marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-          F1:::mark2
-          F2:::mark2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("grandChild1", "grandChild2"))
 
    Grandparent
      A *grandparent* is direct predecessor of a node's :term:`parent` and therefore indirect predecessor of a
      :term:`node`.
 
-     .. mermaid::
-        :caption: Grandparent of the current node are marked in blue.
+     .. pytooling:canvas::
+        :caption: Grandparent of the current node is marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B:::mark2 --> CL & C & CR
-          C --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("grandParent", ))
 
    Hardlink
      A :wiki:`hard link <Hard_link>` is a second directory entry for the **same** file content. Both entries are equal -
@@ -729,26 +604,38 @@ Glossary
      fields and implements the :term:`abstract class`, :term:`mixin` and :term:`singleton` behaviour this glossary
      describes - see :ref:`META`.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Relation of meta-classes, classes and instances.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          T(type)
-          ET(MetaClass)
-          B(BaseClass)
-          M(Mixin)
-          C(Class)
-          I1(Instance);I2(Instance)
+        from pyTooling.Graph.Layout import LayoutDirection
+        from GraphDrawing           import drawGraph
 
-          T --> T
-          T:::mark1 --> ET:::mark1 -.class definition.-> B
-          B:::mark2 --inheritance--> C:::mark2 -.instantiation..-> I1 & I2
-          M --inheritance--> C
-
-          classDef node font-size:smaller;
-          classDef mark1 fill:#69f,stroke:#37f,color:#eee,font-size:smaller;
-          classDef mark2 fill:#69f,stroke:#37f,font-size:smaller;
+        canvas = drawGraph(
+          {
+            "type":      "type",
+            "meta":      "MetaClass",
+            "base":      "BaseClass",
+            "mixin":     "Mixin",
+            "class":     "Class",
+            "instance1": "Instance",
+            "instance2": "Instance"
+          },
+          (("type", "type"), ("base", "class"), ("mixin", "class")),
+          dashed=(
+            ("type", "meta"), ("meta", "base"), ("class", "instance1"),
+            ("class", "instance2")
+          ),
+          edgeLabels={
+            ("meta", "base"):       "class definition",
+            ("base", "class"):      "inheritance",
+            ("mixin", "class"):     "inheritance",
+            ("class", "instance1"): "instantiation",
+            ("class", "instance2"): "instantiation"
+          },
+          root=("type", "meta"),
+          marked=("base", "class"),
+          direction=LayoutDirection.TopToBottom
+        )
 
    MinGW
      *Minimalist GNU for Windows* is a toolchain building native Windows programs with the GNU compilers. The
@@ -889,33 +776,12 @@ Glossary
    Parent
      A *parent* is direct predecessor of a :term:`node`.
 
-     .. mermaid::
-        :caption: Parent of the current node are marked in blue.
+     .. pytooling:canvas::
+        :caption: Parent of the current node is marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C:::mark2 --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("parent", ))
 
    Path
    Path Flavour
@@ -1007,37 +873,12 @@ Glossary
      Left relatives are left siblings and all their descendants, whereas right relatives are right siblings and all
      their descendants.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Relatives of the current node are marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C --> DL & D & DR
-          DL:::mark2 --> ELN1 & ELN2
-          ELN1:::mark2
-          ELN2:::mark2
-          D:::cur --> EL & E & ER
-          DR:::mark2 --> ERN1 & ERN2
-          ERN1:::mark2
-          ERN2:::mark2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("sibling1", "sibling2", "niece1", "nephew1", "niece2", "nephew2"))
 
    Requirement
    Requirements File
@@ -1072,33 +913,12 @@ Glossary
    Root
      All :term:`nodes <node>` in a :term:`tree` have one common :term:`ancestor` called *root*.
 
-     .. mermaid::
-        :caption: Root of the current node are marked in blue.
+     .. pytooling:canvas::
+        :caption: Root of the current node is marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R:::mark1 --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C --> DL & D & DR
-          DL --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          DR --> ERN1 & ERN2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark1 fill:#69f,stroke:#37f,color:#eee;
+        canvas = drawFamilyTree(root=("root", ))
 
    Runner
    Runner Group
@@ -1154,33 +974,12 @@ Glossary
    Sibling
      *Siblings* are all direct :term:`child nodes <child>` of a node's :term:`parent` node except itself.
 
-     .. mermaid::
+     .. pytooling:canvas::
         :caption: Siblings of the current node are marked in blue.
 
-        %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-        graph TD
-          R(Root)
-          A(...)
-          BL(Node); B(GrandParent); BR(Node)
-          CL(Uncle); C(Parent); CR(Aunt)
-          DL(Sibling); D(Node);  DR(Sibling)
-          ELN1(Niece); ELN2(Nephew)
-          EL(Child);   E(Child); ER(Child);
-          ERN1(Niece);ERN2(Nephew)
-          F1(GrandChild); F2(GrandChild)
+        from GraphDrawing import drawFamilyTree
 
-          R --> A
-          A --> BL & B & BR
-          B --> CL & C & CR
-          C --> DL & D & DR
-          DL:::mark2 --> ELN1 & ELN2
-          D:::cur --> EL & E & ER
-          DR:::mark2 --> ERN1 & ERN2
-          E --> F1 & F2
-
-          classDef node fill:#eee,stroke:#777,font-size:smaller;
-          classDef cur fill:#9e9,stroke:#6e6;
-          classDef mark2 fill:#69f,stroke:#37f;
+        canvas = drawFamilyTree(marked=("sibling1", "sibling2"))
 
    Singleton
      The :wiki:`singleton design pattern <Singleton_pattern>` ensures only a single instance of a class to exist. If

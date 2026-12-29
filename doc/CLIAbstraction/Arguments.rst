@@ -34,68 +34,47 @@ double dash* - ``--flag=value`` - and that is the whole name.
 Overview
 ********
 
-.. mermaid::
+.. pytooling:canvas::
 
-   graph LR;
-     CLA[CommandLineArgument]
-     style CLA stroke-dasharray: 5 5
+   from GraphDrawing import drawGraph
 
-     EA[ExecutableArgument]
-
-     NA[NamedArgument]
-     style NA stroke-dasharray: 5 5
-
-     VA[ValuedArgument]
-     style VA stroke-dasharray: 5 5
-
-     NVA[NamedAndValuedArgument]
-     style NVA stroke-dasharray: 5 5
-
-     BF[BooleanFlag]
-     style NVA stroke-dasharray: 5 5
-
-     NTA[NamedTupledArgument]
-     style NTA stroke-dasharray: 5 5
-
-     NKVPA[NamedKeyValuePairsArgument]
-     style NKVPA stroke-dasharray: 5 5
-
-     CLA ----> EA
-     CLA --> NA
-     CLA --> VA
-     NA --> NVA
-     VA --> NVA
-     NA --> BF
-     VA --> BF
-     NA --> NTA
-     VA --> NTA
-     NA --> NKVPA
-     VA --> NKVPA
-
-     CA["<b>CommandArgument</b><br/><div style='font-family: monospace'>command</div>"]
-     FA[FlagArgument]
-     style FA stroke-dasharray: 5 5
-
-     NA ---> CA
-     NA ---> FA
-
-     SA["<b>StringArgument</b><br/><div style='font-family: monospace'>value</div>"]
-     SLA["<b>StringListArgument</b><br/><div style='font-family: monospace'>value1 value2</div>"]
-     PA["<b>PathArgument</b><br/><div style='font-family: monospace'>file1.txt</div>"]
-     PLA["<b>PathListArgument</b><br/><div style='font-family: monospace'>file1.txt file2.txt</div>"]
-
-     VA ---> SA
-     VA ---> SLA
-     VA ---> PA
-     VA ---> PLA
-
-     NVFA["<b>NamedAndValuedFlagArgument</b><br/><div style='font-family: monospace'>output=file.txt</div>"]
-     style NVFA stroke-dasharray: 5 5
-     NOVFA["<b>NamedAndOptionalValuedFlagArgument</b><br/><div style='font-family: monospace'>output=file.txt</div>"]
-     style NOVFA stroke-dasharray: 5 5
-
-     NVA --> NVFA
-     NVA --> NOVFA
+   canvas = drawGraph(
+     {
+       "CommandLineArgument":                "CommandLineArgument",
+       "ExecutableArgument":                 "ExecutableArgument",
+       "NamedArgument":                      "NamedArgument",
+       "ValuedArgument":                     "ValuedArgument",
+       "NamedAndValuedArgument":             "NamedAndValuedArgument",
+       "BooleanFlag":                        "BooleanFlag",
+       "NamedTupledArgument":                "NamedTupledArgument",
+       "NamedKeyValuePairsArgument":         "NamedKeyValuePairsArgument",
+       "CommandArgument":                    "CommandArgument\ncommand",
+       "FlagArgument":                       "FlagArgument",
+       "StringArgument":                     "StringArgument\nvalue",
+       "StringListArgument":                 "StringListArgument\nvalue1 value2",
+       "PathArgument":                       "PathArgument\nfile1.txt",
+       "PathListArgument":                   "PathListArgument\nfile1.txt file2.txt",
+       "NamedAndValuedFlagArgument":         "NamedAndValuedFlagArgument\noutput=file.txt",
+       "NamedAndOptionalValuedFlagArgument": "NamedAndOptionalValuedFlagArgument\noutput=file.txt"
+     },
+     (
+       ("CommandLineArgument", "ExecutableArgument"),
+       ("CommandLineArgument", "NamedArgument"),
+       ("CommandLineArgument", "ValuedArgument"),
+       ("NamedArgument", "NamedAndValuedArgument"),
+       ("ValuedArgument", "NamedAndValuedArgument"), ("NamedArgument", "BooleanFlag"),
+       ("ValuedArgument", "BooleanFlag"), ("NamedArgument", "NamedTupledArgument"),
+       ("ValuedArgument", "NamedTupledArgument"),
+       ("NamedArgument", "NamedKeyValuePairsArgument"),
+       ("ValuedArgument", "NamedKeyValuePairsArgument"),
+       ("NamedArgument", "CommandArgument"), ("NamedArgument", "FlagArgument"),
+       ("ValuedArgument", "StringArgument"), ("ValuedArgument", "StringListArgument"),
+       ("ValuedArgument", "PathArgument"), ("ValuedArgument", "PathListArgument"),
+       ("NamedAndValuedArgument", "NamedAndValuedFlagArgument"),
+       ("NamedAndValuedArgument", "NamedAndOptionalValuedFlagArgument")
+     ),
+     abstract=("CommandLineArgument", "NamedArgument", "ValuedArgument", "NamedAndValuedArgument", "BooleanFlag", "NamedTupledArgument", "NamedKeyValuePairsArgument", "FlagArgument", "NamedAndValuedFlagArgument", "NamedAndOptionalValuedFlagArgument")
+   )
 
 
 .. _CLIABS/Arguments/WithPrefix:
@@ -270,17 +249,27 @@ is assigned ``None``, and its place in the assembled list follows the order the 
 :class:`~pyTooling.CLIAbstraction.Command.CommandArgument` writes the bare word, which is what most modern tools
 expect. The three prefixed variants exist for programs that spell a command like a flag.
 
-.. mermaid::
+.. pytooling:canvas::
 
-   graph LR;
-     CLA[CommandLineArgument]
-     style CLA stroke-dasharray: 5 5
-     CLA --> NA[NamedArgument]
-     style NA stroke-dasharray: 5 5
-     NA --> CA["<b>CommandArgument</b><br/><div style='font-family: monospace'>command</div>"];
-     CA --> SCA["<b>ShortCommand</b><br/><div style='font-family: monospace'>-command</div>"];
-     CA --> LCA["<b>LongCommand</b><br/><div style='font-family: monospace'>--command</div>"];
-     CA --> WCA["<b>WindowsCommand</b><br/><div style='font-family: monospace'>/command</div>"];
+   from GraphDrawing import drawGraph
+
+   canvas = drawGraph(
+     {
+       "CommandLineArgument": "CommandLineArgument",
+       "NamedArgument":       "NamedArgument",
+       "CommandArgument":     "CommandArgument\ncommand",
+       "ShortCommand":        "ShortCommand\n-command",
+       "LongCommand":         "LongCommand\n--command",
+       "WindowsCommand":      "WindowsCommand\n/command"
+     },
+     (
+       ("CommandLineArgument", "NamedArgument"), ("NamedArgument", "CommandArgument"),
+       ("CommandArgument", "ShortCommand"), ("CommandArgument", "LongCommand"),
+       ("CommandArgument", "WindowsCommand")
+     ),
+     abstract=("CommandLineArgument", "NamedArgument"),
+     mergeEdges=True
+   )
 
 
 Flag
@@ -293,18 +282,27 @@ true.
 
 .. rubric:: Variants
 
-.. mermaid::
+.. pytooling:canvas::
 
-   graph LR;
-     CLA[CommandLineArgument]
-     style CLA stroke-dasharray: 5 5
-     CLA --> NA[NamedArgument]
-     style NA stroke-dasharray: 5 5
-     NA --> FA[FlagArgument]
-     style FA stroke-dasharray: 5 5
-     FA --> SFA["<b>ShortFlag</b><br/><div style='font-family: monospace'>-flag</div>"]
-     FA --> LFA["<b>LongFlag</b><br/><div style='font-family: monospace'>--flag</div>"]
-     FA --> WFA["<b>WindowsFlag</b><br/><div style='font-family: monospace'>/flag</div>"]
+   from GraphDrawing import drawGraph
+
+   canvas = drawGraph(
+     {
+       "CommandLineArgument": "CommandLineArgument",
+       "NamedArgument":       "NamedArgument",
+       "FlagArgument":        "FlagArgument",
+       "ShortFlag":           "ShortFlag\n-flag",
+       "LongFlag":            "LongFlag\n--flag",
+       "WindowsFlag":         "WindowsFlag\n/flag"
+     },
+     (
+       ("CommandLineArgument", "NamedArgument"), ("NamedArgument", "FlagArgument"),
+       ("FlagArgument", "ShortFlag"), ("FlagArgument", "LongFlag"),
+       ("FlagArgument", "WindowsFlag")
+     ),
+     abstract=("CommandLineArgument", "NamedArgument", "FlagArgument"),
+     mergeEdges=True
+   )
 
 
 Flag with Value

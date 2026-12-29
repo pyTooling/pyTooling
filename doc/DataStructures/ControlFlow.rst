@@ -17,23 +17,41 @@ C++ function, or a Python code object. The calls between functions are described
    :depth: 2
 
 .. rubric:: Example Control Flow Graph:
-.. mermaid::
+.. pytooling:canvas::
    :caption: The control flow graph of a loop holding an ``if``/``else``, numbered like GCC numbers its blocks.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph TD
-     E(["entry"]); X(["exit"])
-     B2["2: s = 0; i = 0"]; B3{"3: i < n"}; B4{"4: i % 2"}
-     B5["5: s += i"]; B6["6: s -= i"]; B7["7: i++"]; B8["8: return s"]
+   from pyTooling.Graph.Layout import LayoutDirection
+   from GraphDrawing           import drawGraph
 
-     E --> B2 --> B3
-     B3 -->|FallThrough| B4
-     B3 -->|Jump| B8 --> X
-     B4 -->|FallThrough| B5 -->|Jump| B7
-     B4 -->|Jump| B6 --> B7
-     B7 -->|Jump| B3
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
+   canvas = drawGraph(
+     {
+       "entry": "entry",
+       "2":     "2: s = 0; i = 0",
+       "3":     "3: i < n",
+       "4":     "4: i % 2",
+       "5":     "5: s += i",
+       "6":     "6: s -= i",
+       "7":     "7: i++",
+       "8":     "8: return s",
+       "exit":  "exit"
+     },
+     (
+       ("entry", "2"), ("2", "3"), ("3", "4"), ("3", "8"), ("8", "exit"), ("4", "5"),
+       ("5", "7"), ("4", "6"), ("6", "7"), ("7", "3")
+     ),
+     edgeLabels={
+       ("3", "4"): "FallThrough",
+       ("3", "8"): "Jump",
+       ("4", "5"): "FallThrough",
+       ("4", "6"): "Jump",
+       ("5", "7"): "Jump",
+       ("7", "3"): "Jump"
+     },
+     entryPoints=("entry", ),
+     rounded=("entry", "exit"),
+     decision=("3", "4"),
+     direction=LayoutDirection.TopToBottom
+   )
 
 .. code-block:: C
 

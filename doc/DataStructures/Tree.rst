@@ -21,33 +21,12 @@ The :mod:`pyTooling.Tree` package provides fast and simple tree data structure b
    :depth: 3
 
 .. rubric:: Example Tree:
-.. mermaid::
-   :caption: Root of the current node are marked in blue.
+.. pytooling:canvas::
+   :caption: Root of the current node is marked in blue.
 
-   %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%
-   graph TD
-     R(Root)
-     A(...)
-     BL(Node); B(GrandParent); BR(Node)
-     CL(Uncle); C(Parent); CR(Aunt)
-     DL(Sibling); D(Node);  DR(Sibling)
-     ELN1(Niece); ELN2(Nephew)
-     EL(Child);   E(Child); ER(Child);
-     ERN1(Niece);ERN2(Nephew)
-     F1(GrandChild); F2(GrandChild)
+   from GraphDrawing import drawFamilyTree
 
-     R:::mark1 --> A
-     A --> BL & B & BR
-     B --> CL & C & CR
-     C --> DL & D & DR
-     DL --> ELN1 & ELN2
-     D:::cur --> EL & E & ER
-     DR --> ERN1 & ERN2
-     E --> F1 & F2
-
-     classDef node fill:#eee,stroke:#777,font-size:smaller;
-     classDef cur fill:#9e9,stroke:#6e6;
-     classDef mark1 fill:#69f,stroke:#37f,color:#eee;
+   canvas = drawFamilyTree(root=("root", ))
 
 .. rubric:: Comprehensive Example:
 
@@ -418,33 +397,33 @@ the root node. If the top-down direction is needed, see :ref:`STRUCT/Tree/Path` 
 +-----------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 | Python Code                                         | Diagram                                                                                                             |
 +=====================================================+=====================================================================================================================+
-| .. rubric:: Tree Construction:                      | .. mermaid::                                                                                                        |
+| .. rubric:: Tree Construction:                      | .. pytooling:canvas::                                                                                               |
 | .. code-block:: python                              |                                                                                                                     |
-|                                                     |    %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%  |
-|    # Create an example tree                         |    graph TD                                                                                                         |
-|    root =        Node(nodeID=0)                     |      R(Root)                                                                                                        |
-|    dots =        Node(nodeID=1, parent=root)        |      A(...)                                                                                                         |
-|    node1 =       Node(nodeID=2, parent=dots)        |      BL(Node); B(GrandParent); BR(Node)                                                                             |
-|    grandParent = Node(nodeID=3, parent=dots)        |      CL(Uncle); C(Parent); CR(Aunt)                                                                                 |
-|    node2 =       Node(nodeID=4, parent=dots)        |      DL(Sibling); D(Node);  DR(Sibling)                                                                             |
-|    uncle =       Node(nodeID=5, parent=grandParent) |      ELN1(Niece); ELN2(Nephew)                                                                                      |
-|    parent =      Node(nodeID=6, parent=grandParent) |      EL(Child);   E(Child); ER(Child);                                                                              |
-|    aunt =        Node(nodeID=7, parent=grandParent) |      ERN1(Niece);ERN2(Nephew)                                                                                       |
-|    sibling1 =    Node(nodeID=8, parent=parent)      |      F1(GrandChild); F2(GrandChild)                                                                                 |
+|                                                     |    from GraphDrawing import drawFamilyTree                                                                          |
+|    # Create an example tree                         |                                                                                                                     |
+|    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(root=("root", ), marked=("dots", "grandParent", "parent"))                               |
+|    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
+|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
+|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
+|    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
+|    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
+|    sibling1 =    Node(nodeID=8, parent=parent)      |                                                                                                                     |
 |    me =          Node(nodeID=9, parent=parent)      |                                                                                                                     |
-|    sibling2 =    Node(nodeID=10, parent=parent)     |      R:::mark1 --> A                                                                                                |
-|    niece1 =      Node(nodeID=11, parent=sibling1)   |      A:::mark2 --> BL & B & BR                                                                                      |
-|    nephew1 =     Node(nodeID=12, parent=sibling1)   |      B:::mark2 --> CL & C & CR                                                                                      |
-|    child1 =      Node(nodeID=13, parent=me)         |      C:::mark2 --> DL & D & DR                                                                                      |
-|    child2 =      Node(nodeID=14, parent=me)         |      DL --> ELN1 & ELN2                                                                                             |
-|    child3 =      Node(nodeID=15, parent=me)         |      D:::cur --> EL & E & ER                                                                                        |
-|    niece2 =      Node(nodeID=16, parent=sibling2)   |      DR --> ERN1 & ERN2                                                                                             |
-|    nephew2 =     Node(nodeID=17, parent=sibling2)   |      E --> F1 & F2                                                                                                  |
+|    sibling2 =    Node(nodeID=10, parent=parent)     |                                                                                                                     |
+|    niece1 =      Node(nodeID=11, parent=sibling1)   |                                                                                                                     |
+|    nephew1 =     Node(nodeID=12, parent=sibling1)   |                                                                                                                     |
+|    child1 =      Node(nodeID=13, parent=me)         |                                                                                                                     |
+|    child2 =      Node(nodeID=14, parent=me)         |                                                                                                                     |
+|    child3 =      Node(nodeID=15, parent=me)         |                                                                                                                     |
+|    niece2 =      Node(nodeID=16, parent=sibling2)   |                                                                                                                     |
+|    nephew2 =     Node(nodeID=17, parent=sibling2)   |                                                                                                                     |
 |    grandChild1 = Node(nodeID=18, parent=child2)     |                                                                                                                     |
-|    grandChild2 = Node(nodeID=19, parent=child2)     |      classDef node fill:#eee,stroke:#777,font-size:smaller;                                                         |
-|                                                     |      classDef cur fill:#9e9,stroke:#6e6;                                                                            |
-| .. rubric:: Usage                                   |      classDef mark1 fill:#69f,stroke:#37f,color:#eee;                                                               |
-| .. code-block:: python                              |      classDef mark2 fill:#69f,stroke:#37f;                                                                          |
+|    grandChild2 = Node(nodeID=19, parent=child2)     |                                                                                                                     |
+|                                                     |                                                                                                                     |
+| .. rubric:: Usage                                   |                                                                                                                     |
+| .. code-block:: python                              |                                                                                                                     |
 |                                                     |                                                                                                                     |
 |    # Walk bottom-up all the way to root             |                                                                                                                     |
 |    for node in me.GetAncestors():                   |                                                                                                                     |
@@ -471,33 +450,33 @@ ancestors of two nodes in a tree. It iterates from root node top-down until the 
 +---------------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 | Python Code                                             | Diagram                                                                                                             |
 +=========================================================+=====================================================================================================================+
-| .. rubric:: Tree Construction:                          | .. mermaid::                                                                                                        |
+| .. rubric:: Tree Construction:                          | .. pytooling:canvas::                                                                                               |
 | .. code-block:: python                                  |                                                                                                                     |
-|                                                         |    %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%  |
-|    # Create an example tree                             |    graph TD                                                                                                         |
-|    root =        Node(nodeID=0)                         |      R(Root)                                                                                                        |
-|    dots =        Node(nodeID=1, parent=root)            |      A(...)                                                                                                         |
-|    node1 =       Node(nodeID=2, parent=dots)            |      BL(Node); B(GrandParent); BR(Node)                                                                             |
-|    grandParent = Node(nodeID=3, parent=dots)            |      CL(Uncle); C(Parent); CR(Aunt)                                                                                 |
-|    node2 =       Node(nodeID=4, parent=dots)            |      DL(Sibling); D(Node);  DR(Sibling)                                                                             |
-|    uncle =       Node(nodeID=5, parent=grandParent)     |      ELN1(Niece); ELN2(Nephew)                                                                                      |
-|    parent =      Node(nodeID=6, parent=grandParent)     |      EL(Child);   E(Child); ER(Child);                                                                              |
-|    aunt =        Node(nodeID=7, parent=grandParent)     |      ERN1(Niece);ERN2(Nephew)                                                                                       |
-|    sibling1 =    Node(nodeID=8, parent=parent)          |      F1(GrandChild); F2(GrandChild)                                                                                 |
+|                                                         |    from GraphDrawing import drawFamilyTree                                                                          |
+|    # Create an example tree                             |                                                                                                                     |
+|    root =        Node(nodeID=0)                         |    canvas = drawFamilyTree(                                                                                         |
+|    dots =        Node(nodeID=1, parent=root)            |      root=("root", ),                                                                                               |
+|    node1 =       Node(nodeID=2, parent=dots)            |      current=("nephew1", "grandChild2"),                                                                            |
+|    grandParent = Node(nodeID=3, parent=dots)            |      marked=("dots", "grandParent", "parent")                                                                       |
+|    node2 =       Node(nodeID=4, parent=dots)            |    )                                                                                                                |
+|    uncle =       Node(nodeID=5, parent=grandParent)     |                                                                                                                     |
+|    parent =      Node(nodeID=6, parent=grandParent)     |                                                                                                                     |
+|    aunt =        Node(nodeID=7, parent=grandParent)     |                                                                                                                     |
+|    sibling1 =    Node(nodeID=8, parent=parent)          |                                                                                                                     |
 |    me =          Node(nodeID=9, parent=parent)          |                                                                                                                     |
-|    sibling2 =    Node(nodeID=10, parent=parent)         |      R:::mark1 --> A                                                                                                |
-|    niece1 =      Node(nodeID=11, parent=sibling1)       |      A:::mark2 --> BL & B & BR                                                                                      |
-|    nephew1 =     Node(nodeID=12, parent=sibling1)       |      B:::mark2 --> CL & C & CR                                                                                      |
-|    child1 =      Node(nodeID=13, parent=me)             |      C:::mark2 --> DL & D & DR                                                                                      |
-|    child2 =      Node(nodeID=14, parent=me)             |      DL --> ELN1 & ELN2                                                                                             |
-|    child3 =      Node(nodeID=15, parent=me)             |      D --> EL & E & ER                                                                                              |
-|    niece2 =      Node(nodeID=16, parent=sibling2)       |      DR --> ERN1 & ERN2                                                                                             |
-|    nephew2 =     Node(nodeID=17, parent=sibling2)       |      E --> F1 & F2                                                                                                  |
-|    grandChild1 = Node(nodeID=18, parent=child2)         |      ELN2:::cur; F2:::cur                                                                                           |
-|    grandChild2 = Node(nodeID=19, parent=child2)         |      classDef node fill:#eee,stroke:#777,font-size:smaller;                                                         |
-|                                                         |      classDef cur fill:#9e9,stroke:#6e6;                                                                            |
-| .. rubric:: Usage                                       |      classDef mark1 fill:#69f,stroke:#37f,color:#eee;                                                               |
-| .. code-block:: python                                  |      classDef mark2 fill:#69f,stroke:#37f;                                                                          |
+|    sibling2 =    Node(nodeID=10, parent=parent)         |                                                                                                                     |
+|    niece1 =      Node(nodeID=11, parent=sibling1)       |                                                                                                                     |
+|    nephew1 =     Node(nodeID=12, parent=sibling1)       |                                                                                                                     |
+|    child1 =      Node(nodeID=13, parent=me)             |                                                                                                                     |
+|    child2 =      Node(nodeID=14, parent=me)             |                                                                                                                     |
+|    child3 =      Node(nodeID=15, parent=me)             |                                                                                                                     |
+|    niece2 =      Node(nodeID=16, parent=sibling2)       |                                                                                                                     |
+|    nephew2 =     Node(nodeID=17, parent=sibling2)       |                                                                                                                     |
+|    grandChild1 = Node(nodeID=18, parent=child2)         |                                                                                                                     |
+|    grandChild2 = Node(nodeID=19, parent=child2)         |                                                                                                                     |
+|                                                         |                                                                                                                     |
+| .. rubric:: Usage                                       |                                                                                                                     |
+| .. code-block:: python                                  |                                                                                                                     |
 |                                                         |                                                                                                                     |
 |    # Walk bottom-up all the way to root                 |                                                                                                                     |
 |    for node in nephew1.GetCommonAncestors(grandChild2): |                                                                                                                     |
@@ -534,33 +513,33 @@ A node object supports returning children either as a tuple via a property or as
 +-----------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 | Python Code                                         | Diagram                                                                                                             |
 +=====================================================+=====================================================================================================================+
-| .. rubric:: Tree Construction:                      | .. mermaid::                                                                                                        |
+| .. rubric:: Tree Construction:                      | .. pytooling:canvas::                                                                                               |
 | .. code-block:: python                              |                                                                                                                     |
-|                                                     |    %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%  |
-|    # Create an example tree                         |    graph TD                                                                                                         |
-|    root =        Node(nodeID=0)                     |      R(Root)                                                                                                        |
-|    dots =        Node(nodeID=1, parent=root)        |      A(...)                                                                                                         |
-|    node1 =       Node(nodeID=2, parent=dots)        |      BL(Node); B(GrandParent); BR(Node)                                                                             |
-|    grandParent = Node(nodeID=3, parent=dots)        |      CL(Uncle); C(Parent); CR(Aunt)                                                                                 |
-|    node2 =       Node(nodeID=4, parent=dots)        |      DL(Sibling); D(Node);  DR(Sibling)                                                                             |
-|    uncle =       Node(nodeID=5, parent=grandParent) |      ELN1(Niece); ELN2(Nephew)                                                                                      |
-|    parent =      Node(nodeID=6, parent=grandParent) |      EL(Child);   E(Child); ER(Child);                                                                              |
-|    aunt =        Node(nodeID=7, parent=grandParent) |      ERN1(Niece);ERN2(Nephew)                                                                                       |
-|    sibling1 =    Node(nodeID=8, parent=parent)      |      F1(GrandChild); F2(GrandChild)                                                                                 |
+|                                                     |    from GraphDrawing import drawFamilyTree                                                                          |
+|    # Create an example tree                         |                                                                                                                     |
+|    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("child1", "child2", "child3"))                                                   |
+|    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
+|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
+|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
+|    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
+|    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
+|    sibling1 =    Node(nodeID=8, parent=parent)      |                                                                                                                     |
 |    me =          Node(nodeID=9, parent=parent)      |                                                                                                                     |
-|    sibling2 =    Node(nodeID=10, parent=parent)     |      R --> A                                                                                                        |
-|    niece1 =      Node(nodeID=11, parent=sibling1)   |      A --> BL & B & BR                                                                                              |
-|    nephew1 =     Node(nodeID=12, parent=sibling1)   |      B --> CL & C & CR                                                                                              |
-|    child1 =      Node(nodeID=13, parent=me)         |      C --> DL & D & DR                                                                                              |
-|    child2 =      Node(nodeID=14, parent=me)         |      DL --> ELN1 & ELN2                                                                                             |
-|    child3 =      Node(nodeID=15, parent=me)         |      D:::cur --> EL & E & ER                                                                                        |
-|    niece2 =      Node(nodeID=16, parent=sibling2)   |      DR --> ERN1 & ERN2                                                                                             |
-|    nephew2 =     Node(nodeID=17, parent=sibling2)   |      E --> F1 & F2                                                                                                  |
-|    grandChild1 = Node(nodeID=18, parent=child2)     |      EL:::mark2; E:::mark2; ER:::mark2                                                                              |
-|    grandChild2 = Node(nodeID=19, parent=child2)     |      classDef node fill:#eee,stroke:#777,font-size:smaller;                                                         |
-|                                                     |      classDef cur fill:#9e9,stroke:#6e6;                                                                            |
-| .. rubric:: Usage                                   |      classDef mark1 fill:#69f,stroke:#37f,color:#eee;                                                               |
-| .. code-block:: python                              |      classDef mark2 fill:#69f,stroke:#37f;                                                                          |
+|    sibling2 =    Node(nodeID=10, parent=parent)     |                                                                                                                     |
+|    niece1 =      Node(nodeID=11, parent=sibling1)   |                                                                                                                     |
+|    nephew1 =     Node(nodeID=12, parent=sibling1)   |                                                                                                                     |
+|    child1 =      Node(nodeID=13, parent=me)         |                                                                                                                     |
+|    child2 =      Node(nodeID=14, parent=me)         |                                                                                                                     |
+|    child3 =      Node(nodeID=15, parent=me)         |                                                                                                                     |
+|    niece2 =      Node(nodeID=16, parent=sibling2)   |                                                                                                                     |
+|    nephew2 =     Node(nodeID=17, parent=sibling2)   |                                                                                                                     |
+|    grandChild1 = Node(nodeID=18, parent=child2)     |                                                                                                                     |
+|    grandChild2 = Node(nodeID=19, parent=child2)     |                                                                                                                     |
+|                                                     |                                                                                                                     |
+| .. rubric:: Usage                                   |                                                                                                                     |
+| .. code-block:: python                              |                                                                                                                     |
 |                                                     |                                                                                                                     |
 |    # Walk bottom-up all the way to root             |                                                                                                                     |
 |    for node in me.GetChildren():                    |                                                                                                                     |
@@ -593,33 +572,33 @@ due to the recursive behavior.
 +-----------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 | Python Code                                         | Diagram                                                                                                             |
 +=====================================================+=====================================================================================================================+
-| .. rubric:: Tree Construction:                      | .. mermaid::                                                                                                        |
+| .. rubric:: Tree Construction:                      | .. pytooling:canvas::                                                                                               |
 | .. code-block:: python                              |                                                                                                                     |
-|                                                     |    %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%  |
-|    # Create an example tree                         |    graph TD                                                                                                         |
-|    root =        Node(nodeID=0)                     |      R(Root)                                                                                                        |
-|    dots =        Node(nodeID=1, parent=root)        |      A(...)                                                                                                         |
-|    node1 =       Node(nodeID=2, parent=dots)        |      BL(Node); B(GrandParent); BR(Node)                                                                             |
-|    grandParent = Node(nodeID=3, parent=dots)        |      CL(Uncle); C(Parent); CR(Aunt)                                                                                 |
-|    node2 =       Node(nodeID=4, parent=dots)        |      DL(Sibling); D(Node);  DR(Sibling)                                                                             |
-|    uncle =       Node(nodeID=5, parent=grandParent) |      ELN1(Niece); ELN2(Nephew)                                                                                      |
-|    parent =      Node(nodeID=6, parent=grandParent) |      EL(Child);   E(Child); ER(Child);                                                                              |
-|    aunt =        Node(nodeID=7, parent=grandParent) |      ERN1(Niece);ERN2(Nephew)                                                                                       |
-|    sibling1 =    Node(nodeID=8, parent=parent)      |      F1(GrandChild); F2(GrandChild)                                                                                 |
+|                                                     |    from GraphDrawing import drawFamilyTree                                                                          |
+|    # Create an example tree                         |                                                                                                                     |
+|    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("child1", "child2", "child3", "grandChild1", "grandChild2"))                     |
+|    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
+|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
+|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
+|    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
+|    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
+|    sibling1 =    Node(nodeID=8, parent=parent)      |                                                                                                                     |
 |    me =          Node(nodeID=9, parent=parent)      |                                                                                                                     |
-|    sibling2 =    Node(nodeID=10, parent=parent)     |      R --> A                                                                                                        |
-|    niece1 =      Node(nodeID=11, parent=sibling1)   |      A --> BL & B & BR                                                                                              |
-|    nephew1 =     Node(nodeID=12, parent=sibling1)   |      B --> CL & C & CR                                                                                              |
-|    child1 =      Node(nodeID=13, parent=me)         |      C --> DL & D & DR                                                                                              |
-|    child2 =      Node(nodeID=14, parent=me)         |      DL --> ELN1 & ELN2                                                                                             |
-|    child3 =      Node(nodeID=15, parent=me)         |      D:::cur --> EL & E & ER                                                                                        |
-|    niece2 =      Node(nodeID=16, parent=sibling2)   |      DR --> ERN1 & ERN2                                                                                             |
-|    nephew2 =     Node(nodeID=17, parent=sibling2)   |      E --> F1 & F2                                                                                                  |
-|    grandChild1 = Node(nodeID=18, parent=child2)     |      EL:::mark2; E:::mark2; ER:::mark2; F1:::mark2; F2:::mark2                                                      |
-|    grandChild2 = Node(nodeID=19, parent=child2)     |      classDef node fill:#eee,stroke:#777,font-size:smaller;                                                         |
-|                                                     |      classDef cur fill:#9e9,stroke:#6e6;                                                                            |
-| .. rubric:: Usage                                   |      classDef mark1 fill:#69f,stroke:#37f,color:#eee;                                                               |
-| .. code-block:: python                              |      classDef mark2 fill:#69f,stroke:#37f;                                                                          |
+|    sibling2 =    Node(nodeID=10, parent=parent)     |                                                                                                                     |
+|    niece1 =      Node(nodeID=11, parent=sibling1)   |                                                                                                                     |
+|    nephew1 =     Node(nodeID=12, parent=sibling1)   |                                                                                                                     |
+|    child1 =      Node(nodeID=13, parent=me)         |                                                                                                                     |
+|    child2 =      Node(nodeID=14, parent=me)         |                                                                                                                     |
+|    child3 =      Node(nodeID=15, parent=me)         |                                                                                                                     |
+|    niece2 =      Node(nodeID=16, parent=sibling2)   |                                                                                                                     |
+|    nephew2 =     Node(nodeID=17, parent=sibling2)   |                                                                                                                     |
+|    grandChild1 = Node(nodeID=18, parent=child2)     |                                                                                                                     |
+|    grandChild2 = Node(nodeID=19, parent=child2)     |                                                                                                                     |
+|                                                     |                                                                                                                     |
+| .. rubric:: Usage                                   |                                                                                                                     |
+| .. code-block:: python                              |                                                                                                                     |
 |                                                     |                                                                                                                     |
 |    # Walk bottom-up all the way to root             |                                                                                                                     |
 |    for node in me.GetDescendants():                 |                                                                                                                     |
@@ -664,33 +643,33 @@ all siblings are returned or just siblings left from the current node (left sibl
 +-----------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 | Python Code                                         | Diagram                                                                                                             |
 +=====================================================+=====================================================================================================================+
-| .. rubric:: Tree Construction:                      | .. mermaid::                                                                                                        |
+| .. rubric:: Tree Construction:                      | .. pytooling:canvas::                                                                                               |
 | .. code-block:: python                              |                                                                                                                     |
-|                                                     |    %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%  |
-|    # Create an example tree                         |    graph TD                                                                                                         |
-|    root =        Node(nodeID=0)                     |      R(Root)                                                                                                        |
-|    dots =        Node(nodeID=1, parent=root)        |      A(...)                                                                                                         |
-|    node1 =       Node(nodeID=2, parent=dots)        |      BL(Node); B(GrandParent); BR(Node)                                                                             |
-|    grandParent = Node(nodeID=3, parent=dots)        |      CL(Uncle); C(Parent); CR(Aunt)                                                                                 |
-|    node2 =       Node(nodeID=4, parent=dots)        |      DL(Sibling); D(Node);  DR(Sibling)                                                                             |
-|    uncle =       Node(nodeID=5, parent=grandParent) |      ELN1(Niece); ELN2(Nephew)                                                                                      |
-|    parent =      Node(nodeID=6, parent=grandParent) |      EL(Child);   E(Child); ER(Child);                                                                              |
-|    aunt =        Node(nodeID=7, parent=grandParent) |      ERN1(Niece);ERN2(Nephew)                                                                                       |
-|    sibling1 =    Node(nodeID=8, parent=parent)      |      F1(GrandChild); F2(GrandChild)                                                                                 |
+|                                                     |    from GraphDrawing import drawFamilyTree                                                                          |
+|    # Create an example tree                         |                                                                                                                     |
+|    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("sibling1", "sibling2"))                                                         |
+|    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
+|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
+|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
+|    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
+|    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
+|    sibling1 =    Node(nodeID=8, parent=parent)      |                                                                                                                     |
 |    me =          Node(nodeID=9, parent=parent)      |                                                                                                                     |
-|    sibling2 =    Node(nodeID=10, parent=parent)     |      R --> A                                                                                                        |
-|    niece1 =      Node(nodeID=11, parent=sibling1)   |      A --> BL & B & BR                                                                                              |
-|    nephew1 =     Node(nodeID=12, parent=sibling1)   |      B --> CL & C & CR                                                                                              |
-|    child1 =      Node(nodeID=13, parent=me)         |      C --> DL & D & DR                                                                                              |
-|    child2 =      Node(nodeID=14, parent=me)         |      DL --> ELN1 & ELN2                                                                                             |
-|    child3 =      Node(nodeID=15, parent=me)         |      D:::cur --> EL & E & ER                                                                                        |
-|    niece2 =      Node(nodeID=16, parent=sibling2)   |      DR --> ERN1 & ERN2                                                                                             |
-|    nephew2 =     Node(nodeID=17, parent=sibling2)   |      E --> F1 & F2                                                                                                  |
-|    grandChild1 = Node(nodeID=18, parent=child2)     |      DL:::mark2; DR:::mark2                                                                                         |
-|    grandChild2 = Node(nodeID=19, parent=child2)     |      classDef node fill:#eee,stroke:#777,font-size:smaller;                                                         |
-|                                                     |      classDef cur fill:#9e9,stroke:#6e6;                                                                            |
-| .. rubric:: Usage                                   |      classDef mark1 fill:#69f,stroke:#37f,color:#eee;                                                               |
-| .. code-block:: python                              |      classDef mark2 fill:#69f,stroke:#37f;                                                                          |
+|    sibling2 =    Node(nodeID=10, parent=parent)     |                                                                                                                     |
+|    niece1 =      Node(nodeID=11, parent=sibling1)   |                                                                                                                     |
+|    nephew1 =     Node(nodeID=12, parent=sibling1)   |                                                                                                                     |
+|    child1 =      Node(nodeID=13, parent=me)         |                                                                                                                     |
+|    child2 =      Node(nodeID=14, parent=me)         |                                                                                                                     |
+|    child3 =      Node(nodeID=15, parent=me)         |                                                                                                                     |
+|    niece2 =      Node(nodeID=16, parent=sibling2)   |                                                                                                                     |
+|    nephew2 =     Node(nodeID=17, parent=sibling2)   |                                                                                                                     |
+|    grandChild1 = Node(nodeID=18, parent=child2)     |                                                                                                                     |
+|    grandChild2 = Node(nodeID=19, parent=child2)     |                                                                                                                     |
+|                                                     |                                                                                                                     |
+| .. rubric:: Usage                                   |                                                                                                                     |
+| .. code-block:: python                              |                                                                                                                     |
 |                                                     |                                                                                                                     |
 |    # Walk bottom-up all the way to root             |                                                                                                                     |
 |    for node in me.GetLeftSiblings():                |                                                                                                                     |
@@ -734,33 +713,33 @@ all relatives are returned or just relatives left from the current node (left re
 +-----------------------------------------------------+---------------------------------------------------------------------------------------------------------------------+
 | Python Code                                         | Diagram                                                                                                             |
 +=====================================================+=====================================================================================================================+
-| .. rubric:: Tree Construction:                      | .. mermaid::                                                                                                        |
+| .. rubric:: Tree Construction:                      | .. pytooling:canvas::                                                                                               |
 | .. code-block:: python                              |                                                                                                                     |
-|                                                     |    %%{init: { "flowchart": { "nodeSpacing": 15, "rankSpacing": 30, "curve": "linear", "useMaxWidth": false } } }%%  |
-|    # Create an example tree                         |    graph TD                                                                                                         |
-|    root =        Node(nodeID=0)                     |      R(Root)                                                                                                        |
-|    dots =        Node(nodeID=1, parent=root)        |      A(...)                                                                                                         |
-|    node1 =       Node(nodeID=2, parent=dots)        |      BL(Node); B(GrandParent); BR(Node)                                                                             |
-|    grandParent = Node(nodeID=3, parent=dots)        |      CL(Uncle); C(Parent); CR(Aunt)                                                                                 |
-|    node2 =       Node(nodeID=4, parent=dots)        |      DL(Sibling); D(Node);  DR(Sibling)                                                                             |
-|    uncle =       Node(nodeID=5, parent=grandParent) |      ELN1(Niece); ELN2(Nephew)                                                                                      |
-|    parent =      Node(nodeID=6, parent=grandParent) |      EL(Child);   E(Child); ER(Child);                                                                              |
-|    aunt =        Node(nodeID=7, parent=grandParent) |      ERN1(Niece);ERN2(Nephew)                                                                                       |
-|    sibling1 =    Node(nodeID=8, parent=parent)      |      F1(GrandChild); F2(GrandChild)                                                                                 |
+|                                                     |    from GraphDrawing import drawFamilyTree                                                                          |
+|    # Create an example tree                         |                                                                                                                     |
+|    root =        Node(nodeID=0)                     |    canvas = drawFamilyTree(marked=("sibling1", "sibling2", "niece1", "nephew1", "niece2", "nephew2"))               |
+|    dots =        Node(nodeID=1, parent=root)        |                                                                                                                     |
+|    node1 =       Node(nodeID=2, parent=dots)        |                                                                                                                     |
+|    grandParent = Node(nodeID=3, parent=dots)        |                                                                                                                     |
+|    node2 =       Node(nodeID=4, parent=dots)        |                                                                                                                     |
+|    uncle =       Node(nodeID=5, parent=grandParent) |                                                                                                                     |
+|    parent =      Node(nodeID=6, parent=grandParent) |                                                                                                                     |
+|    aunt =        Node(nodeID=7, parent=grandParent) |                                                                                                                     |
+|    sibling1 =    Node(nodeID=8, parent=parent)      |                                                                                                                     |
 |    me =          Node(nodeID=9, parent=parent)      |                                                                                                                     |
-|    sibling2 =    Node(nodeID=10, parent=parent)     |      R --> A                                                                                                        |
-|    niece1 =      Node(nodeID=11, parent=sibling1)   |      A --> BL & B & BR                                                                                              |
-|    nephew1 =     Node(nodeID=12, parent=sibling1)   |      B --> CL & C & CR                                                                                              |
-|    child1 =      Node(nodeID=13, parent=me)         |      C --> DL & D & DR                                                                                              |
-|    child2 =      Node(nodeID=14, parent=me)         |      DL --> ELN1 & ELN2                                                                                             |
-|    child3 =      Node(nodeID=15, parent=me)         |      D:::cur --> EL & E & ER                                                                                        |
-|    niece2 =      Node(nodeID=16, parent=sibling2)   |      DR --> ERN1 & ERN2                                                                                             |
-|    nephew2 =     Node(nodeID=17, parent=sibling2)   |      E --> F1 & F2                                                                                                  |
-|    grandChild1 = Node(nodeID=18, parent=child2)     |      DL:::mark2; ELN1:::mark2; ELN2:::mark2; DR:::mark2; ERN1:::mark2; ERN2:::mark2                                 |
-|    grandChild2 = Node(nodeID=19, parent=child2)     |      classDef node fill:#eee,stroke:#777,font-size:smaller;                                                         |
-|                                                     |      classDef cur fill:#9e9,stroke:#6e6;                                                                            |
-| .. rubric:: Usage                                   |      classDef mark1 fill:#69f,stroke:#37f,color:#eee;                                                               |
-| .. code-block:: python                              |      classDef mark2 fill:#69f,stroke:#37f;                                                                          |
+|    sibling2 =    Node(nodeID=10, parent=parent)     |                                                                                                                     |
+|    niece1 =      Node(nodeID=11, parent=sibling1)   |                                                                                                                     |
+|    nephew1 =     Node(nodeID=12, parent=sibling1)   |                                                                                                                     |
+|    child1 =      Node(nodeID=13, parent=me)         |                                                                                                                     |
+|    child2 =      Node(nodeID=14, parent=me)         |                                                                                                                     |
+|    child3 =      Node(nodeID=15, parent=me)         |                                                                                                                     |
+|    niece2 =      Node(nodeID=16, parent=sibling2)   |                                                                                                                     |
+|    nephew2 =     Node(nodeID=17, parent=sibling2)   |                                                                                                                     |
+|    grandChild1 = Node(nodeID=18, parent=child2)     |                                                                                                                     |
+|    grandChild2 = Node(nodeID=19, parent=child2)     |                                                                                                                     |
+|                                                     |                                                                                                                     |
+| .. rubric:: Usage                                   |                                                                                                                     |
+| .. code-block:: python                              |                                                                                                                     |
 |                                                     |                                                                                                                     |
 |    # Walk bottom-up all the way to root             |                                                                                                                     |
 |    for node in me.GetLeftRelatives():               |                                                                                                                     |
