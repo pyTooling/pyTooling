@@ -102,6 +102,7 @@ Version 10.x (2026)
    * The diagrams of trees, graphs and statemachines are drawn by :mod:`pyTooling.Graph.Layout`, in one style and at the
      size of the text, instead of by Mermaid. The class hierarchies of the :ref:`arguments <CLIABS/Arguments:Overview>`
      are class trees, read from the classes.
+   * The :ref:`generic path <STRUCT/Path>` is documented, with an example deriving a path with other delimiters.
    * The :ref:`overview of the data structures <STRUCT>` shows a drawing and an example of each data structure.
 
 .. topic:: :gh:`v10.10.0 - 27.12.2026 <pyTooling/pyTooling/releases/v10.10.0>`
