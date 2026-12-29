@@ -582,11 +582,12 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 						boxes.append(Group2D(None, [shape, self._DrawVertexSeparator(placement, xOffset, yOffset)]))
 
 		for route, sourceID, destinationID in routeEnds:
-			edge = route._edge
+			edge =   route._edge
+			points = route._points
 			canvas.AddChild(self._DrawEdge(
 				route,
-				vertexShapes.get(edge._source, frame)._ports[sourceID].AbsolutePosition,
-				vertexShapes.get(edge._destination, frame)._ports[destinationID].AbsolutePosition,
+				self._LineEnd(vertexShapes.get(edge._source, frame)._ports[sourceID], points[0], points[1]),
+				self._LineEnd(vertexShapes.get(edge._destination, frame)._ports[destinationID], points[-1], points[-2]),
 				layout,
 				xOffset,
 				yOffset
@@ -596,6 +597,23 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 			canvas.AddChild(shape)
 
 		return canvas
+
+	@staticmethod
+	def _LineEnd(port: Port[float], end: Point2D[float], neighbour: Point2D[float]) -> Point2D[float]:
+		"""
+		Return where the line of an edge starts or ends at a port: at the port, or at the end of its marker.
+
+		The line ends at the marker's outer end, if it gets to the port from outside of the shape, and at its inner end, if
+		it is inside, like the edge to a border port or in a region of a compound vertex.
+
+		:param port:      The port.
+		:param end:       The point of the edge's route at the port.
+		:param neighbour: The point of the edge's route next to it.
+		:returns:         The absolute position.
+		"""
+		direction = port._direction
+		towards =   (neighbour._x - end._x) * direction._xOffset + (neighbour._y - end._y) * direction._yOffset
+		return port._AbsoluteLineEnd(towards < 0)
 
 	def _DrawEdge(
 		self,
@@ -623,8 +641,9 @@ class CanvasBuilder(metaclass=ExtendedType, slots=True):
 		from the line's start.
 
 		:param route:        The edge's route.
-		:param start:        Absolute position of the source's port, where the route starts.
-		:param end:          Absolute position of the destination's port, where the arrowhead's drawn tip is.
+		:param start:        Absolute position of the source's port, or of the end of its marker, where the line starts.
+		:param end:          Absolute position of the destination's port, or of the end of its marker, where the arrowhead's
+		                     drawn tip is.
 		:param layout:       The layout, whose font the label is written in.
 		:param xOffset:      Offset of the layout's x-coordinates on the canvas.
 		:param yOffset:      Offset of the layout's y-coordinates on the canvas.

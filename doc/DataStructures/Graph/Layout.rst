@@ -225,6 +225,8 @@ Ports, whose order the layout chooses, are sorted, so that their lines don't cro
 around the box on the side of their other ends. Ports of a given order or offset keep it, even if their lines cross; the
 lines leading around the box from their side take the way with the fewest crossings, then the shortest one. The
 innermost lane, like the innermost self-loop, is at least an arrowhead's length (``arrowLength``) away from the box.
+Parameter ``portMarkerLength`` reserves room around each box for the markers a drawing places outside at the ports, like
+the circle of an inverted output: each edge crosses it in the direction of its port.
 
 .. code-block:: python
 
@@ -1699,7 +1701,10 @@ class styles each element by overriding ``_VertexStroke()``, ``_VertexFill()``, 
 ``_PortMarker()``, or at a border port, like an off-page connector, by overriding ``_BorderPortMarker()``. Both return a
 :ref:`marker <STRUCT/Cartesian2D/PortMarkers>`, which all ports can share, a new shape or group per port, or ``None``
 (the default) for no marker. ``_PortMarkerPlacement()`` and ``_PortMarkerPointsInwards()`` place a shared marker, for
-border ports ``_BorderPortMarkerPlacement()`` and ``_BorderPortMarkerPointsInwards()``:
+border ports ``_BorderPortMarkerPlacement()`` and ``_BorderPortMarkerPointsInwards()``. A line starts and ends at the
+outer end of such a marker (:attr:`Port.LinePosition <pyTooling.Cartesian2D.Shapes.Port.LinePosition>`), in a frame at
+its inner end. The layout reserves the room for markers outside of the boxes by its parameter ``portMarkerLength``, e.g.
+``LayeredLayout(portMarkerLength=4)`` for the pins of this builder:
 
 .. code-block:: python
 

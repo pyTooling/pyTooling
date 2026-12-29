@@ -319,6 +319,10 @@ the port, :attr:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement.Outside` or
      markerPlacement=Shapes.MarkerPlacement.Inside, markerPointsInwards=True, parent=register
    )
 
+A line starting or ending at a port takes the port's
+:attr:`~pyTooling.Cartesian2D.Shapes.Port.AbsoluteLinePosition`: the outer end of its marker, so the line doesn't run
+below it. Without a marker, it's the port's position.
+
 A marker without a stroke or fill of its own takes the width and the color of the stroke of the port's shape. A group
 has no stroke, so a marker at its port needs one.
 

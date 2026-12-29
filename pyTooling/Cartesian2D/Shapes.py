@@ -1616,6 +1616,65 @@ class Port(Decoration[Coordinate], Generic[Coordinate]):
 		return Point2D(offset._xOffset, offset._yOffset)
 
 	@readonly
+	def LinePosition(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the position, where a line outside of the shape starts or ends, in the port's frame.
+
+		It's the port's :attr:`Position`, or the outer end of a drawable marker: a line up to the port would run below a
+		marker, which is outside of the shape or centered on the port.
+
+		:returns: A new 2D-point without parent.
+		"""
+		position = self.Position
+		offset =   self._LineOffset(False)
+		return Point2D(position._x + offset._xOffset, position._y + offset._yOffset)
+
+	@readonly
+	def AbsoluteLinePosition(self) -> Point2D[Coordinate]:
+		"""
+		Read-only property to return the position, where a line outside of the shape starts or ends, relative to the origin.
+
+		:returns: A new 2D-point without parent.
+		"""
+		return self._AbsoluteLineEnd(False)
+
+	def _LineOffset(self, isInside: bool) -> Offset2D[Coordinate]:
+		"""
+		Compute the offset from the port to the end of a line at a drawable marker.
+
+		:param isInside: If ``True``, the line is inside the shape, like an edge in a frame, otherwise outside.
+		:returns:        A new 2D-offset along the port's direction; ``(0, 0)``, if the marker isn't on the line's side.
+		"""
+		marker = self._marker
+		if marker is None or isinstance(marker, Base2D):
+			return Offset2D(0, 0)
+		elif self._markerPlacement is MarkerPlacement.Centered:
+			length = marker._length / 2
+		elif (self._markerPlacement is MarkerPlacement.Inside) is isInside:
+			length = marker._length
+		else:
+			return Offset2D(0, 0)
+
+		x =     self._direction._xOffset
+		y =     self._direction._yOffset
+		scale = (-length if isInside else length) / sqrt(x ** 2 + y ** 2)
+		return Offset2D(scale * x, scale * y)
+
+	def _AbsoluteLineEnd(self, isInside: bool) -> Point2D[Coordinate]:
+		"""
+		Compute the position of the end of a line at a drawable marker, relative to the origin.
+
+		:param isInside: If ``True``, the line is inside the shape, like an edge in a frame, otherwise outside.
+		:returns:        A new 2D-point without parent.
+		"""
+		position = self.AbsoluteOffset
+		offset =   self._LineOffset(isInside)
+		if (rotation := self.AbsoluteRotation) != 0:
+			offset = offset._Rotated(*toSineAndCosine(rotation))
+
+		return Point2D(position._xOffset + offset._xOffset, position._yOffset + offset._yOffset)
+
+	@readonly
 	def AbsoluteDirection(self) -> Nullable[Vector2D[float]]:
 		"""
 		Read-only property to return the direction of a line leaving the shape at the port, relative to the origin.

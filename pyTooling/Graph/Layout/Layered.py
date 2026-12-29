@@ -517,6 +517,7 @@ class LayeredLayout(
 	_edgeLabelSpacing:  float                              #: Distance between an edge's label and its route.
 	_channelMargin:     float                              #: Distance between a rank and the nearest track.
 	_arrowLength:       float                              #: Room of an arrowhead at the box, which its edge enters.
+	_portMarkerLength:  float                              #: Room around each box for the markers outside at its ports.
 	_portSpacing:       float                              #: Smallest distance of two ports on a side of a box.
 	_sweeps:            int                                #: Number of sweeps of the crossing reduction.
 	_modelOrder:        bool                               #: If ``True``, the graph's order decides between equal orders.
@@ -557,6 +558,7 @@ class LayeredLayout(
 		edgeLabelSpacing:  float = 4,
 		channelMargin:     float = 7,
 		arrowLength:       float = 8,
+		portMarkerLength:  float = 0,
 		portSpacing:       float = 10,
 		sweeps:            int = 12,
 		modelOrder:        bool = False,
@@ -613,6 +615,8 @@ class LayeredLayout(
 		                          an edge enters it; the innermost self-loop and lane are at least this far from their
 		                          box, and polyline ranks at least this far apart. The drawing's arrowheads are at most
 		                          this long. Default: ``8``.
+		:param portMarkerLength:  Optional, room around each box for the markers drawn outside at its ports, like the circle
+		                          of an inverted output. An edge gets there in the direction of its port. Default: ``0``.
 		:param portSpacing:       Optional, smallest distance of two ports on a side of a box; a box grows, if its ports
 		                          need more room. With ``EdgeLabelPosition.Source``, all labels are at the start of their
 		                          lines, if it has room for a label between two lines: a line's height (from top to
@@ -706,6 +710,9 @@ class LayeredLayout(
 		:raises ValueError:       If parameter 'arrowLength' is None.
 		:raises TypeError:        If parameter 'arrowLength' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:       If parameter 'arrowLength' isn't positive.
+		:raises ValueError:       If parameter 'portMarkerLength' is None.
+		:raises TypeError:        If parameter 'portMarkerLength' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:       If parameter 'portMarkerLength' is negative.
 		:raises ValueError:       If parameter 'portSpacing' is None.
 		:raises TypeError:        If parameter 'portSpacing' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:       If parameter 'portSpacing' is negative.
@@ -817,6 +824,7 @@ class LayeredLayout(
 			("edgeLabelSpacing", edgeLabelSpacing),
 			("channelMargin",    channelMargin),
 			("portSpacing",      portSpacing),
+			("portMarkerLength", portMarkerLength),
 			("groupPadding",     groupPadding),
 			("regionPadding",    regionPadding)
 		):
@@ -927,6 +935,7 @@ class LayeredLayout(
 		self._edgeLabelSpacing =  edgeLabelSpacing
 		self._channelMargin =     channelMargin
 		self._arrowLength =       arrowLength
+		self._portMarkerLength =  portMarkerLength
 		self._portSpacing =       portSpacing
 		self._sweeps =            sweeps
 		self._modelOrder =        modelOrder
@@ -1104,6 +1113,16 @@ class LayeredLayout(
 		:returns: The arrow length.
 		"""
 		return self._arrowLength
+
+	@readonly
+	def PortMarkerLength(self) -> float:
+		"""
+		Read-only property to access the room around each box for the markers outside at its ports
+		(:attr:`_portMarkerLength`).
+
+		:returns: The room, ``0`` for no markers outside.
+		"""
+		return self._portMarkerLength
 
 	@readonly
 	def PortSpacing(self) -> float:
@@ -2234,12 +2253,10 @@ class LayeredLayout(
 
 		# Sizes of the nodes along a rank; a vertex reserves room for its self-loops and lanes beside it, a dummy node for
 		# the label beside it.
-		leftExtent =  [
-			sizes[number] / 2 + westLoopRoom[number] + lowRoom[number] for number in range(count)
-		] + [0.0] * (len(rank) - count)
-		rightExtent = [
-			sizes[number] / 2 + eastLoopRoom[number] + highRoom[number] for number in range(count)
-		] + [0.0] * (len(rank) - count)
+		leftRoom =    [max(loops + lanes, self._portMarkerLength) for loops, lanes in zip(westLoopRoom, lowRoom)]
+		rightRoom =   [max(loops + lanes, self._portMarkerLength) for loops, lanes in zip(eastLoopRoom, highRoom)]
+		leftExtent =  [size / 2 + room for size, room in zip(sizes, leftRoom)] + [0.0] * (len(rank) - count)
+		rightExtent = [size / 2 + room for size, room in zip(sizes, rightRoom)] + [0.0] * (len(rank) - count)
 		for number, node in labelNodes.items():
 			if node in labelsBefore:
 				leftExtent[node] = self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][1]
@@ -2312,7 +2329,7 @@ class LayeredLayout(
 		# Ranks across: as thick as their thickest box or label; orthogonal channels as high as their tracks need.
 		thickness = [0.0] * rankCount
 		for number in range(count):
-			thickness[rank[number]] = max(thickness[rank[number]], depths[number])
+			thickness[rank[number]] = max(thickness[rank[number]], depths[number] + 2 * self._portMarkerLength)
 
 		for number, node in labelNodes.items():
 			thickness[rank[node]] = max(thickness[rank[node]], edgeLabels[chainEdges[number][0]][2])
@@ -2323,7 +2340,8 @@ class LayeredLayout(
 		for number, (_, node, _) in startLabels.items():
 			nodeRank = rank[node]
 			room =     (
-				depths[node] / 2 + self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][2] - thickness[nodeRank] / 2
+				depths[node] / 2 + self._portMarkerLength + self._edgeLabelSpacing + edgeLabels[chainEdges[number][0]][2] -
+				thickness[nodeRank] / 2
 			)
 			if chainReversed[number]:
 				labelsAbove[nodeRank] = max(labelsAbove[nodeRank], room)
@@ -2373,10 +2391,10 @@ class LayeredLayout(
 		trailing = 0.0
 		for number, chain in enumerate(chains):
 			if endSide[2 * number] is PortSide.North and rank[chain[0]] == 0:
-				leading = max(leading, endAround[2 * number])
+				leading = max(leading, endAround[2 * number] - self._portMarkerLength)
 
 			if endSide[2 * number + 1] is PortSide.South and rank[chain[-1]] == rankCount - 1:
-				trailing = max(trailing, endAround[2 * number + 1])
+				trailing = max(trailing, endAround[2 * number + 1] - self._portMarkerLength)
 
 		leading += opening[0]
 		trailing += closing[-1]
@@ -2435,9 +2453,9 @@ class LayeredLayout(
 			text, labelAlong, labelAcross = edgeLabels[chainEdges[number][0]]
 			start =                         along[node] + low
 			if chainReversed[number]:
-				top = middles[node] - depths[node] / 2 - self._edgeLabelSpacing - labelAcross
+				top = middles[node] - depths[node] / 2 - self._portMarkerLength - self._edgeLabelSpacing - labelAcross
 			else:
-				top = middles[node] + depths[node] / 2 + self._edgeLabelSpacing
+				top = middles[node] + depths[node] / 2 + self._portMarkerLength + self._edgeLabelSpacing
 
 			chainLabels[number] = (text, start, top, start + labelAlong, top + labelAcross)
 
@@ -3087,9 +3105,9 @@ class LayeredLayout(
 		the east side. The self-loops at the same requested port are nested around it: the ends of the innermost one are
 		:attr:`PortSpacing` apart, and each further one is larger by it.
 
-		The innermost self-loop is ``max(edgeSpacing, arrowLength)`` from the box, the others are ``edgeSpacing`` apart,
-		with the labels between them. Self-loops at different heights are side by side, if they overlap. A box
-		grows, so all ends are on its side, and each label fits into the loops around it.
+		The innermost self-loop is ``portMarkerLength + max(edgeSpacing, arrowLength)`` from the box, the others are
+		``edgeSpacing`` apart, with the labels between them. Self-loops at different heights are side by side, if they
+		overlap. A box grows, so all ends are on its side, and each label fits into the loops around it.
 
 		:param selfLoops:  The self-loops of each vertex, in the graph's order.
 		:param index:      Index of every laid out vertex.
@@ -3106,7 +3124,7 @@ class LayeredLayout(
 		                   * For each vertex, the room of its self-loops and their labels on the east side.
 		"""
 		toAbstract = self._ABSTRACT_SIDES[self._direction]
-		innermost =  max(self._edgeSpacing, self._arrowLength)
+		innermost =  self._portMarkerLength + max(self._edgeSpacing, self._arrowLength)
 		growth =     (self._portSpacing if self._portSpacing > 0 else self._edgeSpacing) / 2
 
 		loops:        list[list[_LoopGroup]] = []
