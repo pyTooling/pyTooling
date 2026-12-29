@@ -1724,7 +1724,10 @@ class CommandErrors(Testcase):
 
 	def test_UnknownCommand_SysArgv(self) -> None:
 		"""Without parameter 'argv', the command is looked up in the program's command line."""
-		with patch("sys.argv", ["program", "add", "--nothing"]), self.assertRaises(ArgumentError) as context:
+		with (
+			patch("sys.argv", ["program", "add", "--title=x", "--nothing"]),
+			self.assertRaises(ArgumentError) as context
+		):
 			self._Program().Run(enableAutoComplete=False)
 
 		self.assertIn(" add ", context.exception.__notes__[0])
