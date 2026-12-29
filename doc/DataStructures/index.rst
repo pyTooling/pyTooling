@@ -254,6 +254,7 @@ The following data structures are implemented. Click on a title for its document
 Further data structures and algorithms:
 
 * :ref:`STRUCT/Cartesian2D/Drawing`: the styles, markers and texts of drawings.
+* :ref:`STRUCT/Cartesian2D/Components`: drawings composed from shapes and texts, like a box for structured data.
 * :ref:`STRUCT/DataModel`: base-classes for data models of one's own.
 * :ref:`Graph layout and drawing <STRUCT/Graph/Layout>`
 

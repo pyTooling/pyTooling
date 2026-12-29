@@ -27,6 +27,13 @@ Version 10.x (2026)
        direction, and centered on the port, outside or inside the shape
        (:class:`~pyTooling.Cartesian2D.Shapes.MarkerPlacement`, :ref:`STRUCT/Cartesian2D/PortMarkers`).
 
+   * :mod:`pyTooling.Cartesian2D.Components`
+
+     * A :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox` draws structured data, like a structure in
+       memory, a class, or a type of a schema: a header, compartments, and rows of texts or drawable elements, which can
+       be nested. Its size and the positions of its rows are known before it is drawn, so a graph layout can place and
+       connect it (:ref:`STRUCT/Cartesian2D/Components/Structure`).
+
    * :mod:`pyTooling.Graph.Layout`
 
      * ``CanvasBuilder(edgeStartMarker=..., edgeEndMarker=...)`` selects the line markers at the start and end of the
