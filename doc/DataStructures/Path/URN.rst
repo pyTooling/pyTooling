@@ -1,5 +1,4 @@
 .. _STRUCT/Path/URN:
-.. _STRUCT/Path/URL/URN:
 
 Uniform Resource Name (URN)
 ###########################

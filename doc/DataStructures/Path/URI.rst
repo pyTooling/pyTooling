@@ -1,5 +1,4 @@
 .. _STRUCT/Path/URI:
-.. _STRUCT/Path/URL/URI:
 
 Uniform Resource Identifier (URI)
 #################################
@@ -162,7 +161,6 @@ of them are read-only.
 
 
 .. _STRUCT/Path/URI/Query:
-.. _STRUCT/Path/URL/Query:
 
 Query
 *****

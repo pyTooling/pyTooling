@@ -1,5 +1,4 @@
 .. _STRUCT/Path/DOI:
-.. _STRUCT/Path/URL/DOI:
 
 Digital Object Identifier (DOI)
 ###############################
