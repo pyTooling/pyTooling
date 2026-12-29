@@ -808,7 +808,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 
 		.. note::
 
-		   The linked list is converted to an array, which is sorted by the builtin :meth:`~list.sort`.
+		   The linked list is converted to an array, which is sorted by the builtin :meth:`~list.sort` (Timsort algorithm).
 		   Afterward, the sorted array is used to reconstruct the linked list in requested order.
 		"""
 		if (self._firstNode is None) or (self._firstNode is self._lastNode):
