@@ -47,6 +47,15 @@ Version 10.x (2026)
        (:attr:`Port.LinePosition <pyTooling.Cartesian2D.Shapes.Port.LinePosition>`).
        ``LayeredLayout(portMarkerLength=...)`` reserves the room for the markers.
 
+   * :mod:`pyTooling.LinkedList`
+
+     * :meth:`~pyTooling.LinkedList.LinkedList.FromValues` creates a linked list from values, a new node for each value.
+     * :meth:`~pyTooling.LinkedList.LinkedList.RemoveByIndex` removes the node at a position, and returns it.
+     * A negative index counts from the last node, as in a :class:`list`: ``linkedList[-1]``. It raised an
+       :exc:`~pyTooling.LinkedList.InternalError`.
+     * A ``for`` loop over a linked list iterates its values, and ``value in linkedList`` searches a value. Both ended
+       with a :exc:`ValueError` after the last node.
+
    * :mod:`pyTooling.TerminalUI`
 
      * Constants for two common exit codes:

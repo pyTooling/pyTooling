@@ -46,13 +46,14 @@ neighbour, remove the node or iterate from it, without knowing its position and 
 Features
 ********
 
-* A linked list is created empty or from an iterable of nodes.
+* A linked list is created empty, from an iterable of nodes, or from an iterable of values.
 * Nodes are inserted at both ends of the linked list, and before or after any node, in constant time.
 * Nodes are removed at both ends of the linked list, and at any node, in constant time.
 * A removed node can be inserted again, into the same or another linked list.
 * The linked list is iterated forward and backward, from its ends or starting at any node.
+* A ``for`` loop over the linked list iterates the values, and the ``in`` operator searches a value.
 * A node is searched by a predicate, forward or backward.
-* A node or its value is accessed by its position.
+* A node or its value is accessed by its position. A negative position counts from the last node.
 * The linked list is sorted by the nodes' values or by a key function. Sorting is stable.
 * The order of the nodes can be reversed.
 * The values are converted to a :class:`list` or a :class:`tuple`, in normal or reversed order.
@@ -67,10 +68,7 @@ Missing Features
 
 Compared with :class:`list` and :class:`collections.deque`:
 
-* A linked list isn't an iterable: a ``for`` loop over the linked list itself ends with a :exc:`ValueError`, and so does
-  the ``in`` operator for a missing value. Use the methods in :ref:`STRUCT/LinkedList/Iterate` and
-  :ref:`STRUCT/LinkedList/Search` instead.
-* Negative indices and slices aren't supported.
+* Slices aren't supported.
 * There is no method to insert several nodes at once, to concatenate or to copy linked lists, to count values, or to
   rotate a linked list.
 * Two linked lists are compared by identity, not by their values.
@@ -240,7 +238,11 @@ Instantiation
       A :class:`~pyTooling.LinkedList.LinkedList` is created as an empty linked list, if no parameter is given.
 
       Alternatively, it's created from an iterable of nodes, like a :class:`tuple`, a :class:`list` or a generator. The
-      order of the iterable is preserved. Plain values aren't accepted; a generator expression wraps them in nodes.
+      order of the iterable is preserved.
+
+      :meth:`LinkedList.FromValues <pyTooling.LinkedList.LinkedList.FromValues>` creates a linked list from plain values
+      by wrapping each value in a new node. The nodes have no keys; for keys, create the nodes by a generator
+      expression.
 
       The time complexity is `O(n)`.
 
@@ -288,10 +290,15 @@ Instantiation
 
                from pyTooling.LinkedList import LinkedList, Node
 
-               values =     ("a", "b", "c")
-               linkedList = LinkedList(Node(value) for value in values)
+               linkedList = LinkedList.FromValues(("a", "b", "c"))
 
                print(linkedList.ToList())  # ['a', 'b', 'c']
+
+               # Values with keys
+               pairs =      {1: "a", 2: "b"}
+               linkedList = LinkedList(Node(value, key) for key, value in pairs.items())
+
+               print(linkedList.FirstNode.Key)  # 1
 
 
 .. _STRUCT/LinkedList/Clear:
@@ -505,14 +512,18 @@ Remove
    .. grid-item::
       :columns: 6
 
-      A linked list removes a node at its ends:
-      :meth:`LinkedList.RemoveFirst <pyTooling.LinkedList.LinkedList.RemoveFirst>` and
-      :meth:`LinkedList.RemoveLast <pyTooling.LinkedList.LinkedList.RemoveLast>` return the removed **node**.
+      A linked list removes a node at its ends or at a position:
+      :meth:`LinkedList.RemoveFirst <pyTooling.LinkedList.LinkedList.RemoveFirst>`,
+      :meth:`LinkedList.RemoveLast <pyTooling.LinkedList.LinkedList.RemoveLast>` and
+      :meth:`LinkedList.RemoveByIndex <pyTooling.LinkedList.LinkedList.RemoveByIndex>` return the removed **node**.
 
       A node removes itself: :meth:`Node.Remove <pyTooling.LinkedList.Node.Remove>` returns the **value** of the node.
       Removing an unlinked node just returns its value.
 
-      The node at a position is removed by :pycode:`del linkedList[index]`. A node matching a condition is found by
+      The statement :pycode:`del linkedList[index]` removes the node at a position, as for a :class:`list`. A statement
+      has no result, so use ``RemoveByIndex``, if the removed node is needed.
+
+      A node matching a condition is found by
       :meth:`LinkedList.Search <pyTooling.LinkedList.LinkedList.Search>` and then removed; to remove all matching nodes,
       iterate the linked list.
 
@@ -586,8 +597,24 @@ Remove
 
                linkedList = LinkedList((Node(1), Node(2), Node(3)))
 
-               del linkedList[1]
+               node = linkedList.RemoveByIndex(1)
 
+               print(node.Value)           # 2
+               print(linkedList.ToList())  # [1, 3]
+
+         .. tab-item:: Statement del
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList
+
+               linkedList = LinkedList.FromValues((1, 2, 3, 4))
+
+               del linkedList[1]
+               print(linkedList.ToList())  # [1, 3, 4]
+
+               # The last node
+               del linkedList[-1]
                print(linkedList.ToList())  # [1, 3]
 
          .. tab-item:: By predicate
@@ -620,6 +647,9 @@ Iterate
    .. grid-item::
       :columns: 6
 
+      A ``for`` loop over the linked list itself iterates the **values**, as for a :class:`list`. So the linked list can
+      be given to each function expecting an iterable, like :func:`sum` or :func:`max`.
+
       All iteration methods return a generator of **nodes**.
 
       A linked list is iterated from end to end:
@@ -643,6 +673,19 @@ Iterate
       :columns: 6
 
       .. tab-set::
+
+         .. tab-item:: Values
+
+            .. code-block:: Python
+
+               from pyTooling.LinkedList import LinkedList
+
+               linkedList = LinkedList.FromValues((1, 2, 3))
+
+               for value in linkedList:
+                 print(value)      # 1, 2, 3
+
+               print(sum(linkedList))  # 6
 
          .. tab-item:: Forward
 
@@ -827,6 +870,8 @@ Search
       predicate: a function, which gets a node and returns ``True`` for a match. With ``reverse=True``, the search
       starts at the last node, so the last matching node is returned.
 
+      To check only, if a node has a certain value, use the ``in`` operator: :pycode:`value in linkedList`.
+
       The time complexity is `O(n)`. The search stops at the first match.
 
       .. rubric:: Exceptions
@@ -950,6 +995,9 @@ Item Access
       node, and ``del`` removes the node. The node itself is returned by
       :meth:`LinkedList.GetNodeByIndex <pyTooling.LinkedList.LinkedList.GetNodeByIndex>`.
 
+      A negative position counts from the end, as for a :class:`list`: ``-1`` is the last node. That's the same for all
+      methods with a position.
+
       Assigning a value replaces the value in the existing node. It never creates a node, so the position has to exist.
 
       The time complexity is `O(1)` for the first and the last position, otherwise `O(n)`: the linked list is walked
@@ -958,7 +1006,7 @@ Item Access
 
       .. rubric:: Exceptions
 
-      * :exc:`ValueError` (not :exc:`IndexError`), if the position is equal to or greater than the number of nodes.
+      * :exc:`ValueError` (not :exc:`IndexError`), if the linked list has no node at this position.
 
    .. grid-item::
       :columns: 6
@@ -973,7 +1021,8 @@ Item Access
 
                linkedList = LinkedList((Node("a"), Node("b"), Node("c")))
 
-               print(linkedList[1])  # b
+               print(linkedList[1])   # b
+               print(linkedList[-1])  # c
 
          .. tab-item:: Set value
 

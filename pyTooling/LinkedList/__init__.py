@@ -41,7 +41,7 @@ An object-oriented doubly linked-list data structure for Python.
 from __future__            import annotations
 
 from collections.abc       import Sized
-from typing                import Generic, TypeVar, Optional as Nullable, Callable, Iterable, Generator, Any
+from typing                import Generic, TypeVar, Optional as Nullable, Callable, Iterable, Generator, Any, Self
 
 from pyTooling.Decorators  import readonly, export
 from pyTooling.Exceptions  import NotInSameHierarchyError, ToolingException, InternalError as CommonInternalError
@@ -529,6 +529,30 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			self._count = position
 			node._nextNode = None
 
+	@classmethod
+	def FromValues(cls, values: Iterable[_NodeValue]) -> Self:
+		"""
+		Create a linked list from values: a new node for each value, in the same order.
+
+		:param values:      Iterable of the values.
+		:returns:           A new linked list.
+		:raises ValueError: If parameter 'values' is None.
+		:raises TypeError:  If parameter 'values' is not an :class:`iterable <typing.Iterable>`.
+
+		.. seealso::
+
+		   :meth:`ToList`, :meth:`ToTuple`
+		      |rarr| Convert a linked list to a list or tuple of its values.
+		"""
+		if values is None:
+			raise ValueError("Parameter 'values' is None.")
+		elif not isinstance(values, Iterable):
+			ex = TypeError("Parameter 'values' is not an iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(values)}'.")
+			raise ex
+
+		return cls(Node(value) for value in values)
+
 	@readonly
 	def IsEmpty(self) -> bool:
 		"""
@@ -694,13 +718,33 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		node._previousNode = None
 		return node
 
+	def RemoveByIndex(self, index: int) -> Node[_NodeKey, _NodeValue]:
+		"""
+		Remove the node at the given position from linked list.
+
+		:param index:       Position of the node to remove. A negative position counts from the last node (``-1``).
+		:returns:           Removed node.
+		:raises ValueError: If parameter 'index' is None.
+		:raises TypeError:  If parameter 'index' is not of type :class:`int`.
+		:raises ValueError: If parameter 'index' is out of range, which includes an empty list.
+
+		.. note::
+
+		   The algorithm starts iterating nodes from the shorter end.
+		"""
+		node = self.GetNodeByIndex(index)
+		node.Remove()
+
+		return node
 
 	def GetNodeByIndex(self, index: int) -> Node[_NodeKey, _NodeValue]:
 		"""
 		Access a node in the linked list by position.
 
-		:param index:          Node position to access.
+		:param index:          Node position to access. A negative position counts from the last node (``-1``).
 		:returns:              Node at the given position.
+		:raises ValueError:    If parameter 'index' is None.
+		:raises TypeError:     If parameter 'index' is not of type :class:`int`.
 		:raises ValueError:    If parameter 'index' is out of range, which includes an empty list.
 		:raises InternalError: If the node at that position could not be reached, so the list's internal state is
 		                       inconsistent.
@@ -709,25 +753,33 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 
 		   The algorithm starts iterating nodes from the shorter end.
 		"""
+		if index is None:
+			raise ValueError("Parameter 'index' is None.")
+		elif not isinstance(index, int):
+			ex = TypeError("Parameter 'index' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(index)}'.")
+			raise ex
+
 		if self._firstNode is None or self._lastNode is None:
 			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note("Linked list is empty.")
 			raise ex
 
-		if index == 0:
+		position = index + self._count if index < 0 else index
+		if position == 0:
 			return self._firstNode
-		elif index == self._count - 1:
+		elif position == self._count - 1:
 			return self._lastNode
-		elif index >= self._count:
+		elif position < 0 or position >= self._count:
 			ex = ValueError("Parameter 'index' is out of range.")
 			ex.add_note(f"Linked list has {self._count} elements. Requested index: {index}.")
 			raise ex
 
-		if index < self._count / 2:
+		if position < self._count / 2:
 			pos = 1
 			node = self._firstNode._nextNode
 			while node is not None:
-				if pos == index:
+				if pos == position:
 					return node
 
 				node = node._nextNode
@@ -738,7 +790,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 			pos = self._count - 2
 			node = self._lastNode._previousNode
 			while node is not None:
-				if pos == index:
+				if pos == position:
 					return node
 
 				node = node._previousNode
@@ -907,7 +959,6 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 	# append / prepend lists
 	# split list
 
-	# Remove at position (= __delitem__)
 	# Remove by predicate (n times)
 
 	# Insert at position (= __setitem__)
@@ -937,11 +988,27 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		return self._count
 
+	def __iter__(self) -> Generator[_NodeValue, None, None]:
+		"""
+		Iterate the values of all nodes, from the first to the last node.
+
+		Operator ``in`` uses it to check, if a node has a value.
+
+		:returns: A generator to iterate the values.
+
+		.. seealso::
+
+		   :meth:`IterateFromFirst`, :meth:`IterateFromLast`
+		      |rarr| Iterate the nodes instead of their values.
+		"""
+		for node in self.IterateFromFirst():
+			yield node._value
+
 	def __getitem__(self, index: int) -> _NodeValue:
 		"""
 		Access a node's value by its index.
 
-		:param index:       Node index to access.
+		:param index:       Node index to access. A negative index counts from the last node (``-1``).
 		:returns:           Node's value at the given index.
 		:raises ValueError: If parameter 'index' is out of range.
 
@@ -955,8 +1022,9 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		Set the value of node at the given position.
 
-		:param index: Index of the node to modify.
-		:param value: New value for the node's value addressed by index.
+		:param index:       Index of the node to modify. A negative index counts from the last node (``-1``).
+		:param value:       New value for the node's value addressed by index.
+		:raises ValueError: If parameter 'index' is out of range.
 		"""
 		self.GetNodeByIndex(index)._value = value
 
@@ -964,7 +1032,7 @@ class LinkedList(Generic[_NodeKey, _NodeValue], metaclass=ExtendedType, slots=Tr
 		"""
 		Remove a node at the given index.
 
-		:param index:       Index of the node to remove.
+		:param index:       Index of the node to remove. A negative index counts from the last node (``-1``).
 		:raises ValueError: If parameter 'index' is out of range.
 		"""
 		self.GetNodeByIndex(index).Remove()
