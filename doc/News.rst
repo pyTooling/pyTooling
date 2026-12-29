@@ -36,6 +36,9 @@ Version 10.x (2026)
      * :class:`~pyTooling.Graph.Layout.Layered.LayeredLayout` draws a self-loop at the side and offset of its requested
        port, if the side faces along the rank, e.g. on the left of a box, or at a row (see
        :ref:`STRUCT/Graph/Layout/Ports`). The functions ``port`` and ``edgePort`` are called for self-loops, too.
+     * Lines end at the outer end of a port's marker, like at the circle of an inverted output
+       (:attr:`Port.LinePosition <pyTooling.Cartesian2D.Shapes.Port.LinePosition>`).
+       ``LayeredLayout(portMarkerLength=...)`` reserves the room for the markers.
 
    * :mod:`pyTooling.TerminalUI`
 

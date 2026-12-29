@@ -1395,6 +1395,57 @@ class Styling(Testcase):
 		self.assertFalse(source.MarkerPointsInwards)
 		self.assertTrue(target.MarkerPointsInwards)
 
+	def test_PortMarker_Lines(self) -> None:
+		"""A line starts at the outer end of the source's marker, and an arrowhead ends at the destination's one."""
+		class PinBuilder(CanvasBuilder):
+			_PIN: ClassVar[RectangleMarker] = RectangleMarker(12, 6)
+
+			def _PortMarker(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> Nullable[Marker]:
+				return self._PIN
+
+			def _PortMarkerPlacement(self, placement: VertexPlacement, portID: Hashable, side: PortSide) -> MarkerPlacement:
+				return MarkerPlacement.Outside
+
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				graph = Graph()
+				Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+				layout = LayeredLayout(direction=direction, portMarkerLength=12).Compute(graph)
+				route =  layout.Routes[0]
+				box =    layout.BoundingBox
+
+				line, arrow = PinBuilder(margin=0).Build(layout).Children[0].Children
+				for end, side, point, length in (
+					(route.Start, route.SourceSide,      line.Points[0],  12),
+					(route.End,   route.DestinationSide, arrow.Points[0], 12 + TIP)
+				):
+					outwards = DIRECTIONS[side]
+
+					self.assertAlmostEqual(end.X - box.MinX + length * outwards.XOffset, point.X)
+					self.assertAlmostEqual(end.Y - box.MinY + length * outwards.YOffset, point.Y)
+
+	def test_BorderPortMarker_Lines(self) -> None:
+		"""A line in a frame ends at the inner end of a border port's marker."""
+		class ConnectorBuilder(CanvasBuilder):
+			_CONNECTOR: ClassVar[RectangleMarker] = RectangleMarker(10, 6)
+
+			def _BorderPortMarker(self, borderPort: BorderPortPlacement) -> Nullable[Marker]:
+				return self._CONNECTOR
+
+			def _BorderPortMarkerPlacement(self, borderPort: BorderPortPlacement) -> MarkerPlacement:
+				return MarkerPlacement.Inside
+
+		graph =  Graph()
+		a =      Vertex(vertexID="A", graph=graph)
+		edge =   Vertex(vertexID="in", graph=graph).EdgeToVertex(a)
+		layout = LayeredLayout(borderPorts=True).Compute(graph, (a, ))
+		canvas = ConnectorBuilder(margin=0).Build(layout)
+		port =   canvas.Children[0].Ports[(edge, EdgeEnd.Source)]
+		start =  canvas.Children[1].Children[0].Points[0]
+
+		self.assertEqual(port.AbsolutePosition.X, start.X)
+		self.assertAlmostEqual(port.AbsolutePosition.Y + 10, start.Y)
+
 	def test_BorderPortMarker_Shared(self) -> None:
 		class ConnectorBuilder(CanvasBuilder):
 			_CONNECTOR: ClassVar[ArrowMarker] = ArrowMarker()

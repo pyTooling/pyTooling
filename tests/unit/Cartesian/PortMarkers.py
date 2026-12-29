@@ -262,6 +262,38 @@ class Ports(Testcase):
 		self.assertAlmostEqual(-20.5, box.MinX)
 
 
+class LinePositions(Testcase):
+	def test_NoMarker(self) -> None:
+		port = Port("east", Offset2D(40, 10), marker=Circle(Point2D(0, 0), 3), parent=_Rectangle())
+
+		self.assertTupleEqual((40, 10), port.LinePosition.ToTuple())
+		self.assertTupleEqual((40, 10), port.AbsoluteLinePosition.ToTuple())
+
+	def test_Placement(self) -> None:
+		"""A line outside of the shape ends at the marker's outer end, a line inside at its inner end."""
+		for placement, outside, inside in (
+			(MarkerPlacement.Centered, 44, 36),
+			(MarkerPlacement.Outside,  48, 40),
+			(MarkerPlacement.Inside,   40, 32)
+		):
+			for pointsInwards in (False, True):
+				with self.subTest(placement=placement.name, pointsInwards=pointsInwards):
+					port = _East(ArrowMarker(), placement, pointsInwards)
+
+					self.assertTupleEqual((outside, 10), port.LinePosition.ToTuple())
+					self.assertTupleEqual((outside, 10), port.AbsoluteLinePosition.ToTuple())
+					self.assertTupleEqual((inside, 10), port._AbsoluteLineEnd(True).ToTuple())
+
+	def test_Group(self) -> None:
+		"""The absolute position follows the frame of the port's shape."""
+		port = _East(ArrowMarker(), MarkerPlacement.Outside)
+		_ =    Group2D(Offset2D(100, 0), (port.Parent, ), rotation=90)
+
+		self.assertTupleEqual((48, 10), port.LinePosition.ToTuple())
+		self.assertAlmostEqual(90, port.AbsoluteLinePosition.X)
+		self.assertAlmostEqual(48, port.AbsoluteLinePosition.Y)
+
+
 class Rendering(Testcase):
 	def test_SVG(self) -> None:
 		canvas = Canvas2D(YAxisDirection.Down)

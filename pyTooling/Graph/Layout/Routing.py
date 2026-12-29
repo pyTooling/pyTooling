@@ -170,17 +170,17 @@ class RoutingMixin(
 	metaclass=ExtendedType,
 	mixin=True,
 	expects=(
-		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portSpacing", "_mergeEdges", "_port", "_ports",
-		"_edgePort", "_padding", "_BreakCycles", "_TextSize"
+		"_direction", "_edgeSpacing", "_channelMargin", "_arrowLength", "_portMarkerLength", "_portSpacing", "_mergeEdges",
+		"_port", "_ports", "_edgePort", "_padding", "_BreakCycles", "_TextSize"
 	)
 ):
 	"""
 	A mixin providing the ports and edge routes of a layered layout.
 
 	The host provides the settings ``_direction``, ``_edgeSpacing``, ``_channelMargin``, ``_arrowLength``,
-	``_portSpacing``, ``_mergeEdges`` and ``_padding``, the functions ``_port``, ``_ports`` and ``_edgePort`` requesting
-	ports, the cycle breaking ``_BreakCycles``, which orders the tracks of a channel, and ``_TextSize``, which measures
-	the ports' labels.
+	``_portMarkerLength``, ``_portSpacing``, ``_mergeEdges`` and ``_padding``, the functions ``_port``, ``_ports`` and
+	``_edgePort`` requesting ports, the cycle breaking ``_BreakCycles``, which orders the tracks of a channel, and
+	``_TextSize``, which measures the ports' labels.
 	"""
 
 	_ABSTRACT_SIDES: ClassVar[dict[LayoutDirection, dict[PortSide, PortSide]]] = {
@@ -875,12 +875,14 @@ class RoutingMixin(
 				arrow = self._arrowLength if len(passed) > 0 else 0.0
 				for number, line in enumerate(bundle, start=1):
 					for end in slots[line]:
-						endAround[end] = arrow + self._channelMargin * number / (len(bundle) + 1)
+						endAround[end] = (
+							self._portMarkerLength + arrow + self._channelMargin * number / (len(bundle) + 1)
+						)
 
 		# Lanes beside the box: first the ports of the west and east side, the one nearest to the channel innermost, then
-		# the ports leading around the box. The innermost lane is max(edgeSpacing, arrowLength) from the box, the others
-		# edgeSpacing apart; the lanes follow the self-loops.
-		innermost = max(self._edgeSpacing, self._arrowLength)
+		# the ports leading around the box. The innermost lane is portMarkerLength + max(edgeSpacing, arrowLength) from the
+		# box, the others edgeSpacing apart; the lanes follow the self-loops.
+		innermost = self._portMarkerLength + max(self._edgeSpacing, self._arrowLength)
 		for node in range(vertexCount):
 			for laneSide in (PortSide.West, PortSide.East):
 				direct = [key for key in lines.get((node, laneSide), ()) if key in lane]

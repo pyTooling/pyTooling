@@ -517,6 +517,9 @@ the junctions of the branches move to it. Without merging, each edge keeps its o
 ``max(edgeSpacing, arrowLength)`` from the box, the further ones ``edgeSpacing`` apart; the box reserves the room.
 **Parallel edges** run side by side, or share one route with ``mergeEdges=True``.
 
+**Markers at ports** drawn outside of the boxes need room: every box has ``portMarkerLength`` on each side, by which its
+lanes and self-loops are farther away, and the ranks and boxes farther apart.
+
 
 .. _STRUCT/Graph/Layout/Pipeline/Direction:
 

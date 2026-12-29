@@ -1375,6 +1375,62 @@ class SelfLoops(Testcase):
 		self.assertEqual([], routesThroughBoxes(layout))
 
 
+class PortMarkers(Testcase):
+	"""The room for the markers outside at the ports."""
+
+	def _AssertRoom(self, layout: GraphLayout, length: float) -> None:
+		"""Assert, that no other line passes the first and last part of each route, as long as a marker."""
+		outwards = {PortSide.North: (0, -1), PortSide.East: (1, 0), PortSide.South: (0, 1), PortSide.West: (-1, 0)}
+		for route in layout.Routes:
+			for side, end, neighbour in (
+				(route.SourceSide,      route.Points[0],  route.Points[1]),
+				(route.DestinationSide, route.Points[-1], route.Points[-2])
+			):
+				x, y = outwards[side]
+
+				self.assertGreaterEqual((neighbour.X - end.X) * x + (neighbour.Y - end.Y) * y, length - 1e-6)
+
+	def test_Directions(self) -> None:
+		"""Each edge leaves and enters a box in the direction of its port for the length of a marker."""
+		for direction in LayoutDirection:
+			with self.subTest(direction=direction.name):
+				graph = randomGraph(20, 20, 4)
+				first = next(graph.IterateVertices())
+				first.EdgeToVertex(first)
+				layout = LayeredLayout(direction=direction, portMarkerLength=12).Compute(graph)
+
+				self._AssertRoom(layout, 12)
+				self.assertEqual([], routesThroughBoxes(layout))
+
+	def test_Sides(self) -> None:
+		"""Also a line around a box, and in a lane beside it, starts with the room of a marker."""
+		for side in PortSide:
+			with self.subTest(side=side.name):
+				graph =  Graph()
+				source = Vertex(vertexID="A", graph=graph)
+				source.EdgeToVertex(Vertex(vertexID="B", graph=graph))
+				layout = LayeredLayout(
+					portMarkerLength=12, port=lambda vertex, edge: Port(side) if vertex is source else None
+				).Compute(graph)
+
+				self.assertIs(side, layout.Routes[0].SourceSide)
+				self._AssertRoom(layout, 12)
+				self.assertEqual([], routesThroughBoxes(layout))
+
+	def test_Channel(self) -> None:
+		"""The boxes of two ranks are farther apart by a marker on both sides."""
+		gaps = []
+		for length in (0, 12):
+			graph = Graph()
+			Vertex(vertexID="A", graph=graph).EdgeToVertex(Vertex(vertexID="B", graph=graph))
+			first, second = [
+				placement.BoundingBox for placement in LayeredLayout(portMarkerLength=length).Compute(graph).Placements
+			]
+			gaps.append(second.MinY - first.MaxY)
+
+		self.assertEqual(24, gaps[1] - gaps[0])
+
+
 class Tracks(Testcase):
 	def test_Disjoint(self) -> None:
 		tracks, count, doglegs = LayeredLayout._AssignTracks([(0, 10, (0, ), (10, )), (20, 30, (20, ), (30, ))], 1)
