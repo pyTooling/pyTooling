@@ -584,7 +584,7 @@ Data Structures
         |rarr| An object-oriented implementation using a :class:`~pyTooling.LinkedList.Node` and a
         :class:`~pyTooling.LinkedList.LinkedList` class.
       * :ref:`Path data structure <STRUCT/Path>` |br|
-        |rarr| To be documented.
+        |rarr| A common base for hierarchical paths like the path of a URL: a root, elements, and delimiters.
       * :ref:`Finite State Machine data structure <STRUCT/StateMachine>` |br|
         |rarr| A data model for state machines using a :class:`~pyTooling.StateMachine.State` and a
         :class:`~pyTooling.StateMachine.Transition` class.
