@@ -56,7 +56,7 @@ from pyTooling.Cartesian3D                      import LineSegment3D, Point3D
 from pyTooling.Table                            import Cell, Column, ColumnGroup, GroupKind, HorizontalAlignment, Row, \
                                                        RowGroup, Table
 
-from DrawingStyles                 import DASHED_LINE, LINE
+from DrawingStyles                               import DASHED_LINE, LINE
 
 
 __all__ = ["drawShapes", "drawCuboid", "drawExampleLinkedList", "drawTable", "drawExampleTable"]
