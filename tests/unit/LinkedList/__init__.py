@@ -766,6 +766,34 @@ class MiscOperations(Testcase):
 		self.assertIsNone(node3.PreviousNode)
 		self.assertIsNone(node1.NextNode)
 
+	def test_Reverse_Links(self) -> None:
+		"""Reversing changes the links in both directions, so a second time gives the original order."""
+		for count in range(1, 7):
+			with self.subTest(count=count):
+				nodes = [Node(i) for i in range(count)]
+				ll =    LinkedList(nodes)
+
+				for expected in (nodes[::-1], nodes):
+					ll.Reverse()
+
+					self.assertEqual(count, ll.Count)
+					self.assertListEqual(expected, list(ll.IterateFromFirst()))
+					self.assertListEqual(expected[::-1], list(ll.IterateFromLast()))
+					self.assertIsNone(ll.FirstNode.PreviousNode)
+					self.assertIsNone(ll.LastNode.NextNode)
+
+	def test_Reverse_Modify(self) -> None:
+		"""Nodes are removed, inserted and accessed after reversing."""
+		ll = LinkedList(Node(i) for i in range(5))
+		ll.Reverse()
+
+		self.assertEqual(0, ll.RemoveLast().Value)
+		ll.GetNodeByIndex(1).InsertNodeBefore(Node(9))
+
+		self.assertListEqual([4, 9, 3, 2, 1], ll.ToList())
+		self.assertListEqual([1, 2, 3, 9, 4], ll.ToList(reverse=True))
+		self.assertEqual(2, ll[3])
+
 	def test_Sort_Empty(self) -> None:
 		ll = LinkedList()
 
