@@ -430,3 +430,10 @@ def setup(app) -> None:
 	import pyTooling
 
 	pyTooling.__path__ = [str((ROOT.parent / directoryName).resolve())]
+
+	# pytest imports 'Session' for type checkers only. Without it, the annotations of the constructor inherited by
+	# MarkedUnitTestCase can't be resolved, and 'Path' is taken for one of pyTooling's classes of this name.
+	from _pytest      import nodes
+	from _pytest.main import Session
+
+	nodes.Session = Session
