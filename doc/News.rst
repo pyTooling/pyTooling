@@ -61,6 +61,11 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.Common`
+
+     * :func:`~pyTooling.Common.readResourceFile` read a file in the platform's encoding. On Windows, a non-ASCII
+       character was garbled or raised a :exc:`UnicodeDecodeError`. Resource files are read as UTF-8 now.
+
    * :mod:`pyTooling.Cartesian2D.Render.SVG`
 
      * :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` cut off the tip of an acute corner's outline, if it was

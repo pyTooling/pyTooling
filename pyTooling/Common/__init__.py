@@ -161,6 +161,8 @@ def readResourceFile(module: Union[str, ModuleType], filename: Union[str, Path])
 	"""
 	Read a text file resource from resource package.
 
+	The file is read as UTF-8 on every platform.
+
 	:param module:   The resource package.
 	:param filename: The filename, as a string or a :class:`~pathlib.Path`.
 	:returns:        File content.
@@ -168,7 +170,7 @@ def readResourceFile(module: Union[str, ModuleType], filename: Union[str, Path])
 	from importlib.resources import files
 
 	# TODO: check if resource exists.
-	return files(module).joinpath(filename).read_text()
+	return files(module).joinpath(filename).read_text(encoding="utf-8")
 
 
 @export
