@@ -4,9 +4,18 @@ Components
 ##########
 
 A component is a composed and parameterized drawing, built from the shapes and texts of
-:mod:`pyTooling.Cartesian2D.Drawing`, like the visual of a graph's vertex. It is a model of what it shows: its size is
-known before it is drawn, and ``Draw()`` creates a new :class:`~pyTooling.Cartesian2D.Groups.Group2D`, so one component
-can be drawn any number of times.
+:mod:`pyTooling.Cartesian2D.Drawing`, like the visual of a graph's vertex. It is a model of what it shows, derived from
+:class:`~pyTooling.Cartesian2D.Components.Component`:
+
+* :attr:`~pyTooling.Cartesian2D.Components.Component.Size` is known before the component is drawn, so a graph layout can
+  place it.
+* :meth:`~pyTooling.Cartesian2D.Components.Component.Draw` creates a new
+  :class:`~pyTooling.Cartesian2D.Groups.Group2D` at an optional offset, so one component can be drawn any number of
+  times. The group's coordinates are relative to the upper left corner of the component, with the y-axis pointing down,
+  so the canvas needs ``YAxisDirection.Down``. The group's :attr:`~pyTooling.Cartesian2D.Element2D.Value` is the
+  component.
+
+These components are implemented:
 
 * :ref:`STRUCT/Cartesian2D/Components/Structure` - :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`:
   a box for structured data, like a structure in memory, a class, or a type of a schema.
@@ -38,14 +47,9 @@ cells are aligned in columns.
    canvas = Canvas2D(YAxisDirection.Down)
    canvas.AddChild(box.Draw())
 
-The box computes its :attr:`~pyTooling.Cartesian2D.Components.Structure.StructureBox.Size` from the texts and the
-elements in its cells. The width of a text is an estimate, as for the
+The box computes its size from the texts and the elements in its cells. The width of a text is an estimate, as for the
 :attr:`~pyTooling.Cartesian2D.Drawing.Text.BoundingBox` of a :ref:`text <STRUCT/Cartesian2D/Text>`, so a monospace font
 fits best. The description is wrapped to the width of the box; its newlines are kept.
-
-:meth:`~pyTooling.Cartesian2D.Components.Structure.StructureBox.Draw` returns a new group at an optional offset. Its
-coordinates are relative to the upper left corner of the box, with the y-axis pointing down, so the canvas needs
-``YAxisDirection.Down``. The group's :attr:`~pyTooling.Cartesian2D.Element2D.Value` is the box.
 
 
 .. _STRUCT/Cartesian2D/Components/Content:

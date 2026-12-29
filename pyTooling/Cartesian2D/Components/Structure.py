@@ -70,9 +70,10 @@ from pyTooling.Common                       import getFullyQualifiedName
 from pyTooling.Cartesian2D                  import AlreadyOwnedError, BoundingBox2D, Cartesian2DError, Element2D, \
                                                    Offset2D, Point2D, Size2D, Vector2D
 from pyTooling.Cartesian2D.Shapes           import Port
-from pyTooling.Cartesian2D.Groups           import Canvas2D, Group2D, YAxisDirection
+from pyTooling.Cartesian2D.Groups           import Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing          import CorneredPolygon, Fill, Font, LineSegment2D, Polyline, Text, \
                                                    TextAlignment, VerticalAnchor
+from pyTooling.Cartesian2D.Components       import Component
 from pyTooling.Cartesian2D.Components.Style import StructureStyle, TextStyle
 
 
@@ -663,15 +664,17 @@ class Member(Row):
 
 
 @export
-class StructureBox(metaclass=ExtendedType, slots=True):
+class StructureBox(Component):
 	"""
 	A box for structured data: a header, and compartments of rows from top to bottom.
 
 	The header shows the box' name on the left, its kind on the right, and a description below them. The cells of all rows
 	are aligned in columns, which are as wide as their widest cell; the last column reaches to the right side of the box.
 
-	The box' :attr:`Size` and the position of a row (:meth:`RowPosition`) are computed before it is drawn, so a graph
-	layout can place it and connect its rows. :meth:`Draw` creates a new group, so one box can be drawn many times.
+	The position of a row (:meth:`RowPosition`) is computed before the box is drawn, so a graph layout can connect rows.
+	The group created by :meth:`Draw` has a :class:`~pyTooling.Cartesian2D.Shapes.Port` on both sides of a row with an ID.
+	The port's ID is the tuple ``(rowID, RowSide.Left)`` or ``(rowID, RowSide.Right)``. The ports of the header have
+	``None`` as row ID.
 	"""
 
 	_DESCRIPTION_WIDTH: ClassVar[int] = 37  #: Number of characters, to which a long description widens the box.
@@ -682,7 +685,6 @@ class StructureBox(metaclass=ExtendedType, slots=True):
 	_style:        StructureStyle                  #: Style of the box.
 	_compartments: list[Compartment]               #: Compartments from top to bottom.
 	_rowsByID:     dict[Hashable, Row]             #: Rows having an ID, by their ID.
-	_size:         Nullable[Size2D[float]]         #: Size of the box, or ``None``, if the box needs to be arranged.
 	_headerHeight: float                           #: Height of the header without the description.
 	_lines:        Nullable[str]                   #: Description broken into lines, or ``None``.
 	_bodyTop:      float                           #: Upper side of the first compartment.
@@ -725,6 +727,8 @@ class StructureBox(metaclass=ExtendedType, slots=True):
 		:raises TypeError:           If parameter 'style' is not of type
 		                             :class:`~pyTooling.Cartesian2D.Components.Style.StructureStyle`.
 		"""
+		super().__init__()
+
 		if name is None:
 			raise ValueError("Parameter 'name' is None.")
 		elif not isinstance(name, str):
@@ -762,7 +766,6 @@ class StructureBox(metaclass=ExtendedType, slots=True):
 		self._style =        StructureStyle() if style is None else style
 		self._compartments = []
 		self._rowsByID =     {}
-		self._size =         None
 
 		if compartments is not None:
 			for compartment in compartments:
@@ -825,21 +828,6 @@ class StructureBox(metaclass=ExtendedType, slots=True):
 		"""
 		return self._style
 
-	@readonly
-	def Size(self) -> Size2D[float]:
-		"""
-		Read-only property to return the size of the box, without the half of the outline outside of it.
-
-		It's computed from the fonts' :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth` and the elements'
-		bounding boxes.
-
-		:returns: A new size.
-		"""
-		if self._size is None:
-			self._Arrange()
-
-		return self._size.Copy()
-
 	def IterateRows(self) -> Generator[Row, None, None]:
 		"""
 		Iterate all rows of the box, nested rows after the row holding them.
@@ -878,26 +866,8 @@ class StructureBox(metaclass=ExtendedType, slots=True):
 
 		return self._bodyTop + self._positions[row][1]
 
-	def Draw(self, offset: Nullable[Offset2D[float]] = None) -> Group2D[float]:
-		"""
-		Draw the box as a new group.
-
-		The group's coordinates are relative to the upper left corner of the box, with the y-axis pointing down. Its value
-		is the box. A row with an ID has a :class:`~pyTooling.Cartesian2D.Shapes.Port` on both sides, whose ID is the tuple
-		``(rowID, RowSide.Left)`` or ``(rowID, RowSide.Right)``. The ports of the header have ``None`` as row ID.
-
-		:param offset:     Optional, position of the box' upper left corner. Default: ``None``, the origin.
-		:returns:          A new group without parent.
-		:raises TypeError: If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
-		"""
-		if offset is not None and not isinstance(offset, Offset2D):
-			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(offset)}'.")
-			raise ex
-
-		if self._size is None:
-			self._Arrange()
-
+	@InheritDocString(Component)
+	def _CreateElements(self) -> list[Element2D[float]]:
 		style =   self._style
 		width =   self._size._width
 		height =  self._size._height
@@ -924,7 +894,7 @@ class StructureBox(metaclass=ExtendedType, slots=True):
 		if style._outline is not None:
 			shapes.append(CorneredPolygon(outline, corners, stroke=style._outline))
 
-		return Group2D(offset, shapes, ports=self._CreatePorts(), value=self)
+		return shapes
 
 	def _AddCompartment(self, compartment: Compartment) -> None:
 		"""
