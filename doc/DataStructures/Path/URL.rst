@@ -16,11 +16,21 @@ A :term:`URL` says where a resource is: on which host, and at which path on that
    :ref:`STRUCT/Path/DOI`
       |rarr| The name of a publication, a standard or a dataset, which converts to the URL resolving it.
 
-.. code-block:: text
+.. pytooling:canvas::
+   :caption: The parts of a URL, named as the properties of :class:`~pyTooling.URI.URL` and its
+             :class:`~pyTooling.URI.Host`.
 
-   https://paebbels:topsecret@example.org:8080/api/v1/items?name=Riviera&page=2#results
-   \___/   \______/ \_______/ \_________/ \__/\___________/ \_________________/ \_____/
-   scheme  user     password  hostname    port path         query               fragment
+   from PathDrawings import drawParts
+
+   drawParts(
+     canvas,
+     (
+       ("https", "Scheme"), ("://", None), ("paebbels", "User"), (":", None), ("topsecret", "Password"), ("@", None),
+       ("example.org", "Hostname"), (":", None), ("8080", "Port"), ("/api/v1/items", "Path"), ("?", None),
+       ("name=Riviera&page=2", "Query"), ("#", None), ("results", "Fragment")
+     ),
+     ((6, 8, "Host"), )
+   )
 
 .. code-block:: python
 
@@ -158,6 +168,15 @@ scp, rsync and Git also write a remote file or repository as ``[user@]host:[path
 ``git@github.com:org/repo.git`` (`scp(1) <https://man.openbsd.org/scp.1>`__, Git's *scp-like syntax*). That is no URL:
 it names no scheme, no port, no query and no fragment, and a **relative** path starts in the user's home directory,
 where a URL's path starts at the root.
+
+.. pytooling:canvas::
+   :caption: The parts of an SCP-like address, named as the properties of :class:`~pyTooling.URI.SCPAddress`.
+
+   from PathDrawings import drawParts
+
+   drawParts(
+     canvas, (("git", "User"), ("@", None), ("github.com", "Host"), (":", None), ("org/repo.git", "Path"))
+   )
 
 :meth:`SCPAddress.Parse <pyTooling.URI.SCPAddress.Parse>` reads it into an
 :class:`~pyTooling.URI.SCPAddress` - :attr:`~pyTooling.URI.SCPAddress.User`,

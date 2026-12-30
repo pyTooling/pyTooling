@@ -17,12 +17,15 @@ follows. Its method :meth:`URI.Parse <pyTooling.URI.URI.Parse>` reads a URI of a
    :ref:`STRUCT/Path/DOI`
       |rarr| The name of a publication, a standard or a dataset, which converts to the URL resolving it.
 
-.. code-block:: text
+.. pytooling:canvas::
+   :caption: The parts of a URI, named as the properties of :class:`~pyTooling.URI.URI`.
 
-   mailto:user@example.org?subject=Hello#top
-   \____/ \______________/ \___________/ \_/
-   scheme scheme-specific  query         fragment
-          part
+   from PathDrawings import drawParts
+
+   drawParts(canvas, (
+     ("mailto", "Scheme"), (":", None), ("user@example.org", "SchemeSpecificPart"), ("?", None),
+     ("subject=Hello", "Query"), ("#", None), ("top", "Fragment")
+   ))
 
 .. code-block:: python
 
