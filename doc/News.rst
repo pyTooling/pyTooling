@@ -17,7 +17,10 @@ Version 10.x (2026)
    * :mod:`pyTooling.URI`
 
      * The messages and notes of a :exc:`~pyTooling.URI.URLError` show ``***`` instead of the password in the quoted
-       URL.
+       URL. ``URL.Parse(url, hideUsername=True)`` hides the user name, too.
+     * An ``@`` in a user name or password, which isn't percent-encoded, is named as such. The message said, that the
+       port isn't a number.
+     * A password may contain a ``:``, as :rfc:`3986` allows it.
 
    .. rubric:: Documentation
 

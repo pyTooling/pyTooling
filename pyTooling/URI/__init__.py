@@ -63,7 +63,7 @@ __all__ = [
 URL_PATTERN = (
 	r"""(?P<scheme>[a-zA-Z][-a-zA-Z0-9+.]*)://"""
 	r"""(?:(?P<user>(?:[-a-zA-Z0-9._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})+)"""
-	r"""(?::(?P<password>(?:[-a-zA-Z0-9._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})+))?@)?"""
+	r"""(?::(?P<password>(?:[-a-zA-Z0-9._~!$&'()*+,;=:]|%[0-9A-Fa-f]{2})+))?@)?"""
 	r"""(?P<host>\[[0-9A-Fa-f:.]+\]|(?:[-a-zA-Z0-9_]+)(?:\.[-a-zA-Z0-9_]+)*\.?)?"""
 	r"""(?:\:(?P<port>\d+))?"""
 	r"""(?P<path>(?:/[^?#]*)?)"""
@@ -134,10 +134,21 @@ _PORT = re_compile(
 )
 """Precompiled regular expression for the text after the host's ``:``, where a URL has its port."""
 
-_PASSWORD = re_compile(
+_USER_INFORMATION = re_compile(r"""[^/?#]*://(?P<userInformation>[^/?#]*)@""")
+"""Precompiled regular expression for everything between a URL's ``://`` and the last ``@`` of its authority."""
+
+_AUTHORITY_START = (
 	r"""(?!(?i:(?:file://(?:[a-z]:)?|unix://)/|urn:|doi:))"""
 	r"""(?:(?:[^:/?#@]*:?/)?/+|(?i:mailto|sips?):)?+(?:[^:/?#@]*//+)?+"""
-	r"""(?!\[[0-9A-Fa-f:.]+\])[^:/?#]*:"""
+)
+"""Regular expression pattern for everything before the user name in a text, which might be no valid URL."""
+
+_USERNAME = re_compile(_AUTHORITY_START + r"""(?P<username>[^/?#]+)(?=@)""")
+"""Precompiled regular expression for the user name in a text without a password, which might be no valid URL."""
+
+_PASSWORD = re_compile(
+	_AUTHORITY_START +
+	r"""(?!\[[0-9A-Fa-f:.]+\])(?P<username>[^:/?#]*):"""
 	r"""(?P<password>.+(?=@)|[^/?#]+(?=%40))""",
 	DOTALL
 )
@@ -173,24 +184,29 @@ FORBIDDEN_CHARACTERS = " <>\"{}|\\^`"
 """Characters :rfc:`3986` forbids in a URL unless they are percent-encoded."""
 
 
-def _hidePassword(text: str, start: int = 0, end: Nullable[int] = None) -> str:
+def _hidePassword(text: str, start: int = 0, end: Nullable[int] = None, hideUsername: bool = False) -> str:
 	"""
 	Return a text or a part of it with the password replaced by ``***``, so it can be quoted in a message.
 
 	The text needn't be a valid URL. If it's ambiguous where the password ends, more than the password is replaced.
 
-	:param text:  The complete text, e.g. a URL which can't be parsed.
-	:param start: Optional, index of the part's first character. Default: ``0``.
-	:param end:   Optional, index after the part's last character. Default: ``None``, the end of the text.
-	:returns:     The part of the text without the password.
+	:param text:         The complete text, e.g. a URL which can't be parsed.
+	:param start:        Optional, index of the part's first character. Default: ``0``.
+	:param end:          Optional, index after the part's last character. Default: ``None``, the end of the text.
+	:param hideUsername: Optional, if ``True``, user name and password are replaced by one ``***``. Default: ``False``.
+	:returns:            The part of the text without the password.
 	"""
 	if end is None:
 		end = len(text)
 
-	if (match := _PASSWORD.match(text)) is None:
+	if (match := _PASSWORD.match(text)) is not None:
+		last =  match.end("password")
+		first = match.start("username" if hideUsername else "password")
+	elif hideUsername and (match := _USERNAME.match(text)) is not None:
+		first, last = match.span("username")
+	else:
 		return text[start:end]
 
-	first, last = match.span("password")
 	if last <= start or end <= first:
 		return text[start:end]
 
@@ -1055,7 +1071,8 @@ class URL(URI):
 		url:           str,
 		*,
 		iri:           bool = False,
-		defaultScheme: Nullable[Protocols] = None
+		defaultScheme: Nullable[Protocols] = None,
+		hideUsername:  bool = False
 	) -> URL:
 		"""
 		Parse a URL string and returns the URL object.
@@ -1077,20 +1094,27 @@ class URL(URI):
 		``https://example.org/path``. An error found in the completed URL names that URL, and a note names the scheme
 		that was prepended. Strict parsing stays the default.
 
+		The messages and notes of an error quote the URL with ``***`` instead of the password. With ``hideUsername``, the
+		user name is replaced, too: ``https://***@example.org``. It's needed for a URL, whose user name is an access token.
+
 		:param url:                     URL as string to be parsed.
 		:param iri:                     Optional, read ``url`` as an IRI (Internationalized Resource Identifier,
 		                                :rfc:`3987`) instead of a URL. Default: ``False``.
 		:param defaultScheme:           Optional, scheme prepended to a URL without ``scheme://``. Default: ``None``, such a
 		                                URL raises.
+		:param hideUsername:            Optional, if ``True``, an error shows neither the password nor the user name.
+		                                Default: ``False``.
 		:returns:                       A URL object.
 		:raises ValueError:             If parameter 'url' is ``None``.
 		:raises TypeError:              If parameter 'url' is not of type :class:`str`.
 		:raises ValueError:             If parameter 'iri' is ``None``.
 		:raises TypeError:              If parameter 'iri' is not of type :class:`bool`.
 		:raises TypeError:              If parameter 'defaultScheme' is not of type :class:`Protocols`.
+		:raises ValueError:             If parameter 'hideUsername' is ``None``.
+		:raises TypeError:              If parameter 'hideUsername' is not of type :class:`bool`.
 		:raises URLError:               When the URL holds a character :rfc:`3986` forbids. |br|
 		                                The note names the character and how to percent-encode it.
-		                                If the password holds the character, the note doesn't name it.
+		                                If a hidden part holds the character, the note doesn't name it.
 		:raises MissingDependencyError: When ``iri`` is set, the host holds a Unicode character, and the ``idna`` extra
 		                                isn't installed.
 		:raises URLError:               When ``iri`` is set and IDNA 2008 rejects the host. |br|
@@ -1098,12 +1122,15 @@ class URL(URI):
 		:raises URLError:               When the URL doesn't start with a scheme followed by ``://``. |br|
 		                                For an SCP-like address (``user@host:path``), the notes offer
 		                                :meth:`SCPAddress.Parse` and give its ``ssh://`` URL.
+		:raises URLError:               When the user name or password holds an ``@``, which isn't percent-encoded. |br|
+		                                The note gives the percent-encoded character.
 		:raises URLError:               When a ``file`` URL names a drive letter as its host. |br|
 		                                The note gives the URL with the drive letter in the path.
 		:raises URLError:               When the URL has a ``:`` after the host, but no port. |br|
 		                                The note gives the URL without the ``:``.
 		:raises URLError:               When the port isn't a number. |br|
-		                                The note gives the URL with a path after ``/`` instead.
+		                                The note gives the URL with a path after ``/`` instead, or how the delimiters of a
+		                                URL are written in a password.
 		:raises URLError:               When syntax does not match. |br|
 		                                If the URL holds a Unicode character, the note offers ``iri=True``.
 		:raises URLError:               When the URL names a scheme that is not in :class:`Protocols`. |br|
@@ -1120,12 +1147,16 @@ class URL(URI):
 			ex.add_note(f"Got type '{getFullyQualifiedName(url)}'.")
 			raise ex
 
-		if iri is None:
-			raise ValueError("Parameter 'iri' is None.")
-		elif not isinstance(iri, bool):
-			ex = TypeError("Parameter 'iri' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(iri)}'.")
-			raise ex
+		for name, value in (
+			("iri",          iri),
+			("hideUsername", hideUsername)
+		):
+			if value is None:
+				raise ValueError(f"Parameter '{name}' is None.")
+			elif not isinstance(value, bool):
+				ex = TypeError(f"Parameter '{name}' is not of type 'bool'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(value)}'.")
+				raise ex
 
 		if defaultScheme is not None:
 			if not isinstance(defaultScheme, Protocols):
@@ -1136,14 +1167,14 @@ class URL(URI):
 				scheme =    defaultScheme.name.lower()  # type: ignore[union-attr]
 				completed = f"{scheme}:{url}" if url.startswith("//") else f"{scheme}://{url}"
 				try:
-					return cls.Parse(completed, iri=iri)
+					return cls.Parse(completed, iri=iri, hideUsername=hideUsername)
 				except URLError as ex:
-					ex.add_note(f"Scheme '{scheme}' was prepended to {_hidePassword(url)!r}.")
+					ex.add_note(f"Scheme '{scheme}' was prepended to {_hidePassword(url, hideUsername=hideUsername)!r}.")
 					raise
 
 		for character in url:
 			if character in FORBIDDEN_CHARACTERS or character.isspace() or not character.isprintable():
-				text = _hidePassword(url)
+				text = _hidePassword(url, hideUsername=hideUsername)
 				ex =   URLError(f"Forbidden character when parsing URL {text!r}.")
 				if character in text:
 					ex.add_note(
@@ -1151,7 +1182,7 @@ class URL(URI):
 						f"'{urlQuote(character, safe='')}'."
 					)
 				else:
-					ex.add_note("The password holds a character, which is not allowed in a URL. Write it percent-encoded.")
+					ex.add_note("A hidden part holds a character, which is not allowed in a URL. Write it percent-encoded.")
 				raise ex
 
 		if iri and not url.isascii() and (parts := _IRI_HOST.match(url)) is not None:
@@ -1169,8 +1200,8 @@ class URL(URI):
 					idnaError = cause
 
 				if idnaError is not None:
-					hostText = _hidePassword(url, *parts.span("host"))
-					text =     _hidePassword(url)
+					hostText = _hidePassword(url, *parts.span("host"), hideUsername)
+					text =     _hidePassword(url, hideUsername=hideUsername)
 					ex =       URLError(f"Host {hostText!r} is no domain name of IDNA 2008 when parsing IRI {text!r}.")
 					if hostText != host:
 						# IDNA's message quotes the host, which is a part of the password here.
@@ -1182,9 +1213,9 @@ class URL(URI):
 			prefix = urlQuote(parts["prefix"], safe=punctuation)
 			rest =   urlQuote(parts["rest"], safe=punctuation)
 			try:
-				return cls.Parse(prefix + host + rest)
+				return cls.Parse(prefix + host + rest, hideUsername=hideUsername)
 			except URLError as ex:
-				ex.add_note(f"Converted from IRI {_hidePassword(url)!r}.")
+				ex.add_note(f"Converted from IRI {_hidePassword(url, hideUsername=hideUsername)!r}.")
 				raise
 
 		if (matches := URL_REGEXP.match(url)) is not None:
@@ -1203,23 +1234,25 @@ class URL(URI):
 			try:
 				scheme = Protocols[scheme.upper()]
 			except KeyError as ex:
-				error = URLError(f"Unknown scheme '{scheme}' when parsing URL '{_hidePassword(url)}'.")
+				text =  _hidePassword(url, hideUsername=hideUsername)
+				error = URLError(f"Unknown scheme '{scheme}' when parsing URL '{text}'.")
 				error.add_note(f"Known schemes: {', '.join(name.lower() for name in Protocols.__members__)}.")
 				raise error from ex
 
 			if host is None:
 				if user is not None or port is not None or (scheme is not Protocols.FILE and scheme is not Protocols.UNIX):
-					ex = URLError(f"Missing host when parsing URL {_hidePassword(url)!r}.")
+					ex = URLError(f"Missing host when parsing URL {_hidePassword(url, hideUsername=hideUsername)!r}.")
 					ex.add_note("Only a 'file' or 'unix' URL may leave the host empty, e.g. 'file:///etc/hosts'.")
 					raise ex
 				elif path == "":
-					ex = URLError(f"Missing path when parsing URL {_hidePassword(url)!r}.")
+					ex = URLError(f"Missing path when parsing URL {_hidePassword(url, hideUsername=hideUsername)!r}.")
 					ex.add_note("A 'file' or 'unix' URL without a host names an absolute path, e.g. 'file:///etc/hosts'.")
 					raise ex
 
 			if port is not None and port > 65535:
-				portText = _hidePassword(url, *matches.span("port"))
-				raise URLError(f"Port {portText} is out of range 0..65535 when parsing URL {_hidePassword(url)!r}.")
+				portText = _hidePassword(url, *matches.span("port"), hideUsername)
+				text =     _hidePassword(url, hideUsername=hideUsername)
+				raise URLError(f"Port {portText} is out of range 0..65535 when parsing URL {text!r}.")
 
 			hostObj =    None if host is None else Host(host, port)
 			pathObj =    Path.Parse(path, hostObj)
@@ -1236,7 +1269,7 @@ class URL(URI):
 			)
 
 		if _SCHEME_PREFIX.match(url) is None:
-			text = _hidePassword(url)
+			text = _hidePassword(url, hideUsername=hideUsername)
 			ex =   URLError(f"Missing scheme when parsing URL {text!r}.")
 			if (
 				(scpLike := SCP_ADDRESS_REGEXP.match(url)) is not None
@@ -1250,26 +1283,36 @@ class URL(URI):
 				ex.add_note("A URL starts with a scheme followed by '://', e.g. 'https://'.")
 			raise ex
 
-		if (portMatch := _PORT.match(url)) is not None and not portMatch.group("port").isdigit():
-			port =   portMatch.group("port")
+		if (userMatch := _USER_INFORMATION.match(url)) is not None and "@" in userMatch.group("userInformation"):
+			text = _hidePassword(url, hideUsername=hideUsername)
+			ex =   URLError(f"Unescaped '@' in user name or password when parsing URL {text!r}.")
+			ex.add_note("An '@' separates user name and password from the host. Within them, write it as '%40'.")
+			raise ex
+
+		portMatch = _PORT.match(url)
+		port =      None if portMatch is None else portMatch.group("port")
+		if port is not None and not port.isdigit() and "@" not in port:
 			host =   portMatch.group("host")
-			text =   _hidePassword(url)
-			prefix = _hidePassword(url, *portMatch.span("prefix"))
-			rest =   _hidePassword(url, portMatch.start("port"))
+			text =   _hidePassword(url, hideUsername=hideUsername)
+			prefix = _hidePassword(url, *portMatch.span("prefix"), hideUsername)
+			rest =   _hidePassword(url, portMatch.start("port"), hideUsername=hideUsername)
 			if port == "" and len(host) == 1 and host.isalpha() and portMatch.group("scheme").lower() == "file":
-				hostText = _hidePassword(url, *portMatch.span("host"))
+				hostText = _hidePassword(url, *portMatch.span("host"), hideUsername)
 				ex =       URLError(f"Drive letter '{hostText}' as host when parsing URL {text!r}.")
 				ex.add_note(f"A drive letter belongs to the path: 'file:///{hostText}:{rest}'.")
 			elif port == "":
 				ex = URLError(f"Missing port after ':' when parsing URL {text!r}.")
 				ex.add_note(f"Without ':', the URL is '{prefix}{rest}'.")
 			else:
-				portText = _hidePassword(url, *portMatch.span("port"))
+				portText = _hidePassword(url, *portMatch.span("port"), hideUsername)
 				ex =       URLError(f"Port '{portText}' is not a number when parsing URL {text!r}.")
-				ex.add_note(f"With a path after '/' instead, the URL is '{prefix}/{rest}'.")
+				if portText == port:
+					ex.add_note(f"With a path after '/' instead, the URL is '{prefix}/{rest}'.")
+				else:
+					ex.add_note("In a password, write '/' as '%2F', '?' as '%3F', and '#' as '%23'.")
 			raise ex
 
-		ex = URLError(f"Syntax error when parsing URL {_hidePassword(url)!r}.")
+		ex = URLError(f"Syntax error when parsing URL {_hidePassword(url, hideUsername=hideUsername)!r}.")
 		if not url.isascii():
 			ex.add_note("A URL holds ASCII characters only. Read an IRI, which holds Unicode characters, with 'iri=True'.")
 		raise ex

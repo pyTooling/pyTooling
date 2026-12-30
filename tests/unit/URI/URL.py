@@ -1365,7 +1365,7 @@ class Passwords(Testcase):
 					URL.Parse,
 					f"https://user:sec{delimiter}ret@example.org",
 					"Port '***' is not a number when parsing URL 'https://user:***@example.org'.",
-					"With a path after '/' instead, the URL is 'https://user/***@example.org'."
+					"In a password, write '/' as '%2F', '?' as '%3F', and '#' as '%23'."
 				)
 
 		self.assertURLError(
@@ -1439,7 +1439,7 @@ class Passwords(Testcase):
 			URL.Parse,
 			"https://user:sec|ret@example.org/",
 			"Forbidden character when parsing URL 'https://user:***@example.org/'.",
-			"The password holds a character, which is not allowed in a URL. Write it percent-encoded."
+			"A hidden part holds a character, which is not allowed in a URL. Write it percent-encoded."
 		)
 
 	def test_IRI(self) -> None:
@@ -1580,6 +1580,82 @@ class Passwords(Testcase):
 			note
 		)
 
+	def test_UnescapedAt(self) -> None:
+		"""An ``@`` separates user name and password from the host, so it isn't allowed in them."""
+		note = "An '@' separates user name and password from the host. Within them, write it as '%40'."
+		for text, hidden in (
+			("https://user:sec@ret@h/x",      "https://user:***@h/x"),
+			("https://user:sec@ret@h:80/x",   "https://user:***@h:80/x"),
+			("https://jane@h.org:secret@h/x", "https://jane@h.org:***@h/x"),
+			("https://jane@h.org@h/x",        "https://jane@h.org@h/x")
+		):
+			with self.subTest(text=text):
+				self.assertURLError(
+					URL.Parse, text, f"Unescaped '@' in user name or password when parsing URL {hidden!r}.", note
+				)
+
+	def test_At(self) -> None:
+		"""An ``@`` in path, query and fragment is allowed."""
+		url = URL.Parse("https://user:secret@h/a@b?m=c@d#e@f")
+
+		self.assertEqual("secret", url.Password)
+		self.assertEqual("h", url.Host.Hostname)
+		self.assertEqual("/a@b", str(url.Path))
+
+	def test_HideUsername(self) -> None:
+		"""User name and password are replaced by one ``***``."""
+		for text, hidden in (
+			("https://secret@h:99999/x",     "https://***@h:99999/x"),
+			("https://secret:ret@h:99999/x", "https://***@h:99999/x"),
+			("https://h:99999/x",            "https://h:99999/x")
+		):
+			with self.subTest(text=text):
+				self.assertURLError(
+					lambda text: URL.Parse(text, hideUsername=True),
+					text,
+					f"Port 99999 is out of range 0..65535 when parsing URL {hidden!r}."
+				)
+
+		self.assertURLError(
+			lambda text: URL.Parse(text, hideUsername=True),
+			"https://sec|ret@h/",
+			"Forbidden character when parsing URL 'https://***@h/'.",
+			"A hidden part holds a character, which is not allowed in a URL. Write it percent-encoded."
+		)
+		self.assertURLError(
+			lambda text: URL.Parse(text, hideUsername=True),
+			"secret@example.org:path",
+			"Missing scheme when parsing URL '***@example.org:path'.",
+			"An SCP-like address 'user@host:path' (Git, scp) is no URL. Read it with 'SCPAddress.Parse'."
+		)
+
+	def test_HideUsername_Converted(self) -> None:
+		"""The notes naming the original text hide the user name, too."""
+		self.assertURLError(
+			lambda text: URL.Parse(text, defaultScheme=Protocols.HTTPS, hideUsername=True),
+			"secret@example.org:99999",
+			"Port 99999 is out of range 0..65535 when parsing URL 'https://***@example.org:99999'.",
+			"Scheme 'https' was prepended to '***@example.org:99999'."
+		)
+		self.assertURLError(
+			lambda text: URL.Parse(text, iri=True, hideUsername=True),
+			"https://secret@m\u00fcller.de:99999/",
+			"Port 99999 is out of range 0..65535 when parsing URL 'https://***@xn--mller-kva.de:99999/'.",
+			"Converted from IRI 'https://***@m\u00fcller.de:99999/'."
+		)
+
+	def test_HideUsername_Parameter(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = URL.Parse("https://example.org/", hideUsername=None)
+
+		self.assertEqual("Parameter 'hideUsername' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = URL.Parse("https://example.org/", hideUsername=1)
+
+		self.assertEqual("Parameter 'hideUsername' is not of type 'bool'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
 	def test_Delimiters(self) -> None:
 		"""A password can hold each delimiter of a URL; it ends at the last ``@``."""
 		for text, hidden in (
@@ -1652,6 +1728,7 @@ class AcceptedURLs(Testcase):
 			"https://example.org:8443/api/v3",
 			"https://user@example.org/",
 			"https://user:password@example.org:8443/p?q=1#frag",
+			"https://user:pass:word@example.org:8443/p",
 			"https://example.org/p?a=1&b=2",
 			"https://example.org/p#section",
 			"http://192.168.1.1:80/",
