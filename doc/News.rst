@@ -14,6 +14,12 @@ Version 10.x (2026)
 
    .. rubric:: Bug Fixes
 
+   * :mod:`pyTooling.GenericPath`
+
+     * Appending to the root path gives an absolute path: ``Path.Parse("/") / "things"`` equals ``/things``. It was a
+       relative path with an additional empty element. The new path keeps the root of the left path, also if the right
+       path is absolute.
+
    * :mod:`pyTooling.URI`
 
      * The messages and notes of a :exc:`~pyTooling.URI.URLError` show ``***`` instead of the password in the quoted
