@@ -49,7 +49,6 @@ nest. The buttons zoom and move the diagram.
    :caption: The types of :file:`TestReport-v0.1.xsd`.
 
    .. xmlschema-graph:: ../../pyTooling/Resources/TestReport-v0.1.xsd
-      :direction: left-to-right
 
 .. _SCHEMAS/TestReport-v0.1/Source:
 

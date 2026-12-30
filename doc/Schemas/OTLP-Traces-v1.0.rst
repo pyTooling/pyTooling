@@ -51,7 +51,6 @@ a box <DIR/JSONSchemaGraph/Box>`. The buttons zoom and move the diagram.
    :caption: The types of :file:`OTLP-Traces-v1.0.schema.json`.
 
    .. jsonschema-graph:: ../../pyTooling/Resources/OTLP-Traces-v1.0.schema.json
-      :direction: left-to-right
 
 .. _SCHEMAS/OTLP-Traces-v1.0/Source:
 
