@@ -260,7 +260,7 @@ Further data structures and algorithms:
 
   * :ref:`STRUCT/Graph/Layout/Pipeline`
 
-* :ref:`STRUCT/Path/Generic`
+* :ref:`STRUCT/Path`
 
   * :ref:`STRUCT/Path/URI`
   * :ref:`STRUCT/Path/URL`
