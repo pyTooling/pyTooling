@@ -419,7 +419,7 @@ Glossary
      and :class:`~pyTooling.Graph.Subgraph`.
 
      .. pytooling:canvas::
-        :caption: A directed graph with cycles and a self-edge.
+        :caption: A directed graph with cycles and self-edges.
 
         from GraphDrawing import drawExampleGraph
 
