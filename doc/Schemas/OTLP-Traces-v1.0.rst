@@ -39,6 +39,20 @@ start, a timestamp a :class:`~datetime.datetime` can't hold, and spans referenci
    :ref:`TRACING`
       |rarr| Reading and writing traces as OTLP/JSON.
 
+.. _SCHEMAS/OTLP-Traces-v1.0/Diagram:
+
+Diagram
+*******
+
+Every type is a box, and an edge leads from a row to the type it refers to; see :external+pyToolSphinx:ref:`how to read
+a box <DIR/JSONSchemaGraph/Box>`. The buttons zoom and move the diagram.
+
+.. pytooling:zoom-box::
+   :caption: The types of :file:`OTLP-Traces-v1.0.schema.json`.
+
+   .. jsonschema-graph:: ../../pyTooling/Resources/OTLP-Traces-v1.0.schema.json
+      :direction: left-to-right
+
 .. _SCHEMAS/OTLP-Traces-v1.0/Source:
 
 Source

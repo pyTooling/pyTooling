@@ -64,6 +64,19 @@ Outside a checkout, the schema is served at its ``$id``:
 
    # yaml-language-server: $schema=https://pyTooling.GitHub.io/pyTooling/Schemas/PackageOverrides-v0.2.schema.json
 
+.. _SCHEMAS/PackageOverrides-v0.2/Diagram:
+
+Diagram
+*******
+
+Every type is a box, and an edge leads from a row to the type it refers to; see :external+pyToolSphinx:ref:`how to read
+a box <DIR/JSONSchemaGraph/Box>`. The buttons zoom and move the diagram.
+
+.. pytooling:zoom-box::
+   :caption: The types of :file:`PackageOverrides-v0.2.schema.json`.
+
+   .. jsonschema-graph:: ../../pyTooling/Resources/PackageOverrides-v0.2.schema.json
+
 .. _SCHEMAS/PackageOverrides-v0.2/Source:
 
 Source

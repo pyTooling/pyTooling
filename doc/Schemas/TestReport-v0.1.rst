@@ -41,14 +41,15 @@ description - instead of one name and a bag of ``<property>`` pairs.
 Diagram
 *******
 
-Every complex type is a record of three compartments - its name, its attributes, and its simple-typed child
-elements with their cardinality. A complex-typed child element is an **edge**, so containment is visible as
-structure rather than as a repeated type name, and ``testsuite``'s edge to itself is what makes a test suite
-nest. A simple type gets a node of its own only when it is an enumeration, because its values are what a type
-name cannot say.
+Every type is a box, and an edge leads from a row to the type it refers to; see :external+pyToolSphinx:ref:`how to read
+a box <DIR/XMLSchemaGraph/Box>`. The loop at the row ``testsuite`` of type ``testsuite`` is what makes a test suite
+nest. The buttons zoom and move the diagram.
 
-.. xmlschema-graph:: ../../pyTooling/Resources/TestReport-v0.1.xsd
-   :caption: The types of :file:`TestReport-v0.1.xsd`, drawn from the schema at documentation build time.
+.. pytooling:zoom-box::
+   :caption: The types of :file:`TestReport-v0.1.xsd`.
+
+   .. xmlschema-graph:: ../../pyTooling/Resources/TestReport-v0.1.xsd
+      :direction: left-to-right
 
 .. _SCHEMAS/TestReport-v0.1/Source:
 
