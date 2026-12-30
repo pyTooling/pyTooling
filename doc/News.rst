@@ -31,7 +31,7 @@ Version 10.x (2026)
    .. rubric:: Documentation
 
    * Each :ref:`schema <SCHEMAS>` pyTooling ships has a diagram of its types, drawn from the schema by pyTooling.Sphinx
-     1.4 and zoomable in the page.
+     1.5 and zoomable in the page.
    * The page :ref:`GenericPath <STRUCT/Path>` compares a POSIX path, a VHDL path name and a jq path in a drawing. The
      parts of a :ref:`URI <STRUCT/Path/URI>`, a :ref:`URL <STRUCT/Path/URL>`, a :ref:`URN <STRUCT/Path/URN>` and a
      :ref:`DOI <STRUCT/Path/DOI>` are drawn alike.
