@@ -10,6 +10,13 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.12.0 - unreleased <pyTooling/pyTooling/releases/v10.12.0>`
+
+   .. rubric:: Documentation
+
+   * Each :ref:`schema <SCHEMAS>` pyTooling ships has a diagram of its types, drawn from the schema by pyTooling.Sphinx
+     1.4 and zoomable in the page.
+
 .. topic:: :gh:`v10.11.0 - 29.12.2026 <pyTooling/pyTooling/releases/v10.11.0>`
 
    .. rubric:: New Features

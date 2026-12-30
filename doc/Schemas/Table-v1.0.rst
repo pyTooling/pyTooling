@@ -39,6 +39,19 @@ same ID, a span leaving the table or its row group, a ``null`` no span covers, a
    :ref:`STRUCT/Table/JSON`
       |rarr| Reading and writing a table as JSON.
 
+.. _SCHEMAS/Table-v1.0/Diagram:
+
+Diagram
+*******
+
+Every type is a box, and an edge leads from a row to the type it refers to; see :external+pyToolSphinx:ref:`how to read
+a box <DIR/JSONSchemaGraph/Box>`. The buttons zoom and move the diagram.
+
+.. pytooling:zoom-box::
+   :caption: The types of :file:`Table-v1.0.schema.json`.
+
+   .. jsonschema-graph:: ../../pyTooling/Resources/Table-v1.0.schema.json
+
 .. _SCHEMAS/Table-v1.0/Source:
 
 Source
