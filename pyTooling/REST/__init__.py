@@ -55,7 +55,7 @@ from urllib.request        import Request, urlopen
 from pyTooling.Common      import getFullyQualifiedName, StringEnum
 from pyTooling.Decorators  import export, readonly
 from pyTooling.Exceptions  import ToolingException
-from pyTooling.URI         import URL, URLError as URLParseError
+from pyTooling.URI         import URL, URLError as URLParseError, _hidePassword
 from pyTooling.MetaClasses import ExtendedType
 
 
@@ -193,7 +193,7 @@ class RESTClient(metaclass=ExtendedType, slots=True):
 				parsedURL = URL.Parse(apiURL).WithoutTrailingSlash()
 			except URLParseError as cause:
 				ex = ValueError("Parameter 'apiURL' is not a URL.")
-				ex.add_note(f"Got value '{apiURL}'.")
+				ex.add_note(f"Got value '{_hidePassword(str(apiURL))}'.")
 				raise ex from cause
 		elif isinstance(apiURL, URL):
 			parsedURL = apiURL.WithoutTrailingSlash()
@@ -204,14 +204,14 @@ class RESTClient(metaclass=ExtendedType, slots=True):
 
 		if parsedURL.Scheme is None or parsedURL.Host is None:
 			ex = ValueError("Parameter 'apiURL' names no scheme or no host.")
-			ex.add_note(f"Got value '{apiURL}'.")
+			ex.add_note(f"Got value '{_hidePassword(str(apiURL))}'.")
 			raise ex
 
 		# One trailing slash is what a base URL is usually written with, and it was just removed. A path still ending
 		# in one named an empty element, which every request would carry as a double slash.
 		if str(parsedURL.Path).endswith("/"):
 			ex = ValueError("Parameter 'apiURL' ends in an empty path element.")
-			ex.add_note(f"Got value '{apiURL}'.")
+			ex.add_note(f"Got value '{_hidePassword(str(apiURL))}'.")
 			raise ex
 
 		if token is not None and not isinstance(token, str):
