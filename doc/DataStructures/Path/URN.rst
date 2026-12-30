@@ -34,19 +34,24 @@ Syntax
 
    urn:<namespace-id>:<namespace-specific-string>[?+<r-component>][?=<q-component>][#<f-component>]
 
-   urn:example:weather?+lang=de?=time=now#temperature
-       \_____/ \_____/  \_____/  \______/ \_________/
-     namespace namespace-  r-        q-       f-
-    identifier specific  component component component
-               string
+.. pytooling:canvas::
+   :caption: The parts of a URN, named as the properties of :class:`~pyTooling.URI.URN`.
+
+   from PathDrawings import drawParts
+
+   drawParts(canvas, (
+     ("urn", "Scheme"), (":", None), ("example", "NamespaceID"), (":", None), ("weather", "NamespaceSpecificString"),
+     ("?+", None), ("lang=de", "Resolution"), ("?=", None), ("time=now", "Query"), ("#", None),
+     ("temperature", "Fragment")
+   ))
 
 * The *namespace identifier* (``isbn``, ``ietf``, ``uuid``, ...) has 2 to 32 letters, digits or ``-``, and neither
   starts nor ends with ``-``. It decides the structure of the namespace-specific string.
 * The *namespace-specific string* names the resource within the namespace. A ``:`` or ``/`` in it separates parts only
   by that namespace's rules, so a URN has no hierarchical path.
-* The *r-component* carries parameters for the service, which resolves the URN.
-* The *q-component* carries parameters for the named resource, as the query of a URL.
-* The *f-component* is the fragment, which names a part of the resource.
+* The *r-component* (``Resolution``) carries parameters for the service, which resolves the URN.
+* The *q-component* (``Query``) carries parameters for the named resource, as the query of a URL.
+* The *f-component* (``Fragment``) names a part of the resource.
 
 The three components are optional and written in this order. A ``?`` followed by neither ``+`` nor ``=`` is no valid
 URN.

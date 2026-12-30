@@ -10,6 +10,33 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.12.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.12.0>`
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.GenericPath`
+
+     * Appending to the root path gives an absolute path: ``Path.Parse("/") / "things"`` equals ``/things``. It was a
+       relative path with an additional empty element. The new path keeps the root of the left path, also if the right
+       path is absolute.
+
+   * :mod:`pyTooling.URI`
+
+     * The messages and notes of a :exc:`~pyTooling.URI.URLError` show ``***`` instead of the password in the quoted
+       URL. ``URL.Parse(url, hideUsername=True)`` hides the user name, too.
+     * An ``@`` in a user name or password, which isn't percent-encoded, is named as such. The message said, that the
+       port isn't a number.
+     * A password may contain a ``:``, as :rfc:`3986` allows it.
+
+   .. rubric:: Documentation
+
+   * Each :ref:`schema <SCHEMAS>` pyTooling ships has a diagram of its types, drawn from the schema by pyTooling.Sphinx
+     1.5 and zoomable in the page.
+   * The page :ref:`GenericPath <STRUCT/Path>` compares a POSIX path, a VHDL path name and a jq path in a drawing. The
+     parts of a :ref:`URI <STRUCT/Path/URI>`, a :ref:`URL <STRUCT/Path/URL>`, a :ref:`URN <STRUCT/Path/URN>` and a
+     :ref:`DOI <STRUCT/Path/DOI>` are drawn alike.
+   * The :ref:`example graph <STRUCT/Graph>` is more compact and has four more edges.
+
 .. topic:: :gh:`v10.11.0 - 29.12.2026 <pyTooling/pyTooling/releases/v10.11.0>`
 
    .. rubric:: New Features

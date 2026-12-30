@@ -38,9 +38,19 @@ Syntax
 
    <directory-indicator>.<registrant-code>/<suffix>
 
-   10.1109/IEEESTD.2019.8938196
-   \_____/ \__________________/
-   prefix  suffix
+.. pytooling:canvas::
+   :caption: The parts of a DOI name. ``Prefix`` and ``Suffix`` are properties of :class:`~pyTooling.URI.DOI`.
+
+   from PathDrawings import drawParts
+
+   drawParts(
+     canvas,
+     (
+       ("10", "directory indicator"), (".", None), ("1109", "registrant code"), ("/", None),
+       ("IEEESTD.2019.8938196", "Suffix")
+     ),
+     ((0, 2, "Prefix"), )
+   )
 
 * The *directory indicator* is a number, ``10`` for every DOI name today.
 * The *registrant code* stands for the organization, which registered the DOI name. It is a number, or several numbers

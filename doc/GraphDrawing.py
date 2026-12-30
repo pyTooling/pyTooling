@@ -42,7 +42,7 @@ A page draws one by directive ``pytooling:canvas``:
 
       canvas = drawFamilyTree(marked=("child1", "child2", "child3"))
 """
-from math                           import atan2, cos, pi, sin
+from math                           import atan2, cos, hypot, pi, sin
 from typing                         import ClassVar, Iterable, Mapping, Optional as Nullable, Sequence
 
 from pyTooling.Cartesian2D          import ArcCorner, ChamferCorner, Corner, Point2D
@@ -250,8 +250,10 @@ def drawFreeGraph(vertices: Mapping[str, tuple[float, float]], edges: Iterable[s
 	"""
 	Draw a graph without a direction: each vertex is a circle at a given position, each edge a straight line.
 
+	The line of a self-edge is a loop. It's in the middle of the largest gap between the other edges of its vertex.
+
 	:param vertices: Positions of the vertices by their ID, a letter.
-	:param edges:    Edges as pairs of letters: the source's and the destination's ID. The line of a self-edge is a loop.
+	:param edges:    Edges as pairs of letters: the source's and the destination's ID.
 	:param radius:   Optional, radius of the circles. Default: ``9``.
 	:returns:        The canvas holding the drawing.
 	"""
@@ -259,6 +261,7 @@ def drawFreeGraph(vertices: Mapping[str, tuple[float, float]], edges: Iterable[s
 	marker =  ArrowMarker(7, 5)
 	stroke =  Stroke(1, CurrentColor())
 	centers = {vertexID: Point2D(*position) for vertexID, position in vertices.items()}
+	edges =   tuple(edges)
 
 	def onCircle(center: Point2D[float], angle: float) -> Point2D[float]:
 		"""
@@ -270,15 +273,35 @@ def drawFreeGraph(vertices: Mapping[str, tuple[float, float]], edges: Iterable[s
 		"""
 		return Point2D(center.X + radius * cos(angle), center.Y + radius * sin(angle))
 
+	def directionOfLoop(vertexID: str) -> float:
+		"""
+		Nested function computing the middle of the largest gap between the edges of a vertex.
+
+		:param vertexID: ID of the vertex.
+		:returns:        Direction from the vertex' center.
+		"""
+		center =     centers[vertexID]
+		neighbors =  {letter for edge in edges if vertexID in edge for letter in edge if letter != vertexID}
+		directions = sorted(atan2(centers[ID].Y - center.Y, centers[ID].X - center.X) for ID in neighbors)
+		if len(directions) == 0:
+			return 0.0
+
+		gaps =       zip(directions, (*directions[1:], directions[0] + 2 * pi))
+		start, end = max(gaps, key=lambda gap: gap[1] - gap[0])
+		return (start + end) / 2
+
 	for sourceID, destinationID in edges:
 		source =      centers[sourceID]
 		destination = centers[destinationID]
 		if sourceID == destinationID:
+			angle =    directionOfLoop(sourceID)
+			distance = hypot(3.5 * radius, radius)
+			opening =  atan2(radius, 3.5 * radius)
 			CubicBezierSegment2D(
-				onCircle(source, -pi / 6),
-				Point2D(source.X + 3.5 * radius, source.Y - radius),
-				Point2D(source.X + 3.5 * radius, source.Y + radius),
-				onCircle(source, pi / 6),
+				onCircle(source, angle - pi / 6),
+				Point2D(source.X + distance * cos(angle - opening), source.Y + distance * sin(angle - opening)),
+				Point2D(source.X + distance * cos(angle + opening), source.Y + distance * sin(angle + opening)),
+				onCircle(source, angle + pi / 6),
 				stroke=stroke,
 				endMarker=marker,
 				parent=canvas
@@ -307,20 +330,21 @@ def drawFreeGraph(vertices: Mapping[str, tuple[float, float]], edges: Iterable[s
 
 def drawExampleGraph() -> Canvas2D:
 	"""
-	Draw the example graph of this documentation: a graph with cycles and a self-edge.
+	Draw the example graph of this documentation: a graph with cycles and self-edges.
 
 	:returns: The canvas holding the drawing.
 	"""
 	return drawFreeGraph(
 		{
-			"A": (206, 135), "B": (204, 201), "C": (214, 88), "D": (271, 195), "E": (145, 231),
-			"F": (243, 225), "G": (268, 127), "H": (335, 182), "I": (67, 196), "J": (74, 269),
-			"K": (20, 244), "L": (0, 212), "M": (11, 278), "N": (324, 247), "O": (321, 281),
-			"P": (381, 248), "Q": (166, 61), "R": (168, 0), "S": (232, 37)
+			"A": (119, 90),  "B": (162, 139), "C": (93, 49),   "D": (207, 90),  "E": (152, 184),
+			"F": (207, 131), "G": (159, 42),  "H": (246, 38),  "I": (74, 149),  "J": (81, 222),
+			"K": (27, 197),  "L": (7, 165),   "M": (18, 231),  "N": (282, 93),  "O": (303, 120),
+			"P": (324, 55),  "Q": (40, 62),   "R": (0, 16),    "S": (72, 0)
 		},
 		(
 			"AB", "BE", "GF", "AC", "CG", "GH", "HD", "IE", "EF", "FD", "DA", "DB", "FB", "EJ", "JK",
-			"KL", "LM", "MJ", "LI", "DN", "NO", "OP", "PH", "QC", "QR", "RS", "SG", "AQ", "OF", "PP"
+			"KL", "LM", "MJ", "LI", "DN", "NO", "OP", "PH", "QC", "QR", "RS", "SG", "AQ", "OF", "PP",
+			"RL", "LQ", "AJ", "II"
 		)
 	)
 

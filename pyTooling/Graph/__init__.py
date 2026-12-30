@@ -37,7 +37,7 @@ starting vertex are provided as methods on a vertex.
 .. admonition:: Example Graph
 
 	.. pytooling:canvas::
-		 :caption: A directed graph with cycles and a self-edge.
+		 :caption: A directed graph with cycles and self-edges.
 
 		 from GraphDrawing import drawExampleGraph
 

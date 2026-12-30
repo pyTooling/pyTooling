@@ -98,7 +98,7 @@ from pyTooling.Licensing      import LicenseExpression, LicenseExpressionError, 
                                      LicenseAbsence, ProprietaryLicense, PublicDomain, UnknownLicense
 from pyTooling.Stopwatch      import Duration, Stopwatch
 from pyTooling.Warning        import WarningCollector
-from pyTooling.URI            import URL, URLError
+from pyTooling.URI            import URL, URLError, _hidePassword
 from pyTooling.Versioning     import Parts, PartsValidator, PythonVersion, PythonVersionExpression, SemanticVersion, \
                                      Version, YearMonthDayVersion, YearReleaseVersion
 
@@ -2318,7 +2318,7 @@ class Release(PackageVersion, LazyLoadableMixin):
 						version=self._version
 					),
 					cause,
-					notes=f"Got value '{text}'."
+					notes=f"Got value '{_hidePassword(text)}'."
 				)
 
 			return None

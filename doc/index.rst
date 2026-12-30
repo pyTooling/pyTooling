@@ -583,8 +583,9 @@ Data Structures
       * :ref:`Doubly Linked List <STRUCT/LinkedList>` |br|
         |rarr| An object-oriented implementation using a :class:`~pyTooling.LinkedList.Node` and a
         :class:`~pyTooling.LinkedList.LinkedList` class.
-      * :ref:`Path data structure <STRUCT/Path>` |br|
-        |rarr| A common base for hierarchical paths like the path of a URL: a root, elements, and delimiters.
+      * :ref:`GenericPath data structure <STRUCT/Path>` |br|
+        |rarr| A common base for hierarchical paths, e.g. in a file system, a design or a URL: a root, elements, and
+        delimiters.
       * :ref:`Finite State Machine data structure <STRUCT/StateMachine>` |br|
         |rarr| A data model for state machines using a :class:`~pyTooling.StateMachine.State` and a
         :class:`~pyTooling.StateMachine.Transition` class.
@@ -696,7 +697,7 @@ Data Structures
       :columns: 4
 
       .. pytooling:canvas::
-         :caption: A directed graph with cycles and a self-edge.
+         :caption: A directed graph with cycles and self-edges.
 
          from GraphDrawing import drawExampleGraph
 
@@ -1103,8 +1104,8 @@ License
    DataStructures/Cartesian/index
    DataStructures/ControlFlow
    DataStructures/DataModel
-   DataStructures/Graph/index
    DataStructures/Path/index
+   DataStructures/Graph/index
    DataStructures/StateMachine
    DataStructures/Table
    DataStructures/Tree

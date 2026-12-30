@@ -1,62 +1,35 @@
 .. _STRUCT/Path:
 
-Path
-####
+GenericPath
+###########
 
 The :mod:`pyTooling.GenericPath` package is a common base for **hierarchical paths**: a sequence of named elements,
-written as a string with delimiters in between. The path of a URL is such a path, and so is the name of a register in a
-device or of a signal in a design hierarchy. The package reads a path from a string, writes it as a string and appends
-one path to another. The delimiters and the class of the elements are chosen by a derived class, so every kind of path
-has its own types.
+written as a string with delimiters in between. A file in a file system has such a path, a signal in the hierarchy of a
+VHDL design, a value in a JSON document, and also a resource on a host, as part of a URL. The package reads a path from
+a string, writes it as a string and appends one path to another. The delimiters and the class of the elements are chosen
+by a derived class, so every kind of path has its own types.
 
 .. pytooling:canvas::
-   :caption: The parts of the path ``/api/v3/things`` on the host ``example.org``. An arrow leads from an element to its
-             parent.
+   :caption: The paths ``/usr/local/bin``, ``:tb:dut:count`` and ``.jobs.build.steps`` have the same parts, but other
+             delimiters. An arrow leads from an element to its parent.
 
-   from DrawingStyles import DASHED_LINE, INK, LINE, SMALL_FONT, TEXT_FONT
+   from PathDrawings import drawPaths
 
-   def box(left, right, bottom, top, stroke):
-     Rectangle(
-       Point2D(left, bottom), Point2D(right, bottom), Point2D(right, top), Point2D(left, top),
-       stroke=stroke, parent=canvas
-     )
-
-   def label(x, y, text, font=TEXT_FONT):
-     Text(Point2D(x, y), text, alignment=TextAlignment.Center, font=font, fill=INK, parent=canvas)
-
-   for left, right, name in ((0, 100, "example.org"), (150, 200, "api"), (230, 280, "v3"), (310, 370, "things")):
-     box(left, right, 40, 64, LINE)
-     label((left + right) / 2, 48, name)
-
-   for x in (135, 215, 295):
-     label(x, 48, "/")
-
-   box(122, 382, 10, 78, DASHED_LINE)
-   label(50, 84, "root (RootMixin)", SMALL_FONT)
-   label(330, 84, "path (PathMixin)", SMALL_FONT)
-   label(175, 68, "element", SMALL_FONT)
-   label(255, 68, "element", SMALL_FONT)
-   label(340, 68, "element", SMALL_FONT)
-   label(135, 112, "ROOT_DELIMITER", SMALL_FONT)
-   label(255, 112, "ELEMENT_DELIMITER", SMALL_FONT)
-   LineSegment2D(Point2D(135, 108), Point2D(135, 62), stroke=LINE, parent=canvas)
-   LineSegment2D(Point2D(245, 108), Point2D(217, 62), stroke=LINE, parent=canvas)
-   LineSegment2D(Point2D(265, 108), Point2D(293, 62), stroke=LINE, parent=canvas)
-
-   for source, target in ((165, 50), (245, 185), (330, 265)):
-     Polyline(
-       (Point2D(source, 40), Point2D(source, 24), Point2D(target, 24), Point2D(target, 40)),
-       stroke=LINE, endMarker=ArrowMarker(), parent=canvas
-     )
+   drawPaths(canvas, (
+     ("POSIX path",     "file system",   "/", "/", ("usr", "local", "bin")),
+     ("VHDL path name", "design",        ":", ":", ("tb", "dut", "count")),
+     ("jq path",        "JSON document", ".", ".", ("jobs", "build", "steps"))
+   ))
 
 The package consists of mixin-classes, from which the classes of a specific path are derived:
 
-* A **root** (:class:`~pyTooling.GenericPath.RootMixin`) is the object a path starts at, e.g. the host of a URL. It is
+* A **root** (:class:`~pyTooling.GenericPath.RootMixin`) is the object a path starts at, e.g. a design or a host. It is
   optional. The path's string doesn't contain it, and the path's length doesn't count it.
 * An **element** (:class:`~pyTooling.GenericPath.ElementMixin`) is one named step of a path. It refers to its *parent*:
   the element before it. The parent of the first element is the root, or ``None`` for a path without a root.
 * A **path** (:class:`~pyTooling.GenericPath.PathMixin`) holds the elements in order and knows if it is *absolute*. An
-  absolute path starts with the *root delimiter*. Two elements are separated by the *element delimiter*.
+  absolute path starts with the *root delimiter*. Two elements are separated by the *element delimiter*. Both can be
+  the same, as in the drawing, or differ, as in ``@timer.control`` (:ref:`STRUCT/Path/Derive`).
 
 .. seealso::
 
@@ -64,7 +37,7 @@ The package consists of mixin-classes, from which the classes of a specific path
       |rarr| How to derive a new kind of path, with its own delimiters.
    :ref:`STRUCT/Path/URL`
       |rarr| The path of a URL is derived from these classes.
-   :mod:`pathlib`
+   :class:`pathlib.Path`
       |rarr| Paths of a file system, from Python's standard library.
 
 
@@ -87,8 +60,8 @@ Features
 
 .. _STRUCT/Path/Generic:
 
-GenericPath
-***********
+Mixin-Classes
+*************
 
 All classes of the package are mixin-classes, created by the metaclass :class:`~pyTooling.MetaClasses.ExtendedType`.
 They are not used themselves, but by deriving a class from them. Their fields are internal; the classes have no
@@ -326,8 +299,11 @@ Appending
       operand.
 
       * A single trailing delimiter of the left operand is dropped, so ``/api/`` and ``/api`` give the same result.
+      * ``/`` and the empty path have no named element, so the new path consists of the elements of the right operand:
+        ``/`` and ``things`` give the absolute path ``/things``, the empty path and ``things`` the relative path
+        ``things``.
       * An absolute right operand replaces the left one, as in :mod:`pathlib` and as :rfc:`3986` resolves a reference.
-        The root of the left operand isn't taken over: the first element of the new path has no parent.
+      * The root of the left operand is taken over: it's the parent of the new path's first element.
 
       Any other right operand raises a :exc:`TypeError`.
 
@@ -350,6 +326,16 @@ Appending
                print(api / "/status")               # /status
                print(api)                           # /api/
 
+         .. tab-item:: Append to the root path
+
+            .. code-block:: Python
+
+               from pyTooling.URI import Path
+
+               print(Path.Parse("/") / "things")       # /things
+               print(len(Path.Parse("/") / "things"))  # 1
+               print(Path.Parse("") / "things")        # things
+
          .. tab-item:: Unsupported operand
 
             .. code-block:: Python
@@ -361,13 +347,6 @@ Appending
                except TypeError as ex:
                  print(ex)               # Second operand is not supported by / operator.
                  print(ex.__notes__[0])  # Got type 'int'.
-
-.. attention::
-
-   A path of one empty element - ``/`` or the empty string - keeps this element, when a relative path is appended. The
-   result is a relative path starting with an empty element. For equal delimiters, its string looks like an absolute
-   path: ``/`` and ``things`` give ``/things``. If the two delimiters differ, the string starts with the element
-   delimiter instead of the root delimiter. Parse the complete string in this case.
 
 
 .. _STRUCT/Path/Generic/PathMixin/Trailing:
@@ -492,7 +471,8 @@ A field with a type annotation becomes a slot.
 
    relative = RegisterPath.Parse("control.enable")
 
-   print(relative.IsAbsolute)  # False
+   print(relative.IsAbsolute)                 # False
+   print(RegisterPath.Parse("@") / relative)  # @control.enable
 
 A derived class can have an initializer with more parameters, as ``Device`` has. For an element and a path, the
 additional parameters must be optional: :meth:`~pyTooling.GenericPath.PathMixin.Parse` and the operator ``/`` create an

@@ -16,11 +16,21 @@ A :term:`URL` says where a resource is: on which host, and at which path on that
    :ref:`STRUCT/Path/DOI`
       |rarr| The name of a publication, a standard or a dataset, which converts to the URL resolving it.
 
-.. code-block:: text
+.. pytooling:canvas::
+   :caption: The parts of a URL, named as the properties of :class:`~pyTooling.URI.URL` and its
+             :class:`~pyTooling.URI.Host`.
 
-   https://paebbels:topsecret@example.org:8080/api/v1/items?name=Riviera&page=2#results
-   \___/   \______/ \_______/ \_________/ \__/\___________/ \_________________/ \_____/
-   scheme  user     password  hostname    port path         query               fragment
+   from PathDrawings import drawParts
+
+   drawParts(
+     canvas,
+     (
+       ("https", "Scheme"), ("://", None), ("paebbels", "User"), (":", None), ("topsecret", "Password"), ("@", None),
+       ("example.org", "Hostname"), (":", None), ("8080", "Port"), ("/api/v1/items", "Path"), ("?", None),
+       ("name=Riviera&page=2", "Query"), ("#", None), ("results", "Fragment")
+     ),
+     ((6, 8, "Host"), )
+   )
 
 .. code-block:: python
 
@@ -158,6 +168,15 @@ scp, rsync and Git also write a remote file or repository as ``[user@]host:[path
 ``git@github.com:org/repo.git`` (`scp(1) <https://man.openbsd.org/scp.1>`__, Git's *scp-like syntax*). That is no URL:
 it names no scheme, no port, no query and no fragment, and a **relative** path starts in the user's home directory,
 where a URL's path starts at the root.
+
+.. pytooling:canvas::
+   :caption: The parts of an SCP-like address, named as the properties of :class:`~pyTooling.URI.SCPAddress`.
+
+   from PathDrawings import drawParts
+
+   drawParts(
+     canvas, (("git", "User"), ("@", None), ("github.com", "Host"), (":", None), ("org/repo.git", "Path"))
+   )
 
 :meth:`SCPAddress.Parse <pyTooling.URI.SCPAddress.Parse>` reads it into an
 :class:`~pyTooling.URI.SCPAddress` - :attr:`~pyTooling.URI.SCPAddress.User`,
@@ -624,8 +643,17 @@ Credentials
       .. attention::
 
          The password isn't hidden: :class:`str() <str>`, :func:`print` and
-         :attr:`~pyTooling.URI.URL.SchemeSpecificPart` show it. The message of a :exc:`~pyTooling.URI.URLError` quotes
-         the string, which couldn't be parsed, thus also a password in it.
+         :attr:`~pyTooling.URI.URL.SchemeSpecificPart` show it.
+
+         The message and the notes of a :exc:`~pyTooling.URI.URLError` quote the string, which couldn't be parsed. In
+         there, the password is replaced by ``***``. In a malformed URL, the end of the password can be ambiguous; then
+         also the text up to the last ``@`` is replaced.
+
+         The user name is shown. If it's an access token, ``URL.Parse(url, hideUsername=True)`` hides it, too.
+
+      An ``@`` in a user name or password is written as ``%40``, else it's a :exc:`~pyTooling.URI.URLError`. A ``/``,
+      ``?`` or ``#`` has to be percent-encoded, too: it ends the host. :rfc:`3986` allows an ``@`` in the path, so
+      ``https://jane:p@x/y@example.org`` is a valid URL with the password ``p`` and the host ``x``.
 
       :meth:`URL.WithoutCredentials <pyTooling.URI.URL.WithoutCredentials>` returns the URL without user and password,
       e.g. to write it to a log file.
@@ -657,6 +685,22 @@ Credentials
                url = URL.Parse("https://jane:p%40ss@example.org/api")
                print(url)                       # https://jane:p%40ss@example.org/api
                print(url.WithoutCredentials())  # https://example.org/api
+
+         .. tab-item:: Error message
+
+            .. code-block:: python
+
+               from pyTooling.URI import URL, URLError
+
+               try:
+                 url = URL.Parse("https://jane:secret@example.org:x/api")
+               except URLError as ex:
+                 print(ex)  # Port 'x' is not a number when parsing URL 'https://jane:***@example.org:x/api'.
+
+               try:
+                 url = URL.Parse("https://token@example.org:x/api", hideUsername=True)
+               except URLError as ex:
+                 print(ex)  # Port 'x' is not a number when parsing URL 'https://***@example.org:x/api'.
 
 
 .. _STRUCT/Path/URL/Compare:
@@ -736,11 +780,11 @@ Raised Exceptions
 :meth:`URL.Parse <pyTooling.URI.URL.Parse>` raises:
 
 * :exc:`~pyTooling.URI.URLError`, if the string has no scheme or an unknown one, no host (except for ``file`` and
-  ``unix``), an invalid port, or a character, which isn't allowed. The same exception reports an IRI, whose host IDNA
-  2008 rejects.
+  ``unix``), an invalid port, an ``@`` in the user name or password, or a character, which isn't allowed. The
+  same exception reports an IRI, whose host IDNA 2008 rejects.
 * :exc:`~pyTooling.Exceptions.MissingDependencyError`, if an IRI has a Unicode host, and the package ``idna`` isn't
   installed.
-* :exc:`ValueError`, if parameter ``url`` or ``iri`` is ``None``.
+* :exc:`ValueError`, if parameter ``url``, ``iri`` or ``hideUsername`` is ``None``.
 * :exc:`TypeError`, if a parameter has the wrong type.
 
 ``URL(...)`` raises:
