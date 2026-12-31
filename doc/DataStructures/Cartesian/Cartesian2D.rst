@@ -3126,7 +3126,8 @@ The frame of a point, segment or shape inside a group is that group. Subtracting
 :exc:`~pyTooling.Cartesian2D.NotInSameFrameError`; subtract their absolute positions instead.
 
 ``Copy()`` and :func:`copy.copy` copy a group or a canvas with a copy of each child, made by the child's ``Copy()``;
-:func:`copy.deepcopy` uses deep copies of the children. The copy of a group has no parent and the same rotation.
+:func:`copy.deepcopy` uses deep copies of the children. The copy of a group has no parent and the same rotation,
+identifier, CSS classes and tooltip.
 
 .. seealso::
 
@@ -3224,6 +3225,65 @@ Everything computed across groups takes the rotations into account:
 A :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` has a :attr:`~pyTooling.Cartesian2D.Groups.Canvas2D.Rotation` too
 (keyword-only parameter ``rotation``): it rotates the whole drawing about the origin, see
 :ref:`STRUCT/Cartesian2D/Canvas2D`.
+
+
+.. _STRUCT/Cartesian2D/Group2D/SVG:
+
+Identifier, CSS Classes and Tooltip
+-----------------------------------
+
+A group can have an identifier, CSS classes and a tooltip, given by keyword-only parameters. They are for an SVG image:
+a script or a stylesheet finds the group in the image, and a browser shows the tooltip, when the mouse is over a shape
+of the group. Only the :ref:`SVG renderer <RENDER/Cartesian2D/SVG/Groups>` writes them, the other renderers ignore them.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 20 60
+
+   * - Parameter
+     - Property
+     - Value
+   * - ``identifier``
+     - :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Identifier`
+     - A name, which no other group of the drawing has.
+   * - ``cssClasses``
+     - :attr:`~pyTooling.Cartesian2D.Groups.Group2D.CSSClasses`
+     - One or more names. Many groups can have the same class.
+   * - ``tooltip``
+     - :attr:`~pyTooling.Cartesian2D.Groups.Group2D.Tooltip`
+     - A text of one or more lines.
+
+An identifier or a class name starts with a letter (``A`` to ``Z``, ``a`` to ``z``) or an underscore, followed by
+letters, digits, underscores and hyphens. Another name raises :exc:`ValueError`, like an empty tooltip or a tooltip
+with control characters.
+
+A shape has none of them: put it into a group. So a bar with a tooltip is a group with one shape:
+
+.. pytooling:canvas::
+   :caption: Move the mouse over a bar to see its tooltip.
+   :show-code:
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   for number, (name, begin, end, color) in enumerate((
+     ("Unit testing",  0,  120, RGBAColor(153, 238, 153)),
+     ("Documentation", 40, 220, RGBAColor(170, 200, 255)),
+     ("Release",       220, 260, RGBAColor(255, 205, 140))
+   )):
+     top = number * 24
+     bar = Rectangle(
+       Point2D(begin, top), Point2D(end, top), Point2D(end, top + 16), Point2D(begin, top + 16),
+       stroke=Stroke(1, CurrentColor()),
+       fill=Fill(color)
+     )
+     canvas.AddChild(Group2D(
+       children=(bar, ),
+       identifier=f"example-bar-{number}",
+       cssClasses=("example-bar", ),
+       tooltip=f"{name}\nBegin: {begin} s\nEnd: {end} s"
+     ))
+
+A copied group has the same identifier, CSS classes and tooltip. To draw a group several times, create it without an
+identifier, and put each copy into a group with its own identifier.
 
 
 .. _STRUCT/Cartesian2D/Canvas2D:

@@ -36,7 +36,7 @@ from tempfile                         import TemporaryDirectory
 from xml.etree.ElementTree            import Element, fromstring
 
 from pyTooling.Cartesian2D            import Angle, Point2D, Offset2D, Size2D, Vector2D, SweepDirection, Shapes, \
-                                             ArcCorner, ChamferCorner, \
+                                             ArcCorner, ChamferCorner, DuplicateIdentifierError, \
                                              LineSegment2D as GeometricLineSegment2D, \
                                              ArcSegment2D as GeometricArcSegment2D, \
                                              EllipticalArcSegment2D as GeometricEllipticalArcSegment2D, \
@@ -48,7 +48,8 @@ from pyTooling.Cartesian2D.Drawing    import TextAlignment, VerticalAnchor, Line
                                              EllipticalArcSegment2D, QuadraticBezierSegment2D, CubicBezierSegment2D, \
                                              Polygon, RightTriangle, Rectangle, Kite, RegularPolygon, CorneredPolygon, \
                                              Circle, Ellipse, CircularSector, CircularSegment, Annulus, AnnularSector, \
-                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, Text
+                                             EllipticalSector, EllipticalSegment, Path as DrawablePath, Polyline, \
+                                             Text, ShapeMarker
 from pyTooling.Cartesian2D.Render.SVG import SVGRenderer
 from pyTooling.Testing                import Testcase
 
@@ -97,6 +98,42 @@ class Construction(Testcase):
 
 		self.assertEqual("Parameter 'title' is not of type 'str'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_IdentifierPrefix(self) -> None:
+		renderer = SVGRenderer(Canvas2D(), identifierPrefix="chart1-")
+
+		self.assertEqual("chart1-", renderer.IdentifierPrefix)
+
+	def test_IdentifierPrefix_Default(self) -> None:
+		renderer = SVGRenderer(Canvas2D())
+
+		self.assertIsNone(renderer.IdentifierPrefix)
+
+	def test_IdentifierPrefix_Int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = SVGRenderer(Canvas2D(), identifierPrefix=1)
+
+		self.assertEqual("Parameter 'identifierPrefix' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_IdentifierPrefix_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = SVGRenderer(Canvas2D(), identifierPrefix="")
+
+		self.assertEqual("Parameter 'identifierPrefix' is empty.", str(context.exception))
+
+	def test_IdentifierPrefix_Invalid(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = SVGRenderer(Canvas2D(), identifierPrefix="1-")
+
+		self.assertEqual("Parameter 'identifierPrefix' isn't a valid begin of an identifier.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got value '1-'.",
+				"An identifier starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+			],
+			context.exception.__notes__
+		)
 
 
 class Document(Testcase):
@@ -709,6 +746,63 @@ class GroupAttributes(Testcase):
 
 		self.assertDictEqual({"transform": "translate(5,5)"}, frame.attrib)
 		self.assertDictEqual({"id": "bar", "class": "job", "transform": "translate(1,0)"}, frame[0].attrib)
+
+	def test_Identifier_Twice(self) -> None:
+		"""A copy keeps the identifier, also inside of another group."""
+		bar =    Group2D(identifier="bar", cssClasses=("job", ))
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (bar, Group2D(children=(bar.Copy(), ))))
+
+		with self.assertRaises(DuplicateIdentifierError) as context:
+			_ = SVGRenderer(canvas).Render()
+
+		self.assertEqual("Two groups of the drawing have the same identifier.", str(context.exception))
+		self.assertListEqual(
+			[
+				"Got identifier 'bar'.",
+				"Put a copied group without identifier into a group with its own identifier."
+			],
+			context.exception.__notes__
+		)
+
+	def test_Identifier_Marker(self) -> None:
+		"""A marker drawn at both ends of a line can't have an identifier."""
+		marker = ShapeMarker(Group2D(children=(Circle(Point2D(0, 0), 1, stroke=BLACK), ), identifier="end"))
+		line =   LineSegment2D(Point2D(0, 0), Point2D(10, 0), stroke=BLACK, startMarker=marker, endMarker=marker)
+
+		with self.assertRaises(DuplicateIdentifierError) as context:
+			_ = _Render(line)
+
+		self.assertEqual("Got identifier 'end'.", context.exception.__notes__[0])
+
+	def test_Identifier_Copies(self) -> None:
+		"""Copies of a group without identifier, each in a group with its own identifier."""
+		template = Group2D(children=(Circle(Point2D(0, 0), 1, stroke=BLACK), ), cssClasses=("job", ))
+
+		root = _Render(*(Group2D(children=(template.Copy(), ), identifier=f"bar-{number}") for number in range(2)))
+
+		self.assertListEqual(["bar-0", "bar-1"], [frame.get("id") for frame in root])
+		self.assertListEqual(["job", "job"], [frame[0].get("class") for frame in root])
+
+	def test_CSSClasses_Shared(self) -> None:
+		root = _Render(Group2D(cssClasses=("job", )), Group2D(cssClasses=("job", )))
+
+		self.assertListEqual(["job", "job"], [frame.get("class") for frame in root])
+
+	def test_IdentifierPrefix(self) -> None:
+		"""The same canvas rendered twice for one HTML page."""
+		inner =  Group2D(identifier="bar", cssClasses=("job", ))
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (Group2D(children=(inner, ), identifier="row"), Group2D()))
+
+		identifiers = []
+		for prefix in ("chart1-", "chart2-"):
+			root = fromstring(SVGRenderer(canvas, identifierPrefix=prefix).Render())
+			self.assertEqual("job", root[0][0].get("class"))
+			self.assertIsNone(root[1].get("id"))
+			for frame in root.iter(f"{NS}g"):
+				if (identifier := frame.get("id")) is not None:
+					identifiers.append(identifier)
+
+		self.assertListEqual(["chart1-row", "chart1-bar", "chart2-row", "chart2-bar"], identifiers)
 
 
 class Styles(Testcase):
