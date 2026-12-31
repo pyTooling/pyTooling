@@ -152,7 +152,7 @@ Size
    root = Root(Path("/home/user/project"))
    root.AggregateSizes()
 
-   root.Size                  # every directory entry, hard links counted each time
+   root.Size                  # every file, a hard-linked one counted once
    next(root.Subdirectories).Size
 
 **Hard links make "the size of a directory" ambiguous**, so three properties answer three different questions rather
@@ -167,8 +167,8 @@ than one of them pretending to be the answer. For a tree of ``a.txt`` (100 bytes
      - Value
      - Question it answers
    * - :attr:`~pyTooling.Filesystem.Base.Size`
-     - ``450``
-     - How much do the directory entries add up to? The hard link is counted again - ``100 + 200 + 50 + 100``.
+     - ``350``
+     - How much do the files add up to? A hard-linked file is counted **once** - ``100 + 200 + 50``.
    * - :attr:`~pyTooling.Filesystem.Root.Size2`
      - ``100``
      - How much of that is hard-linked content, counted **once** per file?
@@ -176,7 +176,7 @@ than one of them pretending to be the answer. For a tree of ``a.txt`` (100 bytes
      - ``200``
      - How much would the hard-linked content cost on a filesystem **without** hard links? ``100 × 2 entries``.
 
-So ``Size - Size2`` is what hard-linking saves, and the counts alongside them tell the same story in files:
+So ``Size3 - Size2`` is what hard-linking saves, and the counts alongside them tell the same story in files:
 :attr:`~pyTooling.Filesystem.Root.TotalFileCount` is ``5``,
 :attr:`~pyTooling.Filesystem.Root.TotalUniqueFileCount` is ``3``, and
 :attr:`~pyTooling.Filesystem.Root.TotalHardLinkCount` is ``2``.
@@ -226,28 +226,69 @@ Deleting pays off where a program scans directory trees again while it keeps run
 Competing Solutions
 *******************
 
-
-.. _FILESYS/Directory-Tree:
-
-Directory Tree
-==============
-
-Source: :gh:`Directory Tree <rahulbordoloi/Directory-Tree>`
+Programs like ``du``, ``ncdu`` and ``tree`` show the sizes or the structure of a directory in a terminal. The packages
+below do this for a Python program. This package keeps the scanned directory as a model: every directory, filename,
+file and symbolic link is an object, which knows its parent. So a program can ask further questions without scanning
+again, e.g. which filenames share a file, or which symbolic links refer to a file.
 
 
-.. todo:: FILESYS::Directory-Tree write comparison here.
+.. _FILESYS/stdlib:
+
+Standard Library
+================
+
+Source: :func:`os.scandir`, :func:`os.walk`, :meth:`pathlib.Path.walk`.
 
 .. rubric:: Disadvantages
 
-* ...
+* The functions list names. The caller reads and sums the sizes, detects hard links by :attr:`~os.stat_result.st_ino`,
+  and resolves symbolic links.
+* No model of the directory remains: another question needs another scan or a data structure of the caller.
+* :func:`os.walk` ignores a directory it can't read, unless a function is passed by ``onerror``.
 
 .. rubric:: Standoff
 
-* ...
+* This package scans with :func:`os.scandir`, too.
 
 .. rubric:: Advantages
 
-* ...
+* No dependency.
+* A loop which only sums up the sizes is faster, as it creates no objects: about twice as fast for 11 800 files.
+* The loop can leave out directories and stop early. A scan of this package always reads the whole directory.
+* Any other information of a file is available, e.g. its times, owner and permissions. This package reads the size only.
+
+
+.. _FILESYS/scandir-rs:
+
+scandir-rs
+==========
+
+Source: :gh:`scandir-rs <brmmm3/scandir-rs>`, on PyPI as :pypi:`scandir-rs` 2.10.1, released 2026-09-05.
+
+.. rubric:: Disadvantages
+
+* The results are numbers for the whole directory (``Count``) or lists of entries (``Walk``, ``Scandir``). There is no
+  size per subdirectory, and an entry doesn't know its directory.
+* Hard links are counted (only with ``ReturnType.Ext``), but the filenames sharing a file aren't connected. The size
+  has a hard-linked file once per filename.
+* Symbolic links are counted, but not resolved.
+* It's a compiled extension written in Rust, so it needs a wheel for the platform or a Rust compiler.
+
+.. rubric:: Standoff
+
+* Files, directories, symbolic links and hard links are counted, and the duration of a scan is measured.
+* A directory which can't be read doesn't stop the scan. scandir-rs collects the messages, this package raises a
+  :class:`~pyTooling.Filesystem.PermissionWarning` with the directory.
+
+.. rubric:: Advantages
+
+* It's made for speed: its author measured it 3 to 11 times faster than :func:`os.walk` on Linux.
+* A scan runs in the background without holding Python's global interpreter lock. Intermediate results can be read, and
+  the scan can be stopped.
+* Filters include and exclude directories and files, and limit the depth.
+* It handles devices and pipes, and it reports the used disk space besides the size. This package raises a
+  :exc:`~pyTooling.Filesystem.FilesystemError` at a device, pipe or socket.
+* ``Scandir`` returns the times, the mode and further data of a file.
 
 
 .. _FILESYS/folderstats:
@@ -255,22 +296,27 @@ Source: :gh:`Directory Tree <rahulbordoloi/Directory-Tree>`
 folderstats
 ===========
 
-Source: :gh:`folderstats <njanakiev/folderstats>`
-
-
-.. todo:: FILESYS::folderstats write comparison here.
+Source: :gh:`folderstats <njanakiev/folderstats>`, on PyPI as :pypi:`folderstats` 0.4.1, released 2022-01-29.
 
 .. rubric:: Disadvantages
 
-* ...
+* It needs :pypi:`pandas`, as the result is a table (``DataFrame``) with a row per file and directory.
+* Hard links aren't detected: a hard-linked file is counted once per filename.
+* Symbolic links are left out by default, so broken links aren't found.
+* A directory which can't be read is listed with size 0, and nothing is reported.
 
 .. rubric:: Standoff
 
-* ...
+* A directory has the accumulated size of its files and subdirectories. folderstats adds the size of the subdirectories'
+  own entries, this package doesn't.
+* The hierarchy is kept: a row has the number of its parent's row, where this package has a reference.
 
 .. rubric:: Advantages
 
-* ...
+* The table can be filtered, grouped, plotted and exported by the means of pandas, e.g. the size per file extension.
+* A row has the times and the owner of a file and, on request, a hash of its content, which finds equal files.
+* Names, file extensions and hidden files can be left out.
+* It has a command line interface, which writes a CSV or JSON file.
 
 
 .. _FILESYS/dutree:
@@ -278,19 +324,53 @@ Source: :gh:`folderstats <njanakiev/folderstats>`
 dutree
 ======
 
-Source: :gh:`dutree <ossobv/dutree>`
-
-
-.. todo:: FILESYS::dutree write comparison here.
+Source: :gh:`dutree <ossobv/dutree>`, on PyPI as :pypi:`dutree` 1.8, released 2024-04-16.
 
 .. rubric:: Disadvantages
 
-* ...
+* The result has only paths which hold at least 5 % of the total size. All others are merged into a sum per directory,
+  so it answers one question: where is the space used?
+* Hard links aren't detected: a hard-linked file is counted once per filename.
+* Symbolic links are only a part of the size. They are neither listed nor resolved.
+* It reads the used blocks of a file (:attr:`~os.stat_result.st_blocks`), which Windows doesn't provide.
+* The license is GPL v3 or later, while this package has the Apache License 2.0.
 
 .. rubric:: Standoff
 
-* ...
+* It has no dependencies and is written in Python.
+* A directory which can't be read is reported as a warning, and the scan continues.
 
 .. rubric:: Advantages
 
-* ...
+* It needs little memory, as small files are merged while scanning.
+* It reports the used disk space besides the size of the files.
+* Other filesystems below the directory can be skipped, e.g. ``/proc``.
+* It has a command line interface.
+
+
+.. _FILESYS/Directory-Tree:
+
+Directory Tree
+==============
+
+Source: :gh:`Directory Tree <rahulbordoloi/Directory-Tree>`, on PyPI as :pypi:`directory-tree` 1.0.0, released
+2024-08-18.
+
+.. rubric:: Disadvantages
+
+* The result is a text for the terminal, printed or returned as string. There are no sizes and no counts.
+* A symbolic link looks like its target, and a linked directory is listed like a subdirectory.
+* If the directory can't be read, the message is printed by default, and no exception is raised.
+* The license is GPL v3, while this package has the Apache License 2.0.
+
+.. rubric:: Standoff
+
+* The hierarchy can be shown as a text. This package converts it to a :ref:`tree <STRUCT/Tree>`
+  (:meth:`~pyTooling.Filesystem.Directory.ToTree`), whose nodes have the sizes and can be formatted by the caller.
+
+.. rubric:: Advantages
+
+* A single call shows a directory.
+* Names and patterns can be ignored, hidden files are left out by default, and the depth can be limited.
+* Files or directories can be sorted first.
+* It has a command line interface.

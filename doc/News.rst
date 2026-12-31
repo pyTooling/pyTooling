@@ -16,6 +16,9 @@ Version 10.x (2026)
 
    * The documentation is built with pyTooling.Sphinx 1.6: classes are shown as diagrams with their fields, properties
      and methods, and code blocks have a copy button.
+   * The page :ref:`Filesystem <FILESYS>` compares :mod:`pyTooling.Filesystem` with the standard library, scandir-rs,
+     folderstats, dutree and Directory Tree. It explains, that :attr:`~pyTooling.Filesystem.Base.Size` counts a
+     hard-linked file once.
 
 .. topic:: :gh:`v10.12.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.12.0>`
 
