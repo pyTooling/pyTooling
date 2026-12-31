@@ -34,12 +34,12 @@ Unit tests for :mod:`pyTooling.Filesystem`: scanning a directory tree and the st
 from datetime              import timedelta
 from gc                    import collect as gc_collect, disable as gc_disable, enable as gc_enable, \
                                   get_objects as gc_get_objects, isenabled as gc_isenabled
-from os                    import DirEntry, link, scandir, stat, stat_result, symlink
+from os                    import DirEntry, link, scandir, stat, symlink
 from pathlib               import Path
 from sys                   import platform as sys_platform
 from tempfile              import TemporaryDirectory
 from typing                import Iterator, get_args, get_type_hints
-from unittest.mock         import patch
+from unittest.mock         import Mock, patch
 
 from pytest                import mark
 
@@ -460,14 +460,18 @@ class Scanning(Testcase):
 		(directory / "a.txt").write_text("aaa")
 		(directory / "mount" / "b.txt").write_text("bbbbb")
 
-		def sameID(path: str, *, follow_symlinks: bool) -> stat_result:
-			values =    list(stat(path, follow_symlinks=follow_symlinks))
-			values[1] = 42                              # st_ino
-			values[2] = 2 if "mount" in path else 1     # st_dev
+		def scanSameID(path: Path) -> Iterator[Mock]:
+			for dirEntry in scandir(path):
+				entry =                    Mock(wraps=dirEntry, path=dirEntry.path)
+				entry.name =               dirEntry.name
+				entry.inode.return_value = 42
 
-			return stat_result(values)
+				yield entry
 
-		with patch("pyTooling.Filesystem.stat", sameID):
+		def statDevice(path: Path) -> Mock:
+			return Mock(st_dev=2 if path.name == "mount" else 1)
+
+		with patch("pyTooling.Filesystem.scandir", scanSameID), patch("pyTooling.Filesystem.stat", statDevice):
 			root = Root(directory)
 
 		for scope in (root, root.Copy()):

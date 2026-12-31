@@ -496,7 +496,8 @@ class Directory(Element["Directory"]):
 
 		with Stopwatch() as sw1:
 			try:
-				items = scandir(directoryPath := self.Path)
+				items =  scandir(directoryPath := self.Path)
+				device = stat(directoryPath).st_dev  # once per directory: 'dirEntry' knows a file's ID, but not its device
 			except PermissionError as ex:
 				WarningCollector.Raise(PermissionWarning(f"Directory '{directoryPath}' can't be read.", directory=self), ex)
 				return
@@ -505,16 +506,16 @@ class Directory(Element["Directory"]):
 				if dirEntry.is_dir(follow_symlinks=False):
 					_ = Directory(dirEntry.name, collectSubdirectories=True, parent=self)
 				elif dirEntry.is_file(follow_symlinks=False):
-					# On Windows, 'dirEntry.stat()' has neither a device nor an inode number.
-					s =   stat(dirEntry.path, follow_symlinks=False)
-					key = (s.st_dev, s.st_ino)
+					id =  dirEntry.inode()
+					key = (device, id)
 					if key in root._ids:
 						file = root._ids[key]
 
 						_ = Filename(dirEntry.name, file=file, parent=self)
 					else:
+						s =        dirEntry.stat(follow_symlinks=False)
 						filename = Filename(dirEntry.name, parent=self)
-						file =     File(s.st_ino, s.st_size, parent=filename, device=s.st_dev)
+						file =     File(id, s.st_size, parent=filename, device=device)
 
 						root._ids[key] = file
 				elif dirEntry.is_symlink():
