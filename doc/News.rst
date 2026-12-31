@@ -10,6 +10,13 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.13.0 - unreleased <pyTooling/pyTooling/releases/v10.13.0>`
+
+   .. rubric:: Documentation
+
+   * The documentation is built with pyTooling.Sphinx 1.6: classes are shown as diagrams with their fields, properties
+     and methods, and code blocks have a copy button.
+
 .. topic:: :gh:`v10.12.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.12.0>`
 
    .. rubric:: Bug Fixes

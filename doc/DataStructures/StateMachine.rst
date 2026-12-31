@@ -203,7 +203,7 @@ the statemachine adds a transition.
 
    print(read.OnEntryActionCount)  # 1
 
-.. condensed-class:: pyTooling.StateMachine.State
+.. class-diagram:: pyTooling.StateMachine.State
 
 
 .. _STRUCT/StateMachine/Composite:
@@ -271,7 +271,7 @@ any type (``None`` means always), an optional value of any type and Mealy action
 statemachine takes the transition. An implicit transition stands for staying in a state, because nothing assigns
 another one.
 
-.. condensed-class:: pyTooling.StateMachine.Transition
+.. class-diagram:: pyTooling.StateMachine.Transition
 
 
 .. _STRUCT/StateMachine/Action:
@@ -290,9 +290,9 @@ actions does nothing; a change of state isn't an action, but the transition to i
 
 A front end writes actions in its own syntax: an action has no text form.
 
-.. condensed-class:: pyTooling.StateMachine.AssignmentAction
+.. class-diagram:: pyTooling.StateMachine.AssignmentAction
 
-.. condensed-class:: pyTooling.StateMachine.ResetAction
+.. class-diagram:: pyTooling.StateMachine.ResetAction
 
 
 .. _STRUCT/StateMachine/StateMachine:
@@ -355,7 +355,7 @@ parent already (:attr:`~pyTooling.StateMachine.AlreadyInStateMachineError.Elemen
          ).Compute(machine.ToGraph(groupKey="group"))
          canvas = CanvasBuilder(margin=10).Build(layout)
 
-.. condensed-class:: pyTooling.StateMachine.StateMachine
+.. class-diagram:: pyTooling.StateMachine.StateMachine
 
 
 .. _STRUCT/StateMachine/InputsAndOutputs:

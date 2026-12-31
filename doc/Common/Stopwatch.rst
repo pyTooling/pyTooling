@@ -106,7 +106,7 @@ Features
    .. grid-item::
       :columns: 6
 
-      .. condensed-class:: pyTooling.Stopwatch.Stopwatch
+      .. class-diagram:: pyTooling.Stopwatch.Stopwatch
 
 
 .. _COMMON/Stopwatch/RejectedFeatures:
