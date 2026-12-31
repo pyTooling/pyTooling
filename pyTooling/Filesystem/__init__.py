@@ -47,7 +47,7 @@ An object-oriented file system abstraction for directory, file, symbolic link, .
 from __future__            import annotations
 
 from enum                  import Enum
-from os                    import scandir, readlink
+from os                    import scandir, readlink, stat
 from pathlib               import Path
 from typing                import Optional as Nullable, Generic, Generator, TypeVar, Any, Callable, cast
 
@@ -115,6 +115,61 @@ class PermissionWarning(Warning):
 
 
 @export
+class UnsupportedElementWarning(Warning):
+	"""
+	Warning emitted when a directory has an element that is neither a directory, a file nor a symbolic link.
+
+	Such an element is e.g. a device, a named pipe or a socket. It's skipped, so it's missing in the collected statistics.
+
+	.. attention::
+
+	   It's a non-critical warning: without a :class:`~pyTooling.Warning.WarningCollector` up the call-hierarchy, it's
+	   dropped silently.
+	"""
+	_directory: _Directory  #: The directory containing the element.
+	_name:      str         #: Name of the element.
+
+	def __init__(self, message: str, /, *, directory: _Directory, name: str) -> None:
+		"""
+		Initializes the warning with the skipped element.
+
+		:param message:   The warning's message.
+		:param directory: The directory containing the element.
+		:param name:      Name of the element.
+		"""
+		super().__init__(message)
+		self._directory = directory
+		self._name =      name
+
+	@readonly
+	def Directory(self) -> _Directory:
+		"""
+		Read-only property to access the directory containing the element (:attr:`_directory`).
+
+		:returns: The directory.
+		"""
+		return self._directory
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to access the element's name (:attr:`_name`).
+
+		:returns: The element's name.
+		"""
+		return self._name
+
+	@readonly
+	def Path(self) -> _Path:
+		"""
+		Read-only property to return the element's path.
+
+		:returns: The path of the directory and the element's name.
+		"""
+		return self._directory.Path / self._name
+
+
+@export
 class NodeKind(Enum):
 	"""
 	Node kind for filesystem elements in a :ref:`tree <STRUCT/Tree>`.
@@ -124,6 +179,21 @@ class NodeKind(Enum):
 	Directory =    0  #: Node represents a directory.
 	File =         1  #: Node represents a regular file.
 	SymbolicLink = 2  #: Node represents a symbolic link.
+
+
+def _formatNode(node: Node) -> str:
+	"""
+	Render a filesystem element's tree node as one line.
+
+	:param node: The tree node to render.
+	:returns:    The element's size in MiB, followed by its name. An element without a size, e.g. a symbolic link, has
+	             spaces instead.
+	"""
+	element = cast(Element[Any], node._value)     # the node was created with this element as its value
+	if (size := node["size"]) is None:
+		return f"{'':11} {element.Name}"
+
+	return f"{size * 1e-6:7.1f} MiB {element.Name}"
 
 
 @export
@@ -366,8 +436,9 @@ class Directory(Element["Directory"]):
 		"""
 		Initialize the directory with name and parent reference.
 
-		If ``collectSubdirectories`` is ``True``, a directory that can't be read is reported as a :class:`PermissionWarning`
-		to a :class:`~pyTooling.Warning.WarningCollector`; without a collector, it's dropped.
+		If ``collectSubdirectories`` is ``True``, a directory that can't be read is reported as a
+		:class:`PermissionWarning`, and an unsupported element, e.g. a socket, as an :class:`UnsupportedElementWarning` to a
+		:class:`~pyTooling.Warning.WarningCollector`; without a collector, they're dropped.
 
 		:param name:                  Name of the element.
 		:param collectSubdirectories: Optional, if ``True``, collect subdirectory statistics.
@@ -397,8 +468,9 @@ class Directory(Element["Directory"]):
 		"""
 		Helper method for scanning subdirectories and aggregating found element sizes therein.
 
-		A directory that can't be read is reported as a :class:`PermissionWarning` to a
-		:class:`~pyTooling.Warning.WarningCollector`; without a collector, it's dropped.
+		A directory that can't be read is reported as a :class:`PermissionWarning`, and an unsupported element, e.g. a
+		socket, as an :class:`UnsupportedElementWarning` to a :class:`~pyTooling.Warning.WarningCollector`; without a
+		collector, they're dropped.
 		"""
 		self.ScanSubdirectories()
 		self.AggregateSizes()
@@ -408,16 +480,16 @@ class Directory(Element["Directory"]):
 		Helper method for scanning subdirectories (recursively) and building a
 		:class:`Directory`-:class:`Filename`-:class:`File` object tree.
 
-		If a file refers to the same filesystem internal unique ID, a hardlink (two or more filenames) to the same file
-		storage object is assumed.
+		If a file refers to the same device and the same filesystem internal unique ID, a hardlink (two or more filenames)
+		to the same file storage object is assumed.
 
 		A directory that can't be read is reported as a :class:`PermissionWarning` to a
 		:class:`~pyTooling.Warning.WarningCollector` and skipped, so the scan continues and the collected statistics are
-		incomplete by exactly that path. Without a collector, the warning is dropped.
+		incomplete by exactly that path. An element that is neither a directory, a file nor a symbolic link, e.g. a socket,
+		is reported as an :class:`UnsupportedElementWarning` and skipped, too. Without a collector, the warnings are
+		dropped.
 
 		:raises FilesystemError: If this directory isn't attached to a :class:`Root`, which owns the ID table.
-		:raises FilesystemError: If the directory contains an element that is neither a directory, a file nor a
-		                         symbolic link.
 		"""
 		if (root := self._root) is None:
 			raise FilesystemError(f"Directory '{self._name}' is not attached to a filesystem root.")
@@ -433,22 +505,24 @@ class Directory(Element["Directory"]):
 				if dirEntry.is_dir(follow_symlinks=False):
 					_ = Directory(dirEntry.name, collectSubdirectories=True, parent=self)
 				elif dirEntry.is_file(follow_symlinks=False):
-					id = dirEntry.inode()
-					if id in root._ids:
-						file = root._ids[id]
+					# On Windows, 'dirEntry.stat()' has neither a device nor an inode number.
+					s =   stat(dirEntry.path, follow_symlinks=False)
+					key = (s.st_dev, s.st_ino)
+					if key in root._ids:
+						file = root._ids[key]
 
 						_ = Filename(dirEntry.name, file=file, parent=self)
 					else:
-						s = dirEntry.stat(follow_symlinks=False)
 						filename = Filename(dirEntry.name, parent=self)
-						file = File(id, s.st_size, parent=filename)
+						file =     File(s.st_ino, s.st_size, parent=filename, device=s.st_dev)
 
-						root._ids[id] = file
+						root._ids[key] = file
 				elif dirEntry.is_symlink():
 					target = Path(readlink(directoryPath / dirEntry.name))
 					_ = SymbolicLink(dirEntry.name, target, parent=self)
 				else:
-					raise FilesystemError("Unknown directory element.")
+					message = f"'{dirEntry.path}' is neither a directory, a file nor a symbolic link."
+					WarningCollector.Raise(UnsupportedElementWarning(message, directory=self, name=dirEntry.name))
 
 		self._scanDuration = sw1.Duration
 
@@ -859,15 +933,7 @@ class Directory(Element["Directory"]):
 		:returns:      A tree node representing this directory.
 		"""
 		if format is None:
-			def format(node: Node) -> str:
-				"""
-				Nested function rendering a tree node as one line.
-
-				:param node: The tree node to render.
-				:returns:    The node's size in MiB, followed by its name.
-				"""
-				element = cast(Element[Any], node._value)     # the node was created with this element as its value
-				return f"{node['size'] * 1e-6:7.1f} MiB {element.Name}"
+			format = _formatNode
 
 		directoryNode: Node[Any, Any] = Node(
 			value=self,
@@ -1057,15 +1123,14 @@ class Filename(Element[Directory]):
 		:param parent: The directory in the target scope the copy is registered at.
 		:returns:      The copied filename.
 		"""
-		fileID = self._file._id
+		key = (self._file._device, self._file._id)
 
-		if fileID in parent._root._ids:
-			file = parent._root._ids[fileID]
+		if key in parent._root._ids:
+			file = parent._root._ids[key]
 		else:
-			fileSize = self._file._size
-			file = File(fileID, fileSize)
+			file = File(self._file._id, self._file._size, device=self._file._device)
 
-			parent._root._ids[fileID] = file
+			parent._root._ids[key] = file
 
 		return Filename(self._name, file, parent=parent)
 
@@ -1074,23 +1139,17 @@ class Filename(Element[Directory]):
 		Convert this filename to a node of a :mod:`pyTooling.Tree`.
 
 		:param format: Optional, a user defined formatting function for the tree node.
-		:returns:      A tree node carrying this filename, its kind and its size.
+		:returns:      A tree node carrying this filename, its kind and the size of its file. The size is ``None``, if the
+		               filename isn't linked to a file.
 		"""
 		if format is None:
-			def format(node: Node) -> str:
-				"""
-				Nested function rendering a tree node as one line.
-
-				:param node: The tree node to render.
-				:returns:    The node's size in MiB, followed by its name.
-				"""
-				return f"{node['size'] * 1e-6:7.1f} MiB {node._value.Name}"
+			format = _formatNode
 
 		fileNode: Node[Any, Any] = Node(
 			value=self,
 			keyValuePairs={
 				"kind": NodeKind.File,
-				"size": self._size
+				"size": None if self._file is None else self._file._size
 			},
 			format=format
 		)
@@ -1267,17 +1326,10 @@ class SymbolicLink(Element[Directory]):
 		Convert this symbolic link to a node of a :mod:`pyTooling.Tree`.
 
 		:param format: Optional, a user defined formatting function for the tree node.
-		:returns:      A tree node carrying this symbolic link, its kind and its size.
+		:returns:      A tree node carrying this symbolic link and its kind. Its size is ``None``.
 		"""
 		if format is None:
-			def format(node: Node) -> str:
-				"""
-				Nested function rendering a tree node as one line.
-
-				:param node: The tree node to render.
-				:returns:    The node's size in MiB, followed by its name.
-				"""
-				return f"{node['size'] * 1e-6:7.1f} MiB {node._value.Name}"
+			format = _formatNode
 
 		symbolicLinkNode: Node[Any, Any] = Node(
 			value=self,
@@ -1342,9 +1394,9 @@ class Root(Directory):
 	"""
 	A **Root** represents the root-directory in the filesystem, which contains subdirectories, regular files and symbolic links.
 	"""
-	_ids:                      dict[int, File]     #: Dictionary of file identifier - file objects pairs found while scanning the directory structure.
-	_brokenSymbolicLinks:      list[SymbolicLink]  #: Broken symbolic links (target doesn't exist).
-	_unconnectedSymbolicLinks: list[SymbolicLink]  #: Symbolic links which couldn't be connected to their target (out of scope).
+	_ids:                      dict[tuple[Nullable[int], int], File]  #: File objects found, by device and ID.
+	_brokenSymbolicLinks:      list[SymbolicLink]                     #: Broken symbolic links (target doesn't exist).
+	_unconnectedSymbolicLinks: list[SymbolicLink]                     #: Symbolic links whose target is out of scope.
 
 	def __init__(
 		self,
@@ -1356,7 +1408,8 @@ class Root(Directory):
 
 		Unless ``collectSubdirectories`` is disabled, the whole tree is scanned and its symbolic links are resolved right
 		away, so the root is usable as soon as it exists. A directory that can't be read is reported as a
-		:class:`PermissionWarning` to a :class:`~pyTooling.Warning.WarningCollector`; without a collector, it's dropped.
+		:class:`PermissionWarning`, and an unsupported element, e.g. a socket, as an :class:`UnsupportedElementWarning` to a
+		:class:`~pyTooling.Warning.WarningCollector`; without a collector, they're dropped.
 
 		:param rootDirectory:         Directory to collect the statistics for.
 		:param collectSubdirectories: Optional, if ``True``, scan the tree and resolve its symbolic links immediately.
@@ -1617,25 +1670,32 @@ class File(Base):
 	"""
 	A **File** represents a file storage object in the filesystem, which is accessible by one or more :class:`Filename` objects.
 
-	Each file has an internal id, which is associated to a unique ID within the host's filesystem.
+	Each file has an internal id, which is associated to a unique ID within the host's filesystem. Files on different
+	devices can have the same ID.
 	"""
-	_id:      int             #: Unique (host internal) file object ID)
+	_id:      int             #: File object ID, unique on its device.
+	_device:  Nullable[int]   #: Number of the device containing the file, or ``None`` if unknown.
 	_parents: list[Filename]  #: List of reverse references to :class:`Filename` objects.
 
 	def __init__(
 		self,
 		id:     int,
 		size:   int,
-		parent: Nullable[Filename] = None
+		parent: Nullable[Filename] = None,
+		*,
+		device: Nullable[int] = None
 	) -> None:
 		"""
 		Initialize the File storage object with an ID, size and parent reference.
 
-		:param id:          Unique ID of the file object.
+		:param id:          ID of the file object, unique on its device.
 		:param size:        Size of the file object.
 		:param parent:      Optional, parent reference.
+		:param device:      Optional, number of the device containing the file.
 		:raises ValueError: If parameter 'id' is None.
+		:raises TypeError:  If parameter 'id' is not of type :class:`int`.
 		:raises TypeError:  If parameter 'parent' is not of type :class:`Filename`.
+		:raises TypeError:  If parameter 'device' is not of type :class:`int`.
 		"""
 		if id is None:
 			raise ValueError("Parameter 'id' is None.")
@@ -1644,7 +1704,13 @@ class File(Base):
 			ex.add_note(f"Got type '{getFullyQualifiedName(id)}'.")
 			raise ex
 
-		self._id = id
+		if device is not None and not isinstance(device, int):
+			ex = TypeError("Parameter 'device' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(device)}'.")
+			raise ex
+
+		self._id =     id
+		self._device = device
 
 		if parent is None:
 			super().__init__(size, None)
@@ -1661,11 +1727,22 @@ class File(Base):
 	@readonly
 	def ID(self) -> int:
 		"""
-		Read-only property to access the file object's unique identifier.
+		Read-only property to access the file object's identifier (:attr:`_id`).
 
-		:returns: Unique file object identifier.
+		It's unique on the file's :attr:`Device`.
+
+		:returns: The file object's identifier.
 		"""
 		return self._id
+
+	@readonly
+	def Device(self) -> Nullable[int]:
+		"""
+		Read-only property to access the number of the device containing the file (:attr:`_device`).
+
+		:returns: The device number, or ``None`` if it's unknown.
+		"""
+		return self._device
 
 	@readonly
 	def Parents(self) -> list[Filename]:
