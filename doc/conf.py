@@ -192,7 +192,6 @@ extensions = [
 #	"sphinxcontrib.mermaid",
 # Other extensions
 	"sphinx_design",
-	"sphinx_copybutton",
 	"sphinx_autodoc_typehints",
 	"autoapi.sphinx",
 	"sphinx_toctree_level_up",
@@ -243,6 +242,7 @@ autodoc_typehints = "both"
 # ==============================================================================
 extlinks = {
 	"gh":      ("https://GitHub.com/%s", "gh:%s"),
+	"pypi":    ("https://PyPI.org/project/%s", "%s"),
 	"ghissue": (f"https://GitHub.com/{githubNamespace}/{githubProject}/issues/%s", "issue #%s"),
 	"ghpull":  (f"https://GitHub.com/{githubNamespace}/{githubProject}/pull/%s", "pull request #%s"),
 	"ghsrc":   (f"https://GitHub.com/{githubNamespace}/{githubProject}/blob/main/%s", None),

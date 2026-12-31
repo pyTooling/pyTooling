@@ -43,12 +43,10 @@ Diagram
 
 Every type is a box, and an edge leads from a row to the type it refers to; see :external+pyToolSphinx:ref:`how to read
 a box <DIR/XMLSchemaGraph/Box>`. The loop at the row ``testsuite`` of type ``testsuite`` is what makes a test suite
-nest. The buttons zoom and move the diagram.
+nest. If the diagram is larger than the page, its buttons zoom and move it.
 
-.. pytooling:zoom-box::
+.. xmlschema-graph:: ../../pyTooling/Resources/TestReport-v0.1.xsd
    :caption: The types of :file:`TestReport-v0.1.xsd`.
-
-   .. xmlschema-graph:: ../../pyTooling/Resources/TestReport-v0.1.xsd
 
 .. _SCHEMAS/TestReport-v0.1/Source:
 

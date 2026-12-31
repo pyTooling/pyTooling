@@ -10,6 +10,32 @@ release.
 Version 10.x (2026)
 *******************
 
+.. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
+
+   .. rubric:: New Features
+
+   * :mod:`pyTooling.Filesystem`
+
+     * :class:`~pyTooling.Filesystem.UnsupportedElementWarning` reports a device, pipe or socket found while scanning.
+     * :attr:`File.Device <pyTooling.Filesystem.File.Device>` is the number of the device containing the file.
+
+   .. rubric:: Bug Fixes
+
+   * :mod:`pyTooling.Filesystem`
+
+     * A scanned directory converted to a tree (:meth:`~pyTooling.Filesystem.Directory.ToTree`) can be rendered. It
+       raised a :exc:`TypeError`, as the nodes of files had no size, and a symbolic link has none.
+     * Two files of different filesystems aren't taken for one hard-linked file any more, if they have the same ID.
+     * A device, pipe or socket is skipped. It stopped the scan with a :exc:`~pyTooling.Filesystem.FilesystemError`.
+
+   .. rubric:: Documentation
+
+   * The documentation is built with pyTooling.Sphinx 1.6: classes are shown as diagrams with their fields, properties
+     and methods, and code blocks have a copy button.
+   * The page :ref:`Filesystem <FILESYS>` compares :mod:`pyTooling.Filesystem` with the standard library, scandir-rs,
+     folderstats, dutree and Directory Tree. It explains, that :attr:`~pyTooling.Filesystem.Base.Size` counts a
+     hard-linked file once.
+
 .. topic:: :gh:`v10.12.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.12.0>`
 
    .. rubric:: Bug Fixes

@@ -41,7 +41,7 @@ equality (``==``, ``!=``) based on there SPDX identifier.
 
 **Condensed definition of class** :class:`~pyTooling.Licensing.License`:
 
-.. condensed-class:: pyTooling.Licensing.License
+.. class-diagram:: pyTooling.Licensing.License
 
 
 The licenses supported by this package are available as individual package variables.
