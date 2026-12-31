@@ -133,7 +133,7 @@ Programm API
 
 **Condensed definition of class** :class:`~pyTooling.CLIAbstraction.Program`:
 
-.. condensed-class:: pyTooling.CLIAbstraction.Program
+.. class-diagram:: pyTooling.CLIAbstraction.Program
 
 
 .. _CLIABS/ExecutableAPI:
@@ -143,7 +143,7 @@ Executable API
 
 **Condensed definition of class** :class:`~pyTooling.CLIAbstraction.Executable`:
 
-.. condensed-class:: pyTooling.CLIAbstraction.Executable
+.. class-diagram:: pyTooling.CLIAbstraction.Executable
 
 
 .. _CLIABS/Competitors:

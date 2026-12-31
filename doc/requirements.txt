@@ -17,7 +17,7 @@ requests ~= 2.34
 # 'reports' adds the domain 'report' (unit tests, code and documentation coverage), its extra 'canvas' adds matplotlib,
 # which renders the 'pytooling:canvas' drawings for LaTeX. It installs pyTooling from PyPI as its own requirement;
 # 'conf.py' puts the checkout first, so autodoc reads the checkout.
-pyTooling.Sphinx[reports,canvas] ~= 1.5
+pyTooling.Sphinx[reports,canvas] ~= 1.6
 
 # Enforce latest version on ReadTheDocs
 sphinx ~= 9.2
@@ -31,6 +31,5 @@ sphinx_rtd_theme ~= 3.1
 #sphinxcontrib-mermaid ~=2.1
 autoapi >= 2.0.1
 sphinx_design ~= 0.8.0
-sphinx-copybutton >= 0.5.2
 sphinx_autodoc_typehints ~= 3.17
 sphinx-toctree-level-up ~= 0.1.1

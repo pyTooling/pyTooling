@@ -238,7 +238,7 @@ distinguished if they are applied to a class, method or function.
 
 .. rubric:: Condensed definition of class :class:`~pyTooling.Attributes.Attribute`
 
-.. condensed-class:: pyTooling.Attributes.Attribute
+.. class-diagram:: pyTooling.Attributes.Attribute
 
 .. rubric:: Planned Features
 
@@ -305,7 +305,7 @@ property.
    .. grid-item:: **Find attribute usages of class attributes**
       :columns: 6
 
-      .. condensed-class:: pyTooling.Attributes.SimpleAttribute
+      .. class-diagram:: pyTooling.Attributes.SimpleAttribute
 
    .. grid-item:: **Find attribute usages of class attributes**
       :columns: 6

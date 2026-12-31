@@ -192,7 +192,6 @@ extensions = [
 #	"sphinxcontrib.mermaid",
 # Other extensions
 	"sphinx_design",
-	"sphinx_copybutton",
 	"sphinx_autodoc_typehints",
 	"autoapi.sphinx",
 	"sphinx_toctree_level_up",

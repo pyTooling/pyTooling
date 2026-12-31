@@ -154,7 +154,7 @@ prefix, a postfix or a build number.
 
       .. rubric:: Condensed Class Definition
 
-      .. condensed-class:: pyTooling.Versioning.SemanticVersion
+      .. class-diagram:: pyTooling.Versioning.SemanticVersion
 
 
 .. _VERSIONING/SemVerVariants:
@@ -399,7 +399,7 @@ The :class:`~pyTooling.Versioning.CalendarVersion` class represents of a version
 
       .. rubric:: Condensed Class Definition
 
-      .. condensed-class:: pyTooling.Versioning.CalendarVersion
+      .. class-diagram:: pyTooling.Versioning.CalendarVersion
 
 
 .. _VERSIONING/CalVerVariants:
@@ -600,7 +600,7 @@ Variants
 
             .. rubric:: Condensed Class Definition
 
-            .. condensed-class:: pyTooling.Versioning.YearReleaseVersion
+            .. class-diagram:: pyTooling.Versioning.YearReleaseVersion
 
 
    .. tab-item:: Year-Month-Day Version
