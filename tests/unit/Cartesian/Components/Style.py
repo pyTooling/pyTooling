@@ -33,7 +33,7 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Components.Style`.
 """
 from pyTooling.Cartesian2D                  import ChamferCorner
 from pyTooling.Cartesian2D.Drawing          import CurrentColor, Fill, Font, FontStyle, RGBAColor, Stroke
-from pyTooling.Cartesian2D.Components.Style import StructureStyle, TextStyle
+from pyTooling.Cartesian2D.Components.Style import DiagramStyle, StructureStyle, TextStyle
 from pyTooling.Testing                      import Testcase
 
 
@@ -165,3 +165,81 @@ class StructureStyles(Testcase):
 					_ = StructureStyle(**{name: value})
 
 				self.assertEqual(message, str(context.exception))
+
+
+class DiagramStyles(Testcase):
+	def test_Defaults(self) -> None:
+		style = DiagramStyle()
+
+		self.assertEqual(Font("sans-serif", 9, characterWidth=0.55), style.Font)
+		self.assertEqual("sans-serif", style.TitleFont.Family)
+		self.assertEqual(9, style.TitleFont.Size)
+		self.assertTrue(style.TitleFont.Bold)
+		self.assertAlmostEqual(0.605, style.TitleFont.CharacterWidth)
+		self.assertEqual("sans-serif", style.SmallFont.Family)
+		self.assertAlmostEqual(7.65, style.SmallFont.Size)
+		self.assertEqual(0.55, style.SmallFont.CharacterWidth)
+		self.assertEqual(Fill(CurrentColor()), style.TextFill)
+		self.assertEqual(Fill(RGBAColor(118, 118, 118)), style.MutedFill)
+		self.assertEqual(Stroke(1, CurrentColor()), style.AxisLine)
+		self.assertEqual(Stroke(0.5, RGBAColor(128, 128, 128, 0.35)), style.GridLine)
+		self.assertEqual(Fill(RGBAColor(128, 128, 128, 0.08)), style.StripeFill)
+		self.assertAlmostEqual(5.4, style.Padding)
+		self.assertAlmostEqual(11.7, style.Indentation)
+
+	def test_Properties(self) -> None:
+		font =      Font("serif", 14)
+		titleFont = Font("serif", 20)
+		smallFont = Font("serif", 8)
+		blue =      Fill(RGBAColor(0, 0, 255))
+		stroke =    Stroke(2, RGBAColor(0, 255, 0))
+		style =     DiagramStyle(
+			font, titleFont=titleFont, smallFont=smallFont, textFill=RED, mutedFill=blue, axisLine=stroke, gridLine=None,
+			stripeFill=None, padding=0, indentation=2.5
+		)
+
+		self.assertIs(font, style.Font)
+		self.assertIs(titleFont, style.TitleFont)
+		self.assertIs(smallFont, style.SmallFont)
+		self.assertIs(RED, style.TextFill)
+		self.assertIs(blue, style.MutedFill)
+		self.assertIs(stroke, style.AxisLine)
+		self.assertIsNone(style.GridLine)
+		self.assertIsNone(style.StripeFill)
+		self.assertEqual(0, style.Padding)
+		self.assertEqual(2.5, style.Indentation)
+
+	def test_None(self) -> None:
+		for name in ("font", "textFill", "mutedFill"):
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = DiagramStyle(**{name: None})
+
+				self.assertEqual(f"Parameter '{name}' is None.", str(context.exception))
+
+	def test_Type(self) -> None:
+		for name, typeName in (
+			("font",        "'Font'"),
+			("titleFont",   "'Font'"),
+			("smallFont",   "'Font'"),
+			("textFill",    "'Fill'"),
+			("mutedFill",   "'Fill'"),
+			("axisLine",    "'Stroke'"),
+			("gridLine",    "'Stroke'"),
+			("stripeFill",  "'Fill'"),
+			("padding",     "'float' or 'int'"),
+			("indentation", "'float' or 'int'")
+		):
+			with self.subTest(name=name):
+				with self.assertRaises(TypeError) as context:
+					_ = DiagramStyle(**{name: "text"})
+
+				self.assertEqual(f"Parameter '{name}' is not of type {typeName}.", str(context.exception))
+
+	def test_Value(self) -> None:
+		for name in ("padding", "indentation"):
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = DiagramStyle(**{name: -1})
+
+				self.assertEqual(f"Parameter '{name}' is negative.", str(context.exception))

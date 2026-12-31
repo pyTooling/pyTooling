@@ -324,3 +324,54 @@ boxes has no outline.
      canvas.AddChild(placement.Vertex.Value.Draw(
        Offset2D(area.MinX - corner.MinX + margin, area.MinY - corner.MinY + margin)
      ))
+
+
+.. _STRUCT/Cartesian2D/Components/Diagram:
+
+Diagram
+*******
+
+The module :mod:`pyTooling.Cartesian2D.Components.Diagram` has the parts of a diagram, which are the same for many
+charts. The fonts, colors, lines and distances of a diagram are a
+:class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+
+
+.. _STRUCT/Cartesian2D/Components/TimeAxis:
+
+Time Axis
+=========
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` has a range of times in seconds and a length.
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis.Position` converts a time into a coordinate.
+:meth:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis.ComputeTicks` chooses the ticks: it takes the smallest round
+distance, at which the labels don't overlap. The width of a label is an estimate, as for each
+:ref:`text <STRUCT/Cartesian2D/Text>`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D.Components.Diagram import TimeAxis
+   from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
+
+   axis = TimeAxis(0, 420, 150)
+   print(axis.Position(105))                                         # 37.5
+   print([tick.Label for tick in axis.ComputeTicks(DiagramStyle())])  # ['0:00', '2:00', '4:00', '6:00']
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Unit
+     - Distances of two ticks
+   * - parts of a second
+     - 0.5, 0.2, 0.1, 0.05, 0.02, 0.01 seconds, and so on
+   * - seconds
+     - 1, 2, 5, 10, 15, 30 seconds
+   * - minutes
+     - 1, 2, 5, 10, 15, 30 minutes
+   * - hours
+     - 1, 2, 4, 6, 12 hours
+   * - days
+     - 1, 2, 5, 10, 20, 50 days, and so on
+
+A label is written as ``m:ss``, with decimals for parts of a second. If the axis reaches one hour, each label is written
+as ``h:mm:ss``.

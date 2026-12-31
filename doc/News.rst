@@ -25,6 +25,10 @@ Version 10.x (2026)
        unique, when an HTML page embeds several images.
      * Parameter ``isMonospaced`` of :class:`~pyTooling.Cartesian2D.Drawing.Font`: in an SVG image, a text in a
        monospaced font is as wide as computed, whatever font the viewer has.
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.TimeAxis` converts times into coordinates of a diagram, and
+       chooses ticks, which are round in hours, minutes or seconds. A
+       :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle` has the fonts, colors, lines and distances of a
+       diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`).
 
 .. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
 
