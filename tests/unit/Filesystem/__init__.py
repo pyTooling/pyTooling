@@ -34,26 +34,26 @@ Unit tests for :mod:`pyTooling.Filesystem`: scanning a directory tree and the st
 from datetime              import timedelta
 from gc                    import collect as gc_collect, disable as gc_disable, enable as gc_enable, \
                                   get_objects as gc_get_objects, isenabled as gc_isenabled
-from os                    import DirEntry, link, scandir, symlink
+from os                    import DirEntry, link, scandir, stat, symlink
 from pathlib               import Path
 from sys                   import platform as sys_platform
 from tempfile              import TemporaryDirectory
 from typing                import Iterator, get_args, get_type_hints
-from unittest.mock         import patch
+from unittest.mock         import Mock, patch
 
 from pytest                import mark
 
 from pyTooling.Exceptions  import ToolingException
 from pyTooling.Common      import count
 from pyTooling.Filesystem  import Base, Root, Directory, Element, Filename, File, SymbolicLink, FilesystemError, \
-                                  NodeKind, PermissionWarning
+                                  NodeKind, PermissionWarning, UnsupportedElementWarning
 from pyTooling.MetaClasses import AbstractClassError
 from pyTooling.Platform    import CurrentPlatform
 from pyTooling.Warning     import WarningCollector
 from pyTooling.Testing     import Testcase
 
 if sys_platform != "win32":
-	from os                  import geteuid
+	from os                  import geteuid, mkfifo
 
 
 if __name__ == "__main__":  # pragma: no cover
@@ -143,7 +143,16 @@ class Instantiation(Testcase):
 		self.assertIsNone(file.Root)
 		self.assertEqual(0, len(file.Parents))
 		self.assertEqual(1, file.ID)
+		self.assertIsNone(file.Device)
 		self.assertEqual(1024, file.Size)
+
+	def test_File_Device(self) -> None:
+		self.assertEqual(3, File(1, 1024, device=3).Device)
+
+		with self.assertRaises(TypeError) as context:
+			_ = File(1, 1024, device="3")
+
+		self.assertEqual("Parameter 'device' is not of type 'int'.", str(context.exception))
 
 	def test_File_Filename(self) -> None:
 		filename = Filename("filename")
@@ -378,6 +387,36 @@ class Conversion(Testcase):
 		self.assertIn("<dir>", lines[0])
 
 
+	def test_Render(self) -> None:
+		"""The tree of a scanned directory is rendered with the size of each directory and file."""
+		directory = Path(self.enterContext(TemporaryDirectory()))
+		(directory / "sub").mkdir()
+		(directory / "sub" / "file.bin").write_bytes(b"x" * 1_500_000)
+
+		root = Root(directory)
+
+		self.assertEqual(
+			["1.5 MiB", "1.5 MiB sub", "1.5 MiB file.bin"],
+			[line[line.index("1.5"):].replace(f" {directory.name}", "") for line in root.ToTree().Render().splitlines()]
+		)
+
+	def test_Render_NoSize(self) -> None:
+		"""An element without a size - a symbolic link or a filename without a file - is rendered with spaces instead."""
+		root =     Root(Path("tests/data"), collectSubdirectories=False)
+		filename = Filename("file.txt", parent=root)
+		link =     SymbolicLink("link", Path("file.txt"), parent=root)
+
+		for element in (filename, link):
+			with self.subTest(element=element.Name):
+				node = element.ToTree()
+
+				self.assertIsNone(node["size"])
+				self.assertEqual(f"            {element.Name}\n", node.Render())
+
+		File(5, 1_000_000, parent=filename)
+		self.assertEqual("    1.0 MiB file.txt\n", filename.ToTree().Render())
+
+
 class Scanning(Testcase):
 	"""Scanning a real directory tree - the path that reads the filesystem and fills the inode table."""
 
@@ -398,7 +437,48 @@ class Scanning(Testcase):
 
 		self.assertIn("not attached to a filesystem root", str(context.exception))
 
+	def test_HardLink(self) -> None:
+		"""Two filenames with the same device and ID share a file, which has the device and ID of the filesystem."""
+		directory = Path(self.enterContext(TemporaryDirectory()))
+		(directory / "a.txt").write_text("aaa")
+		link(directory / "a.txt", directory / "b.txt")
 
+		root =   Root(directory)
+		status = stat(directory / "a.txt")
+		first, second = root.RegularFiles
+
+		self.assertIs(first.File, second.File)
+		self.assertEqual(1, root.TotalUniqueFileCount)
+		self.assertEqual(3, root.Size)
+		self.assertEqual(status.st_ino, first.File.ID)
+		self.assertEqual(status.st_dev, first.File.Device)
+
+	def test_SameID_DifferentDevices(self) -> None:
+		"""Two files with the same ID on different devices are different files, also in a copy."""
+		directory = Path(self.enterContext(TemporaryDirectory()))
+		(directory / "mount").mkdir()
+		(directory / "a.txt").write_text("aaa")
+		(directory / "mount" / "b.txt").write_text("bbbbb")
+
+		def scanSameID(path: Path) -> Iterator[Mock]:
+			for dirEntry in scandir(path):
+				entry =                    Mock(wraps=dirEntry, path=dirEntry.path)
+				entry.name =               dirEntry.name
+				entry.inode.return_value = 42
+
+				yield entry
+
+		def statDevice(path: Path) -> Mock:
+			return Mock(st_dev=2 if path.name == "mount" else 1)
+
+		with patch("pyTooling.Filesystem.scandir", scanSameID), patch("pyTooling.Filesystem.stat", statDevice):
+			root = Root(directory)
+
+		for scope in (root, root.Copy()):
+			self.assertEqual(2, scope.TotalUniqueFileCount)
+			self.assertEqual(0, scope.TotalHardLinkCount)
+			self.assertEqual(8, scope.Size)
+			self.assertEqual({1, 2}, {filename.File.Device for filename in scope.IterateFiles()})
 
 	def test_Durations(self) -> None:
 		"""Scanning and aggregating measure their durations as timedeltas."""
@@ -582,6 +662,42 @@ class PermissionDenied(Testcase):
 			_ = PermissionWarning("Directory can't be read.")
 
 		self.assertIn("'directory'", str(context.exception))
+
+
+@mark.skipif(sys_platform == "win32", reason="Windows has no named pipes in a directory.")
+class UnsupportedElement(Testcase):
+	"""An element that is no directory, file or symbolic link is skipped and reported as a warning."""
+
+	_root: Path
+
+	def setUp(self) -> None:
+		super().setUp()
+
+		self._root = Path(self.enterContext(TemporaryDirectory()))
+		(self._root / "file.txt").write_text("content")
+		mkfifo(self._root / "pipe")
+
+	def test_Scan_Uncollected(self) -> None:
+		"""Without a collector, the warning is dropped and the scan continues."""
+		root = Root(self._root)
+
+		self.assertEqual(1, root.TotalFileCount)
+		self.assertEqual(7, root.Size)
+
+	def test_Scan_Collected(self) -> None:
+		"""With a collector, the warning carries the directory and the name of the element."""
+		with WarningCollector() as warnings:
+			root = Root(self._root)
+
+		self.assertEqual(1, len(warnings))
+		warning = warnings[0]
+		self.assertIsInstance(warning, UnsupportedElementWarning)
+		self.assertEqual(
+			f"'{self._root / 'pipe'}' is neither a directory, a file nor a symbolic link.", str(warning)
+		)
+		self.assertIs(root, warning.Directory)
+		self.assertEqual("pipe", warning.Name)
+		self.assertEqual(self._root / "pipe", warning.Path)
 
 
 @mark.skipif(sys_platform == "win32", reason="Creating a symbolic link needs a privilege on Windows.")

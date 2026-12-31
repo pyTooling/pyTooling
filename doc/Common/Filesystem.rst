@@ -14,8 +14,11 @@ Features
 
 * Scan a directory and its subdirectories for files and create a in-memory filesystem view (directories, files, symbolic
   links, hard links).
-* Identify filenames pointing to the same file (a.k.a hard links).
+* Identify filenames pointing to the same file (a.k.a hard links), also if other filesystems are mounted below the
+  directory.
 * Compute directory sizes by aggregating file sizes.
+* Continue a scan at a directory which can't be read, and at a device, pipe or socket. Each is reported as a warning
+  (:class:`~pyTooling.Filesystem.PermissionWarning`, :class:`~pyTooling.Filesystem.UnsupportedElementWarning`).
 * Delete a scanned tree no longer needed, so its memory is freed without waiting for the garbage collector.
 
 
@@ -241,8 +244,8 @@ Source: :func:`os.scandir`, :func:`os.walk`, :meth:`pathlib.Path.walk`.
 
 .. rubric:: Disadvantages
 
-* The functions list names. The caller reads and sums the sizes, detects hard links by :attr:`~os.stat_result.st_ino`,
-  and resolves symbolic links.
+* The functions list names. The caller reads and sums the sizes, detects hard links by :attr:`~os.stat_result.st_ino`
+  and :attr:`~os.stat_result.st_dev`, and resolves symbolic links.
 * No model of the directory remains: another question needs another scan or a data structure of the caller.
 * :func:`os.walk` ignores a directory it can't read, unless a function is passed by ``onerror``.
 
@@ -286,8 +289,8 @@ Source: :gh:`scandir-rs <brmmm3/scandir-rs>`, on PyPI as :pypi:`scandir-rs` 2.10
 * A scan runs in the background without holding Python's global interpreter lock. Intermediate results can be read, and
   the scan can be stopped.
 * Filters include and exclude directories and files, and limit the depth.
-* It handles devices and pipes, and it reports the used disk space besides the size. This package raises a
-  :exc:`~pyTooling.Filesystem.FilesystemError` at a device, pipe or socket.
+* It counts devices and pipes, and it reports the used disk space besides the size. This package skips a device, pipe or
+  socket with an :class:`~pyTooling.Filesystem.UnsupportedElementWarning`.
 * ``Scandir`` returns the times, the mode and further data of a file.
 
 
