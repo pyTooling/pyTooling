@@ -95,16 +95,40 @@ class Component(metaclass=ExtendedType, slots=True):
 
 		return self._size.Copy()
 
-	def Draw(self, offset: Nullable[Offset2D[float]] = None) -> Group2D[float]:
+	def Draw(
+		self,
+		offset:     Nullable[Offset2D[float]] = None,
+		*,
+		identifier: Nullable[str] = None,
+		cssClasses: Nullable[Iterable[str]] = None,
+		tooltip:    Nullable[str] = None
+	) -> Group2D[float]:
 		"""
 		Draw the component as a new group.
 
 		The group's coordinates are relative to the upper left corner of the component, with the y-axis pointing down. Its
 		value is the component.
 
-		:param offset:     Optional, position of the component's upper left corner. Default: ``None``, the origin.
-		:returns:          A new group without parent.
-		:raises TypeError: If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		:param offset:      Optional, position of the component's upper left corner. Default: ``None``, the origin.
+		:param identifier:  Optional, identifier of the group in an SVG image, unique within the drawing. Default: ``None``,
+		                    no identifier.
+		:param cssClasses:  Optional, names of the group's CSS classes in an SVG image. Default: ``None``, no classes.
+		:param tooltip:     Optional, tooltip of the group in an SVG image. Default: ``None``, no tooltip.
+		:returns:           A new group without parent.
+		:raises TypeError:  If parameter 'offset' is not of type :class:`~pyTooling.Cartesian2D.Offset2D`.
+		:raises TypeError:  If parameter 'identifier' is not of type :class:`str`.
+		:raises ValueError: If parameter 'identifier' is empty.
+		:raises ValueError: If parameter 'identifier' isn't a valid identifier.
+		:raises TypeError:  If parameter 'cssClasses' is a single string.
+		:raises TypeError:  If parameter 'cssClasses' is not iterable.
+		:raises ValueError: If an element of parameter 'cssClasses' is None.
+		:raises TypeError:  If an element of parameter 'cssClasses' is not of type :class:`str`.
+		:raises ValueError: If an element of parameter 'cssClasses' is empty.
+		:raises ValueError: If an element of parameter 'cssClasses' isn't a valid class name.
+		:raises ValueError: If an element of parameter 'cssClasses' is given twice.
+		:raises TypeError:  If parameter 'tooltip' is not of type :class:`str`.
+		:raises ValueError: If parameter 'tooltip' is empty.
+		:raises ValueError: If parameter 'tooltip' has a control character, which XML doesn't allow.
 		"""
 		if offset is not None and not isinstance(offset, Offset2D):
 			ex = TypeError("Parameter 'offset' is not of type 'Offset2D'.")
@@ -114,7 +138,15 @@ class Component(metaclass=ExtendedType, slots=True):
 		if self._size is None:
 			self._Arrange()
 
-		return Group2D(offset, self._CreateElements(), ports=self._CreatePorts(), value=self)
+		return Group2D(
+			offset,
+			self._CreateElements(),
+			ports=self._CreatePorts(),
+			identifier=identifier,
+			cssClasses=cssClasses,
+			tooltip=tooltip,
+			value=self
+		)
 
 	@abstractmethod
 	def _Arrange(self) -> None:

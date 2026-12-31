@@ -618,6 +618,99 @@ class Elements(Testcase):
 		self.assertEqual(f"{NS}text", list(children[1])[0].tag)
 
 
+class GroupAttributes(Testcase):
+	"""The identifier, the CSS classes and the tooltip of a group."""
+
+	def test_NoAttributes(self) -> None:
+		self.assertEqual(
+			"<g />",
+			SVGRenderer(Canvas2D(YAxisDirection.Down, Size2D(1, 1), (Group2D(), ))).Render().split("\n")[1].strip()
+		)
+
+	def test_Document(self) -> None:
+		"""The attributes' order, the tooltip as first child and the indentation."""
+		group =  Group2D(
+			Offset2D(10, 20),
+			(Circle(Point2D(0, 0), 1, stroke=BLACK), ),
+			rotation=90,
+			identifier="axis",
+			cssClasses=("pytooling-diagram-axis", "pytooling-sticky-top"),
+			tooltip="time since the trace began"
+		)
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(100, 50), (group, ))
+
+		self.assertEqual(
+			(
+				'<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="100pt" height="50pt" viewBox="0 0 100 50" '
+				'stroke-miterlimit="10">\n'
+				'\t<g id="axis" class="pytooling-diagram-axis pytooling-sticky-top" transform="translate(10,20) rotate(90)">\n'
+				'\t\t<title>time since the trace began</title>\n'
+				'\t\t<circle cx="0" cy="0" r="1" fill="none" stroke="#000000" stroke-width="1" />\n'
+				'\t</g>\n'
+				'</svg>\n'
+			),
+			SVGRenderer(canvas).Render()
+		)
+
+	def test_Identifier(self) -> None:
+		frame = _Child(Group2D(identifier="bar"))
+
+		self.assertDictEqual({"id": "bar"}, frame.attrib)
+		self.assertEqual(0, len(frame))
+
+	def test_CSSClasses(self) -> None:
+		frame = _Child(Group2D(cssClasses=("job", "failed")))
+
+		self.assertDictEqual({"class": "job failed"}, frame.attrib)
+		self.assertEqual(0, len(frame))
+
+	def test_Tooltip(self) -> None:
+		"""A group without shapes keeps its tooltip."""
+		frame = _Child(Group2D(tooltip="Unit testing"))
+
+		self.assertDictEqual({}, frame.attrib)
+		self.assertListEqual([f"{NS}title"], [child.tag for child in frame])
+		self.assertEqual("Unit testing", frame[0].text)
+
+	def test_Tooltip_Escaped(self) -> None:
+		canvas = Canvas2D(YAxisDirection.Down, Size2D(1, 1), (Group2D(tooltip='</title><a href="x">&amp;'), ))
+
+		svg = SVGRenderer(canvas).Render()
+
+		self.assertIn('<title>&lt;/title&gt;&lt;a href="x"&gt;&amp;amp;</title>', svg)
+		self.assertEqual('</title><a href="x">&amp;', fromstring(svg).find(f"{NS}g/{NS}title").text)
+
+	def test_Tooltip_Lines(self) -> None:
+		frame = _Child(Group2D(tooltip="Unit testing\n  Begin: 1:40\n  End:   3:20"))
+
+		self.assertEqual("Unit testing\n  Begin: 1:40\n  End:   3:20", frame[0].text)
+
+	def test_Nested(self) -> None:
+		inner = Group2D(Offset2D(1, 0), identifier="bar", tooltip="Unit testing")
+		outer = Group2D(Offset2D(0, 1), (inner, ), identifier="row", tooltip="Pipeline")
+
+		outerFrame = _Child(outer)
+		innerFrame = outerFrame[1]
+
+		self.assertDictEqual({"id": "row", "transform": "translate(0,1)"}, outerFrame.attrib)
+		self.assertEqual("Pipeline", outerFrame[0].text)
+		self.assertDictEqual({"id": "bar", "transform": "translate(1,0)"}, innerFrame.attrib)
+		self.assertEqual("Unit testing", innerFrame[0].text)
+
+	def test_Element(self) -> None:
+		"""A group rendered on its own is wrapped by a group moved to its frame."""
+		canvas = Canvas2D(YAxisDirection.Down)
+		outer =  Group2D(Offset2D(5, 5), identifier="row", parent=canvas)
+		inner =  Group2D(
+			Offset2D(1, 0), (Circle(Point2D(0, 0), 1, stroke=BLACK), ), identifier="bar", cssClasses=("job", ), parent=outer
+		)
+
+		frame = fromstring(SVGRenderer(inner).Render())[0]
+
+		self.assertDictEqual({"transform": "translate(5,5)"}, frame.attrib)
+		self.assertDictEqual({"id": "bar", "class": "job", "transform": "translate(1,0)"}, frame[0].attrib)
+
+
 class Styles(Testcase):
 	def test_NoStroke(self) -> None:
 		circle = _Child(Circle(Point2D(0, 0), 1))

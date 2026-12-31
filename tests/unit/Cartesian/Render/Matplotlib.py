@@ -501,6 +501,17 @@ class Artists(Testcase):
 
 		self.assertEqual((11, 22), circle.center)
 
+	def test_Group_SVGAttributes(self) -> None:
+		"""The identifier, the CSS classes and the tooltip of a group are for SVG images only."""
+		circle =  Circle(Point2D(1, 2), 1, stroke=BLACK)
+		plain =   Group2D(Offset2D(10, 20), (circle.Copy(), ))
+		tooltip = Group2D(Offset2D(10, 20), (circle, ), identifier="axis", cssClasses=("top", ), tooltip="Time")
+
+		self.assertEqual(
+			MatplotlibRenderer(_Canvas(plain)).Render(),
+			MatplotlibRenderer(_Canvas(tooltip)).Render()
+		)
+
 	def test_Marker(self) -> None:
 		group =  Group2D(Offset2D(10, 20))
 		circle = Circle(Point2D(5, 5), 3, stroke=BLACK, parent=group)

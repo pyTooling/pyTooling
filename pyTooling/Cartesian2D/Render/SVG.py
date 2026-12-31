@@ -661,11 +661,26 @@ class SVGRenderer(Renderer[str, Element]):
 		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children, the markers of
 		its ports and its labels.
 
+		The group's identifier is written as ``id``, its CSS classes as ``class``, and its tooltip as ``<title>``, the first
+		child.
+
 		:param group:      The group.
 		:returns:          The element.
 		:raises TypeError: If the group holds an element, which isn't drawable.
 		"""
-		element = Element("g", self._Transform(group._offset, group._rotation))
+		attributes = {}
+		if group._identifier is not None:
+			attributes["id"] = group._identifier
+
+		if len(group._cssClasses) > 0:
+			attributes["class"] = " ".join(group._cssClasses)
+
+		attributes.update(self._Transform(group._offset, group._rotation))
+
+		element = Element("g", attributes)
+		if group._tooltip is not None:
+			SubElement(element, "title").text = group._tooltip
+
 		for child in group._children:
 			element.extend(self._RenderElement(child))
 
