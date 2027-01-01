@@ -61,8 +61,10 @@ from pyTooling.Decorators                   import InheritDocString, export, rea
 from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError
 from pyTooling.MetaClasses                  import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common                       import getFullyQualifiedName
-from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Point2D
-from pyTooling.Cartesian2D.Drawing          import Font, Text
+from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Element2D, Point2D
+from pyTooling.Cartesian2D.Groups           import Group2D
+from pyTooling.Cartesian2D.Drawing          import Fill, Font, LineSegment2D, Rectangle, Text, TextAlignment, \
+                                                   VerticalAnchor
 from pyTooling.Cartesian2D.Components.Style import DiagramStyle, TextStyle
 
 
@@ -232,6 +234,9 @@ class Axis(metaclass=ExtendedType, slots=True):
 	An axis has a :attr:`Length`, and a method ``Position``, which converts a value into a coordinate from 0 to this
 	length. A horizontal axis is counted from left to right, a vertical one from top to bottom. The :attr:`Unit` of its
 	values is drawn behind the title, like *runtime in min*.
+
+	A derived class draws itself: its labels at a side in :meth:`_CreateLabels`, and its lines or stripes behind the data
+	in :meth:`_CreateGrid`.
 	"""
 
 	_side:  AxisSide       #: Sides of the plot area, at which the axis is drawn.
@@ -317,6 +322,57 @@ class Axis(metaclass=ExtendedType, slots=True):
 		                    :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
 		"""
 
+	@abstractmethod
+	def _LabelDistance(self, style: DiagramStyle) -> float:
+		"""
+		Compute the distance of a label from the side of the plot area.
+
+		:param style: The style of the diagram.
+		:returns:     The distance.
+		"""
+
+	def _Overhang(self, style: DiagramStyle) -> tuple[float, float]:
+		"""
+		Compute how far the labels and the title reach beyond both ends of the axis.
+
+		:param style: The style of the diagram.
+		:returns:     A 2-tuple consisting of:
+
+		              * The distance at the left or upper end.
+		              * The distance at the right or lower end. By default, both are 0.
+		"""
+		return 0.0, 0.0
+
+	@abstractmethod
+	def _CreateLabels(
+		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
+	) -> list[Element2D[float]]:
+		"""
+		Draw the axis with its labels at one side of the plot area.
+
+		:param style:     The style of the diagram.
+		:param side:      The side, a single one.
+		:param left:      Left side of the room for the axis.
+		:param top:       Upper side of the room for the axis.
+		:param thickness: Height of the room for a horizontal axis, width of the room for a vertical one.
+		:returns:         A list of new elements, from back to front.
+		"""
+
+	@abstractmethod
+	def _CreateGrid(
+		self, style: DiagramStyle, left: float, top: float, right: float, bottom: float
+	) -> list[Element2D[float]]:
+		"""
+		Draw the lines or stripes of the axis, which are behind the data.
+
+		:param style:  The style of the diagram.
+		:param left:   Left side of the plot area.
+		:param top:    Upper side of the plot area.
+		:param right:  Right side of the plot area.
+		:param bottom: Lower side of the plot area.
+		:returns:      A list of new elements. It's empty, if the style has no lines or stripes.
+		"""
+
 	def _Caption(self) -> Nullable[str]:
 		"""
 		Compose the text describing the axis: the title and the unit.
@@ -327,6 +383,20 @@ class Axis(metaclass=ExtendedType, slots=True):
 			return self._title
 
 		return f"{self._title} in {unit}"
+
+	@staticmethod
+	def _CreateArea(minX: float, minY: float, maxX: float, maxY: float, fill: Nullable[Fill] = None) -> Rectangle[float]:
+		"""
+		Create a rectangle without an outline.
+
+		:param minX: Left side.
+		:param minY: Upper side.
+		:param maxX: Right side.
+		:param maxY: Lower side.
+		:param fill: Optional, color of the area. Default: ``None``, transparent.
+		:returns:    A new rectangle.
+		"""
+		return Rectangle(Point2D(minX, minY), Point2D(maxX, minY), Point2D(maxX, maxY), Point2D(minX, maxY), fill=fill)
 
 	@staticmethod
 	def _TextWidth(content: str, font: Font) -> float:
@@ -593,14 +663,80 @@ class TimeAxis(Axis):
 
 		return thickness
 
+	@InheritDocString(Axis)
 	def _LabelDistance(self, style: DiagramStyle) -> float:
-		"""
-		Compute the distance of a label from the line of the axis.
-
-		:param style: The style of the diagram.
-		:returns:     The length of the longer ticks, and the gap between a tick and its label.
-		"""
 		return max(style._primaryTickLength, style._secondaryTickLength) + self._LABEL_GAP
+
+	@InheritDocString(Axis)
+	def _Overhang(self, style: DiagramStyle) -> tuple[float, float]:
+		left =  0.0
+		right = 0.0
+		if (caption := self._Caption()) is not None:
+			left = right = max(0.0, (self._TextWidth(caption, style._smallFont) - self._length) / 2)
+
+		ticks = [tick for tick in self.ComputeTicks(style) if tick._label is not None]
+		if len(ticks) > 0:
+			first = ticks[0]
+			last =  ticks[-1]
+			left =  max(left, self._TextWidth(first._label, style._smallFont) / 2 - first._position)
+			right = max(right, self._TextWidth(last._label, style._smallFont) / 2 + last._position - self._length)
+
+		return left, right
+
+	@InheritDocString(Axis)
+	def _CreateLabels(
+		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
+	) -> list[Element2D[float]]:
+		if side is AxisSide.Top:
+			direction = -1
+			anchor =    VerticalAnchor.Bottom
+			line =      top + thickness
+		else:
+			direction = 1
+			anchor =    VerticalAnchor.Top
+			line =      top
+
+		ticks = self.ComputeTicks(style)
+
+		shapes: list[Element2D[float]] = []
+		if style._axisLine is not None:
+			shapes.append(LineSegment2D(Point2D(left, line), Point2D(left + self._length, line), stroke=style._axisLine))
+			for tick in ticks:
+				length = style._secondaryTickLength if tick._label is None else style._primaryTickLength
+				if length > 0:
+					x = left + tick._position
+					shapes.append(LineSegment2D(Point2D(x, line), Point2D(x, line + direction * length), stroke=style._axisLine))
+
+		y = line + direction * self._LabelDistance(style)
+		for tick in ticks:
+			if tick._label is not None:
+				shapes.append(Text(
+					Point2D(left + tick._position, y), tick._label, font=style._smallFont, fill=style._textFill,
+					alignment=TextAlignment.Center, anchor=anchor
+				))
+
+		if (caption := self._Caption()) is not None:
+			y += direction * (style._smallFont._size + style._padding / 2)
+			shapes.append(Text(
+				Point2D(left + self._length / 2, y), caption, font=style._smallFont, fill=style._mutedFill,
+				alignment=TextAlignment.Center, anchor=anchor
+			))
+
+		return shapes
+
+	@InheritDocString(Axis)
+	def _CreateGrid(
+		self, style: DiagramStyle, left: float, top: float, right: float, bottom: float
+	) -> list[Element2D[float]]:
+		if style._gridLine is None:
+			return []
+
+		return [
+			LineSegment2D(
+				Point2D(left + tick._position, top), Point2D(left + tick._position, bottom), stroke=style._gridLine
+			)
+			for tick in self.ComputeTicks(style) if tick._label is not None
+		]
 
 	@InheritDocString(Axis)
 	def _Caption(self) -> Nullable[str]:
@@ -686,12 +822,13 @@ class Category(metaclass=ExtendedType, slots=True):
 	``parent``, or by giving it to the axis' initializer.
 	"""
 
-	_name:   str                     #: Name of the category.
-	_depth:  int                     #: Number of categories it's nested in.
-	_id:     Nullable[Hashable]      #: ID of the category, unique on its axis, or ``None``.
-	_style:  Nullable[TextStyle]     #: Style of the name, or ``None`` for the style of the diagram.
-	_parent: Nullable[CategoryAxis]  #: The axis this category belongs to, or ``None``.
-	_index:  int                     #: Position among the categories of the axis, counted from 0.
+	_name:       str                     #: Name of the category.
+	_depth:      int                     #: Number of categories it's nested in.
+	_id:         Nullable[Hashable]      #: ID of the category, unique on its axis, or ``None``.
+	_identifier: Nullable[str]           #: Identifier of the name in an SVG image, or ``None``.
+	_style:      Nullable[TextStyle]     #: Style of the name, or ``None`` for the style of the diagram.
+	_parent:     Nullable[CategoryAxis]  #: The axis this category belongs to, or ``None``.
+	_index:      int                     #: Position among the categories of the axis, counted from 0.
 
 	def __init__(
 		self,
@@ -699,6 +836,7 @@ class Category(metaclass=ExtendedType, slots=True):
 		*,
 		depth:      int = 0,
 		categoryID: Nullable[Hashable] = None,
+		identifier: Nullable[str] = None,
 		style:      Nullable[TextStyle] = None,
 		parent:     Nullable[CategoryAxis] = None
 	) -> None:
@@ -709,6 +847,9 @@ class Category(metaclass=ExtendedType, slots=True):
 		:param depth:                     Optional, number of categories it's nested in, which indents the name. Default:
 		                                  ``0``.
 		:param categoryID:                Optional, ID of the category, unique on its axis. Default: ``None``, no ID.
+		:param identifier:                Optional, identifier of the name's group in an SVG image, unique within the
+		                                  drawing. On an axis on both sides, the second one gets the suffix ``-right``.
+		                                  Default: ``None``, no identifier.
 		:param style:                     Optional, style of the name. Default: ``None``, the style of the diagram.
 		:param parent:                    Optional, the axis this category is added to. Default: ``None``, no parent.
 		:raises ValueError:               If parameter 'name' is None.
@@ -718,6 +859,7 @@ class Category(metaclass=ExtendedType, slots=True):
 		:raises TypeError:                If parameter 'depth' is not of type :class:`int`.
 		:raises ValueError:               If parameter 'depth' is negative.
 		:raises TypeError:                If parameter 'categoryID' is not hashable.
+		:raises TypeError:                If parameter 'identifier' is not of type :class:`str`.
 		:raises TypeError:                If parameter 'style' is not of type
 		                                  :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`.
 		:raises TypeError:                If parameter 'parent' is not of type :class:`CategoryAxis`.
@@ -748,6 +890,11 @@ class Category(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(categoryID)}'.")
 			raise ex
 
+		if identifier is not None and not isinstance(identifier, str):
+			ex = TypeError("Parameter 'identifier' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(identifier)}'.")
+			raise ex
+
 		if style is not None and not isinstance(style, TextStyle):
 			ex = TypeError("Parameter 'style' is not of type 'TextStyle'.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
@@ -758,12 +905,13 @@ class Category(metaclass=ExtendedType, slots=True):
 			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
 			raise ex
 
-		self._name =   name
-		self._depth =  depth
-		self._id =     categoryID
-		self._style =  style
-		self._parent = None
-		self._index =  0
+		self._name =       name
+		self._depth =      depth
+		self._id =         categoryID
+		self._identifier = identifier
+		self._style =      style
+		self._parent =     None
+		self._index =      0
 
 		if parent is not None:
 			parent._AddCategory(self)
@@ -794,6 +942,15 @@ class Category(metaclass=ExtendedType, slots=True):
 		:returns: The ID, unique on the category's axis, or ``None``, if the category has no ID.
 		"""
 		return self._id
+
+	@readonly
+	def Identifier(self) -> Nullable[str]:
+		"""
+		Read-only property to access the identifier of the name's group in an SVG image (:attr:`_identifier`).
+
+		:returns: The identifier, or ``None``, if the name isn't in a group of its own.
+		"""
+		return self._identifier
 
 	@readonly
 	def Style(self) -> Nullable[TextStyle]:
@@ -969,6 +1126,51 @@ class CategoryAxis(Axis):
 			width =     max(width, category._depth * style._indentation + self._TextWidth(category._name, font))
 
 		return width + 2 * style._padding
+
+	@InheritDocString(Axis)
+	def _LabelDistance(self, style: DiagramStyle) -> float:
+		return style._padding
+
+	@InheritDocString(Axis)
+	def _CreateLabels(
+		self, style: DiagramStyle, side: AxisSide, left: float, top: float, thickness: float
+	) -> list[Element2D[float]]:
+		shapes = self._CreateGrid(style, left, top, left + thickness, top + self.Length)
+		for category in self._categories:
+			font = style._font
+			fill = style._textFill
+			if (textStyle := category._style) is not None:
+				if textStyle._font is not None:
+					font = textStyle._font
+
+				if textStyle._fill is not None:
+					fill = textStyle._fill
+
+			x =    left + self._LabelDistance(style) + category._depth * style._indentation
+			y =    top + (category._index + 0.5) * self._categorySize
+			name = Text(Point2D(x, y), category._name, font=font, fill=fill, anchor=VerticalAnchor.Middle)
+			if category._identifier is None:
+				shapes.append(name)
+			else:
+				isSecond =   side is AxisSide.Right and AxisSide.Left in self._side
+				identifier = f"{category._identifier}-right" if isSecond else category._identifier
+				shapes.append(Group2D(None, (name, ), identifier=identifier))
+
+		return shapes
+
+	@InheritDocString(Axis)
+	def _CreateGrid(
+		self, style: DiagramStyle, left: float, top: float, right: float, bottom: float
+	) -> list[Element2D[float]]:
+		if style._stripeFill is None:
+			return []
+
+		stripes: list[Element2D[float]] = []
+		for index in range(0, len(self._categories), 2):
+			upper = top + index * self._categorySize
+			stripes.append(self._CreateArea(left, upper, right, upper + self._categorySize, style._stripeFill))
+
+		return stripes
 
 	def _AddCategory(self, category: Category) -> None:
 		"""
