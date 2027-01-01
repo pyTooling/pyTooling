@@ -782,12 +782,13 @@ Competing Solutions
 routing of messages to ``STDOUT`` or ``STDERR``, counters of warnings and errors, and reserved exit codes. It is no
 rendering library: its colors come from colorama, and the packages below draw far more than colored lines.
 
-.. _TERM/rich:
+
+.. _TERM/Competitors/rich:
 
 rich
 ====
 
-Source: :gh:`rich <Textualize/rich>`, on PyPI as `rich <https://pypi.org/project/rich/>`__.
+Source: :gh:`rich <Textualize/rich>`, on PyPI as :pypi:`rich`. Version 15.0.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -802,17 +803,23 @@ Source: :gh:`rich <Textualize/rich>`, on PyPI as `rich <https://pypi.org/project
   <pyTooling.TerminalUI.TerminalApplication.Lines>` holds every message as a :class:`~pyTooling.TerminalUI.Line`.
 * Both write to ``STDERR`` on request and print an exception for a human reader - rich with
   ``Console.print_exception()``.
+* Both write a table: :meth:`TerminalApplication.WriteTable <pyTooling.TerminalUI.TerminalApplication.WriteTable>`
+  writes a :class:`~pyTooling.Table.Table`.
 
 .. rubric:: Advantages
 
-* Rendering, by far: tables, Markdown, syntax highlighting, progress bars, panels and styled tracebacks.
+* It renders Markdown, syntax highlighting, progress bars, panels, trees and styled tracebacks.
+* A part of the output can be updated in place, e.g. a progress bar or a table, while the program is running.
+* The recorded output is exported as HTML and SVG, too.
+* It uses true colors, if the terminal supports them.
 
-.. _TERM/click:
+
+.. _TERM/Competitors/click:
 
 click
 =====
 
-Source: :gh:`click <pallets/click>`, on PyPI as `click <https://pypi.org/project/click/>`__.
+Source: :gh:`click <pallets/click>`, on PyPI as :pypi:`click`. Version 8.5.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -823,37 +830,60 @@ Source: :gh:`click <pallets/click>`, on PyPI as `click <https://pypi.org/project
 
 * Both exit with defined codes: click with a ``ClickException``'s ``exit_code``, and ``1`` after ``Abort``;
   :mod:`pyTooling.TerminalUI` reserves ``240`` to ``242`` and ``255`` - see :ref:`TERM/Exiting`.
+* It parses the command line - pyTooling does that in :class:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin`.
 
 .. rubric:: Advantages
 
-* Parses the command line - pyTooling does that in :class:`~pyTooling.Attributes.ArgParse.ArgParseHelperMixin` - and
-  offers prompts and styled text, without any dependency.
+* It offers prompts, styled text, progress bars and a pager, without any dependency.
+* It completes commands and options in Bash, Zsh, Fish and PowerShell.
+* It has a test runner, which calls a command and returns its output and exit code.
 
-.. _TERM/FullScreen:
+
+.. _TERM/Competitors/FullScreen:
 
 blessed and Textual
 ===================
 
-Source: :gh:`blessed <jquast/blessed>` and :gh:`Textual <Textualize/textual>`, on PyPI as
-`blessed <https://pypi.org/project/blessed/>`__ and `textual <https://pypi.org/project/textual/>`__.
+Source: :gh:`blessed <jquast/blessed>` and :gh:`Textual <Textualize/textual>`, on PyPI as :pypi:`blessed` and
+:pypi:`textual`. Versions 1.53.0 and 8.2.8, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* A message has no severity, and there are no log level and no counters of warnings and errors.
+* A screen drawn by Textual isn't a stream of lines, so it can't be written to a log file or a pipe.
 
 .. rubric:: Standoff
 
 * A different purpose: they control the whole screen - the cursor's position and the keyboard with blessed, widgets
   and layouts with Textual - instead of writing a stream of lines a log file or a pipe takes.
+* An application of Textual is a class derived from a base-class, as with
+  :class:`~pyTooling.TerminalUI.TerminalApplication`, and can set the program's exit code.
 
 .. rubric:: Advantages
 
-* Interactive full-screen programs, which :mod:`pyTooling.TerminalUI` doesn't offer.
+* They allow interactive full-screen programs, which :mod:`pyTooling.TerminalUI` doesn't offer.
+* An application of Textual runs in a web browser, too.
 
-.. _TERM/colorama:
+
+.. _TERM/Competitors/colorama:
 
 colorama
 ========
 
-Source: :gh:`colorama <tartley/colorama>`, on PyPI as `colorama <https://pypi.org/project/colorama/>`__.
+Source: :gh:`colorama <tartley/colorama>`, on PyPI as :pypi:`colorama`. Version 0.4.6, compared in January 2027.
+
+.. rubric:: Disadvantages
+
+* It offers the codes for colors only: there are no severities, no log level, no routing to ``STDOUT`` or ``STDERR``,
+  and no exit codes.
 
 .. rubric:: Standoff
 
 * Not a competitor but the dependency of :mod:`pyTooling.TerminalUI`, installed by the extra ``terminal``: it emits
   the color codes, and makes them work on the console of Windows.
+
+.. rubric:: Advantages
+
+* Any program can use it with :func:`print`, without deriving a class.
+* It has no dependency.
+* It offers codes for moving the cursor and for clearing the screen or a line.
