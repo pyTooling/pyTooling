@@ -402,3 +402,32 @@ is drawn as *runtime in min*. The values of the ticks are still in seconds.
    print(axis.Unit)                                                     # s
    print([t.Label for t in axis.ComputeTicks(style) if t.IsPrimary])    # ['0', '100', '200', '300', '400']
    print([t.Value for t in axis.ComputeTicks(style)][:4])               # [0.0, 20.0, 40.0, 60.0]
+
+
+.. _STRUCT/Cartesian2D/Components/CategoryAxis:
+
+Category Axis
+=============
+
+A :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has categories from top to bottom, like the rows of a
+chart. All categories have the same height. A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` has a name,
+which is indented by its depth, and an optional :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`. It's given
+to the initializer of the axis, or is created with the axis as parameter ``parent``.
+
+A category with an ID is found by :meth:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis.Position`, which returns
+the middle of the category. The ID is any hashable object, unique on its axis. A second category with the same ID raises
+:exc:`~pyTooling.Cartesian2D.Components.Diagram.DuplicateCategoryIDError`.
+
+.. code-block:: Python
+
+   from pyTooling.Cartesian2D.Components.Diagram import Category, CategoryAxis
+
+   axis = CategoryAxis(18)
+   Category("Build",         categoryID="build", parent=axis)
+   Category("Test on Linux", categoryID="test", depth=1, parent=axis)
+
+   print(axis.Length)            # 36
+   print(axis.Position("test"))  # 27.0
+
+The method ``ComputeThickness`` of both axes returns the room, which the labels and the title need beside the plot area.
+So the width of the names is known, before the length of the time axis is chosen.

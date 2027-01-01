@@ -29,6 +29,8 @@ Version 10.x (2026)
        chooses primary and secondary ticks, which are round in hours, minutes, seconds, or in a given unit. A
        :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle` has the fonts, colors, lines and distances of a
        diagram (:ref:`STRUCT/Cartesian2D/Components/Diagram`).
+     * :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has a name per category, like the rows of a
+       chart, and converts the ID of a category into a coordinate.
 
 .. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
 

@@ -33,9 +33,11 @@ Unit tests for :mod:`pyTooling.Cartesian2D.Components.Diagram`.
 """
 from typing                                   import Any, Optional as Nullable
 
+from pyTooling.Cartesian2D                    import AlreadyOwnedError
 from pyTooling.Cartesian2D.Drawing            import Font
-from pyTooling.Cartesian2D.Components.Diagram import Axis, AxisSide, Tick, TimeAxis, TimeUnit
-from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
+from pyTooling.Cartesian2D.Components.Diagram import Axis, AxisSide, Category, CategoryAxis, CategoryNotFoundError, \
+                                                     DuplicateCategoryIDError, Tick, TimeAxis, TimeUnit
+from pyTooling.Cartesian2D.Components.Style   import DiagramStyle, TextStyle
 from pyTooling.MetaClasses                    import AbstractClassError
 from pyTooling.Testing                        import Testcase
 
@@ -372,13 +374,184 @@ class TimeAxes(AxisParameters):
 
 	def test_Value(self) -> None:
 		for name, value, message in (
-			("end",    0,           "Parameter 'end' isn't greater than parameter 'begin'."),
-			("length", 0,           "Parameter 'length' isn't positive."),
-			("title",  "",          "Parameter 'title' is empty."),
-			("side",   AxisSide(0), "Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'.")
+			("end",    0,             "Parameter 'end' isn't greater than parameter 'begin'."),
+			("length", 0,             "Parameter 'length' isn't positive."),
+			("title",  "",            "Parameter 'title' is empty."),
+			("side",   AxisSide(0),   "Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'."),
+			("side",   AxisSide.Left, "Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'.")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
 					_ = TimeAxis(**{"begin": 0, "end": 60, "length": 200, name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+
+class Categories(Testcase):
+	def test_Defaults(self) -> None:
+		category = Category("Build")
+
+		self.assertEqual("Build", category.Name)
+		self.assertEqual(0, category.Depth)
+		self.assertIsNone(category.ID)
+		self.assertIsNone(category.Style)
+		self.assertIsNone(category.Parent)
+
+	def test_Properties(self) -> None:
+		axis =     CategoryAxis(20)
+		style =    TextStyle(Font("serif", 8))
+		category = Category("Build", depth=2, categoryID=("job", 5), style=style, parent=axis)
+
+		self.assertEqual(2, category.Depth)
+		self.assertEqual(("job", 5), category.ID)
+		self.assertIs(style, category.Style)
+		self.assertIs(axis, category.Parent)
+
+	def test_None(self) -> None:
+		for name in ("name", "depth"):
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = Category(**{"name": "Build", name: None})
+
+				self.assertEqual(f"Parameter '{name}' is None.", str(context.exception))
+
+	def test_Type(self) -> None:
+		for name, value, message in (
+			("name",       1,       "Parameter 'name' is not of type 'str'."),
+			("depth",      "1",     "Parameter 'depth' is not of type 'int'."),
+			("categoryID", ["job"], "Parameter 'categoryID' is not hashable."),
+			("style",      "bold",  "Parameter 'style' is not of type 'TextStyle'."),
+			("parent",     "axis",  "Parameter 'parent' is not of type 'CategoryAxis'.")
+		):
+			with self.subTest(name=name):
+				with self.assertRaises(TypeError) as context:
+					_ = Category(**{"name": "Build", name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_Value(self) -> None:
+		for name, value, message in (
+			("name",  "", "Parameter 'name' is empty."),
+			("depth", -1, "Parameter 'depth' is negative.")
+		):
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = Category(**{"name": "Build", name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+
+class CategoryAxes(AxisParameters):
+	def test_Defaults(self) -> None:
+		axis = CategoryAxis(20)
+
+		self.assertEqual(20, axis.CategorySize)
+		self.assertEqual((), axis.Categories)
+		self.assertEqual(0, axis.Length)
+		self.assertIsNone(axis.Title)
+		self.assertIs(AxisSide.Left, axis.Side)
+		self.assertIsNone(axis.Unit)
+
+	def test_Categories(self) -> None:
+		"""Categories are given to the initializer, or are created with the axis as parent."""
+		first =  Category("Build", categoryID="build")
+		second = Category("Test")
+		axis =   CategoryAxis(20, (first, second), title="job")
+		third =  Category("Release", categoryID="release", parent=axis)
+
+		self.assertEqual((first, second, third), axis.Categories)
+		self.assertIs(axis, first.Parent)
+		self.assertIs(axis, second.Parent)
+		self.assertEqual(60, axis.Length)
+		self.assertEqual("job", axis.Title)
+		self.assertEqual(10, axis.Position("build"))
+		self.assertEqual(50, axis.Position("release"))
+
+	def test_Position_Parameter(self) -> None:
+		axis = CategoryAxis(20, (Category("Build", categoryID="build"), ))
+
+		with self.assertRaises(ValueError) as context:
+			_ = axis.Position(None)
+
+		self.assertEqual("Parameter 'categoryID' is None.", str(context.exception))
+
+		with self.assertRaises(TypeError) as context:
+			_ = axis.Position(["build"])
+
+		self.assertEqual("Parameter 'categoryID' is not hashable.", str(context.exception))
+
+		with self.assertRaises(CategoryNotFoundError) as context:
+			_ = axis.Position("Build")
+
+		self.assertEqual("Axis has no category with this ID.", str(context.exception))
+		self.assertEqual(["Got ID 'Build'."], context.exception.__notes__)
+
+	def test_DuplicateID(self) -> None:
+		axis = CategoryAxis(20, (Category("Build", categoryID=1), ))
+
+		with self.assertRaises(DuplicateCategoryIDError) as context:
+			_ = Category("Test", categoryID=1, parent=axis)
+
+		self.assertEqual("Axis has a category with this ID already.", str(context.exception))
+		self.assertEqual(["Got ID '1'."], context.exception.__notes__)
+		self.assertEqual(1, len(axis.Categories))
+
+	def test_AlreadyOwned(self) -> None:
+		category = Category("Build")
+		axis =     CategoryAxis(20, (category, ))
+
+		with self.assertRaises(AlreadyOwnedError) as context:
+			_ = CategoryAxis(20, (category, ))
+
+		self.assertEqual("Category is owned by an axis already.", str(context.exception))
+		self.assertEqual(["Got category 'Build'."], context.exception.__notes__)
+		self.assertIs(axis, category.Parent)
+
+	def test_Thickness(self) -> None:
+		"""The longest name, its indentation, the title, or a wider font decide. A character is 5 wide, a padding is 6."""
+		wide = TextStyle(Font("sans-serif", 20, characterWidth=0.5))
+
+		self.assertEqual(12, CategoryAxis(20).ComputeThickness(STYLE))
+		self.assertEqual(37, CategoryAxis(20, (Category("Test"), Category("Build"))).ComputeThickness(STYLE))
+		self.assertEqual(58, CategoryAxis(20, (Category("Test", depth=2), Category("Build"))).ComputeThickness(STYLE))
+		self.assertEqual(52, CategoryAxis(20, (Category("Test", style=wide), Category("Build"))).ComputeThickness(STYLE))
+		self.assertEqual(37, CategoryAxis(20, (Category("Build", style=TextStyle()), )).ComputeThickness(STYLE))
+		self.assertEqual(62, CategoryAxis(20, (Category("Build"), ), title="job or run").ComputeThickness(STYLE))
+
+	def test_Thickness_Style(self) -> None:
+		self._CheckStyle(CategoryAxis(20).ComputeThickness)
+
+	def test_None(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = CategoryAxis(None)
+
+		self.assertEqual("Parameter 'categorySize' is None.", str(context.exception))
+
+		with self.assertRaises(ValueError) as context:
+			_ = CategoryAxis(20, (Category("Build"), None))
+
+		self.assertEqual("An element of parameter 'categories' is None.", str(context.exception))
+
+	def test_Type(self) -> None:
+		for name, value, message in (
+			("categorySize", "20",       "Parameter 'categorySize' is not of type 'float' or 'int'."),
+			("categories",   5,          "Parameter 'categories' is not iterable."),
+			("categories",   ("Test", ), "An element of parameter 'categories' is not of type 'Category'."),
+			("title",        5,          "Parameter 'title' is not of type 'str'.")
+		):
+			with self.subTest(name=name, value=value):
+				with self.assertRaises(TypeError) as context:
+					_ = CategoryAxis(**{"categorySize": 20, name: value})
+
+				self.assertEqual(message, str(context.exception))
+
+	def test_Value(self) -> None:
+		for name, value, message in (
+			("categorySize", 0,  "Parameter 'categorySize' isn't positive."),
+			("title",        "", "Parameter 'title' is empty.")
+		):
+			with self.subTest(name=name):
+				with self.assertRaises(ValueError) as context:
+					_ = CategoryAxis(**{"categorySize": 20, name: value})
 
 				self.assertEqual(message, str(context.exception))

@@ -29,7 +29,7 @@
 # ==================================================================================================================== #
 #
 """
-The axes of a diagram: a time axis, which chooses its primary and secondary ticks.
+The axes of a diagram: a time axis, which chooses its primary and secondary ticks, and an axis of named categories.
 
 An :class:`Axis` converts a value into a coordinate of the diagram's plot area, so the shapes in the plot area are
 placed by it.
@@ -37,7 +37,10 @@ placed by it.
 .. code-block:: Python
 
    timeAxis = TimeAxis(0, 600, 400, title="runtime", unit=TimeUnit.Minutes)
-   timeAxis.Position(150)    # 100.0
+   rowAxis =  CategoryAxis(18, (Category("Build", categoryID="build"), Category("Test", categoryID="test")))
+
+   x = timeAxis.Position(150)      # 100.0
+   y = rowAxis.Position("test")    # 27.0
 
 .. hint::
 
@@ -52,14 +55,25 @@ from __future__                             import annotations
 
 from enum                                   import Enum, Flag
 from math                                   import ceil, floor, log10
-from typing                                 import ClassVar, Generator, Optional as Nullable, Self
+from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Self
 
 from pyTooling.Decorators                   import InheritDocString, export, readonly
+from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError
 from pyTooling.MetaClasses                  import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common                       import getFullyQualifiedName
-from pyTooling.Cartesian2D                  import Point2D
+from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Point2D
 from pyTooling.Cartesian2D.Drawing          import Font, Text
-from pyTooling.Cartesian2D.Components.Style import DiagramStyle
+from pyTooling.Cartesian2D.Components.Style import DiagramStyle, TextStyle
+
+
+@export
+class DuplicateCategoryIDError(Cartesian2DError, DuplicateElementError):
+	"""The exception is raised when an axis gets a category with an ID, which another of its categories has already."""
+
+
+@export
+class CategoryNotFoundError(Cartesian2DError, ElementNotFoundError):
+	"""The exception is raised when an axis has no category with the requested ID."""
 
 
 @export
@@ -68,6 +82,7 @@ class AxisSide(Flag):
 
 	Top =    1 << 0  #: Above the plot area.
 	Bottom = 1 << 1  #: Below the plot area.
+	Left =   1 << 2  #: On the left of the plot area.
 
 
 @export
@@ -657,3 +672,303 @@ class TimeAxis(Axis):
 		:returns: ``True``, if the absolute begin or end is one hour or more.
 		"""
 		return max(abs(self._begin), abs(self._end)) >= 3600
+
+
+@export
+class Category(metaclass=ExtendedType, slots=True):
+	"""
+	A category of an axis, like the row of a chart: a name, which can be indented.
+
+	A category is added to its :attr:`Axis` either by creating it with parameter ``parent``, or by giving it to the axis'
+	initializer.
+	"""
+
+	_name:   str                     #: Name of the category.
+	_depth:  int                     #: Number of categories it's nested in.
+	_id:     Nullable[Hashable]      #: ID of the category, unique on its axis, or ``None``.
+	_style:  Nullable[TextStyle]     #: Style of the name, or ``None`` for the style of the diagram.
+	_parent: Nullable[CategoryAxis]  #: The axis this category belongs to, or ``None``.
+	_index:  int                     #: Position among the categories of the axis, counted from 0.
+
+	def __init__(
+		self,
+		name:       str,
+		*,
+		depth:      int = 0,
+		categoryID: Nullable[Hashable] = None,
+		style:      Nullable[TextStyle] = None,
+		parent:     Nullable[CategoryAxis] = None
+	) -> None:
+		"""
+		Initializes a category.
+
+		:param name:                      Name of the category.
+		:param depth:                     Optional, number of categories it's nested in, which indents the name. Default:
+		                                  ``0``.
+		:param categoryID:                Optional, ID of the category, unique on its axis. Default: ``None``, no ID.
+		:param style:                     Optional, style of the name. Default: ``None``, the style of the diagram.
+		:param parent:                    Optional, the axis this category is added to. Default: ``None``, no parent.
+		:raises ValueError:               If parameter 'name' is None.
+		:raises TypeError:                If parameter 'name' is not of type :class:`str`.
+		:raises ValueError:               If parameter 'name' is empty.
+		:raises ValueError:               If parameter 'depth' is None.
+		:raises TypeError:                If parameter 'depth' is not of type :class:`int`.
+		:raises ValueError:               If parameter 'depth' is negative.
+		:raises TypeError:                If parameter 'categoryID' is not hashable.
+		:raises TypeError:                If parameter 'style' is not of type
+		                                  :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`.
+		:raises TypeError:                If parameter 'parent' is not of type :class:`CategoryAxis`.
+		:raises DuplicateCategoryIDError: If parameter 'parent' has a category with the same ID.
+		"""
+		if name is None:
+			raise ValueError("Parameter 'name' is None.")
+		elif not isinstance(name, str):
+			ex = TypeError("Parameter 'name' is not of type 'str'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(name)}'.")
+			raise ex
+		elif name == "":
+			raise ValueError("Parameter 'name' is empty.")
+
+		if depth is None:
+			raise ValueError("Parameter 'depth' is None.")
+		elif not isinstance(depth, int):
+			ex = TypeError("Parameter 'depth' is not of type 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(depth)}'.")
+			raise ex
+		elif depth < 0:
+			ex = ValueError("Parameter 'depth' is negative.")
+			ex.add_note(f"Got value '{depth}'.")
+			raise ex
+
+		if categoryID is not None and not isinstance(categoryID, Hashable):
+			ex = TypeError("Parameter 'categoryID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(categoryID)}'.")
+			raise ex
+
+		if style is not None and not isinstance(style, TextStyle):
+			ex = TypeError("Parameter 'style' is not of type 'TextStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		if parent is not None and not isinstance(parent, CategoryAxis):
+			ex = TypeError("Parameter 'parent' is not of type 'CategoryAxis'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._name =   name
+		self._depth =  depth
+		self._id =     categoryID
+		self._style =  style
+		self._parent = None
+		self._index =  0
+
+		if parent is not None:
+			parent._AddCategory(self)
+
+	@readonly
+	def Name(self) -> str:
+		"""
+		Read-only property to access the name (:attr:`_name`).
+
+		:returns: The name.
+		"""
+		return self._name
+
+	@readonly
+	def Depth(self) -> int:
+		"""
+		Read-only property to access the number of categories it's nested in (:attr:`_depth`).
+
+		:returns: The depth, 0 for a category, which isn't indented.
+		"""
+		return self._depth
+
+	@readonly
+	def ID(self) -> Nullable[Hashable]:
+		"""
+		Read-only property to access the ID (:attr:`_id`).
+
+		:returns: The ID, unique on the category's axis, or ``None``, if the category has no ID.
+		"""
+		return self._id
+
+	@readonly
+	def Style(self) -> Nullable[TextStyle]:
+		"""
+		Read-only property to access the style of the name (:attr:`_style`).
+
+		:returns: The style, or ``None`` for the style of the diagram.
+		"""
+		return self._style
+
+	@readonly
+	def Parent(self) -> Nullable[CategoryAxis]:
+		"""
+		Read-only property to access the axis this category belongs to (:attr:`_parent`).
+
+		:returns: The axis, or ``None``, if the category has no parent.
+		"""
+		return self._parent
+
+
+@export
+class CategoryAxis(Axis):
+	"""
+	A vertical axis on the left of the plot area: categories from top to bottom, each of the same height.
+
+	The names are aligned to the left, and indented by the category's :attr:`~Category.Depth`.
+	"""
+
+	_categorySize:   float                     #: Height of a category.
+	_categories:     list[Category]            #: Categories from top to bottom.
+	_categoriesByID: dict[Hashable, Category]  #: Categories having an ID, by their ID.
+
+	def __init__(
+		self,
+		categorySize: float,
+		categories:   Nullable[Iterable[Category]] = None,
+		*,
+		title:        Nullable[str] = None
+	) -> None:
+		"""
+		Initializes an axis from the height of a category and the categories.
+
+		:param categorySize:              Height of a category.
+		:param categories:                Optional, categories from top to bottom. Default: ``None``, no categories.
+		:param title:                     Optional, title of the axis. Default: ``None``, no title.
+		:raises ValueError:               If parameter 'categorySize' is None.
+		:raises TypeError:                If parameter 'categorySize' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:               If parameter 'categorySize' isn't positive.
+		:raises TypeError:                If parameter 'categories' is not iterable.
+		:raises ValueError:               If an element of parameter 'categories' is None.
+		:raises TypeError:                If an element of parameter 'categories' is not of type :class:`Category`.
+		:raises AlreadyOwnedError:        If an element of parameter 'categories' belongs to an axis already.
+		:raises DuplicateCategoryIDError: If two categories have the same ID.
+		:raises TypeError:                If parameter 'title' is not of type :class:`str`.
+		:raises ValueError:               If parameter 'title' is empty.
+		"""
+		super().__init__(AxisSide.Left, title)
+
+		if categorySize is None:
+			raise ValueError("Parameter 'categorySize' is None.")
+		elif not isinstance(categorySize, (int, float)):
+			ex = TypeError("Parameter 'categorySize' is not of type 'float' or 'int'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(categorySize)}'.")
+			raise ex
+		elif categorySize <= 0:
+			ex = ValueError("Parameter 'categorySize' isn't positive.")
+			ex.add_note(f"Got value '{categorySize}'.")
+			raise ex
+
+		if categories is not None and not isinstance(categories, Iterable):
+			ex = TypeError("Parameter 'categories' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(categories)}'.")
+			raise ex
+
+		self._categorySize =   categorySize
+		self._categories =     []
+		self._categoriesByID = {}
+
+		if categories is not None:
+			for category in categories:
+				if category is None:
+					raise ValueError("An element of parameter 'categories' is None.")
+				elif not isinstance(category, Category):
+					ex = TypeError("An element of parameter 'categories' is not of type 'Category'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(category)}'.")
+					raise ex
+				elif category._parent is not None:
+					ex = AlreadyOwnedError("Category is owned by an axis already.")
+					ex.add_note(f"Got category '{category._name}'.")
+					raise ex from ValueError("An element of parameter 'categories' belongs to an axis.")
+
+				self._AddCategory(category)
+
+	@readonly
+	def CategorySize(self) -> float:
+		"""
+		Read-only property to access the height of a category (:attr:`_categorySize`).
+
+		:returns: The height.
+		"""
+		return self._categorySize
+
+	@readonly
+	def Categories(self) -> tuple[Category, ...]:
+		"""
+		Read-only property to return the categories (:attr:`_categories`).
+
+		:returns: A tuple containing the categories, from top to bottom.
+		"""
+		return tuple(self._categories)
+
+	@readonly
+	def Length(self) -> float:
+		"""
+		Read-only property to return the length of the axis, which is the height of the plot area.
+
+		:returns: The height of all categories.
+		"""
+		return len(self._categories) * self._categorySize
+
+	def Position(self, categoryID: Hashable) -> float:
+		"""
+		Convert the ID of a category into a coordinate of the plot area: the middle of the category.
+
+		:param categoryID:             ID of the category.
+		:returns:                      The distance from the upper side of the plot area.
+		:raises ValueError:            If parameter 'categoryID' is None.
+		:raises TypeError:             If parameter 'categoryID' is not hashable.
+		:raises CategoryNotFoundError: If the axis has no category with this ID.
+		"""
+		if categoryID is None:
+			raise ValueError("Parameter 'categoryID' is None.")
+		elif not isinstance(categoryID, Hashable):
+			ex = TypeError("Parameter 'categoryID' is not hashable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(categoryID)}'.")
+			raise ex
+
+		try:
+			category = self._categoriesByID[categoryID]
+		except KeyError as cause:
+			ex = CategoryNotFoundError("Axis has no category with this ID.")
+			ex.add_note(f"Got ID '{categoryID}'.")
+			raise ex from cause
+
+		return (category._index + 0.5) * self._categorySize
+
+	@InheritDocString(Axis)
+	def ComputeThickness(self, style: DiagramStyle) -> float:
+		if style is None:
+			raise ValueError("Parameter 'style' is None.")
+		elif not isinstance(style, DiagramStyle):
+			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		width = 0.0 if self._title is None else self._TextWidth(self._title, style._smallFont)
+		for category in self._categories:
+			textStyle = category._style
+			font =      style._font if textStyle is None or textStyle._font is None else textStyle._font
+			width =     max(width, category._depth * style._indentation + self._TextWidth(category._name, font))
+
+		return width + 2 * style._padding
+
+	def _AddCategory(self, category: Category) -> None:
+		"""
+		Add a category below the others.
+
+		:param category:                  The category, which has no parent.
+		:raises DuplicateCategoryIDError: If the axis has a category with the same ID.
+		"""
+		if category._id is not None:
+			if category._id in self._categoriesByID:
+				ex = DuplicateCategoryIDError("Axis has a category with this ID already.")
+				ex.add_note(f"Got ID '{category._id}'.")
+				raise ex
+
+			self._categoriesByID[category._id] = category
+
+		category._parent = self
+		category._index =  len(self._categories)
+		self._categories.append(category)
