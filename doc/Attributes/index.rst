@@ -599,17 +599,19 @@ scanning modules.
 The model is C#'s `attributes
 <https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/reflection-and-attributes/>`__: an attribute is a
 class derived from ``System.Attribute``, and ``[AttributeUsage]`` names its targets as
-:class:`~pyTooling.Attributes.AttributeScope` does. There, the compiler checks an attribute's targets and whether it
-may be applied more than once - :mod:`pyTooling.Attributes` checks neither -, and attributes apply to fields,
-parameters, return values and assemblies too; but a program finds the uses of an attribute by reflecting over the
-types of the loaded assemblies.
+:class:`~pyTooling.Attributes.AttributeScope` does. There, the compiler checks an attribute's targets, where
+:mod:`pyTooling.Attributes` checks them when the attribute is applied. The compiler also checks whether an attribute may
+be applied more than once, which :mod:`pyTooling.Attributes` doesn't, and attributes apply to fields, parameters, return
+values and assemblies too; but a program finds the uses of an attribute by reflecting over the types of the loaded
+assemblies.
 
-.. _ATTR/venusian:
+
+.. _ATTR/Competitors/venusian:
 
 venusian
 ========
 
-Source: `venusian <https://pypi.org/project/venusian/>`__ (3.1.1, released 2024-12-02), of the Pylons project.
+Source: :pypi:`venusian` of the :gh:`Pylons project <Pylons/venusian>`. Version 3.1.1, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -618,18 +620,28 @@ Source: `venusian <https://pypi.org/project/venusian/>`__ (3.1.1, released 2024-
 * Callbacks are selected by a ``category`` string, not by a hierarchy of attribute classes, and the attached data has
   no type of its own.
 
+.. rubric:: Standoff
+
+* Classes, methods and functions can be decorated, and an object can carry several decorations.
+* A derived class can take over the decorations of its base-classes: in venusian, if the derived class is decorated by
+  ``@lift``, here, if the attribute's scope contains classes and the class is an :ref:`ExtendedType
+  <META/ExtendedType>`.
+
 .. rubric:: Advantages
 
 * The scan imports the modules itself, so it finds entities in modules nobody imported yet - a query of
   :mod:`pyTooling.Attributes` answers for the modules imported so far.
 * A decorator is passive until a scan, so importing a module has no side effect.
+* A scan can leave out modules and objects by their names or by a function.
+* It reports the source file and line, where a decorator was applied.
 
-.. _ATTR/Annotated:
+
+.. _ATTR/Competitors/Annotated:
 
 typing.Annotated
 ================
 
-Source: :pep:`593`, :data:`typing.Annotated` in the standard library.
+Source: :pep:`593`, :data:`typing.Annotated` in the standard library. Python 3.15, compared in January 2027.
 
 .. rubric:: Disadvantages
 
@@ -640,24 +652,35 @@ Source: :pep:`593`, :data:`typing.Annotated` in the standard library.
 .. rubric:: Standoff
 
 * Complementary: metadata about a value's type belongs into an annotation, metadata about an entity into an attribute.
+* The metadata is an object of any class, and a type can carry several of them, as an entity can carry several
+  attributes.
 
 .. rubric:: Advantages
 
-* Part of the standard library and understood by type checkers.
+* It's part of the standard library and understood by type checkers.
+* It describes parameters, return values and fields, which an attribute can't be applied to.
 
-.. _ATTR/Registries:
+
+.. _ATTR/Competitors/Registries:
 
 Decorators with a Registry
 ==========================
 
-A decorator that appends the decorated object to a module-level list or dictionary is the usual hand-written
-solution.
+Source: a decorator in the program or framework itself, which appends the decorated object to a module-level list or
+dictionary. This is the usual hand-written solution. Compared in January 2027.
 
 .. rubric:: Disadvantages
 
 * Every framework writes its own registry, and filtering by a hierarchy of attribute classes has to be written too.
 * Nothing is attached to the entity, so the entity can't be asked what was applied to it.
 
+.. rubric:: Standoff
+
+* An entity is registered while its module is imported. So the registry knows the entities of the imported modules
+  only.
+
 .. rubric:: Advantages
 
-* A few lines of code and no dependency.
+* It needs a few lines of code and no dependency.
+* A dictionary finds an entity by its name directly, e.g. a command by the name the user typed.
+* Any object can be registered, also one that accepts no further field.
