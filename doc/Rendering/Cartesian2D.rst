@@ -171,15 +171,14 @@ fills by default. A font's family is written as is, so a generic family like ``m
 Texts stay text: they can be selected and searched in the image.
 
 The width of a text is estimated from its font's :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth`, but a
-viewer draws the text with the font it has. For example, a character of Consolas is narrower than one of Courier New.
-With parameter ``fixedTextWidth=True``, each line has its estimated width as attribute ``textLength``. Then a viewer
-adjusts the distances of the characters, so the text ends where the drawing expects it, and a place inside of the text
-is known. This is meant for monospaced fonts: in a proportional font, the estimate is too rough, so the characters would
-be too close or too far apart.
+viewer draws the text with the font it has. For example, a character of Consolas is narrower than one of Courier New. In
+a monospaced font (:attr:`~pyTooling.Cartesian2D.Drawing.Font.IsMonospaced`), each line has its computed width as
+attribute ``textLength``. Then a viewer adjusts the distances of the characters, so the text ends where the drawing
+expects it, and the place of each character is known.
 
 .. code-block:: Python
 
-   SVGRenderer(canvas, fixedTextWidth=True).Write(Path("Signatures.svg"))
+   font = Font("monospace", 10, isMonospaced=True)
 
 The outline of an acute corner ends in a tip up to 10 times the stroke's width long (``stroke-miterlimit="10"``), as in
 TikZ; a longer tip is cut off.

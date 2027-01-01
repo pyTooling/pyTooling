@@ -110,7 +110,6 @@ class SVGRenderer(Renderer[str, Element]):
 
 	_title:            Nullable[str]  #: Title of the image, or ``None``.
 	_identifierPrefix: Nullable[str]  #: Text put before each group's identifier, or ``None``.
-	_fixedTextWidth:   bool           #: If ``True``, a viewer draws each line of a text in its estimated width.
 	_yFactor:          int            #: Factor from a y-coordinate of the drawing to one of the image: ``-1`` or ``1``.
 
 	def __init__(
@@ -119,8 +118,7 @@ class SVGRenderer(Renderer[str, Element]):
 		*,
 		margin:           float = 0.0,
 		title:            Nullable[str] = None,
-		identifierPrefix: Nullable[str] = None,
-		fixedTextWidth:   bool = False
+		identifierPrefix: Nullable[str] = None
 	) -> None:
 		"""
 		Initializes an SVG renderer for a canvas, a group or a drawable element.
@@ -132,9 +130,6 @@ class SVGRenderer(Renderer[str, Element]):
 		:param margin:           Optional, space added on each side of the drawn area. Default: ``0.0``.
 		:param title:            Optional, title of the image, written as ``<title>``. Default: ``None``, no title.
 		:param identifierPrefix: Optional, text put before the identifier of each group. Default: ``None``, no prefix.
-		:param fixedTextWidth:   Optional, if ``True``, a viewer draws each line of a text in the width, which is estimated
-		                         from the font's :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth`. Default:
-		                         ``False``, the width depends on the viewer's font.
 		:raises ValueError:      If parameter 'element' is None.
 		:raises TypeError:       If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
 		                         :class:`~pyTooling.Cartesian2D.Element2D`.
@@ -147,8 +142,6 @@ class SVGRenderer(Renderer[str, Element]):
 		:raises ValueError:      If parameter 'identifierPrefix' isn't a valid begin of an identifier. |br|
 		                         An identifier starts with a letter or underscore, followed by letters, digits, underscores
 		                         and hyphens.
-		:raises ValueError:      If parameter 'fixedTextWidth' is None.
-		:raises TypeError:       If parameter 'fixedTextWidth' is not of type :class:`bool`.
 		"""
 		super().__init__(element, margin=margin)
 
@@ -172,16 +165,8 @@ class SVGRenderer(Renderer[str, Element]):
 				)
 				raise ex
 
-		if fixedTextWidth is None:
-			raise ValueError("Parameter 'fixedTextWidth' is None.")
-		elif not isinstance(fixedTextWidth, bool):
-			ex = TypeError("Parameter 'fixedTextWidth' is not of type 'bool'.")
-			ex.add_note(f"Got type '{getFullyQualifiedName(fixedTextWidth)}'.")
-			raise ex
-
 		self._title =            title
 		self._identifierPrefix = identifierPrefix
-		self._fixedTextWidth =   fixedTextWidth
 		self._yFactor =          -1 if self._direction is YAxisDirection.Up else 1
 
 	@readonly
@@ -201,16 +186,6 @@ class SVGRenderer(Renderer[str, Element]):
 		:returns: The prefix, or ``None``, if the identifiers are written as they are.
 		"""
 		return self._identifierPrefix
-
-	@readonly
-	def FixedTextWidth(self) -> bool:
-		"""
-		Read-only property to access, if a viewer draws each line of a text in its estimated width
-		(:attr:`_fixedTextWidth`).
-
-		:returns: ``True``, if the widths are written into the image.
-		"""
-		return self._fixedTextWidth
 
 	def Render(self) -> str:
 		"""
@@ -695,7 +670,7 @@ class SVGRenderer(Renderer[str, Element]):
 		Render a text as ``<text>``, a text of several lines with a ``<tspan>`` per line; a rotated text turned about its
 		position by ``transform="rotate(...)"``.
 
-		If the widths are fixed (:attr:`FixedTextWidth`), each line has its estimated width as ``textLength``.
+		In a monospaced font, each line has its width as ``textLength``.
 
 		:param text: The text.
 		:returns:    The element.
@@ -729,13 +704,13 @@ class SVGRenderer(Renderer[str, Element]):
 		characterWidth = font._characterWidth * font._size
 		if len(lines) == 1:
 			element.text = lines[0]
-			if self._fixedTextWidth and len(lines[0]) > 1:
+			if font._isMonospaced and len(lines[0]) > 1:
 				element.set("textLength", number(len(lines[0]) * characterWidth))
 		else:
 			for line, baseline in zip(lines, baselines):
 				lineElement =      SubElement(element, "tspan", {"x": x, "y": number(self._yFactor * baseline)})
 				lineElement.text = line
-				if self._fixedTextWidth and len(line) > 1:
+				if font._isMonospaced and len(line) > 1:
 					lineElement.set("textLength", number(len(line) * characterWidth))
 
 		yield element

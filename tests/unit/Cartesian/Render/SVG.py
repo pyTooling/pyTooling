@@ -99,23 +99,6 @@ class Construction(Testcase):
 		self.assertEqual("Parameter 'title' is not of type 'str'.", str(context.exception))
 		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
 
-	def test_FixedTextWidth(self) -> None:
-		self.assertTrue(SVGRenderer(Canvas2D(), fixedTextWidth=True).FixedTextWidth)
-		self.assertFalse(SVGRenderer(Canvas2D()).FixedTextWidth)
-
-	def test_FixedTextWidth_None(self) -> None:
-		with self.assertRaises(ValueError) as context:
-			SVGRenderer(Canvas2D(), fixedTextWidth=None)
-
-		self.assertEqual("Parameter 'fixedTextWidth' is None.", str(context.exception))
-
-	def test_FixedTextWidth_Int(self) -> None:
-		with self.assertRaises(TypeError) as context:
-			SVGRenderer(Canvas2D(), fixedTextWidth=1)
-
-		self.assertEqual("Parameter 'fixedTextWidth' is not of type 'bool'.", str(context.exception))
-		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
-
 	def test_IdentifierPrefix(self) -> None:
 		renderer = SVGRenderer(Canvas2D(), identifierPrefix="chart1-")
 
@@ -529,29 +512,18 @@ class Elements(Testcase):
 		self.assertEqual(("a", "5", "20"), (spans[0].text, spans[0].get("x"), spans[0].get("y")))
 		self.assertEqual(("b", "5", "35"), (spans[1].text, spans[1].get("x"), spans[1].get("y")))
 
-	def test_Text_FixedWidth(self) -> None:
-		"""Each line has its estimated width; a single character has no distance to adjust."""
-		font =  Font("monospace", 10, characterWidth=0.6)
-		line =  Text(Point2D(5, 20), "Nullable[Graph]", font=font)
-		lines = Text(Point2D(5, 40), "a\nbcd", font=font)
+	def test_Text_Monospaced(self) -> None:
+		"""Each line has its computed width; a single character has no distance to adjust."""
+		font = Font("monospace", 10, isMonospaced=True)
+		text = Text(Point2D(5, 20), "Nullable[Graph]", font=font)
 
-		def render(text: Text, fixedTextWidth: bool) -> Element:
-			"""
-			Nested function rendering a text.
+		self.assertEqual("90", _Child(text).get("textLength"))
+		self.assertAlmostEqual(90.0, text.BoundingBox.Width)
+		self.assertIsNone(_Child(Text(Point2D(5, 20), "Nullable[Graph]", font=Font("monospace", 10))).get("textLength"))
 
-			:param text:           The text.
-			:param fixedTextWidth: If ``True``, the widths are fixed.
-			:returns:              The text's element.
-			"""
-			return next(fromstring(SVGRenderer(text, fixedTextWidth=fixedTextWidth).Render()).iter(f"{NS}text"))
-
-		self.assertNotIn("textLength", render(line, False).attrib)
-		self.assertEqual("90", render(line, True).get("textLength"))
-		self.assertAlmostEqual(90.0, line.BoundingBox.Width)
-
-		element = render(lines, True)
-		self.assertNotIn("textLength", element.attrib)
-		self.assertListEqual([None, "18"], [span.get("textLength") for span in element])
+		lines = _Child(Text(Point2D(5, 40), "a\nbcd", font=font))
+		self.assertIsNone(lines.get("textLength"))
+		self.assertListEqual([None, "18"], [span.get("textLength") for span in lines])
 
 	def test_Text_Up(self) -> None:
 		text =  _Child(Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5), direction=YAxisDirection.Up)

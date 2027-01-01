@@ -90,6 +90,10 @@ has :attr:`~pyTooling.Cartesian2D.Drawing.Font.SmallCaps` or not, and its letter
 :attr:`~pyTooling.Cartesian2D.Drawing.Font.FontStyle`: a :class:`~pyTooling.Cartesian2D.Drawing.FontStyle` of
 ``Upright`` (the default), ``Italic`` or ``Slanted``.
 
+If each character has the same width, the font is :attr:`~pyTooling.Cartesian2D.Drawing.Font.IsMonospaced`. It isn't
+derived from the family, so it's stated by parameter ``isMonospaced``. Then an SVG image fixes the width of each text,
+see :ref:`RENDER/Cartesian2D/SVG`.
+
 
 .. _STRUCT/Cartesian2D/Drawables:
 

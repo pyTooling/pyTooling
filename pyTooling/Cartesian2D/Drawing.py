@@ -602,7 +602,8 @@ class Font(metaclass=ExtendedType, slots=True):
 
 	Bold, small caps and the posture of the letters (:class:`FontStyle`) are independent of each other, as in CSS.
 
-	The average width of a character, :attr:`CharacterWidth`, is used to estimate the width of a text.
+	The average width of a character, :attr:`CharacterWidth`, is used to estimate the width of a text. In a monospaced
+	font (:attr:`IsMonospaced`), it's the width of each character, so the width of a text is known.
 	"""
 
 	_family:         str        #: Font name or generic font family.
@@ -611,6 +612,7 @@ class Font(metaclass=ExtendedType, slots=True):
 	_smallCaps:      bool       #: If ``True``, the lower-case letters are small capitals.
 	_fontStyle:      FontStyle  #: Posture of the letters.
 	_characterWidth: float      #: Average advance width of a character, as a factor of the font size.
+	_isMonospaced:   bool       #: If ``True``, each character has the same width.
 
 	def __init__(
 		self,
@@ -620,7 +622,8 @@ class Font(metaclass=ExtendedType, slots=True):
 		bold:           bool = False,
 		smallCaps:      bool = False,
 		fontStyle:      FontStyle = FontStyle.Upright,
-		characterWidth: float = 0.6
+		characterWidth: float = 0.6,
+		isMonospaced:   bool = False
 	) -> None:
 		"""
 		Initializes a font from its family, size and style.
@@ -632,6 +635,7 @@ class Font(metaclass=ExtendedType, slots=True):
 		:param fontStyle:      Optional, posture of the letters. Default: ``FontStyle.Upright``.
 		:param characterWidth: Optional, average advance width of a character, as a factor of the font size. Default:
 		                       ``0.6``, the advance width of common monospace fonts.
+		:param isMonospaced:   Optional, if ``True``, each character has the same width. Default: ``False``.
 		:raises ValueError:    If parameter 'family' is None.
 		:raises TypeError:     If parameter 'family' is not of type :class:`str`.
 		:raises ValueError:    If parameter 'family' is empty.
@@ -647,6 +651,8 @@ class Font(metaclass=ExtendedType, slots=True):
 		:raises ValueError:    If parameter 'characterWidth' is None.
 		:raises TypeError:     If parameter 'characterWidth' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:    If parameter 'characterWidth' isn't positive.
+		:raises ValueError:    If parameter 'isMonospaced' is None.
+		:raises TypeError:     If parameter 'isMonospaced' is not of type :class:`bool`.
 		"""
 		if family is None:
 			raise ValueError("Parameter 'family' is None.")
@@ -669,8 +675,9 @@ class Font(metaclass=ExtendedType, slots=True):
 			raise ex
 
 		for name, flag in (
-			("bold",      bold),
-			("smallCaps", smallCaps)
+			("bold",         bold),
+			("smallCaps",    smallCaps),
+			("isMonospaced", isMonospaced)
 		):
 			if flag is None:
 				raise ValueError(f"Parameter '{name}' is None.")
@@ -703,6 +710,7 @@ class Font(metaclass=ExtendedType, slots=True):
 		self._smallCaps =      smallCaps
 		self._fontStyle =      fontStyle
 		self._characterWidth = characterWidth
+		self._isMonospaced =   isMonospaced
 
 	@readonly
 	def Family(self) -> str:
@@ -758,12 +766,22 @@ class Font(metaclass=ExtendedType, slots=True):
 		"""
 		return self._characterWidth
 
+	@readonly
+	def IsMonospaced(self) -> bool:
+		"""
+		Read-only property to access, if each character has the same width (:attr:`_isMonospaced`).
+
+		:returns: ``True``, if the font is monospaced.
+		"""
+		return self._isMonospaced
+
 	def __eq__(self, other: Any) -> bool:
 		"""
 		Compare two fonts for equality.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if both fonts have the same family, size, style and character width.
+		:returns:          ``True``, if both fonts have the same family, size, style and character width, and both or
+		                   none are monospaced.
 		:raises TypeError: If the second operand is not of type :class:`Font`.
 		"""
 		if not isinstance(other, Font):
@@ -775,7 +793,7 @@ class Font(metaclass=ExtendedType, slots=True):
 		return (
 			self._family == other._family and self._size == other._size and self._bold is other._bold and
 			self._smallCaps is other._smallCaps and self._fontStyle is other._fontStyle and
-			self._characterWidth == other._characterWidth
+			self._characterWidth == other._characterWidth and self._isMonospaced is other._isMonospaced
 		)
 
 	def __ne__(self, other: Any) -> bool:
@@ -783,7 +801,7 @@ class Font(metaclass=ExtendedType, slots=True):
 		Compare two fonts for inequality.
 
 		:param other:      Operand to compare against.
-		:returns:          ``True``, if the fonts differ in family, size, style or character width.
+		:returns:          ``True``, if the fonts differ in family, size, style or character width, or one is monospaced.
 		:raises TypeError: If the second operand is not of type :class:`Font`.
 		"""
 		if not isinstance(other, Font):
@@ -795,16 +813,19 @@ class Font(metaclass=ExtendedType, slots=True):
 		return (
 			self._family != other._family or self._size != other._size or self._bold is not other._bold or
 			self._smallCaps is not other._smallCaps or self._fontStyle is not other._fontStyle or
-			self._characterWidth != other._characterWidth
+			self._characterWidth != other._characterWidth or self._isMonospaced is not other._isMonospaced
 		)
 
 	def __hash__(self) -> int:
 		"""
-		Returns a hash of the font's family, size, style and character width, so equal fonts have the same hash.
+		Returns a hash of the font's family, size, style, character width and whether it's monospaced, so equal fonts have
+		the same hash.
 
 		:returns: The hash value.
 		"""
-		return hash((self._family, self._size, self._bold, self._smallCaps, self._fontStyle, self._characterWidth))
+		return hash((
+			self._family, self._size, self._bold, self._smallCaps, self._fontStyle, self._characterWidth, self._isMonospaced
+		))
 
 	def __repr__(self) -> str:
 		"""
@@ -814,7 +835,7 @@ class Font(metaclass=ExtendedType, slots=True):
 		"""
 		return (
 			f"Font({self._family!r}, {self._size}, bold={self._bold}, smallCaps={self._smallCaps}, "
-			f"fontStyle={self._fontStyle}, characterWidth={self._characterWidth})"
+			f"fontStyle={self._fontStyle}, characterWidth={self._characterWidth}, isMonospaced={self._isMonospaced})"
 		)
 
 
