@@ -45,8 +45,9 @@ from __future__                   import annotations
 
 from copy                         import deepcopy
 from enum                         import Enum
-from typing                       import Any, Generic, Hashable, Iterable, Mapping, Optional as Nullable, Self, \
-                                         Union
+from re                           import Pattern, compile as re_compile
+from typing                       import Any, ClassVar, Generic, Hashable, Iterable, Mapping, Optional as Nullable, \
+                                         Self, Union
 
 from pyTooling.Decorators         import export, readonly
 from pyTooling.Exceptions         import EmptyError
@@ -356,10 +357,24 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 	A group can have :attr:`~pyTooling.Cartesian2D.Shapes.LabelsMixin.Labels`, like a shape. Like its ports, they are in
 	the coordinates of its children, placed at the children's bounding box or at the group's origin, so they turn with a
 	rotated group.
+
+	A group can have an :attr:`Identifier`, :attr:`CSSClasses` and a :attr:`Tooltip`. The
+	:class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` writes them, so a script or a stylesheet finds the group in the
+	SVG image, and a browser shows the tooltip. The other renderers ignore them.
 	"""
 
-	_offset:   Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
-	_rotation: float                 #: Angle of the children's axes in degrees, counterclockwise with the y-axis up.
+	_NAME_PATTERN:         ClassVar[Pattern[str]] = re_compile(
+		r"[A-Za-z_][A-Za-z0-9_-]*"
+	)  #: Pattern of an identifier or a class name, which is valid in XML, and in a CSS selector without escaping.
+	_FORBIDDEN_CHARACTERS: ClassVar[Pattern[str]] = re_compile(
+		r"[\x00-\x08\x0B\x0C\x0E-\x1F\uD800-\uDFFF\uFFFE\uFFFF]"
+	)  #: Pattern of a character, which XML doesn't allow in a text.
+
+	_offset:     Offset2D[Coordinate]  #: Offset of the group's origin in the group's frame.
+	_rotation:   float                 #: Angle of the children's axes in degrees, counterclockwise with the y-axis up.
+	_identifier: Nullable[str]         #: Identifier of the group in an SVG image, or ``None``.
+	_cssClasses: tuple[str, ...]       #: Names of the group's CSS classes in an SVG image.
+	_tooltip:    Nullable[str]         #: Tooltip of the group in an SVG image, or ``None``.
 
 	def __init__(
 		self,
@@ -369,6 +384,9 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		rotation:      float = 0.0,
 		labels:        Nullable[Iterable[Label[Coordinate]]] = None,
 		ports:         Nullable[Iterable[Port[Coordinate]]] = None,
+		identifier:    Nullable[str] = None,
+		cssClasses:    Nullable[Iterable[str]] = None,
+		tooltip:       Nullable[str] = None,
 		value:         Any = None,
 		keyValuePairs: Nullable[Mapping[Hashable, Any]] = None,
 		parent:        Nullable[Union[Group2D[Coordinate], Canvas2D[Coordinate]]] = None
@@ -386,6 +404,11 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		                             up, stored from 0 to less than 360. Default: ``0.0``.
 		:param labels:               Optional, labels of the group. Default: ``None``, no labels.
 		:param ports:                Optional, ports of the group. Default: ``None``, no ports.
+		:param identifier:           Optional, identifier of the group in an SVG image, unique within the drawing. Default:
+		                             ``None``, no identifier.
+		:param cssClasses:           Optional, names of the group's CSS classes in an SVG image. Default: ``None``, no
+		                             classes.
+		:param tooltip:              Optional, tooltip of the group in an SVG image. Default: ``None``, no tooltip.
 		:param value:                Optional, value of the group. Default: ``None``.
 		:param keyValuePairs:        Optional, mapping (dictionary) of key-value-pairs. Default: ``None``.
 		:param parent:               Optional, the group or canvas this group is added to. Default: ``None``, no parent.
@@ -412,6 +435,23 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		                             :class:`~pyTooling.Cartesian2D.Shapes.Port`.
 		:raises AlreadyOwnedError:   If an element of parameter 'ports' belongs to another shape or group.
 		:raises DuplicatePortError:  If two elements of parameter 'ports' have the same ID.
+		:raises TypeError:           If parameter 'identifier' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'identifier' is empty.
+		:raises ValueError:          If parameter 'identifier' isn't a valid identifier. |br|
+		                             An identifier starts with a letter or underscore, followed by letters, digits,
+		                             underscores and hyphens.
+		:raises TypeError:           If parameter 'cssClasses' is a single string.
+		:raises TypeError:           If parameter 'cssClasses' is not iterable.
+		:raises ValueError:          If an element of parameter 'cssClasses' is None.
+		:raises TypeError:           If an element of parameter 'cssClasses' is not of type :class:`str`.
+		:raises ValueError:          If an element of parameter 'cssClasses' is empty.
+		:raises ValueError:          If an element of parameter 'cssClasses' isn't a valid class name. |br|
+		                             A class name starts with a letter or underscore, followed by letters, digits,
+		                             underscores and hyphens.
+		:raises ValueError:          If an element of parameter 'cssClasses' is given twice.
+		:raises TypeError:           If parameter 'tooltip' is not of type :class:`str`.
+		:raises ValueError:          If parameter 'tooltip' is empty.
+		:raises ValueError:          If parameter 'tooltip' has a control character, which XML doesn't allow.
 		:raises TypeError:           If parameter 'keyValuePairs' is not a mapping.
 		:raises TypeError:           If parameter 'parent' is not of type :class:`Group2D` or :class:`Canvas2D`.
 		:raises GroupCycleError:     If parameter 'parent' is inside an element of parameter 'children'.
@@ -433,8 +473,72 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			ex.add_note(f"Got type '{getFullyQualifiedName(rotation)}'.")
 			raise ex
 
-		self._offset =   Offset2D(0, 0) if offset is None else offset.Copy()
-		self._rotation = rotation % 360
+		if identifier is not None:
+			if not isinstance(identifier, str):
+				ex = TypeError("Parameter 'identifier' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(identifier)}'.")
+				raise ex
+			elif identifier == "":
+				raise ValueError("Parameter 'identifier' is empty.")
+			elif self._NAME_PATTERN.fullmatch(identifier) is None:
+				ex = ValueError("Parameter 'identifier' isn't a valid identifier.")
+				ex.add_note(f"Got value '{identifier}'.")
+				ex.add_note(
+					"An identifier starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+				)
+				raise ex
+
+		classNames = []
+		if cssClasses is not None:
+			if isinstance(cssClasses, str):
+				ex = TypeError("Parameter 'cssClasses' is a single string, not an iterable of strings.")
+				ex.add_note(f"Got value '{cssClasses}'.")
+				raise ex
+			elif not isinstance(cssClasses, Iterable):
+				ex = TypeError("Parameter 'cssClasses' is not iterable.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(cssClasses)}'.")
+				raise ex
+
+			for className in cssClasses:
+				if className is None:
+					raise ValueError("An element of parameter 'cssClasses' is None.")
+				elif not isinstance(className, str):
+					ex = TypeError("An element of parameter 'cssClasses' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(className)}'.")
+					raise ex
+				elif className == "":
+					raise ValueError("An element of parameter 'cssClasses' is empty.")
+				elif self._NAME_PATTERN.fullmatch(className) is None:
+					ex = ValueError("An element of parameter 'cssClasses' isn't a valid class name.")
+					ex.add_note(f"Got value '{className}'.")
+					ex.add_note(
+						"A class name starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+					)
+					raise ex
+				elif className in classNames:
+					ex = ValueError("An element of parameter 'cssClasses' is given twice.")
+					ex.add_note(f"Got value '{className}'.")
+					raise ex
+
+				classNames.append(className)
+
+		if tooltip is not None:
+			if not isinstance(tooltip, str):
+				ex = TypeError("Parameter 'tooltip' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(tooltip)}'.")
+				raise ex
+			elif tooltip == "":
+				raise ValueError("Parameter 'tooltip' is empty.")
+			elif (match := self._FORBIDDEN_CHARACTERS.search(tooltip)) is not None:
+				ex = ValueError("Parameter 'tooltip' has a control character, which XML doesn't allow.")
+				ex.add_note(f"Got character {match[0]!a} at position {match.start()}.")
+				raise ex
+
+		self._offset =     Offset2D(0, 0) if offset is None else offset.Copy()
+		self._rotation =   rotation % 360
+		self._identifier = identifier
+		self._cssClasses = tuple(classNames)
+		self._tooltip =    tooltip
 
 		for child in self._children:
 			child._parent = self
@@ -496,6 +600,35 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			raise ex
 
 		self._rotation = rotation % 360
+
+	@readonly
+	def Identifier(self) -> Nullable[str]:
+		"""
+		Read-only property to access the identifier of the group in an SVG image (:attr:`_identifier`).
+
+		A copied group has the same identifier, but an identifier is unique within an SVG image.
+
+		:returns: The identifier, or ``None``, if the group has no identifier.
+		"""
+		return self._identifier
+
+	@readonly
+	def CSSClasses(self) -> tuple[str, ...]:
+		"""
+		Read-only property to access the names of the group's CSS classes in an SVG image (:attr:`_cssClasses`).
+
+		:returns: A tuple containing the class names, in the order they were given.
+		"""
+		return self._cssClasses
+
+	@readonly
+	def Tooltip(self) -> Nullable[str]:
+		"""
+		Read-only property to access the tooltip of the group in an SVG image (:attr:`_tooltip`).
+
+		:returns: The tooltip, or ``None``, if the group has no tooltip.
+		"""
+		return self._tooltip
 
 	@readonly
 	def AbsoluteOffset(self) -> Offset2D[Coordinate]:
@@ -749,8 +882,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		Create a new group as a copy of this group.
 
 		The copy holds a copy of the offset, the same rotation, a copy of each child, made by the child's ``Copy()``, and
-		copies of the ports. It references the same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no
-		parent.
+		copies of the ports. It has the same :attr:`Identifier`, :attr:`CSSClasses` and :attr:`Tooltip`. It references the
+		same :attr:`Value` and holds a shallow copy of the key-value-pairs. It has no parent.
 
 		:returns: Copy of this group.
 		"""
@@ -760,6 +893,9 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			rotation=self._rotation,
 			labels=self._CopyLabels(),
 			ports=self._CopyPorts(),
+			identifier=self._identifier,
+			cssClasses=self._cssClasses,
+			tooltip=self._tooltip,
 			value=self._value,
 			keyValuePairs=self._dict
 		)
@@ -777,7 +913,8 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 		Returns a copy of this group for :func:`copy.deepcopy`.
 
 		The copy holds a copy of the offset, the same rotation, deep copies of the children and ports, and deep copies of
-		the :attr:`Value` and the key-value-pairs.
+		the :attr:`Value` and the key-value-pairs. It has the same :attr:`Identifier`, :attr:`CSSClasses` and
+		:attr:`Tooltip`.
 
 		:param memo: Dictionary of objects already copied by :func:`copy.deepcopy`.
 		:returns:    Copy of this group.
@@ -788,6 +925,9 @@ class Group2D(Element2D[Coordinate], Container2DMixin, LabelsMixin, PortsMixin, 
 			rotation=self._rotation,
 			labels=self._DeepCopyLabels(memo),
 			ports=self._DeepCopyPorts(memo),
+			identifier=self._identifier,
+			cssClasses=self._cssClasses,
+			tooltip=self._tooltip,
 			value=deepcopy(self._value, memo),
 			keyValuePairs=deepcopy(self._dict, memo)
 		)

@@ -91,6 +91,10 @@ Every renderer draws a drawing alike:
   the markers of its ports, in insertion order, at the label's position. The decorated bounding box includes their
   estimated boxes.
 
+Only the :ref:`SVG renderer <RENDER/Cartesian2D/SVG/Groups>` writes a group's
+:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Identifier`, :attr:`~pyTooling.Cartesian2D.Groups.Group2D.CSSClasses` and
+:attr:`~pyTooling.Cartesian2D.Groups.Group2D.Tooltip`. The other renderers ignore them.
+
 A renderer for another format derives from :class:`~pyTooling.Cartesian2D.Render.Renderer`, names the file formats it
 writes as a :class:`~pyTooling.Common.StringEnum` of file suffixes in
 :attr:`~pyTooling.Cartesian2D.Render.Renderer.FORMATS`, and implements
@@ -152,7 +156,8 @@ gives the same text.
    * - :class:`~pyTooling.Cartesian2D.Drawing.Text`
      - ``<text>``, a ``<tspan>`` per line for a text of several lines
    * - :class:`~pyTooling.Cartesian2D.Groups.Group2D`
-     - ``<g>``, moved by ``transform="translate(x,y)"``, a rotated group by ``transform="translate(x,y) rotate(a)"``
+     - ``<g>``, moved by ``transform="translate(x,y)"``, a rotated group by ``transform="translate(x,y) rotate(a)"``,
+       with ``id``, ``class`` and ``<title>``, if the group :ref:`has them <RENDER/Cartesian2D/SVG/Groups>`
 
 The y-axis of SVG points down. On a canvas with the y-axis pointing up, every y-coordinate and the angle of ``rotate``
 are negated, so the ``viewBox`` starts at the negated top of the drawn area, and a counterclockwise rotation stays
@@ -167,6 +172,48 @@ Texts stay text: they can be selected and searched in the image.
 
 The outline of an acute corner ends in a tip up to 10 times the stroke's width long (``stroke-miterlimit="10"``), as in
 TikZ; a longer tip is cut off.
+
+
+.. _RENDER/Cartesian2D/SVG/Groups:
+
+Identifier, CSS Classes and Tooltip
+===================================
+
+The :ref:`identifier, CSS classes and tooltip <STRUCT/Cartesian2D/Group2D/SVG>` of a group become the attributes ``id``
+and ``class``, and the first child ``<title>``:
+
+.. code-block:: Python
+
+   group = Group2D(
+     Offset2D(10, 20),
+     (Circle(Point2D(0, 0), 5, fill=Fill(CurrentColor())), ),
+     identifier="job-3",
+     cssClasses=("job", "failed"),
+     tooltip="Unit testing",
+     parent=canvas
+   )
+
+.. code-block:: XML
+
+   <g id="job-3" class="job failed" transform="translate(10,20)">
+     <title>Unit testing</title>
+     <circle cx="0" cy="0" r="5" fill="currentColor" />
+   </g>
+
+* A stylesheet or a script of the HTML page reaches the groups of an image, which is embedded inline as ``<svg>``. In an
+  image embedded by ``<img>``, a browser shows no tooltips.
+* A browser shows a tooltip over the painted parts of a group. A shape without a fill shows it over its outline only. If
+  groups are nested, the innermost tooltip is shown. Outside of these groups, the ``title`` of the image is shown.
+* Two groups with the same identifier in one image raise
+  :exc:`~pyTooling.Cartesian2D.DuplicateIdentifierError`, when the drawing is rendered.
+* An identifier has to be unique in the whole HTML page, too. When a page embeds several images inline, give each image
+  its own ``identifierPrefix``. It's put before the identifier of each group. The CSS classes have no prefix, so one
+  stylesheet fits all images.
+
+.. code-block:: Python
+
+   first =  SVGRenderer(canvas, identifierPrefix="chart1-").Render()   # <g id="chart1-job-3" class="job failed" ...>
+   second = SVGRenderer(canvas, identifierPrefix="chart2-").Render()   # <g id="chart2-job-3" class="job failed" ...>
 
 
 .. _RENDER/Cartesian2D/TikZ:

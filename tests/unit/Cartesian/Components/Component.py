@@ -109,6 +109,18 @@ class Components(Testcase):
 		self.assertIsNot(first.Children[0], second.Children[0])
 		self.assertEqual(1, disk._arrangements)
 
+	def test_Draw_SVGAttributes(self) -> None:
+		disk =   Disk(5)
+		first =  disk.Draw()
+		second = disk.Draw(identifier="legend", cssClasses=("pytooling-diagram-legend", ), tooltip="Legend")
+
+		self.assertIsNone(first.Identifier)
+		self.assertTupleEqual((), first.CSSClasses)
+		self.assertIsNone(first.Tooltip)
+		self.assertEqual("legend", second.Identifier)
+		self.assertTupleEqual(("pytooling-diagram-legend", ), second.CSSClasses)
+		self.assertEqual("Legend", second.Tooltip)
+
 	def test_Draw_Offset(self) -> None:
 		with self.assertRaises(TypeError) as context:
 			_ = Disk(5).Draw((1, 2))

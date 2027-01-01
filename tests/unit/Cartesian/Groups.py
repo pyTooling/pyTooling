@@ -176,6 +176,186 @@ class Instantiation(Testcase):
 		self.assertEqual("Group2D((1, 2), children=1)", repr(group))
 
 
+class SVGAttributes(Testcase):
+	def test_Default(self) -> None:
+		group = Group2D()
+
+		self.assertIsNone(group.Identifier)
+		self.assertTupleEqual((), group.CSSClasses)
+		self.assertIsNone(group.Tooltip)
+
+	def test_Identifier(self) -> None:
+		for identifier in ("axis", "_axis", "Axis-1", "a", "row_3f2a"):
+			with self.subTest(identifier=identifier):
+				self.assertEqual(identifier, Group2D(identifier=identifier).Identifier)
+
+	def test_Identifier_Int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Group2D(identifier=1)
+
+		self.assertEqual("Parameter 'identifier' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_Identifier_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Group2D(identifier="")
+
+		self.assertEqual("Parameter 'identifier' is empty.", str(context.exception))
+
+	def test_Identifier_Invalid(self) -> None:
+		for identifier in ("1a", "-a", "a b", " a", "a\n", "a.b", "a:b", "#a", "a<b", 'a"b', "Über"):
+			with self.subTest(identifier=identifier):
+				with self.assertRaises(ValueError) as context:
+					_ = Group2D(identifier=identifier)
+
+				self.assertEqual("Parameter 'identifier' isn't a valid identifier.", str(context.exception))
+				self.assertListEqual(
+					[
+						f"Got value '{identifier}'.",
+						"An identifier starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+					],
+					context.exception.__notes__
+				)
+
+	def test_CSSClasses(self) -> None:
+		group = Group2D(cssClasses=["axis", "sticky-top"])
+
+		self.assertTupleEqual(("axis", "sticky-top"), group.CSSClasses)
+
+	def test_CSSClasses_Generator(self) -> None:
+		group = Group2D(cssClasses=(f"level-{level}" for level in range(2)))
+
+		self.assertTupleEqual(("level-0", "level-1"), group.CSSClasses)
+
+	def test_CSSClasses_NoClasses(self) -> None:
+		self.assertTupleEqual((), Group2D(cssClasses=()).CSSClasses)
+
+	def test_CSSClasses_String(self) -> None:
+		"""A string is an iterable of characters."""
+		with self.assertRaises(TypeError) as context:
+			_ = Group2D(cssClasses="axis")
+
+		self.assertEqual("Parameter 'cssClasses' is a single string, not an iterable of strings.", str(context.exception))
+		self.assertListEqual(["Got value 'axis'."], context.exception.__notes__)
+
+	def test_CSSClasses_Int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Group2D(cssClasses=1)
+
+		self.assertEqual("Parameter 'cssClasses' is not iterable.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_CSSClasses_ElementNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Group2D(cssClasses=("axis", None))
+
+		self.assertEqual("An element of parameter 'cssClasses' is None.", str(context.exception))
+
+	def test_CSSClasses_ElementInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Group2D(cssClasses=("axis", 1))
+
+		self.assertEqual("An element of parameter 'cssClasses' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_CSSClasses_ElementEmpty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Group2D(cssClasses=("axis", ""))
+
+		self.assertEqual("An element of parameter 'cssClasses' is empty.", str(context.exception))
+
+	def test_CSSClasses_ElementInvalid(self) -> None:
+		for className in ("axis sticky-top", "axis\t", ".axis", "2nd", "a,b", "a&b"):
+			with self.subTest(className=className):
+				with self.assertRaises(ValueError) as context:
+					_ = Group2D(cssClasses=("axis", className))
+
+				self.assertEqual("An element of parameter 'cssClasses' isn't a valid class name.", str(context.exception))
+				self.assertListEqual(
+					[
+						f"Got value '{className}'.",
+						"A class name starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+					],
+					context.exception.__notes__
+				)
+
+	def test_CSSClasses_ElementTwice(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Group2D(cssClasses=("axis", "top", "axis"))
+
+		self.assertEqual("An element of parameter 'cssClasses' is given twice.", str(context.exception))
+		self.assertListEqual(["Got value 'axis'."], context.exception.__notes__)
+
+	def test_Tooltip(self) -> None:
+		for tooltip in ("Unit testing", "Begin: 1:40\nEnd:\t3:20", "a < b & c", "Prüfung 🚀"):
+			with self.subTest(tooltip=tooltip):
+				self.assertEqual(tooltip, Group2D(tooltip=tooltip).Tooltip)
+
+	def test_Tooltip_Int(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Group2D(tooltip=1)
+
+		self.assertEqual("Parameter 'tooltip' is not of type 'str'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
+	def test_Tooltip_Empty(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Group2D(tooltip="")
+
+		self.assertEqual("Parameter 'tooltip' is empty.", str(context.exception))
+
+	def test_Tooltip_ControlCharacter(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Group2D(tooltip="red: \x1b[31m")
+
+		self.assertEqual(
+			"Parameter 'tooltip' has a control character, which XML doesn't allow.",
+			str(context.exception)
+		)
+		self.assertListEqual(["Got character '\\x1b' at position 5."], context.exception.__notes__)
+
+	def test_FailingCheck(self) -> None:
+		"""A failing check leaves the children free."""
+		circle = Circle(Point2D(1, 1), 1)
+
+		with self.assertRaises(ValueError):
+			_ = Group2D(children=(circle, ), identifier="1a")
+
+		self.assertIsNone(circle.Parent)
+
+	def test_Copies(self) -> None:
+		inner = Group2D(identifier="bar", cssClasses=("row", "job"), tooltip="Unit testing")
+		outer = Group2D(children=(inner, ))
+		for name, newOuter in (
+			("Copy",     outer.Copy()),
+			("copy",     copy(outer)),
+			("deepcopy", deepcopy(outer))
+		):
+			with self.subTest(name=name):
+				newInner = newOuter.Children[0]
+				self.assertIsNot(inner, newInner)
+				self.assertEqual("bar", newInner.Identifier)
+				self.assertTupleEqual(("row", "job"), newInner.CSSClasses)
+				self.assertEqual("Unit testing", newInner.Tooltip)
+				self.assertIsNone(newOuter.Identifier)
+				self.assertTupleEqual((), newOuter.CSSClasses)
+				self.assertIsNone(newOuter.Tooltip)
+
+	def test_Transformations(self) -> None:
+		"""Moving, rotating and mirroring change a group's position only."""
+		group = Group2D(
+			Offset2D(1, 2), (Circle(Point2D(1, 1), 1), ), identifier="bar", cssClasses=("job", ), tooltip="Unit testing"
+		)
+
+		group.Move(Offset2D(3, 4))
+		group.Rotate(90)
+		group.MirrorX()
+
+		self.assertEqual("bar", group.Identifier)
+		self.assertTupleEqual(("job", ), group.CSSClasses)
+		self.assertEqual("Unit testing", group.Tooltip)
+
+
 class Hashing(Testcase):
 	def test_Group(self) -> None:
 		"""A group defines no ``__eq__``: it hashes by identity."""

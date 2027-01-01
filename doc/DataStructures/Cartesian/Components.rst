@@ -13,7 +13,8 @@ A component is a composed and parameterized drawing, built from the shapes and t
   :class:`~pyTooling.Cartesian2D.Groups.Group2D` at an optional offset, so one component can be drawn any number of
   times. The group's coordinates are relative to the upper left corner of the component, with the y-axis pointing down,
   so the canvas needs ``YAxisDirection.Down``. The group's :attr:`~pyTooling.Cartesian2D.Element2D.Value` is the
-  component.
+  component. The optional parameters ``identifier``, ``cssClasses`` and ``tooltip`` are those of the group
+  (:ref:`STRUCT/Cartesian2D/Group2D/SVG`).
 
 These components are implemented:
 

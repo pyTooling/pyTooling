@@ -56,7 +56,8 @@ from xml.etree.ElementTree         import Element, SubElement, indent, tostring
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
 from pyTooling                     import Cartesian2D
-from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D, SweepDirection
+from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D, SweepDirection, \
+                                          DuplicateIdentifierError
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Port, Label
 from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, Color, CurrentColor, Stroke, Fill, \
@@ -107,29 +108,40 @@ class SVGRenderer(Renderer[str, Element]):
 		FontStyle.Slanted: {"font-style": "oblique"}
 	}  #: Attribute ``font-style`` per posture of the letters.
 
-	_title:   Nullable[str]  #: Title of the image, or ``None``.
-	_yFactor: int            #: Factor turning a y-coordinate of the drawing into one of the image: ``-1`` or ``1``.
+	_title:            Nullable[str]  #: Title of the image, or ``None``.
+	_identifierPrefix: Nullable[str]  #: Text put before each group's identifier, or ``None``.
+	_yFactor:          int            #: Factor from a y-coordinate of the drawing to one of the image: ``-1`` or ``1``.
 
 	def __init__(
 		self,
-		element: Union[Canvas2D, Element2D],
+		element:          Union[Canvas2D, Element2D],
 		*,
-		margin:  float = 0.0,
-		title:   Nullable[str] = None
+		margin:           float = 0.0,
+		title:            Nullable[str] = None,
+		identifierPrefix: Nullable[str] = None
 	) -> None:
 		"""
 		Initializes an SVG renderer for a canvas, a group or a drawable element.
 
-		:param element:     The canvas, group or drawable element to draw.
-		:param margin:      Optional, space added on each side of the drawn area. Default: ``0.0``.
-		:param title:       Optional, title of the image, written as ``<title>``. Default: ``None``, no title.
-		:raises ValueError: If parameter 'element' is None.
-		:raises TypeError:  If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
-		                    :class:`~pyTooling.Cartesian2D.Element2D`.
-		:raises ValueError: If parameter 'margin' is None.
-		:raises TypeError:  If parameter 'margin' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'margin' is negative.
-		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
+		An identifier is unique in the whole HTML page. When a page embeds several images inline, each image needs another
+		prefix.
+
+		:param element:          The canvas, group or drawable element to draw.
+		:param margin:           Optional, space added on each side of the drawn area. Default: ``0.0``.
+		:param title:            Optional, title of the image, written as ``<title>``. Default: ``None``, no title.
+		:param identifierPrefix: Optional, text put before the identifier of each group. Default: ``None``, no prefix.
+		:raises ValueError:      If parameter 'element' is None.
+		:raises TypeError:       If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
+		                         :class:`~pyTooling.Cartesian2D.Element2D`.
+		:raises ValueError:      If parameter 'margin' is None.
+		:raises TypeError:       If parameter 'margin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:      If parameter 'margin' is negative.
+		:raises TypeError:       If parameter 'title' is not of type :class:`str`.
+		:raises TypeError:       If parameter 'identifierPrefix' is not of type :class:`str`.
+		:raises ValueError:      If parameter 'identifierPrefix' is empty.
+		:raises ValueError:      If parameter 'identifierPrefix' isn't a valid begin of an identifier. |br|
+		                         An identifier starts with a letter or underscore, followed by letters, digits, underscores
+		                         and hyphens.
 		"""
 		super().__init__(element, margin=margin)
 
@@ -138,8 +150,24 @@ class SVGRenderer(Renderer[str, Element]):
 			ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
 			raise ex
 
-		self._title =   title
-		self._yFactor = -1 if self._direction is YAxisDirection.Up else 1
+		if identifierPrefix is not None:
+			if not isinstance(identifierPrefix, str):
+				ex = TypeError("Parameter 'identifierPrefix' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(identifierPrefix)}'.")
+				raise ex
+			elif identifierPrefix == "":
+				raise ValueError("Parameter 'identifierPrefix' is empty.")
+			elif Group2D._NAME_PATTERN.fullmatch(identifierPrefix) is None:
+				ex = ValueError("Parameter 'identifierPrefix' isn't a valid begin of an identifier.")
+				ex.add_note(f"Got value '{identifierPrefix}'.")
+				ex.add_note(
+					"An identifier starts with a letter or underscore, followed by letters, digits, underscores and hyphens."
+				)
+				raise ex
+
+		self._title =            title
+		self._identifierPrefix = identifierPrefix
+		self._yFactor =          -1 if self._direction is YAxisDirection.Up else 1
 
 	@readonly
 	def Title(self) -> Nullable[str]:
@@ -150,6 +178,15 @@ class SVGRenderer(Renderer[str, Element]):
 		"""
 		return self._title
 
+	@readonly
+	def IdentifierPrefix(self) -> Nullable[str]:
+		"""
+		Read-only property to access the text put before each group's identifier (:attr:`_identifierPrefix`).
+
+		:returns: The prefix, or ``None``, if the identifiers are written as they are.
+		"""
+		return self._identifierPrefix
+
 	def Render(self) -> str:
 		"""
 		Render the drawing as an SVG image.
@@ -157,9 +194,11 @@ class SVGRenderer(Renderer[str, Element]):
 		The document is indented by tabs. The lines of a text of several lines stay on the line of their ``<text>``
 		element, because whitespace in a text with ``xml:space="preserve"`` is drawn.
 
-		:returns:                The SVG document as text, without XML declaration.
-		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
-		:raises TypeError:       If the drawing holds an element, which isn't drawable.
+		:returns:                         The SVG document as text, without XML declaration.
+		:raises EmptyGroupError:          If the drawn area is the bounding box of a canvas or group without children.
+		:raises TypeError:                If the drawing holds an element, which isn't drawable.
+		:raises DuplicateIdentifierError: If two groups of the drawing have the same identifier. |br|
+		                                  Put a copied group without identifier into a group with its own identifier.
 		"""
 		extent = self.Extent
 		number = self._FormatNumber
@@ -188,6 +227,18 @@ class SVGRenderer(Renderer[str, Element]):
 		else:
 			frame = SubElement(root, "g", self._Transform(self._AbsoluteOffset(element), self._AbsoluteRotation(element)))
 			frame.extend(self._RenderElement(element))
+
+		identifiers = set()
+		for group in root.iter("g"):
+			if (identifier := group.get("id")) is None:
+				continue
+			elif identifier in identifiers:
+				ex = DuplicateIdentifierError("Two groups of the drawing have the same identifier.")
+				ex.add_note(f"Got identifier '{identifier}'.")
+				ex.add_note("Put a copied group without identifier into a group with its own identifier.")
+				raise ex
+
+			identifiers.add(identifier)
 
 		indent(root, space="\t")
 		for text in root.iter("text"):
@@ -661,11 +712,29 @@ class SVGRenderer(Renderer[str, Element]):
 		Render a group as ``<g>``, rotated by its rotation and moved by its offset, holding its children, the markers of
 		its ports and its labels.
 
+		The group's identifier is written as ``id``, behind the :attr:`IdentifierPrefix`, its CSS classes as ``class``, and
+		its tooltip as ``<title>``, the first child.
+
 		:param group:      The group.
 		:returns:          The element.
 		:raises TypeError: If the group holds an element, which isn't drawable.
 		"""
-		element = Element("g", self._Transform(group._offset, group._rotation))
+		attributes = {}
+		if group._identifier is not None:
+			if self._identifierPrefix is None:
+				attributes["id"] = group._identifier
+			else:
+				attributes["id"] = f"{self._identifierPrefix}{group._identifier}"
+
+		if len(group._cssClasses) > 0:
+			attributes["class"] = " ".join(group._cssClasses)
+
+		attributes.update(self._Transform(group._offset, group._rotation))
+
+		element = Element("g", attributes)
+		if group._tooltip is not None:
+			SubElement(element, "title").text = group._tooltip
+
 		for child in group._children:
 			element.extend(self._RenderElement(child))
 

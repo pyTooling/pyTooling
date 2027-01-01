@@ -500,6 +500,12 @@ class Elements(Testcase):
 		self.assertEqual("\t\t\\path (0,0) circle[radius=1];", lines[3])
 		self.assertEqual("\t\\end{scope}", lines[4])
 
+	def test_Group_SVGAttributes(self) -> None:
+		"""The identifier, the CSS classes and the tooltip of a group are for SVG images only."""
+		lines = _Lines(Group2D(Offset2D(10, 20), identifier="axis", cssClasses=("top", ), tooltip="Time"))
+
+		self.assertListEqual(_Lines(Group2D(Offset2D(10, 20))), lines)
+
 	def test_Group_Down(self) -> None:
 		lines = _Lines(Group2D(Offset2D(10, 20)), direction=YAxisDirection.Down)
 
