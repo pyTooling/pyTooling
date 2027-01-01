@@ -29,7 +29,8 @@
 # ==================================================================================================================== #
 #
 """
-Drawings in this documentation, which aren't graphs: shapes, a body in three dimensions, data in memory, and a table.
+Drawings in this documentation, which aren't graphs: shapes, a body in three dimensions, data in memory, a table, and a
+Gantt chart.
 
 A page draws one by directive ``pytooling:canvas``:
 
@@ -41,8 +42,9 @@ A page draws one by directive ``pytooling:canvas``:
 
       canvas = drawShapes()
 """
+from datetime                                   import datetime, timedelta, timezone
 from math                                       import cos, pi, sin
-from typing                                     import Mapping
+from typing                                     import Mapping, Optional as Nullable
 
 from pyTooling.Cartesian2D                      import ArcCorner, ChamferCorner, Offset2D, Point2D
 from pyTooling.Cartesian2D.Components.Structure import Compartment, Row as StructureRow, RowSide, StructureBox, TextCell
@@ -55,6 +57,10 @@ from pyTooling.Cartesian2D.Groups               import Canvas2D, Group2D, YAxisD
 from pyTooling.Cartesian3D                      import LineSegment3D, Point3D
 from pyTooling.Table                            import Cell, Column, ColumnGroup, GroupKind, HorizontalAlignment, Row, \
                                                        RowGroup, Table
+from pyTooling.Tracing                          import Span, Trace
+from pyTooling.Tracing.CI                       import CI, OTLP, SpanKind
+from pyTooling.Tracing.Render                   import GanttLayout
+from pyTooling.Tracing.Render.Cartesian2D       import Cartesian2DRenderer
 
 from DrawingStyles                               import DASHED_LINE, LINE
 
@@ -307,3 +313,51 @@ def drawExampleTable() -> Canvas2D:
 			RowGroup(GroupKind.Footer, (Row((Cell("Sum"), Cell("15"))), ))
 		)
 	))
+
+
+def drawGanttChart() -> Canvas2D:
+	"""
+	Draw a Gantt chart: the trace of a small pipeline, whose last job is still running.
+
+	:returns: The canvas holding the drawing.
+	"""
+	begin = datetime(2026, 12, 29, 19, 42, 0, tzinfo=timezone.utc)
+	trace = Trace("Pipeline", begin, None)
+
+	trace[CI.Span.Kind] = SpanKind.Pipeline
+
+	def addJob(name: str, queued: int, start: int, end: Nullable[int], runner: str, parent: Span) -> None:
+		"""
+		Nested function adding a job, and the time it waited for a runner.
+
+		:param name:   Name of the job.
+		:param queued: Second, in which the job started to wait.
+		:param start:  Second, in which the job started to run.
+		:param end:    Second, in which the job ended, or ``None``, if it's still running.
+		:param runner: Label of the runner.
+		:param parent: The pipeline or called workflow.
+		"""
+		for spanName, kind, first, last in (
+			(f"{name} (queued)", SpanKind.Queued, queued, start),
+			(name,               SpanKind.Job,    start,  end)
+		):
+			stop = None if last is None else begin + timedelta(seconds=last)
+			span = Span(spanName, begin + timedelta(seconds=first), stop, parent=parent)
+
+			span[CI.Span.Kind] =                 kind
+			span[OTLP.CICD.Pipeline.Task.Name] = name
+			span["github.runner.labels"] =       [runner]
+
+	addJob("Prepare", 2, 9, 21, "ubuntu-26.04", trace)
+
+	tests = Span("Unit testing", begin + timedelta(seconds=22), begin + timedelta(seconds=263), parent=trace)
+
+	tests[CI.Span.Kind] = SpanKind.Workflow
+	addJob("Linux",   22, 28, 143, "ubuntu-26.04", tests)
+	addJob("Windows", 22, 40, 263, "windows-2025", tests)
+	addJob("macOS",   22, 95, 201, "macos-26",     tests)
+
+	addJob("Package",       264, 269, 301,  "ubuntu-26.04", trace)
+	addJob("Documentation", 264, 270, None, "ubuntu-26.04", trace)
+
+	return Cartesian2DRenderer(GanttLayout(trace, now=begin + timedelta(seconds=400)), width=620).Render()

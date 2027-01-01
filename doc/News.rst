@@ -34,6 +34,16 @@ Version 10.x (2026)
      * :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox` draws up to four axes, grid lines, stripes,
        titles and a legend around a plot area, in which the caller draws the data. Its parts have CSS classes in an SVG
        image.
+     * The :class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer` draws an empty box for an emoji or a control
+       character, as LaTeX can't typeset them, and reports an
+       :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning`. Parameter ``characters`` names LaTeX code for
+       a character (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
+
+   * :mod:`pyTooling.Tracing`
+
+     * :class:`~pyTooling.Tracing.Render.Cartesian2D.Cartesian2DRenderer` draws the Gantt chart of a trace as SVG image,
+       TikZ picture, PNG or PDF. An SVG image has tooltips, and fits a light and a dark page
+       (:ref:`TRACING/Render/Cartesian2D`).
 
    .. rubric:: Bug Fixes
 

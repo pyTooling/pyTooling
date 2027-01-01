@@ -592,6 +592,54 @@ The script and its stylesheet are resource files, :file:`CollapsibleGantt.js` an
 :func:`~pyTooling.Common.getResourceFile` returns their paths, e.g. to use them in a page of your own.
 
 
+.. _TRACING/Render/Cartesian2D:
+
+SVG, TikZ, PNG and PDF by Cartesian2D
+=====================================
+
+:class:`~pyTooling.Tracing.Render.Cartesian2D.Cartesian2DRenderer` draws the chart with :mod:`pyTooling.Cartesian2D`.
+:meth:`~pyTooling.Tracing.Render.Cartesian2D.Cartesian2DRenderer.Render` returns a
+:class:`~pyTooling.Cartesian2D.Groups.Canvas2D`, to which further shapes can be added.
+:meth:`~pyTooling.Tracing.Render.Renderer.Write` writes an SVG image (``.svg``) or a TikZ picture for LaTeX (``.tex``,
+``.tikz``) without a third-party package. PNG and PDF files need :term:`matplotlib`.
+
+.. code-block:: python
+
+   from pyTooling.Tracing.Render.Cartesian2D import Cartesian2DRenderer
+
+   layout = GanttLayout(trace, spanFilter=ciSpanFilter(excludeSteps=StepExclusion.Skipped))
+   Cartesian2DRenderer(layout, width=900).Write(Path("report/Pipeline.svg"))
+
+.. pytooling:canvas::
+   :caption: A pipeline of three jobs and a called workflow, whose last job is still running.
+
+   from ExampleDrawings import drawGanttChart
+
+   canvas = drawGanttChart()
+
+* The names are indented by their depth, and the names of the pipeline and the called workflows are bold.
+* The time axis has primary ticks with a label, which are round in seconds, minutes or hours, and secondary ticks
+  between them. For a trace shorter than a few seconds, they are parts of a second.
+* The duration is written beside a bar or line, if there is room. It's also in the tooltip, which a browser shows for an
+  SVG image embedded inline, together with the begin, the end, and the category.
+* The legend is below the chart, so it covers no bars. ``hasLegend=False`` leaves it out.
+* Texts, axis and lines have the color of the surrounding text, so an SVG image embedded inline fits a light and a dark
+  page. Fonts, lines and stripes are chosen by a :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+* The chart is a :class:`~pyTooling.Cartesian2D.Components.Diagram.DiagramBox`. Its parts have CSS classes in the SVG
+  image (:ref:`STRUCT/Cartesian2D/Components/DiagramParts`). The bars, lines and names have the same identifiers as in
+  the image by matplotlib. The end marks of a line are in the group of the line.
+
+.. attention::
+
+   A name can have characters, which a file format doesn't support. They aren't dropped: a replacement is drawn at their
+   place, and an :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` is reported to the
+   :class:`~pyTooling.Warning.WarningCollector`.
+
+   * An emoji is an empty box in a TikZ picture (:ref:`RENDER/Cartesian2D/TikZ/Characters`).
+   * A control character, like the one starting a terminal's escape sequence, is the character ``U+FFFD``. A line break
+     is a space.
+
+
 .. _TRACING/Render/Plotly:
 
 Interactive HTML
