@@ -49,10 +49,12 @@ The output is a ``tikzpicture`` environment and needs no third-party package; a 
 from __future__                    import annotations
 
 from math                          import atan2, degrees
+from re                            import Pattern, compile as re_compile, escape as re_escape
 from typing                        import ClassVar, Iterator, Mapping, Optional as Nullable, Union
 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
+from pyTooling.Warning             import WarningCollector
 from pyTooling                     import Cartesian2D
 from pyTooling.Cartesian2D         import Point2D, BaseVector2D, Offset2D, Element2D, Segment2D
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
@@ -65,7 +67,7 @@ from pyTooling.Cartesian2D.Drawing import TextAlignment, LineStyle, FontStyle, C
                                           RegularPolygon, CorneredPolygon, CircularSector, CircularSegment, Annulus, \
                                           AnnularSector, EllipticalSector, EllipticalSegment, Path as DrawablePath, \
                                           Polyline, Text
-from pyTooling.Cartesian2D.Render  import Renderer
+from pyTooling.Cartesian2D.Render  import Renderer, UnsupportedCharacterWarning
 
 
 @export
@@ -91,6 +93,11 @@ class TikZRenderer(Renderer[str, str]):
 
 	A text's lines are nodes anchored on their baselines. TikZ can't outline the glyphs of a text, so a text with a
 	stroke raises :exc:`ValueError`.
+
+	LaTeX' text fonts have no emoji, and LaTeX accepts no control characters. An empty box is drawn at the place of such a
+	character, and an :class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` reports it. :attr:`Characters`
+	can name LaTeX code for a character, which is written instead. Any other character is written as is; whether it's
+	typeset depends on the LaTeX engine and the fonts of the document.
 	"""
 
 	FORMATS: ClassVar[type[TikZFormat]] = TikZFormat  #: The file formats this renderer writes, by file suffix.
@@ -123,8 +130,23 @@ class TikZRenderer(Renderer[str, str]):
 		"~":  r"\textasciitilde{}",
 		"^":  r"\textasciicircum{}"
 	})  #: Translation table escaping the special characters of LaTeX.
+	_EMOJI:              ClassVar[str] = (
+		r"(?:[\u231A\u231B\u23E9-\u23EC\u23F0\u23F3\u25FD\u25FE\u2614\u2615\u2648-\u2653\u267F\u2693\u26A1\u26AA\u26AB"
+		r"\u26BD\u26BE\u26C4\u26C5\u26CE\u26D4\u26EA\u26F2\u26F3\u26F5\u26FA\u26FD\u2705\u270A\u270B\u2728\u274C\u274E"
+		r"\u2753-\u2755\u2757\u2795-\u2797\u27B0\u27BF\u2B1B\u2B1C\u2B50\u2B55\U00010000-\U0010FFFF]\uFE0F?|.\uFE0F)"
+		r"[\U0001F3FB-\U0001F3FF]?"
+	)  #: Pattern of an emoji: shown as emoji by default, outside of the BMP, or followed by the emoji variation selector.
+	_UNSUPPORTED:        ClassVar[str] = (
+		r"[0-9#*]\uFE0F?\u20E3|[\U0001F1E6-\U0001F1FF]{2}|" + _EMOJI + r"(?:\u200D" + _EMOJI + r")*"
+		r"|[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\uD800-\uDFFF\uFFFD]"
+	)  #: Pattern of a character replaced by a box: a key, a flag, one or several joined emoji, or a control character.
+	_BOX:                ClassVar[str] = (
+		r"{\fboxsep=0pt\framebox[0.55em]{\rule{0pt}{0.7em}}}"
+	)  #: LaTeX code of the empty box drawn for a character, which can't be typeset.
 
 	_fontFamilies: dict[str, str]  #: LaTeX font command per font family.
+	_characters:   dict[str, str]  #: LaTeX code per character.
+	_replaced:     Pattern[str]    #: Pattern of the characters written as LaTeX code or as an empty box.
 	_yFactor:      int             #: Factor turning a y-coordinate of the drawing into the picture's: ``-1`` or ``1``.
 
 	def __init__(
@@ -132,7 +154,8 @@ class TikZRenderer(Renderer[str, str]):
 		element:      Union[Canvas2D, Element2D],
 		*,
 		margin:       float = 0.0,
-		fontFamilies: Nullable[Mapping[str, str]] = None
+		fontFamilies: Nullable[Mapping[str, str]] = None,
+		characters:   Nullable[Mapping[str, str]] = None
 	) -> None:
 		"""
 		Initializes a TikZ renderer for a canvas, a group or a drawable element.
@@ -141,6 +164,8 @@ class TikZRenderer(Renderer[str, str]):
 		:param margin:       Optional, space added on each side of the drawn area. Default: ``0.0``.
 		:param fontFamilies: Optional, LaTeX font command per font family, like ``{"monospace": r"\\ttfamily"}``. Default:
 		                     ``None``, the generic families of :attr:`FONT_FAMILIES`.
+		:param characters:   Optional, LaTeX code per character, like ``{"→": r"$\\rightarrow$"}``. Default: ``None``, no
+		                     characters.
 		:raises ValueError:  If parameter 'element' is None.
 		:raises TypeError:   If parameter 'element' is not of type :class:`~pyTooling.Cartesian2D.Groups.Canvas2D` or
 		                     :class:`~pyTooling.Cartesian2D.Element2D`.
@@ -150,6 +175,10 @@ class TikZRenderer(Renderer[str, str]):
 		:raises TypeError:   If parameter 'fontFamilies' is not a mapping.
 		:raises TypeError:   If a key of parameter 'fontFamilies' is not of type :class:`str`.
 		:raises TypeError:   If a value of parameter 'fontFamilies' is not of type :class:`str`.
+		:raises TypeError:   If parameter 'characters' is not a mapping.
+		:raises TypeError:   If a key of parameter 'characters' is not of type :class:`str`.
+		:raises ValueError:  If a key of parameter 'characters' is empty.
+		:raises TypeError:   If a value of parameter 'characters' is not of type :class:`str`.
 		"""
 		super().__init__(element, margin=margin)
 
@@ -170,7 +199,31 @@ class TikZRenderer(Renderer[str, str]):
 					ex.add_note(f"Got type '{getFullyQualifiedName(command)}' for font family '{family}'.")
 					raise ex
 
+		if characters is None:
+			characters = {}
+		elif not isinstance(characters, Mapping):
+			ex = TypeError("Parameter 'characters' is not a mapping.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(characters)}'.")
+			raise ex
+		else:
+			for character, code in characters.items():
+				if not isinstance(character, str):
+					ex = TypeError("A key of parameter 'characters' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(character)}'.")
+					raise ex
+				elif character == "":
+					raise ValueError("A key of parameter 'characters' is empty.")
+				elif not isinstance(code, str):
+					ex = TypeError("A value of parameter 'characters' is not of type 'str'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(code)}' for character '{character}'.")
+					raise ex
+
+		patterns = [re_escape(character) for character in sorted(characters, key=len, reverse=True)]
+		patterns.append(self._UNSUPPORTED)
+
 		self._fontFamilies = dict(fontFamilies)
+		self._characters =   dict(characters)
+		self._replaced =     re_compile("|".join(patterns))
 		self._yFactor =      1 if self._direction is YAxisDirection.Up else -1
 
 	@readonly
@@ -182,9 +235,21 @@ class TikZRenderer(Renderer[str, str]):
 		"""
 		return self._fontFamilies
 
+	@readonly
+	def Characters(self) -> dict[str, str]:
+		"""
+		Read-only property to access the LaTeX code per character (:attr:`_characters`).
+
+		:returns: The LaTeX code per character.
+		"""
+		return self._characters
+
 	def Render(self) -> str:
 		"""
 		Render the drawing as a TikZ picture.
+
+		A character, which LaTeX can't typeset, is reported by an
+		:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning`.
 
 		:returns:                The ``tikzpicture`` environment as text.
 		:raises EmptyGroupError: If the drawn area is the bounding box of a canvas or group without children.
@@ -678,8 +743,40 @@ class TikZRenderer(Renderer[str, str]):
 		for line, (x, y) in zip(text.Lines, self._LineAnchors(text)):
 			yield (
 				f"\\node[{', '.join(options)}] at ({number(x)},{number(self._yFactor * y)}) "
-				f"{{{line.translate(self._SPECIAL_CHARACTERS)}}};"
+				f"{{{self._EncodeText(line)}}};"
 			)
+
+	def _EncodeText(self, line: str) -> str:
+		"""
+		Write a line of a text as LaTeX code.
+
+		The special characters of LaTeX are escaped. A character of :attr:`Characters` is written as its LaTeX code, and an
+		emoji or control character as an empty box, which is reported by an
+		:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning`.
+
+		:param line: The line.
+		:returns:    The LaTeX code.
+		"""
+		code =     ""
+		position = 0
+		for match in self._replaced.finditer(line):
+			character = match[0]
+			code +=     line[position:match.start()].translate(self._SPECIAL_CHARACTERS)
+			position =  match.end()
+			if character in self._characters:
+				code += self._characters[character]
+				continue
+
+			code += self._BOX
+			WarningCollector.Raise(UnsupportedCharacterWarning(
+				f"Character {character!a} can't be typeset by LaTeX.", character=character, text=line
+			), notes=(
+				f"Got text {line!r}.",
+				"An empty box is drawn at its place.",
+				"Name LaTeX code for the character by parameter 'characters'."
+			))
+
+		return code + line[position:].translate(self._SPECIAL_CHARACTERS)
 
 	def _RenderGroup(self, group: Group2D) -> Iterator[str]:
 		"""

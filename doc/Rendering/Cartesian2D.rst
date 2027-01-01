@@ -315,6 +315,36 @@ families ``monospace``, ``sans-serif`` and ``serif`` of
 stroke raises :exc:`ValueError`.
 
 
+.. _RENDER/Cartesian2D/TikZ/Characters:
+
+Characters without a Glyph
+==========================
+
+The text fonts of LaTeX have no emoji: pdfLaTeX stops with an error, and XeLaTeX and LuaLaTeX leave an empty place. So
+the renderer draws an empty box at the place of an emoji, and reports an
+:class:`~pyTooling.Cartesian2D.Render.UnsupportedCharacterWarning` to the
+:class:`~pyTooling.Warning.WarningCollector`. An emoji composed of several code points, like a flag, is one box. A
+control character, like the one starting a terminal's escape sequence, is handled the same way.
+
+Parameter ``characters`` names LaTeX code for a character, which is written instead. It works for any character, e.g.
+for an arrow, which pdfLaTeX doesn't know. To keep an emoji for a document with an emoji font, name the emoji itself.
+
+.. code-block:: Python
+
+   characters = {
+     "→":  r"$\rightarrow$",   # LaTeX code
+     "🐍": "🐍"                # written as is
+   }
+   with WarningCollector() as collector:
+     TikZRenderer(canvas, characters=characters).Write(Path("Chart.tex"))
+
+   for warning in collector.Warnings:
+     print(warning)             # Character '\u2705' can't be typeset by LaTeX.
+
+All other characters are written as is. Whether they are typeset depends on the LaTeX engine and the fonts of the
+document.
+
+
 .. _RENDER/Cartesian2D/Matplotlib:
 
 Matplotlib

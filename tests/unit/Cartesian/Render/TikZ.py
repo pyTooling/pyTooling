@@ -48,7 +48,9 @@ from pyTooling.Cartesian2D.Drawing     import TextAlignment, VerticalAnchor, Lin
                                               Polygon, Rectangle, CorneredPolygon, Circle, Ellipse, CircularSector, \
                                               CircularSegment, Annulus, AnnularSector, EllipticalSector, \
                                               EllipticalSegment, Path as DrawablePath, Polyline, Text
+from pyTooling.Cartesian2D.Render      import UnsupportedCharacterWarning
 from pyTooling.Cartesian2D.Render.TikZ import TikZRenderer
+from pyTooling.Warning                 import WarningCollector
 from pyTooling.Testing                 import Testcase
 
 
@@ -640,3 +642,105 @@ class Rotation(Testcase):
 		self.assertEqual("\t\\begin{scope}[rotate=90, transform shape]", lines[2])
 		self.assertEqual("\t\t\\path (5,0) circle[radius=1];", lines[3])
 		self.assertEqual("\t\\end{scope}", lines[4])
+
+
+class Characters(Testcase):
+	"""Characters, which LaTeX can't typeset, are drawn as an empty box and reported."""
+
+	BOX = r"{\fboxsep=0pt\framebox[0.55em]{\rule{0pt}{0.7em}}}"
+
+	def _Render(self, content: str, **arguments: object) -> tuple[str, list[UnsupportedCharacterWarning]]:
+		"""
+		Render a text.
+
+		:param content:   The text.
+		:param arguments: Further arguments of the renderer.
+		:returns:         A 2-tuple consisting of:
+
+		                  * The LaTeX code of the text.
+		                  * The reported warnings.
+		"""
+		canvas = Canvas2D(YAxisDirection.Down, children=(Text(Point2D(0, 0), content), ))
+		with WarningCollector() as collector:
+			line = TikZRenderer(canvas, **arguments).Render().splitlines()[2]
+
+		return line[line.index(") {") + 3:-2], collector.Warnings
+
+	def test_Supported(self) -> None:
+		"""Letters, punctuation, symbols and the special characters of LaTeX aren't reported."""
+		for content in ("Übung – 5 €", "Größe ≤ 10", "→ ✓ ⚠", "日本語", "Привет"):
+			with self.subTest(content=content):
+				self.assertEqual((content, []), self._Render(content))
+
+		self.assertEqual((r"100\% \& more", []), self._Render("100% & more"))
+
+	def test_Emoji(self) -> None:
+		code, warnings = self._Render("🐍 Python_3")
+
+		self.assertEqual(self.BOX + r" Python\_3", code)
+		self.assertEqual(1, len(warnings))
+		self.assertIsInstance(warnings[0], UnsupportedCharacterWarning)
+		self.assertEqual("Character '\\U0001f40d' can't be typeset by LaTeX.", str(warnings[0]))
+		self.assertEqual((
+			"Got text '🐍 Python_3'.",
+			"An empty box is drawn at its place.",
+			"Name LaTeX code for the character by parameter 'characters'."
+		), warnings[0].Notes)
+		self.assertEqual("🐍", warnings[0].Character)
+		self.assertEqual("🐍 Python_3", warnings[0].Text)
+
+	def test_Sequences(self) -> None:
+		"""An emoji composed of several code points is one box."""
+		for character in (
+			"\u2705",                                    # in the BMP, shown as emoji by default
+			"\u26A0\uFE0F",                              # a text symbol requested as emoji
+			"\U0001F44D\U0001F3FD",                      # with a skin tone
+			"\U0001F468\u200D\U0001F4BB",                # two emoji joined to one
+			"\U0001F469\U0001F3FD\u200D\u2764\uFE0F",   # joined, with a skin tone and a text symbol
+			"\U0001F1E9\U0001F1EA",                      # a flag
+			"1\uFE0F\u20E3",                             # a key
+			"\x1B",                                      # a control character
+			"\uFFFD"                                     # the replacement character
+		):
+			with self.subTest(character=ascii(character)):
+				code, warnings = self._Render(f"a{character}b")
+
+				self.assertEqual(f"a{self.BOX}b", code)
+				self.assertEqual([character], [warning.Character for warning in warnings])
+
+	def test_SeveralEmoji(self) -> None:
+		code, warnings = self._Render("🇩🇪🇫🇷 🐍")
+
+		self.assertEqual(f"{self.BOX}{self.BOX} {self.BOX}", code)
+		self.assertEqual(["🇩🇪", "🇫🇷", "🐍"], [warning.Character for warning in warnings])
+
+	def test_NoCollector(self) -> None:
+		"""Without a collector, the box is drawn, and no exception is raised."""
+		self.assertIn(self.BOX, "\n".join(_Lines(Text(Point2D(0, 0), "🐍"))))
+
+	def test_Characters(self) -> None:
+		"""The longest given character is replaced by its LaTeX code, which isn't escaped. Others are reported."""
+		characters = {"→": r"$\rightarrow$", "🐍": r"\emoji{snake}", "⚠": "!", "⚠️": "!!", ".": "."}
+		code, warnings = self._Render("🐍 → ⚠ ⚠️ 🐢. &", characters=characters)
+
+		self.assertEqual(rf"\emoji{{snake}} $\rightarrow$ ! !! {self.BOX}. \&", code)
+		self.assertEqual(["🐢"], [warning.Character for warning in warnings])
+
+	def test_Characters_Property(self) -> None:
+		self.assertEqual({}, TikZRenderer(Canvas2D()).Characters)
+		self.assertEqual({"→": "->"}, TikZRenderer(Canvas2D(), characters={"→": "->"}).Characters)
+
+	def test_Characters_Parameter(self) -> None:
+		note = ["Got type 'int' for character '→'."]
+		for characters, exceptionType, message, notes in (
+			([],        TypeError,  "Parameter 'characters' is not a mapping.",                ["Got type 'list'."]),
+			({1: "a"},  TypeError,  "A key of parameter 'characters' is not of type 'str'.",   ["Got type 'int'."]),
+			({"": "a"}, ValueError, "A key of parameter 'characters' is empty.",               None),
+			({"→": 1},  TypeError,  "A value of parameter 'characters' is not of type 'str'.", note)
+		):
+			with self.subTest(message=message):
+				with self.assertRaises(exceptionType) as context:
+					_ = TikZRenderer(Canvas2D(), characters=characters)
+
+				self.assertEqual(message, str(context.exception))
+				self.assertEqual(notes, getattr(context.exception, "__notes__", None))

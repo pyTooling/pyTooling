@@ -48,6 +48,7 @@ from typing                        import ClassVar, Generic, Iterator, TypeVar, 
 from pyTooling.Decorators          import export, readonly
 from pyTooling.MetaClasses         import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common              import getFullyQualifiedName, StringEnum
+from pyTooling.Warning             import Warning
 from pyTooling.Cartesian2D         import Offset2D, BoundingBox2D, Element2D, Cartesian2DError, toSineAndCosine
 from pyTooling.Cartesian2D.Groups  import Group2D, Canvas2D, YAxisDirection
 from pyTooling.Cartesian2D.Shapes  import Shape, Port, PortsMixin, Label, LabelsMixin
@@ -66,6 +67,53 @@ _Content = TypeVar("_Content")
 
 _Item = TypeVar("_Item")
 """Type of the parts an element is rendered to: the lines of a text format, the artists of matplotlib."""
+
+
+@export
+class UnsupportedCharacterWarning(Warning):
+	"""
+	A character of a text can't be written in the output format, so a replacement is drawn at its place.
+
+	For example, LaTeX' text fonts have no emoji (:class:`~pyTooling.Cartesian2D.Render.TikZ.TikZRenderer`).
+
+	.. attention::
+
+	   As a non-critical warning, it's dropped, if no :class:`~pyTooling.Warning.WarningCollector` collects it. The
+	   replacement in the drawing still shows, that a character is missing.
+	"""
+
+	_character: str  #: The character, which can be composed of several code points, like an emoji with a skin tone.
+	_text:      str  #: The text with the character.
+
+	def __init__(self, message: str, /, *, character: str, text: str) -> None:
+		"""
+		Initializes the warning with the character and its text.
+
+		:param message:   The warning's message.
+		:param character: The character, which can't be written.
+		:param text:      The text with the character.
+		"""
+		super().__init__(message)
+		self._character = character
+		self._text =      text
+
+	@readonly
+	def Character(self) -> str:
+		"""
+		Read-only property to access the character, which can't be written (:attr:`_character`).
+
+		:returns: The character, which can be composed of several code points.
+		"""
+		return self._character
+
+	@readonly
+	def Text(self) -> str:
+		"""
+		Read-only property to access the text with the character (:attr:`_text`).
+
+		:returns: The text.
+		"""
+		return self._text
 
 
 @export
