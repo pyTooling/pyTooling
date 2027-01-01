@@ -76,8 +76,8 @@ class StructureStyles(Testcase):
 	def test_Defaults(self) -> None:
 		style = StructureStyle()
 
-		self.assertEqual(Font("monospace", 10), style.Font)
-		self.assertEqual(Font("monospace", 10, bold=True), style.NameFont)
+		self.assertEqual(Font("monospace", 10, isMonospaced=True), style.Font)
+		self.assertEqual(Font("monospace", 10, bold=True, isMonospaced=True), style.NameFont)
 		self.assertEqual(Fill(CurrentColor()), style.TextFill)
 		self.assertEqual(Fill(RGBAColor(118, 118, 118)), style.MutedFill)
 		self.assertEqual(Fill(RGBAColor(0, 114, 178, 0.25)), style.HeaderFill)

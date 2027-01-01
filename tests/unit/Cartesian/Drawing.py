@@ -374,6 +374,30 @@ class Fonts(Testcase):
 		self.assertEqual(0.5, font.CharacterWidth)
 		self.assertEqual(0.6, Font("monospace", 10).CharacterWidth)
 
+	def test_Font_Monospaced(self) -> None:
+		font = Font("monospace", 10, isMonospaced=True)
+
+		self.assertTrue(font.IsMonospaced)
+		self.assertFalse(Font("monospace", 10).IsMonospaced)
+		self.assertTrue(font == Font("monospace", 10, isMonospaced=True))
+		self.assertTrue(font != Font("monospace", 10))
+		self.assertFalse(font == Font("monospace", 10))
+		self.assertEqual(hash(font), hash(Font("monospace", 10, isMonospaced=True)))
+		self.assertIn("isMonospaced=True", repr(font))
+
+	def test_Font_MonospacedNone(self) -> None:
+		with self.assertRaises(ValueError) as context:
+			_ = Font("monospace", 10, isMonospaced=None)
+
+		self.assertEqual("Parameter 'isMonospaced' is None.", str(context.exception))
+
+	def test_Font_MonospacedInt(self) -> None:
+		with self.assertRaises(TypeError) as context:
+			_ = Font("monospace", 10, isMonospaced=1)
+
+		self.assertEqual("Parameter 'isMonospaced' is not of type 'bool'.", str(context.exception))
+		self.assertListEqual(["Got type 'int'."], context.exception.__notes__)
+
 	def test_Font_CharacterWidthNone(self) -> None:
 		with self.assertRaises(ValueError) as context:
 			_ = Font("serif", 10, characterWidth=None)
@@ -730,7 +754,8 @@ class Representation(Testcase):
 
 	def test_Font_repr(self) -> None:
 		self.assertEqual(
-			"Font('monospace', 10, bold=True, smallCaps=False, fontStyle=FontStyle.Upright, characterWidth=0.6)",
+			"Font('monospace', 10, bold=True, smallCaps=False, fontStyle=FontStyle.Upright, characterWidth=0.6, "
+			"isMonospaced=False)",
 			repr(Font("monospace", 10, bold=True))
 		)
 

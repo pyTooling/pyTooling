@@ -623,9 +623,9 @@ class Drawing(DrawingTestcase):
 		).Draw()
 
 		for content, font, fill in (
-			("a", ITALIC,                RED),
-			("b", Font("monospace", 10), GREEN),
-			("c", Font("monospace", 10), RED)
+			("a", ITALIC,                                   RED),
+			("b", Font("monospace", 10, isMonospaced=True), GREEN),
+			("c", Font("monospace", 10, isMonospaced=True), RED)
 		):
 			with self.subTest(content=content):
 				text = self._Text(group, content)

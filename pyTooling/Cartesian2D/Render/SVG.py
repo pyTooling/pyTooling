@@ -670,6 +670,8 @@ class SVGRenderer(Renderer[str, Element]):
 		Render a text as ``<text>``, a text of several lines with a ``<tspan>`` per line; a rotated text turned about its
 		position by ``transform="rotate(...)"``.
 
+		In a monospaced font, each line has its width as ``textLength``.
+
 		:param text: The text.
 		:returns:    The element.
 		"""
@@ -698,12 +700,18 @@ class SVGRenderer(Renderer[str, Element]):
 		attributes["{http://www.w3.org/XML/1998/namespace}space"] = "preserve"
 		element =                                                   Element("text", attributes)
 
-		lines = text.Lines
+		lines =          text.Lines
+		characterWidth = font._characterWidth * font._size
 		if len(lines) == 1:
 			element.text = lines[0]
+			if font._isMonospaced and len(lines[0]) > 1:
+				element.set("textLength", number(len(lines[0]) * characterWidth))
 		else:
 			for line, baseline in zip(lines, baselines):
-				SubElement(element, "tspan", {"x": x, "y": number(self._yFactor * baseline)}).text = line
+				lineElement =      SubElement(element, "tspan", {"x": x, "y": number(self._yFactor * baseline)})
+				lineElement.text = line
+				if font._isMonospaced and len(line) > 1:
+					lineElement.set("textLength", number(len(line) * characterWidth))
 
 		yield element
 

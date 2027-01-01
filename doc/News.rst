@@ -23,6 +23,8 @@ Version 10.x (2026)
        <pyTooling.Cartesian2D.Components.Component.Draw>` takes them, too.
      * Parameter ``identifierPrefix`` of the :class:`~pyTooling.Cartesian2D.Render.SVG.SVGRenderer` keeps identifiers
        unique, when an HTML page embeds several images.
+     * Parameter ``isMonospaced`` of :class:`~pyTooling.Cartesian2D.Drawing.Font`: in an SVG image, a text in a
+       monospaced font is as wide as computed, whatever font the viewer has.
 
 .. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
 

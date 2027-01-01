@@ -512,6 +512,19 @@ class Elements(Testcase):
 		self.assertEqual(("a", "5", "20"), (spans[0].text, spans[0].get("x"), spans[0].get("y")))
 		self.assertEqual(("b", "5", "35"), (spans[1].text, spans[1].get("x"), spans[1].get("y")))
 
+	def test_Text_Monospaced(self) -> None:
+		"""Each line has its computed width; a single character has no distance to adjust."""
+		font = Font("monospace", 10, isMonospaced=True)
+		text = Text(Point2D(5, 20), "Nullable[Graph]", font=font)
+
+		self.assertEqual("90", _Child(text).get("textLength"))
+		self.assertAlmostEqual(90.0, text.BoundingBox.Width)
+		self.assertIsNone(_Child(Text(Point2D(5, 20), "Nullable[Graph]", font=Font("monospace", 10))).get("textLength"))
+
+		lines = _Child(Text(Point2D(5, 40), "a\nbcd", font=font))
+		self.assertIsNone(lines.get("textLength"))
+		self.assertListEqual([None, "18"], [span.get("textLength") for span in lines])
+
 	def test_Text_Up(self) -> None:
 		text =  _Child(Text(Point2D(5, 20), "a\nb", font=Font("serif", 10), lineHeight=1.5), direction=YAxisDirection.Up)
 		spans = list(text)

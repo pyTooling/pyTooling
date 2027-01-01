@@ -170,6 +170,16 @@ the page it is embedded in, so it suits light and dark pages. An element without
 fills by default. A font's family is written as is, so a generic family like ``monospace`` or a font name both work.
 Texts stay text: they can be selected and searched in the image.
 
+The width of a text is estimated from its font's :attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth`, but a
+viewer draws the text with the font it has. For example, a character of Consolas is narrower than one of Courier New. In
+a monospaced font (:attr:`~pyTooling.Cartesian2D.Drawing.Font.IsMonospaced`), each line has its computed width as
+attribute ``textLength``. Then a viewer adjusts the distances of the characters, so the text ends where the drawing
+expects it, and the place of each character is known.
+
+.. code-block:: Python
+
+   font = Font("monospace", 10, isMonospaced=True)
+
 The outline of an acute corner ends in a tip up to 10 times the stroke's width long (``stroke-miterlimit="10"``), as in
 TikZ; a longer tip is cut off.
 

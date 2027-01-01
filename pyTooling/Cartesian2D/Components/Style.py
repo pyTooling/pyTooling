@@ -143,7 +143,7 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 
 	def __init__(
 		self,
-		font:        _Font = Font("monospace", 10),
+		font:        _Font = Font("monospace", 10, isMonospaced=True),
 		*,
 		nameFont:    Nullable[_Font] = None,
 		textFill:    Fill = Fill(CurrentColor()),
@@ -162,7 +162,7 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 		Initializes a style from fonts, colors, lines and distances.
 
 		:param font:        Optional, font of the rows. The kind, the description and the headlines are written in a smaller
-		                    size of it. Default: ``Font("monospace", 10)``.
+		                    size of it. Default: ``Font("monospace", 10, isMonospaced=True)``.
 		:param nameFont:    Optional, font of the box' name. Default: ``None``, the bold font.
 		:param textFill:    Optional, color of the texts. Default: ``Fill(CurrentColor())``.
 		:param mutedFill:   Optional, color of the description and the headlines. Default:
@@ -274,12 +274,13 @@ class StructureStyle(metaclass=ExtendedType, slots=True):
 					raise ex
 
 		characterWidth =  font.CharacterWidth
+		isMonospaced =    font.IsMonospaced
 		twoCharacters =   2 * characterWidth * size
 		self._font =      font
-		self._smallFont = Font(font.Family, self._SMALL * size, characterWidth=characterWidth)
+		self._smallFont = Font(font.Family, self._SMALL * size, characterWidth=characterWidth, isMonospaced=isMonospaced)
 		self._nameFont =  nameFont
 		if nameFont is None:
-			self._nameFont = Font(font.Family, size, bold=True, characterWidth=characterWidth)
+			self._nameFont = Font(font.Family, size, bold=True, characterWidth=characterWidth, isMonospaced=isMonospaced)
 
 		self._textFill =    textFill
 		self._mutedFill =   mutedFill
