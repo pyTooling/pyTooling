@@ -83,6 +83,7 @@ class AxisSide(Flag):
 	Top =    1 << 0  #: Above the plot area.
 	Bottom = 1 << 1  #: Below the plot area.
 	Left =   1 << 2  #: On the left of the plot area.
+	Right =  1 << 3  #: On the right of the plot area.
 
 
 @export
@@ -142,6 +143,8 @@ class Tick(metaclass=ExtendedType, slots=True):
 
 	A **primary** tick has a label, and a grid line in the plot area. A **secondary** tick between two primary ones is
 	shorter, and has neither.
+
+	The axis computes its ticks for a style (:meth:`TimeAxis.ComputeTicks`) and doesn't own them, so a tick has no parent.
 
 	It can't be changed after creation.
 	"""
@@ -677,10 +680,10 @@ class TimeAxis(Axis):
 @export
 class Category(metaclass=ExtendedType, slots=True):
 	"""
-	A category of an axis, like the row of a chart: a name, which can be indented.
+	An item on a :class:`CategoryAxis`, like the row of a chart: a name, which can be indented.
 
-	A category is added to its :attr:`Axis` either by creating it with parameter ``parent``, or by giving it to the axis'
-	initializer.
+	A category belongs to one axis, its :attr:`Parent`. It's added to the axis either by creating it with parameter
+	``parent``, or by giving it to the axis' initializer.
 	"""
 
 	_name:   str                     #: Name of the category.
@@ -814,7 +817,8 @@ class Category(metaclass=ExtendedType, slots=True):
 @export
 class CategoryAxis(Axis):
 	"""
-	A vertical axis on the left of the plot area: categories from top to bottom, each of the same height.
+	A vertical axis on the left or right of the plot area, or on both sides: categories from top to bottom, each of the
+	same height.
 
 	The names are aligned to the left, and indented by the category's :attr:`~Category.Depth`.
 	"""
@@ -828,7 +832,8 @@ class CategoryAxis(Axis):
 		categorySize: float,
 		categories:   Nullable[Iterable[Category]] = None,
 		*,
-		title:        Nullable[str] = None
+		title:        Nullable[str] = None,
+		side:         AxisSide = AxisSide.Left
 	) -> None:
 		"""
 		Initializes an axis from the height of a category and the categories.
@@ -836,6 +841,8 @@ class CategoryAxis(Axis):
 		:param categorySize:              Height of a category.
 		:param categories:                Optional, categories from top to bottom. Default: ``None``, no categories.
 		:param title:                     Optional, title of the axis. Default: ``None``, no title.
+		:param side:                      Optional, sides of the plot area, at which the axis is drawn: on the left, on the
+		                                  right, or both. Default: ``AxisSide.Left``.
 		:raises ValueError:               If parameter 'categorySize' is None.
 		:raises TypeError:                If parameter 'categorySize' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:               If parameter 'categorySize' isn't positive.
@@ -846,8 +853,12 @@ class CategoryAxis(Axis):
 		:raises DuplicateCategoryIDError: If two categories have the same ID.
 		:raises TypeError:                If parameter 'title' is not of type :class:`str`.
 		:raises ValueError:               If parameter 'title' is empty.
+		:raises ValueError:               If parameter 'side' is None.
+		:raises TypeError:                If parameter 'side' is not of type :class:`AxisSide`.
+		:raises ValueError:               If parameter 'side' isn't a combination of ``AxisSide.Left`` and
+		                                  ``AxisSide.Right``.
 		"""
-		super().__init__(AxisSide.Left, title)
+		super().__init__(side, title)
 
 		if categorySize is None:
 			raise ValueError("Parameter 'categorySize' is None.")
@@ -863,6 +874,11 @@ class CategoryAxis(Axis):
 		if categories is not None and not isinstance(categories, Iterable):
 			ex = TypeError("Parameter 'categories' is not iterable.")
 			ex.add_note(f"Got type '{getFullyQualifiedName(categories)}'.")
+			raise ex
+
+		if side == AxisSide(0) or side not in AxisSide.Left | AxisSide.Right:
+			ex = ValueError("Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.")
+			ex.add_note(f"Got value '{side}'.")
 			raise ex
 
 		self._categorySize =   categorySize

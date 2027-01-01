@@ -452,6 +452,20 @@ class CategoryAxes(AxisParameters):
 		self.assertIs(AxisSide.Left, axis.Side)
 		self.assertIsNone(axis.Unit)
 
+	def test_Side(self) -> None:
+		for side in (AxisSide.Right, AxisSide.Left | AxisSide.Right):
+			with self.subTest(side=side):
+				self.assertEqual(side, CategoryAxis(20, side=side).Side)
+
+		for side in (AxisSide(0), AxisSide.Top, AxisSide.Left | AxisSide.Top):
+			with self.subTest(side=side):
+				with self.assertRaises(ValueError) as context:
+					_ = CategoryAxis(20, side=side)
+
+				self.assertEqual(
+					"Parameter 'side' isn't a combination of 'AxisSide.Left' and 'AxisSide.Right'.", str(context.exception)
+				)
+
 	def test_Categories(self) -> None:
 		"""Categories are given to the initializer, or are created with the axis as parent."""
 		first =  Category("Build", categoryID="build")
@@ -537,7 +551,8 @@ class CategoryAxes(AxisParameters):
 			("categorySize", "20",       "Parameter 'categorySize' is not of type 'float' or 'int'."),
 			("categories",   5,          "Parameter 'categories' is not iterable."),
 			("categories",   ("Test", ), "An element of parameter 'categories' is not of type 'Category'."),
-			("title",        5,          "Parameter 'title' is not of type 'str'.")
+			("title",        5,          "Parameter 'title' is not of type 'str'."),
+			("side",         "left",     "Parameter 'side' is not of type 'AxisSide'.")
 		):
 			with self.subTest(name=name, value=value):
 				with self.assertRaises(TypeError) as context:

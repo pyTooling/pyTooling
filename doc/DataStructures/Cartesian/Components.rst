@@ -410,7 +410,10 @@ Category Axis
 =============
 
 A :class:`~pyTooling.Cartesian2D.Components.Diagram.CategoryAxis` has categories from top to bottom, like the rows of a
-chart. All categories have the same height. A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` has a name,
+chart. All categories have the same height. The axis is drawn on the left of the plot area, on the right, or on both
+sides: ``side=AxisSide.Left | AxisSide.Right``.
+
+The items on the axis are its categories. A :class:`~pyTooling.Cartesian2D.Components.Diagram.Category` has a name,
 which is indented by its depth, and an optional :class:`~pyTooling.Cartesian2D.Components.Style.TextStyle`. It's given
 to the initializer of the axis, or is created with the axis as parameter ``parent``.
 
