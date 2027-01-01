@@ -186,6 +186,8 @@ class DiagramStyles(Testcase):
 		self.assertEqual(Fill(RGBAColor(128, 128, 128, 0.08)), style.StripeFill)
 		self.assertAlmostEqual(5.4, style.Padding)
 		self.assertAlmostEqual(11.7, style.Indentation)
+		self.assertEqual(4, style.PrimaryTickLength)
+		self.assertEqual(2, style.SecondaryTickLength)
 
 	def test_Properties(self) -> None:
 		font =      Font("serif", 14)
@@ -195,7 +197,7 @@ class DiagramStyles(Testcase):
 		stroke =    Stroke(2, RGBAColor(0, 255, 0))
 		style =     DiagramStyle(
 			font, titleFont=titleFont, smallFont=smallFont, textFill=RED, mutedFill=blue, axisLine=stroke, gridLine=None,
-			stripeFill=None, padding=0, indentation=2.5
+			stripeFill=None, padding=0, indentation=2.5, primaryTickLength=8, secondaryTickLength=0
 		)
 
 		self.assertIs(font, style.Font)
@@ -208,9 +210,11 @@ class DiagramStyles(Testcase):
 		self.assertIsNone(style.StripeFill)
 		self.assertEqual(0, style.Padding)
 		self.assertEqual(2.5, style.Indentation)
+		self.assertEqual(8, style.PrimaryTickLength)
+		self.assertEqual(0, style.SecondaryTickLength)
 
 	def test_None(self) -> None:
-		for name in ("font", "textFill", "mutedFill"):
+		for name in ("font", "textFill", "mutedFill", "primaryTickLength", "secondaryTickLength"):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
 					_ = DiagramStyle(**{name: None})
@@ -219,16 +223,18 @@ class DiagramStyles(Testcase):
 
 	def test_Type(self) -> None:
 		for name, typeName in (
-			("font",        "'Font'"),
-			("titleFont",   "'Font'"),
-			("smallFont",   "'Font'"),
-			("textFill",    "'Fill'"),
-			("mutedFill",   "'Fill'"),
-			("axisLine",    "'Stroke'"),
-			("gridLine",    "'Stroke'"),
-			("stripeFill",  "'Fill'"),
-			("padding",     "'float' or 'int'"),
-			("indentation", "'float' or 'int'")
+			("font",                "'Font'"),
+			("titleFont",           "'Font'"),
+			("smallFont",           "'Font'"),
+			("textFill",            "'Fill'"),
+			("mutedFill",           "'Fill'"),
+			("axisLine",            "'Stroke'"),
+			("gridLine",            "'Stroke'"),
+			("stripeFill",          "'Fill'"),
+			("padding",             "'float' or 'int'"),
+			("indentation",         "'float' or 'int'"),
+			("primaryTickLength",   "'float' or 'int'"),
+			("secondaryTickLength", "'float' or 'int'")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(TypeError) as context:
@@ -237,7 +243,7 @@ class DiagramStyles(Testcase):
 				self.assertEqual(f"Parameter '{name}' is not of type {typeName}.", str(context.exception))
 
 	def test_Value(self) -> None:
-		for name in ("padding", "indentation"):
+		for name in ("padding", "indentation", "primaryTickLength", "secondaryTickLength"):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
 					_ = DiagramStyle(**{name: -1})

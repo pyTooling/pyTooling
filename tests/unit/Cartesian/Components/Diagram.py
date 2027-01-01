@@ -31,10 +31,10 @@
 """
 Unit tests for :mod:`pyTooling.Cartesian2D.Components.Diagram`.
 """
-from typing                                   import Any
+from typing                                   import Any, Optional as Nullable
 
 from pyTooling.Cartesian2D.Drawing            import Font
-from pyTooling.Cartesian2D.Components.Diagram import Axis, AxisSide, Tick, TimeAxis
+from pyTooling.Cartesian2D.Components.Diagram import Axis, AxisSide, Tick, TimeAxis, TimeUnit
 from pyTooling.Cartesian2D.Components.Style   import DiagramStyle
 from pyTooling.MetaClasses                    import AbstractClassError
 from pyTooling.Testing                        import Testcase
@@ -52,29 +52,36 @@ STYLE = DiagramStyle(Font("sans-serif", 10, characterWidth=0.5), smallFont=Font(
 
 class Ticks(Testcase):
 	def test_Properties(self) -> None:
-		tick = Tick(60, 12.5, "1:00")
+		tick = Tick(12.5, 60, "1:00")
 
-		self.assertEqual(60, tick.Value)
 		self.assertEqual(12.5, tick.Position)
+		self.assertEqual(60, tick.Value)
 		self.assertEqual("1:00", tick.Label)
+		self.assertTrue(tick.IsPrimary)
+
+	def test_Secondary(self) -> None:
+		tick = Tick(2.5, 12)
+
+		self.assertIsNone(tick.Label)
+		self.assertFalse(tick.IsPrimary)
 
 	def test_None(self) -> None:
-		for name in ("value", "position", "label"):
+		for name in ("position", "value"):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
-					_ = Tick(**{"value": 1, "position": 1, "label": "1", name: None})
+					_ = Tick(**{"position": 1, "value": 1, "label": "1", name: None})
 
 				self.assertEqual(f"Parameter '{name}' is None.", str(context.exception))
 
 	def test_Type(self) -> None:
 		for name, value, typeName in (
-			("value",    "1", "'float' or 'int'"),
 			("position", "1", "'float' or 'int'"),
+			("value",    "1", "'float' or 'int'"),
 			("label",    1,   "'str'")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(TypeError) as context:
-					_ = Tick(**{"value": 1, "position": 1, "label": "1", name: value})
+					_ = Tick(**{"position": 1, "value": 1, "label": "1", name: value})
 
 				self.assertEqual(f"Parameter '{name}' is not of type {typeName}.", str(context.exception))
 
@@ -102,32 +109,79 @@ class AxisParameters(Testcase):
 		self.assertEqual(["Got type 'str'."], context.exception.__notes__)
 
 
+class TimeUnits(Testcase):
+	def test_Members(self) -> None:
+		self.assertEqual(
+			[("ms", 0.001), ("s", 1), ("min", 60), ("h", 3600), ("d", 86400)],
+			[(unit.Symbol, unit.InSeconds) for unit in TimeUnit]
+		)
+		self.assertEqual([0, 1, 2, 3, 4], [unit.value for unit in TimeUnit])
+
+
 class TimeAxes(AxisParameters):
-	def _Labels(self, begin: float, end: float, length: float) -> list[str]:
+	@staticmethod
+	def _PrimaryTicks(begin: float, end: float, length: float, unit: Nullable[TimeUnit] = None) -> list[Tick]:
+		"""
+		Compute the primary ticks of a time axis.
+
+		:param begin:  Time at the left end in seconds.
+		:param end:    Time at the right end in seconds.
+		:param length: Length of the axis.
+		:param unit:   Optional, unit of the labels.
+		:returns:      The primary ticks.
+		"""
+		return [tick for tick in TimeAxis(begin, end, length, unit=unit).ComputeTicks(STYLE) if tick.IsPrimary]
+
+	def _Labels(self, begin: float, end: float, length: float, unit: Nullable[TimeUnit] = None) -> list[str]:
 		"""
 		Compute the labels of a time axis.
 
 		:param begin:  Time at the left end in seconds.
 		:param end:    Time at the right end in seconds.
 		:param length: Length of the axis.
+		:param unit:   Optional, unit of the labels.
 		:returns:      The labels.
 		"""
-		return [tick.Label for tick in TimeAxis(begin, end, length).ComputeTicks(STYLE)]
+		return [tick.Label for tick in self._PrimaryTicks(begin, end, length, unit)]
 
 	def test_Properties(self) -> None:
-		axis = TimeAxis(10, 70.5, 200, title="time", side=AxisSide.Bottom)
+		axis = TimeAxis(10, 70.5, 200, title="time", unit=TimeUnit.Seconds, side=AxisSide.Bottom)
 
 		self.assertEqual(10, axis.Begin)
 		self.assertEqual(70.5, axis.End)
 		self.assertEqual(200, axis.Length)
 		self.assertEqual("time", axis.Title)
+		self.assertIs(TimeUnit.Seconds, axis.TimeUnit)
+		self.assertEqual("s", axis.Unit)
 		self.assertIs(AxisSide.Bottom, axis.Side)
 
 	def test_Defaults(self) -> None:
 		axis = TimeAxis(0, 60, 200)
 
 		self.assertIsNone(axis.Title)
+		self.assertIsNone(axis.TimeUnit)
 		self.assertIs(AxisSide.Top, axis.Side)
+
+	def test_BothSides(self) -> None:
+		axis = TimeAxis(0, 60, 200, side=AxisSide.Top | AxisSide.Bottom)
+
+		self.assertIn(AxisSide.Top, axis.Side)
+		self.assertIn(AxisSide.Bottom, axis.Side)
+		self.assertEqual(TimeAxis(0, 60, 200).ComputeThickness(STYLE), axis.ComputeThickness(STYLE))
+
+	def test_Unit(self) -> None:
+		"""Without a unit, it follows from the form of the labels."""
+		self.assertEqual("min:s", TimeAxis(0, 3599, 200).Unit)
+		self.assertEqual("h:min:s", TimeAxis(0, 3600, 200).Unit)
+		self.assertEqual("h:min:s", TimeAxis(-3600, 0, 200).Unit)
+		self.assertEqual("min", TimeAxis(0, 3600, 200, unit=TimeUnit.Minutes).Unit)
+
+	def test_Caption(self) -> None:
+		"""The unit is behind the title. Without a title, only a chosen unit is drawn."""
+		self.assertEqual("runtime in min:s", TimeAxis(0, 60, 200, title="runtime")._Caption())
+		self.assertEqual("runtime in s", TimeAxis(0, 60, 200, title="runtime", unit=TimeUnit.Seconds)._Caption())
+		self.assertEqual("s", TimeAxis(0, 60, 200, unit=TimeUnit.Seconds)._Caption())
+		self.assertIsNone(TimeAxis(0, 60, 200)._Caption())
 
 	def test_Position(self) -> None:
 		axis = TimeAxis(10, 60, 200)
@@ -152,7 +206,7 @@ class TimeAxes(AxisParameters):
 		self.assertEqual("Parameter 'seconds' is not of type 'float' or 'int'.", str(context.exception))
 
 	def test_Ticks(self) -> None:
-		ticks = TimeAxis(0, 150, 100).ComputeTicks(STYLE)
+		ticks = self._PrimaryTicks(0, 150, 100)
 
 		self.assertEqual([0, 60, 120], [tick.Value for tick in ticks])
 		self.assertEqual([0, 40, 80], [tick.Position for tick in ticks])
@@ -184,20 +238,68 @@ class TimeAxes(AxisParameters):
 			(4320000, 155, 1728000)
 		):
 			with self.subTest(end=end, length=length):
-				ticks = TimeAxis(0, end, length).ComputeTicks(STYLE)
+				ticks = self._PrimaryTicks(0, end, length)
 
 				self.assertEqual(step, ticks[1].Value - ticks[0].Value)
 				self.assertEqual(end // step + 1, len(ticks))
 
 	def test_Ticks_Overlap(self) -> None:
 		"""No label comes closer to its neighbor than two paddings, whatever the range and length are."""
-		for end in (0.004, 0.7, 1, 42, 599, 3599, 3600, 80000, 1000000):
-			for length in (50, 333, 1000):
-				with self.subTest(end=end, length=length):
-					ticks = TimeAxis(0, end, length).ComputeTicks(STYLE)
-					for left, right in zip(ticks, ticks[1:]):
-						distance = (len(left.Label) + len(right.Label)) * 2.5 + 12
-						self.assertGreaterEqual(right.Position - left.Position, distance - 1e-6)
+		for unit in (None, *TimeUnit):
+			for end in (0.004, 0.7, 1, 42, 599, 3599, 3600, 80000, 1000000):
+				for length in (50, 333, 1000):
+					with self.subTest(unit=unit, end=end, length=length):
+						ticks = self._PrimaryTicks(0, end, length, unit)
+						for left, right in zip(ticks, ticks[1:]):
+							distance = max((len(left.Label) + len(right.Label)) * 2.5 + 12, 30)
+							self.assertGreaterEqual(right.Position - left.Position, distance - 1e-6)
+
+	def test_Ticks_Secondary(self) -> None:
+		"""Each distance of the primary ticks has its own one of the secondary ticks, and each primary tick is hit."""
+		for primary, secondary in (
+			(0.1, 0.02), (0.2, 0.05), (0.5, 0.1), (1, 0.2), (2, 0.5), (5, 1), (10, 2), (15, 5), (30, 10), (60, 10), (120, 30),
+			(300, 60), (600, 120), (900, 300), (1800, 600), (3600, 600), (7200, 1800), (14400, 3600), (21600, 3600),
+			(43200, 7200), (86400, 21600), (172800, 43200), (432000, 86400), (864000, 172800)
+		):
+			with self.subTest(primary=primary):
+				label =  TimeAxis(0, 3 * primary, 1)._FormatTime(3 * primary, 1 if primary < 1 else 0)
+				length = 3 * max(30, len(label) * 5 + 12) + 0.001
+				ticks =  TimeAxis(0, 3 * primary, length).ComputeTicks(STYLE)
+				count =  round(primary / secondary)
+
+				self.assertEqual(3 * count + 1, len(ticks))
+				for index, tick in enumerate(ticks):
+					self.assertAlmostEqual(index * secondary, tick.Value)
+					self.assertEqual(index % count == 0, tick.IsPrimary)
+
+	def test_Ticks_SecondaryDistance(self) -> None:
+		"""Secondary ticks closer than 4 points are left out: 6 of them are between two primary ticks with 30 points."""
+		style = DiagramStyle(Font("sans-serif", 2, characterWidth=0.5))
+
+		self.assertEqual(19, len(TimeAxis(0, 180, 90).ComputeTicks(style)))
+
+	def test_Ticks_NoSecondary(self) -> None:
+		style = DiagramStyle(STYLE.Font, secondaryTickLength=0)
+
+		self.assertEqual([True] * 7, [tick.IsPrimary for tick in TimeAxis(0, 60, 250).ComputeTicks(style)])
+
+	def test_Ticks_Unit(self) -> None:
+		"""The labels are plain numbers, which are round in the unit, while the values are in seconds."""
+		for begin, end, length, unit, labels in (
+			(0,   0.003,  120, TimeUnit.Milliseconds, ["0", "1", "2", "3"]),
+			(0,   300,    120, TimeUnit.Seconds,      ["0", "100", "200", "300"]),
+			(0,   600,    80,  TimeUnit.Minutes,      ["0", "5", "10"]),
+			(0,   90,     100, TimeUnit.Minutes,      ["0.0", "0.5", "1.0", "1.5"]),
+			(-60, 60,     80,  TimeUnit.Minutes,      ["-1", "0", "1"]),
+			(0,   93600,  90,  TimeUnit.Hours,        ["0", "10", "20"]),
+			(0,   864000, 100, TimeUnit.Days,         ["0", "5", "10"])
+		):
+			with self.subTest(unit=unit, end=end):
+				ticks = self._PrimaryTicks(begin, end, length, unit)
+
+				self.assertEqual(labels, [tick.Label for tick in ticks])
+				for tick in ticks:
+					self.assertAlmostEqual(float(tick.Label) * unit.InSeconds, tick.Value)
 
 	def test_Ticks_Subsecond(self) -> None:
 		self.assertEqual(["0:00.0", "0:00.1", "0:00.2", "0:00.3"], self._Labels(0, 0.3, 200))
@@ -225,8 +327,17 @@ class TimeAxes(AxisParameters):
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeTicks)
 
 	def test_Thickness(self) -> None:
+		"""The longer ticks count, and a title or a chosen unit needs a second line."""
 		self.assertEqual(16, TimeAxis(0, 60, 200).ComputeThickness(STYLE))
 		self.assertEqual(29, TimeAxis(0, 60, 200, title="time").ComputeThickness(STYLE))
+		self.assertEqual(29, TimeAxis(0, 60, 200, unit=TimeUnit.Seconds).ComputeThickness(STYLE))
+
+		for primary, secondary in (
+			(7, 2),
+			(0, 7)
+		):
+			style = DiagramStyle(STYLE.Font, smallFont=STYLE.Font, primaryTickLength=primary, secondaryTickLength=secondary)
+			self.assertEqual(19, TimeAxis(0, 60, 200).ComputeThickness(style))
 
 	def test_Thickness_Style(self) -> None:
 		self._CheckStyle(TimeAxis(0, 60, 200).ComputeThickness)
@@ -245,6 +356,7 @@ class TimeAxes(AxisParameters):
 			("end",    "60",  "'float' or 'int'"),
 			("length", "200", "'float' or 'int'"),
 			("title",  1,     "'str'"),
+			("unit",   "min", "'TimeUnit'"),
 			("side",   "top", "'AxisSide'")
 		):
 			with self.subTest(name=name):
@@ -255,9 +367,10 @@ class TimeAxes(AxisParameters):
 
 	def test_Value(self) -> None:
 		for name, value, message in (
-			("end",    0,  "Parameter 'end' isn't greater than parameter 'begin'."),
-			("length", 0,  "Parameter 'length' isn't positive."),
-			("title",  "", "Parameter 'title' is empty.")
+			("end",    0,           "Parameter 'end' isn't greater than parameter 'begin'."),
+			("length", 0,           "Parameter 'length' isn't positive."),
+			("title",  "",          "Parameter 'title' is empty."),
+			("side",   AxisSide(0), "Parameter 'side' isn't a combination of 'AxisSide.Top' and 'AxisSide.Bottom'.")
 		):
 			with self.subTest(name=name):
 				with self.assertRaises(ValueError) as context:
