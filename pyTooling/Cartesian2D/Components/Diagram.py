@@ -29,18 +29,25 @@
 # ==================================================================================================================== #
 #
 """
-The axes of a diagram: a time axis, which chooses its primary and secondary ticks, and an axis of named categories.
+A diagram: axes with ticks and labels, grid lines, titles and a legend around an empty plot area.
 
-An :class:`Axis` converts a value into a coordinate of the diagram's plot area, so the shapes in the plot area are
-placed by it.
+A :class:`DiagramBox` draws everything around the data, but doesn't know the data: the caller draws its shapes in the
+plot area. An :class:`Axis` converts a value into a coordinate of the plot area. A :class:`TimeAxis` chooses its ticks,
+and a :class:`CategoryAxis` has a name per category.
 
 .. code-block:: Python
 
    timeAxis = TimeAxis(0, 600, 400, title="runtime", unit=TimeUnit.Minutes)
    rowAxis =  CategoryAxis(18, (Category("Build", categoryID="build"), Category("Test", categoryID="test")))
+   box =      DiagramBox((timeAxis, rowAxis), title="Pipeline")
 
-   x = timeAxis.Position(150)      # 100.0
-   y = rowAxis.Position("test")    # 27.0
+   left =   timeAxis.Position(150)
+   right =  timeAxis.Position(420)
+   middle = rowAxis.Position("test")
+   LineSegment2D(Point2D(left, middle), Point2D(right, middle), stroke=Stroke(10), parent=box.PlotArea)
+
+   canvas = Canvas2D(YAxisDirection.Down)
+   canvas.AddChild(box.Draw())
 
 .. hint::
 
@@ -48,23 +55,27 @@ placed by it.
 
 .. seealso::
 
+   :mod:`pyTooling.Cartesian2D.Components.Structure`
+      |rarr| A box for structured data, which can be the legend of a diagram.
    :mod:`pyTooling.Cartesian2D.Components.Style`
       |rarr| The style of a diagram.
 """
 from __future__                             import annotations
 
 from enum                                   import Enum, Flag
-from math                                   import ceil, floor, log10
+from math                                   import ceil, floor, isclose, log10
 from typing                                 import ClassVar, Generator, Hashable, Iterable, Optional as Nullable, Self
 
 from pyTooling.Decorators                   import InheritDocString, export, readonly
-from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError
+from pyTooling.Exceptions                   import DuplicateElementError, ElementNotFoundError, EmptyError
 from pyTooling.MetaClasses                  import ExtendedType, abstractclass, abstractmethod
 from pyTooling.Common                       import getFullyQualifiedName
-from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Element2D, Point2D
-from pyTooling.Cartesian2D.Groups           import Group2D
+from pyTooling.Cartesian2D                  import AlreadyOwnedError, Cartesian2DError, Element2D, Offset2D, Point2D, \
+                                                   Size2D
+from pyTooling.Cartesian2D.Groups           import Canvas2D, Group2D, YAxisDirection
 from pyTooling.Cartesian2D.Drawing          import Fill, Font, LineSegment2D, Rectangle, Text, TextAlignment, \
                                                    VerticalAnchor
+from pyTooling.Cartesian2D.Components       import Component
 from pyTooling.Cartesian2D.Components.Style import DiagramStyle, TextStyle
 
 
@@ -76,6 +87,26 @@ class DuplicateCategoryIDError(Cartesian2DError, DuplicateElementError):
 @export
 class CategoryNotFoundError(Cartesian2DError, ElementNotFoundError):
 	"""The exception is raised when an axis has no category with the requested ID."""
+
+
+@export
+class EmptyAxisError(Cartesian2DError, EmptyError):
+	"""The exception is raised when a diagram is measured or drawn, whose category axis has no categories."""
+
+
+@export
+class DuplicateAxisError(Cartesian2DError, DuplicateElementError):
+	"""The exception is raised when a diagram gets an axis at a side, at which it has an axis already."""
+
+
+@export
+class MissingAxisError(Cartesian2DError):
+	"""The exception is raised when a diagram is measured or drawn, which has no horizontal or no vertical axis."""
+
+
+@export
+class AxisLengthError(Cartesian2DError):
+	"""The exception is raised when a diagram is measured or drawn, whose opposite axes have different lengths."""
 
 
 @export
@@ -235,23 +266,35 @@ class Axis(metaclass=ExtendedType, slots=True):
 	length. A horizontal axis is counted from left to right, a vertical one from top to bottom. The :attr:`Unit` of its
 	values is drawn behind the title, like *runtime in min*.
 
+	An axis belongs to one diagram, its :attr:`Parent`. It's added to the diagram either by creating it with parameter
+	``parent``, or by giving it to the diagram's initializer.
+
 	A derived class draws itself: its labels at a side in :meth:`_CreateLabels`, and its lines or stripes behind the data
-	in :meth:`_CreateGrid`.
+	in :meth:`_CreateGrid`. It registers itself in its parent as the last step of its initializer.
 	"""
 
-	_side:  AxisSide       #: Sides of the plot area, at which the axis is drawn.
-	_title: Nullable[str]  #: Title of the axis, or ``None``.
+	_side:   AxisSide              #: Sides of the plot area, at which the axis is drawn.
+	_title:  Nullable[str]         #: Title of the axis, or ``None``.
+	_parent: Nullable[DiagramBox]  #: The diagram this axis belongs to, or ``None``.
 
-	def __init__(self, side: AxisSide, title: Nullable[str] = None) -> None:
+	def __init__(
+		self,
+		side:   AxisSide,
+		title:  Nullable[str] = None,
+		*,
+		parent: Nullable[DiagramBox] = None
+	) -> None:
 		"""
-		Initializes the side and the title of an axis.
+		Initializes the side and the title of an axis; the derived class registers itself in its parent.
 
 		:param side:        Sides of the plot area, at which the axis is drawn.
 		:param title:       Optional, title of the axis. Default: ``None``, no title.
+		:param parent:      Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError: If parameter 'side' is None.
 		:raises TypeError:  If parameter 'side' is not of type :class:`AxisSide`.
 		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
 		:raises ValueError: If parameter 'title' is empty.
+		:raises TypeError:  If parameter 'parent' is not of type :class:`DiagramBox`.
 		"""
 		if side is None:
 			raise ValueError("Parameter 'side' is None.")
@@ -268,8 +311,14 @@ class Axis(metaclass=ExtendedType, slots=True):
 			elif title == "":
 				raise ValueError("Parameter 'title' is empty.")
 
-		self._side =  side
-		self._title = title
+		if parent is not None and not isinstance(parent, DiagramBox):
+			ex = TypeError("Parameter 'parent' is not of type 'DiagramBox'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(parent)}'.")
+			raise ex
+
+		self._side =   side
+		self._title =  title
+		self._parent = None
 
 	@readonly
 	def Side(self) -> AxisSide:
@@ -288,6 +337,15 @@ class Axis(metaclass=ExtendedType, slots=True):
 		:returns: The title, or ``None``, if the axis has no title.
 		"""
 		return self._title
+
+	@readonly
+	def Parent(self) -> Nullable[DiagramBox]:
+		"""
+		Read-only property to access the diagram this axis belongs to (:attr:`_parent`).
+
+		:returns: The diagram, or ``None``, if the axis has no parent.
+		"""
+		return self._parent
 
 	@readonly
 	def Unit(self) -> Nullable[str]:
@@ -463,35 +521,39 @@ class TimeAxis(Axis):
 		*,
 		title:  Nullable[str] = None,
 		unit:   Nullable[_TimeUnit] = None,
-		side:   AxisSide = AxisSide.Top
+		side:   AxisSide = AxisSide.Top,
+		parent: Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes a time axis from its range and length.
 
-		:param begin:       Time at the left end in seconds.
-		:param end:         Time at the right end in seconds.
-		:param length:      Length of the axis, which is the width of the plot area.
-		:param title:       Optional, title of the axis. Default: ``None``, no title.
-		:param unit:        Optional, unit of the labels, which are plain numbers then. Default: ``None``, labels as
-		                    ``m:ss`` or ``h:mm:ss``.
-		:param side:        Optional, sides of the plot area, at which the axis is drawn: at the top, at the bottom,
-		                    or both. Default: ``AxisSide.Top``.
-		:raises ValueError: If parameter 'begin' is None.
-		:raises TypeError:  If parameter 'begin' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'end' is None.
-		:raises TypeError:  If parameter 'end' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'end' isn't greater than parameter 'begin'.
-		:raises ValueError: If parameter 'length' is None.
-		:raises TypeError:  If parameter 'length' is not of type :class:`float` or :class:`int`.
-		:raises ValueError: If parameter 'length' isn't positive.
-		:raises TypeError:  If parameter 'title' is not of type :class:`str`.
-		:raises ValueError: If parameter 'title' is empty.
-		:raises TypeError:  If parameter 'unit' is not of type :class:`TimeUnit`.
-		:raises ValueError: If parameter 'side' is None.
-		:raises TypeError:  If parameter 'side' is not of type :class:`AxisSide`.
-		:raises ValueError: If parameter 'side' isn't a combination of ``AxisSide.Top`` and ``AxisSide.Bottom``.
+		:param begin:               Time at the left end in seconds.
+		:param end:                 Time at the right end in seconds.
+		:param length:              Length of the axis, which is the width of the plot area.
+		:param title:               Optional, title of the axis. Default: ``None``, no title.
+		:param unit:                Optional, unit of the labels, which are plain numbers then. Default: ``None``, labels as
+		                            ``m:ss`` or ``h:mm:ss``.
+		:param side:                Optional, sides of the plot area, at which the axis is drawn: at the top, at the bottom,
+		                            or both. Default: ``AxisSide.Top``.
+		:param parent:              Optional, the diagram this axis is added to. Default: ``None``, no parent.
+		:raises ValueError:         If parameter 'begin' is None.
+		:raises TypeError:          If parameter 'begin' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'end' is None.
+		:raises TypeError:          If parameter 'end' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'end' isn't greater than parameter 'begin'.
+		:raises ValueError:         If parameter 'length' is None.
+		:raises TypeError:          If parameter 'length' is not of type :class:`float` or :class:`int`.
+		:raises ValueError:         If parameter 'length' isn't positive.
+		:raises TypeError:          If parameter 'title' is not of type :class:`str`.
+		:raises ValueError:         If parameter 'title' is empty.
+		:raises TypeError:          If parameter 'unit' is not of type :class:`TimeUnit`.
+		:raises ValueError:         If parameter 'side' is None.
+		:raises TypeError:          If parameter 'side' is not of type :class:`AxisSide`.
+		:raises ValueError:         If parameter 'side' isn't a combination of ``AxisSide.Top`` and ``AxisSide.Bottom``.
+		:raises TypeError:          If parameter 'parent' is not of type :class:`DiagramBox`.
+		:raises DuplicateAxisError: If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(side, title)
+		super().__init__(side, title, parent=parent)
 
 		for name, number in (
 			("begin",  begin),
@@ -529,6 +591,9 @@ class TimeAxis(Axis):
 		self._end =      end
 		self._length =   length
 		self._timeUnit = unit
+
+		if parent is not None:
+			parent._AddAxis(self)
 
 	@readonly
 	def Begin(self) -> float:
@@ -990,7 +1055,8 @@ class CategoryAxis(Axis):
 		categories:   Nullable[Iterable[Category]] = None,
 		*,
 		title:        Nullable[str] = None,
-		side:         AxisSide = AxisSide.Left
+		side:         AxisSide = AxisSide.Left,
+		parent:       Nullable[DiagramBox] = None
 	) -> None:
 		"""
 		Initializes an axis from the height of a category and the categories.
@@ -1000,6 +1066,7 @@ class CategoryAxis(Axis):
 		:param title:                     Optional, title of the axis. Default: ``None``, no title.
 		:param side:                      Optional, sides of the plot area, at which the axis is drawn: on the left, on the
 		                                  right, or both. Default: ``AxisSide.Left``.
+		:param parent:                    Optional, the diagram this axis is added to. Default: ``None``, no parent.
 		:raises ValueError:               If parameter 'categorySize' is None.
 		:raises TypeError:                If parameter 'categorySize' is not of type :class:`float` or :class:`int`.
 		:raises ValueError:               If parameter 'categorySize' isn't positive.
@@ -1014,8 +1081,10 @@ class CategoryAxis(Axis):
 		:raises TypeError:                If parameter 'side' is not of type :class:`AxisSide`.
 		:raises ValueError:               If parameter 'side' isn't a combination of ``AxisSide.Left`` and
 		                                  ``AxisSide.Right``.
+		:raises TypeError:                If parameter 'parent' is not of type :class:`DiagramBox`.
+		:raises DuplicateAxisError:       If parameter 'parent' has an axis at one of the sides already.
 		"""
-		super().__init__(side, title)
+		super().__init__(side, title, parent=parent)
 
 		if categorySize is None:
 			raise ValueError("Parameter 'categorySize' is None.")
@@ -1056,6 +1125,9 @@ class CategoryAxis(Axis):
 					raise ex from ValueError("An element of parameter 'categories' belongs to an axis.")
 
 				self._AddCategory(category)
+
+		if parent is not None:
+			parent._AddAxis(self)
 
 	@readonly
 	def CategorySize(self) -> float:
@@ -1190,3 +1262,476 @@ class CategoryAxis(Axis):
 		category._parent = self
 		category._index =  len(self._categories)
 		self._categories.append(category)
+
+
+@export
+class DiagramBox(Component):
+	"""
+	A diagram: axes around a plot area, a title above, and a legend below.
+
+	A diagram has at least one horizontal axis at the top or bottom, and at least one vertical axis on the left or right.
+	Opposite sides can have the same axis, or two different ones of the same length.
+
+	The diagram doesn't know what it shows: the caller adds its shapes to the :attr:`PlotArea`, and places them by the
+	method ``Position`` of the axes. Grid lines at the primary ticks of a time axis, and a stripe in every second category
+	are drawn behind these shapes. If opposite sides have different axes, they belong to the axis at the top, and to the
+	one on the left.
+
+	Axes, categories, shapes in the plot area, and rows of the legend can be added after the diagram was drawn; they are
+	in the next drawing.
+
+	Each part of the drawing is a group with a CSS class, so a script finds it in an SVG image. The axes and the
+	corners between them are marked as sticky, so they can stay in view, while the diagram is moved. The first child of a
+	sticky group is its background: a transparent area, which a stylesheet can fill.
+	"""
+
+	_axes:          dict[AxisSide, Axis]  #: Axis at each side, by a single side.
+	_title:         Nullable[str]         #: Title above the diagram, or ``None``.
+	_legend:        Nullable[Component]   #: Legend below the diagram, or ``None``.
+	_style:         DiagramStyle          #: Style of the diagram.
+	_plotArea:      Group2D[float]        #: Shapes in the plot area, a child of a canvas, whose y-axis points down.
+	_corner:        Offset2D[float]       #: Upper left corner of the plot area.
+	_plotSize:      Size2D[float]         #: Size of the plot area.
+	_rooms:         dict[AxisSide, float] #: Room at each side of the plot area.
+	_leftOverhang:  float                 #: How far the labels of the horizontal axes reach to the left of the plot area.
+	_rightOverhang: float                 #: How far they reach to the right of the plot area.
+
+	def __init__(
+		self,
+		axes:   Nullable[Iterable[Axis]] = None,
+		*,
+		title:  Nullable[str] = None,
+		legend: Nullable[Component] = None,
+		style:  Nullable[DiagramStyle] = None
+	) -> None:
+		"""
+		Initializes a diagram with its axes, title and legend.
+
+		:param axes:                Optional, axes of the diagram, each at the sides it names. Default: ``None``, no axes.
+		:param title:               Optional, title above the diagram. Default: ``None``, no title.
+		:param legend:              Optional, component below the diagram explaining it, like a
+		                            :class:`~pyTooling.Cartesian2D.Components.Structure.StructureBox`. Default: ``None``,
+		                            no legend.
+		:param style:               Optional, style of the diagram. Default: ``None``, the default style.
+		:raises TypeError:          If parameter 'axes' is not iterable.
+		:raises ValueError:         If an element of parameter 'axes' is None.
+		:raises TypeError:          If an element of parameter 'axes' is not of type :class:`Axis`.
+		:raises AlreadyOwnedError:  If an element of parameter 'axes' belongs to a diagram already.
+		:raises DuplicateAxisError: If two axes are at the same side.
+		:raises TypeError:          If parameter 'title' is not of type :class:`str`.
+		:raises ValueError:         If parameter 'title' is empty.
+		:raises TypeError:          If parameter 'legend' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Components.Component`.
+		:raises TypeError:          If parameter 'style' is not of type
+		                            :class:`~pyTooling.Cartesian2D.Components.Style.DiagramStyle`.
+		"""
+		super().__init__()
+
+		if axes is not None and not isinstance(axes, Iterable):
+			ex = TypeError("Parameter 'axes' is not iterable.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(axes)}'.")
+			raise ex
+
+		if title is not None:
+			if not isinstance(title, str):
+				ex = TypeError("Parameter 'title' is not of type 'str'.")
+				ex.add_note(f"Got type '{getFullyQualifiedName(title)}'.")
+				raise ex
+			elif title == "":
+				raise ValueError("Parameter 'title' is empty.")
+
+		if legend is not None and not isinstance(legend, Component):
+			ex = TypeError("Parameter 'legend' is not of type 'Component'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(legend)}'.")
+			raise ex
+
+		if style is not None and not isinstance(style, DiagramStyle):
+			ex = TypeError("Parameter 'style' is not of type 'DiagramStyle'.")
+			ex.add_note(f"Got type '{getFullyQualifiedName(style)}'.")
+			raise ex
+
+		self._axes =     {}
+		self._title =    title
+		self._legend =   legend
+		self._style =    DiagramStyle() if style is None else style
+		self._plotArea = Group2D(parent=Canvas2D(YAxisDirection.Down))
+
+		if axes is not None:
+			for axis in axes:
+				if axis is None:
+					raise ValueError("An element of parameter 'axes' is None.")
+				elif not isinstance(axis, Axis):
+					ex = TypeError("An element of parameter 'axes' is not of type 'Axis'.")
+					ex.add_note(f"Got type '{getFullyQualifiedName(axis)}'.")
+					raise ex
+				elif axis._parent is not None:
+					ex = AlreadyOwnedError("Axis is owned by a diagram already.")
+					ex.add_note(f"Got axis with title '{axis._title}' and side '{axis._side}'.")
+					raise ex from ValueError("An element of parameter 'axes' belongs to a diagram.")
+
+				self._AddAxis(axis)
+
+	@readonly
+	def TopAxis(self) -> Nullable[Axis]:
+		"""
+		Read-only property to return the axis above the plot area.
+
+		:returns: The axis, or ``None``, if there is none.
+		"""
+		return self._axes.get(AxisSide.Top, None)
+
+	@readonly
+	def BottomAxis(self) -> Nullable[Axis]:
+		"""
+		Read-only property to return the axis below the plot area.
+
+		:returns: The axis, or ``None``, if there is none. It's the same as :attr:`TopAxis`, if it's drawn on both sides.
+		"""
+		return self._axes.get(AxisSide.Bottom, None)
+
+	@readonly
+	def LeftAxis(self) -> Nullable[Axis]:
+		"""
+		Read-only property to return the axis on the left of the plot area.
+
+		:returns: The axis, or ``None``, if there is none.
+		"""
+		return self._axes.get(AxisSide.Left, None)
+
+	@readonly
+	def RightAxis(self) -> Nullable[Axis]:
+		"""
+		Read-only property to return the axis on the right of the plot area.
+
+		:returns: The axis, or ``None``, if there is none. It's the same as :attr:`LeftAxis`, if it's drawn on both sides.
+		"""
+		return self._axes.get(AxisSide.Right, None)
+
+	@readonly
+	def Title(self) -> Nullable[str]:
+		"""
+		Read-only property to access the title above the diagram (:attr:`_title`).
+
+		:returns: The title, or ``None``, if the diagram has no title.
+		"""
+		return self._title
+
+	@readonly
+	def Legend(self) -> Nullable[Component]:
+		"""
+		Read-only property to access the legend below the diagram (:attr:`_legend`).
+
+		:returns: The legend, or ``None``, if the diagram has no legend.
+		"""
+		return self._legend
+
+	@readonly
+	def Style(self) -> DiagramStyle:
+		"""
+		Read-only property to access the diagram's style (:attr:`_style`).
+
+		:returns: The style.
+		"""
+		return self._style
+
+	@readonly
+	def PlotArea(self) -> Group2D[float]:
+		"""
+		Read-only property to access the group, to which the caller adds its shapes (:attr:`_plotArea`).
+
+		The coordinates are relative to the upper left corner of the plot area, with the y-axis pointing down, as the axes'
+		methods ``Position`` return them. :meth:`Draw` draws a copy of the group. A shape outside of the plot area is drawn,
+		but isn't part of the diagram's :attr:`Size`.
+
+		:returns: The group.
+		"""
+		return self._plotArea
+
+	@readonly
+	def Size(self) -> Size2D[float]:
+		"""
+		Read-only property to return the size of the diagram with its labels, title and legend.
+
+		It's computed from the lengths of the axes and the fonts'
+		:attr:`~pyTooling.Cartesian2D.Drawing.Font.CharacterWidth`.
+
+		:returns:                 A new size.
+		:raises MissingAxisError: If the diagram has no horizontal or no vertical axis.
+		:raises EmptyAxisError:   If a category axis has no categories.
+		:raises AxisLengthError:  If axes on opposite sides have different lengths.
+		"""
+		self._Arrange()
+
+		return self._size.Copy()
+
+	@InheritDocString(Component)
+	def Draw(
+		self,
+		offset:     Nullable[Offset2D[float]] = None,
+		*,
+		identifier: Nullable[str] = None,
+		cssClasses: Nullable[Iterable[str]] = None,
+		tooltip:    Nullable[str] = None
+	) -> Group2D[float]:
+		if cssClasses is None:
+			cssClasses = ("pytooling-diagram", )
+		elif isinstance(cssClasses, Iterable) and not isinstance(cssClasses, str):
+			cssClasses = ("pytooling-diagram", *cssClasses)
+
+		self._size = None
+		return super().Draw(offset, identifier=identifier, cssClasses=cssClasses, tooltip=tooltip)
+
+	def _AddAxis(self, axis: Axis) -> None:
+		"""
+		Add an axis at each side it names.
+
+		:param axis:                The axis, which has no parent.
+		:raises DuplicateAxisError: If the diagram has an axis at one of the sides already.
+		"""
+		for side in axis._side:
+			if side in self._axes:
+				ex = DuplicateAxisError("Diagram has an axis at this side already.")
+				ex.add_note(f"Got side '{side}'.")
+				raise ex
+
+		for side in axis._side:
+			self._axes[side] = axis
+
+		axis._parent = self
+
+	def _AxisLength(self, first: AxisSide, second: AxisSide, direction: str) -> float:
+		"""
+		Return the common length of the axes on two opposite sides.
+
+		:param first:             The top or left side.
+		:param second:            The bottom or right side.
+		:param direction:         Direction of the axes for the message, ``horizontal`` or ``vertical``.
+		:returns:                 The length.
+		:raises MissingAxisError: If there is no axis at both sides.
+		:raises EmptyAxisError:   If a category axis has no categories.
+		:raises AxisLengthError:  If the axes have different lengths.
+		"""
+		axes = [self._axes[side] for side in (first, second) if side in self._axes]
+		if len(axes) == 0:
+			ex = MissingAxisError(f"Diagram has no {direction} axis.")
+			ex.add_note(f"Add an axis at side '{first}' or '{second}'.")
+			raise ex
+
+		lengths = [axis.Length for axis in axes]
+		if 0 in lengths:
+			raise EmptyAxisError("Category axis has no categories.")
+		elif not isclose(lengths[0], lengths[-1]):
+			ex = AxisLengthError(f"Axes on opposite sides have different lengths: {lengths[0]} and {lengths[1]}.")
+			ex.add_note(f"Got the {direction} axes at side '{first}' and '{second}'.")
+			raise ex
+
+		return lengths[0]
+
+	def _Arrange(self) -> None:
+		"""
+		Compute the diagram's size, the position of the plot area, and the rooms for the axes at its sides.
+
+		:raises MissingAxisError: If the diagram has no horizontal or no vertical axis.
+		:raises EmptyAxisError:   If a category axis has no categories.
+		:raises AxisLengthError:  If axes on opposite sides have different lengths.
+		"""
+		style =  self._style
+		width =  self._AxisLength(AxisSide.Top, AxisSide.Bottom, "horizontal")
+		height = self._AxisLength(AxisSide.Left, AxisSide.Right, "vertical")
+		axes =   self._axes
+
+		overhangs = [axes[side]._Overhang(style) for side in (AxisSide.Top, AxisSide.Bottom) if side in axes]
+		left =      max(overhang[0] for overhang in overhangs)
+		right =     max(overhang[1] for overhang in overhangs)
+
+		self._rooms = rooms = {side: 0.0 for side in AxisSide}
+		for side, axis in axes.items():
+			rooms[side] = axis.ComputeThickness(style)
+
+		# the title of a vertical axis is beside the labels of the horizontal axes
+		for side, overhang in (
+			(AxisSide.Left,  left),
+			(AxisSide.Right, right)
+		):
+			room = overhang
+			if side in axes:
+				room += 2 * style._padding
+				if (caption := axes[side]._Caption()) is not None:
+					room += Axis._TextWidth(caption, style._smallFont)
+			rooms[side] = max(rooms[side], room)
+
+		top =        rooms[AxisSide.Top]
+		totalWidth = rooms[AxisSide.Left] + width + rooms[AxisSide.Right]
+		if self._title is not None:
+			top +=       style._titleFont._size + 1.5 * style._padding
+			totalWidth = max(totalWidth, style._padding + Axis._TextWidth(self._title, style._titleFont))
+
+		bottom = top + height + rooms[AxisSide.Bottom]
+		if self._legend is not None:
+			legendSize = self._legend.Size
+			bottom +=    2 * style._padding + legendSize._height
+			totalWidth = max(totalWidth, legendSize._width)
+
+		self._corner =        Offset2D(rooms[AxisSide.Left], top)
+		self._plotSize =      Size2D(width, height)
+		self._leftOverhang =  left
+		self._rightOverhang = right
+		self._size =          Size2D(totalWidth, bottom)
+
+	@InheritDocString(Component)
+	def _CreateElements(self) -> list[Element2D[float]]:
+		style =           self._style
+		elements =        [self._CreatePlot()]
+		verticalSides =   [side for side in (AxisSide.Right, AxisSide.Left) if side in self._axes]
+		horizontalSides = [side for side in (AxisSide.Top, AxisSide.Bottom) if side in self._axes]
+		for side in verticalSides:
+			elements.append(self._CreateVerticalAxis(side))
+
+		for side in horizontalSides:
+			elements.append(self._CreateHorizontalAxis(side))
+
+		for horizontal in horizontalSides:
+			for vertical in verticalSides:
+				elements.append(self._CreateCorner(horizontal, vertical))
+
+		if self._title is not None:
+			elements.append(Text(
+				Point2D(style._padding, 0), self._title, font=style._titleFont, fill=style._textFill, anchor=VerticalAnchor.Top
+			))
+
+		if self._legend is not None:
+			elements.append(self._legend.Draw(
+				Offset2D(0, self._size._height - self._legend.Size._height), cssClasses=("pytooling-diagram-legend", )
+			))
+
+		return elements
+
+	@staticmethod
+	def _CreateBackground(minX: float, minY: float, maxX: float, maxY: float) -> Group2D[float]:
+		"""
+		Create the background of a sticky group: a transparent area in a group of its own.
+
+		:param minX: Left side.
+		:param minY: Upper side.
+		:param maxX: Right side.
+		:param maxY: Lower side.
+		:returns:    A new group.
+		"""
+		return Group2D(children=(Axis._CreateArea(minX, minY, maxX, maxY), ), cssClasses=("pytooling-sticky-background", ))
+
+	def _CreatePlot(self) -> Group2D[float]:
+		"""
+		Create the plot area: its transparent area, the stripes, the grid lines, and the shapes of the caller.
+
+		:returns: A new group.
+		"""
+		axes =   self._axes
+		left =   self._corner._xOffset
+		top =    self._corner._yOffset
+		right =  left + self._plotSize._width
+		bottom = top + self._plotSize._height
+
+		shapes: list[Element2D[float]] = [Axis._CreateArea(left, top, right, bottom)]
+		for first, second in (
+			(AxisSide.Left, AxisSide.Right),
+			(AxisSide.Top,  AxisSide.Bottom)
+		):
+			axis =   axes[first] if first in axes else axes[second]
+			shapes += axis._CreateGrid(self._style, left, top, right, bottom)
+
+		if len(self._plotArea._children) > 0:
+			plotArea = self._plotArea.Copy()
+			plotArea.Move(self._corner)
+			shapes.append(plotArea)
+
+		return Group2D(children=shapes, cssClasses=("pytooling-diagram-plot", ))
+
+	def _CreateVerticalAxis(self, side: AxisSide) -> Group2D[float]:
+		"""
+		Create the labels of the vertical axis at one side.
+
+		:param side: The left or right side.
+		:returns:    A new sticky group.
+		"""
+		top =  self._corner._yOffset
+		room = self._rooms[side]
+		if side is AxisSide.Left:
+			left = 0.0
+			mark = "pytooling-sticky-left"
+		else:
+			left = self._corner._xOffset + self._plotSize._width
+			mark = "pytooling-sticky-right"
+
+		shapes: list[Element2D[float]] = [self._CreateBackground(left, top, left + room, top + self._plotSize._height)]
+		shapes += self._axes[side]._CreateLabels(self._style, side, left, top, room)
+		return Group2D(children=shapes, cssClasses=("pytooling-diagram-labels", mark))
+
+	def _CreateHorizontalAxis(self, side: AxisSide) -> Group2D[float]:
+		"""
+		Create the horizontal axis at one side.
+
+		:param side: The top or bottom side.
+		:returns:    A new sticky group.
+		"""
+		left =  self._corner._xOffset
+		right = left + self._plotSize._width
+		room =  self._rooms[side]
+		if side is AxisSide.Top:
+			top =  self._corner._yOffset - room
+			mark = "pytooling-sticky-top"
+		else:
+			top =  self._corner._yOffset + self._plotSize._height
+			mark = "pytooling-sticky-bottom"
+
+		shapes: list[Element2D[float]] = [
+			self._CreateBackground(left - self._leftOverhang, top, right + self._rightOverhang, top + room)
+		]
+		shapes += self._axes[side]._CreateLabels(self._style, side, left, top, room)
+		return Group2D(children=shapes, cssClasses=("pytooling-diagram-axis", mark))
+
+	def _CreateCorner(self, horizontal: AxisSide, vertical: AxisSide) -> Group2D[float]:
+		"""
+		Create the corner between a horizontal and a vertical axis, which holds the title of the vertical one.
+
+		:param horizontal: The side of the horizontal axis, the top or bottom one.
+		:param vertical:   The side of the vertical axis, the left or right one.
+		:returns:          A new sticky group.
+		"""
+		room = self._rooms[horizontal]
+		if horizontal is AxisSide.Top:
+			top = self._corner._yOffset - room
+		else:
+			top = self._corner._yOffset + self._plotSize._height
+
+		if vertical is AxisSide.Left:
+			left =  0.0
+			right = self._corner._xOffset - self._leftOverhang
+		else:
+			left =  self._corner._xOffset + self._plotSize._width + self._rightOverhang
+			right = self._corner._xOffset + self._plotSize._width + self._rooms[AxisSide.Right]
+
+		shapes: list[Element2D[float]] = [self._CreateBackground(left, top, right, top + room)]
+		if (caption := self._axes[vertical]._Caption()) is not None:
+			shapes.append(self._CreateVerticalCaption(caption, horizontal, left + self._style._padding))
+
+		return Group2D(children=shapes, cssClasses=("pytooling-diagram-corner", "pytooling-sticky-corner"))
+
+	def _CreateVerticalCaption(self, caption: str, side: AxisSide, x: float) -> Text[float]:
+		"""
+		Create the title of a vertical axis, which is beside the tick labels of a horizontal axis.
+
+		:param caption: The title with the unit.
+		:param side:    The side of the horizontal axis, the top or bottom one.
+		:param x:       Left side of the text.
+		:returns:       A new text.
+		"""
+		style =    self._style
+		distance = self._axes[side]._LabelDistance(style)
+		if side is AxisSide.Top:
+			y =      self._corner._yOffset - distance
+			anchor = VerticalAnchor.Bottom
+		else:
+			y =      self._corner._yOffset + self._plotSize._height + distance
+			anchor = VerticalAnchor.Top
+
+		return Text(Point2D(x, y), caption, font=style._smallFont, fill=style._mutedFill, anchor=anchor)
