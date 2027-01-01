@@ -937,83 +937,147 @@ Competing Solutions
 *******************
 
 This tree data structure outperforms :gh:`anytree <c0fec0de/anytree>` by far and even :gh:`itertree <BR1py/itertree>`
-by factor of 2.
+by factor of 2. The performance tests are in directory :file:`tests/performance/Tree`.
 
-.. _STRUCT/Tree/anytree:
+The examples below create the same tree. With pyTooling, it's written like this:
+
+.. code-block:: python
+
+   from pyTooling.Tree import Node
+
+   udo =  Node(value="Udo")
+   marc = Node(value="Marc", parent=udo)
+   lian = Node(value="Lian", parent=marc)
+   dan =  Node(value="Dan", parent=udo)
+
+   print(udo.Render())
+
+
+.. _STRUCT/Tree/Competitors/anytree:
 
 anytree
 =======
 
-Source: :gh:`anytree <c0fec0de/anytree>`
-
-.. todo:: TREE::anytree write comparison here.
+Source: :gh:`anytree <c0fec0de/anytree>`, on PyPI as :pypi:`anytree`. Version 2.13.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* ...
+* A node doesn't know its root: :pycode:`root` walks up to the root, each time it's read.
+* There is no unique ID. A node is found by searching the tree for an attribute's value.
+* A node needs a name, unless class ``AnyNode`` is used.
 
 .. rubric:: Standoff
 
-* ...
+* A node is an object, which knows its parent and its children, and a tree is built top-down or bottom-up.
+* A node can store arbitrary data.
+* The tree is iterated in pre-order, post-order and level-order, and a path between two nodes is found.
+* The tree is rendered as text, and written in Graphviz' DOT language.
 
 .. rubric:: Advantages
 
-* ...
+* Any class becomes a node by deriving it from ``NodeMixin``, and can react, when it's attached to a parent or detached.
+* A node is moved within its tree by assigning another parent, and the order of children is changed by assigning them
+  again.
+* A node is addressed by a path of names with wildcards, like a file (``Resolver``).
+* A tree is written to and read from dictionaries and JSON, and written as Mermaid diagram.
+* A node can refer to another node like a symbolic link (``SymlinkNode``).
+
+.. rubric:: Example
 
 .. code-block:: python
 
-   # add code here
+   from anytree import Node, RenderTree
+
+   udo =  Node("Udo")
+   marc = Node("Marc", parent=udo)
+   lian = Node("Lian", parent=marc)
+   dan =  Node("Dan", parent=udo)
+
+   print(RenderTree(udo).by_attr("name"))
 
 
-.. _STRUCT/Tree/itertree:
+.. _STRUCT/Tree/Competitors/itertree:
 
 itertree
 ========
 
-Source: :gh:`itertree <BR1py/itertree>`
-
-.. todo:: TREE::itertree write comparison here.
+Source: :gh:`itertree <BR1py/itertree>`, on PyPI as :pypi:`itertree`. Version 1.2.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* ...
+* There is no unique ID. A node is addressed by its tag or position below its parent, and the same tag can occur several
+  times.
+* There is no method to get the path between two nodes, or their common ancestors.
 
 .. rubric:: Standoff
 
-* ...
+* A node is an object, which knows its parent, its root and its children, and has a value of any type.
+* A tree is built top-down or bottom-up.
+* The tree is iterated in pre-order and post-order, and rendered as text.
+* It's written in Python, and has no dependencies.
 
 .. rubric:: Advantages
 
-* ...
+* A node behaves like a list and a dictionary: children are inserted, moved, sorted, sliced, and read by tag or
+  position.
+* Many methods accept a filter, which selects the nodes.
+* A tree is written to a file and read again.
+* A node can link to a part of the same tree, or to a tree in another file, and change parts of it locally.
+* A tree or a value can be set read-only.
+
+.. rubric:: Example
 
 .. code-block:: python
 
-   # add code here
+   from itertree import iTree
+
+   udo =  iTree("Udo")
+   marc = iTree("Marc")
+   udo.append(marc)
+   marc.append(iTree("Lian"))
+   udo.append(iTree("Dan"))
+
+   udo.render()
 
 
-.. _STRUCT/Tree/treelib:
+.. _STRUCT/Tree/Competitors/treelib:
 
 treelib
 =======
 
-Source: :gh:`treelib <caesar0301/treelib>`
-
-.. todo:: TREE::treelib write comparison here.
+Source: :gh:`treelib <caesar0301/treelib>`, on PyPI as :pypi:`treelib`. Version 1.8.0, compared in January 2027.
 
 .. rubric:: Disadvantages
 
-* ...
+* The operations are methods of class ``Tree``, and nodes are passed by their identifiers. A node knows the identifiers
+  of its parent and children, but not their objects.
+* A tree is built top-down only: the parent has to be in the tree, before a child is added.
+* It depends on :pypi:`six`.
 
 .. rubric:: Standoff
 
-* ...
+* A node has a unique ID, by which it's found directly, and can have data of any type.
+* The tree is iterated in depth-first and breadth-first order, and rendered as text.
+* A tree is written in Graphviz' DOT language.
 
 .. rubric:: Advantages
 
-* ...
+* A node is moved, renamed or removed by its identifier. A removed node can hand its children over to its parent.
+* A subtree can be copied or cut off as a new tree, and trees are merged.
+* A node can be part of several trees.
+* A tree is converted to a dictionary and to JSON, and created from a dictionary of children and their parents.
+* The children are sorted, and nodes are filtered, when a tree is rendered or iterated.
+
+.. rubric:: Example
 
 .. code-block:: python
 
-   # add code here
+   from treelib import Tree
 
+   tree = Tree()
+   tree.create_node("Udo", "udo")
+   tree.create_node("Marc", "marc", parent="udo")
+   tree.create_node("Lian", "lian", parent="marc")
+   tree.create_node("Dan", "dan", parent="udo")
 
+   print(tree.show(stdout=False))
