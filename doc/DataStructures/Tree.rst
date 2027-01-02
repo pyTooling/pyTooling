@@ -8,13 +8,8 @@ The :mod:`pyTooling.Tree` package provides fast and simple tree data structure b
 
 .. hint::
 
-   This tree data structure outperforms :gh:`anytree <c0fec0de/anytree>` by far and even :gh:`itertree <BR1py/itertree>`
-   by factor of 2.
-
-   Further alternatives:
-
-   **treelib**
-      :gh:`treelib <caesar0301/treelib>`
+   Building a tree is twice as fast as with :gh:`anytree <c0fec0de/anytree>` and :gh:`itertree <BR1py/itertree>`, and
+   more than four times as fast as with :gh:`treelib <caesar0301/treelib>`. See :ref:`STRUCT/Tree/Competitors`.
 
 .. #contents:: Table of Contents
    :local:
@@ -936,8 +931,38 @@ E.g. plain ASCII markers, indented by two spaces:
 Competing Solutions
 *******************
 
-This tree data structure outperforms :gh:`anytree <c0fec0de/anytree>` by far and even :gh:`itertree <BR1py/itertree>`
-by factor of 2. The performance tests are in directory :file:`tests/performance/Tree`.
+The table compares the time per node for trees of 1000 nodes. Building a tree with pyTooling is the fastest. Iterating
+a tree is faster with itertree.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 15 15 15 15
+
+   * - Operation
+     - pyTooling
+     - anytree
+     - itertree
+     - treelib
+   * - Build a flat tree: all nodes are children of the root
+     - 0.75 µs
+     - 1.5 µs (2.0x)
+     - 1.4 µs (1.9x)
+     - 3.4 µs (4.6x)
+   * - Build a chain: each node has one child
+     - 0.75 µs
+     - 41 µs (55x)
+     - 2.3 µs (3.1x)
+     - 3.7 µs (4.9x)
+   * - Iterate all nodes in pre-order, in a tree of ten branches
+     - 0.10 µs
+     - 0.43 µs (4.3x)
+     - 0.07 µs (0.7x)
+     - 0.45 µs (4.6x)
+
+Measured in January 2027 with pyTooling 10.14, anytree 2.13.0, itertree 1.2.0 and treelib 1.8.0, by CPython 3.15 on
+Linux. It's the best of nine runs. With anytree, the time to add a node grows with the node's depth. With treelib, the
+time to iterate a node grows with the number of its siblings. The performance tests are in directory
+:file:`tests/performance/Tree`.
 
 The examples below create the same tree. With pyTooling, it's written like this:
 
@@ -965,6 +990,7 @@ Source: :gh:`anytree <c0fec0de/anytree>`, on PyPI as :pypi:`anytree`. Version 2.
 * A node doesn't know its root: :pycode:`root` walks up to the root, each time it's read.
 * There is no unique ID. A node is found by searching the tree for an attribute's value.
 * A node needs a name, unless class ``AnyNode`` is used.
+* Building and iterating a tree is slower, see the table above.
 
 .. rubric:: Standoff
 
@@ -1008,6 +1034,7 @@ Source: :gh:`itertree <BR1py/itertree>`, on PyPI as :pypi:`itertree`. Version 1.
 * There is no unique ID. A node is addressed by its tag or position below its parent, and the same tag can occur several
   times.
 * There is no method to get the path between two nodes, or their common ancestors.
+* Building a tree is slower, see the table above.
 
 .. rubric:: Standoff
 
@@ -1021,6 +1048,7 @@ Source: :gh:`itertree <BR1py/itertree>`, on PyPI as :pypi:`itertree`. Version 1.
 * A node behaves like a list and a dictionary: children are inserted, moved, sorted, sliced, and read by tag or
   position.
 * Many methods accept a filter, which selects the nodes.
+* Iterating a tree is faster, see the table above.
 * A tree is written to a file and read again.
 * A node can link to a part of the same tree, or to a tree in another file, and change parts of it locally.
 * A tree or a value can be set read-only.
@@ -1053,6 +1081,7 @@ Source: :gh:`treelib <caesar0301/treelib>`, on PyPI as :pypi:`treelib`. Version 
   of its parent and children, but not their objects.
 * A tree is built top-down only: the parent has to be in the tree, before a child is added.
 * It depends on :pypi:`six`.
+* Building and iterating a tree is slower, see the table above.
 
 .. rubric:: Standoff
 
