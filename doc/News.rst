@@ -26,6 +26,12 @@ Version 10.x (2026)
      * Parameter ``isMonospaced`` of :class:`~pyTooling.Cartesian2D.Drawing.Font`: in an SVG image, a text in a
        monospaced font is as wide as computed, whatever font the viewer has.
 
+   .. rubric:: Documentation
+
+   * The page about package dependencies shows the layers from a license to a dependency table
+     (:ref:`DEPENDENCIES/Layers`), and explains how requirements are resolved
+     (:ref:`DEPENDENCIES/Resolver/Steps`) and how the license of a release is found (:ref:`DEPENDENCIES/License`).
+
 .. topic:: :gh:`v10.13.0 - 31.12.2026 <pyTooling/pyTooling/releases/v10.13.0>`
 
    .. rubric:: New Features
